@@ -705,23 +705,39 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok((contacts, listed && whole))
     }
 
-    /// The contacts `ids` names, in one request. A server that refuses to be asked for the parts of
-    /// a postal address would give no contact at all: it is asked again without them.
+    /// The contacts `ids` names, in one request. Those the server refuses to give the parts of the
+    /// postal addresses of would not be read at all: they are asked for again without them.
     async fn ask_contacts(&mut self, ids: &[(String, String)]) -> Result<Vec<directory::GotContact>, Asked> {
+        use directory::GotContact::{Failed, Item, PartsRefused};
+
         let get = directory::GetContactItems::new(ids);
+        let mut got = Vec::new();
         if !self.no_address_parts {
             match self.ask(&get.element(), &|reply| get.answer(reply)).await {
+                Ok(answers) => got = answers,
                 Err(Asked::Code(
                     ResponseCode::InvalidPropertyRequest | ResponseCode::InvalidPropertyForOperation | ResponseCode::SchemaValidation,
-                )) => {
-                    self.no_address_parts = true;
-                    log::info!("ews contacts: the server won't be asked for the parts of a postal address; asking without them");
-                }
-                answer => return answer,
+                )) => self.no_address_parts = true,
+                Err(asked) => return Err(asked),
             }
         }
-        let get = get.without_address_parts();
-        self.ask(&get.element(), &|reply| get.answer(reply)).await
+        if self.no_address_parts {
+            let get = get.without_address_parts();
+            return self.ask(&get.element(), &|reply| get.answer(reply)).await;
+        }
+        let refused: Vec<_> =
+            get.ids().iter().zip(&got).filter(|(_, got)| **got == PartsRefused).map(|(id, _)| (id.clone(), String::new())).collect();
+        if !refused.is_empty() {
+            // (Of several none was given: it is the server's way, for the rest of the run.)
+            self.no_address_parts = got.len() > 1 && !got.iter().any(|got| matches!(got, Item(_)));
+            log::info!("ews contacts: {} refused for the parts of a postal address; asked for again without them", refused.len());
+            let get = directory::GetContactItems::new(&refused).without_address_parts();
+            let mut again = self.ask(&get.element(), &|reply| get.answer(reply)).await?.into_iter();
+            for got in got.iter_mut().filter(|got| **got == PartsRefused) {
+                *got = again.next().unwrap_or(Failed);
+            }
+        }
+        Ok(got)
     }
 
     /// The postal addresses the server has now of the contact `op` changes those of. The change is
@@ -731,7 +747,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let theirs = match self.ask_contacts(&[(op.remote.clone(), String::new())]).await?.pop() {
             Some(directory::GotContact::Item(contact)) => contact.addresses,
             Some(directory::GotContact::Gone) => return Err(Asked::Code(ResponseCode::ItemNotFound)),
-            Some(directory::GotContact::Failed) | None => return Err(Asked::Bad),
+            Some(directory::GotContact::Failed | directory::GotContact::PartsRefused) | None => return Err(Asked::Bad),
         };
         let known = op.known_addresses.as_deref().unwrap_or_default();
         if !mailcraft_model::contact_sync::ews_addresses_that_came(&op.values.addresses, known, &theirs).is_empty() {
@@ -778,7 +794,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             // whole list says so.)
                             directory::GotContact::Gone => {}
                             // (The server has it and wouldn't say how: the list isn't whole.)
-                            directory::GotContact::Failed => whole = false,
+                            directory::GotContact::Failed | directory::GotContact::PartsRefused => whole = false,
                         }
                     }
                 }
@@ -809,7 +825,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                             }
                                         }
                                         directory::GotContact::Gone => {}
-                                        directory::GotContact::Failed => whole = false,
+                                        directory::GotContact::Failed | directory::GotContact::PartsRefused => whole = false,
                                     }
                                 }
                             }

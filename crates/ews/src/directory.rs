@@ -21,7 +21,7 @@ use mailcraft_model::{Address, Attendee, Freq, Importance, Labeled, PostalAddres
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday};
 
 use crate::error::Error;
-use crate::reply::{Message, Reply};
+use crate::reply::Reply;
 use crate::soap::{Element, MESSAGES, TYPES};
 use crate::xml::Node;
 
@@ -472,6 +472,9 @@ pub enum GotContact {
     Item(Box<RemoteContact>),
     /// There is no such contact (`ErrorItemNotFound`).
     Gone,
+    /// The server refused it for a property it was asked for, the parts of the postal addresses
+    /// among them: it may be read without those.
+    PartsRefused,
     /// It couldn't be read: any other answer.
     Failed,
 }
@@ -526,22 +529,10 @@ impl GetContactItems {
     }
 
     /// Each contact asked for, in order: one the server answered with an error for fails alone.
-    /// Every one refused for a property it was asked for is that error: it may be the parts of the
-    /// addresses the server doesn't know.
     pub fn answer(&self, reply: &Reply) -> Result<Vec<GotContact>, Error> {
-        use crate::error::ResponseCode::{InvalidPropertyForOperation, InvalidPropertyRequest};
+        use crate::error::ResponseCode::{InvalidPropertyForOperation, InvalidPropertyRequest, ItemNotFound};
 
         let messages = reply.messages("GetItem")?;
-        let refused = |message: &Message<'_>| match message.ok() {
-            Err(Error::Server(code @ (InvalidPropertyRequest | InvalidPropertyForOperation))) => Some(code),
-            _ => None,
-        };
-        if self.parts
-            && let Some(code) = messages.first().and_then(refused)
-            && messages.iter().all(|message| refused(message).is_some())
-        {
-            return Err(Error::Server(code));
-        }
         let mut out: Vec<GotContact> = messages
             .iter()
             .take(self.ids.len())
@@ -551,7 +542,8 @@ impl GetContactItems {
                     .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
                     .and_then(read_contact)
                     .map_or(GotContact::Failed, |contact| GotContact::Item(Box::new(contact))),
-                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) => GotContact::Gone,
+                Err(Error::Server(ItemNotFound)) => GotContact::Gone,
+                Err(Error::Server(InvalidPropertyRequest | InvalidPropertyForOperation)) if self.parts => GotContact::PartsRefused,
                 Err(_) => GotContact::Failed,
             })
             .collect();

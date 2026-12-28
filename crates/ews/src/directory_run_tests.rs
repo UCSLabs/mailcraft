@@ -1033,17 +1033,28 @@ fn an_address_change_waits_while_the_server_has_one_not_known_here() {
 }
 
 /// #3464: a server that refuses to be asked for the parts of a postal address, contact by contact
-/// or the whole request, still gives its contacts: it is asked again without them, once a run.
+/// or the whole request, still gives its contacts: they are asked for again without them, all of
+/// them at most once a run. Another contact that went meanwhile, or that it gives, changes nothing.
 #[test]
 fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
-    const LISTED: usize = 60;
-    struct Refuses {
-        stand_in: crate::standin::StandIn,
+    const LISTED: usize = 40;
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Refuses {
         /// The whole request, as one its schema doesn't have.
-        whole: bool,
-        refused: Mutex<usize>,
+        Request,
+        Each,
+        /// Each, and the first contact is gone.
+        EachLeft,
+        /// The second contact alone.
+        One,
     }
-    impl crate::http::HttpExchange for Refuses {
+    struct Server {
+        stand_in: crate::standin::StandIn,
+        refuses: Refuses,
+        /// How many contacts each request with the parts asked for, and each without them.
+        asked: Mutex<(Vec<usize>, Vec<usize>)>,
+    }
+    impl crate::http::HttpExchange for Server {
         async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
             let body = String::from_utf8_lossy(request.body());
             let reply = |status: u16, text: String| Ok(crate::http::HttpResponse::new(status, text.into_bytes()));
@@ -1053,26 +1064,31 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
                 )
             };
             if body.contains("<m:GetItem") {
-                let asked = (1..=LISTED).filter(|n| body.contains(&format!(r#"Id="c-{n}""#)));
-                if !body.contains("<t:IndexedFieldURI") {
-                    let contact = |n| {
-                        format!(
-                            r#"<m:Items><t:Contact><t:ItemId Id="c-{n}" ChangeKey="k-{n}"/><t:DisplayName>P {n}</t:DisplayName></t:Contact></m:Items>"#
-                        )
-                    };
-                    return reply(200, crate::standin::response("GetItem", &asked.map(|n| one("GetItem", &contact(n))).collect::<String>()));
+                let asked: Vec<usize> = (1..=LISTED).filter(|n| body.contains(&format!(r#"Id="c-{n}""#))).collect();
+                let parts = body.contains("<t:IndexedFieldURI");
+                {
+                    let mut counts = self.asked.lock().unwrap();
+                    if parts { &mut counts.0 } else { &mut counts.1 }.push(asked.len());
                 }
-                *self.refused.lock().unwrap() += 1;
-                if !self.whole {
-                    let each = asked.map(|_| crate::standin::error_message("GetItem", "ErrorInvalidPropertyRequest")).collect::<String>();
-                    return reply(200, crate::standin::response("GetItem", &each));
+                if parts && self.refuses == Refuses::Request {
+                    return reply(
+                        500,
+                        crate::standin::envelope(
+                            r#"<s:Fault><faultcode xmlns:a="http://schemas.microsoft.com/exchange/services/2006/types">a:ErrorSchemaValidation</faultcode><faultstring xml:lang="en-US">no</faultstring><detail><e:ResponseCode xmlns:e="http://schemas.microsoft.com/exchange/services/2006/errors">ErrorSchemaValidation</e:ResponseCode></detail></s:Fault>"#,
+                        ),
+                    );
                 }
-                return reply(
-                    500,
-                    crate::standin::envelope(
-                        r#"<s:Fault><faultcode xmlns:a="http://schemas.microsoft.com/exchange/services/2006/types">a:ErrorSchemaValidation</faultcode><faultstring xml:lang="en-US">no</faultstring><detail><e:ResponseCode xmlns:e="http://schemas.microsoft.com/exchange/services/2006/errors">ErrorSchemaValidation</e:ResponseCode></detail></s:Fault>"#,
-                    ),
-                );
+                let answer = |n: usize| {
+                    if n == 1 && self.refuses == Refuses::EachLeft {
+                        return crate::standin::error_message("GetItem", "ErrorItemNotFound");
+                    }
+                    if parts && (n == 2 || self.refuses != Refuses::One) {
+                        return crate::standin::error_message("GetItem", "ErrorInvalidPropertyRequest");
+                    }
+                    let id = format!(r#"<t:ItemId Id="c-{n}" ChangeKey="k-{n}"/>"#);
+                    one("GetItem", &format!("<m:Items><t:Contact>{id}<t:DisplayName>P {n}</t:DisplayName></t:Contact></m:Items>"))
+                };
+                return reply(200, crate::standin::response("GetItem", &asked.into_iter().map(answer).collect::<String>()));
             }
             if body.contains("<m:FindItem") && !body.contains("<m:CalendarView") {
                 let ids: String = (1..=LISTED).map(|n| format!(r#"<t:Contact><t:ItemId Id="c-{n}" ChangeKey="k-{n}"/></t:Contact>"#)).collect();
@@ -1082,8 +1098,15 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
             self.stand_in.exchange(request).await
         }
     }
-    for whole in [false, true] {
-        let server = Refuses { stand_in: crate::standin::StandIn::new(), whole, refused: Mutex::new(0) };
+    const BATCH: usize = directory::GET_BATCH;
+    let rest = LISTED - BATCH;
+    for (refuses, read, with, without) in [
+        (Refuses::Request, LISTED, vec![BATCH], vec![BATCH, rest]),
+        (Refuses::Each, LISTED, vec![BATCH], vec![BATCH, rest]),
+        (Refuses::EachLeft, LISTED - 1, vec![BATCH], vec![BATCH - 1, rest]),
+        (Refuses::One, LISTED, vec![BATCH, rest], vec![1]),
+    ] {
+        let server = Server { stand_in: crate::standin::StandIn::new(), refuses, asked: Mutex::default() };
         let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
         let request = mailcraft_model::sync::EwsDirectoryRequest {
             account: 1,
@@ -1094,8 +1117,12 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
         };
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
-        let read: Vec<_> = result.contacts.iter().map(|list| (list.contacts.len(), list.complete)).collect();
-        assert_eq!((read, *server.refused.lock().unwrap()), (vec![(LISTED, true)], 1), "the whole request: {whole}");
+        let mut names: Vec<_> = result.contacts.iter().flat_map(|list| &list.contacts).map(|c| (c.id.clone(), c.display_name.clone())).collect();
+        names.sort();
+        names.dedup();
+        assert!(names.iter().all(|(id, name)| id.replace("c-", "P ") == *name), "{refuses:?}: {names:?}");
+        assert_eq!((names.len(), result.contacts[0].complete), (read, true), "{refuses:?}");
+        assert_eq!(*server.asked.lock().unwrap(), (with, without), "{refuses:?}");
     }
 }
 

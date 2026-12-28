@@ -557,12 +557,38 @@ fn ews_words(a: &PostalAddress) -> [String; 5] {
     [&a.street, &a.city, &a.region, &a.postal_code, &a.country].map(|part| part.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
+/// How many of `list` say what `a` says.
+fn ews_times(list: &[PostalAddress], a: &PostalAddress) -> usize {
+    list.iter().filter(|b| ews_words(b) == ews_words(a)).count()
+}
+
+/// The addresses of `list` that an Exchange server has a key for, each with its key.
+fn ews_keyed(list: &[PostalAddress]) -> Vec<(&'static str, &PostalAddress)> {
+    ews_places(&[], &[], list, &[]).addresses.into_iter().filter_map(|(at, key)| Some((key, list.get(at)?))).collect()
+}
+
 /// Which of `theirs`, the addresses an Exchange server has of a contact, are neither among `known`,
 /// those it was last known to have, nor in `mine`, the owner's list that waits to go up: another
-/// device put them there, or they were never read (#3464). The list says nothing about them.
-pub fn ews_addresses_that_came<'a>(mine: &[PostalAddress], known: &[PostalAddress], theirs: &'a [PostalAddress]) -> Vec<&'a PostalAddress> {
-    let said: BTreeSet<_> = mine.iter().chain(known).map(ews_words).collect();
-    theirs.iter().filter(|a| !said.contains(&ews_words(a))).collect()
+/// device put them there, or they were never read (#3464). The list says nothing about them. Each
+/// is given with its key there. The server may have the same address under two keys: one more of it
+/// than the lists have came as well, the one that isn't under the key it was known under.
+pub fn ews_addresses_that_came<'a>(
+    mine: &[PostalAddress],
+    known: &[PostalAddress],
+    theirs: &'a [PostalAddress],
+) -> Vec<(&'static str, &'a PostalAddress)> {
+    let was = ews_keyed(known);
+    let (stay, rest): (Vec<_>, Vec<_>) =
+        ews_keyed(theirs).into_iter().partition(|(key, a)| was.iter().any(|(k, b)| k == key && ews_words(a) == ews_words(b)));
+    let mut seen: Vec<PostalAddress> = Vec::new();
+    let mut came = Vec::new();
+    for (key, a) in stay.into_iter().chain(rest) {
+        if ews_times(&seen, a) >= ews_times(mine, a).max(ews_times(known, a)) {
+            came.push((key, a));
+        }
+        seen.push(a.clone());
+    }
+    came
 }
 
 /// [`with_addresses_that_came`] for an Exchange server, whose addresses have no names of their own
@@ -570,23 +596,24 @@ pub fn ews_addresses_that_came<'a>(mine: &[PostalAddress], known: &[PostalAddres
 /// takes the place of what it was. When others came, what the server has goes first, so that it
 /// keeps its keys, and one of the owner's that is left without stays here, not the other way round.
 pub fn with_ews_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
-    let has = |list: &[PostalAddress], a: &PostalAddress| list.iter().any(|b| ews_words(b) == ews_words(a));
-    let key = |list: &[PostalAddress], a: &PostalAddress| {
-        let places = ews_places(&[], &[], list, &[]).addresses;
-        places.into_iter().find(|(at, _)| list.get(*at).is_some_and(|b| ews_words(b) == ews_words(a))).map(|(_, key)| key)
-    };
+    let was = ews_keyed(known);
     let (mut list, mut came) = (mine.to_vec(), Vec::new());
-    for new in ews_addresses_that_came(mine, known, theirs) {
-        let place = key(theirs, new);
-        match list.iter_mut().find(|m| place.is_some() && key(known, m) == place && !has(theirs, m)) {
-            Some(was) => *was = PostalAddress { label: was.label.clone(), ..new.clone() },
+    for (key, new) in ews_addresses_that_came(mine, known, theirs) {
+        // What was under its key before and went; where that stands here, best the one that goes
+        // by that key here too, as the owner may have added the same under another.
+        let old = was.iter().find(|(k, a)| *k == key && ews_times(theirs, a) < ews_times(known, a)).map(|(_, a)| ews_words(a));
+        let here = |m: &PostalAddress| old.as_ref().is_some_and(|old| ews_words(m) == *old);
+        let under = |m: &PostalAddress| ews_keyed(std::slice::from_ref(m)).iter().any(|(k, _)| *k == key);
+        let at = list.iter().position(|m| here(m) && under(m)).or_else(|| list.iter().position(here));
+        match at.and_then(|at| list.get_mut(at)) {
+            Some(old) => *old = PostalAddress { label: old.label.clone(), ..new.clone() },
             None => came.push(new.clone()),
         }
     }
     if came.is_empty() {
         return list;
     }
-    let (mut out, others): (Vec<_>, Vec<_>) = list.into_iter().partition(|m| has(theirs, m));
+    let (mut out, others): (Vec<_>, Vec<_>) = list.into_iter().partition(|m| ews_times(theirs, m) > 0);
     out.append(&mut came);
     out.extend(others);
     out
