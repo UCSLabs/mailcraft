@@ -93,7 +93,7 @@ pub use calendar::{
     Attendee, Calendar, CalendarOwner, Event, Freq, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, Occurrence, OnlineMeeting, OnlineProvider,
     OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,
 };
-pub use contact::{Contact, ContactKey, KeyKind, Labeled, PostalAddress};
+pub use contact::{Contact, ContactKey, KeyKind, Labeled, PostalAddress, full_name};
 pub use dav_down::{
     DavAsk, DavAskCollection, DavCalendar, DavChange, DavCreate, DavCreated, DavDelete, DavDeleted, DavDownload, DavGone, DavKnown, DavListing,
     DavProblem, DavPut, DavPutOver, DavRead, DavReadState, DavUpdate, DavUpdated, DavWrite, DavWriteKind, DavWriteResult, DavWritten,
@@ -247,6 +247,8 @@ mod default_account_tests;
 #[cfg(test)]
 mod folder_order_tests;
 #[cfg(test)]
+mod folder_tree_tests;
+#[cfg(test)]
 mod gmail_labels_tests;
 #[cfg(test)]
 mod gmail_tests;
@@ -294,6 +296,8 @@ mod search_tests;
 mod send_warnings_tests;
 #[cfg(test)]
 mod sender_warnings_tests;
+#[cfg(test)]
+mod shown_hidden_tests;
 #[cfg(test)]
 mod shown_ids_tokenizer_tests;
 #[cfg(test)]

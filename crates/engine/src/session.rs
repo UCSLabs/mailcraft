@@ -1008,6 +1008,9 @@ pub struct Compose {
     /// shows stay until a cap needs the room, so that undo can bring one back; none is sent then.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<mailcraft_model::signature::Picture>,
+    /// Reopened inline pictures that still go as files when sent in Plain Text.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) pictures_as_files: BTreeSet<u32>,
     /// How many ids `pictures` have been given, so that none is given twice.
     #[serde(skip_serializing_if = "is_zero_u32")]
     pub picture_seq: u32,
@@ -1073,9 +1076,18 @@ impl Compose {
     /// Pictures still referenced by the text, including signature and quoted pictures; deleted pictures
     /// retained only for Undo do not count.
     pub fn has_pictures(&self) -> bool {
+        self.has_pictures_in_text(false)
+    }
+
+    /// Whether Plain Text omits any pictures instead of sending them as files.
+    pub fn omits_pictures_in_plain_text(&self) -> bool {
+        self.has_pictures_in_text(true)
+    }
+
+    fn has_pictures_in_text(&self, only_omitted: bool) -> bool {
         let held = self.body.text().pictures();
-        self.quote.as_ref().is_some_and(|q| !q.pictures.is_empty())
-            || self.pictures.iter().any(|p| held.contains(&p.id))
+        self.quote.as_ref().is_some_and(|q| !q.pictures.is_empty() && (!only_omitted || !q.forward))
+            || self.pictures.iter().any(|p| held.contains(&p.id) && (!only_omitted || !self.pictures_as_files.contains(&p.id)))
             || self.signature.as_ref().is_some_and(|s| s.pictures.iter().any(|p| held.contains(&p.id)))
             || self
                 .signature_html()
@@ -1627,6 +1639,18 @@ pub(crate) struct Undo {
     mail: bool,
 }
 
+/// The owner's steps of a mailbox another one took the place of while a command runs
+/// ([`Session::steps_aside`]), and the groups they had collapsed in it: see the session's fields
+/// of these names, and [`Prefs::collapsed_groups`].
+pub(crate) struct StepsAside {
+    history: Vec<Undo>,
+    redo: Vec<Undo>,
+    steps_moved: u64,
+    undo_send: Option<Id>,
+    undo_send_step: Option<u64>,
+    collapsed_groups: BTreeMap<Id, BTreeSet<String>>,
+}
+
 /// What a mailbox's documents refused to be let go of ([`Session::take_refused_documents`]).
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct RefusedDocuments {
@@ -1825,6 +1849,9 @@ pub struct Session {
     pub(crate) redo: Vec<Undo>,
     /// Counts every change to the steps to undo and redo ([`Session::undo_steps_moved`]).
     steps_moved: u64,
+    /// The steps, and the message Undo Send waits on, of the mailbox the command under way has put
+    /// another in place of: they come back with it should the command fail (#3417). Never saved.
+    steps_aside: Option<Box<StepsAside>>,
     /// What the last undo or redo couldn't do there (a delete for good, a message sent).
     undo_said: Vec<String>,
     rev: u64,
@@ -2233,6 +2260,7 @@ impl Session {
             history: Vec::new(),
             redo: Vec::new(),
             steps_moved: 0,
+            steps_aside: None,
             undo_said: Vec::new(),
             rev: 0,
             calendar_settled: None,
@@ -3335,6 +3363,8 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     fn search_words(&self, budget: &mut mailcraft_model::shown::ShownBudget<'_>) -> (std::collections::HashMap<Id, bool>, usize) {
         use std::cell::Cell;
+
+        use mailcraft_model::search::{Need, Read};
         let mut decided = std::collections::HashMap::new();
         let query = self.search_query();
         let Some(words) = self.words.as_ref().filter(|_| !query.is_empty()) else { return (decided, 0) };
@@ -3346,43 +3376,60 @@ impl Session {
                 (0..query.len()).map(|i| query.words_of(i).map(|(fields, w)| index.matching(w, fields))).collect();
             // (The messages in view from the folders' own lists, counted before the search; a search
             // of every mailbox walks the messages in place, building no list at each letter, #2594.)
-            for m in crate::list::messages_in_view(self) {
-                let Some(slot) = index.slot_of(m.id) else { continue };
-                let text_on_disk = crate::words::body_on_disk(m);
-                let unread_phrase = Cell::new(false);
-                let hit = query.matches_within(
-                    m,
-                    |at| self.offset_at(at),
-                    |i| {
-                        let set = sets.get(i)?.as_ref()?;
-                        if !set.has(slot) {
-                            return Some(false);
-                        }
-                        // A whole address (#301): its words only narrow the messages down, and the
-                        // address itself is looked at on each.
-                        if query.is_address_term(i) {
-                            return None;
-                        }
-                        let (fields, w) = query.words_of(i)?;
-                        if w.len() <= 1 {
-                            return Some(true);
-                        }
-                        // A phrase: its words one after another, looked at on the message.
-                        if fields & mailcraft_model::words::BODY != 0 && text_on_disk {
-                            unread_phrase.set(true);
-                            return Some(true);
-                        }
-                        None
-                    },
-                    || m.shown_within(budget).map(|shown| shown.text),
-                );
+            // What the index says of term `i` for `m`; `unread_phrase`: a phrase was taken to be there.
+            let known = |m: &Message, slot, unread_phrase: &Cell<bool>, i: usize| {
+                let set = sets.get(i)?.as_ref()?;
+                if !set.has(slot) {
+                    return Some(false);
+                }
+                // A whole address (#301): its words only narrow the messages down, and the
+                // address itself is looked at on each.
+                if query.is_address_term(i) {
+                    return None;
+                }
+                let (fields, w) = query.words_of(i)?;
+                if w.len() <= 1 {
+                    return Some(true);
+                }
+                // A phrase: its words one after another, looked at on the message.
+                if fields & mailcraft_model::words::BODY != 0 && crate::words::body_on_disk(m) {
+                    unread_phrase.set(true);
+                    return Some(true);
+                }
+                None
+            };
+            let mut settle = |m: &Message, hit: Option<bool>, unread_phrase: bool| {
                 // Said to be there before it was looked at: the whole query is looked at on
                 // the text as it is (a phrase that is there may make a `-` term fail).
-                if unread_phrase.get() {
+                if unread_phrase {
                     verify.push(m.id);
                 } else if let Some(hit) = hit {
                     decided.insert(m.id, hit);
                 }
+            };
+            // Those whose HTML must be laid out to tell whether they have attachments: worked out
+            // after the others, the newest first, as the list does with what it works out.
+            let mut costly = Vec::new();
+            for m in crate::list::messages_in_view(self) {
+                let Some(slot) = index.slot_of(m.id) else { continue };
+                let (unread_phrase, waits) = (Cell::new(false), Cell::new(false));
+                let read = |need: Need| {
+                    waits.set(need.files);
+                    if need.files { Read::default() } else { Read::within(m, need, budget) }
+                };
+                let hit = query.matches_within(m, |at| self.offset_at(at), |i| known(m, slot, &unread_phrase, i), read);
+                if waits.get() {
+                    costly.push((m, slot));
+                } else {
+                    settle(m, hit, unread_phrase.get());
+                }
+            }
+            costly.sort_unstable_by_key(|(m, _)| std::cmp::Reverse((crate::list::when(m), m.id)));
+            for (m, slot) in costly {
+                let unread_phrase = Cell::new(false);
+                let read = |need| Read::within(m, need, budget);
+                let hit = query.matches_within(m, |at| self.offset_at(at), |i| known(m, slot, &unread_phrase, i), read);
+                settle(m, hit, unread_phrase.get());
             }
         }
         let mut unread = 0;
@@ -3392,7 +3439,7 @@ impl Session {
                 None
             } else {
                 match self.loaded_message_where(id, |_| false) {
-                    Ok(m) => query.matches_within(&m, |at| self.offset_at(at), |_| None, || m.shown_within(budget).map(|shown| shown.text)),
+                    Ok(m) => query.matches_within(&m, |at| self.offset_at(at), |_| None, |need| Read::within(&m, need, budget)),
                     Err(_) => Some(false),
                 }
             };
@@ -4459,7 +4506,7 @@ impl Session {
                 // which counts it as not searched.
                 let mut budget = mailcraft_model::shown::ShownBudget::of(self.search_work_left);
                 let hit = lean.as_ref().and(self.search_pass.as_ref()).and_then(|(q, _)| {
-                    q.matches_within(m, |at| self.offset_at(at), |_| None, || m.shown_within(&mut budget).map(|shown| shown.text))
+                    q.matches_within(m, |at| self.offset_at(at), |_| None, |need| mailcraft_model::search::Read::within(m, need, &mut budget))
                 });
                 self.search_work_left = budget.work;
                 if let (Some(hit), Some((_, hits))) = (hit, &mut self.search_pass) {
@@ -5249,6 +5296,7 @@ impl Session {
     /// writes; a mailbox with no file of its own is one each time (File › New, a mailbox handed
     /// over as `data`).
     pub fn replace_mailbox(&mut self, mailbox: Mailbox, from: Option<std::path::PathBuf>) {
+        self.put_steps_aside();
         if from.is_none() || from != self.path {
             self.prefs.collapsed_groups.clear();
         }
@@ -6133,6 +6181,41 @@ impl Session {
         done
     }
 
+    /// Another mailbox takes this one's place: while a command runs, which may yet be refused, its
+    /// steps are put aside. (Those of the mailbox the command started with, should it do so twice.)
+    fn put_steps_aside(&mut self) {
+        if !self.in_command() || self.steps_aside.is_some() {
+            return;
+        }
+        self.steps_aside = Some(Box::new(StepsAside {
+            history: std::mem::take(&mut self.history),
+            redo: std::mem::take(&mut self.redo),
+            steps_moved: self.steps_moved,
+            undo_send: self.undo_send,
+            undo_send_step: self.undo_send_step,
+            collapsed_groups: self.prefs.collapsed_groups.clone(),
+        }));
+    }
+
+    /// A command is done: the steps it put aside with the mailbox go back with it when it failed
+    /// (#3417). `outer`: those the command it ran inside had put aside before it, which may still
+    /// fail and is handed these otherwise.
+    fn settle_steps_aside(&mut self, outer: Option<Box<StepsAside>>, went_through: bool) {
+        let aside = std::mem::replace(&mut self.steps_aside, outer);
+        let Some(was) = aside else { return };
+        if !went_through {
+            self.history = was.history;
+            self.redo = was.redo;
+            // (The same steps, so the same count: what was asked or noted of them still holds.)
+            self.steps_moved = was.steps_moved;
+            self.undo_send = was.undo_send;
+            self.undo_send_step = was.undo_send_step;
+            self.prefs.collapsed_groups = was.collapsed_groups;
+        } else if self.in_command() && self.steps_aside.is_none() {
+            self.steps_aside = Some(was);
+        }
+    }
+
     // ---- commands ----
 
     /// Whether a command is running: one it runs itself is run inside it.
@@ -6379,6 +6462,7 @@ impl Session {
             let from = if id == "edit.redo" { &self.redo } else { &self.history };
             (self.history.len(), self.redo.len(), from.last().cloned())
         });
+        let steps_outer = self.steps_aside.take();
         let run = spec.run;
         // Last-resort guard (never-crash): a panic in a command becomes an error and the state is restored.
         let outer = self.swaps.replace(Swaps::default());
@@ -6467,6 +6551,7 @@ impl Session {
         if result.is_ok() && self.agent.is_some() {
             crate::agent::mark_agent_contacts(&before.mailbox, &mut self.mailbox);
         }
+        self.settle_steps_aside(steps_outer, result.is_ok());
         match &result {
             Ok(_) => {
                 // Whatever put the caret there (a format, an account, a signature, an undo, an agent).
@@ -6631,6 +6716,12 @@ impl Session {
                 // servers' documents are looked for beside that file, #3411.)
                 self.path = path;
                 self.dirty |= dirty;
+                // While a group is collapsed, what is read is known from the list's rows
+                // ([`Session::reading`]): built again here, as `normalize` does after a command
+                // that goes through, so that the next command finds the message selected.
+                if self.folds_now() {
+                    self.groups_changed();
+                }
             }
         }
         self.settle_dav_aside(dav_outer, result.is_ok());
@@ -6757,7 +6848,7 @@ pub(crate) fn is_readable_calendar_part(a: &Attachment) -> bool {
 /// [`mailcraft_model::shown`]): a part to bring in with the body. Whether it is a picture is told
 /// by its bytes once they are here.
 fn shown_in(ids: &ShownIds, a: &Attachment) -> bool {
-    ids.shows(&a.content_id)
+    ids.may_show(&a.content_id)
 }
 
 /// Bring the body of `m` and the attachments `pick` chooses into it, through `fetch`. Stops at

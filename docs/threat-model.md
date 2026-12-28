@@ -74,8 +74,9 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   (`xtask/text-part-readers.txt`), so a new reader has to choose.
 - **A file is never hidden by what the body says of it.** A part is shown in place, and left out
   of the attachment list, `has:attachment`, the rules that look for an attachment and a reply's
-  quote, only when an `<img>` of the body asks for it by `cid:` and it is a PNG, JPEG, GIF or WebP
-  by its own bytes; a `cid:` anywhere else (text, a comment, a link) or a file of another kind is
+  quote, only when an `<img>` of the body asks for it by `cid:` where some look of the message has
+  a place for it and it is a PNG, JPEG, GIF or WebP by its own bytes; a `cid:` anywhere else (text,
+  a comment, a link, an `<img>` the body hides in every look, #2806) or a file of another kind is
   listed (`crates/model/src/shown.rs`, one bounded reader for the list, a reply, the parts brought
   in with a body and a `.pst` file's inline pictures; AU3-15). While a body is kept outside
   memory, only a part that is a picture is taken to be one it shows.
@@ -529,8 +530,9 @@ Watches or changes traffic between MailCraft and its servers.
   the host `autodiscover.<domain>` is an alias of (CNAME; `mailcraft_net::autodiscover_hosts`).
   The Autodiscover hosts only choose a page, and none of them is asked anything for it:
   Microsoft's is Microsoft 365, signed in on Microsoft's page; cPanel's is IMAP; any other is a
-  question to the owner, an Exchange server or IMAP, with neither the default. IMAP is the servers
-  the RFC 6186 records name, else the guess.
+  question to the owner, an Exchange server or IMAP, with neither the default, unless the domain
+  names its IMAP server itself (those SRV records, or its own autoconfig document): then it is IMAP,
+  unasked, on a page that offers the Exchange server (#3231). IMAP is the servers the RFC 6186 records name, else the guess.
 - **The alias step** ([autodiscover.md](autodiscover.md) specifies it). The Exchange server search
   (`crates/ews/src/autodiscover.rs`) asks the alias's host too, after the SRV record's targets, at
   port 443, at most two. It takes the place of MS-OXDISCO §3.1.5.4, the plain-HTTP redirect, which
@@ -791,7 +793,12 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   is a `mailto:` link (which the compose command reads as RFC 6068 says, taking only the
   recipients, the subject and the body, without line breaks in a header) or the whole path of a
   message, calendar, contact, mbox or `.mailcraft` file that is there and can be read, at most 32
-  message files at a time; anything else is dropped, and only how many is logged. A file is opened
+  message files at a time; anything else is dropped, and only how many is logged. The desktop's
+  activation token the later start was given (`XDG_ACTIVATION_TOKEN`, else `DESKTOP_STARTUP_ID`;
+  Linux and the BSDs, #1059) goes with it as one more field, kept only as opaque text of at most 4 KB
+  without control characters or spaces, never logged, so that the window may come forward under
+  Wayland; a bad one is dropped and the links still open, and an older MailCraft ignores the
+  field. A file is opened
   once, without waiting (`O_NONBLOCK` on Unix), checked through that handle to be a regular file
   and read from it (`mailcraft_engine::io::read_regular_file`), so a pipe or device swapped in
   for it is refused rather than read or waited on; every open of a `.mailcraft` file
