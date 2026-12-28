@@ -759,8 +759,8 @@ fn get(s: &mut Session, v: &Value) -> CmdResult {
         if let Some(format) = encrypted {
             o.insert("encryptedFormat".into(), Value::String(format.as_str().into()));
         }
-        // What the account's own server says of SPF, DKIM and DMARC (#1472), from its topmost
-        // `Authentication-Results` alone; left out when it says nothing, never guessed.
+        // What the account's own server says of SPF, DKIM and DMARC (#1472), from the
+        // `Authentication-Results` it wrote alone; left out when it says nothing, never guessed.
         if let Some(a) = mailcraft_model::auth_results::summary(s.mailbox.account(m.account), &m) {
             let mut auth = serde_json::Map::new();
             for (key, value) in [("spf", a.spf), ("dkim", a.dkim), ("dkimDomain", a.dkim_domain), ("dmarc", a.dmarc)] {
