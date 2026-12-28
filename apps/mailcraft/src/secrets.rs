@@ -78,26 +78,27 @@ mod os {
     /// (KeePassXC answers with success and no items), so finding nothing has to be told apart (#3186).
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn secret_service_state() -> StoreState {
-        use zbus::blocking::{Proxy, connection, proxy};
-        use zbus::zvariant::OwnedObjectPath;
+        use zbus::{OwnedObjectPath, Proxy, block_on, connection, proxy};
         /// Longest all of it may take, connecting included.
         const WAIT: std::time::Duration = std::time::Duration::from_secs(2);
         const BUS_NAME: &str = "org.freedesktop.secrets";
         let ask = || -> zbus::Result<StoreState> {
-            let bus = connection::Builder::session()?.method_timeout(WAIT).build()?;
+            let bus = block_on(connection::Builder::session().method_timeout(WAIT).build())?;
             let at = |path: OwnedObjectPath, interface: &'static str| -> zbus::Result<Proxy<'_>> {
-                proxy::Builder::new(&bus)
-                    .destination(BUS_NAME)?
-                    .path(path)?
-                    .interface(interface)?
-                    .cache_properties(zbus::proxy::CacheProperties::No)
-                    .build()
+                block_on(
+                    proxy::Builder::new(&bus)
+                        .destination(BUS_NAME)
+                        .path(path)
+                        .interface(interface)
+                        .cache_properties(proxy::CacheProperties::No)
+                        .build(),
+                )
             };
             let root = OwnedObjectPath::try_from("/org/freedesktop/secrets")?;
-            let collections: Vec<OwnedObjectPath> = at(root, "org.freedesktop.Secret.Service")?.get_property("Collections")?;
+            let collections: Vec<OwnedObjectPath> = block_on(at(root, "org.freedesktop.Secret.Service")?.get_property("Collections"))?;
             let paths = collections.iter().map(|path| path.as_str().to_string()).collect();
             Ok(seen(paths, |path| {
-                let locked = || at(OwnedObjectPath::try_from(path)?, "org.freedesktop.Secret.Collection")?.get_property("Locked");
+                let locked = || block_on(at(OwnedObjectPath::try_from(path)?, "org.freedesktop.Secret.Collection")?.get_property("Locked"));
                 locked().unwrap_or(true)
             }))
         };
@@ -279,6 +280,17 @@ mod os {
             Ok(self.piece(key, "n")?.and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=MAX_PIECES).contains(n)))
         }
 
+        /// The secret under `key`, put together; nothing when a piece isn't there or can't be read.
+        fn whole(&self, key: &str) -> Result<Option<String>, StoreTrouble> {
+            let Some(count) = self.count(key)? else { return Ok(None) };
+            let mut secret = String::new();
+            for i in 0..count {
+                let Some(piece) = self.piece(key, &i.to_string())? else { return Ok(None) };
+                secret.push_str(&piece);
+            }
+            Ok(Some(secret))
+        }
+
         /// Delete all that is kept under `key`: whether anything was, or nothing when some of it
         /// couldn't be. The first time the store can't be used is the last it is asked: every
         /// question could prompt again (#3186).
@@ -329,11 +341,20 @@ mod os {
 
     impl SecretStore for OsStore {
         fn get(&self, key: &str) -> Option<String> {
-            let mut secret = String::new();
-            for i in 0..self.count(key).ok()?? {
-                secret.push_str(&self.piece(key, &i.to_string()).ok()??);
-            }
-            Some(secret)
+            self.whole(key).ok().flatten()
+        }
+
+        /// (An entry that is there and can't be read, such as one found twice that doesn't agree, is
+        /// no "nothing there": whoever would then make a new one must not take its place.)
+        fn read(&self, key: &str) -> Result<Option<String>, SecretError> {
+            // (The first trouble is the last question, and is noted.)
+            let read = || -> Result<_, StoreTrouble> {
+                match self.whole(key)? {
+                    None if self.present(key, "n")? || self.present(key, "0")? => Ok(Err(SecretError::Refused)),
+                    got => Ok(Ok(got)),
+                }
+            };
+            read().unwrap_or(Err(SecretError::Refused))
         }
 
         fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {

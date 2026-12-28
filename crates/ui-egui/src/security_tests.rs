@@ -151,7 +151,7 @@ fn an_import_goes_to_the_host_and_keeps_public_facts_only() {
     assert!(!prefs.contains("PGP PRIVATE KEY") && !prefs.contains("a file"));
     // Removing the program's data takes the key out of the credential store too.
     let keys = security::take_imported(w.state_mut());
-    assert!(crate::data_removal::forget_in_store(Some(&*store), keys, Vec::new()).0.is_empty());
+    assert!(crate::data_removal::forget_in_store(Some(&*store), keys, Vec::new(), &[], Default::default()).imported_left.is_empty());
     assert!(store.0.lock().unwrap().is_empty() && w.state().ui.imported_keys.is_empty());
 }
 

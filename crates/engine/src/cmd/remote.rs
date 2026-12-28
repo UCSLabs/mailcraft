@@ -87,7 +87,7 @@ use mailcraft_model::zoned;
 use mailcraft_model::{
     Account, Attendee, Calendar, Contact, Event, FolderKind, Id, Importance, Mailbox, OnlineMeeting, Origin, Proposal, Response, Rights,
 };
-use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
+use mailcraft_time::{Date, DateTime, Timestamp, Zone};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
@@ -250,9 +250,11 @@ pub fn keeper<'a>(mailbox: &'a Mailbox, origin: &Origin) -> Option<&'a Account> 
     if origin.is_local() { None } else { mailbox.account(origin.account) }
 }
 
-/// What an account is called when something is said about its server.
-pub(crate) fn who(account: &Account) -> &str {
-    [account.name.trim(), account.email.trim()].into_iter().find(|name| !name.is_empty()).unwrap_or("its account")
+/// What an account is called when something is said about its server: its name as names are
+/// shown (#454), else its address.
+pub(crate) fn who(account: &Account) -> String {
+    let name = account.shown_name(120);
+    if name.is_empty() { "its account".into() } else { name }
 }
 
 /// Refuse to change `what` ("calendar") when an account's server keeps it: the change
@@ -536,7 +538,7 @@ pub(super) fn owner<'a>(mailbox: &'a Mailbox, account: Id, email: &str) -> Resul
     // A download for another account (the mailbox was replaced while it was under way) would fill
     // this one's calendar with a stranger's.
     if !email.trim().is_empty() && !owner.email.trim().eq_ignore_ascii_case(email.trim()) {
-        return Err(failed!("this download was for another account, not for {name}", name = owner.name));
+        return Err(failed!("this download was for another account, not for {name}", name = owner.shown_name(120)));
     }
     Ok(owner)
 }
@@ -646,11 +648,10 @@ pub fn series_from_remote(remote: &RemoteEvent, owner: &str, offset_at: &dyn Fn(
     }
     // Of a series whose zone nobody says, the rule counts its days where the series was made.
     // Here, the first of them may be the day before or the day after, and so then is every other.
-    let shift = remote.series_day.map_or(0, |day| day.days_until(event.start.date));
+    let first = remote.series_day.unwrap_or(event.start.date);
+    let shift = first.days_until(event.start.date);
     if shift == 1 || shift == -1 {
-        rule.by_day = rule.by_day.iter().map(|day| Weekday::from_index((i64::from(day.index()) + shift).rem_euclid(7))).collect();
-        rule.by_day.sort();
-        rule.until = rule.until.map(|until| until.add_days(shift));
+        rule = rule.moved(first, shift);
     }
     event.recurrence = Some(rule);
     event
@@ -924,6 +925,13 @@ pub(crate) fn writable(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> 
         Some(c) if !c.can_edit() && keeper(mailbox, &c.origin).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap) => {
             Err(failed!("The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet.", name = c.name))
         }
+        // A Microsoft 365 group's (#2353): Graph never says it can be changed; the job does,
+        // for a member whose sign-in may change groups. Which of those it lacked isn't kept, so
+        // each is named.
+        Some(c) if !c.can_edit() && is_group_calendar(mailbox, calendar) => Err(failed!(
+            "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: your organisation's administrator hasn't allowed MailCraft to change groups (Group.ReadWrite.All) or your organisation asks for a further step of signing in first, this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars.",
+            name = c.name
+        )),
         Some(c) if !c.can_edit() && keeper(mailbox, &c.origin).is_some() => {
             if c.rights == Rights::FreeBusy {
                 Err(failed!("The calendar \"{name}\" only shows when its owner is busy: this account can't change it.", name = c.name))
@@ -1018,6 +1026,10 @@ pub(super) fn shown_whole(raw: &str, e: &Event) -> bool {
     if raw.contains('\u{FFFD}') {
         return false;
     }
+    // (Nor does one show it that has only some of its rule's days.)
+    if e.recurrence.as_ref().is_some_and(|rule| rule.partly) {
+        return false;
+    }
     let rules = usize::from(e.recurrence.is_some());
     mailcraft_ical::shape(raw).is_some_and(|d| d.events == 1 && !d.people && !d.own_days && d.rules == rules)
 }
@@ -1036,6 +1048,14 @@ pub(crate) fn writable_for_new(s: &Session, calendar: Id) -> Result<(), CmdError
     Err(failed!("The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet.", name = name))
 }
 
+/// Whether `calendar` is a Microsoft 365 group's, opened by its address (#2353): the account
+/// keeps the group's id with the address.
+pub(crate) fn is_group_calendar(mailbox: &Mailbox, calendar: Id) -> bool {
+    let Some(c) = mailbox.calendar(calendar) else { return false };
+    let Some(address) = mailcraft_model::remote::opened_address(&c.origin.id) else { return false };
+    keeper(mailbox, &c.origin).is_some_and(|a| a.opened_calendars.iter().any(|o| !o.group.is_empty() && o.address.eq_ignore_ascii_case(&address)))
+}
+
 /// An event was made in (or put into) a calendar that a server keeps: it is that server's from
 /// now on, and the server is to be told. Nothing to do for a calendar of the mailbox's own;
 /// refused for one the account may only read.
@@ -1052,6 +1072,8 @@ pub(crate) fn note_created(s: &mut Session, id: Id) -> Result<(), CmdError> {
     let mailbox = &mut s.mailbox;
     let made = mailbox.event_mut(id)?;
     made.origin = Origin { account, ..Default::default() };
+    // (Moved here from another server's calendar: this one gets all that is here.)
+    made.categories_cut = false;
     // (A calendar server names the event by its UID, and the resource by the token.)
     if dav && made.uid.is_empty() {
         made.uid = token.clone();
@@ -1075,6 +1097,13 @@ pub(crate) fn note_changed(mailbox: &mut Mailbox, before: &Event, offset_at: &dy
         dav_changeable(before, &now)?;
     }
     let waiting = |change: &EventChange| change.kind == EventChangeKind::Update && change.account == account && change.remote == now.origin.id;
+    // (Against what the server has, not a longer text typed here since.)
+    let theirs = mailbox.event_changes.iter().find(|change| waiting(change)).and_then(|change| change.base.as_deref()).unwrap_or(before);
+    if dav_addable(mailbox, before.calendar) && super::dav_sync::writes_over_cut(theirs, before, &now) {
+        return Err(fail(
+            "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server.",
+        ));
+    }
     match mailbox.event_changes.iter().position(waiting) {
         Some(at) => {
             let back = mailbox
@@ -1122,9 +1151,10 @@ pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), 
         let original = original.map(|change| (change.replaces.clone(), change.base.clone()));
         // A new appointment for a calendar server may be there already, the answer to its put lost
         // (#209 D6): what it would be called there is to be deleted once a read shows it as it went,
-        // and its calendar is read whole next, which settles that when it never got there.
+        // and its calendar is read whole next, which settles that when it never got there. (One that
+        // never went, [`EventChange::unsettled`], leaves nothing to delete.)
         let sent_to =
-            mailbox.event_changes.iter().find(making).filter(|change| change.replaces.is_empty() && !change.token.is_empty()).and_then(|change| {
+            mailbox.event_changes.iter().find(making).filter(|change| change.replaces.is_empty() && change.unsettled()).and_then(|change| {
                 let calendar = mailbox.calendar(before.calendar).filter(|c| dav_addable(mailbox, c.id))?;
                 Some((super::dav_sync::resource_at(&calendar.origin.id, &change.token), calendar.origin.id.clone(), change.tried.clone()))
             });
@@ -2979,8 +3009,8 @@ pub const LOCAL_CALENDAR: &str = "On this computer";
 /// that can't is given a calendar of its own when it is made); when it holds events it stays,
 /// under a name that says where it lives. A calendar the owner made, under a name of the
 /// owner's, is left alone. And a server's calendar that was named after its account, as it once
-/// was, is called what the server calls it.
-fn settle_calendars(mailbox: &mut Mailbox) {
+/// was, is called what the server calls it. Whether any of that changed the mailbox.
+fn settle_calendars(mailbox: &mut Mailbox) -> bool {
     let server_kept = |mailbox: &Mailbox, calendar: &Calendar| keeper(mailbox, &calendar.origin).is_some();
     // (A JMAP account's calendars, #1072, and those of a calendar server, #209, are only read: new
     // events still go to the mailbox's own, which stays as it is beside them.)
@@ -2988,9 +3018,10 @@ fn settle_calendars(mailbox: &mut Mailbox) {
         keeper(mailbox, &calendar.origin).is_some_and(|a| a.kind != mailcraft_model::AccountKind::Jmap) && !from_dav(mailbox, calendar)
     };
     if !mailbox.calendars.iter().any(|calendar| takes_events(mailbox, calendar)) {
-        return;
+        return false;
     }
-    rehome_strays(mailbox);
+    let rehomed = rehome_strays(mailbox);
+    let listed: Vec<(Id, String)> = mailbox.calendars.iter().map(|calendar| (calendar.id, calendar.name.clone())).collect();
     let renamed: Vec<Id> = mailbox
         .calendars
         .iter()
@@ -3014,12 +3045,14 @@ fn settle_calendars(mailbox: &mut Mailbox) {
         }
     }
     mailbox.calendars.retain(|calendar| !(own.contains(&calendar.id) && !in_use.contains(&calendar.id)));
+    rehomed || mailbox.calendars.len() != listed.len() || mailbox.calendars.iter().zip(&listed).any(|(now, was)| now.name != was.1)
 }
 
 /// An event of the owner's own in a calendar that a server keeps (an `.ics` file put one there
 /// before #1050) is on that server nowhere, and nothing would ever send it: it goes to a calendar
 /// on this computer, which says where it is and offers to move it to the account's calendar.
-fn rehome_strays(mailbox: &mut Mailbox) {
+/// Whether there were any to move.
+fn rehome_strays(mailbox: &mut Mailbox) -> bool {
     let served = |mailbox: &Mailbox, calendar: Id| mailbox.calendar(calendar).is_some_and(|c| keeper(mailbox, &c.origin).is_some());
     // What is on its way to a server is never a stray: one made or moved into a server's
     // calendar has that account in its origin from then on ([`note_created`], [`note_moved`]),
@@ -3028,7 +3061,7 @@ fn rehome_strays(mailbox: &mut Mailbox) {
     let stray = |e: &Event| e.origin.is_local() && !waiting.contains(&e.id) && served(mailbox, e.calendar);
     let strays: Vec<Id> = mailbox.events.values().filter(|e| stray(e)).map(|e| e.id).take(MAX_STRAYS).collect();
     if strays.is_empty() {
-        return;
+        return false;
     }
     // (One that is shown, when there is one: what was in view stays in view.)
     let own = || mailbox.calendars.iter().filter(|c| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed());
@@ -3039,13 +3072,14 @@ fn rehome_strays(mailbox: &mut Mailbox) {
             mailbox.calendars.push(Calendar { id, name: LOCAL_CALENDAR.into(), color, visible: true, ..Default::default() });
             id
         }
-        None => return,
+        None => return false,
     };
     for id in strays {
         if let Ok(event) = mailbox.event_mut(id) {
             event.calendar = home;
         }
     }
+    true
 }
 
 /// Most events [`rehome_strays`] moves in one go (the rest at the next download).
@@ -3657,9 +3691,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     merged.unverified = mailbox.event_checks.iter().filter(|check| check.account == account).count();
     merged.checked = mailbox.event_checks != before_checks;
     // And beside the server's calendar, the mailbox's own says where it lives, or goes.
-    let listed: Vec<(Id, String)> = mailbox.calendars.iter().map(|calendar| (calendar.id, calendar.name.clone())).collect();
-    settle_calendars(mailbox);
-    merged.settled |= mailbox.calendars.len() != listed.len() || mailbox.calendars.iter().zip(&listed).any(|(now, was)| now.name != was.1);
+    merged.settled |= settle_calendars(mailbox);
     Ok(merged)
 }
 
@@ -3776,6 +3808,10 @@ pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merg
     if calendar.starts_with(mailcraft_model::remote::OPENED_PREFIX) && !here(calendar) {
         return Ok(Merged::default());
     }
+    // Nothing in it changed since it was last read whole: nothing here changes either (#2594).
+    if download.unchanged {
+        return Ok(Merged::default());
+    }
     let (offset_at, now) = (offset_of(s), s.now());
     // A change that no download has been able to say anything about for a day is not waited
     // for any longer (its event is outside everything that is asked for).
@@ -3797,11 +3833,16 @@ pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merg
 
 /// Take in the contacts a host downloaded ([`merge_contacts`]). Not an undo step, as [`apply_events`].
 pub fn apply_contacts(s: &mut Session, download: &ContactsDownload) -> CmdResult {
+    Ok(take_in_contacts(s, download)?.json(download.complete))
+}
+
+/// [`apply_contacts`]' work, and what it came to.
+pub(super) fn take_in_contacts(s: &mut Session, download: &ContactsDownload) -> Result<Merged, CmdError> {
     let merged = merge_contacts(&mut s.mailbox, download)?;
     if merged.changed() {
         s.mailbox_changed();
     }
-    Ok(merged.json(download.complete))
+    Ok(merged)
 }
 
 /// Remove everything that came from the server of `account`: its events, its contacts and the
@@ -4032,7 +4073,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         }
         dropped.extend(tidy_changes(mailbox));
     }
-    settle_calendars(mailbox);
+    let settled = settle_calendars(mailbox);
     let before = s.mailbox.account(account).map(|a| a.opened_calendars.clone());
     // A Microsoft 365 group opened by its address (#2353): its id is kept with the address, and
     // its calendar is read at the group from now on, without asking at the address again.
@@ -4047,7 +4088,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     }
     let about_opened = super::calendar_opened::after_list(s, account, &download.refused);
     let changed_list = s.mailbox.account(account).map(|a| a.opened_calendars.clone()) != before;
-    if added + updated + gone.len() > 0 || changed_list {
+    if added + updated + gone.len() > 0 || changed_list || settled {
         s.mailbox_changed();
     }
     Ok(json!({
@@ -4263,6 +4304,9 @@ fn apply_categories_command(s: &mut Session, v: &Value) -> CmdResult {
 fn forget_command(s: &mut Session, v: &Value) -> CmdResult {
     let account = p::req_id(v, "account")?;
     let gone = forget(s, account)?;
+    // Nor are an Exchange server's calendars read from where they were read up to: a server that
+    // says nothing changed would bring none of them back (#3027 review).
+    s.ews_calendar_states.remove(&account);
     // Its calendar server's calendars went too (#209): they are read from the start again, not from
     // where the last read stopped, which would bring only what changed since.
     if let Some(server) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()) {

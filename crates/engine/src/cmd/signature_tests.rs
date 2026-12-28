@@ -314,8 +314,9 @@ fn reopened_draft_signature_parts_over_the_caps_fall_back_without_a_big_part() {
         assert_eq!(kept, if restored { count } else { 0 });
         assert!(c.signature.iter().flat_map(|sig| &sig.parts).all(|p| p.data.len() <= mailcraft_html::MAX_DATA_PICTURE_BYTES));
         assert!(c.pictures.iter().all(|p| p.data.len() <= mailcraft_model::pictures::MAX_PICTURE_BYTES));
-        // Refused as the signature's own, they stay the draft's files: nothing is lost.
-        assert_eq!(c.attachments.len(), if restored { 0 } else { count });
+        // Refused as the signature's own, they stay the draft's files or, as any part the text
+        // shows (#2579), come back as pictures of the text: nothing is lost.
+        assert_eq!(c.attachments.len() + c.pictures.len(), if restored { 0 } else { count });
         assert!(c.body.plain().contains("Visible message"));
         run(&mut s, "compose.saveDraft", json!({}));
     }
@@ -1115,4 +1116,57 @@ fn an_expanded_draft_prefix_that_would_be_truncated_leaves_the_saved_draft_intac
     assert!(s.compose.is_none());
     assert!(s.run("compose.saveDraft", &json!({})).is_err());
     assert_eq!(s.mailbox.message(draft).unwrap().body, saved);
+}
+
+#[test]
+fn only_replies_with_an_html_signature_promote_plain_text_to_html() {
+    use mailcraft_model::{Address, Body, FolderKind, Message};
+
+    let mut s = session();
+    let account = account(&s);
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let original = s
+        .mailbox
+        .add_message(Message {
+            account,
+            folder: inbox,
+            from: Address::new("Kit", "kit@example.org"),
+            subject: "Original".into(),
+            body: Body { text: "Original <plain> words".into(), html: None },
+            ..Default::default()
+        })
+        .unwrap();
+    let signature = r#"<p><a href="https://example.org/signature">My sign-off</a></p>"#;
+    run(&mut s, "signature.set", json!({"name": "Reply Plain", "text": "My sign-off"}));
+    run(&mut s, "signature.set", json!({"name": "Reply HTML", "text": ""}));
+    run(&mut s, "signature.html", json!({"name": "Reply HTML", "html": signature}));
+
+    for (command, rich_signature, expect_html) in [
+        ("mail.reply", false, false),
+        ("mail.replyAll", false, false),
+        ("mail.forward", true, false),
+        ("mail.reply", true, true),
+        ("mail.replyAll", true, true),
+    ] {
+        let selected = if rich_signature { "Reply HTML" } else { "Reply Plain" };
+        run(&mut s, "signature.defaults", json!({"account": account, "reply": selected}));
+        run(&mut s, command, json!({"id": original}));
+        let compose = s.compose.as_ref().unwrap();
+        assert!(compose.body.plain().contains("Original <plain> words"), "{command}");
+        assert!(compose.body.plain().contains("My sign-off"), "{command}");
+        let draft = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+        let body = &s.mailbox.message(draft).unwrap().body;
+        assert_eq!(body.html.is_some(), expect_html, "{command} with {selected}");
+        if expect_html {
+            let html = body.html.as_deref().unwrap();
+            assert!(html.contains("https://example.org/signature"), "{html}");
+            assert!(html.contains("Original &lt;plain&gt; words"), "{html}");
+            run(&mut s, "compose.formatPlain", json!({}));
+            run(&mut s, "compose.saveDraft", json!({}));
+            let body = &s.mailbox.message(draft).unwrap().body;
+            assert!(body.html.is_none());
+            assert!(body.text.contains("My sign-off") && body.text.contains("Original <plain> words"));
+        }
+        run(&mut s, "compose.discard", json!({}));
+    }
 }

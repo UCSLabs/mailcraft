@@ -125,6 +125,8 @@ impl MailApp {
             }
         }
         self.server_searching = Default::default();
+        // (And the sign-ins its jobs were started with, GHSA-m8gv-9w82-whgj.)
+        self.job_sign_ins.clear();
         // What was known of Exchange server calendars' reads is the old mailbox's (#2418).
         self.ews_calendar_forget();
         // What came of unsubscribing (#1207) is the old mailbox's: its message ids may name
@@ -156,7 +158,10 @@ impl MailApp {
         self.session.driver.round.queue.clear();
         self.session.driver.round.inbox_queue.clear();
         self.session.driver.round.push_only_next.clear();
+        self.session.driver.round.light_next.clear();
         self.token_retried.clear();
+        // (Its account ids are other accounts in the mailbox that comes.)
+        self.ews_carried.clear();
         self.shared_checking.clear();
         self.session.sync_progress = Default::default();
         self.session.sync_status.clear();

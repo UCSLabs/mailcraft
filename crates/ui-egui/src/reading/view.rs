@@ -170,6 +170,8 @@ fn in_pieces(blocks: Vec<Block>) -> (Vec<Block>, Vec<Option<Glue>>) {
                 inset: block.inset,
                 image_padding: block.image_padding,
                 line: block.line,
+                item: block.item,
+                leads: block.leads.clone(),
             });
             cuts.push((n > 0).then_some(glue));
         }
@@ -220,9 +222,9 @@ struct Key {
     /// The colour of a link that names none ([`super::colors`]): it follows the accent, so
     /// choosing another accent lays out again.
     link: egui::Color32,
-    /// Whether kanji are drawn in their Japanese shapes ([`crate::theme::japanese_preferred`],
-    /// #1870): the faces change but not their generation, so turning it on or off lays out again.
-    japanese: bool,
+    /// Which region's shapes the Han characters are drawn in ([`crate::theme::cjk_preferred`],
+    /// #1870, #3358): the faces change but not their generation, so changing it lays out again.
+    cjk: Option<crate::theme::Cjk>,
     /// The display scale and the height of a line of text, as bits: the fonts or the zoom changed.
     scale: u32,
     line: u32,
@@ -563,7 +565,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         light: light && Tokens::get(&ctx).dark,
         high_contrast: t.high_contrast,
         link: t.accent_text,
-        japanese: crate::theme::japanese_preferred(&ctx),
+        cjk: crate::theme::cjk_preferred(&ctx),
         scale: ctx.pixels_per_point().to_bits(),
         line: ctx.fonts_mut(|f| f.row_height(&regular(super::layout::BASE_SIZE))).to_bits(),
         remote: showing.then(|| entry.doc.remote.iter().filter(|url| matches!(pictures.remote_peek(url), Some(Remote::Ready(_)))).count()),
@@ -619,9 +621,13 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         (entry.key, entry.laid) = (Some(key), next);
     }
     drop(pictures);
+    let can_open_with = app.services.open_file_with.is_some();
     // The words of the search in view, tinted in the message being read from its list (#2086).
     let found = (place == Place::Pane).then(|| crate::search_marks::Found::in_view(app, &ctx, mailcraft_model::words::BODY)).flatten();
     let mut state = app.text_selection.state(place);
+    if let Some(state) = state.as_deref_mut() {
+        state.set_can_open_with(can_open_with);
+    }
     // A copy that waited for the layout to be whole is due now.
     let due = state.as_deref_mut().and_then(|state| state.bind(&entry.doc, entry.laid.done));
     let found = found.map(|found| found_in_texts(&ctx, &entry.message, entry.key, &entry.laid, &found));
@@ -937,7 +943,17 @@ pub fn paint(
             }
         }
         let (on_link, on_picture) = (state.menu_link(), state.menu_picture());
-        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link.as_ref(), on_picture.as_ref()));
+        let can_open_with = state.can_open_with();
+        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link.as_ref(), on_picture.as_ref(), can_open_with));
+        // A double-click on a picture opens it with the computer's program for pictures, as one
+        // on an attachment does (#288). A picture that is a link is followed by one click instead.
+        if asked.is_none()
+            && link.is_none()
+            && response.double_clicked()
+            && let Some(pick) = picture_hit.and_then(|picture| state.pick(picture))
+        {
+            asked = Some(Action::OpenPicture(pick, false));
+        }
     }
     // While a drag selects, nothing pops up under it; nor over a menu, which opens right where
     // the pointer is.

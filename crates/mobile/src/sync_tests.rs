@@ -9,11 +9,14 @@ use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
 use mailcraft_engine::Session;
+use mailcraft_engine::sync_driver::waiting_to_go;
 use mailcraft_host::graph::{GraphRequest, GraphResult};
 use mailcraft_host::secrets::secret_key;
 use mailcraft_host::sync::SendReceive;
-use mailcraft_model::sync::{FolderListing, GraphFolder, GraphMailResult, GraphMessage, MessagePage, ServerMessage, Tokens};
-use mailcraft_model::{Address, FolderKind};
+use mailcraft_model::sync::{
+    FolderListing, GraphFolder, GraphMailResult, GraphMessage, MessageChangeDone, MessageOutcome, MessagePage, ServerMessage, Tokens,
+};
+use mailcraft_model::{AccountKind, Address, FolderKind};
 use serde_json::json;
 
 use crate::fake_tests::{FakePlatform, block_on};
@@ -171,16 +174,21 @@ fn sync_now_brings_mail_in_and_the_app_learns_through_events() {
     let told: Vec<_> = second
         .iter()
         .filter_map(|e| match e {
-            Event::Notification { notification } => Some(notification.clone()),
+            Event::Notification { notification } if notification.message.is_some() => Some(notification.clone()),
             _ => None,
         })
         .collect();
     assert_eq!(told.len(), 1, "{second:?}");
+    // The account's group says it stands for that one message.
+    assert!(second.iter().any(|e| matches!(e, Event::Notification { notification } if notification.group.as_ref().is_some_and(|g| g.summary) && notification.body == "1 new message")));
     assert_eq!((told[0].topic, told[0].title.as_str(), told[0].body.as_str()), (NotificationTopic::Mail, "Ada Lovelace", "Budget review"));
     // One message told of names it, for the notification's buttons: the one the inbox now has.
     let budget = block_on(core.call(|s| Ok(s.mailbox.messages.values().find(|m| m.subject == "Budget review").map(|m| (m.id, m.folder))))).unwrap();
     let about = told[0].message.expect("one message told of names it");
     assert_eq!(Some((about.id, about.folder)), budget);
+    // The stored sign-in was what the runs began with (read before the button's change goes up
+    // in a run of its own).
+    assert_eq!(*seen.lock().unwrap(), ["stored-refresh", "stored-refresh"]);
     // Its button acts while the message is where it was found, and never a second time.
     assert!(matches!(block_on(core.notice_command(about.id, about.folder, "mail.deletePermanently".into())), Err(CoreError::BadRequest { .. })));
     assert!(!block_on(core.notice_command(about.id, about.folder.wrapping_add(1), "mail.delete".into())).unwrap());
@@ -191,8 +199,7 @@ fn sync_now_brings_mail_in_and_the_app_learns_through_events() {
     assert!(block_on(core.call(move |s| Ok(s.mailbox.message(about.id).is_some()))).unwrap(), "a second Delete deletes nothing for good");
     assert!(!block_on(core.notice_command(u64::MAX, about.folder, "mail.delete".into())).unwrap());
     assert!(second.iter().any(|e| matches!(e, Event::SyncFinished { new_mail: 1, finished: true })));
-    // The stored sign-in was what the runs began with, and no secret went anywhere else.
-    assert_eq!(*seen.lock().unwrap(), ["stored-refresh", "stored-refresh"]);
+    // No secret went anywhere else.
     assert!(platform.shown.lock().unwrap().is_empty(), "the core raises events; the app shows the notification");
     assert!(!format!("{second:?}").contains("stored-refresh"));
     let status = block_on(core.sync_status()).unwrap();
@@ -278,6 +285,188 @@ fn background_sync_runs_one_round_and_says_what_it_brought() {
     let second = block_on(core.background_sync(10_000)).unwrap();
     assert_eq!((second.ran, second.finished, second.new_mail), (true, true, 1), "{second:?}");
     assert!(second.errors.is_empty());
+}
+
+#[test]
+fn what_the_owner_does_goes_to_the_server_within_seconds_nobody_asking() {
+    let (runner, seen) = stand_in();
+    let (core, _, _) = signed_in(runner);
+    block_on(core.background_sync(10_000)).unwrap();
+    assert!(!block_on(core.changes_waiting()).unwrap());
+    let runs = seen.lock().unwrap().len();
+    block_on(core.call(|s| {
+        let id = s.mailbox.messages.keys().copied().next().unwrap();
+        // (The stand-in lists the Inbox alone: a deletion would have nowhere to go.)
+        s.run("mail.flag", &json!({ "ids": [id] })).map(|_| ()).map_err(Into::into)
+    }))
+    .unwrap();
+    // Far sooner than the idle wake (30 seconds): no pull, no round of the clock's.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while seen.lock().unwrap().len() == runs {
+        assert!(Instant::now() < deadline, "the change never went");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A runner whose first run brings two messages and whose later ones make every change they are
+/// given; the second waits until the test lets it go on, and again between what it brings and its end.
+fn making_changes() -> (Arc<Runner>, Arc<Mutex<Vec<usize>>>, std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+    let carried = Arc::new(Mutex::new(Vec::new()));
+    let log = carried.clone();
+    let (began, begun) = std::sync::mpsc::channel();
+    let (go_on, wait) = std::sync::mpsc::channel::<()>();
+    let (began, wait) = (Mutex::new(began), Mutex::new(wait));
+    let runner: Arc<Runner> = Arc::new(move |req: GraphRequest| {
+        let ups = req.mail.as_ref().map(|m| m.messages.clone()).unwrap_or_default();
+        let n = {
+            let mut log = log.lock().unwrap();
+            log.push(ups.len());
+            log.len()
+        };
+        let mut piece = GraphMailResult { email: req.account.email.clone(), ..Default::default() };
+        if n == 1 {
+            piece = first_download(&req);
+            piece.pages[0].messages.push(message("other", "Other news"));
+        } else {
+            piece.messages = ups
+                .into_iter()
+                .map(|change| MessageChangeDone {
+                    change,
+                    outcome: MessageOutcome::Done { categories: None, flag: None, folder: String::new(), id: String::new() },
+                    there: None,
+                })
+                .collect();
+        }
+        if n == 2 {
+            began.lock().unwrap().send(()).unwrap();
+            let _ = wait.lock().unwrap().recv_timeout(Duration::from_secs(10));
+        }
+        if let Some(pieces) = &req.mail_pieces {
+            let _ = pieces.send(GraphMailResult { account: req.account.id, partial: false, ..piece });
+        }
+        if n == 2 {
+            let _ = wait.lock().unwrap().recv_timeout(Duration::from_secs(10));
+        }
+        GraphResult { account: req.account.id, ..Default::default() }
+    });
+    (runner, carried, begun, go_on)
+}
+
+#[test]
+fn what_is_done_during_a_run_goes_right_after_it_and_then_nothing_runs() {
+    let (runner, carried, begun, go_on) = making_changes();
+    let (core, _, _) = signed_in(runner);
+    block_on(core.background_sync(10_000)).unwrap();
+    let mark = |n: usize| {
+        block_on(core.call(move |s| {
+            let mut ids: Vec<u64> = s.mailbox.messages.keys().copied().collect();
+            ids.sort_unstable();
+            s.run("mail.markRead", &json!({ "ids": [ids[n]] })).map(|_| ()).map_err(Into::into)
+        }))
+        .unwrap();
+    };
+    mark(0);
+    begun.recv_timeout(Duration::from_secs(10)).unwrap();
+    mark(1);
+    go_on.send(()).unwrap();
+    go_on.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while carried.lock().unwrap().len() < 3 {
+        assert!(Instant::now() < deadline, "the second change was left behind: {:?}", carried.lock().unwrap());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // Longer than two looks: nothing waits, so nothing runs.
+    std::thread::sleep(Duration::from_secs(4));
+    assert_eq!(*carried.lock().unwrap(), [0, 1, 1]);
+    assert!(!block_on(core.changes_waiting()).unwrap());
+}
+
+#[test]
+fn a_change_made_during_a_run_goes_within_seconds_of_its_end_however_the_looks_fall() {
+    let (runner, carried, begun, go_on) = making_changes();
+    let (core, _, account) = signed_in(runner);
+    block_on(core.background_sync(10_000)).unwrap();
+    let mark = |n: usize| {
+        block_on(core.call(move |s| {
+            let mut ids: Vec<u64> = s.mailbox.messages.keys().copied().collect();
+            ids.sort_unstable();
+            s.run("mail.markRead", &json!({ "ids": [ids[n]] })).map(|_| ()).map_err(Into::into)
+        }))
+        .unwrap();
+    };
+    mark(0);
+    begun.recv_timeout(Duration::from_secs(10)).unwrap();
+    mark(1);
+    // What the run brings is taken in: the change it carried waits no more, the later one does.
+    go_on.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while block_on(core.call(move |s| Ok(waiting_to_go(s, account)))).unwrap() != 1 {
+        assert!(Instant::now() < deadline, "what the run brought was never taken in");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // (A job behind the one that took it in: the driver has been told of that change too.)
+    block_on(core.call(|_| Ok(()))).unwrap();
+    // The driver wakes while the run goes on, and the run ends a moment after a look.
+    assert!(core.sync.wait_after_wake() < Duration::from_secs(1), "a run is under way");
+    let sync = core.sync.clone();
+    block_on(core.call(move |s| {
+        go_on.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while sync.lock().sr.busy() {
+            assert!(Instant::now() < deadline, "the run never ended");
+            s.driver.round.push_checked = sync.now_ms();
+            sync.tick(s);
+        }
+        Ok(())
+    }))
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while carried.lock().unwrap().len() < 3 {
+        assert!(Instant::now() < deadline, "the second change was left behind: {:?}", carried.lock().unwrap());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(*carried.lock().unwrap(), [0, 1, 1]);
+}
+
+#[test]
+fn a_flag_marked_complete_is_the_same_change_whenever_it_is_looked_at() {
+    let (runner, _) = stand_in();
+    let (core, _, account) = signed_in(runner);
+    block_on(core.background_sync(10_000)).unwrap();
+    let changes = block_on(core.call(move |s| {
+        let id = s.mailbox.messages.keys().copied().next().unwrap();
+        s.mailbox.message_mut(id).unwrap().flag = mailcraft_model::FlagStatus::Complete;
+        Ok(mailcraft_engine::cmd::account::waiting_changes(s, account))
+    }))
+    .unwrap();
+    assert_eq!(changes.len(), 1);
+    // The clock is no part of it: a run would start at every look while the server is away.
+    assert!(changes.iter().all(|c| c.contains("Complete") && c.contains("completed: None")), "{changes:?}");
+}
+
+#[test]
+fn a_change_waits_to_go_unless_working_offline_or_held() {
+    let (runner, _) = stand_in();
+    let (core, platform, id) = signed_in(runner);
+    block_on(core.background_sync(10_000)).unwrap();
+    // No network: the change stays here, and is said to wait.
+    *platform.net.lock().unwrap() = NetworkKind::Offline;
+    block_on(core.call(|s| {
+        let id = s.mailbox.messages.keys().copied().next().unwrap();
+        // (The stand-in lists the Inbox alone: a deletion would have nowhere to go.)
+        s.run("mail.flag", &json!({ "ids": [id] })).map(|_| ()).map_err(Into::into)
+    }))
+    .unwrap();
+    assert!(block_on(core.changes_waiting()).unwrap());
+    block_on(core.hold_background_sync(id, true)).unwrap();
+    assert!(!block_on(core.changes_waiting()).unwrap(), "a held account has no run made for it");
+    block_on(core.hold_background_sync(id, false)).unwrap();
+    block_on(core.call(|s| {
+        s.prefs.offline = true;
+        Ok(())
+    }))
+    .unwrap();
+    assert!(!block_on(core.changes_waiting()).unwrap(), "Work Offline");
 }
 
 #[test]
@@ -382,7 +571,10 @@ fn a_stale_stop_request_never_replaces_the_current_rounds() {
     // Round 1's call is dropped, then a call still holding round 0 is: both on the session's
     // thread, so that no wake comes between them.
     let sync = core.sync.clone();
-    block_on(core.call(move |_| {
+    block_on(core.call(move |s| {
+        assert_eq!(sync.round(), 1);
+        // (Nor does the time of a call that waited for round 0 running out end this one.)
+        sync.stop_round(s, 0);
         assert_eq!(sync.round(), 1);
         sync.stop_later(1);
         sync.stop_later(0);
@@ -461,11 +653,9 @@ fn an_account_of_another_kind_is_said_so_in_words() {
         platform,
         || {
             let mut s = Session::empty();
-            s.run(
-                "account.add",
-                &json!({"email": "ada@example.org", "auth": "oauth2", "provider": "microsoft", "incoming": {"host": "outlook.office365.com"}}),
-            )
-            .unwrap();
+            let id =
+                s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+            s.mailbox.account_mut(id).unwrap().kind = AccountKind::Jmap;
             s.prefs.sync_minutes = 0;
             s
         },
@@ -559,10 +749,11 @@ fn junk_budgets_and_calls_never_panic() {
     assert!(matches!(block_on(core.sync_now()), Err(CoreError::Cancelled)));
 }
 
-/// A session with a Microsoft account and an IMAP one, rounds by the clock.
+/// A session with a Microsoft account and one of a kind the phone doesn't run, rounds by the clock.
 fn mixed_session() -> Session {
     let mut s = session();
     s.run("account.add", &json!({"email": "ada@example.org", "auth": "password", "incoming": {"host": "imap.example.org"}})).unwrap();
+    s.mailbox.accounts.iter_mut().filter(|a| a.kind == AccountKind::Imap).for_each(|a| a.kind = AccountKind::Jmap);
     s.prefs.sync_minutes = 5;
     s
 }
@@ -687,12 +878,12 @@ fn an_account_that_went_is_no_longer_said_to_be_unsupported() {
     let deadline = Instant::now() + Duration::from_secs(10);
     core.enqueue_tick();
     while unsupported(&core).len() != 1 {
-        assert!(Instant::now() < deadline, "the IMAP account was never told of");
+        assert!(Instant::now() < deadline, "the other account was never told of");
         std::thread::sleep(Duration::from_millis(20));
         core.enqueue_tick();
     }
-    let imap = unsupported(&core)[0].account;
-    block_on(core.execute("account.remove".into(), json!({"id": imap}).to_string())).unwrap();
+    let other = unsupported(&core)[0].account;
+    block_on(core.execute("account.remove".into(), json!({"id": other}).to_string())).unwrap();
     while !unsupported(&core).is_empty() {
         assert!(Instant::now() < deadline, "a removed account is still told of");
         std::thread::sleep(Duration::from_millis(20));

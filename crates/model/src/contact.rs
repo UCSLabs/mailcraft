@@ -235,6 +235,24 @@ pub struct Contact {
     /// comes back if the server won't. 0 for none. This computer's only: never sent or shown.
     #[serde(skip_serializing_if = "is_no_folder")]
     pub moved_from: Id,
+    /// Which of its entries its server would have a place for and doesn't have yet (#3113). This
+    /// computer's only: never sent or shown.
+    #[serde(skip_serializing_if = "crate::contact_sync::Waiting::is_empty")]
+    pub waiting: crate::contact_sync::Waiting,
+    /// Made here, and an Exchange server said it made it (Unix seconds), but no list of its folder
+    /// has shown it yet; 0 once one has, and for any other. One that a later whole list doesn't
+    /// have was not deleted there: it is kept here ([`crate::remote::ContactsDownload::read_at`]).
+    #[serde(skip_serializing_if = "is_no_time")]
+    pub unlisted: mailcraft_time::Timestamp,
+}
+
+fn is_no_time(at: &mailcraft_time::Timestamp) -> bool {
+    *at == 0
+}
+
+/// The name that a first, a middle and a last name make; empty when none says anything.
+pub fn full_name(first: &str, middle: &str, last: &str) -> String {
+    [first.trim(), middle.trim(), last.trim()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 fn is_no_folder(id: &Id) -> bool {
@@ -250,7 +268,7 @@ impl Contact {
         if !self.display_name.trim().is_empty() {
             return self.display_name.trim().to_string();
         }
-        let full = [self.first.trim(), self.middle.trim(), self.last.trim()].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ");
+        let full = full_name(&self.first, &self.middle, &self.last);
         if !full.is_empty() {
             return full;
         }
@@ -258,6 +276,21 @@ impl Contact {
             return self.company.trim().to_string();
         }
         self.emails.first().map(|e| e.value.clone()).unwrap_or_default()
+    }
+
+    /// [`Contact::name`] as a name is shown (#454): each step through [`mailcraft_names::shown`]
+    /// at most `max` characters, so that one that shows nothing gives way to the next. Empty when
+    /// none shows anything.
+    pub fn shown_name(&self, max: usize) -> String {
+        // (First, middle and last are cleaned and cut once, as one name: a part that shows
+        // nothing leaves no space behind.)
+        let full = [self.first.as_str(), self.middle.as_str(), self.last.as_str()].join(" ");
+        let email = self.emails.first().map_or("", |e| e.value.as_str());
+        [self.display_name.as_str(), full.as_str(), self.company.as_str(), email]
+            .into_iter()
+            .map(|text| mailcraft_names::shown(text, max))
+            .find(|text| !text.is_empty())
+            .unwrap_or_default()
     }
 
     /// `Last, First` for sorting by surname.

@@ -73,7 +73,7 @@ fn add(app: &mut MailApp, email: &str, google: bool) -> Id {
 fn tokens(email: &str, refresh: &str) -> Tokens {
     Tokens {
         email: email.into(),
-        access: format!("{refresh}-access"),
+        access: format!("{refresh}-access").into(),
         refresh: refresh.into(),
         expires_at: mailcraft_time::now() + 3600,
         ..Default::default()
@@ -89,8 +89,9 @@ fn said(a: &MailApp) -> String {
     a.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default()
 }
 
+/// Both of the sign-in's tokens, the refresh token once though it is in memory and in the store.
 #[test]
-fn removal_revokes_the_token_and_says_nothing_when_google_agrees() {
+fn removal_revokes_both_tokens_once_and_says_nothing_when_google_agrees() {
     let store = Store::default();
     let (mut a, sent) = app(&store, Some(true));
     let id = add(&mut a, "one@example.org", true);
@@ -137,16 +138,6 @@ fn a_token_held_only_by_the_credential_store_is_revoked_too() {
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(*sent.lock().unwrap(), vec!["revoke-test-stored".to_string()]);
     assert!(store.0.lock().unwrap().is_empty());
-}
-
-#[test]
-fn the_same_token_in_memory_and_in_the_store_is_revoked_once() {
-    let store = Store::default();
-    let (mut a, sent) = app(&store, Some(true));
-    let id = add(&mut a, "one@example.org", true);
-    a.adopt_tokens(id, tokens("one@example.org", "revoke-test-refresh-1"));
-    a.execute("account.remove", json!({"id": id})).unwrap();
-    assert_eq!(*sent.lock().unwrap(), both("revoke-test-refresh-1"));
 }
 
 #[test]
@@ -382,23 +373,11 @@ fn a_late_sign_in_as_another_account_in_the_mailbox_is_not_revoked() {
 }
 
 #[test]
-fn removal_revokes_the_access_token_too() {
-    let store = Store::default();
-    let (mut a, sent) = app(&store, Some(true));
-    let id = add(&mut a, "one@example.org", true);
-    a.adopt_tokens(id, tokens("one@example.org", "revoke-test-refresh-1"));
-    a.execute("account.remove", json!({"id": id})).unwrap();
-    assert_eq!(*sent.lock().unwrap(), both("revoke-test-refresh-1"));
-    a.poll_revoking();
-    assert!(said(&a).is_empty(), "{}", said(&a));
-}
-
-#[test]
 fn an_empty_access_token_sends_nothing_more() {
     let store = Store::default();
     let (mut a, sent) = app(&store, Some(true));
     let id = add(&mut a, "one@example.org", true);
-    a.adopt_tokens(id, Tokens { access: String::new(), ..tokens("one@example.org", "revoke-test-refresh-1") });
+    a.adopt_tokens(id, Tokens { access: String::new().into(), ..tokens("one@example.org", "revoke-test-refresh-1") });
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(*sent.lock().unwrap(), vec!["revoke-test-refresh-1".to_string()]);
 }
@@ -432,7 +411,7 @@ fn an_access_token_alone_is_no_proof_the_grant_is_gone() {
     let store = Store::default();
     let (mut a, sent) = app(&store, Some(true));
     let id = add(&mut a, "one@example.org", true);
-    a.adopt_tokens(id, Tokens { refresh: String::new(), ..tokens("one@example.org", "revoke-test-refresh-1") });
+    a.adopt_tokens(id, Tokens { refresh: String::new().into(), ..tokens("one@example.org", "revoke-test-refresh-1") });
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(*sent.lock().unwrap(), vec!["revoke-test-refresh-1-access".to_string()]);
     a.poll_revoking();
@@ -444,7 +423,7 @@ fn an_access_token_sent_with_the_refresh_token_the_cache_holds_needs_no_check() 
     let store = Store::default();
     let (mut a, sent) = app(&store, Some(true));
     let id = add(&mut a, "one@example.org", true);
-    a.tokens.insert(id, Tokens { refresh: String::new(), ..tokens("one@example.org", "revoke-test-mem") });
+    a.tokens.insert(id, Tokens { refresh: String::new().into(), ..tokens("one@example.org", "revoke-test-mem") });
     let key = MailApp::secret_key("refresh", a.session.mailbox.account(id).unwrap());
     a.secret_cache.insert(key, "revoke-test-cached".into());
     a.execute("account.remove", json!({"id": id})).unwrap();
@@ -460,7 +439,7 @@ fn a_late_answer_with_an_access_token_alone_tells_the_owner_to_check() {
     let id = add(&mut a, "one@example.org", true);
     let (tx, _) = pending(&mut a, id);
     a.execute("account.remove", json!({"id": id})).unwrap();
-    tx.send(Ok(Tokens { refresh: String::new(), ..tokens("one@example.org", "revoke-test-late-alone") })).unwrap();
+    tx.send(Ok(Tokens { refresh: String::new().into(), ..tokens("one@example.org", "revoke-test-late-alone") })).unwrap();
     a.poll_revoking();
     a.poll_revoking();
     assert_eq!(*sent.lock().unwrap(), vec!["revoke-test-late-alone-access".to_string()]);

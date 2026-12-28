@@ -1333,10 +1333,9 @@ fn ews_session() -> (Session, Id) {
 }
 
 /// #2857: a number kept here that takes a place the server let go is a change to send. With no
-/// room in the queue to note it, or in a folder that may only be read, it isn't taken in: the
-/// number stays through every read (the one the server let go stays beside it, after the server's
-/// own, and holds it out of that place), and goes up once the change can be noted. Before, it was
-/// saved unnoted, and the next read took it for one the server deleted.
+/// room in the queue to note it, or in a folder that may only be read, the number stays
+/// through every read, recorded as waiting (#3113), and goes up once the change can be noted.
+/// Before, it was saved unnoted, and the next read took it for one the server deleted.
 #[test]
 fn a_number_whose_new_place_cant_be_noted_is_kept_not_lost() {
     #[derive(Clone, Copy, Debug)]
@@ -1393,7 +1392,7 @@ fn a_number_whose_new_place_cant_be_noted_is_kept_not_lost() {
         // The server lets the first go: the last has a place now, but can't go up. Kept, read
         // after read.
         let dropped: Vec<usize> = (1..last).collect();
-        let held: Vec<String> = dropped.iter().chain(&[0, last]).map(|&at| numbers[at].clone()).collect();
+        let held: Vec<String> = dropped.iter().chain(&[last]).map(|&at| numbers[at].clone()).collect();
         for _ in 0..2 {
             read(&mut s, &dropped, false, "k2");
             assert_eq!(phones(&s), held, "{case}");
@@ -1411,7 +1410,7 @@ fn a_number_whose_new_place_cant_be_noted_is_kept_not_lost() {
 }
 
 /// Review of #3077: while a kept number waits for its place to be noted, the server's other
-/// changes to the same list are taken, and only the number it let go stays beside the kept one.
+/// changes to the same list are taken, and the number it let go goes.
 /// Before, the whole list stayed as it was here, and an edit made before the next read, once
 /// there was room again, sent the server's old numbers back over its new ones.
 #[test]
@@ -1434,7 +1433,7 @@ fn a_kept_number_waiting_for_its_place_takes_the_servers_other_changes() {
     let filler = mailcraft_model::contact_sync::ContactChange { account, contact: 9_999_999, ..Default::default() };
     s.mailbox.contact_changes = vec![filler; MAX_CONTACT_CHANGES];
     read(&mut s, vec![Labeled::new("home", new_home), Labeled::new("work", work)], "k2");
-    assert_eq!(phones(&s), [new_home, work, a, b]);
+    assert_eq!(phones(&s), [new_home, work, b]);
     // Room again, and an edit before the next read: the server's numbers go up, not the old one.
     s.mailbox.contact_changes.clear();
     let mut edited: Vec<Value> = s.mailbox.contact(bo).unwrap().phones.iter().map(|p| json!({"label": p.label, "value": p.value})).collect();
@@ -1447,8 +1446,8 @@ fn a_kept_number_waiting_for_its_place_takes_the_servers_other_changes() {
 }
 
 /// CodeRabbit on #3077: a read that lets two of Graph's three e-mail places go while nothing can
-/// be noted holds the fourth address out with both, not with neither: it stays kept here through
-/// the next read, and once there is room it takes a place.
+/// be noted keeps the fourth address here through the next read, and once there is room it takes a
+/// place.
 #[test]
 fn a_kept_address_stays_kept_when_the_server_lets_two_places_go_at_once() {
     let (mut s, account) = session();
@@ -1470,14 +1469,73 @@ fn a_kept_address_stays_kept_when_the_server_lets_two_places_go_at_once() {
     let filler = mailcraft_model::contact_sync::ContactChange { account, contact: 9_999_999, ..Default::default() };
     s.mailbox.contact_changes = vec![filler; MAX_CONTACT_CHANGES];
     read(&mut s, &[&addresses[2]], "k2");
-    assert_eq!(emails(&s), [addresses[2].clone(), addresses[0].clone(), addresses[1].clone(), addresses[3].clone()]);
+    assert_eq!(emails(&s), [addresses[2].clone(), addresses[3].clone()]);
     read(&mut s, &[&addresses[2]], "k2");
     assert!(emails(&s).contains(&addresses[3]), "still kept here: {:?}", emails(&s));
-    // Room again: the fourth takes a place, and the two the server let go are gone.
+    // Room again: the fourth takes a place.
     s.mailbox.contact_changes.clear();
     read(&mut s, &[&addresses[2]], "k2");
     assert_eq!(emails(&s), [addresses[2].clone(), addresses[3].clone()]);
     assert_eq!(notes(&s), [(bo, ContactChangeKind::Change, vec![ContactField::Emails])]);
     let op = upload(&mut s, account).ops.remove(0);
     assert!(op.values.emails.iter().any(|e| e.value == addresses[3]), "{:?}", op.values.emails);
+}
+
+/// What Microsoft Graph's list of changes brings from where Cy's folder was read up to: the first
+/// read brought `c-cy` and ended at position 1; another device changed Cy after it (position 2).
+/// Only what changed since the position is listed, so Cy comes from position 1 and not from 2.
+fn changes_of_cy(s: &mut Session, account: Id) {
+    let main = s.mailbox.main_contact_folder(account).unwrap();
+    let newer = RemoteContact { change_key: "ck-c-cy-2".into(), last: "Marsh".into(), ..person("c-cy", "Cy") };
+    let contacts = if s.mailbox.contact_folder(main).unwrap().delta == position(2) { vec![] } else { vec![newer] };
+    let changes = ContactsDownload { complete: false, delta: position(2), ..download(account, contacts) };
+    run(s, "sync.applyContacts", json!({"download": changes}));
+}
+
+fn position(n: u32) -> String {
+    format!("https://graph.microsoft.com/v1.0/me/contactFolders/f/contacts/delta?$deltatoken={n}")
+}
+
+/// A contact deleted here and changed on another device: Graph lists it as changed once, while the
+/// deletion waits, and it is passed over. Where the folder is read up to stays before that change,
+/// so that it is listed again, and Cy is as the server has it, once the deletion is refused or
+/// taken back here; and moves on again after that.
+#[test]
+fn a_contact_changed_elsewhere_comes_back_so_once_its_deletion_is_refused_or_undone() {
+    for refused in [true, false] {
+        let (mut s, account) = session();
+        let main = s.mailbox.main_contact_folder(account).unwrap();
+        let first = ContactsDownload { delta: position(1), ..download(account, vec![person("c-bo", "Bo"), person("c-cy", "Cy")]) };
+        run(&mut s, "sync.applyContacts", json!({"download": first}));
+        let cy = called(&s, "Cy");
+        run(&mut s, "people.delete", json!({"id": cy}));
+        // The server can't be told now, and the changes are read all the same.
+        let op = upload(&mut s, account).ops.remove(0);
+        answer(&mut s, account, &op, ContactResult::Failed, "");
+        changes_of_cy(&mut s, account);
+        assert!(s.mailbox.contacts.values().all(|c| c.first != "Cy"), "deleted here still");
+        if refused {
+            answer(&mut s, account, &op, ContactResult::Refused, "");
+        } else {
+            run(&mut s, "edit.undo", json!({}));
+        }
+        changes_of_cy(&mut s, account);
+        let here = s.mailbox.contact(called(&s, "Cy")).unwrap();
+        assert_eq!((here.last.as_str(), here.origin.change_key.as_str()), ("Marsh", "ck-c-cy-2"), "refused: {refused}");
+        assert_eq!(s.mailbox.contact_folder(main).unwrap().delta, position(2), "refused: {refused}");
+        assert!(s.mailbox.contact_changes.is_empty(), "refused: {refused}");
+    }
+}
+
+/// A contact deleted here that is listed as it was when it was deleted holds nothing: where the
+/// folder is read up to moves on.
+#[test]
+fn a_deleted_contact_that_didnt_change_elsewhere_holds_no_position() {
+    let (mut s, account) = session();
+    let main = s.mailbox.main_contact_folder(account).unwrap();
+    let cy = called(&s, "Cy");
+    run(&mut s, "people.delete", json!({"id": cy}));
+    let list = ContactsDownload { delta: position(1), ..download(account, vec![person("c-bo", "Bo"), person("c-cy", "Cy")]) };
+    run(&mut s, "sync.applyContacts", json!({"download": list}));
+    assert_eq!(s.mailbox.contact_folder(main).unwrap().delta, position(1));
 }
