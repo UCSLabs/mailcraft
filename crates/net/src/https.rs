@@ -36,7 +36,7 @@ use crate::http::{self, Request as HttpRequest, Url};
 use crate::pinned::Pinned;
 
 /// How long a request has to connect and to be answered.
-const PATIENCE: Duration = Duration::from_secs(30);
+pub const PATIENCE: Duration = Duration::from_secs(30);
 
 /// A request to an Exchange server.
 #[derive(Clone, Copy)]
@@ -237,6 +237,13 @@ impl Connection {
     /// [`Request::trusted`] and [`Request::older_encryption`] are not used (the connection was
     /// made with them).
     pub fn send(&mut self, request: &Request<'_>) -> Result<Response, NetError> {
+        self.send_within(request, PATIENCE)
+    }
+
+    /// [`Connection::send`], with `patience` (at most [`MOST_PATIENCE`]) for the whole answer in
+    /// place of the usual 30 seconds, as [`send_with`] has it. A server that says nothing for 30
+    /// seconds is still given up on.
+    pub fn send_within(&mut self, request: &Request<'_>, patience: Duration) -> Result<Response, NetError> {
         if !self.open {
             return Err(http::closed());
         }
@@ -248,7 +255,7 @@ impl Connection {
             method: request.method,
             headers: request.fields,
             body: Some(request.body),
-            patience: PATIENCE,
+            patience: patience.min(MOST_PATIENCE),
             max_body: request.max_response,
         };
         // Whatever goes wrong, the connection is not used again.
