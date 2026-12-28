@@ -183,12 +183,12 @@ to its server, and sends mail through it. The command line has no way to reach a
   since the state it kept (`Identity/changes`), and reads the whole list (`Identity/get`) only
   when there is no state yet, when something changed, or when the server can't say what did
   (`cannotCalculateChanges`); the Outbox goes with that answer. The account's own address, one for a whole domain (`*@domain`) and
-  one that is no address are left out; 50 at most, and Account Settings says so when there are
+  one that is no address are left out; 50 at most, and File › Accounts says so when there are
   that many. A list that could not be read leaves the one kept as it was, with a line and a
   Send/Receive that is not whole; one that was read but can't be taken (nothing usable in it, or
   more than 1,000 identities) leaves it as it was too, noted in the log only, so that the
   Send/Receive stays whole and what was deleted or moved on the server is still swept here. They
-  are not typed in: Account Settings › Your other addresses (aliases) shows them, read only, and
+  are not typed in: File › Accounts › General shows them, read only, under Your other addresses (aliases), and
   they have no signature of their own. Each counts as the owner's own, as an IMAP account's
   aliases do (#1313): a reply is from the one the original was sent to, and Reply All leaves them
   out.

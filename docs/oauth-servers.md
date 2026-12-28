@@ -93,7 +93,7 @@ but doesn't sign in. An identity provider of your own that such a company hosts 
 or Azure AD B2C, a server on Google's cloud) can still be used. A mail server of your own that takes
 tokens straight from your company's Microsoft Entra ID or from Google can't be set up this way: it
 needs a password or another identity provider. Another provider's addresses can be entered in
-Account Settings. To use a password instead, remove the account and add it again, after sending or
+File › Accounts, on the Connection tab under Advanced. To use a password instead, remove the account and add it again, after sending or
 copying anything kept only on this computer: removing an account also removes the drafts written in
 MailCraft that are only here. MailCraft's access can also be removed on that company's own account
 page.

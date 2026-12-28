@@ -209,12 +209,17 @@ impl Senders {
 
     /// The server's list, read only: each address with its name, and where it comes from.
     fn show_server(&self, ui: &mut Ui, t: &Tokens) {
-        ui.label(
-            RichText::new(tl!(
-                "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
-            ))
-            .color(t.text_dim),
-        );
+        ui.label(RichText::new(Self::server_note()).color(t.text_dim));
+        self.server_rows(ui, t);
+    }
+
+    /// Where the server's list comes from, and where it is changed.
+    pub(crate) fn server_note() -> &'static str {
+        tl!("The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there.")
+    }
+
+    /// The addresses of the server's list, for Account Settings and File › Accounts.
+    pub(crate) fn server_rows(&self, ui: &mut Ui, t: &Tokens) {
         if self.rows.is_empty() {
             ui.label(RichText::new(tl!("The server lists no other address.")).color(t.text_dim));
         }

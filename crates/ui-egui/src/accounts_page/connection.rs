@@ -684,9 +684,14 @@ fn dav_settings_button(app: &mut MailApp, ui: &mut Ui, id: Id, label: &str) {
 /// sends from them, in two cards by kind (#1313): its own aliases, and the addresses of others it
 /// may send as. Each with the name recipients see and the signature it starts with, and a way to
 /// add one of that kind. Each change is the account's at once (`account.setSenderAddresses`), as
-/// General's other settings are: a field's once it is left; removing one asks first.
+/// General's other settings are: a field's once it is left; removing one asks first. A JMAP
+/// account's are its server's list (#2377): one card, shown only.
 pub(super) fn aliases_card(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account) {
     let Some(senders) = Senders::of(account) else { return };
+    if senders.from_server {
+        card(ui, t, tl!("Your other addresses (aliases)"), Senders::server_note(), |ui| senders.server_rows(ui, t));
+        return;
+    }
     let id = account.id;
     let signatures: Vec<String> = app.session.mailbox.signatures.iter().map(|s| s.name.clone()).collect();
     let remove_key = super::key(app, ("accounts_alias_remove", id));

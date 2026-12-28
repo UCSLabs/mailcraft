@@ -511,12 +511,10 @@ fn save(app: &mut MailApp) -> bool {
 }
 
 /// What an account is called on the page: its address, and its name while it has none; a mailbox
-/// on this computer alone as File › Info called it.
-fn title(row: &AccountRow<'_>) -> String {
-    match row.name_or_address() {
-        "" => tl!("On this computer").to_string(),
-        shown => shown.to_string(),
-    }
+/// on this computer alone as File › Info called it. Shown as the folder pane shows it (#454).
+pub(crate) fn title(row: &AccountRow<'_>) -> String {
+    let shown = row.shown_name(crate::nav::ACCOUNT_NAME);
+    if shown.is_empty() { tl!("On this computer").to_string() } else { shown }
 }
 
 /// What kind of account `row` is, in a word or two, as the list and the page's header say it.

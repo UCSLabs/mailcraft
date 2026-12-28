@@ -967,7 +967,7 @@ fn enter_in_a_date_of_automatic_replies_saves_them() {
     w.key_press(egui::Key::Enter);
     w.run_steps(3);
     assert!(w.state().accounts_page.unsaved() && !jobs.lock().unwrap().contains(&true), "nothing in focus: nothing saved");
-    let is_date = |v: &str| v.len() == 10 && mailcraft_time::Date::parse_iso(v).is_some();
+    let is_date = |v: &str| v.len() == 10 && crate::dates::parse_numeric(v).is_some();
     let dates: Vec<String> =
         w.query_all_by_role(egui::accesskit::Role::TextInput).filter_map(|n| n.accesskit_node().value()).filter(|v| is_date(v)).collect();
     assert_eq!(dates.len(), 2, "the start's and the end's: {dates:?}");
@@ -1286,7 +1286,7 @@ fn an_account_turned_to_its_own_identity_provider_shows_its_new_settings() {
     );
     accounts(&mut w, json!({"account": id, "tab": "connection"})).unwrap();
     assert!(w.query_by_label("Your own identity provider").is_none());
-    let edit = json!({"id": id, "asCustom": true, "clientId": "mine", "tokenUrl": "https://id.example.org/token"});
+    let edit = json!({"id": id, "asCustom": true, "clientId": "mine", "issuer": "https://id.example.org", "authorizeUrl": "https://id.example.org/authorize", "tokenUrl": "https://id.example.org/token"});
     w.state_mut().execute("account.edit", edit).unwrap();
     w.run_steps(4);
     assert!(w.query_by_label("Your own identity provider").is_some(), "how it signs in now");
@@ -1741,4 +1741,39 @@ fn replies_the_server_didnt_take_stay_as_typed() {
     assert!(w.query_by_label("Reply inside my organization").is_some(), "still on");
     assert!(w.query_all_by_value("Back on Monday.").next().is_some(), "and as typed");
     assert!(w.query_by_label_contains("Your automatic replies weren't changed").is_some(), "and why");
+}
+
+/// A JMAP account's other addresses are its server's (#2377): General shows them, with nothing to
+/// type, move or remove, and says when there is none.
+#[test]
+fn a_jmap_accounts_addresses_are_shown_and_not_edited() {
+    let mut w = window();
+    let jmap = add(
+        &mut w,
+        json!({"email": "ada@jmap.example", "kind": "jmap", "jmap": {"session": "https://jmap.example/.well-known/jmap", "bearer": true}}),
+    );
+    accounts(&mut w, json!({"account": jmap, "tab": "general"})).unwrap();
+    w.run_steps(4);
+    assert!(w.query_by_label("The server lists no other address.").is_some());
+    let listed = vec![mailcraft_model::SenderAddress { email: "info@jmap.example".into(), display_name: "Info".into(), ..Default::default() }];
+    assert!(w.state_mut().session.mailbox.account_mut(jmap).unwrap().take_server_senders(&listed));
+    w.run_steps(4);
+    assert!(w.query_by_label("Info <info@jmap.example>").is_some());
+    assert!(w.query_by_label_contains("They come from the server with Send/Receive").is_some());
+    for edits in ["Add alias", "Add send-as address", "Addresses you may send as", "Remove this address"] {
+        assert!(w.query_by_label(edits).is_none(), "{edits}");
+    }
+}
+
+/// An account's name is shown as the folder pane shows it (#454): what can't be seen is left out,
+/// and a name of nothing else is no name.
+#[test]
+fn an_accounts_name_is_shown_clean() {
+    let mut w = window();
+    let work = work(&mut w);
+    for (name, shown) in [("Wo\u{202e}rk\u{200b}", "Work"), ("\u{200b}\u{202e}", "work@example.org")] {
+        w.state_mut().session.mailbox.account_mut(work).unwrap().name = name.into();
+        let row = w.state().session.mailbox.account_row(work).unwrap();
+        assert_eq!(crate::accounts_page::title(&row), shown);
+    }
 }
