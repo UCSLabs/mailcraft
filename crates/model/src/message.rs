@@ -393,7 +393,7 @@ pub struct Message {
     pub answered: bool,
     pub forwarded: bool,
     pub draft: bool,
-    /// A local draft saved with HTML to retain editable pictures, but composed as plain text.
+    /// A local draft saved with HTML to retain editable pictures and horizontal lines, but composed as plain text.
     /// Sending rebuilds the message in its chosen format; this flag never becomes a MIME header.
     #[serde(skip_serializing_if = "is_false")]
     pub draft_plain: bool,
@@ -644,6 +644,15 @@ pub struct Message {
     /// what to check. It isn't sent again until the owner says so. Empty for every other message.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub held: String,
+    /// For a held message of an Outbox (#1686): the hold happened before anything of it was handed
+    /// to a server, so nothing went. Open Draft and Cancel Send may take it back to be corrected
+    /// and sent once ([`Message::held`] and the Outbox copy go with it). Set only when
+    /// [`Message::blind_sent`] is empty, and always moved with `held` ([`Message::set_held`],
+    /// [`Message::clear_held`]). False for a 5xx refusal, a lost answer (it may have gone), a
+    /// shared-mailbox hold, and a message held by an older version, which has no fact stored and
+    /// so can't be taken back (the safe side).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub held_unsent: bool,
     /// Send later (#950): for a message in an Outbox, the time (seconds since 1970) before which
     /// it is not sent. It is due once the clock says that time or a later one, judged at each run
     /// ([`Message::waits_until`]); there is no timer that decides. `None` for mail that goes at
@@ -908,6 +917,22 @@ impl Message {
     /// short. An Outbox must send the whole message (#653).
     pub fn only_a_part_here(&self) -> bool {
         self.unfetched || self.incomplete || self.not_downloaded > 0
+    }
+
+    /// Hold this message in the Outbox with `reason` (#2347, #1686). `unsent` records that nothing
+    /// of it went, so Open Draft and Cancel Send can take it back ([`Message::held_unsent`]); pass
+    /// it true only for a hold found before anything was handed over and only when no Bcc copy has
+    /// gone. The reason and the fact are always set together, so the fact never goes stale.
+    pub fn set_held(&mut self, reason: String, unsent: bool) {
+        self.held = reason;
+        self.held_unsent = unsent;
+    }
+
+    /// Take this message out of its hold: the reason and the "nothing went" fact go together
+    /// (#1686), so a later hold, a take-back or a move can never leave a stale takeable fact.
+    pub fn clear_held(&mut self) {
+        self.held.clear();
+        self.held_unsent = false;
     }
 
     /// Whether the message waits for its Send time (#950) at the clock's `now`: it has one and it

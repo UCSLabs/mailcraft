@@ -402,6 +402,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         opened_public: _,
         listed_twice: _,
         sender_addresses: _,
+        sender_state: _,
         // Hosts: shown and fingerprinted below, by kind.
         jmap: _,
         // What its server said it stores, not where it is.
@@ -457,6 +458,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         separate_password: _,
         collections: _,
         documents_by_etag: _,
+        reader: _,
         other: _,
     } = DavServer::default();
     let GoaAccount { id: _, provider: _ } = GoaAccount { id: String::new(), provider: String::new() };

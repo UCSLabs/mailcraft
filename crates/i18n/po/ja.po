@@ -198,8 +198,8 @@ msgstr "「{subject}」は再通知フォルダーに残ります。サーバー
 msgid "'{subject}' stays where it was moved: it is Digitally signed or Encrypted, and its copy in the mailbox it came from was removed while the copy it was first moved out of keeps the bytes it came as. Move it back to put it there again."
 msgstr "「{subject}」は移動先に残ります。このメールはデジタル署名済みまたは暗号化済みで、元のメールボックスにあったコピーは削除され、最初に移動した元のコピーは受信時のバイト列のままです。元に戻すと、そこへ再び置けます。"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/calendar_view.rs
+#. android, interface, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/engine/src/cmd/repeats.rs crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "(No title)"
 msgstr "(タイトルなし)"
@@ -601,6 +601,12 @@ msgstr "デジタル署名は、{account} からのメッセージが本人か�
 #, fuzzy
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "JMAP アカウントのメールは、まだ再通知できません。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A Microsoft 365 group's calendar takes no answers: answer the meeting in your own calendar."
+msgstr "Microsoft 365 グループの予定表では返答できません。ご自身の予定表で会議に返答してください。"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -3611,6 +3617,11 @@ msgstr "全員宛てには暗号化できません"
 msgid "Can't export “{folder}” whole. Messages not in full on this computer: {n}. Open those messages once you're online (or keep all mail offline in the account's settings), then export again. A message too large to download can't be exported."
 msgstr "「{folder}」全体をエクスポートできません。このコンピューターに完全にはないメッセージ: {n}。オンラインのときにそれらのメッセージを一度開いてから (またはアカウントの設定ですべてのメールをオフラインで保持してから)、もう一度エクスポートしてください。大きすぎてダウンロードできないメッセージはエクスポートできません。"
 
+#. what a command says
+#: crates/engine/src/cmd/file.rs
+msgid "Can't export “{folder}” whole. Messages whose text or attachments can't be read on this computer: {n}. The first is “{subject}”."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
@@ -3658,7 +3669,7 @@ msgid "Cancel Opening the Mailbox"
 msgstr "メールボックスを開く処理のキャンセル"
 
 #. command label, interface
-#: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/send_later.rs
+#: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Cancel Send"
 msgstr "送信のキャンセル"
@@ -11312,6 +11323,12 @@ msgstr "MailCraft はこの鍵を追跡しなくなりました。システム�
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr "MailCraft は更新プログラムを自動でインストールするようになりました。オフにするには、ファイル › バージョン情報 を開いてください。"
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "MailCraft offers at most {n} of the addresses the server lists; any after them are left out."
+msgstr "MailCraft はサーバーが示すアドレスのうち最大 {n} 件を表示します。それ以降は省略されます。"
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -14807,7 +14824,7 @@ msgid "Open Dialog"
 msgstr "ダイアログを開く"
 
 #. command label, interface
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Open Draft"
 msgstr "下書きを開く"
@@ -16431,8 +16448,8 @@ msgstr "受信日時の範囲"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "「受信日時の範囲」には 1 日または 2 日 (YYYY-MM-DD) を指定し、早い方を先に書きます。"
+msgid "Received between takes one day or two, the earlier first."
+msgstr "「受信日時の範囲」には 1 日または 2 日を指定し、早い方を先に書きます。"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -21310,6 +21327,12 @@ msgstr "GNOME アカウントの接続が変更されました。これを MailC
 msgid "The GNOME account is unavailable."
 msgstr "GNOME アカウントは使用できません。"
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: your organisation's administrator hasn't allowed MailCraft to change groups (Group.ReadWrite.All) or your organisation asks for a further step of signing in first, this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars."
+msgstr "Microsoft 365 グループの予定表「{name}」は現在読み取り専用です。理由は次のいずれかです: 組織の管理者が MailCraft にグループの変更 (Group.ReadWrite.All) を許可していない、または組織が先に追加のサインイン手順を求めている、このアカウントがグループのメンバーではない、またはメンバーかどうかを今は確認できなかった。次に予定表を確認するときに再度確認されます。"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -21453,6 +21476,12 @@ msgstr "アドレス一覧には、その名前の人が表示された以外に
 #, fuzzy
 msgid "The address of the calendar"
 msgstr "予定表のアドレス"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
+msgstr "JMAP サーバーがこのアカウントに送信を許可しているアドレスです。送受信の際にサーバーから取得され、変更はサーバー側で行います。"
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -23278,6 +23307,12 @@ msgstr "サーバーには {total} 個のフォルダーがあります。1 回�
 #, fuzzy
 msgid "The server is busy. Try again in a few minutes."
 msgstr "サーバーがビジー状態です。数分後にもう一度お試しください。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The server lists no other address."
+msgstr "サーバーは他のアドレスを示していません。"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -26215,12 +26250,6 @@ msgid "Use Voting Buttons"
 msgstr "投票ボタンを使用"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "YYYY-MM-DD の形式で入力してください"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -26303,6 +26332,12 @@ msgstr "代わりに独自の ID プロバイダーを使用…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "{address}を使用"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "{format} を使用"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -27076,12 +27111,6 @@ msgstr "署名を作成"
 msgid "Writing the mailbox in the clear…"
 msgstr "メールボックスを暗号化せずに書き込んでいます…"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "YYYY-MM-DD"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -27752,6 +27781,12 @@ msgstr ".pst ファイルは、このコンピューター上の自分の予定�
 #, fuzzy
 msgid "a .pst file is imported into a folder on this computer only, never an account on a server or an Outbox"
 msgstr ".pst ファイルは、このコンピューター上のフォルダーにのみインポートできます。サーバー上のアカウントや送信トレイにはインポートできません"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
+msgstr "JMAP アカウントはサーバーが示すアドレスから送信します。アドレスは送受信の際に取得されます"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29673,6 +29708,11 @@ msgid "only a message you sent can be sent again"
 msgstr "再送信できるのは、自分が送信したメッセージのみです"
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+msgid "only a part of “{subject}” is on this computer, so it can't be sent"
+msgstr ""
+
+#. what a command says
 #: crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
@@ -30952,7 +30992,7 @@ msgid "the mailbox wasn't opened"
 msgstr "メールボックスが開かれていません"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "the message as it was kept can't be read just now, so it stays held"
 msgstr "保存されたメッセージを今は読み取れないため、保留のままです"
@@ -31697,12 +31737,22 @@ msgstr "置換する位置のテキストが変更されています"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+msgid "the text of “{subject}” can't be read on this computer, so it can't be edited"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "the text of “{subject}” can't be read on this computer, so it can't be forwarded as an attachment"
 msgstr "「{subject}」のテキストをこのコンピューターで読み取れないため、添付ファイルとして転送できません"
 
 #. what a command says
-#: crates/engine/src/sync_driver/as_received.rs
+#: crates/engine/src/cmd/compose.rs
+msgid "the text of “{subject}” can't be read on this computer, so it can't be quoted"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/session.rs crates/engine/src/sync_driver/as_received.rs
 #, fuzzy
 msgid "the text of “{subject}” can't be read on this computer, so it can't be saved as a message"
 msgstr "「{subject}」のテキストをこのコンピューターで読み取れないため、メッセージとして保存できません"
@@ -32649,6 +32699,12 @@ msgstr "{address}が設定されました"
 #, fuzzy
 msgid "{address} isn't a shared mailbox open here."
 msgstr "{address}はここで開かれている共有メールボックスではありません。"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "{address} isn't one of the addresses this account's server lets it send from"
+msgstr "{address} は、サーバーがこのアカウントに送信を許可しているアドレスではありません"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -34573,6 +34629,16 @@ msgstr "{subject} - メッセージ"
 msgid "{time} ago"
 msgstr "{time} 前"
 
+#. what a command says
+#: crates/engine/src/cmd/repeats.rs
+msgid "{titles}: shown on some of its days only. How it repeats can't be kept."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/repeats.rs
+msgid "{titles}: shown on the first day only. How it repeats can't be kept."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -34782,7 +34848,17 @@ msgstr "−行"
 #~ msgid "Only a Microsoft account signs in on the phone for now."
 #~ msgstr "スマートフォンでは、現時点では Microsoft アカウントのみサインインできます。"
 
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "YYYY-MM-DD"
+
 #, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "「受信日時の範囲」には 1 日または 2 日 (YYYY-MM-DD) を指定し、早い方を先に書きます。"
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "YYYY-MM-DD の形式で入力してください"
+
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "ここには暗号化されたメールボックスが保管されており、暗号化された内容はまだ隣にあります。しかし、そのファイルがないか、暗号化されていない別のファイルに置き換わっています。クラウド ドライブがまだここに届けていないか、誰かが置き換えた可能性があります。"
 
