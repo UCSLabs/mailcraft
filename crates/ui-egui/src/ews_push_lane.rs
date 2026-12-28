@@ -465,7 +465,7 @@ impl MailApp {
             Err(e) => {
                 // A piece that was refused is not skipped over: the run is called off.
                 self.status(e.to_string());
-                self.session.driver.sending.doubted();
+                self.session.driver.sending.doubted(account);
                 self.ews_extra[at].trouble = true;
                 if !last {
                     self.ews_extra[at].cancel();

@@ -91,7 +91,7 @@ fn a_refused_piece_leaves_the_marks_for_the_next_run_to_hold() {
     let (mut s, account, outbox) = session();
     let a = queued(&mut s, account, outbox, "One");
     s.send_marking(account, &[a]).unwrap();
-    s.driver.sending.doubted();
+    s.driver.sending.doubted(account);
     s.send_run_answered(account);
     assert!(marked(&s, a), "in doubt");
     // The next run holds it, and says so.
@@ -105,11 +105,29 @@ fn a_refused_piece_leaves_the_marks_for_the_next_run_to_hold() {
     s.send_run_answered(account);
     assert!(!marked(&s, b));
     // A new run forgets what an earlier run's refused piece said.
-    s.driver.sending.doubted();
+    s.driver.sending.doubted(account);
     s.send_marking(account, &[]);
     s.send_marking(account, &[b]).unwrap();
     s.send_run_answered(account);
     assert!(!marked(&s, b));
+}
+
+#[test]
+fn a_refused_piece_is_of_its_own_accounts_run_alone() {
+    // Runs of several accounts go side by side: another's that begins, or ends, while this one's is
+    // under way neither forgets what was refused of it nor takes it for its own.
+    let (mut s, account, outbox) = session();
+    let a = queued(&mut s, account, outbox, "One");
+    let other = s.mailbox.add_account(mailcraft_model::Account { email: "bea@example.org".into(), ..Default::default() });
+    let others = s.mailbox.folder_of_kind(other, FolderKind::Outbox).unwrap();
+    let b = queued(&mut s, other, others, "Two");
+    s.send_marking(account, &[a]).unwrap();
+    s.driver.sending.doubted(account);
+    s.send_marking(other, &[b]).unwrap();
+    s.send_run_answered(other);
+    assert!(!marked(&s, b), "nothing of the other account's answer was refused");
+    s.send_run_answered(account);
+    assert!(marked(&s, a), "in doubt still: it may have gone, and is held at the next run");
 }
 
 /// A session with a shared mailbox opened through a Microsoft account, and a message in it.

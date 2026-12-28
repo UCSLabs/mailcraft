@@ -648,7 +648,7 @@ impl MailApp {
                     } else {
                         self.status(e.to_string());
                     }
-                    self.session.driver.sending.doubted();
+                    self.session.driver.sending.doubted(account);
                     // A piece that was refused is not skipped over: the run is called off, and the
                     // pages after it (read from the state it would have kept) are left out by the
                     // engine, whichever of them still come ([`apply_ews_mail`]).

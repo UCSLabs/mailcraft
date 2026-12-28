@@ -6566,7 +6566,7 @@ impl MailApp {
                     }
                     Err(e) => {
                         self.graph_problems.push(e.to_string());
-                        self.session.driver.sending.doubted();
+                        self.session.driver.sending.doubted(account);
                     }
                 }
                 if let Some((progress, status)) = kept {
@@ -7466,7 +7466,7 @@ impl MailApp {
                 }
                 Err(e) => {
                     self.status(e.to_string());
-                    self.session.driver.sending.doubted();
+                    self.session.driver.sending.doubted(account);
                 }
             }
             // Once it brings mail down, the run has told the server what there was to tell: what

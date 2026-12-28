@@ -309,7 +309,7 @@ impl MailApp {
                 }
                 Err(e) => {
                     self.status(e.to_string());
-                    self.session.driver.sending.doubted();
+                    self.session.driver.sending.doubted(account);
                 }
             }
             if !last {
