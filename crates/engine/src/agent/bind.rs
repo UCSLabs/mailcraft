@@ -260,6 +260,11 @@ pub struct Shown {
     /// review): another server's listing can hold a folder with the same id, name and kind, and
     /// a yes given over the old server must not approve the new server's folder.
     public_server: Option<(String, String)>,
+    /// Which Exchange server, sign-in and address the account a `publicFolders.list` question
+    /// resolves to had when the question was asked (#1270 review): another server's listing can hold
+    /// folders with the same ids, and a yes given over the old server must not browse the new one,
+    /// nor ask about another address.
+    public_listed: Option<((String, String), String)>,
     /// The account a `publicFolders.list` question resolves to: the listing is asked of this
     /// account's server, so a fallback that comes to name another account while the question
     /// waits, or a server or sign-in changed under it, binds no yes (#1270 review).
@@ -393,12 +398,8 @@ impl Shown {
         if id == "publicFolders.list" && public_account.is_none() {
             return None;
         }
-        let public_server = public
-            .as_ref()
-            .map(|(account, _)| *account)
-            .or(public_account)
-            .and_then(|account| s.mailbox.account(account))
-            .and_then(crate::cmd::public_folders::server_of);
+        let public_server = public.as_ref().and_then(|(account, _)| s.mailbox.account(*account)).and_then(crate::cmd::public_folders::server_of);
+        let public_listed = public_account.and_then(|account| s.mailbox.account(account)).and_then(crate::cmd::public_folders::listed_with);
         Some(Shown {
             object,
             what: what.to_string(),
@@ -414,6 +415,7 @@ impl Shown {
             encryption,
             public,
             public_server,
+            public_listed,
             public_account,
         })
     }
@@ -458,11 +460,12 @@ impl Shown {
         if let Some(account) = self.public_account {
             // (The browse stands where the owner's yes put it: the same account still resolving
             // — a fallback that came to name another is another account's folders — and the same
-            // server and sign-in, whose listing the ids of the browse belong to (#1270 review).)
+            // server and sign-in, whose listing the ids of the browse belong to, asked about the
+            // same address (#1270 review).)
             if crate::cmd::public_folders::account_of(s, params).ok() != Some(account) {
                 return changed();
             }
-            if s.mailbox.account(account).and_then(crate::cmd::public_folders::server_of) != self.public_server {
+            if s.mailbox.account(account).and_then(crate::cmd::public_folders::listed_with) != self.public_listed {
                 return changed();
             }
         }

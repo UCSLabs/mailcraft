@@ -125,6 +125,14 @@ pub(crate) fn server_of(account: &Account) -> Option<(String, String)> {
     })
 }
 
+/// What a listing of the public folders was asked for with: the server and sign-in
+/// ([`server_of`]), and the account's address, which the server is asked about to find where the
+/// folders are. With another address it is another question than the owner said yes to
+/// (CodeRabbit on #1270).
+pub(crate) fn listed_with(account: &Account) -> Option<((String, String), String)> {
+    server_of(account).map(|server| (server, account.email.trim().to_lowercase()))
+}
+
 fn has_account(s: &Session) -> Option<&'static str> {
     if s.mailbox.accounts.iter().any(eligible) { None } else { Some("public folders open under an Exchange server account") }
 }
@@ -656,11 +664,11 @@ pub fn browse_again(s: &mut Session, account: Id, token: u64) -> bool {
     false
 }
 
-/// The accounts whose Exchange server or sign-in differs between two mailboxes: undoing or
-/// redoing a step across such a change must leave no listing or shown folder of the other
-/// server behind (#1365 review).
+/// The accounts whose Exchange server, sign-in or address differs between two mailboxes: undoing or
+/// redoing a step across such a change must leave no listing of the other one behind, and nothing
+/// here of a folder the account doesn't show (#1365 review).
 pub(crate) fn server_changed(before: &Mailbox, after: &Mailbox) -> Vec<Id> {
-    after.accounts.iter().filter(|a| before.account(a.id).is_some_and(|b| server_of(a) != server_of(b))).map(|a| a.id).collect()
+    after.accounts.iter().filter(|a| before.account(a.id).is_some_and(|b| listed_with(a) != listed_with(b))).map(|a| a.id).collect()
 }
 
 /// Forget what a swap of mailboxes leaves of an account whose Exchange server changed: the
