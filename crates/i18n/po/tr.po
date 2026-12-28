@@ -5149,6 +5149,12 @@ msgstr "İletiler \"{name}\" klasöründen \"{to}\" klasörüne taşınamadı"
 msgid "Couldn't move messages to \"{name}\": the folder is no longer on the server"
 msgstr "İletiler \"{name}\" klasörüne taşınamadı: klasör artık sunucuda yok"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_mail.rs
+#, fuzzy
+msgid "Couldn't move the folder \"{name}\" on the server: the folder it was moved into is still inside it there"
+msgstr "\"{name}\" klasörü sunucuda taşınamadı: taşındığı klasör orada hâlâ onun içinde"
+
 #. why a mail server couldn't be used
 #: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
@@ -19744,6 +19750,11 @@ msgid "Sign in with Microsoft once more to let MailCraft read the folders you ke
 msgstr "MailCraft'ın Outlook'ta Sık Kullanılanlar altında tuttuğunuz klasörleri okuyabilmesi için Microsoft ile bir kez daha oturum açın. Bunlar yalnızca okunur, asla değiştirilmez ve diğer her şey olduğu gibi kalır."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Sign in with OAuth 2.0 instead"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Sign in with Send/Receive first, then change your automatic replies."
@@ -24999,6 +25010,12 @@ msgstr "Bu ileti, MailCraft'ın henüz açamadığı bir biçimde şifrelenmiş.
 msgid "This message is in Junk E-mail: delete it rather than unsubscribing."
 msgstr "Bu ileti Gereksiz E-posta'da: Abonelikten çıkmak yerine silin."
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message is too large to download. Read it in another mail program or on the web."
+msgstr "Bu ileti indirilemeyecek kadar büyük. Başka bir posta programında veya web'de okuyun."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -26153,6 +26170,11 @@ msgstr "{account} güncelleniyor"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+msgid "Use Exchange instead"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use Google sign-in instead"
 msgstr "Bunun yerine Google ile oturum açmayı kullan"
@@ -27286,6 +27308,11 @@ msgstr "Sertifikalarınız ve anahtarlarınız"
 #, fuzzy
 msgid "Your data was removed"
 msgstr "Verileriniz kaldırıldı"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Your domain names a server for Exchange's automatic setup too. With Exchange, your calendar and contacts come along with your mail."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -34829,6 +34856,12 @@ msgstr "“{subject}” şifreli: söyledikleri yalnızca bellekte tutulur, bu y
 #, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
 msgstr "“{subject}” Şifreli olarak saklanıyor ve Şifreli iletisi bu bilgisayarda değil, bu yüzden ek olarak iletilemez"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "“{subject}” is larger than {most}, the most MailCraft downloads: only what its server lists of it is here, and the message stays on the server"
+msgstr "“{subject}”, MailCraft'ın indirdiği en büyük boyut olan {most} sınırını aşıyor: burada yalnızca sunucusunun listelediği bilgiler var ve ileti sunucuda kalıyor"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/compose.rs

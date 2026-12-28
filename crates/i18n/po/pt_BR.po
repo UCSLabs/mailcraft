@@ -5147,6 +5147,12 @@ msgstr "Não foi possível mover mensagens de \"{name}\" para \"{to}\""
 msgid "Couldn't move messages to \"{name}\": the folder is no longer on the server"
 msgstr "Não foi possível mover mensagens para \"{name}\": a pasta já não está no servidor"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_mail.rs
+#, fuzzy
+msgid "Couldn't move the folder \"{name}\" on the server: the folder it was moved into is still inside it there"
+msgstr "Não foi possível mover a pasta \"{name}\" no servidor: a pasta para a qual ela foi movida ainda está dentro dela lá"
+
 #. why a mail server couldn't be used
 #: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
@@ -19740,6 +19746,11 @@ msgid "Sign in with Microsoft once more to let MailCraft read the folders you ke
 msgstr "Entre com a Microsoft mais uma vez para o MailCraft ler as pastas que você mantém em Favoritos no Outlook. Só são lidas, nunca alteradas, e todo o resto fica como está."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Sign in with OAuth 2.0 instead"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Sign in with Send/Receive first, then change your automatic replies."
@@ -24995,6 +25006,12 @@ msgstr "Esta mensagem está criptografada de um jeito que o MailCraft ainda não
 msgid "This message is in Junk E-mail: delete it rather than unsubscribing."
 msgstr "Esta mensagem está no Lixo Eletrônico: exclua em vez de cancelar a assinatura."
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message is too large to download. Read it in another mail program or on the web."
+msgstr "Esta mensagem é grande demais para baixar. Leia-a em outro programa de e-mail ou na web."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -26149,6 +26166,11 @@ msgstr "Atualizando {account}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+msgid "Use Exchange instead"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use Google sign-in instead"
 msgstr "Usar entrada do Google em vez disso"
@@ -27282,6 +27304,11 @@ msgstr "Seus certificados e chaves"
 #, fuzzy
 msgid "Your data was removed"
 msgstr "Seus dados foram removidos"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Your domain names a server for Exchange's automatic setup too. With Exchange, your calendar and contacts come along with your mail."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -34826,6 +34853,12 @@ msgstr "“{subject}” está criptografada: o que ela diz fica apenas na memór
 #, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
 msgstr "“{subject}” é mantida criptografada e a mensagem criptografada não está neste computador, por isso não pode ser encaminhada como anexo"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "“{subject}” is larger than {most}, the most MailCraft downloads: only what its server lists of it is here, and the message stays on the server"
+msgstr "“{subject}” é maior que {most}, o máximo que o MailCraft baixa: aqui está só o que o servidor lista dela, e a mensagem continua no servidor"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/compose.rs
