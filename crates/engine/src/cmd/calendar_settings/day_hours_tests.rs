@@ -119,6 +119,37 @@ fn hours_from_far_away_go_on_after_midnight() {
     assert_eq!((day_start(&s, friday).time_short(false), day_end(&s, friday).time_short(false)), ("00:00".into(), "07:00".into()));
 }
 
+/// A mailbox's hours are by its own zone's clock as it is on the day meant, not as it is today.
+#[test]
+fn hours_from_another_zone_follow_its_clock() {
+    // Friday 2026-12-18 12:00 UTC: Berlin is an hour ahead, and two in June.
+    let now = 1_797_595_200;
+    let mut s = Session::at(crate::sample::mailbox(now, 0), now, 0);
+    let email = s.mailbox.accounts.first().unwrap().email.clone();
+    s.prefs.mailbox_hours =
+        Some(MailboxHours { email, days: vec![Weekday::Fri], start: 480, end: 1020, zone: "Europe/Berlin".into(), ..Default::default() });
+    let id = s.mailbox.messages.keys().next().copied().unwrap();
+    for (day, start, end) in [("2027-01-15", "07:00", "16:00"), ("2027-06-18", "06:00", "15:00")] {
+        s.run("view.goToDate", &json!({"date": day})).unwrap();
+        let made = s.run("calendar.new", &json!({"title": day})).unwrap()["id"].as_u64().unwrap();
+        assert_eq!(s.mailbox.event(made).unwrap().start.time_short(false), start, "{day}");
+        s.run("mail.flag", &json!({"ids": [id], "due": day})).unwrap();
+        assert_eq!(s.wall_at(s.mailbox.message(id).unwrap().flag_due.unwrap()).time_short(false), end, "{day}");
+    }
+}
+
+/// Work that starts just before midnight starts then, not at the last half hour.
+#[test]
+fn a_very_late_start_is_kept() {
+    let mut s = session();
+    options(&mut s, json!({"workHours": {"fri": ["23:45", "24:00"]}})).unwrap();
+    assert_eq!(day_start(&s, Date::new(2026, 10, 16).unwrap()).iso(), "2026-10-16T23:45:00");
+    s.run("view.goToDate", &json!({"date": "2026-10-16"})).unwrap();
+    let id = s.run("calendar.new", &json!({"title": "Late"})).unwrap()["id"].as_u64().unwrap();
+    let e = s.mailbox.event(id).unwrap();
+    assert_eq!((e.start.iso().as_str(), e.end.iso().as_str()), ("2026-10-16T23:45:00", "2026-10-17T00:15:00"));
+}
+
 /// Follow Up and a rule's flag fall due when work ends on that day.
 #[test]
 fn a_flag_falls_due_at_the_end_of_its_own_day() {

@@ -518,6 +518,33 @@ fn all_day_covers_the_days_and_gives_the_times_back() {
     assert_eq!((f.reminder, f.end_date.as_str()), (Some(60), "2026-10-21"));
 }
 
+/// The time a whole-day event gets once it has one is the usual one of the day it is on by then
+/// (#2831), unless somebody gave it one.
+#[test]
+fn a_whole_day_moved_gets_that_days_start() {
+    let mut s = session();
+    s.run("file.options", &json!({"workHours": {"fri": ["10:30", "13:00"], "mon": ["06:00", "12:00"]}})).unwrap();
+    let id = s.run("calendar.new", &json!({"title": "Fair", "start": "2026-10-16", "allDay": true})).unwrap()["id"].as_u64().unwrap();
+    let untick = |mut f: EventForm, day: &str| {
+        f.start_date = day.into();
+        f.start_moved(true);
+        f.settle_clock(&s);
+        f.set_all_day(false, None, true);
+        (f.start_time.clone(), f.end_time.clone())
+    };
+    let new = |start: &str| EventForm::new(&s, &json!({"start": start, "allDay": true}), false);
+    let made = || EventForm::edit(&s, &json!({"id": id})).unwrap();
+    let times = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(untick(new("2026-10-16"), "2026-10-16"), times("10:30 AM", "11:00 AM"));
+    assert_eq!(untick(new("2026-10-16"), "2026-10-19"), times("6:00 AM", "6:30 AM"));
+    assert_eq!(untick(made(), "2026-10-19"), times("6:00 AM", "6:30 AM"));
+    assert_eq!(untick(new("2026-10-16T14:00"), "2026-10-19"), times("2:00 PM", "2:30 PM"));
+    // A time from before All day was ticked comes back.
+    let mut f = EventForm::new(&s, &json!({"start": "2026-10-16T15:00"}), false);
+    f.set_all_day(true, None, true);
+    assert_eq!(untick(f, "2026-10-19"), times("3:00 PM", "3:30 PM"));
+}
+
 #[test]
 fn repeat_fields_make_rules() {
     let wed = day(2026, 10, 14);

@@ -5,7 +5,7 @@
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
-use mailcraft_engine::cmd::calendar_settings::work_hours;
+use mailcraft_engine::cmd::calendar_settings::{MailboxHours, work_hours};
 use mailcraft_time::Weekday;
 use serde_json::json;
 
@@ -96,4 +96,37 @@ fn the_calendar_shows_each_days_hours() {
     w.state_mut().execute("ui.theme", json!({"value": "dark"})).unwrap();
     w.run_steps(5);
     shot(&mut w, "work-days-week-dark");
+}
+
+/// The day that only the night of the day before runs into opens on that night's work.
+#[test]
+fn the_day_after_a_late_one_opens_at_midnight() {
+    // The hours written beside the grid that are in sight, on a day and on its week.
+    let hours = |view: &str, day: &str| -> Vec<String> {
+        let mut w = testing::window("view.month");
+        let email = w.state().session.mailbox.accounts.first().unwrap().email.clone();
+        // Monday's eight to five, ten hours behind, is 18:00 to 3:00 here.
+        let theirs = MailboxHours { email, days: vec![Weekday::Mon], start: 480, end: 1020, offset: Some(-600), ..Default::default() };
+        w.state_mut().session.prefs.mailbox_hours = Some(theirs);
+        w.state_mut().execute("view.goToDate", json!({"date": day})).unwrap();
+        w.state_mut().execute(view, json!({})).unwrap();
+        w.run_steps(5);
+        let texts: Vec<String> = w
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(text) if s.clip_rect.contains(text.pos) => Some(text.galley.text().to_string()),
+                _ => None,
+            })
+            .collect();
+        // (An hour is written as its small AM or PM and then its figures.)
+        texts.windows(2).filter(|pair| pair[0] == "AM" || pair[0] == "PM").map(|pair| pair.join(" ")).collect()
+    };
+    let sees = |shown: &[String], hour: &str| shown.iter().any(|text| text == hour);
+    let (tuesday, monday, week) = (hours("view.day", "2026-10-20"), hours("view.day", "2026-10-19"), hours("view.week", "2026-10-20"));
+    assert!(sees(&tuesday, "AM 2") && !sees(&tuesday, "PM 7"), "{tuesday:?}");
+    assert!(sees(&monday, "PM 7") && !sees(&monday, "AM 2"), "{monday:?}");
+    // The week opens on the evening that work starts on, not on the end of that night.
+    assert!(sees(&week, "PM 7") && !sees(&week, "AM 2"), "{week:?}");
 }

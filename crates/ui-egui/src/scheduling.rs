@@ -473,7 +473,7 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, view: &mut View, meeting: &Me
     // The meeting's own time, in minutes of the day shown.
     let span = meeting.span.map(|(start, end)| (midnight.minutes_until(start), midnight.minutes_until(end))).filter(|(start, end)| end >= start);
     // The working hours in effect, as the calendar shades them.
-    let work = mailcraft_engine::cmd::calendar_settings::work_hours(&app.session);
+    let work = mailcraft_engine::cmd::calendar_settings::work_hours_on(&app.session, meeting.day);
     let work_start = work.start_on(meeting.day.weekday());
     let legend_h = 44.0;
     let grid_h = (height - legend_h).max(HEAD_H + 2.0 * ROW_H);
