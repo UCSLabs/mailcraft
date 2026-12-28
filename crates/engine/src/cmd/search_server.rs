@@ -29,7 +29,7 @@ use std::collections::HashSet;
 
 use mailcraft_model::search::Query;
 use mailcraft_model::sync::{GraphMessage, GraphSearchRequest, GraphSearchResult};
-use mailcraft_model::{AccountKind, FolderKind, Id, Message};
+use mailcraft_model::{AccountKind, Id, Message};
 use mailcraft_time::{Date, Timestamp, Weekday};
 use serde_json::{Value, json};
 
@@ -88,8 +88,9 @@ pub struct ServerResult {
 pub struct ServerSearch {
     /// Counts the searches: a request carries it, and an answer for another is not taken in.
     pub ticket: u64,
-    /// The search these are for: the query, the scope, and the folder in view.
-    key: Option<(String, Scope, Id, Option<(Date, Weekday)>, Option<String>)>,
+    /// The search these are for: the query, the scope, the folder in view, and whether it looks in
+    /// Deleted Items too.
+    key: Option<(String, Scope, Id, Option<(Date, Weekday)>, Option<String>, bool)>,
     /// The received-date bounds captured with this ticket.
     received: Option<(Option<Timestamp>, Option<Timestamp>)>,
     pub mailboxes: Vec<Searched>,
@@ -129,7 +130,7 @@ impl ServerSearch {
 /// first day of the week when it needs them, as `received:today` is another search tomorrow, and
 /// the zone when it has a date, as a day is other messages in another zone (#329); another search
 /// keeps what the server found past midnight.
-fn key_of(s: &Session) -> (String, Scope, Id, Option<(Date, Weekday)>, Option<String>) {
+fn key_of(s: &Session) -> (String, Scope, Id, Option<(Date, Weekday)>, Option<String>, bool) {
     // The folder in view, or for a mailbox's search its account: another folder of the same
     // account keeps what the server found.
     let place = match s.view.scope {
@@ -140,7 +141,9 @@ fn key_of(s: &Session) -> (String, Scope, Id, Option<(Date, Weekday)>, Option<St
     let query = Query::parse(&s.view.search);
     let day = query.needs_day().then(|| (s.today(), s.prefs.week_start));
     let zone = query.has_dates().then(|| s.zone_key());
-    (s.view.search.clone(), s.view.scope, place, day, zone)
+    // (Only a search of a whole mailbox leaves Deleted Items out to begin with.)
+    let deleted = s.prefs.search_deleted && matches!(s.view.scope, Scope::Mailbox | Scope::Everywhere);
+    (s.view.search.clone(), s.view.scope, place, day, zone, deleted)
 }
 
 /// The mailboxes the search in view would go to: each with the server id of the folder to search
@@ -279,12 +282,7 @@ pub fn apply(s: &mut Session, result: GraphSearchResult) -> CmdResult {
     // Deleted and junk mail stays out of a search of a whole mailbox or of everything, as it does
     // here; a search of a folder's subfolders keeps only what is under it (#493).
     let hidden: HashSet<Id> = match s.view.scope {
-        Scope::Mailbox | Scope::Everywhere => mb
-            .folders
-            .iter()
-            .filter(|f| f.account == account && matches!(f.kind, FolderKind::Deleted | FolderKind::Junk))
-            .flat_map(|f| mb.subtree(f.id))
-            .collect(),
+        Scope::Mailbox | Scope::Everywhere => crate::list::left_out_of_search(s, Some(account)),
         Scope::Folder => HashSet::new(),
         Scope::Subfolders => {
             let under: HashSet<Id> = mb.subtree(s.view.folder).into_iter().collect();

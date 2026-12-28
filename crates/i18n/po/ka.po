@@ -9708,6 +9708,12 @@ msgid "Include"
 msgstr "დართვა"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "ძიებაში წაშლილების ჩართვა"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -27339,6 +27345,12 @@ msgid "When opened"
 msgstr "გახსნისას"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "მიმდინარე საფოსტო ყუთში ან ყველა საფოსტო ყუთში ძიებისას. არასასურველი ფოსტა კვლავ გამოტოვებულია."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -35810,6 +35822,14 @@ msgstr "−სტრ."
 #~ msgstr "+ გამონაკლისი"
 
 #, fuzzy
+#~ msgid ", stopped at a limit"
+#~ msgstr ", შეჩერდა ზღვარზე"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "კალენდრის სერვერზე არსებული სერიის ან თათბირის შეცვლა აქედან ჯერ შეუძლებელია: შეცვალეთ სერვერზე."
+
+#, fuzzy
 #~ msgid "All the conditions must hold"
 #~ msgstr "ყველა პირობა უნდა სრულდებოდეს"
 
@@ -35826,6 +35846,14 @@ msgstr "−სტრ."
 #~ msgstr "ამ წესის რედაქტირება"
 
 #, fuzzy
+#~ msgid "Everything in \"{folder}\" will be permanently deleted."
+#~ msgstr "საქაღალდეში „{folder}“ ყველაფერი სამუდამოდ წაიშლება."
+
+#, fuzzy
+#~ msgid "Imported {what}; stopped after {count}: the file has more than one import takes"
+#~ msgstr "იმპორტირებულია: {what}; შეჩერდა {count}-ის შემდეგ: ფაილში იმაზე მეტია, ვიდრე ერთი იმპორტი იტევს"
+
+#, fuzzy
 #~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
 #~ msgstr "ეს წესი შეინახეთ ანგარიშის სერვერზე: აირჩიეთ, რომლის. ამის შემდეგ ის იქ იმუშავებს, ღიაა MailCraft თუ არა, იმ ანგარიშის ფოსტისთვის"
 
@@ -35834,8 +35862,36 @@ msgstr "−სტრ."
 #~ msgstr "ფოსტა, რომელზეც რომელიმე გამონაკლისი ვრცელდება, ხელუხლებელი რჩება"
 
 #, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "კალენდრის სერვერზე აქედან ჯერჯერობით მხოლოდ შეხვედრის სათაური, დრო, ადგილი, აღწერა, შეხსენება, კატეგორიები და კონფიდენციალურობა იცვლება: დანარჩენი შეცვალეთ სერვერზე."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "კალენდრის სერვერზე არსებული სერიის ერთი დღის წაშლა აქედან ჯერ შეუძლებელია: წაშალეთ მთელი სერია, ან ეს დღე სერვერზე."
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "Zimbra-ის ანგარიშებით ჯერ ვერ იგზავნება და ვერ მიიღება: ეს ნაწილი ჯერ არ არის შექმნილი"
+
+#, fuzzy
+#~ msgid "a .pst file is being imported into this mailbox: wait for it to finish, then save to another place"
+#~ msgstr "ამ საფოსტო ყუთში .pst ფაილი შემოდის: დაელოდეთ დასრულებას, შემდეგ სხვა ადგილას შეინახეთ"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "შედეგი სხვა Zimbra სერვერს ეკუთვნის"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "შედეგი სხვა ანგარიშისთვისაა"
+
+#, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "სერვერი არ იძლევა მის გვერდით მდგომი წესის გადაადგილების ნებას"
+
+#, fuzzy
+#~ msgid "{said}; {left}{more}"
+#~ msgstr "{said}; {left}{more}"
 
 #, fuzzy
 #~ msgid "Marked as read"

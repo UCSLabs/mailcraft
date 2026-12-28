@@ -349,6 +349,31 @@ fn current_mailbox_and_subfolders_ask_the_account_in_view_and_keep_what_they_loo
     assert_eq!(subjects(&s), ["Budget in"]);
 }
 
+/// #3393: with `searchDeleted`, what the server finds in Deleted Items is kept as well. Turning it
+/// on begins the server's search again, as what was left out before isn't held; a folder's own
+/// search keeps what it has.
+#[test]
+fn deleted_mail_the_server_finds_is_kept_when_searches_look_in_deleted_items() {
+    let (mut s, _, owner, _) = session();
+    let replies = || vec![found("AAkA-in", "in", "Budget in", NOW), found("AAkA-de", "de", "Budget deleted", NOW - 120)];
+    s.view.folder = s.mailbox.folder_by_server(owner, "in").unwrap();
+    search(&mut s, "budget", "mailbox");
+    let before = asked(&mut s).remove(0);
+    answer(&mut s, &before, replies(), "");
+    assert_eq!(subjects(&s), ["Budget in"]);
+    s.run("file.options", &json!({"searchDeleted": true})).unwrap();
+    assert!(!crate::cmd::search_server::is_current(&s));
+    let again = asked(&mut s).remove(0);
+    assert_ne!(again.ticket, before.ticket);
+    answer(&mut s, &again, replies(), "");
+    assert_eq!(subjects(&s), ["Budget in", "Budget deleted"]);
+
+    search(&mut s, "budget", "folder");
+    asked(&mut s);
+    s.run("file.options", &json!({"searchDeleted": false})).unwrap();
+    assert!(crate::cmd::search_server::is_current(&s));
+}
+
 #[test]
 fn a_received_day_is_sent_with_exact_utc_bounds_and_late_results_are_ignored() {
     use mailcraft_time::iso_to_timestamp;

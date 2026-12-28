@@ -9683,6 +9683,12 @@ msgid "Include"
 msgstr "包括"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "搜索时包括已删除邮件"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -27263,6 +27269,12 @@ msgid "When opened"
 msgstr "打开时"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "在当前邮箱或所有邮箱中搜索时。垃圾邮件仍不包括在内。"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -35567,6 +35579,14 @@ msgstr "−行"
 #~ msgstr "+ 例外"
 
 #, fuzzy
+#~ msgid ", stopped at a limit"
+#~ msgstr "，在达到限制时停止"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "暂时无法从这里更改日历服务器上的定期系列或会议：请在服务器上更改。"
+
+#, fuzzy
 #~ msgid "All the conditions must hold"
 #~ msgstr "所有条件必须成立"
 
@@ -35583,6 +35603,14 @@ msgstr "−行"
 #~ msgstr "编辑此规则"
 
 #, fuzzy
+#~ msgid "Everything in \"{folder}\" will be permanently deleted."
+#~ msgstr "“{folder}”中的所有内容都将被永久删除。"
+
+#, fuzzy
+#~ msgid "Imported {what}; stopped after {count}: the file has more than one import takes"
+#~ msgstr "已导入 {what}；在 {count} 后停止：文件中的内容超过单次导入上限"
+
+#, fuzzy
 #~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
 #~ msgstr "选择账户，将此规则保留在其服务器上。无论 MailCraft 是否打开，规则都会在服务器上处理该账户的邮件"
 
@@ -35591,8 +35619,36 @@ msgstr "−行"
 #~ msgstr "符合任一例外的邮件不受影响"
 
 #, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "在日历服务器上，目前只能从这里更改约会的标题、时间、地点、说明、提醒、类别和私密设置：其余内容请在服务器上更改。"
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "暂时无法从这里删除日历服务器上定期系列中的某一天：请删除整个系列，或在服务器上删除那一天。"
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "Zimbra 账户尚不能收发邮件：该部分尚未构建"
+
+#, fuzzy
+#~ msgid "a .pst file is being imported into this mailbox: wait for it to finish, then save to another place"
+#~ msgstr "正在将 .pst 文件导入此邮箱：请等待完成，然后保存到其他位置"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "该结果属于另一台 Zimbra 服务器"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "该结果属于另一个账户"
+
+#, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "服务器不允许移动它旁边的规则"
+
+#, fuzzy
+#~ msgid "{said}; {left}{more}"
+#~ msgstr "{said}；{left}{more}"
 
 #, fuzzy
 #~ msgid "Marked as read"

@@ -1138,8 +1138,8 @@ fn saved_search_on(fav: &SearchFavorite, query: &str, scope: &str, folder: Id, e
 
 /// What a saved search's row shows beside its name: the unread mail it finds
 /// ([`mailcraft_engine::list::saved_search_unread`]), worked out again only when the mailbox, the
-/// bodies it holds in memory, the day, the first day of the week, the zone dates are searched in
-/// or the search changes, not at every frame. One search is counted a frame: the others show what
+/// bodies it holds in memory, the day, the first day of the week, the zone dates are searched in,
+/// whether searches look in Deleted Items or the search changes, not at every frame. One search is counted a frame: the others show what
 /// they last counted and are counted in the frames after, so marking a message read never counts
 /// every saved search at once. A count that met a message it couldn't decide (a body on disk, or
 /// the search budget ran out) shows no number rather than one lower than the list: it is kept
@@ -1148,12 +1148,13 @@ fn saved_search_on(fav: &SearchFavorite, query: &str, scope: &str, folder: Id, e
 fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) -> Count {
     let s = &app.session;
     let key = format!(
-        "{}|{}|{}|{:?}|{}|{}|{}|{}",
+        "{}|{}|{}|{:?}|{}|{}|{}|{}|{}",
         s.rev(),
         s.loads(),
         s.today().to_days(),
         s.prefs.week_start,
         s.zone_key(),
+        s.prefs.search_deleted,
         fav.scope,
         fav.folder,
         fav.query

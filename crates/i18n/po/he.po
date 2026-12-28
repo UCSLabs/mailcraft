@@ -9707,6 +9707,12 @@ msgid "Include"
 msgstr "הכללה"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "לכלול את פריטים שנמחקו בחיפושים"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -27339,6 +27345,12 @@ msgid "When opened"
 msgstr "בעת הפתיחה"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "בחיפוש בתיבת הדואר הנוכחית או בכל תיבות הדואר. דואר זבל נשאר מחוץ לחיפוש."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -35810,6 +35822,14 @@ msgstr "−שורות"
 #~ msgstr "+ חריגה"
 
 #, fuzzy
+#~ msgid ", stopped at a limit"
+#~ msgstr ", נעצר במגבלה"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "עדיין לא ניתן לשנות מכאן סדרה או פגישה בשרת לוח שנה: יש לשנות אותה בשרת."
+
+#, fuzzy
 #~ msgid "All the conditions must hold"
 #~ msgstr "כל התנאים חייבים להתקיים"
 
@@ -35826,6 +35846,14 @@ msgstr "−שורות"
 #~ msgstr "עריכת כלל זה"
 
 #, fuzzy
+#~ msgid "Everything in \"{folder}\" will be permanently deleted."
+#~ msgstr "כל התוכן בתיקייה \"{folder}\" יימחק לצמיתות."
+
+#, fuzzy
+#~ msgid "Imported {what}; stopped after {count}: the file has more than one import takes"
+#~ msgstr "בוצע ייבוא של {what}; התהליך נעצר לאחר {count}: הקובץ מכיל יותר מכפי שייבוא יחיד מטפל בו"
+
+#, fuzzy
 #~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
 #~ msgstr "שמירת כלל זה בשרת של חשבון (יש לבחור חשבון). הכלל יפעל שם בין ש־MailCraft פתוח ובין שלא, עבור הדואר של אותו חשבון"
 
@@ -35834,8 +35862,36 @@ msgstr "−שורות"
 #~ msgstr "דואר שאחת מהחריגות חלה עליו נשאר ללא שינוי"
 
 #, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "בשרת לוח שנה ניתן בינתיים לשנות מכאן רק את הכותרת, השעה, המיקום, התיאור, התזכורת, הקטגוריות והפרטיות של פעילות: את השאר יש לשנות בשרת."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "עדיין לא ניתן למחוק מכאן יום אחד מסדרה בשרת לוח שנה: יש למחוק את הסדרה כולה, או את אותו יום בשרת."
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "עדיין לא ניתן לשלוח ולקבל בחשבונות Zimbra: חלק זה עדיין לא נבנה"
+
+#, fuzzy
+#~ msgid "a .pst file is being imported into this mailbox: wait for it to finish, then save to another place"
+#~ msgstr "קובץ .pst מיובא כעת אל תיבת דואר זו: יש להמתין לסיום התהליך, ולאחר מכן לשמור למיקום אחר"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "התוצאה היא עבור שרת Zimbra אחר"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "התוצאה היא עבור חשבון אחר"
+
+#, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "השרת אינו מאפשר להזיז את הכלל שלצדו"
+
+#, fuzzy
+#~ msgid "{said}; {left}{more}"
+#~ msgstr "{said}; {left}{more}"
 
 #, fuzzy
 #~ msgid "Marked as read"

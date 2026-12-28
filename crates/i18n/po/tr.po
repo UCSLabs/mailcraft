@@ -9711,6 +9711,12 @@ msgid "Include"
 msgstr "Dahil Et"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "Aramalara Silinen Öğeler klasörünü dahil et"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -27341,6 +27347,12 @@ msgid "When opened"
 msgstr "Açıldığında"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "Geçerli Posta Kutusu veya Tüm Posta Kutuları içinde ararken. Gereksiz E-posta dışarıda kalır."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -35812,6 +35824,14 @@ msgstr "−Satır"
 #~ msgstr "+ istisna"
 
 #, fuzzy
+#~ msgid ", stopped at a limit"
+#~ msgstr ", bir sınırda durduruldu"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "Takvim sunucusundaki bir seri veya toplantı henüz buradan değiştirilemez: sunucuda değiştirin."
+
+#, fuzzy
 #~ msgid "All the conditions must hold"
 #~ msgstr "Tüm koşullar sağlanmalıdır"
 
@@ -35828,6 +35848,14 @@ msgstr "−Satır"
 #~ msgstr "Bu kuralı düzenle"
 
 #, fuzzy
+#~ msgid "Everything in \"{folder}\" will be permanently deleted."
+#~ msgstr "\"{folder}\" klasöründeki her şey kalıcı olarak silinecek."
+
+#, fuzzy
+#~ msgid "Imported {what}; stopped after {count}: the file has more than one import takes"
+#~ msgstr "{what} içe aktarıldı; {count} sonrasında durduruldu: dosyada tek seferde içe aktarılabilecekten fazlası var"
+
+#, fuzzy
 #~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
 #~ msgstr "Bu kuralı bir hesabın sunucusunda tutun: hangisi olduğunu seçin. Böylece o hesabın postaları için MailCraft açık olsa da olmasa da orada çalışır"
 
@@ -35836,8 +35864,36 @@ msgstr "−Satır"
 #~ msgstr "Herhangi bir istisnanın geçerli olduğu postalar dokunulmadan bırakılır"
 
 #, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "Takvim sunucusunda bir randevunun buradan şimdilik yalnızca başlığı, zamanı, konumu, açıklaması, anımsatıcısı, kategorileri ve gizliliği değiştirilebilir: geri kalanını sunucuda değiştirin."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "Takvim sunucusundaki bir serinin tek bir günü henüz buradan silinemez: tüm seriyi silin veya o günü sunucuda silin."
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "Zimbra hesaplarında henüz gönderme ve alma yapılamıyor: bu bölüm henüz geliştirilmedi"
+
+#, fuzzy
+#~ msgid "a .pst file is being imported into this mailbox: wait for it to finish, then save to another place"
+#~ msgstr "bu posta kutusuna bir .pst dosyası içe aktarılıyor: bitmesini bekleyin, ardından başka bir yere kaydedin"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "sonuç başka bir Zimbra sunucusuna ait"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "sonuç başka bir hesaba ait"
+
+#, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "sunucu yanındaki kuralın taşınmasına izin vermiyor"
+
+#, fuzzy
+#~ msgid "{said}; {left}{more}"
+#~ msgstr "{said}; {left}{more}"
 
 #, fuzzy
 #~ msgid "Marked as read"

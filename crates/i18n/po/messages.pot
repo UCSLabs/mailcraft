@@ -8046,6 +8046,11 @@ msgid "Include"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+msgid "Include Deleted Items in searches"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 msgid "Include diagnostics"
 msgstr ""
@@ -22669,6 +22674,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
 msgid "When opened"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/chrome.rs
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
 msgstr ""
 
 #. interface

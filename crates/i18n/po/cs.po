@@ -9728,6 +9728,12 @@ msgid "Include"
 msgstr "Zahrnout"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "Zahrnout do hledání složku Odstraněná pošta"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -27404,6 +27410,12 @@ msgid "When opened"
 msgstr "Při otevření"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "Při hledání v umístění Aktuální poštovní schránka nebo Všechny poštovní schránky. Nevyžádaná pošta zůstává vynechána."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -36042,6 +36054,14 @@ msgstr "−Řádky"
 #~ msgstr "+ výjimka"
 
 #, fuzzy
+#~ msgid ", stopped at a limit"
+#~ msgstr ", zastaveno na limitu"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "Opakovanou událost nebo poradu na kalendářovém serveru zatím odsud nelze změnit: změňte ji na serveru."
+
+#, fuzzy
 #~ msgid "All the conditions must hold"
 #~ msgstr "Musí platit všechny podmínky"
 
@@ -36058,6 +36078,14 @@ msgstr "−Řádky"
 #~ msgstr "Upravit toto pravidlo"
 
 #, fuzzy
+#~ msgid "Everything in \"{folder}\" will be permanently deleted."
+#~ msgstr "Vše ve složce „{folder}“ bude trvale odstraněno."
+
+#, fuzzy
+#~ msgid "Imported {what}; stopped after {count}: the file has more than one import takes"
+#~ msgstr "Importováno: {what}; zastaveno po {count}: soubor obsahuje víc, než pojme jeden import"
+
+#, fuzzy
 #~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
 #~ msgstr "Uchovávat toto pravidlo na serveru účtu: zvolte kterého. Pak tam poběží, ať je MailCraft otevřený, nebo ne, pro poštu toho účtu"
 
@@ -36066,8 +36094,36 @@ msgstr "−Řádky"
 #~ msgstr "Pošta, na kterou platí kterákoli výjimka, zůstane beze změny"
 
 #, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "Na kalendářovém serveru lze odsud zatím měnit jen název, čas, místo, popis, připomenutí, kategorie a soukromí schůzky: zbytek změňte na serveru."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "Jeden den opakované události na kalendářovém serveru zatím odsud nelze smazat: smažte celou řadu, nebo ten den na serveru."
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "Účty Zimbra zatím nemohou odesílat a přijímat: tato část ještě není hotová"
+
+#, fuzzy
+#~ msgid "a .pst file is being imported into this mailbox: wait for it to finish, then save to another place"
+#~ msgstr "do této poštovní schránky se importuje soubor .pst: počkejte, až skončí, a pak ji uložte jinam"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "výsledek patří jinému serveru Zimbra"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "výsledek je pro jiný účet"
+
+#, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "server nedovoluje přesunout sousední pravidlo"
+
+#, fuzzy
+#~ msgid "{said}; {left}{more}"
+#~ msgstr "{said}; {left}{more}"
 
 #, fuzzy
 #~ msgid "Marked as read"

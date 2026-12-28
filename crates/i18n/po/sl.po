@@ -9752,6 +9752,12 @@ msgid "Include"
 msgstr "Vključi"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "Vključi mapo Izbrisano v iskanje"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -27472,6 +27478,12 @@ msgid "When opened"
 msgstr "Ob odpiranju"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "Pri iskanju v obsegu Trenutni poštni predal ali Vsi nabiralniki. Neželena pošta ostane izpuščena."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -36277,6 +36289,14 @@ msgstr "−Vrstice"
 #~ msgstr "+ izjema"
 
 #, fuzzy
+#~ msgid ", stopped at a limit"
+#~ msgstr ", ustavljeno pri omejitvi"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "Serije ali srečanja na koledarskem strežniku od tod še ni mogoče spremeniti: spremenite na strežniku."
+
+#, fuzzy
 #~ msgid "All the conditions must hold"
 #~ msgstr "Izpolnjeni morajo biti vsi pogoji"
 
@@ -36293,6 +36313,14 @@ msgstr "−Vrstice"
 #~ msgstr "Uredi to pravilo"
 
 #, fuzzy
+#~ msgid "Everything in \"{folder}\" will be permanently deleted."
+#~ msgstr "Vse v mapi „{folder}“ bo trajno izbrisano."
+
+#, fuzzy
+#~ msgid "Imported {what}; stopped after {count}: the file has more than one import takes"
+#~ msgstr "Uvoženo {what}; ustavljeno po {count}: datoteka vsebuje več, kot sprejme en uvoz"
+
+#, fuzzy
 #~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
 #~ msgstr "Obdrži to pravilo na strežniku računa: izberite katerega. Nato tam teče ne glede na to, ali je MailCraft odprt, za pošto tega računa"
 
@@ -36301,8 +36329,36 @@ msgstr "−Vrstice"
 #~ msgstr "Pošta, za katero velja katera koli izjema, je prepuščena sama sebi"
 
 #, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "Na koledarskem strežniku je od tod za zdaj mogoče spremeniti samo naslov, čas, kraj, opis, opomnik, kategorije in zasebnost sestanka: ostalo spremenite na strežniku."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "Enega dne serije na koledarskem strežniku od tod še ni mogoče izbrisati: izbrišite celotno serijo ali ta dan na strežniku."
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "Za račune Zimbra pošiljanje in prejemanje še ni mogoče: ta del še ni izdelan"
+
+#, fuzzy
+#~ msgid "a .pst file is being imported into this mailbox: wait for it to finish, then save to another place"
+#~ msgstr "datoteka .pst se uvaža v ta nabiralnik: počakajte, da se konča, nato shranite na drugo mesto"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "rezultat je za drug strežnik Zimbra"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "rezultat je za drug račun"
+
+#, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "strežnik ne dovoli premika sosednjega pravila"
+
+#, fuzzy
+#~ msgid "{said}; {left}{more}"
+#~ msgstr "{said}; {left}{more}"
 
 #, fuzzy
 #~ msgid "Marked as read"

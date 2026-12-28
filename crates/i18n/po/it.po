@@ -9689,6 +9689,12 @@ msgid "Include"
 msgstr "Includi"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "Includi Posta eliminata nelle ricerche"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -27281,6 +27287,12 @@ msgid "When opened"
 msgstr "All'apertura"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "Quando si cerca in Casella corrente o Tutte le cassette postali. Posta indesiderata resta esclusa."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -35745,6 +35757,14 @@ msgstr "−Righe"
 #~ msgstr "+ eccezione"
 
 #, fuzzy
+#~ msgid ", stopped at a limit"
+#~ msgstr ", interrotto per un limite"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "Una serie o una riunione su un server di calendari non può ancora essere modificata da qui: modificala sul server."
+
+#, fuzzy
 #~ msgid "All the conditions must hold"
 #~ msgstr "Devono essere soddisfatte tutte le condizioni"
 
@@ -35761,6 +35781,14 @@ msgstr "−Righe"
 #~ msgstr "Modifica questa regola"
 
 #, fuzzy
+#~ msgid "Everything in \"{folder}\" will be permanently deleted."
+#~ msgstr "Tutto il contenuto di «{folder}» verrà eliminato definitivamente."
+
+#, fuzzy
+#~ msgid "Imported {what}; stopped after {count}: the file has more than one import takes"
+#~ msgstr "Importati {what}; interrotto dopo {count}: il file ne contiene più di quanti ne importi una volta"
+
+#, fuzzy
 #~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
 #~ msgstr "Conserva questa regola sul server di un account: scegli quale. Viene poi eseguita lì, che MailCraft sia aperto o no, per la posta di quell'account"
 
@@ -35769,8 +35797,36 @@ msgstr "−Righe"
 #~ msgstr "La posta a cui si applica una qualsiasi eccezione non viene toccata"
 
 #, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "Su un server di calendari, per ora da qui si possono modificare solo titolo, ora, luogo, descrizione, promemoria, categorie e riservatezza di un appuntamento: modifica il resto sul server."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "Un giorno di una serie su un server di calendari non può ancora essere eliminato da qui: elimina l'intera serie, o quel giorno sul server."
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "Gli account Zimbra non possono ancora inviare e ricevere: quella parte non è ancora pronta"
+
+#, fuzzy
+#~ msgid "a .pst file is being imported into this mailbox: wait for it to finish, then save to another place"
+#~ msgstr "un file .pst è in fase di importazione in questa cassetta postale: attendi il termine, poi salva altrove"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "il risultato è per un altro server Zimbra"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "il risultato è per un altro account"
+
+#, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "il server non consente di spostare la regola accanto"
+
+#, fuzzy
+#~ msgid "{said}; {left}{more}"
+#~ msgstr "{said}; {left}{more}"
 
 #, fuzzy
 #~ msgid "Marked as read"

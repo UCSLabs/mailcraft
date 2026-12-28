@@ -1332,6 +1332,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
     });
+    crate::chrome::include_deleted(app, ui);
     row(ui, tl!("Messages to download per folder"), |ui| {
         egui::ComboBox::from_id_salt("opt_sync")
             .selected_text(if prefs.sync_limit == 0 { tl!("All").to_string() } else { prefs.sync_limit.to_string() })

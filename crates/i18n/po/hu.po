@@ -9689,6 +9689,12 @@ msgid "Include"
 msgstr "Belefoglalás"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "A Törölt elemek mappa belefoglalása a keresésekbe"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -27303,6 +27309,12 @@ msgid "When opened"
 msgstr "Megnyitáskor"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "Az Aktuális postafiók vagy a Minden postafiók keresésekor. A Levélszemét továbbra is kimarad."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -35770,6 +35782,14 @@ msgstr "−Sorok"
 #~ msgstr "+ kivétel"
 
 #, fuzzy
+#~ msgid ", stopped at a limit"
+#~ msgstr ", megállt egy határon"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "A naptárkiszolgálón lévő sorozat vagy megbeszélés innen még nem módosítható: módosítsa a kiszolgálón."
+
+#, fuzzy
 #~ msgid "All the conditions must hold"
 #~ msgstr "Minden feltételnek teljesülnie kell"
 
@@ -35786,6 +35806,14 @@ msgstr "−Sorok"
 #~ msgstr "A szabály szerkesztése"
 
 #, fuzzy
+#~ msgid "Everything in \"{folder}\" will be permanently deleted."
+#~ msgstr "A \"{folder}\" minden részletét véglegesen törölni fogjuk."
+
+#, fuzzy
+#~ msgid "Imported {what}; stopped after {count}: the file has more than one import takes"
+#~ msgstr "Importált {what}, {count} után leállt: az aktában egynél több importfelvétel szerepel"
+
+#, fuzzy
 #~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
 #~ msgstr "Válassza ki, melyik fiók kiszolgálóján tárolja a szabályt. A szabály akkor is lefut a fiók üzenetein, ha a MailCraft nincs megnyitva."
 
@@ -35794,8 +35822,36 @@ msgstr "−Sorok"
 #~ msgstr "Azokat a leveleket, amelyekre bármelyik kivétel illik, érintetlenül hagyja"
 
 #, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "A naptárkiszolgálón egyelőre csak a találkozó címe, ideje, helye, leírása, emlékeztetője, kategóriái és bizalmassága módosítható innen: a többit a kiszolgálón módosítsa."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "A naptárkiszolgálón lévő sorozat egyetlen napja innen még nem törölhető: törölje az egész sorozatot, vagy azt a napot a kiszolgálón."
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "A Zimbra-fiókokkal még nem lehet küldeni és fogadni: ez a rész még nincs elkészítve"
+
+#, fuzzy
+#~ msgid "a .pst file is being imported into this mailbox: wait for it to finish, then save to another place"
+#~ msgstr "a .pst fájlt importálják ebbe a postafiókába: várd meg, amíg befejezi, majd mentsd el egy másik helyre"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "az eredmény egy másik Zimbra-kiszolgálóhoz tartozik"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "az eredmény egy másik fiókhoz tartozik"
+
+#, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "A szerver nem engedi, hogy a mellette lévő szabályt elmozdítsák."
+
+#, fuzzy
+#~ msgid "{said}; {left}{more}"
+#~ msgstr "{said}; {left}{more}"
 
 #, fuzzy
 #~ msgid "Marked as read"

@@ -679,7 +679,16 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
 /// Delete, whose reply is usually written in the reading pane. Whether the selection changed (a
 /// message of it was removed).
 pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], removed: &[Id]) -> bool {
-    let gone: HashSet<Id> = removed.iter().copied().collect();
+    let mut gone: HashSet<Id> = removed.iter().copied().collect();
+    // A found conversation picked by a deleted message of it, which stays where it is, goes with
+    // the ones removed (#3393).
+    let bins = s.searched_bins();
+    if !bins.is_empty() {
+        let of_theirs: HashSet<Id> =
+            before.iter().filter(|r| r.members.iter().any(|m| gone.contains(m))).flat_map(|r| r.members.iter().copied()).collect();
+        let stays = |id: &&Id| of_theirs.contains(id) && s.mailbox.message(**id).is_some_and(|m| bins.contains(&m.folder));
+        gone.extend(s.sel.messages.iter().filter(stays));
+    }
     if !s.sel.messages.iter().any(|id| gone.contains(id)) {
         return false;
     }
@@ -742,13 +751,21 @@ pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], rem
     // The first row from its place down (or up) that is still listed: a conversation's row with
     // messages left shows the newest of those now; one under a conversation that closed is gone
     // with it (#503). A row of a message listed twice is the same copy of it, if still listed.
+    // The selection never goes on to deleted mail that a search lists with the rest (#3393): the
+    // next Delete would take it for good.
+    let binned = |r: &Row| {
+        !bins.is_empty() && std::iter::once(&r.id).chain(&r.members).all(|m| s.mailbox.message(*m).is_some_and(|m| bins.contains(&m.folder)))
+    };
+    let other = |j: &usize| rows.get(*j).is_some_and(|r| !binned(r));
     let listed = |r: &Row| match r.under {
         Some(_) => now.get(&(r.id, true)).copied(),
         None => r.members.iter().filter(|m| !gone.contains(m)).find_map(|m| copies.get(&(*m, r.copy)).or_else(|| now.get(&(*m, false))).copied()),
     };
     let next = first.map(|i| match way {
-        crate::session::AfterRemoval::Above => before.iter().take(i).rev().find_map(listed).and_then(|j| rows.get(j)).or_else(|| rows.first()),
-        _ => before.iter().skip(i).find_map(listed).and_then(|j| rows.get(j)).or_else(|| rows.last()),
+        crate::session::AfterRemoval::Above => {
+            before.iter().take(i).rev().filter_map(listed).find(other).and_then(|j| rows.get(j)).or_else(|| rows.iter().find(|r| !binned(r)))
+        }
+        _ => before.iter().skip(i).filter_map(listed).find(other).and_then(|j| rows.get(j)).or_else(|| rows.iter().rev().find(|r| !binned(r))),
     });
     if let Some(row) = next.flatten() {
         s.sel.messages = vec![row.id];

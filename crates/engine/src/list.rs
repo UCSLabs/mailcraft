@@ -345,7 +345,8 @@ pub fn rows(s: &Session) -> Vec<Row> {
 /// subfolders, those of the folder and every folder under it; for a search of the mailbox in
 /// view, those of every folder of its account; for a search of every mailbox, every message. A
 /// search of the mailbox or of every mailbox leaves out Deleted Items, Junk E-mail and their
-/// subfolders (#493).
+/// subfolders (#493), or Junk E-mail alone when the owner has it look in Deleted Items too
+/// ([`crate::Prefs::search_deleted`]).
 pub fn in_view(s: &Session) -> impl Fn(&Message) -> bool + '_ {
     let (everywhere, folders) = view_folders(s);
     move |m: &Message| folders.contains(&m.folder) != everywhere
@@ -375,18 +376,22 @@ fn view_folders(s: &Session) -> (bool, HashSet<Id>) {
     folders_of(s, here, scope)
 }
 
+/// The folders a search of a whole mailbox (`account`), or of every one, leaves out: Junk E-mail,
+/// Deleted Items unless the owner has it look there (#3393), and what is under them.
+pub(crate) fn left_out_of_search(s: &Session, account: Option<Id>) -> HashSet<Id> {
+    let mb = &s.mailbox;
+    mb.folders
+        .iter()
+        .filter(|f| account.is_none_or(|a| f.account == a))
+        .filter(|f| f.kind == FolderKind::Junk || (f.kind == FolderKind::Deleted && !s.prefs.search_deleted))
+        .flat_map(|f| mb.subtree(f.id))
+        .collect()
+}
+
 /// The folders a search of `scope` from the folders `here` looks in, or, for a search of every
 /// mailbox (`true`), the folders it leaves out ([`view_folders`]).
 fn folders_of(s: &Session, here: Vec<Id>, scope: Scope) -> (bool, HashSet<Id>) {
     let mb = &s.mailbox;
-    // Deleted and junk mail stays out of a search of a whole mailbox (`account`) or of all.
-    let hidden = |account: Option<Id>| -> HashSet<Id> {
-        mb.folders
-            .iter()
-            .filter(|f| account.is_none_or(|a| f.account == a) && matches!(f.kind, FolderKind::Deleted | FolderKind::Junk))
-            .flat_map(|f| mb.subtree(f.id))
-            .collect()
-    };
     // The folders looked in, or (for every mailbox) the folders left out.
     let (everywhere, folders): (bool, HashSet<Id>) = match scope {
         Scope::Folder => (false, here.into_iter().collect()),
@@ -395,11 +400,11 @@ fn folders_of(s: &Session, here: Vec<Id>, scope: Scope) -> (bool, HashSet<Id>) {
             // The mailbox in view: the folder's account's, or with every account's folder of a
             // kind in view (#625), each of theirs.
             let accounts: HashSet<Id> = here.iter().filter_map(|f| mb.folder(*f)).map(|f| f.account).collect();
-            let hidden: HashSet<Id> = accounts.iter().flat_map(|a| hidden(Some(*a))).collect();
+            let hidden: HashSet<Id> = accounts.iter().flat_map(|a| left_out_of_search(s, Some(*a))).collect();
             let of_accounts = mb.folders.iter().filter(|f| accounts.contains(&f.account) && !hidden.contains(&f.id));
             (false, of_accounts.map(|f| f.id).collect())
         }
-        Scope::Everywhere => (true, hidden(None)),
+        Scope::Everywhere => (true, left_out_of_search(s, None)),
     };
     (everywhere, folders)
 }
@@ -600,8 +605,8 @@ pub(crate) fn listing(
             let told = hit.is_some();
             let hit = hit.unwrap_or(false);
             // A selected message stays while it is selected, though it was read or its flag was
-            // cleared; `in_view` above still applies, so one deleted, or moved out of the folder in
-            // view, is gone. (Listed so, it isn't counted as left out of the search too.)
+            // cleared; `in_view` above still applies, so one moved out of what is in view, or deleted
+            // (unless Deleted Items is searched too, #3393), is gone. (Listed so, it isn't counted as left out of the search too.)
             if !hit && kept.as_ref().is_some_and(|kept| kept.contains(&m.id)) {
                 kept_only.push(m.id);
                 return true;

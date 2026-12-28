@@ -112,6 +112,100 @@ fn current_mailbox_leaves_out_deleted_items_and_junk_as_all_mailboxes_does() {
     assert_eq!(found(s, "report", "subfolders"), ["report deleted", "report deleted long ago"]);
 }
 
+/// #3393: with `searchDeleted`, a search of a mailbox or of every mailbox looks in Deleted Items and
+/// what is under it too, and still not in Junk E-mail, wherever that is. The list in view follows at once.
+#[test]
+fn a_search_of_a_mailbox_or_of_all_looks_in_deleted_items_when_the_owner_says_so() {
+    let mut t = two();
+    let s = &mut t.s;
+    let account = s.mailbox.folder(t.inbox).unwrap().account;
+    let deleted = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    let junk = s.mailbox.folder_of_kind(account, FolderKind::Junk).unwrap();
+    let under_deleted = id_of(&run(s, "folder.new", json!({"name": "Old", "parent": deleted})));
+    let under_junk = id_of(&run(s, "folder.new", json!({"name": "Worse", "parent": junk})));
+    let other = s.mailbox.folder(t.other_inbox).unwrap().account;
+    let other_deleted = s.mailbox.folder_of_kind(other, FolderKind::Deleted).unwrap();
+    put(s, t.inbox, "report kept");
+    put(s, deleted, "report deleted");
+    put(s, under_deleted, "report deleted long ago");
+    put(s, junk, "report junk");
+    put(s, under_junk, "report junk below");
+    put(s, other_deleted, "report deleted elsewhere");
+    let subjects = |s: &mut Session| {
+        let rows = s.rows();
+        let mut names: Vec<String> = rows.iter().filter_map(|r| s.mailbox.message(r.id)).map(|m| m.subject.clone()).collect();
+        names.sort();
+        names
+    };
+    let ours = ["report deleted", "report deleted long ago", "report kept"];
+    assert_eq!(found(s, "report", "mailbox"), ["report kept"]);
+    assert_eq!(run(s, "file.options", json!({"searchDeleted": true}))["searchDeleted"], true);
+    assert_eq!(subjects(s), ours, "the search in view, without being run again");
+    assert_eq!(found(s, "report", "everywhere"), ["report deleted", "report deleted elsewhere", "report deleted long ago", "report kept"]);
+    // A folder's own search is what it was.
+    assert_eq!(found(s, "report", "folder"), ["report kept"]);
+    // Off again: what is selected in Deleted Items leaves with its row.
+    found(s, "report", "mailbox");
+    let gone = s.mailbox.messages.values().find(|m| m.subject == "report deleted").unwrap().id;
+    run(s, "mail.select", json!({"id": gone}));
+    assert_eq!(s.sel.messages, [gone]);
+    run(s, "file.options", json!({"searchDeleted": false}));
+    assert_eq!(subjects(s), ["report kept"]);
+    assert!(!s.sel.messages.contains(&gone));
+    // Kept with the settings, and written only when it is on.
+    assert!(serde_json::to_value(&s.prefs).unwrap().get("searchDeleted").is_none());
+    assert!(serde_json::from_value::<crate::Prefs>(json!({"searchDeleted": true})).unwrap().search_deleted);
+}
+
+/// #3393: what was just deleted is still listed, and the selection goes on to something else, so
+/// that a second Delete never takes it for good.
+#[test]
+fn after_a_delete_the_selection_leaves_the_message_deleted() {
+    let mut t = two();
+    let s = &mut t.s;
+    run(s, "file.options", json!({"searchDeleted": true}));
+    let id = |s: &Session, subject: &str| s.mailbox.messages.values().find(|m| m.subject == subject).unwrap().id;
+    put(s, t.inbox, "report one");
+    put(s, t.inbox, "report two");
+    found(s, "report", "mailbox");
+    let last = s.rows().last().unwrap().id;
+    run(s, "mail.select", json!({"id": last}));
+    assert_eq!(run(s, "mail.delete", json!({}))["permanently"], 0);
+    assert_eq!(s.rows().len(), 2, "still found");
+    assert_eq!(s.sel.messages.len(), 1);
+    assert!(!s.sel.messages.contains(&last));
+    assert_eq!(run(s, "mail.delete", json!({}))["permanently"], 0);
+    assert!(s.sel.messages.is_empty(), "both are deleted: {:?}", s.sel.messages);
+    assert!(s.mailbox.message(id(s, "report one")).is_some() && s.mailbox.message(id(s, "report two")).is_some());
+}
+
+/// #3393: a conversation found with a deleted message in it: Delete takes the others to Deleted
+/// Items, and leaves the one there alone.
+#[test]
+fn deleting_a_found_conversation_leaves_its_deleted_messages() {
+    let mut t = two();
+    let s = &mut t.s;
+    let account = s.mailbox.folder(t.inbox).unwrap().account;
+    let deleted = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    put(s, t.inbox, "Re: report");
+    put(s, deleted, "report");
+    s.view.conversations = true;
+    run(s, "file.options", json!({"searchDeleted": true}));
+    found(s, "report", "mailbox");
+    let rows = s.rows();
+    assert_eq!((rows.len(), rows[0].members.len()), (1, 2));
+    run(s, "mail.select", json!({"id": rows[0].id}));
+    let kept = s.mailbox.messages.values().find(|m| m.folder == t.inbox).unwrap().id;
+    assert_eq!(s.acting_on(), [kept]);
+    assert_eq!(run(s, "mail.delete", json!({})), json!({"deleted": 1, "permanently": 0}));
+    assert_eq!(s.mailbox.messages.values().filter(|m| m.folder == deleted).count(), 2);
+    assert!(s.sel.messages.is_empty(), "{:?}", s.sel.messages);
+    // All of it deleted, Delete on it is for good, as in Deleted Items.
+    let row = s.rows()[0].id;
+    run(s, "mail.select", json!({"id": row}));
+    assert_eq!(s.acting_on().len(), 2);
+}
+
 #[test]
 fn view_search_refuses_a_scope_it_does_not_know() {
     let mut t = two();
