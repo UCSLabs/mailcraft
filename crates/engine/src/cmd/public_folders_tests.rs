@@ -191,7 +191,7 @@ fn changing_the_address_is_a_server_change_when_the_sign_in_is_the_address() {
     // somewhere else in the owner's name (#1365 review).)
     s.run("account.edit", &json!({"id": account, "email": "ada.two@example.org"})).unwrap();
     assert_eq!(s.run("publicFolders.listed", &json!({"account": account})).unwrap()["listed"], false, "a changed address signs in elsewhere");
-    // (While a user name is named, the address alone changes no sign-in.)
+    // (While a user name is named, the address alone changes no sign-in, but what is asked.)
     s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": "EXAMPLE\\ada"}}))
         .unwrap();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
@@ -206,11 +206,18 @@ fn changing_the_address_is_a_server_change_when_the_sign_in_is_the_address() {
     }
     apply_browse(&mut s, again);
     s.run("account.edit", &json!({"id": account, "email": "ada.three@example.org"})).unwrap();
-    assert_eq!(
-        s.run("publicFolders.listed", &json!({"account": account})).unwrap()["listed"],
-        true,
-        "a named sign-in stands through an address change"
-    );
+    assert!(!s.public_folders.contains_key(&account), "where the folders are is asked for the address, so another one is asked anew");
+    // (So too with a listing still asked for: what the owner said yes to named the other address.)
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    assert!(crate::cmd::ews_directory::ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap().browse_public);
+    s.run("account.edit", &json!({"id": account, "email": "ADA.three@example.org"})).unwrap();
+    assert!(s.public_folders.contains_key(&account), "spelled otherwise it is the same address");
+    s.run("account.edit", &json!({"id": account, "email": "ada.four@example.org"})).unwrap();
+    assert!(!crate::cmd::ews_directory::ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap().browse_public);
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().email.to_lowercase(), "ada.three@example.org");
+    assert!(!s.public_folders.contains_key(&account), "nor does it go over to the address an undo puts back");
 }
 
 #[test]
