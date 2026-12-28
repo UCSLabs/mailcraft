@@ -271,3 +271,15 @@ fn a_run_brings_the_public_calendars_beside_a_full_account() {
     assert!(read(own, public));
     assert!(!read(own + 1, 0) && !read(own, public + 1));
 }
+
+/// That a folder list is one in part (#3144) stays said whatever pieces come before or after it.
+#[test]
+fn a_folder_list_in_part_stays_so_with_the_other_pieces() {
+    let list = |in_part| EwsMailResult { folders: Some(EwsFolderDeltas { in_part, ..Default::default() }), ..Default::default() };
+    for order in [[true, false], [false, true]] {
+        let mut all = EwsMailResult::default();
+        order.into_iter().for_each(|in_part| all.absorb(list(in_part)));
+        all.absorb(EwsMailResult::default());
+        assert!(all.folders.unwrap().in_part, "{order:?}");
+    }
+}
