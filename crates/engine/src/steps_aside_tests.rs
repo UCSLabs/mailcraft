@@ -187,17 +187,26 @@ fn a_file_open_that_goes_through_starts_without_steps() {
 }
 
 /// Puts another mailbox in place by a command run inside it, or, with `itself`, on its own;
-/// with `twice`, one more after a change to that. Then it fails if told to.
+/// with `first`, one directly before that; with `twice`, one more after a change to that;
+/// with `inside`, by one further command run inside this one, which does what `inside` says,
+/// and with `catch`, this one goes on whatever that brought. Then it fails if told to.
 fn opens_inside(s: &mut Session, v: &Value) -> CmdResult {
-    let open = |s: &mut Session| {
-        if v["itself"] == true {
+    if v["first"] == true {
+        s.replace_mailbox(Mailbox::with_local_account("", ""), None);
+    }
+    let open = |s: &mut Session| match v.get("inside") {
+        Some(inside) => s.run("test.opensInside", inside),
+        None if v["itself"] == true => {
             s.replace_mailbox(Mailbox::with_local_account("", ""), None);
             Ok(json!({}))
-        } else {
-            s.run("file.new", &json!({}))
         }
+        None => s.run("file.new", &json!({})),
     };
-    open(s)?;
+    if v["catch"] == true {
+        let _ = open(s);
+    } else {
+        open(s)?;
+    }
     if v["twice"] == true {
         s.run("folder.new", &json!({"name": "Of the first one"}))?;
         open(s)?;
@@ -237,6 +246,48 @@ fn listings_come_back_from_a_command_run_inside_one_that_fails() {
         // And gone with a replacement that goes through: the mailbox that came in was never listed.
         d.s.run("test.opensInside", &json!({"itself": itself, "twice": twice, "fails": false})).unwrap();
         assert!(d.s.public_folders.is_empty(), "itself: {itself}, twice: {twice}: the mailbox that came in has no listing of its own");
+    }
+}
+
+/// Besides the matrix above, where every command run inside goes through: one that fails there,
+/// inside a command that first replaced the mailbox itself — with a replacement of its own or
+/// without — and then fails in its turn, and one that catches that failure and goes through.
+/// The failure brings the enclosing command's snapshot back with the mailbox; the run that goes
+/// through leaves the mailbox that came in standing, and that one has nothing to remember (#1270
+/// review).
+#[test]
+fn a_failing_command_run_after_the_swap_keeps_the_enclosing_snapshot() {
+    use crate::cmd::public_folders::Listing;
+    let listing = Listing { asked: true, browse_token: 7, folders: Some(Vec::new()), ..Default::default() };
+    for inside in [json!({ "fails": true }), json!({ "itself": true, "fails": true })] {
+        for fails in [true, false] {
+            let mut d = desk();
+            d.send();
+            let mut specs = crate::cmd::registry().all().to_vec();
+            specs.push(CommandSpec::new("test.opensInside", "Opens Inside", "Test", opens_inside).pure());
+            d.s.registry = Arc::new(Registry::new(specs));
+            d.s.public_folders.insert(d.account, listing.clone());
+            d.s.driver.round.inbox_queue.push_back((d.account, false));
+            let outer = json!({ "first": true, "inside": inside, "catch": !fails, "fails": fails });
+            let r = d.s.run("test.opensInside", &outer);
+            if fails {
+                assert!(r.is_err(), "inside: {inside}, fails: {fails}");
+                assert_eq!(
+                    d.s.public_folders.get(&d.account),
+                    Some(&listing),
+                    "inside: {inside}, fails: {fails}: the enclosing command's snapshot stands with the mailbox that came back"
+                );
+                assert_eq!(
+                    d.s.driver.round.inbox_queue.iter().copied().collect::<Vec<_>>(),
+                    vec![(d.account, false)],
+                    "inside: {inside}, fails: {fails}: the driver remembers with the mailbox"
+                );
+            } else {
+                r.unwrap();
+                assert!(d.s.public_folders.is_empty(), "inside: {inside}, goes through: the mailbox that came in has no listing of its own");
+                assert!(d.s.driver.round.inbox_queue.is_empty(), "inside: {inside}, goes through: its driver waits for nothing");
+            }
+        }
     }
 }
 
