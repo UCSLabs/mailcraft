@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A command that puts another mailbox in place of the owner's and then fails, or is refused for
 //! an agent, gives back the steps to undo and redo, and Undo Send, with the mailbox (#3417). So it
-//! does the groups of the message list the owner had collapsed.
+//! does the groups of the message list the owner had collapsed. The listed public folders, the
+//! browse waiting among them and what the sync driver remembered go back the same way.
 //! Invented people and servers.
 
 use std::sync::Arc;
@@ -202,6 +203,75 @@ fn opens_inside(s: &mut Session, v: &Value) -> CmdResult {
         open(s)?;
     }
     if v["fails"] == true { Err(CmdError::Failed("and then it fails".into())) } else { Ok(json!({})) }
+}
+
+/// The listed public folders, the browse waiting among them and what the sync driver remembered
+/// come back from a command run inside one that fails: a nested command may swap mailboxes, but
+/// the enclosing command's snapshot of what stood before it rides through, is handed up across
+/// nested runs that go through, and comes with the enclosing command's failure (#1270 review).
+#[test]
+fn listings_come_back_from_a_command_run_inside_one_that_fails() {
+    use crate::cmd::public_folders::Listing;
+    let listing = Listing { asked: true, browse_token: 7, folders: Some(Vec::new()), ..Default::default() };
+    for (itself, twice) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut d = desk();
+        d.send();
+        let mut specs = crate::cmd::registry().all().to_vec();
+        specs.push(CommandSpec::new("test.opensInside", "Opens Inside", "Test", opens_inside).pure());
+        d.s.registry = Arc::new(Registry::new(specs));
+        d.s.public_folders.insert(d.account, listing.clone());
+        // A wait the swap empties and only the driver put aside brings back — not the round's
+        // queue, which a failure restores on its own.
+        d.s.driver.round.inbox_queue.push_back((d.account, false));
+        assert!(d.s.run("test.opensInside", &json!({"itself": itself, "twice": twice, "fails": true})).is_err(), "itself: {itself}, twice: {twice}");
+        assert_eq!(
+            d.s.public_folders.get(&d.account),
+            Some(&listing),
+            "itself: {itself}, twice: {twice}: the listing stands with the mailbox that came back"
+        );
+        assert_eq!(
+            d.s.driver.round.inbox_queue.iter().copied().collect::<Vec<_>>(),
+            vec![(d.account, false)],
+            "itself: {itself}, twice: {twice}: the driver remembers with the mailbox"
+        );
+        // And gone with a replacement that goes through: the mailbox that came in was never listed.
+        d.s.run("test.opensInside", &json!({"itself": itself, "twice": twice, "fails": false})).unwrap();
+        assert!(d.s.public_folders.is_empty(), "itself: {itself}, twice: {twice}: the mailbox that came in has no listing of its own");
+    }
+}
+
+/// Puts two unlike mailboxes in place of the owner's by two direct replacements in one command,
+/// then fails if told to: a replacement after a replacement keeps the first snapshot aside.
+fn swaps_twice(s: &mut Session, v: &Value) -> CmdResult {
+    s.replace_mailbox(Mailbox::with_local_account("", ""), None);
+    let mut other = Mailbox::default();
+    other.add_account(Account { email: "eve@example.org".into(), ..Default::default() });
+    s.replace_mailbox(other, None);
+    if v["fails"] == true { Err(CmdError::Failed("and then it fails".into())) } else { Ok(json!({})) }
+}
+
+/// Two replacements in one command: what stood before the first is what a failure brings back —
+/// the second replacement may not overwrite the snapshot with the state between the two.
+#[test]
+fn the_first_listing_snapshot_stands_across_two_replacements() {
+    use crate::cmd::public_folders::Listing;
+    let listing = Listing { asked: true, browse_token: 7, folders: Some(Vec::new()), ..Default::default() };
+    for fails in [true, false] {
+        let mut d = desk();
+        d.send();
+        let mut specs = crate::cmd::registry().all().to_vec();
+        specs.push(CommandSpec::new("test.swapsTwice", "Swaps Twice", "Test", swaps_twice).pure());
+        d.s.registry = Arc::new(Registry::new(specs));
+        d.s.public_folders.insert(d.account, listing.clone());
+        let r = d.s.run("test.swapsTwice", &json!({"fails": fails}));
+        if fails {
+            assert!(r.is_err(), "fails: {fails}");
+            assert_eq!(d.s.public_folders.get(&d.account), Some(&listing), "fails: {fails}: the listing stood before the first replacement");
+        } else {
+            r.unwrap();
+            assert!(d.s.public_folders.is_empty(), "fails: {fails}: the mailbox that came in has no listing of its own");
+        }
+    }
 }
 
 #[test]
