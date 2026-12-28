@@ -116,7 +116,13 @@ impl Client {
     }
 
     /// [`Client::call_whole`], with `heard` set when the service answered ([`Client::send`]).
-    pub(crate) async fn call_whole_heard<E: HttpExchange>(&self, exchange: &E, operation: &Element, room: usize, heard: &mut bool) -> Result<Reply, Error> {
+    pub(crate) async fn call_whole_heard<E: HttpExchange>(
+        &self,
+        exchange: &E,
+        operation: &Element,
+        room: usize,
+        heard: &mut bool,
+    ) -> Result<Reply, Error> {
         self.negotiated(exchange, operation, false, None, &mut false, heard, Some(room)).await
     }
 
