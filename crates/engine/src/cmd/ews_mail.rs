@@ -87,7 +87,7 @@ fn archive_holder(s: &Session, v: &Value) -> Result<Id, CmdError> {
     let owner = if a.is_archive() { s.mailbox.archive_owner(id).map(|o| o.id) } else { Some(id) };
     owner
         .filter(|o| s.mailbox.account(*o).is_some_and(|o| o.kind == AccountKind::Exchange && o.ews.is_some()))
-        .ok_or_else(|| failed!("{name} isn't an Exchange server account", name = a.name))
+        .ok_or_else(|| failed!("{name} isn't an Exchange server account", name = a.shown_name(120)))
 }
 
 fn hide_archive(s: &mut Session, v: &Value) -> CmdResult {
@@ -160,15 +160,15 @@ pub fn has_address_list(mb: &Mailbox, account: Id) -> bool {
 pub(crate) fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &EwsServer), CmdError> {
     let a = mb.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if a.kind != AccountKind::Exchange {
-        return Err(failed!("{name} isn't an Exchange server account", name = a.name));
+        return Err(failed!("{name} isn't an Exchange server account", name = a.shown_name(120)));
     }
     let holder = if a.is_archive() {
-        mb.archive_owner(account).ok_or_else(|| failed!("the account {name} is the online archive of is gone", name = a.name))?
+        mb.archive_owner(account).ok_or_else(|| failed!("the account {name} is the online archive of is gone", name = a.shown_name(120)))?
     } else {
         a
     };
     let server = holder.ews.as_ref().filter(|server| server.problem().is_none());
-    let server = server.ok_or_else(|| failed!("{name} has no Exchange server address that can be used", name = a.name))?;
+    let server = server.ok_or_else(|| failed!("{name} has no Exchange server address that can be used", name = a.shown_name(120)))?;
     Ok((a, server))
 }
 
@@ -304,7 +304,7 @@ pub fn ews_push_request(s: &Session, account: Id) -> Option<EwsMailRequest> {
 
 fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = named_account(s, v)?;
-    super::graph_send::hold_kept_encrypted(s, account);
+    super::graph_send::hold_what_cannot_go(s, account);
     let push_only = p::bool(v, "pushOnly").unwrap_or(false);
     let mut request = if push_only {
         ews_push_request(s, account).ok_or_else(|| fail("the folders of this account haven't been read yet"))?
@@ -339,7 +339,7 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
                 .mailbox
                 .message(id)
                 .filter(|m| m.account == account)
-                .ok_or_else(|| failed!("no message with id {id} in {name}", id, name = a.name))?;
+                .ok_or_else(|| failed!("no message with id {id} in {name}", id, name = a.shown_name(120)))?;
             m.server
                 .as_ref()
                 .filter(|server| (graph_down::still_to_fetch(&s.mailbox, m) || s.asked_for_save(id)) && ews_down::is_id(&server.id))
@@ -435,18 +435,19 @@ fn apply_fetch(s: &mut Session, v: &Value) -> CmdResult {
 fn receiving(mb: &Mailbox, account: Id, email: &str, url: &str, username: &str) -> Result<String, CmdError> {
     let (a, server) = ews_account(mb, account)?;
     if !email.is_empty() && !a.email.trim().eq_ignore_ascii_case(email.trim()) {
-        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
+        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.shown_name(120)));
     }
     if !url.is_empty() && server.url.trim() != url.trim() {
-        return Err(failed!("this Send/Receive was for the server {name} named before", name = a.name));
+        return Err(failed!("this Send/Receive was for the server {name} named before", name = a.shown_name(120)));
     }
     // (Compared as `account.edit` compares the name: in lower case, so that a name it takes as
     // the same mailbox is never another account here.)
     let signs_in_as = Some(server.username.trim()).filter(|name| !name.is_empty()).unwrap_or(a.email.trim());
     if !username.trim().is_empty() && signs_in_as.to_lowercase() != username.trim().to_lowercase() {
-        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
+        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.shown_name(120)));
     }
-    Ok(a.name.clone())
+    // (Its name as names are shown, #454: what a run says of trouble names it so.)
+    Ok(a.shown_name(200))
 }
 
 /// Take in a piece of what an Exchange run brought back (pieces come in the order the run made
@@ -539,7 +540,7 @@ fn take_archive(s: &mut Session, owner: Id, seen: ArchiveSeen) -> bool {
             // review.)
             if super::account::archive_changes_wait(s, archive) {
                 let lang = s.interface_language;
-                s.graph_said.push(
+                s.graph_said.entry(owner).or_default().push(
                     lang.t("The server no longer has the online archive: changes made in it that hadn't reached the server are lost").to_string(),
                 );
             }
@@ -583,6 +584,11 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     // What became of what went up, as for a Microsoft account: the folders, the messages (a
     // refusal is said once per kind and reason), the drafts, and what was sent.
     let mut errors = result.errors.clone();
+    if result.partial {
+        // Said at the run's end too, as what was refused is: a send that waits over a limit that
+        // passes (#3296) is told while the changes go up, and the read after it may go well.
+        s.graph_said.entry(account).or_default().extend(result.errors.iter().cloned());
+    }
     for done in &result.changes {
         if let Some(said) = graph_mail::change_done(&mut s.mailbox, account, &done.change, &done.outcome, s.interface_language, &mut taken) {
             errors.push(said);
@@ -639,8 +645,17 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
             s.graph_index = Default::default();
         }
     }
+    // The draft of a message told of as sent in this same answer, and taken away since: its
+    // deletion, taken in above, is what the send has just queued.
+    let taken_away = |done: &&mailcraft_model::sync::MessageChangeDone| {
+        matches!(done.outcome, MessageOutcome::Done { .. } | MessageOutcome::Gone)
+            && matches!(&done.change, mailcraft_model::sync::MessageChange::Delete { id } if result.sent.iter().any(|sent| sent.draft_left == *id))
+    };
+    for done in result.messages.iter().filter(taken_away) {
+        graph_up::message_done(&mut s.mailbox, account, done, &mut Refusals::default());
+    }
     errors.extend(refused.iter().cloned());
-    s.graph_said.extend(refused);
+    s.graph_said.entry(account).or_default().extend(refused);
     // Not Digitally signed or Encrypted as it was to be: held, its requirement kept, and told among
     // the run's problems, as for IMAP and Graph (#2424).
     let mut unsigned = Vec::new();
@@ -649,7 +664,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     // (Said at the run's end too, as what was refused is: a later piece may end it.)
     errors.extend(unsigned.iter().cloned());
-    s.graph_said.extend(unsigned);
+    s.graph_said.entry(account).or_default().extend(unsigned);
     if let Some(deltas) = &result.folders {
         // (Which folders are the server's own, and a deletion of one that is dropped, aren't counted.)
         let (folders, queued) = (s.mailbox.folders.clone(), s.mailbox.queued.len());
@@ -826,13 +841,13 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         timings: Some(&result.timings),
     };
     s.sync_progress.take(account, piece);
-    let summary = errors.first().cloned().unwrap_or_else(|| "Up to date".to_string());
     if !result.partial {
         // What the server refused in this run, said once, ahead of anything else.
-        let refused = std::mem::take(&mut s.graph_said);
+        let refused = s.graph_said.remove(&account).unwrap_or_default();
         let fresh: Vec<String> = refused.into_iter().filter(|line| !errors.contains(line)).collect();
         errors.splice(0..0, fresh);
     }
+    let summary = errors.first().cloned().unwrap_or_else(|| "Up to date".to_string());
     if result.partial {
         // Under way: how far it has got.
         if let Some(progress) = &result.progress {
