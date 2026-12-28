@@ -107,6 +107,9 @@ impl ExtraRun {
             used: None,
             refused: false,
             untrusted: false,
+            said: Vec::new(),
+            trouble: false,
+            halted: false,
         }
     }
 
