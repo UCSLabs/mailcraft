@@ -44,7 +44,7 @@ fn fetched(mb: &mut Mailbox, id: Id, text: &str) {
 }
 
 fn clock() -> RuleClock {
-    RuleClock { now: 1_800_000_000, zone: crate::time::Zone::UTC, due_hour: 17 }
+    RuleClock { now: 1_800_000_000, zone: crate::time::Zone::UTC, due_at: [17 * 60; 7] }
 }
 
 #[test]

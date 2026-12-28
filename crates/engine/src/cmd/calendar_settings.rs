@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 
 use mailcraft_model::{Account, Calendar, Id, Mailbox, Rgb};
-use mailcraft_time::Weekday;
+use mailcraft_time::{Date, DateTime, Weekday};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -68,7 +68,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"calendar": number} — of the calendars that lie over one another, the one whose items are in front; it is also the one being worked in, when it can be changed"#),
         CommandSpec::new("view.workHours", "Working Hours", "File › Options", work_hours_command)
             .pure()
-            .params(r#"{"own"?: bool} — "own": true uses the working hours of the local options even when the account's mailbox has its own, false the mailbox's when it has (default: as it is). Answers the hours in effect: {"days": ["Mon", …], "start": "HH:MM", "end": "HH:MM", "from": "mailbox" | "options", "own": bool}"#),
+            .params(r#"{"own"?: bool} — "own": true uses the working hours of the local options even when the account's mailbox has its own, false the mailbox's when it has (default: as it is). Answers the hours in effect: {"days": ["Mon", …], "start": "HH:MM", "end": "HH:MM" (the usual ones; an end past midnight is "24:00"), "hours": [{"day": "Mon", "start": "HH:MM", "end": "HH:MM"}, …] (each working day's; an end before the start is on the day after), "from": "mailbox" | "options", "own": bool}"#),
         CommandSpec::new("sync.applyMailboxSettings", "Apply Downloaded Mailbox Settings", "Send / Receive", apply_settings_command)
             .pure()
             .params(r#"{"account": number, "email"?: string, "workingHours": {"days": ["monday", …], "start": "HH:MM", "end": "HH:MM", "zone"?: string (what the mailbox calls the time zone they are in), "offset"?: minutes east of UTC of that zone now (without it the times are taken as this computer's)} | null (none: the local options are used)} — the working hours an account's mailbox has, as a host brought them from its server (`mailcraft-net`'s `graph::mailbox_settings`)"#),
@@ -402,15 +402,71 @@ impl MailboxHours {
     }
 }
 
+/// The working hours of one day of the week, in minutes of the day.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DayHours {
+    pub day: Weekday,
+    pub start: u16,
+    pub end: u16,
+}
+
 /// The working hours in effect.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WorkHours {
+    /// The days work starts on.
     pub days: Vec<Weekday>,
-    /// From and up to, in minutes of the day, by the clock of this computer.
+    /// The usual hours, from and up to, in minutes of the day, by the clock of this computer.
     pub start: i64,
     pub end: i64,
+    /// Each working day's hours, which may run past midnight (an end after [`DAY_MINUTES`]).
+    each: Vec<(Weekday, i64, i64)>,
     /// They are the mailbox's own, not the local options.
     pub from_mailbox: bool,
+}
+
+impl WorkHours {
+    /// When work starts within `day` and ends, the longest of it when a night parts it: the usual
+    /// hours on a day off.
+    pub fn on(&self, day: Weekday) -> (i64, i64) {
+        self.spans(day).into_iter().max_by_key(|(start, end)| end - start).unwrap_or((self.start, self.end))
+    }
+
+    /// When work starts on `day`, half an hour before midnight at the latest.
+    pub fn start_on(&self, day: Weekday) -> i64 {
+        self.on(day).0.clamp(0, DAY_MINUTES - 30)
+    }
+
+    /// The days with any work on them, the one a late day runs into too: what a Work Week shows.
+    pub fn worked(&self) -> Vec<Weekday> {
+        Weekday::ALL.into_iter().filter(|day| self.days.contains(day) || !self.spans(*day).is_empty()).collect()
+    }
+
+    /// The working time within `day`: its own, after what the day before's leaves past midnight.
+    pub fn spans(&self, day: Weekday) -> Vec<(i64, i64)> {
+        let before = Weekday::from_index(i64::from(day.index()) - 1);
+        let late = self.each.iter().filter(|(d, ..)| *d == before).map(|(_, _, end)| (0, end - DAY_MINUTES));
+        let own = self.each.iter().filter(|(d, ..)| *d == day).map(|(_, start, end)| (*start, (*end).min(DAY_MINUTES)));
+        late.chain(own).filter(|(start, end)| start < end).collect()
+    }
+}
+
+/// When the working day starts on `date`: where a new appointment or a reminder goes when only
+/// its day is known.
+pub fn day_start(s: &Session, date: Date) -> DateTime {
+    DateTime::at_midnight(date).add_minutes(work_hours(s).start_on(date.weekday()))
+}
+
+/// When each day of the week ends, from Monday, in minutes and before its midnight: when a flag
+/// falls due.
+pub fn day_ends(s: &Session) -> [u16; 7] {
+    let work = work_hours(s);
+    Weekday::ALL.map(|day| u16::try_from(work.on(day).1.clamp(0, DAY_MINUTES - 1)).unwrap_or(0))
+}
+
+/// When the working day ends on `date`.
+pub fn day_end(s: &Session, date: Date) -> DateTime {
+    let ends = day_ends(s);
+    DateTime::at_midnight(date).add_minutes(ends.get(usize::from(date.weekday().index())).copied().map_or(0, i64::from))
 }
 
 /// The working hours the mailbox has, by the clock of this computer; `None` when it has none,
@@ -421,15 +477,20 @@ fn mailbox_hours(s: &Session) -> Option<WorkHours> {
     s.mailbox.accounts.iter().take(50).find(whose)?;
     let (start, length) = (i64::from(hours.start), i64::from(hours.end) - i64::from(hours.start));
     // A mailbox whose hours are in another zone: when it is that time there, it is this time
-    // here. (What then runs past midnight stops there.) The zone is the one the mailbox names,
+    // here. (What then runs past midnight goes on into the next day.) The zone is the one the mailbox names,
     // when that is one that is known (it is looked up as it is now, so the hours stay right
     // when only one of the two zones changes its clocks); else the offset a host gave; else
     // the times are taken as they are.
     let now = s.now();
     let theirs = mailcraft_time::Zone::named(&hours.zone).map(|zone| zone.offset_at(now)).or(hours.offset);
     let shift = theirs.map_or(0, |offset| i64::from(s.offset_at(now)).saturating_sub(i64::from(offset)));
-    let start = start.saturating_add(shift).rem_euclid(DAY_MINUTES);
-    Some(WorkHours { days: hours.days, start, end: (start + length).min(DAY_MINUTES), from_mailbox: true })
+    let start = start.saturating_add(shift);
+    // (Work that starts there on Monday morning may start here on Sunday evening.)
+    let mut days: Vec<Weekday> = hours.days.iter().map(|day| Weekday::from_index(i64::from(day.index()) + start.div_euclid(DAY_MINUTES))).collect();
+    days.sort();
+    let start = start.rem_euclid(DAY_MINUTES);
+    let each = days.iter().map(|day| (*day, start, start + length)).collect();
+    Some(WorkHours { days, start, end: (start + length).min(DAY_MINUTES), each, from_mailbox: true })
 }
 
 /// The working hours in effect: the mailbox's own when it has them, unless the owner would
@@ -447,7 +508,40 @@ pub fn work_hours(s: &Session) -> WorkHours {
             days.push(*day);
         }
     }
-    WorkHours { days, start: i64::from(s.prefs.work_start.min(24)) * 60, end: i64::from(s.prefs.work_end.min(24)) * 60, from_mailbox: false }
+    let (start, end) = (i64::from(s.prefs.work_start.min(24)) * 60, i64::from(s.prefs.work_end.min(24)) * 60);
+    let each =
+        days.iter().map(|day| own_hours(&s.prefs, *day).map_or((*day, start, end), |own| (*day, i64::from(own.start), i64::from(own.end)))).collect();
+    WorkHours { days, start, end, each, from_mailbox: false }
+}
+
+/// The hours of its own the local options give `day`, when they are hours.
+pub fn own_hours(prefs: &crate::Prefs, day: Weekday) -> Option<DayHours> {
+    prefs.day_hours.iter().take(64).find(|h| h.day == day).copied().filter(|h| h.start < h.end && i64::from(h.end) <= DAY_MINUTES)
+}
+
+/// `file.options`' `workHours`: hours of their own for some days, or (null) the usual ones again.
+pub(super) fn set_day_hours(prefs: &mut crate::Prefs, given: &Value) -> Result<(), crate::CmdError> {
+    let given = given.as_object().filter(|days| days.len() <= 7).ok_or_else(|| bad("`workHours` is an object of days of the week"))?;
+    for (day, hours) in given {
+        let day = super::file::weekday(day)?;
+        let hours = match hours {
+            Value::Null => None,
+            hours => {
+                let hours = hours.as_array().filter(|times| times.len() == 2);
+                let time = |at: usize| hours.and_then(|times| times.get(at)).and_then(Value::as_str).and_then(minutes_of);
+                let (Some(start), Some(end)) = (time(0), time(1)) else { return Err(bad("a day's hours are like [\"08:00\", \"13:30\"]")) };
+                if end <= start {
+                    return Err(bad("the working day ends after it starts"));
+                }
+                Some(DayHours { day, start, end })
+            }
+        };
+        prefs.day_hours.retain(|h| h.day != day);
+        // (A day given the usual hours goes along when those are changed.)
+        let usual = (u16::from(prefs.work_start) * 60, u16::from(prefs.work_end) * 60);
+        prefs.day_hours.extend(hours.filter(|h| (h.start, h.end) != usual));
+    }
+    Ok(())
 }
 
 fn clock(minutes: i64) -> String {
@@ -457,8 +551,10 @@ fn clock(minutes: i64) -> String {
 
 fn work_hours_json(s: &Session) -> Value {
     let hours = work_hours(s);
+    let past = |end: i64| if end > DAY_MINUTES { end - DAY_MINUTES } else { end };
+    let each: Vec<Value> = hours.each.iter().map(|(day, start, end)| json!({"day": day, "start": clock(*start), "end": clock(past(*end))})).collect();
     json!({
-        "days": hours.days, "start": clock(hours.start), "end": clock(hours.end),
+        "days": hours.days, "start": clock(hours.start), "end": clock(hours.end), "hours": each,
         "from": if hours.from_mailbox { "mailbox" } else { "options" }, "own": s.prefs.own_work_hours,
     })
 }
@@ -554,6 +650,8 @@ fn apply_settings_command(s: &mut Session, v: &Value) -> CmdResult {
     apply_mailbox_hours(s, account, hours.as_ref())
 }
 
+#[cfg(test)]
+mod day_hours_tests;
 #[cfg(test)]
 mod shared_tests;
 

@@ -191,7 +191,7 @@ fn a_rule_puts_its_category_on_the_list_of_an_account_with_its_own() {
         actions: vec![Action::Categorize("From a rule".into()), Action::Categorize("Unknown".into())],
         ..Default::default()
     });
-    let clock = crate::RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_hour: 17 };
+    let clock = crate::RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_at: [17 * 60; 7] };
     let m = message_of(&mut mb, a, &[]);
     mb.message_mut(m).unwrap().subject = "Weekly".into();
     mb.apply_rules(m, &clock);
@@ -363,7 +363,7 @@ fn a_rule_moving_mail_into_another_account_puts_its_category_on_that_accounts_li
         let actions = if move_first { vec![moving, categorizing] } else { vec![categorizing, moving] };
         let conditions = vec![Condition::SubjectContains(vec!["Weekly".into()])];
         mb.rules.push(Rule { enabled: true, account: a, conditions, actions, ..Default::default() });
-        let clock = crate::RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_hour: 17 };
+        let clock = crate::RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_at: [17 * 60; 7] };
         let m = message_of(&mut mb, a, &[]);
         mb.message_mut(m).unwrap().subject = "Weekly".into();
         mb.apply_rules(m, &clock);
@@ -386,7 +386,7 @@ fn a_rule_copying_mail_into_another_account_puts_its_category_on_that_accounts_l
     let conditions = vec![Condition::SubjectContains(vec!["Weekly".into()])];
     let actions = vec![Action::Categorize("Eta".into()), Action::CopyTo(into)];
     mb.rules.push(Rule { enabled: true, account: a, conditions, actions, ..Default::default() });
-    let clock = crate::RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_hour: 17 };
+    let clock = crate::RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_at: [17 * 60; 7] };
     let m = message_of(&mut mb, a, &[]);
     mb.message_mut(m).unwrap().subject = "Weekly".into();
     mb.apply_rules(m, &clock);
@@ -422,7 +422,7 @@ fn a_rename_follows_into_the_rules_for_the_mail_that_uses_that_list() {
 
 /// The clock the rules run by below.
 fn weekly_clock() -> crate::RuleClock {
-    crate::RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_hour: 17 }
+    crate::RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_at: [17 * 60; 7] }
 }
 
 /// New mail "Weekly" arrives in `account`'s Inbox carrying `categories` (what its server's rule

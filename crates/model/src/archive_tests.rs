@@ -356,7 +356,7 @@ fn the_owners_rules_run_over_the_archives_mail_only_when_the_owner_runs_them() {
         ..Default::default()
     };
     mb.rules.push(read);
-    let clock = RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_hour: 17 };
+    let clock = RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_at: [17 * 60; 7] };
     assert_eq!(mb.rules_owner(archive), owner);
     assert_eq!(mb.rules_owner(owner), owner);
     for found in [true, false] {
@@ -431,7 +431,7 @@ fn the_owners_header_rule_keeps_the_archives_headers_as_they_came() {
     let lines = "List-Id: <budget.corp.example.org>\n";
     let id = mb.add_message(Message { folder, subject: "Budget 2019".into(), read_header: lines.into(), ..Default::default() }).unwrap();
     assert_eq!(mb.message(id).unwrap().read_header, lines);
-    let clock = RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_hour: 17 };
+    let clock = RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_at: [17 * 60; 7] };
     assert_eq!(mb.run_rules(id, true, &clock), ["Lists"], "Run Rules Now finds the word in the header");
 }
 

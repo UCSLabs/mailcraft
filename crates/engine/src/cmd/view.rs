@@ -729,7 +729,8 @@ pub fn calendar_range(s: &Session) -> (mailcraft_time::Date, mailcraft_time::Dat
             // own, or the local options'.
             let start = d.start_of_week(s.prefs.week_start);
             let first = i64::from(s.prefs.week_start.index());
-            let days: Vec<i64> = super::calendar_settings::work_hours(s).days.iter().map(|w| (i64::from(w.index()) - first).rem_euclid(7)).collect();
+            let days: Vec<i64> =
+                super::calendar_settings::work_hours(s).worked().iter().map(|w| (i64::from(w.index()) - first).rem_euclid(7)).collect();
             // A week that starts in the middle of the working days (on Wednesday, say, with Monday
             // to Friday): the run of them around the date, not the days off between its two ends.
             // On a day off, the run before it.

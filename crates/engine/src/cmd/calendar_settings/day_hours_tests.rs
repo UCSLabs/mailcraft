@@ -1,0 +1,149 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Working hours of a day's own (#2831): kept, checked, and in effect for that day alone.
+use serde_json::json;
+
+use super::*;
+
+/// Wednesday 2026-10-14 16:00 UTC.
+const NOW: i64 = 1_791_993_600;
+
+fn session() -> Session {
+    Session::at(crate::sample::mailbox(NOW, 0), NOW, 0)
+}
+
+fn options(s: &mut Session, v: Value) -> Result<Value, String> {
+    s.run("file.options", &v).map_err(|e| e.to_string())
+}
+
+#[test]
+fn a_day_has_hours_of_its_own_and_the_others_the_usual_ones() {
+    let mut s = session();
+    options(&mut s, json!({"workHours": {"fri": ["08:30", "13:00"], "Saturday": ["10:00", "12:00"]}})).unwrap();
+    let work = work_hours(&s);
+    assert_eq!((work.on(Weekday::Thu), work.on(Weekday::Fri)), ((480, 1020), (510, 780)));
+    assert_eq!((work.spans(Weekday::Fri), work.spans(Weekday::Sun)), (vec![(510, 780)], vec![]));
+    // Saturday is no working day: its hours wait until it is one.
+    assert_eq!((work.spans(Weekday::Sat), work.on(Weekday::Sat)), (vec![], (480, 1020)));
+    options(&mut s, json!({"workDays": ["fri", "sat"]})).unwrap();
+    assert_eq!(work_hours(&s).spans(Weekday::Sat), [(600, 720)]);
+    let said = s.run("view.workHours", &json!({})).unwrap();
+    assert_eq!((said["start"].clone(), said["hours"][0].clone()), (json!("08:00"), json!({"day": "Fri", "start": "08:30", "end": "13:00"})));
+    // The usual hours change for the other days; the usual ones again, said or by null.
+    options(&mut s, json!({"workDays": ["thu", "fri"], "workStart": 7, "workHours": {"sat": null}})).unwrap();
+    let work = work_hours(&s);
+    assert_eq!((work.on(Weekday::Thu), work.on(Weekday::Fri)), ((420, 1020), (510, 780)));
+    options(&mut s, json!({"workHours": {"fri": ["07:00", "17:00"]}})).unwrap();
+    assert!(s.prefs.day_hours.is_empty());
+}
+
+#[test]
+fn hours_that_are_none_are_refused_and_change_nothing() {
+    let mut s = session();
+    options(&mut s, json!({"workHours": {"fri": ["08:30", "13:00"]}})).unwrap();
+    let before = s.prefs.clone();
+    for odd in [
+        json!("fri"),
+        json!([]),
+        json!({"someday": null}),
+        json!({"fri": ["13:00", "08:30"]}),
+        json!({"fri": ["08:30", "08:30"]}),
+        json!({"fri": ["08:30"]}),
+        json!({"fri": [8, 13]}),
+        json!({"fri": ["08:00", "12:00", "13:00", "17:00"]}),
+        json!({"fri": "08:30"}),
+        json!({"fri": ["08:30", "24:01"]}),
+        json!({"mon": ["09:00", "10:00"], "fri": ["", ""]}),
+    ] {
+        assert!(options(&mut s, json!({"workStart": 9, "workHours": odd})).is_err(), "{odd}");
+        assert_eq!(s.prefs, before, "{odd}");
+    }
+}
+
+#[test]
+fn they_are_kept_and_settings_from_before_or_by_hand_still_load() {
+    let mut s = session();
+    assert!(serde_json::to_value(&s.prefs).unwrap().get("dayHours").is_none());
+    options(&mut s, json!({"workHours": {"fri": ["08:30", "24:00"]}})).unwrap();
+    let saved = serde_json::to_value(&s.prefs).unwrap();
+    assert_eq!(saved["dayHours"], json!([{"day": "Fri", "start": 510, "end": 1440}]));
+    assert_eq!(serde_json::from_value::<crate::Prefs>(saved).unwrap(), s.prefs);
+    s.prefs.day_hours = vec![DayHours { day: Weekday::Mon, start: 900, end: 60 }, DayHours { day: Weekday::Tue, start: 0, end: u16::MAX }];
+    let work = work_hours(&s);
+    assert_eq!((work.on(Weekday::Mon), work.on(Weekday::Tue)), ((480, 1020), (480, 1020)));
+}
+
+#[test]
+fn a_new_appointment_starts_when_that_day_does() {
+    let mut s = session();
+    options(&mut s, json!({"workHours": {"fri": ["09:30", "13:00"]}})).unwrap();
+    for (day, start) in [("2026-10-15", "08:00"), ("2026-10-16", "09:30"), ("2026-10-17", "08:00")] {
+        s.run("view.goToDate", &json!({"date": day})).unwrap();
+        let id = s.run("calendar.new", &json!({"title": day})).unwrap()["id"].as_u64().unwrap();
+        assert_eq!(s.mailbox.event(id).unwrap().start.time_short(false), start, "{day}");
+    }
+}
+
+/// The mailbox's hours are those of its own zone: here they may run past midnight, or be on
+/// the day before.
+#[test]
+fn hours_from_far_away_go_on_after_midnight() {
+    let mut s = session();
+    let email = s.mailbox.accounts.first().unwrap().email.clone();
+    let theirs = |s: &mut Session, offset: i32| {
+        let days = vec![Weekday::Mon, Weekday::Fri];
+        s.prefs.mailbox_hours = Some(MailboxHours { email: email.clone(), days, start: 480, end: 1020, offset: Some(offset), ..Default::default() });
+        (work_hours(s), s.run("view.workHours", &json!({})).unwrap()["hours"][0].clone())
+    };
+    // Ten hours behind: eight to five there is 18:00 to 3:00 here.
+    let (work, said) = theirs(&mut s, -600);
+    assert_eq!((work.spans(Weekday::Mon), work.spans(Weekday::Tue)), (vec![(1080, 1440)], vec![(0, 180)]));
+    assert_eq!((work.spans(Weekday::Fri), work.spans(Weekday::Sat), work.on(Weekday::Mon)), (vec![(1080, 1440)], vec![(0, 180)], (1080, 1440)));
+    assert_eq!((work.days, said), (vec![Weekday::Mon, Weekday::Fri], json!({"day": "Mon", "start": "18:00", "end": "03:00"})));
+    // The Work Week has the nights in it that the last days run into.
+    s.run("view.workWeek", &json!({})).unwrap();
+    let (from, to) = crate::cmd::view::calendar_range(&s);
+    assert_eq!((from.iso(), to.iso()), ("2026-10-12".to_string(), "2026-10-17".to_string()));
+    // What starts with the working day goes by the hours in effect.
+    assert_eq!(day_start(&s, Date::new(2026, 10, 16).unwrap()).time_short(false), "18:00");
+    s.prefs.own_work_hours = true;
+    assert_eq!(day_start(&s, Date::new(2026, 10, 16).unwrap()).time_short(false), "08:00");
+    s.prefs.own_work_hours = false;
+    // Ten hours ahead: from 22:00 the evening before to 7:00.
+    let (work, _) = theirs(&mut s, 600);
+    assert_eq!(work.days, [Weekday::Thu, Weekday::Sun]);
+    assert_eq!((work.spans(Weekday::Sun), work.spans(Weekday::Mon)), (vec![(1320, 1440)], vec![(0, 420)]));
+    // Friday's work here is the morning's, and what goes by the day goes there.
+    let friday = Date::new(2026, 10, 16).unwrap();
+    assert_eq!((work.on(Weekday::Fri), work.on(Weekday::Sun)), ((0, 420), (1320, 1440)));
+    assert_eq!((day_start(&s, friday).time_short(false), day_end(&s, friday).time_short(false)), ("00:00".into(), "07:00".into()));
+}
+
+/// Follow Up and a rule's flag fall due when work ends on that day.
+#[test]
+fn a_flag_falls_due_at_the_end_of_its_own_day() {
+    let mut s = session();
+    options(&mut s, json!({"workHours": {"thu": ["08:00", "13:30"], "fri": ["08:00", "24:00"]}})).unwrap();
+    let id = s.mailbox.messages.keys().next().copied().unwrap();
+    for (day, due) in [("2026-10-14", "17:00"), ("2026-10-15", "13:30"), ("2026-10-16", "23:59")] {
+        s.run("mail.flag", &json!({"ids": [id], "due": day})).unwrap();
+        let at = s.mailbox.message(id).unwrap().flag_due.unwrap();
+        assert_eq!((s.wall_at(at).date.iso(), s.wall_at(at).time_short(false)), (day.to_string(), due.to_string()));
+        if day == "2026-10-15" {
+            assert_eq!(mailcraft_model::FlagDue::Tomorrow.due(&s.rule_clock()), Some(at));
+        }
+    }
+}
+
+/// The end of the day is by the clock of the day it is due on, not by today's.
+#[test]
+fn a_flag_due_after_the_clocks_change_stays_on_its_day() {
+    // Friday 2026-12-18 12:00 in Berlin, an hour ahead of UTC; in June it is two.
+    let now = 1_797_591_600;
+    let mut s = Session::in_zone(crate::sample::mailbox(now, 60), now, mailcraft_time::Zone::named("Europe/Berlin").unwrap());
+    options(&mut s, json!({"workHours": {"fri": ["08:00", "24:00"]}})).unwrap();
+    let id = s.mailbox.messages.keys().next().copied().unwrap();
+    s.run("mail.flag", &json!({"ids": [id], "due": "2027-06-18"})).unwrap();
+    let at = s.wall_at(s.mailbox.message(id).unwrap().flag_due.unwrap());
+    assert_eq!((at.date.iso(), at.time_short(false)), ("2027-06-18".to_string(), "23:59".to_string()));
+}

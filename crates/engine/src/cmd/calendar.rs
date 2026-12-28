@@ -512,7 +512,7 @@ fn apply(s: &Session, e: &mut Event, v: &Value) -> Result<(), CmdError> {
             }
             // No longer all day: a half-hour slot at the start of the working day.
             None if was_all_day => {
-                e.start = DateTime { hour: s.prefs.work_start.min(23), ..e.start };
+                e.start = super::calendar_settings::day_start(s, e.start.date);
                 e.end = e.start.add_minutes(30);
             }
             None => {}
@@ -579,7 +579,7 @@ pub(super) fn next_half_hour(now: DateTime) -> DateTime {
 /// on another day in view.
 fn default_start(s: &Session) -> DateTime {
     let now = s.local_now();
-    if s.view.date == now.date { next_half_hour(now) } else { DateTime { hour: s.prefs.work_start.min(23), ..DateTime::at_midnight(s.view.date) } }
+    if s.view.date == now.date { next_half_hour(now) } else { super::calendar_settings::day_start(s, s.view.date) }
 }
 
 /// A new event as `calendar.new` or `calendar.newMeeting` with `v` has it, before the calendar
