@@ -289,3 +289,15 @@ fn a_run_brings_the_public_address_books_beside_a_full_account() {
     assert!(read(MAX_CONTACT_FOLDERS, crate::MAX_PUBLIC_FOLDERS));
     assert!(!read(MAX_CONTACT_FOLDERS + 1, 0) && !read(0, crate::MAX_PUBLIC_FOLDERS + 1));
 }
+
+/// That a folder list is one in part (#3144) stays said whatever pieces come before or after it.
+#[test]
+fn a_folder_list_in_part_stays_so_with_the_other_pieces() {
+    let list = |in_part| EwsMailResult { folders: Some(EwsFolderDeltas { in_part, ..Default::default() }), ..Default::default() };
+    for order in [[true, false], [false, true]] {
+        let mut all = EwsMailResult::default();
+        order.into_iter().for_each(|in_part| all.absorb(list(in_part)));
+        all.absorb(EwsMailResult::default());
+        assert!(all.folders.unwrap().in_part, "{order:?}");
+    }
+}
