@@ -1534,8 +1534,9 @@ msgstr "Adressbuch"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Address book"
-msgstr ""
+msgstr "Adressbuch"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -3330,8 +3331,9 @@ msgstr "Kalender und Kontakte"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
-msgstr ""
+msgstr "Kalender und Adressbücher in den öffentlichen Ordnern Ihrer Organisation, gelesen mit der Anmeldung von {owner}. Die Liste davon wird nur auf diesem Computer gespeichert."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4509,8 +4511,9 @@ msgstr "Server bestätigen"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "Confirm this mailbox's servers first: the bar across the window has Confirm servers."
-msgstr ""
+msgstr "Bestätigen Sie zuerst die Server dieser Mailbox: In der Leiste über dem Fenster steht Server bestätigen."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -5015,8 +5018,9 @@ msgstr "Die Liste der Ordner konnte nicht gelesen werden"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Couldn't read the list of public folders from the server."
-msgstr ""
+msgstr "Die Liste der öffentlichen Ordner konnte nicht vom Server gelesen werden."
 
 #. why a mail server couldn't be used
 #: crates/net/src/imap_fetch.rs
@@ -10102,8 +10106,9 @@ msgstr "Konten auflisten"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "List Again"
-msgstr ""
+msgstr "Erneut auflisten"
 
 #. command label
 #: crates/engine/src/cmd/calendar_settings.rs
@@ -10149,8 +10154,9 @@ msgstr "Notizen auflisten"
 
 #. command label, interface
 #: crates/engine/src/cmd/public_folders.rs crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "List Public Folders"
-msgstr ""
+msgstr "Öffentliche Ordner auflisten"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
@@ -10171,8 +10177,9 @@ msgstr "Liste {n}"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Listing them runs this account's Send/Receive, which also sends the mail and changes that are waiting."
-msgstr ""
+msgstr "Das Auflisten startet Senden/Empfangen dieses Kontos, wobei auch die wartenden E-Mails und Änderungen gesendet werden."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -12512,8 +12519,9 @@ msgstr "Kein Senden/Empfangen aktiv"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "No account here can show public folders."
-msgstr ""
+msgstr "Kein Konto hier kann öffentliche Ordner anzeigen."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -15378,13 +15386,15 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Public Folders"
-msgstr ""
+msgstr "Öffentliche Ordner"
 
 #. command label
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "Public Folders Listed"
-msgstr ""
+msgstr "Öffentliche Ordner aufgelistet"
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -15399,8 +15409,9 @@ msgstr "Öffentlicher Ordner"
 
 #. what a command says
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "Public folders can be shown under an Exchange server account"
-msgstr ""
+msgstr "Öffentliche Ordner können unter einem Exchange-Server-Konto angezeigt werden"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -15592,8 +15603,9 @@ msgstr "Kalender wird von Microsoft abgerufen…"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Reading the list of public folders from the server…"
-msgstr ""
+msgstr "Liste der öffentlichen Ordner wird vom Server gelesen…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt
@@ -21238,8 +21250,9 @@ msgstr "Das verknüpfte GNOME-Konto ist nicht mehr verfügbar."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The list is read at the next Send/Receive."
-msgstr ""
+msgstr "Die Liste wird beim nächsten Senden/Empfangen gelesen."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -21809,13 +21822,15 @@ msgstr "Das vorgeschlagene Ende muss nach dem vorgeschlagenen Beginn liegen."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The public folders have no calendar or address book that you can see."
-msgstr ""
+msgstr "Die öffentlichen Ordner enthalten keinen Kalender und kein Adressbuch, das Sie sehen können."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
-msgstr ""
+msgstr "Die öffentlichen Ordner enthalten mehr Ordner, als eine Auflistung durchgeht; nicht alle wurden erreicht. Erneutes Auflisten geht denselben Weg und lässt dieselben Ordner möglicherweise aus."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -22146,6 +22161,12 @@ msgstr "Der Server hat nicht gesagt, wo Ihre Kalender oder Kontakte liegen. Gebe
 #, fuzzy
 msgid "The server didn't send the messages. Try again in a few minutes."
 msgstr "Der Server hat die Nachrichten nicht gesendet. Versuchen Sie es in einigen Minuten erneut."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "Der Server hat die Änderung an {name}{why} nicht übernommen: Der Kontakt ist wieder so, wie der Server ihn hat, und was nur auf diesem Computer gespeichert war, ist weiterhin da."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -28487,8 +28508,9 @@ msgstr "privat"
 
 #. why a command can't run
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "public folders open under an Exchange server account"
-msgstr ""
+msgstr "öffentliche Ordner öffnen unter einem Exchange-Server-Konto"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -33291,8 +33313,9 @@ msgstr "{who} wurde von einer neueren Version von MailCraft hinzugefügt, {then}
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "{why} Press List again to ask for it."
-msgstr ""
+msgstr "{why} Klicken Sie auf Erneut auflisten, um erneut zu fragen."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs

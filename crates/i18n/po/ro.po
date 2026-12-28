@@ -1605,8 +1605,9 @@ msgstr "Agendă"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Address book"
-msgstr ""
+msgstr "Agendă"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -3484,8 +3485,9 @@ msgstr "Calendare și contacte"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
-msgstr ""
+msgstr "Calendare și agende în folderele publice ale organizației dumneavoastră, citite cu conectarea lui {owner}. Lista este păstrată numai pe acest computer."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4711,8 +4713,9 @@ msgstr "Confirmați serverele"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "Confirm this mailbox's servers first: the bar across the window has Confirm servers."
-msgstr ""
+msgstr "Confirmați mai întâi serverele acestei căsuțe poștale: bara din fereastră are Confirmați serverele."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -5234,8 +5237,9 @@ msgstr "Lista de dosare nu a putut fi citită"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Couldn't read the list of public folders from the server."
-msgstr ""
+msgstr "Nu s-a putut citi lista folderelor publice de pe server."
 
 #. why a mail server couldn't be used
 #: crates/net/src/imap_fetch.rs
@@ -10640,8 +10644,9 @@ msgstr "Listare conturi"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "List Again"
-msgstr ""
+msgstr "Refaceți lista"
 
 #. command label
 #: crates/engine/src/cmd/calendar_settings.rs
@@ -10693,8 +10698,9 @@ msgstr "Listare note"
 
 #. command label, interface
 #: crates/engine/src/cmd/public_folders.rs crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "List Public Folders"
-msgstr ""
+msgstr "Afișați folderele publice"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
@@ -10716,8 +10722,9 @@ msgstr "Lista {n}"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Listing them runs this account's Send/Receive, which also sends the mail and changes that are waiting."
-msgstr ""
+msgstr "Afișarea rulează Trimitere/primire pentru acest cont, care trimite și mesajele și modificările în așteptare."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -13180,8 +13187,9 @@ msgstr "Nu rulează nicio Trimitere/primire"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "No account here can show public folders."
-msgstr ""
+msgstr "Niciun cont de aici nu poate afișa foldere publice."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -16210,13 +16218,15 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Public Folders"
-msgstr ""
+msgstr "Foldere publice"
 
 #. command label
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "Public Folders Listed"
-msgstr ""
+msgstr "Foldere publice afișate"
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -16232,8 +16242,9 @@ msgstr "Folder public"
 
 #. what a command says
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "Public folders can be shown under an Exchange server account"
-msgstr ""
+msgstr "Folderele publice pot fi afișate sub un cont de server Exchange"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -16439,8 +16450,9 @@ msgstr "Se citește calendarul de la Microsoft…"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Reading the list of public folders from the server…"
-msgstr ""
+msgstr "Se citește lista folderelor publice de pe server…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt
@@ -22357,8 +22369,9 @@ msgstr "Contul GNOME conectat nu mai este disponibil."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The list is read at the next Send/Receive."
-msgstr ""
+msgstr "Lista este citită la următoarea Trimitere/primire."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -22938,13 +22951,15 @@ msgstr "Sfârșitul propus trebuie să fie după începutul propus."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The public folders have no calendar or address book that you can see."
-msgstr ""
+msgstr "Folderele publice nu conțin niciun calendar sau agendă pe care să le vedeți."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
-msgstr ""
+msgstr "Folderele publice conțin mai multe foldere decât parcurge o singură listă; nu toate au fost atinse. Repetarea listei merge pe același drum și poate omite aceleași foldere."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23290,6 +23305,12 @@ msgstr "Serverul nu a spus unde sunt calendarele sau contactele dvs. Introduceț
 #, fuzzy
 msgid "The server didn't send the messages. Try again in a few minutes."
 msgstr "Serverul nu a trimis mesajele. Încercați din nou peste câteva minute."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "Serverul nu a acceptat modificarea pentru {name}{why}: este din nou cum îl are serverul, iar ce era păstrat doar pe acest computer este în continuare aici."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -29943,8 +29964,9 @@ msgstr "privat"
 
 #. why a command can't run
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "public folders open under an Exchange server account"
-msgstr ""
+msgstr "foldere publice deschise sub un cont de server Exchange"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -35088,8 +35110,9 @@ msgstr "{who} a fost adăugat de o versiune mai nouă a MailCraft, {then}"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "{why} Press List again to ask for it."
-msgstr ""
+msgstr "{why} Apăsați Refaceți lista pentru a cere din nou."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs

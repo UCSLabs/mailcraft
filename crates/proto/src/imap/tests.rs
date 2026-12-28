@@ -92,15 +92,19 @@ fn a_wrong_password_is_an_auth_error_that_never_shows_it() {
     let mut s = Script::new("A0001 NO [AUTHENTICATIONFAILED] no user ada with password hunter2\r\n");
     let mut imap = Imap::resume(&mut s);
     let err = imap.login("ada", "hunter2").unwrap_err();
-    assert_eq!(err, ProtoError::Auth("[AUTHENTICATIONFAILED] no user ada with password ***".into()));
+    assert_eq!(err, ProtoError::Auth(Text::verbatim_answer("[AUTHENTICATIONFAILED] no user ada with password ***", "NO", Some("LOGIN"))));
     assert!(!imap.is_authenticated());
     assert!(!format!("{err} {err:?} {imap:?}").contains("hunter2"));
 
     // BAD doesn't say that it is wrong, but it was shown and not taken (#2804).
     let mut s = Script::new("A0001 BAD what\r\n");
     let mut imap = Imap::resume(&mut s);
-    assert_eq!(imap.login("ada", "hunter2"), Err(ProtoError::NotSignedIn("what".into())));
+    assert_eq!(imap.login("ada", "hunter2"), Err(ProtoError::NotSignedIn(Text::verbatim_answer("what", "BAD", Some("LOGIN")))));
     assert!(imap.password_was_sent() && !imap.password_was_refused());
+    // One with no words to it says how it answered too.
+    let mut s = Script::new("A0001 NO\r\n");
+    let refused = said!("the command was refused").answered("NO", Some("LOGIN"));
+    assert_eq!(Imap::resume(&mut s).login("ada", "hunter2"), Err(ProtoError::NotSignedIn(refused)));
 
     // Refused before the literal went out: the password is never sent.
     let mut s = Script::new("A0001 NO no literals here\r\n");
@@ -186,7 +190,7 @@ fn a_refused_token_is_an_auth_error_that_never_shows_it() {
     let mut s = Script::new(format!("{caps}{reasons}A0001 NO [AUTHENTICATIONFAILED] no good: {TOKEN} ({payload})\r\n"));
     let mut imap = Imap::connect(&mut s).unwrap();
     let err = imap.authenticate_xoauth2("ada@example.org", TOKEN).unwrap_err();
-    assert_eq!(err, ProtoError::Auth("[AUTHENTICATIONFAILED] no good: *** (***)".into()));
+    assert_eq!(err, ProtoError::Auth(Text::verbatim_answer("[AUTHENTICATIONFAILED] no good: *** (***)", "NO", Some("AUTHENTICATE"))));
     assert!(!imap.is_authenticated());
     assert!(!format!("{err} {err:?} {imap:?}").contains(TOKEN));
     assert_eq!(s.sent(), format!("A0001 AUTHENTICATE XOAUTH2 {payload}\r\n\r\n"));
@@ -195,12 +199,18 @@ fn a_refused_token_is_an_auth_error_that_never_shows_it() {
     // The same after a go-ahead.
     let mut s = Script::new(format!("+ \r\n{reasons}A0001 NO AUTHENTICATE failed.\r\n"));
     let mut imap = Imap::resume(&mut s);
-    assert_eq!(imap.authenticate_xoauth2("ada@example.org", TOKEN), Err(ProtoError::Auth("AUTHENTICATE failed.".into())));
+    assert_eq!(
+        imap.authenticate_xoauth2("ada@example.org", TOKEN),
+        Err(ProtoError::Auth(Text::verbatim_answer("AUTHENTICATE failed.", "NO", Some("AUTHENTICATE"))))
+    );
     assert_eq!(s.sent(), format!("A0001 AUTHENTICATE XOAUTH2\r\n{payload}\r\n\r\n"));
 
     // Refused in one word, without reasons.
     let mut s = Script::new("+ \r\nA0001 NO AUTHENTICATE failed.\r\n");
-    assert_eq!(Imap::resume(&mut s).authenticate_xoauth2("ada@example.org", TOKEN), Err(ProtoError::Auth("AUTHENTICATE failed.".into())));
+    assert_eq!(
+        Imap::resume(&mut s).authenticate_xoauth2("ada@example.org", TOKEN),
+        Err(ProtoError::Auth(Text::verbatim_answer("AUTHENTICATE failed.", "NO", Some("AUTHENTICATE"))))
+    );
     assert_eq!(s.sent(), format!("A0001 AUTHENTICATE XOAUTH2\r\n{payload}\r\n"));
 
     // A token echoed in a long answer is hidden before the answer is shortened.
@@ -218,15 +228,21 @@ fn a_token_refused_for_a_passing_outage_is_not_a_refused_sign_in() {
     // that the token is bad; tried again later like a refused session, not asked for anew.
     let mut s = Script::new("* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=XOAUTH2] ready\r\nA0001 NO [UNAVAILABLE] try later\r\n");
     let mut imap = Imap::connect(&mut s).unwrap();
-    assert_eq!(imap.authenticate_xoauth2("ada@example.org", TOKEN), Err(ProtoError::Rejected("[UNAVAILABLE] try later".into())));
+    assert_eq!(
+        imap.authenticate_xoauth2("ada@example.org", TOKEN),
+        Err(ProtoError::Rejected(Text::verbatim_answer("[UNAVAILABLE] try later", "NO", Some("AUTHENTICATE"))))
+    );
     assert!(!imap.is_authenticated());
 }
 
 #[test]
 fn a_server_without_the_mechanism_never_sees_the_token() {
     for (server, expected) in [
-        ("A0001 NO [CANNOT] unsupported authentication mechanism\r\n", ProtoError::Auth("[CANNOT] unsupported authentication mechanism".into())),
-        ("A0001 BAD what\r\n", ProtoError::Rejected("what".into())),
+        (
+            "A0001 NO [CANNOT] unsupported authentication mechanism\r\n",
+            ProtoError::Auth(Text::verbatim_answer("[CANNOT] unsupported authentication mechanism", "NO", Some("AUTHENTICATE"))),
+        ),
+        ("A0001 BAD what\r\n", ProtoError::Rejected(Text::verbatim_answer("what", "BAD", Some("AUTHENTICATE")))),
         // "Signed in" without having been shown anything can't be true.
         ("A0001 OK welcome\r\n", ProtoError::Protocol(said!("the server ended the command early"))),
     ] {
