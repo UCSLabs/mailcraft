@@ -18,6 +18,8 @@ mod invitation;
 mod invitation_tests;
 pub(crate) use invitation::{merge_answered_copies, same_organizer, tidy_imported};
 mod meeting;
+#[cfg(test)]
+mod repeat_tests;
 mod selection;
 pub mod share;
 #[cfg(test)]
@@ -88,7 +90,7 @@ fn own_specs() -> Vec<CommandSpec> {
     ]
 }
 
-const EVENT: &str = r#"{"title": string, "start"?: "YYYY-MM-DDTHH:MM" (default: the next half hour on the day in view), "end"?: same (default: 30 minutes), "startZone"?: zone | null, "endZone"?: zone | null (the time zones the event has of its own, by a name `calendar.timeZones` lists: `Europe/Berlin`, `Eastern Standard Time`, `UTC+05:30`; a time given together with its zone is a time by that zone's clock, a zone given alone keeps the event's time on the clock and moves it; times given without a zone, and all times in answers, are by the clock of the zone the calendar is shown in, `view.timeZone`), "allDay"?: bool, "location"?: string, "description"?: string, "attendees"?: "a@x; b@y", "optional"?: "c@z", "recurrence"?: {"freq": "daily"|"weekly"|"monthly"|"yearly", "interval"?: n, "byDay"?: ["mon",…], "nth"?: 1-5|-1, "count"?: n, "until"?: "YYYY-MM-DD"} | null, "reminder"?: minutes | null, "showAs"?: string, "categories"?: [string], "private"?: bool, "importance"?: "high"|"normal"|"low", "requestResponses"?: bool, "allowProposals"?: bool (what the people invited to a meeting are asked for; both true unless said), "online"?: bool (a Teams meeting, which the server of the calendar makes: refused for a calendar on this computer, and for an account that can't make one), "calendar"?: number (default: the calendar being worked in, calendar.setCurrent), "send"?: bool} — a meeting with people invited that goes into a calendar an account's server keeps makes that server send the invitations by mail, so it has to say which is meant: "send": true invites them, "send": false keeps the meeting in a calendar on this computer and invites nobody (the answer then says "keptHere": true); without either the command refuses"#;
+const EVENT: &str = r#"{"title": string, "start"?: "YYYY-MM-DDTHH:MM" (default: the next half hour on the day in view), "end"?: same (default: 30 minutes), "startZone"?: zone | null, "endZone"?: zone | null (the time zones the event has of its own, by a name `calendar.timeZones` lists: `Europe/Berlin`, `Eastern Standard Time`, `UTC+05:30`; a time given together with its zone is a time by that zone's clock, a zone given alone keeps the event's time on the clock and moves it; times given without a zone, and all times in answers, are by the clock of the zone the calendar is shown in, `view.timeZone`), "allDay"?: bool, "location"?: string, "description"?: string, "attendees"?: "a@x; b@y", "optional"?: "c@z", "recurrence"?: {"freq": "daily"|"weekly"|"monthly"|"yearly", "interval"?: n, "byDay"?: ["mon",…], "nth"?: 1-5|-1, "count"?: n, "until"?: "YYYY-MM-DD", "skipShortMonths"?: bool (a month without the start's day is left out, instead of on its last day), "weekStart"?: "mon" (the day the weeks of every other week are counted from), "startCounts"?: bool (the start is an occurrence even if the rule doesn't name its day)} (these three stay as they were when they aren't given) | null, "reminder"?: minutes | null, "showAs"?: string, "categories"?: [string], "private"?: bool, "importance"?: "high"|"normal"|"low", "requestResponses"?: bool, "allowProposals"?: bool (what the people invited to a meeting are asked for; both true unless said), "online"?: bool (a Teams meeting, which the server of the calendar makes: refused for a calendar on this computer, and for an account that can't make one), "calendar"?: number (default: the calendar being worked in, calendar.setCurrent), "send"?: bool} — a meeting with people invited that goes into a calendar an account's server keeps makes that server send the invitations by mail, so it has to say which is meant: "send": true invites them, "send": false keeps the meeting in a calendar on this computer and invites nobody (the answer then says "keptHere": true); without either the command refuses"#;
 
 /// How long before its first day a new whole-day event reminds, when reminders are on: 18
 /// hours, which is six in the evening of the day before.
@@ -192,7 +194,36 @@ fn changed(s: &mut Session, before: &Event) -> Result<(), CmdError> {
 
 /// Whose server keeps an event, in words; `None` for one of the mailbox's own.
 fn kept_by(s: &Session, e: &Event) -> Option<String> {
-    remote::keeper(&s.mailbox, &e.origin).map(|a| remote::who(a).to_string())
+    remote::keeper(&s.mailbox, &e.origin).map(remote::who)
+}
+
+/// The addresses, in lower case, under which the owner's answer to `event` is among its people:
+/// for a meeting an account's server keeps, that account's own address only (another of the
+/// owner's accounts invited too has an answer of its own there, which this copy neither reads nor
+/// changes: CodeRabbit on #2809), or, in somebody else's calendar that the account lists, the
+/// address of the calendar's owner, whom the server answers for there (benandez on #2809); for one
+/// on this computer, every account's.
+fn answering_as(s: &Session, event: &Event) -> Vec<String> {
+    match remote::keeper(&s.mailbox, &event.origin) {
+        Some(account) => {
+            let theirs =
+                s.mailbox.calendar(event.calendar).filter(|c| super::calendar_settings::is_shared_with(&s.mailbox, account, c)).and_then(|c| {
+                    // (One opened by address, #70, is named by it when the server said no owner.)
+                    let owner = c.owner.as_ref().map(|o| o.address.trim()).filter(|a| !a.is_empty()).map(str::to_string);
+                    owner.or_else(|| mailcraft_model::remote::opened_address(&c.origin.id))
+                });
+            vec![theirs.unwrap_or_else(|| account.email.trim().to_string()).to_lowercase()]
+        }
+        None => s.mailbox.accounts.iter().map(|a| a.email.trim().to_lowercase()).collect(),
+    }
+}
+
+/// What the owner has answered to `event`, as its list of people has it ([`answering_as`]); `None`
+/// when the owner isn't in it. What `calendar.list`, the invitation and the calendar's answer menu
+/// show, so that each reads the entry an answer writes (CodeRabbit on #2809).
+pub fn owners_answer(s: &Session, event: &Event) -> Option<Response> {
+    let answering = answering_as(s, event);
+    event.attendees.iter().find(|who| answering.contains(&who.address.email.trim().to_lowercase())).map(|who| who.response)
 }
 
 /// Whether the calendar can only be read here, so that every command that would change what is in it
@@ -386,7 +417,9 @@ pub(crate) fn next_color(mailbox: &mailcraft_model::Mailbox) -> Rgb {
     COLORS.get(mailbox.calendars.len() % COLORS.len()).copied().unwrap_or_default()
 }
 
-fn parse_recurrence(v: &Value) -> Result<Recurrence, CmdError> {
+/// The rule `v` says. How the rule that was there (`before`) counts its days, which most callers
+/// know nothing of and don't say, stays as it was while the event repeats as often.
+fn parse_recurrence(v: &Value, before: Option<&Recurrence>) -> Result<Recurrence, CmdError> {
     let freq = Freq::parse(p::req_str(v, "freq")?).ok_or_else(|| bad("`freq` is daily, weekly, monthly or yearly"))?;
     let mut by_day = Vec::new();
     for d in p::strings(v, "byDay").unwrap_or_default() {
@@ -399,14 +432,26 @@ fn parse_recurrence(v: &Value) -> Result<Recurrence, CmdError> {
         Some(n @ (1..=5 | -1)) => Some(n as i8),
         Some(_) => return Err(bad("`nth` is 1 to 5, or -1 for the last")),
     };
-    Ok(Recurrence {
+    let before = before.filter(|rule| rule.freq == freq).cloned().unwrap_or_default();
+    let week_start = match p::str(v, "weekStart") {
+        Some(d) => Weekday::parse(d).or_else(|| Weekday::from_ical(d)).ok_or_else(|| bad(format!("`weekStart`: \"{d}\" isn't a day of the week")))?,
+        None => before.week_start,
+    };
+    let mut rule = Recurrence {
+        week_start,
+        skip_short_months: p::bool(v, "skipShortMonths").unwrap_or(before.skip_short_months),
+        start_counts: p::bool(v, "startCounts").unwrap_or(before.start_counts),
         freq,
         interval: p::u64(v, "interval").unwrap_or(1).clamp(1, 999) as u32,
         by_day,
         nth,
         count: p::u64(v, "count").filter(|c| *c > 0).map(|c| c.min(9999) as u32),
         until: p::date(v, "until")?,
-    })
+        partly: false,
+    };
+    // (A part of a series' days stays one until the owner says other days.)
+    rule.partly = before.partly && (rule.interval, &rule.by_day, rule.nth) == (before.interval, &before.by_day, before.nth);
+    Ok(rule)
 }
 
 fn parse_attendees(text: &str, optional: bool) -> Result<Vec<Attendee>, CmdError> {
@@ -499,7 +544,7 @@ fn apply(s: &Session, e: &mut Event, v: &Value) -> Result<(), CmdError> {
             e.recurrence = None;
             e.exceptions.clear();
         }
-        Some(r) => e.recurrence = Some(parse_recurrence(r)?),
+        Some(r) => e.recurrence = Some(parse_recurrence(r, e.recurrence.as_ref())?),
         None => {}
     }
     match v.get("reminder") {
@@ -1103,7 +1148,6 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
         return Err(bad("the range is longer than ten years"));
     }
     let named = named_calendars(s, v)?;
-    let mine: Vec<String> = s.mailbox.accounts.iter().map(|a| a.email.to_lowercase()).collect();
     let found = match &named {
         None => occurrences(s, from, to),
         Some(ids) => {
@@ -1118,7 +1162,7 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
         .into_iter()
         .filter_map(|o| {
             let e = s.mailbox.event(o.event)?;
-            let response = e.attendees.iter().find(|a| mine.contains(&a.address.email.to_lowercase())).map(|a| a.response);
+            let response = owners_answer(s, e);
             Some(json!({"id": e.id, "title": e.title, "start": o.start.iso(), "end": o.end.iso(), "allDay": e.all_day, "location": e.location, "repeats": e.recurrence.is_some(), "showAs": e.show_as, "categories": e.categories,
                 "calendar": e.calendar, "uid": e.uid, "private": e.private, "cancelled": e.cancelled, "response": response}))
         })
@@ -1146,6 +1190,11 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
         }
         if before.origin.id.is_empty() {
             return Err(failed!("This meeting hasn't reached the server of {who} yet.", who));
+        }
+        // Graph takes an answer only in a person's own calendar (`/me`, `/users/{id}`), never at
+        // `/groups/{id}`: a Microsoft 365 group's calendar takes no answers (#2353).
+        if remote::is_group_calendar(&s.mailbox, before.calendar) {
+            return Err(fail("A Microsoft 365 group's calendar takes no answers: answer the meeting in your own calendar."));
         }
         writable(s, before.calendar)?;
         let (send, note) = (p::bool(v, "send") == Some(true), comment(v));
@@ -1175,8 +1224,9 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
                 }
             }
             Part::Series => {
+                let answering = answering_as(s, &before);
                 let e = s.mailbox.event_mut(id)?;
-                for a in e.attendees.iter_mut().filter(|a| mine.contains(&a.address.email.to_lowercase())) {
+                for a in e.attendees.iter_mut().filter(|a| answering.contains(&a.address.email.trim().to_lowercase())) {
                     a.response = response;
                 }
                 e.show_as = if response == Response::Tentative { ShowAs::Tentative } else { ShowAs::Busy };

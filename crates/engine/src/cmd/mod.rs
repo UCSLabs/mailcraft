@@ -53,6 +53,8 @@ mod compose_subject_tests;
 #[cfg(test)]
 mod compose_suggest_names_tests;
 #[cfg(test)]
+mod compose_suggest_recent_tests;
+#[cfg(test)]
 mod compose_trust_tests;
 pub mod contacts_move;
 pub mod contacts_remote;
@@ -61,6 +63,8 @@ mod conversation_thread_tests;
 pub mod dav_account;
 #[cfg(test)]
 mod dav_account_tests;
+#[cfg(test)]
+mod dav_aside_tests;
 #[cfg(test)]
 mod dav_beside_tests;
 pub mod dav_contacts;
@@ -83,6 +87,8 @@ pub mod device_limits;
 mod device_limits_relist_tests;
 #[cfg(test)]
 mod device_limits_tests;
+#[cfg(test)]
+mod draft_line_tests;
 pub mod edit;
 pub mod encrypting;
 #[cfg(test)]
@@ -110,9 +116,13 @@ mod folder_new_tests;
 mod folder_order_tests;
 #[cfg(test)]
 mod folder_properties_tests;
+#[cfg(test)]
+mod folder_sync_tests;
 pub mod followup;
 #[cfg(test)]
 mod followup_tests;
+#[cfg(test)]
+mod foreign_picture_cid_tests;
 pub mod format;
 #[cfg(test)]
 mod format_tests;
@@ -194,6 +204,10 @@ mod open_conversation_tests;
 mod opened_file_tests;
 #[cfg(test)]
 mod outgoing_own_sign_in_tests;
+#[cfg(test)]
+mod parts_cut_tests;
+#[cfg(test)]
+mod pasted_look_tests;
 mod pasted_pictures;
 #[cfg(test)]
 mod pasted_pictures_tests;
@@ -223,6 +237,7 @@ mod refused_delete_tests;
 #[cfg(test)]
 mod relay_without_sign_in_tests;
 pub mod remote;
+pub(crate) mod repeats;
 #[cfg(test)]
 mod reply_to_first_tests;
 #[cfg(test)]
@@ -234,6 +249,8 @@ pub mod rules;
 mod rules_archive_tests;
 #[cfg(test)]
 mod rules_budget_tests;
+#[cfg(test)]
+mod rules_categories_tests;
 #[cfg(test)]
 mod rules_edit_agent_tests;
 #[cfg(test)]
@@ -258,6 +275,8 @@ pub mod search_server;
 mod search_suggest_tests;
 pub mod send_later;
 pub mod send_receive;
+#[cfg(test)]
+mod send_recover_tests;
 pub mod senders;
 #[cfg(test)]
 mod senders_tests;
@@ -286,12 +305,20 @@ mod thread_ids;
 pub mod todo;
 #[cfg(test)]
 mod todo_tests;
+mod undeliverable;
+#[cfg(test)]
+mod undeliverable_tests;
+mod unmarked_drafts;
+#[cfg(test)]
+mod unmarked_drafts_tests;
 pub mod unsubscribe;
 #[cfg(test)]
 mod unsubscribe_tests;
 #[cfg(test)]
 mod upcoming_reminders_tests;
 pub mod view;
+#[cfg(test)]
+mod view_holder_jobs_tests;
 #[cfg(test)]
 mod wipe_tests;
 pub mod writing_tools;
@@ -507,14 +534,17 @@ fn rules_held(s: &Session, m: &Message) -> bool {
 /// pictures count. An error when some of it can't be read (why, for the log): the rules wait then.
 /// Not for a calendar part that is gone for good: it stays out, and the rules that read it can't
 /// tell ([`mailcraft_model::Condition::unread_in`]), while the others act. Answers what
-/// `rules::let_go_of_header` takes, once they have run.
-fn bring_in_for_rules(s: &mut Session, id: Id, words: bool) -> Result<Option<rules::Brought>, String> {
+/// `rules::let_go_of_header` takes, once they have run. Which pictures count is told by laying the
+/// HTML out: `laid_out` gets what that took of the rules' work, to be charged.
+fn bring_in_for_rules(s: &mut Session, id: Id, words: bool, laid_out: &mut u64) -> Result<Option<rules::Brought>, String> {
     // (A body comes in without hidden text that can't be read, as if it had none.)
     if words {
         s.content(id, crate::session::Part::Hidden).map_err(|e| e.to_string())?;
     }
     s.load_where(id, |_| false).map_err(|e| e.to_string())?;
-    let Some(parts) = s.mailbox.message(id).map(|m| s.mailbox.rule_parts_shown(m)) else { return Ok(None) };
+    let mut budget = mailcraft_model::shown::ShownBudget::of(u64::MAX);
+    let Some(parts) = s.mailbox.message(id).map(|m| s.mailbox.rule_parts_shown(m, &mut budget)) else { return Ok(None) };
+    *laid_out = u64::MAX - budget.work;
     if parts.files > mailcraft_model::MAX_RULE_FILES {
         return Err("its files are too large".into());
     }
@@ -558,7 +588,8 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
         else {
             continue;
         };
-        let brought = bring_in_for_rules(s, id, parts.words);
+        let mut laid_out = 0;
+        let brought = bring_in_for_rules(s, id, parts.words, &mut laid_out);
         let loaded = brought.is_ok();
         match brought {
             Ok(header) => {
@@ -581,8 +612,9 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
         // with pictures the body turned out not to show: never less than was read. Charge it after the
         // rules have run so the first message still has its turn whatever its body costs.
         if let Some(work) = &mut s.mailbox.rule_work {
-            work.left = work.left.saturating_sub(parts.bytes);
-            work.fresh &= parts.bytes == 0;
+            let bytes = parts.bytes.saturating_add(laid_out);
+            work.left = work.left.saturating_sub(bytes);
+            work.fresh &= bytes == 0;
         }
         if !loaded {
             continue;
@@ -808,9 +840,22 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
             m.attachments
                 .iter()
                 .enumerate()
-                .map(|(i, a)| json!({"index": i, "name": a.name, "mime": a.mime, "size": a.size(), "inline": !listed.contains(&i)}))
+                .map(|(i, a)| {
+                    let mut v = json!({"index": i, "name": a.name, "mime": a.mime, "size": a.size(), "inline": !listed.contains(&i)});
+                    // An attached message (#3026) is marked, never opened here: `mail.get` with its
+                    // `index` lists its own files, so a read costs the same however many it carries.
+                    if let (Some(o), true) = (v.as_object_mut(), mail::attached::is_attached_message(a)) {
+                        o.insert("attachedMessage".into(), json!(true));
+                    }
+                    v
+                })
                 .collect(),
         );
+        // Parts past what the reader takes of one message (1,000 parts, 20 levels) weren't read:
+        // `attachments` and `body` are what was, not the whole message (#3139).
+        if m.parts_cut {
+            o.insert("partsCut".into(), json!(true));
+        }
         o.insert("conversation".into(), json!(s.mailbox.conversation(m.id)));
     }
     v

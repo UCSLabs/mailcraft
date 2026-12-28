@@ -489,13 +489,15 @@ impl MailApp {
 /// of the one chosen.
 pub(crate) fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    let frame = egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border));
-    let max = (ui.available_width() - 320.0).max(260.0);
-    egui::Panel::left("people_list").default_size(320.0f32.min(max)).size_range(240.0..=max).resizable(true).frame(frame).show(ui, |ui| {
-        crate::nav::module_foot(app, ui);
+    // The same panes as the contacts' own: one width for the pane at the left, rounded corners.
+    crate::nav::restore_side_width(app, ui);
+    let side = crate::nav::side_panel(app).show_separator_line(t.pane_rule).frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
+        crate::nav::left_sheet(app, ui, &t, t.surface);
         list(app, ui);
     });
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| card(app, ui));
+    crate::nav::keep_side_width(app, ui, side.response.rect);
+    let shown = egui::CentralPanel::default().frame(crate::nav::right_frame(&t, true)).show(ui, |ui| card(app, ui));
+    crate::nav::sheet_right(ui.painter(), shown.response.rect, &t, true);
 }
 
 /// The choice of what People lists, at the top of its pane: the contacts (of all accounts, of
@@ -684,8 +686,8 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
             widgets::avatar(ui, pos2(r.min.x + 28.0, r.center().y), 16.0, &person.address());
             let x = r.min.x + 54.0;
             let w = (r.max.x - x - 10.0).max(0.0);
-            let name = if person.name.is_empty() { person.email.as_str() } else { person.name.as_str() };
-            paint_clipped(ui.painter(), pos2(x, r.min.y + 17.0), w, name, semibold(13.0), t.text);
+            let name = shown_name(person);
+            paint_clipped(ui.painter(), pos2(x, r.min.y + 17.0), w, &name, semibold(13.0), t.text);
             paint_clipped(ui.painter(), pos2(x, r.min.y + 35.0), w, &second_line(person), regular(11.5), t.text_dim);
             if resp.clicked() {
                 clicked = Some(index);
@@ -715,6 +717,13 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
     if let Some(person) = write {
         new_email(app, &person);
     }
+}
+
+/// A person's name as a row and the card show it, as names are shown (#454): the address when
+/// the name shows nothing.
+fn shown_name(person: &DirectoryPerson) -> String {
+    let name = crate::people_view::one_line(&person.name, 200);
+    if name.is_empty() { person.email.clone() } else { name }
 }
 
 /// What tells them apart, under the name: the job title and department, else the address, and
@@ -821,7 +830,7 @@ fn card(app: &mut MailApp, ui: &mut Ui) {
                     ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
                     let role: Vec<&str> = [person.title.as_str(), person.department.as_str(), person.company.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
                     ui.add_space(if role.is_empty() { 26.0 } else { 16.0 });
-                    let name = if person.name.is_empty() { person.email.as_str() } else { person.name.as_str() };
+                    let name = shown_name(&person);
                     ui.add(egui::Label::new(RichText::new(name).font(semibold(20.0)).color(t.text)).wrap());
                     let mut line = role.join(" · ");
                     if let Some(kind) = kind_text(person.kind) {

@@ -413,14 +413,20 @@ pub struct SendDone {
     pub outcome: SendOutcome,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft: Option<DraftDone>,
-    /// An Exchange server account's draft that was sent as a message of its own: its server id
-    /// when the server still has it after a send that is clear (taking it away failed), else
-    /// empty; the draft's [`marker_id`] when its id was not known and could not be found. The
-    /// takeaway is queued as an ordinary delete; the send is not made again.
+    /// An Exchange server account's draft that was sent as a message of its own, which the server
+    /// still has as the send is told of, after a send that is clear: its server id, or its
+    /// [`marker_id`] when its id is not known; else empty. The takeaway is queued as an ordinary
+    /// delete, which the run may say is done right after; the send is not made again.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub draft_left: String,
     /// The Bcc recipients of an Encrypted message whose message of their own went in this run
     /// (#30 part 7), whatever became of the rest: a send again gives them nothing more.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub blind_sent: Vec<String>,
+    /// The Message-ID the server gave the message as it took it, when it said one (#2952 review):
+    /// Outlook.com's SMTP server writes its own in place of the message's, and files its copy in
+    /// Sent Items under it. Empty when it said none, and for any other way of sending. A server's
+    /// word: held to size where it is taken in.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub filed_as: String,
 }

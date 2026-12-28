@@ -385,3 +385,14 @@ fn a_signature_whose_sheet_would_make_it_too_long_comes_in_without_its_look() {
     assert!(kept.starts_with("<b>Ada</b> <b>Ada</b>"), "{kept:.80}");
     assert_ne!(seen(&s, account), 0);
 }
+
+#[test]
+fn a_signature_of_a_line_and_an_unnamed_picture_goes_by_its_text() {
+    for (text, line) in [("Jane Doe", false), ("________", true), ("", true)] {
+        let (mut s, account) = session();
+        let found = EwsSignature { html: "<hr>".into(), text: text.into(), ..server_signature() };
+        apply_ews_mail(&mut s, result(account, Some(found))).unwrap();
+        let plain = s.mailbox.signature(NAME).unwrap().plain();
+        assert_eq!(plain.trim(), if line { "----------" } else { "Jane Doe" }, "{text}");
+    }
+}

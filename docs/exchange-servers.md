@@ -37,7 +37,7 @@ against this server.
 
 ### How sending keeps to "never twice"
 
-Within a run the send is one request that is never repeated. An answer that is lost or unclear holds the message as "may have been sent", and the draft is kept. The draft is taken away only after a clear success; a draft whose make was never answered is found by its marker first, and if it cannot be found or taken away the next run deletes it, and sends nothing.
+Within a run the send is one request that is never repeated, unless the server says it turned the request away before doing anything with it (`ErrorServerBusy`, or a 429 for too many requests): that is waited out and asked again. Over a limit that passes by itself (`ErrorExceededConnectionCount`, `ErrorSubmissionQuotaExceeded`, `ErrorExceededMessageLimit`) nothing more is sent in that run; the messages wait in the Outbox and go with a later one, tried about every five minutes while MailCraft is open. A message for too many recipients is held, since waiting doesn't change that. An answer that is lost or unclear holds the message as "may have been sent", and the draft is kept. The draft is taken away only after a clear success; a draft whose make was never answered is found by its marker first, and if it cannot be found or taken away the next run deletes it, and sends nothing.
 
 This does not close every window. If MailCraft is killed, or the computer loses power, between the server's answer and the moment the answer is taken in, the message is still in the Outbox and the next run sends it again. It is the same for Microsoft accounts. Look in Sent Items first if a run ended that way.
 
@@ -68,6 +68,13 @@ a calendar other than the main one, a series deleted on the server, and any of i
 Exchange Server. Notes or people that MailCraft keeps only in part (notes longer than it keeps,
 somebody with no address it can write back) are never written back; that was tried only against
 made-up answers.
+
+A new contact is sent with what it has and nothing empty. Its full name (`DisplayName`) is the
+name to show it was given, else its first, middle and last names together, and follows them when
+one is changed ([MS-OXOCNTC] 2.2.1.1.8 and 3.1.5.1: the client makes it). A contact the server
+said it made is looked for in the next whole list of its folder: when it isn't there, it is kept
+on this computer and the owner told, as the server may never have kept it. Tried only against
+made-up answers, never an Exchange Server.
 
 ## Exchange Server 2019
 
@@ -138,7 +145,7 @@ stand-in that refuses what the tester saw refused.
 |---|---|
 | Knows no schema version after `Exchange2010_SP2` (`ErrorInvalidServerVersion`) | Asks for Exchange 2013's version first; on that refusal, asks once more for `Exchange2010_SP2`, and keeps to it for the rest of the run (one step down, no more). The version learnt isn't kept with the account, so each Send/Receive (and each download of whole messages) starts with one request the server refuses |
 | Has neither the preview nor the follow-up flag (a schema fault) | A server answering in a version older than Exchange 2013's isn't asked for them, and a schema fault from such a server is read as their lack. A schema fault from a server answering in a newer version is left as the error it is |
-| Won't give the recipients in the list of a folder's changes (`ErrorInvalidPropertyForOperation`) | They are asked with `GetItem`, a hundred messages to a request |
+| Won't give the recipients in the list of a folder's changes (`ErrorInvalidPropertyForOperation`) | They are asked with `GetItem`, a hundred messages to a request. The check of what a folder holds, before it is deleted for good, asks for the ids alone (#3189; not yet tried on this server) |
 | Changes a message only when it is named with its change key, even when told to write over what is there | The change is refused once without it; MailCraft then asks for the item's key and sends the change again with it, and asks for the key first for every change after that in the run. A draft known without a key is handled the same way |
 
 Without the preview, a message from such a server shows no preview line in the message list, and its
@@ -154,7 +161,7 @@ the server's, and a message sent to the account came down with its sender, subje
 
 | What the server does | What MailCraft does now |
 |---|---|
-| Leaves each item's `ItemId` out of a folder's changes (`SyncFolderItems`) when anything else is asked for with the ids, `BaseShape` `Default` or any `AdditionalProperties` | A page that comes without its ids steps that folder's listing down to the ids alone (`IdOnly`), then asks what a list shows of the messages with `GetItem`, a hundred to a request. If the ids alone don't make the page readable either, the folder is blocked and the other folders are listed as they were |
+| Leaves each item's `ItemId` out of a folder's changes (`SyncFolderItems`) when anything else is asked for with the ids, `BaseShape` `Default` or any `AdditionalProperties` | A page that comes without its ids steps that folder's listing down to the ids alone (`IdOnly`), then asks what a list shows of the messages with `GetItem`, a hundred to a request. If the ids alone don't make the page readable either, the folder is blocked and the other folders are listed as they were. The check of what a folder holds, before it is deleted for good, asks for the ids alone from the start (#3189; not yet tried on this server) |
 | Gives the ids and the fields in `GetItem` and `FindItem` | `GetItem` is asked by id; a message the server says is gone since it was listed is left out, and a page with a message the server won't answer for is held back and its folder blocked, so that it is read again |
 | Answers in Exchange 2010 SP2's version (no preview, no follow-up flag) | As for Exchange Server 2010 above: the recipients are asked with `GetItem`, and there is no preview line or flag from the server |
 

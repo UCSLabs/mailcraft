@@ -33,6 +33,7 @@ pub mod columns;
 pub mod composing;
 mod conversations;
 pub mod counts;
+mod dav_aside;
 pub(crate) mod dav_cards;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dav_raw;
@@ -80,6 +81,8 @@ mod private_keys_fixtures_tests;
 mod private_keys_tests;
 mod rules_due;
 pub mod sample;
+#[cfg(test)]
+mod saved_search_unread_tests;
 pub mod send_warnings;
 pub mod sender_warnings;
 mod session;
@@ -90,6 +93,8 @@ mod signed_by_gnupg_tests;
 #[cfg(test)]
 mod signed_whole_tests;
 pub mod spelling;
+#[cfg(test)]
+mod steps_aside_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod store;
 #[cfg(not(target_arch = "wasm32"))]
@@ -126,6 +131,14 @@ pub use session::{
 /// it (`store::UNAVAILABLE`; the same words in every build).
 pub fn store_placeholder() -> &'static str {
     "[This message's text is unavailable: the file that keeps it is missing from the mailbox's content folder, or damaged.]"
+}
+
+/// Whether message `m` says [`store_placeholder`] in place of its text: one whose text couldn't be
+/// read here, or such a message in a copy of a mailbox, where that is all there is of its text.
+/// (A sender can write the same words: this may keep the message from being quoted or sent, never
+/// more.)
+pub(crate) fn says_unavailable(m: &mailcraft_model::Message) -> bool {
+    m.body.text == store_placeholder()
 }
 
 /// Why a command didn't run. Its `Display` is English (for the CLI, MCP and the control
@@ -532,6 +545,8 @@ mod sender_trust_tests;
 mod sender_warnings_tests;
 #[cfg(test)]
 mod shared_namespace_tests;
+#[cfg(test)]
+mod shown_names_tests;
 #[cfg(test)]
 mod shown_text_tests;
 #[cfg(test)]
