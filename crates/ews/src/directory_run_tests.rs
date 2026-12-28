@@ -673,6 +673,7 @@ fn the_address_books_come_down_with_their_folder_and_the_moment_they_were_read()
         calendars: false,
         contacts: true,
         read_at: 1_800_000_000,
+        turn: 7,
         ..Default::default()
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);
@@ -681,6 +682,7 @@ fn the_address_books_come_down_with_their_folder_and_the_moment_they_were_read()
     let list = &result.contacts[0];
     assert!(list.complete, "one page said it was the last");
     assert_eq!(list.read_at, 1_800_000_000);
+    assert_eq!(result.turn, 7, "which request it answers");
     assert_eq!(list.contacts.len(), 1);
     assert_eq!((list.contacts[0].id.as_str(), list.contacts[0].change_key.as_str()), ("c-1", "k-1"));
     assert_eq!(list.contacts[0].display_name, "Grace Hopper");

@@ -485,7 +485,7 @@ pub(crate) async fn sync_directory_after<E: HttpExchange>(
         url: request.url.clone(),
         username: request.username.clone(),
         public_selection: request.public_selection,
-        read_at: request.read_at,
+        turn: request.turn,
         ..Default::default()
     };
     if let Err(stop) = run.directory(request, &mut out).await {

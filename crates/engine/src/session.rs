@@ -1674,9 +1674,10 @@ pub struct Session {
     /// Where each Exchange server was when last asked about an account's calendars and contacts
     /// folders (`cmd::ews_directory`, #2594). In memory only.
     pub(crate) ews_places: HashMap<Id, crate::cmd::ews_directory::Places>,
-    /// When the newest read of each Exchange server account's address books that was taken in
-    /// began (`cmd::ews_directory`): one that began before it says nothing any more. In memory only.
-    pub(crate) ews_books_read: HashMap<Id, i64>,
+    /// How many requests of an Exchange server's directory were made (`cmd::ews_directory`), and
+    /// which of them each account's address books were last taken in from. In memory only.
+    pub(crate) ews_turn: std::sync::atomic::AtomicU64,
+    pub(crate) ews_books_read: HashMap<Id, crate::cmd::ews_directory::BooksRead>,
     /// What the walks that count the changes waiting to go to each account's server found, chunk by
     /// chunk of the messages (`cmd::graph_up::message_changes`, #2594). In memory only.
     pub(crate) walk_memo: crate::cmd::graph_up::WalkMemo,
@@ -2205,6 +2206,7 @@ impl Session {
             send_counts: std::sync::Mutex::default(),
             ews_calendar_states: HashMap::new(),
             ews_places: HashMap::new(),
+            ews_turn: std::sync::atomic::AtomicU64::new(0),
             ews_books_read: HashMap::new(),
             walk_memo: Default::default(),
             compose: None,

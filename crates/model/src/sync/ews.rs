@@ -232,6 +232,11 @@ pub struct EwsDirectoryRequest {
     /// to a new contact is found again.
     #[serde(skip_serializing_if = "is_zero")]
     pub read_at: i64,
+    /// The number of this request, counted up through a session, which its answer says again
+    /// ([`EwsDirectoryResult::turn`]): it tells which of two was asked for later, whatever the
+    /// clock did meanwhile.
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub turn: u64,
     /// Where each calendar was read up to by the last run that read it (#2594): one the server
     /// says nothing changed in since isn't read again ([`EwsCalendarState::covers`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -295,10 +300,10 @@ pub struct EwsDirectoryResult {
     /// The user name the run signed in as (empty: not said).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub username: String,
-    /// When the run was asked for ([`EwsDirectoryRequest::read_at`]); 0 when not said. Of its
-    /// address books nothing is taken in after those of a run asked for later (CodeRabbit on #3093).
-    #[serde(skip_serializing_if = "is_zero")]
-    pub read_at: i64,
+    /// Which request it answers ([`EwsDirectoryRequest::turn`]); 0 when not said. Of an address
+    /// book nothing is taken in after what a later request brought of it (CodeRabbit on #3093).
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub turn: u64,
     /// The account's calendars, when they were listed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub calendars: Option<CalendarsDownload>,
