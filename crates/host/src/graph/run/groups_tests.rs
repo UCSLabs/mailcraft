@@ -273,7 +273,7 @@ fn a_change_to_a_groups_calendar_goes_up_at_the_group_before_it_comes_down() {
     let server = stand_in();
     let _route = server.route();
     let id = server.state().add_group(TEAM, "Team", true);
-    let asks = vec![CalendarAsk { calendar: opened_id(TEAM), series: Vec::new() }];
+    let asks = vec![CalendarAsk { calendar: opened_id(TEAM), ..Default::default() }];
     let ask = with_changes(request(vec![opened(TEAM, &id)], false, asks), vec![new_event("Rota")]);
     let result = graph_in_with(ask, "UTC", &|_, _| granted(), &|_, _, write| if write { granted() } else { not_consented() });
     let outcomes = &result.uploaded.as_ref().expect("the change was answered").outcomes;
