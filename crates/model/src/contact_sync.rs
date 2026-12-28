@@ -571,18 +571,21 @@ fn ews_keyed(list: &[PostalAddress]) -> Vec<(&'static str, &PostalAddress)> {
 /// those it was last known to have, nor in `mine`, the owner's list that waits to go up: another
 /// device put them there, or they were never read (#3464). The list says nothing about them. Each
 /// is given with its key there. The server may have the same address under two keys: one more of it
-/// than the lists have came as well, the one that isn't under the key it was known under.
+/// than the lists have came as well. The one the owner's goes by here isn't it, nor the one known.
 pub fn ews_addresses_that_came<'a>(
     mine: &[PostalAddress],
     known: &[PostalAddress],
     theirs: &'a [PostalAddress],
 ) -> Vec<(&'static str, &'a PostalAddress)> {
     let was = ews_keyed(known);
-    let (stay, rest): (Vec<_>, Vec<_>) =
-        ews_keyed(theirs).into_iter().partition(|(key, a)| was.iter().any(|(k, b)| k == key && ews_words(a) == ews_words(b)));
+    let mut there = ews_keyed(theirs);
+    there.sort_by_key(|(key, a)| {
+        let here = mine.iter().any(|m| ews_words(m) == ews_words(a) && ews_goes_by(m, key));
+        (!here, !was.iter().any(|(k, b)| k == key && ews_words(a) == ews_words(b)))
+    });
     let mut seen: Vec<PostalAddress> = Vec::new();
     let mut came = Vec::new();
-    for (key, a) in stay.into_iter().chain(rest) {
+    for (key, a) in there {
         if ews_times(&seen, a) >= ews_times(mine, a).max(ews_times(known, a)) {
             came.push((key, a));
         }
@@ -591,32 +594,75 @@ pub fn ews_addresses_that_came<'a>(
     came
 }
 
+/// Whether the label of `m` goes by `key` on an Exchange server, were it the only address there.
+fn ews_goes_by(m: &PostalAddress, key: &str) -> bool {
+    ews_keyed(std::slice::from_ref(m)).iter().any(|(k, _)| *k == key)
+}
+
+/// Which entry of `list` is each of `keyed`, addresses an Exchange server has or had: one that says
+/// the same, best the one whose label goes by that key, and else, in the order given, the first
+/// that is left. An entry is never two of them, so the same address under two keys is two entries.
+fn ews_entries(list: &[PostalAddress], keyed: &[(&'static str, &PostalAddress)]) -> Vec<(&'static str, usize)> {
+    let mut found: Vec<(&'static str, usize)> = Vec::new();
+    for any_label in [false, true] {
+        for (key, a) in keyed {
+            if found.iter().any(|(k, _)| k == key) {
+                continue;
+            }
+            let is = |(at, m): (usize, &PostalAddress)| {
+                !found.iter().any(|(_, f)| *f == at) && ews_words(m) == ews_words(a) && (any_label || ews_goes_by(m, key))
+            };
+            if let Some(at) = list.iter().enumerate().position(is) {
+                found.push((*key, at));
+            }
+        }
+    }
+    found
+}
+
 /// [`with_addresses_that_came`] for an Exchange server, whose addresses have no names of their own
 /// to be told by, only one of three keys each ([`ews_places`]). One changed there and as it was here
-/// takes the place of what it was. When others came, what the server has goes first, so that it
-/// keeps its keys, and one of the owner's that is left without stays here, not the other way round.
+/// takes the place of what it was. When others came, they and what goes by its key there are first,
+/// so that they keep their keys, and one of the owner's that is left without stays here, not the
+/// other way round.
 pub fn with_ews_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
-    let was = ews_keyed(known);
+    let mut has = ews_keyed(theirs);
+    // (Those the server still has as they were first: of two that say the same, an entry here
+    // that goes by neither key is the one that stayed.)
+    let (mut was, changed): (Vec<_>, Vec<_>) =
+        ews_keyed(known).into_iter().partition(|(key, a)| has.iter().any(|(k, b)| k == key && ews_words(a) == ews_words(b)));
+    was.extend(&changed);
+    let here = ews_entries(mine, &was);
     let (mut list, mut came) = (mine.to_vec(), Vec::new());
+    // What was under a key that has another now, and isn't there any more: one that only went to
+    // another key stays.
+    let mut went: Vec<PostalAddress> = Vec::new();
     for (key, new) in ews_addresses_that_came(mine, known, theirs) {
-        // What was under its key before and went; where that stands here, best the one that goes
-        // by that key here too, as the owner may have added the same under another.
-        let old = was.iter().find(|(k, a)| *k == key && ews_times(theirs, a) < ews_times(known, a)).map(|(_, a)| ews_words(a));
-        let here = |m: &PostalAddress| old.as_ref().is_some_and(|old| ews_words(m) == *old);
-        let under = |m: &PostalAddress| ews_keyed(std::slice::from_ref(m)).iter().any(|(k, _)| *k == key);
-        let at = list.iter().position(|m| here(m) && under(m)).or_else(|| list.iter().position(here));
-        match at.and_then(|at| list.get_mut(at)) {
-            Some(old) => *old = PostalAddress { label: old.label.clone(), ..new.clone() },
-            None => came.push(new.clone()),
+        let old = changed.iter().find(|(k, a)| *k == key && ews_times(theirs, a) + ews_times(&went, a) < ews_times(known, a));
+        let at = old.and_then(|_| here.iter().find(|(k, _)| *k == key)).map(|(_, at)| *at);
+        match (old, at.and_then(|at| list.get_mut(at))) {
+            (Some((_, old)), Some(entry)) => {
+                went.push((*old).clone());
+                *entry = PostalAddress { label: entry.label.clone(), ..new.clone() };
+            }
+            _ => came.push((key, new.clone())),
         }
     }
     if came.is_empty() {
         return list;
     }
-    let (mut out, others): (Vec<_>, Vec<_>) = list.into_iter().partition(|m| ews_times(theirs, m) > 0);
-    out.append(&mut came);
-    out.extend(others);
-    out
+    // (What came is none of those here.)
+    has.retain(|(key, _)| !came.iter().any(|(k, _)| k == key));
+    let there = ews_entries(&list, &has);
+    let (mut out, mut there_too, mut others) = (Vec::new(), Vec::new(), Vec::new());
+    for (at, entry) in list.into_iter().enumerate() {
+        match there.iter().find(|(_, t)| *t == at) {
+            Some((key, _)) if ews_goes_by(&entry, key) => out.push(entry),
+            Some(_) => there_too.push(entry),
+            None => others.push(entry),
+        }
+    }
+    [out, came.into_iter().map(|(_, a)| a).collect(), there_too, others].concat()
 }
 
 /// The changes to an account's contacts that its server is to be told now, oldest first.

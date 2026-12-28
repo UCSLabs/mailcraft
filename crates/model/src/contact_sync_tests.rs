@@ -555,6 +555,37 @@ fn addresses_an_exchange_server_has_keep_their_keys_when_another_comes() {
     for (mine, want) in [([mill_too, mill], [mill_too, moved]), ([mill, mill_too], [moved, mill_too])] {
         assert_eq!(with_ews_addresses_that_came(&list(&mine), &list(&[mill]), &list(&[moved])), list(&want));
     }
+    // The same address under two keys there, one of them changed: that one is changed here, or
+    // comes back where the owner took it away, and the other stays as the owner has it.
+    let mill_office = ("office", "2 Mill Lane");
+    for (mine, want) in [
+        (&[mill, mill_too][..], &[moved, mill_too][..]),
+        (&[mill_too], &[mill_too, moved]),
+        (&[mill_office], &[mill_office, moved]),
+        (&[mill], &[moved]),
+    ] {
+        assert_eq!(with_ews_addresses_that_came(&list(mine), &list(&[mill, mill_too]), &list(&[moved, mill_too])), list(want), "{mine:?}");
+    }
+    // Both were changed there, and the address itself went to a third key: it stays here too.
+    let changed_both = [("business", "8 Mill Lane"), moved, mill_too];
+    let stays =
+        with_ews_addresses_that_came(&list(&[("business", "2 Mill Lane"), mill]), &list(&[("business", "2 Mill Lane"), mill]), &list(&changed_both));
+    assert_eq!(stays, list(&[("business", "8 Mill Lane"), moved, mill]));
+    assert_eq!(keys(&stays), [("Business", "8 Mill Lane".into()), ("Home", "8 Mill Lane".into()), ("Other", "2 Mill Lane".into())]);
+    // One the owner gave another label takes no key from one that came.
+    let relabelled = with_ews_addresses_that_came(&list(&[("home", "1 Navy Yard"), mill]), &list(&[navy, mill]), &list(&[navy, mill, inn]));
+    assert_eq!(relabelled, list(&[mill, inn, ("home", "1 Navy Yard")]));
+    assert_eq!(keys(&relabelled), [("Home", "2 Mill Lane".into()), ("Other", "4 Inn".into())]);
+    // The server has the owner's under every key: the one it goes by here is the owner's.
+    let every_key = [("business", "2 Mill Lane"), mill, mill_too];
+    assert_eq!(with_ews_addresses_that_came(&list(&[mill]), &[], &list(&every_key)), list(&[mill, ("business", "2 Mill Lane"), mill_too]));
+    // So it is with one that was changed there, under a label of the owner's.
+    let all_changed = [("business", "8 Mill Lane"), moved, ("other", "8 Mill Lane")];
+    let relabelled = with_ews_addresses_that_came(&list(&[("home", "1 Navy Yard")]), &list(&[navy]), &list(&all_changed));
+    assert_eq!(relabelled, list(&[moved, ("other", "8 Mill Lane"), moved]));
+    // The owner's second copy of one the server has takes no key from one that came either.
+    let came_too = with_ews_addresses_that_came(&list(&[navy, mill, ("other", "1 Navy Yard")]), &list(&[navy, mill]), &list(&[navy, mill, inn]));
+    assert_eq!(came_too, list(&[navy, mill, inn, ("other", "1 Navy Yard")]));
     // Another device put the same address under a second key: that one came, unless the owner has
     // it twice as well. One that only went to another key didn't.
     let came = |mine: &[(&str, &str)], theirs: &[(&str, &str)]| {

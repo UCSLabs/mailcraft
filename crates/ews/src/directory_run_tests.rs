@@ -1034,7 +1034,8 @@ fn an_address_change_waits_while_the_server_has_one_not_known_here() {
 
 /// #3464: a server that refuses to be asked for the parts of a postal address, contact by contact
 /// or the whole request, still gives its contacts: they are asked for again without them, all of
-/// them at most once a run. Another contact that went meanwhile, or that it gives, changes nothing.
+/// them at most once a run. Another contact that went meanwhile, or that it gives, changes nothing,
+/// and one it won't give at all leaves the list not whole, no more.
 #[test]
 fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
     const LISTED: usize = 40;
@@ -1047,6 +1048,10 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
         EachLeft,
         /// The second contact alone.
         One,
+        /// The second and the third, which can't be read in one answer without them either.
+        Two,
+        /// The second, which can't be read at all.
+        OneForGood,
     }
     struct Server {
         stand_in: crate::standin::StandIn,
@@ -1070,6 +1075,9 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
                     let mut counts = self.asked.lock().unwrap();
                     if parts { &mut counts.0 } else { &mut counts.1 }.push(asked.len());
                 }
+                if !parts && (self.refuses == Refuses::OneForGood || self.refuses == Refuses::Two && asked.len() > 1) {
+                    return reply(200, crate::standin::response("GetFolder", ""));
+                }
                 if parts && self.refuses == Refuses::Request {
                     return reply(
                         500,
@@ -1082,7 +1090,12 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
                     if n == 1 && self.refuses == Refuses::EachLeft {
                         return crate::standin::error_message("GetItem", "ErrorItemNotFound");
                     }
-                    if parts && (n == 2 || self.refuses != Refuses::One) {
+                    let refused = match self.refuses {
+                        Refuses::One | Refuses::OneForGood => n == 2,
+                        Refuses::Two => n == 2 || n == 3,
+                        _ => true,
+                    };
+                    if parts && refused {
                         return crate::standin::error_message("GetItem", "ErrorInvalidPropertyRequest");
                     }
                     let id = format!(r#"<t:ItemId Id="c-{n}" ChangeKey="k-{n}"/>"#);
@@ -1105,6 +1118,9 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
         (Refuses::Each, LISTED, vec![BATCH], vec![BATCH, rest]),
         (Refuses::EachLeft, LISTED - 1, vec![BATCH], vec![BATCH - 1, rest]),
         (Refuses::One, LISTED, vec![BATCH, rest], vec![1]),
+        // The others that were given with them aren't asked for again.
+        (Refuses::Two, LISTED, vec![BATCH, 1, 1, rest], vec![2, 1, 1]),
+        (Refuses::OneForGood, LISTED - 1, vec![BATCH, 1, rest], vec![1, 1]),
     ] {
         let server = Server { stand_in: crate::standin::StandIn::new(), refuses, asked: Mutex::default() };
         let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
@@ -1121,7 +1137,7 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
         names.sort();
         names.dedup();
         assert!(names.iter().all(|(id, name)| id.replace("c-", "P ") == *name), "{refuses:?}: {names:?}");
-        assert_eq!((names.len(), result.contacts[0].complete), (read, true), "{refuses:?}");
+        assert_eq!((names.len(), result.contacts[0].complete), (read, refuses != Refuses::OneForGood), "{refuses:?}");
         assert_eq!(*server.asked.lock().unwrap(), (with, without), "{refuses:?}");
     }
 }

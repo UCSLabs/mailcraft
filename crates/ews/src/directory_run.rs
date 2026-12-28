@@ -706,7 +706,8 @@ impl<E: HttpExchange> Run<'_, E> {
     }
 
     /// The contacts `ids` names, in one request. Those the server refuses to give the parts of the
-    /// postal addresses of would not be read at all: they are asked for again without them.
+    /// postal addresses of would not be read at all: they are asked for again without them. When
+    /// that answer can't be used either, they stay refused, and what the first gave is kept.
     async fn ask_contacts(&mut self, ids: &[(String, String)]) -> Result<Vec<directory::GotContact>, Asked> {
         use directory::GotContact::{Failed, Item, PartsRefused};
 
@@ -732,9 +733,15 @@ impl<E: HttpExchange> Run<'_, E> {
             self.no_address_parts = got.len() > 1 && !got.iter().any(|got| matches!(got, Item(_)));
             log::info!("ews contacts: {} refused for the parts of a postal address; asked for again without them", refused.len());
             let get = directory::GetContactItems::new(&refused).without_address_parts();
-            let mut again = self.ask(&get.element(), &|reply| get.answer(reply)).await?.into_iter();
-            for got in got.iter_mut().filter(|got| **got == PartsRefused) {
-                *got = again.next().unwrap_or(Failed);
+            match self.ask(&get.element(), &|reply| get.answer(reply)).await {
+                Ok(again) => {
+                    let mut again = again.into_iter();
+                    for got in got.iter_mut().filter(|got| **got == PartsRefused) {
+                        *got = again.next().unwrap_or(Failed);
+                    }
+                }
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(_) => log::info!("ews contacts: nor could those be read together without them"),
             }
         }
         Ok(got)
@@ -778,33 +785,41 @@ impl<E: HttpExchange> Run<'_, E> {
             if get.ids().is_empty() {
                 continue;
             }
-            match self.ask_contacts(batch).await {
+            // What came, and which of them are read again one at a time, as the calendar's read does:
+            // all, after an answer that can't be used (too big, too many parts, one contact the
+            // reader won't take), or those alone that are still refused.
+            let (items, alone) = match self.ask_contacts(batch).await {
                 Ok(items) => {
-                    for item in items {
-                        match item {
-                            directory::GotContact::Item(contact) => {
-                                if room.spend(&contact) {
-                                    out.push(*contact);
-                                } else {
-                                    out_of_room = true;
-                                    break;
-                                }
-                            }
-                            // (Listed a moment ago and gone now: the server hasn't it, and a
-                            // whole list says so.)
-                            directory::GotContact::Gone => {}
-                            // (The server has it and wouldn't say how: the list isn't whole.)
-                            directory::GotContact::Failed | directory::GotContact::PartsRefused => whole = false,
-                        }
-                    }
+                    let refused = get.ids().iter().zip(&items).filter(|(_, item)| **item == directory::GotContact::PartsRefused);
+                    let refused: Vec<String> = refused.map(|(id, _)| id.clone()).collect();
+                    (items, refused)
                 }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                // An answer that can't be used (too big, too many parts, one contact the reader
-                // won't take): read again one at a time, as the calendar's read does.
-                Err(_) if get.ids().len() > 1 && self.one_at_a_time > 0 => {
-                    log::info!("ews contacts: a batch of contacts couldn't be read whole; read one at a time");
+                Err(_) => (Vec::new(), get.ids().to_vec()),
+            };
+            for item in items {
+                match item {
+                    directory::GotContact::Item(contact) => {
+                        if room.spend(&contact) {
+                            out.push(*contact);
+                        } else {
+                            out_of_room = true;
+                            break;
+                        }
+                    }
+                    // (Listed a moment ago and gone now: the server hasn't it, and a
+                    // whole list says so.)
+                    directory::GotContact::Gone => {}
+                    // (The server has it and wouldn't say how: the list isn't whole.)
+                    directory::GotContact::Failed => whole = false,
+                    directory::GotContact::PartsRefused => {}
+                }
+            }
+            if !alone.is_empty() && !out_of_room {
+                if get.ids().len() > 1 && self.one_at_a_time > 0 {
+                    log::info!("ews contacts: {} of a batch of contacts couldn't be read whole; read one at a time", alone.len());
                     let mut any = false;
-                    for id in get.ids() {
+                    for id in &alone {
                         // (Past what is asked so in a run: the rest isn't read, nor whole.)
                         let Some(left) = self.one_at_a_time.checked_sub(1) else {
                             whole = false;
@@ -813,8 +828,8 @@ impl<E: HttpExchange> Run<'_, E> {
                         self.one_at_a_time = left;
                         match self.ask_contacts(&[(id.clone(), String::new())]).await {
                             Ok(items) => {
-                                any |= items.iter().any(|item| !matches!(item, directory::GotContact::Failed));
                                 for item in items {
+                                    any |= !matches!(item, directory::GotContact::Failed | directory::GotContact::PartsRefused);
                                     match item {
                                         directory::GotContact::Item(contact) => {
                                             if room.spend(&contact) {
@@ -839,8 +854,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     if !any {
                         self.one_at_a_time = 0;
                     }
-                }
-                Err(_) => {
+                } else {
                     log::info!("ews contacts: a contact couldn't be read whole");
                     whole = false;
                 }
