@@ -3271,6 +3271,8 @@ impl MailApp {
         spelling::bump(self);
         self.ui.collapsed_folders.truncate(10_000);
         shared_trees::sanitize(&mut self.ui);
+        // (The colours of the shared mailboxes are these settings' from here on.)
+        self.shared = Default::default();
         self.bound_kept_lists();
         updates::sanitize(&mut self.ui);
         self.ui.options.columns.sanitize();
