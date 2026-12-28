@@ -1,1 +1,1 @@
-| 2026-12-28 | patch | #3264: rough edges: Remove takes only what the change listed, and isn't offered after turning encryption off was cut short: what is in the clear stays until its owner deletes it |
+| 2026-12-28 | patch | #3264: rough edges: Remove takes only what the change listed, and isn't offered after turning encryption off was cut short before the mailbox had been switched: what is in the clear stays until its owner deletes it |

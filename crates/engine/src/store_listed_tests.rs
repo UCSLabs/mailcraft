@@ -472,6 +472,44 @@ fn a_change_that_fails_takes_all_of_its_own_away() {
     }
 }
 
+/// A mailbox with more files than a list may name: a change that fails takes its own away all the same (a full
+/// disk would stay full), and nothing else.
+#[test]
+fn a_change_that_fails_without_a_list_takes_its_own_away() {
+    for (on, add, theirs) in [(true, 2, false), (true, 4, false), (true, 4, true), (false, 2, false), (false, 4, true)] {
+        let t = Temp::new(&format!("listed-fails-long-{on}-{add}-{theirs}"));
+        let path = t.file();
+        let mb = secret_mailbox(4);
+        save(&path, &mb).unwrap();
+        for n in 0..4_000 {
+            let bytes = format!("a piece only Undo wants {n}").into_bytes();
+            put(&blob_dir(&path), &Ref::of(&bytes), &bytes).unwrap();
+        }
+        let sealed = Sealed::new();
+        if !on {
+            sealed.encrypt(&path);
+        }
+        let mut left = all_but_notes(&path);
+        let folder = beside(&path, if on { seal::FOLDER } else { PLAIN });
+        convert::ADD_FAILS.set(add);
+        if theirs {
+            let put = [folder.join("ab").join("ab".repeat(32)), folder.join("headers-7.pack")];
+            left.extend(put.iter().map(|f| (f.clone(), b"theirs".to_vec())));
+            convert::AFTER_CHECK.set(Some(Box::new(move || {
+                for file in put {
+                    fs::create_dir_all(file.parent().unwrap()).unwrap();
+                    fs::write(file, "theirs").unwrap();
+                }
+            })));
+        }
+        let why = if on { turn_on(&sealed, &path) } else { turn_off(&path) }.unwrap_err().to_string();
+        assert_eq!(convert::ADD_FAILS.get(), 0);
+        assert!(all_but_notes(&path) == left, "{on} {add} {theirs}");
+        assert_eq!((why.ends_with(REMAINS), convert::unfinished(&path)), (theirs, theirs), "{on} {add}: {why}");
+        assert_is(&path, &mb);
+    }
+}
+
 /// The same with another computer's content there by then: that stays, and is told.
 #[test]
 fn a_change_that_fails_leaves_another_computers_files() {

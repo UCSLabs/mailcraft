@@ -378,6 +378,8 @@ struct Form {
     documents: PathBuf,
     /// The content files this run wrote into it, by their names there: none that was there already.
     made: Mutex<HashSet<Digest>>,
+    /// The pack this run made in it, once it is whole.
+    pack: Mutex<Option<Pack>>,
 }
 
 impl Form {
@@ -388,6 +390,7 @@ impl Form {
             content: beside(file, if sealed { seal::FOLDER } else { PLAIN }),
             documents: beside(file, if sealed { SEALED_DAV } else { PLAIN_DAV }),
             made: Mutex::default(),
+            pack: Mutex::default(),
         }
     }
 }
@@ -932,12 +935,15 @@ impl Marker {
     }
 
     /// Add `lines`, on the disk before this returns; with an error it is as it was (as far as the disk
-    /// lets it be). A virus scanner that has the file is waited for ([`put`]).
+    /// lets it be). A virus scanner or a cloud drive that has the file is waited for, about a second.
     fn add(file: &Path, lines: &str) -> std::io::Result<()> {
+        // (32 and 33: another program has it open, or part of it locked. Windows' numbers alone.)
+        let in_use =
+            |e: &std::io::Error| cfg!(windows) && (e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(32 | 33)));
         let mut tries = 1;
         let mut out = loop {
             match fs::OpenOptions::new().write(true).open(beside(file, CONVERTING)) {
-                Err(e) if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied && tries < 5 => {
+                Err(e) if in_use(&e) && tries < 5 => {
                     std::thread::sleep(std::time::Duration::from_millis(100 * tries));
                     tries += 1;
                 }
@@ -1294,21 +1300,25 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
                 // (With the disk full this may fail until something is gone from it.)
                 let mut said = marker.run.is_none() || Marker::add(&file, "undone\n").is_ok();
                 let as_it_was = || header_now(&file).ok().map(|head| head.is_some_and(|head| head.is_some()) == from.vault.is_some());
-                // (Another computer may have put its own files there meanwhile: only what is on the list
-                // goes, of the content only what was written here, and the pack that was still being
-                // written, which isn't on the list yet.)
-                if marker.checked {
-                    let mut listed = Listed { vault: from.vault.clone(), ..marker.list };
-                    listed.packs.extend(packed.take().and_then(pack::Writer::made).and_then(|(n, file)| {
-                        let len = file.metadata().ok()?.len();
-                        Some((n, len, sum_from(file, len)?))
-                    }));
-                    let known = Some((std::mem::take(&mut *lock(&to.made)), HashSet::new()));
-                    let keep = Keep { listed: Some(listed), known, ..Keep::default() };
-                    remove_form(&to, &keep, &mut Watch::new(&file, &as_it_was));
-                    for part in temporaries(&file, false).iter().filter(|part| !keep.part_stays(&file, part)) {
-                        let _ = gone(part);
-                    }
+                // (Another computer may have put its own files there meanwhile: of the content only what
+                // was written here goes, and the pack made here, whole or not; of the rest what is on the
+                // list. One that doesn't count, too long for one, isn't needed for the first two.)
+                let made = std::mem::take(&mut *lock(&to.made));
+                let own = lock(&to.pack).take().or_else(|| {
+                    let (n, file) = packed.take().and_then(pack::Writer::made)?;
+                    let len = file.metadata().ok()?.len();
+                    Some((n, len, sum_from(file, len)?))
+                });
+                let mut listed = if marker.checked {
+                    Listed { vault: from.vault.clone(), ..marker.list }
+                } else {
+                    Listed { names: made.clone(), ..Listed::default() }
+                };
+                listed.packs.extend(own);
+                let keep = Keep { listed: Some(listed), known: Some((made, HashSet::new())), ..Keep::default() };
+                remove_form(&to, &keep, &mut Watch::new(&file, &as_it_was));
+                for part in temporaries(&file, false).iter().filter(|part| !keep.part_stays(&file, part)) {
+                    let _ = gone(part);
                 }
                 let is_there = |dir: &PathBuf| fs::symlink_metadata(dir).is_ok();
                 if is_there(&to.content) || is_there(&to.documents) || !temporaries(&file, false).is_empty() {
@@ -1543,6 +1553,7 @@ fn write_other(
     {
         ledger.add(listed_pack(&made)).map_err(io_error)?;
         packed.is_listed();
+        *lock(&to.pack) = Some(made);
     }
     named.iter().filter(|r| !copied.contains(&r.hash)).for_each(|r| lost.add(r.hash));
     if !lost.is_within(&agreed.without) {
@@ -2129,6 +2140,7 @@ fn other_form(file: &Path, sealed: bool) -> Form {
         content: beside(file, if sealed { PLAIN } else { seal::FOLDER }),
         documents: beside(file, if sealed { PLAIN_DAV } else { SEALED_DAV }),
         made: Mutex::default(),
+        pack: Mutex::default(),
     }
 }
 
