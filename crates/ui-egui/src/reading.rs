@@ -311,6 +311,16 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
                 if !m.draft && ui.button(tl!("Send Again")).clicked() {
                     let _ = app.run("mail.sendAgain", serde_json::json!({"id": id}));
                 }
+                // Held because it couldn't go as it was, before anything of it went (#1686): it
+                // can be taken back to fix the address and sent once, or cancelled.
+                if !m.draft && crate::send_later::recoverable(app, m) {
+                    if ui.button(tl!("Open Draft")).clicked() {
+                        let _ = app.run("mail.editDraft", serde_json::json!({"id": id}));
+                    }
+                    if ui.button(tl!("Cancel Send")).clicked() {
+                        let _ = app.run("mail.cancelSend", serde_json::json!({"id": id}));
+                    }
+                }
             });
         });
     }

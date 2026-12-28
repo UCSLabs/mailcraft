@@ -87,7 +87,7 @@ use mailcraft_model::zoned;
 use mailcraft_model::{
     Account, Attendee, Calendar, Contact, Event, FolderKind, Id, Importance, Mailbox, OnlineMeeting, Origin, Proposal, Response, Rights,
 };
-use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
+use mailcraft_time::{Date, DateTime, Timestamp, Zone};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
@@ -648,11 +648,10 @@ pub fn series_from_remote(remote: &RemoteEvent, owner: &str, offset_at: &dyn Fn(
     }
     // Of a series whose zone nobody says, the rule counts its days where the series was made.
     // Here, the first of them may be the day before or the day after, and so then is every other.
-    let shift = remote.series_day.map_or(0, |day| day.days_until(event.start.date));
+    let first = remote.series_day.unwrap_or(event.start.date);
+    let shift = first.days_until(event.start.date);
     if shift == 1 || shift == -1 {
-        rule.by_day = rule.by_day.iter().map(|day| Weekday::from_index((i64::from(day.index()) + shift).rem_euclid(7))).collect();
-        rule.by_day.sort();
-        rule.until = rule.until.map(|until| until.add_days(shift));
+        rule = rule.moved(first, shift);
     }
     event.recurrence = Some(rule);
     event
@@ -926,6 +925,13 @@ pub(crate) fn writable(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> 
         Some(c) if !c.can_edit() && keeper(mailbox, &c.origin).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap) => {
             Err(failed!("The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet.", name = c.name))
         }
+        // A Microsoft 365 group's (#2353): Graph never says it can be changed; the job does,
+        // for a member whose sign-in may change groups. Which of those it lacked isn't kept, so
+        // each is named.
+        Some(c) if !c.can_edit() && is_group_calendar(mailbox, calendar) => Err(failed!(
+            "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: your organisation's administrator hasn't allowed MailCraft to change groups (Group.ReadWrite.All) or your organisation asks for a further step of signing in first, this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars.",
+            name = c.name
+        )),
         Some(c) if !c.can_edit() && keeper(mailbox, &c.origin).is_some() => {
             if c.rights == Rights::FreeBusy {
                 Err(failed!("The calendar \"{name}\" only shows when its owner is busy: this account can't change it.", name = c.name))
@@ -1020,6 +1026,10 @@ pub(super) fn shown_whole(raw: &str, e: &Event) -> bool {
     if raw.contains('\u{FFFD}') {
         return false;
     }
+    // (Nor does one show it that has only some of its rule's days.)
+    if e.recurrence.as_ref().is_some_and(|rule| rule.partly) {
+        return false;
+    }
     let rules = usize::from(e.recurrence.is_some());
     mailcraft_ical::shape(raw).is_some_and(|d| d.events == 1 && !d.people && !d.own_days && d.rules == rules)
 }
@@ -1036,6 +1046,14 @@ pub(crate) fn writable_for_new(s: &Session, calendar: Id) -> Result<(), CmdError
     }
     let name = s.mailbox.calendar(calendar).map(|c| c.name.as_str()).unwrap_or_default();
     Err(failed!("The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet.", name = name))
+}
+
+/// Whether `calendar` is a Microsoft 365 group's, opened by its address (#2353): the account
+/// keeps the group's id with the address.
+pub(crate) fn is_group_calendar(mailbox: &Mailbox, calendar: Id) -> bool {
+    let Some(c) = mailbox.calendar(calendar) else { return false };
+    let Some(address) = mailcraft_model::remote::opened_address(&c.origin.id) else { return false };
+    keeper(mailbox, &c.origin).is_some_and(|a| a.opened_calendars.iter().any(|o| !o.group.is_empty() && o.address.eq_ignore_ascii_case(&address)))
 }
 
 /// An event was made in (or put into) a calendar that a server keeps: it is that server's from

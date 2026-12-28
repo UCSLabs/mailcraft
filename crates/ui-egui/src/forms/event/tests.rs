@@ -480,6 +480,8 @@ fn moving_the_start_keeps_the_length() {
     assert_eq!(f.minutes, 30);
     f.start_date = "2026-11-02".into();
     f.start_moved(false);
+    // The series follows the start once the typing is over.
+    f.settle_repeat();
     assert_eq!((f.end_date.as_str(), f.end_time.as_str(), f.last_start), ("2026-11-02", "23:45", Some(day(2026, 11, 2))));
     // An end before the start, or text that isn't a time, changes nothing.
     f.end_time = "9".into();
@@ -710,6 +712,42 @@ fn the_recurrence_dialog_round_trips_every_kind_of_rule() {
     }
 }
 
+/// A series from a calendar document may start on a day its rule doesn't name: another end leaves it
+/// on that day, and by that rule.
+#[test]
+fn another_end_leaves_a_series_on_the_day_it_starts() {
+    let s = session();
+    // The 13th is a Tuesday, the second of the month.
+    let tue = day(2026, 10, 13);
+    for rule in [
+        Recurrence { by_day: vec![Weekday::Mon], count: Some(3), start_counts: true, ..Recurrence::every(Freq::Weekly) },
+        Recurrence { by_day: vec![Weekday::Tue], nth: Some(3), count: Some(3), start_counts: true, ..Recurrence::every(Freq::Monthly) },
+        Recurrence { by_day: vec![Weekday::Fri], nth: Some(1), count: Some(3), start_counts: true, ..Recurrence::every(Freq::Monthly) },
+    ] {
+        let mut f = tuesday(&s);
+        f.repeat = Repeat::of(Some(&rule), tue);
+        let mut d = dialog(&f);
+        d.repeat.count = 4;
+        f.apply_recurrence(&d, true);
+        assert_eq!(span(&f).0, "2026-10-13", "{rule:?}");
+        assert_eq!(f.repeat.rule(tue), Some(Recurrence { count: Some(4), start_counts: false, ..rule }));
+    }
+    // Nor does another time of day, or another start, make it another rule.
+    let third = Recurrence { by_day: vec![Weekday::Tue], nth: Some(3), start_counts: true, ..Recurrence::every(Freq::Monthly) };
+    let mut repeat = Repeat::of(Some(&third), tue);
+    for now in [tue, day(2026, 10, 14)] {
+        repeat.follow(Some(tue), now);
+        assert_eq!(repeat.rule(now), Some(Recurrence { start_counts: false, ..third.clone() }));
+    }
+    // Other days: from the first of those.
+    let mut f = tuesday(&s);
+    f.repeat = Repeat::of(Some(&Recurrence { by_day: vec![Weekday::Mon], ..Recurrence::every(Freq::Weekly) }), tue);
+    let mut d = dialog(&f);
+    d.repeat.days = vec![Weekday::Fri];
+    f.apply_recurrence(&d, true);
+    assert_eq!(span(&f).0, "2026-10-16");
+}
+
 #[test]
 fn a_pattern_on_another_day_starts_the_series_on_the_first_such_day() {
     let s = session();
@@ -916,6 +954,24 @@ fn one_occurrence_shows_on_its_own_day_and_is_saved_as_that_one() {
         let f = EventForm::edit(&s, &p).unwrap();
         assert_eq!((f.scope, f.apart, f.command().1), (None, 0, json!({"id": id})), "{p}");
     }
+}
+
+#[test]
+fn a_start_typed_on_the_way_does_not_move_a_monthly_rule_until_it_is_settled() {
+    // The 4th Wednesday of October 2026 (28 October). A day typed on the way (2 October, 2026) and
+    // the same day typed again must leave the rule on the 4th Wednesday (#2517, review).
+    let s = session();
+    let mut f = EventForm::new(&s, &json!({"start": "2026-10-28T10:00", "title": "Review"}), false);
+    f.repeat.set_freq(Some(Freq::Monthly), Some(day(2026, 10, 28)));
+    f.repeat.nth = Some(4);
+    f.start_date = "2026-10-02".into();
+    f.start_moved(false);
+    assert_eq!(f.repeat.nth, Some(4), "a day on the way moved the rule");
+    f.start_date = "2026-10-28".into();
+    f.start_moved(false);
+    f.settle_repeat();
+    assert_eq!(f.repeat.nth, Some(4));
+    assert_eq!(f.command().1["recurrence"]["nth"], json!(4));
 }
 
 #[test]
