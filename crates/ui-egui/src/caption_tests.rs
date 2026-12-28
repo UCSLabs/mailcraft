@@ -298,8 +298,12 @@ fn a_dialog_stands_clear_of_the_caption_while_there_is_room() {
     assert_eq!(clear_of_row(&h.ctx, 200.0, -40.0), -40.0);
     assert_eq!(top(&h, screen.height() - 60.0), bottom);
     assert_eq!(top(&h, screen.height() - 10.0), screen.min.y + 10.0, "with no room for both, the whole dialog shows");
+    // One that is placed (Find, #3376) has the same room.
+    assert_eq!(below_row(&h.ctx, 200.0), Rect::from_min_max(pos2(screen.min.x, bottom), screen.max));
+    assert_eq!(below_row(&h.ctx, screen.height() - 10.0), screen);
     h = testing::window("view.mail");
     assert_eq!(clear_of_row(&h.ctx, h.ctx.content_rect().height() - 60.0, -40.0), -40.0);
+    assert_eq!(below_row(&h.ctx, 200.0), h.ctx.content_rect());
 }
 
 /// A right click on the row's empty parts, and Alt+Space, ask the host for the window's menu; a

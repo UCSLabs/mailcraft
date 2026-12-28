@@ -258,6 +258,17 @@ pub(crate) fn clear_of_row(ctx: &egui::Context, height: f32, offset: f32) -> f32
     offset.max((bottom - screen.min.y).min(screen.height() - height) - middle)
 }
 
+/// The room a dialog `height` high may be placed in ([`crate::dialogs::window_at`]): the window
+/// without the drawn caption, or all of it when the dialog doesn't fit under that.
+pub(crate) fn below_row(ctx: &egui::Context, height: f32) -> Rect {
+    let mut room = ctx.content_rect();
+    let bottom = ctx.data(|d| d.get_temp::<f32>(bottom_key())).filter(|_| ctx.viewport_id() == egui::ViewportId::ROOT);
+    if let Some(bottom) = bottom.filter(|b| room.max.y - b >= height) {
+        room.min.y = room.min.y.max(bottom);
+    }
+    room
+}
+
 /// Where the layer of the last shade drawn in the main window is kept, with the pass it was drawn in.
 fn shade_key() -> egui::Id {
     egui::Id::unique("caption_shade")
