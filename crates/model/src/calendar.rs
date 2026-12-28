@@ -454,6 +454,14 @@ impl OnlineMeeting {
         self.not_teams().or_else(|| if self.is_teams() { None } else { described() })
     }
 
+    /// Its link, when it is said to be a Teams meeting's and hides where it goes (Mimecast's; a URL
+    /// Defense one that can't be read), so that nobody can say it is: no joining by it, and not
+    /// called Teams. It is a link like any other, for the owner to open (#3103 review).
+    pub fn hidden_link(&self) -> Option<String> {
+        let link = OnlineMeeting::clean_link(&self.join_url).filter(|_| self.provider == OnlineProvider::Teams)?;
+        (!crate::teams::goes_to_teams(&link) && crate::teams::goes_elsewhere(&link).is_none()).then_some(link)
+    }
+
     /// Whether it is said to be a Teams meeting and its link goes to Teams, all of it, in the open.
     fn is_teams(&self) -> bool {
         self.provider == OnlineProvider::Teams && OnlineMeeting::clean_link(&self.join_url).is_some_and(|link| crate::teams::goes_to_teams(&link))
@@ -920,14 +928,16 @@ impl Event {
     /// the Teams meeting's link its description holds ([`crate::teams::join_link_in`], #3038).
     /// None when its description's links go to different meetings, or it isn't read whole
     /// ([`crate::teams::joined_by`] says which), nor when the link, or the description beside one
-    /// that isn't Teams, claims to be Teams and isn't ([`Event::not_teams`]).
+    /// that isn't Teams, claims to be Teams and isn't ([`Event::not_teams`]), or claims to be and
+    /// hides where it goes ([`OnlineMeeting::hidden_link`]).
     /// Either is an `https` address, as it is written; one from the description only ever goes to
     /// Teams, itself or through Safe Links or URL Defense, which it stays wrapped in.
     pub fn link_to_join(&self) -> Option<(OnlineProvider, String)> {
         if let Some(online) = &self.online
             && let Some(link) = OnlineMeeting::clean_link(&online.join_url)
         {
-            return self.not_teams().is_none().then_some((online.provider, link));
+            let joins = online.hidden_link().is_none() && self.not_teams().is_none();
+            return joins.then_some((online.provider, link));
         }
         crate::teams::join_link_in(&self.description).map(|link| (OnlineProvider::Teams, link))
     }

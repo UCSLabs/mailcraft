@@ -410,6 +410,10 @@ fn join(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(host) = event.not_teams() {
         return Err(failed!("This meeting's join link goes to {host}, not to Teams.", host));
     }
+    // Nor one whose place can't be read, which nobody can say is Teams (#3103 review).
+    if event.online.as_ref().is_some_and(|online| online.hidden_link().is_some()) {
+        return Err(fail("This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."));
+    }
     Err(match joined_by(&event.description) {
         JoinedBy::Unclear => fail(
             "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description.",

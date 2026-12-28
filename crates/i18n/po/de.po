@@ -23722,6 +23722,11 @@ msgstr "Die Beschreibung dieser Besprechung ist zu lang, um vollständig gelesen
 msgid "This meeting's join link goes to {host}, not to Teams."
 msgstr "Der Teilnahmelink dieser Besprechung führt zu {host}, nicht zu Teams."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy

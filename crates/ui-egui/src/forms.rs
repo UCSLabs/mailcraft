@@ -3313,11 +3313,18 @@ mod event {
             // followed only on a click.
             let server_link = mailcraft_model::OnlineMeeting::clean_link(&self.join_url);
             let described = server_link.is_none().then(|| held.teams.clone()).flatten();
-            // (Called Teams only when it is.)
-            let is_teams = self.provider == mailcraft_model::OnlineProvider::Teams && false_link.is_none();
+            // (Called Teams only when it is known to be: one that hides where it goes isn't, and is a
+            // link to open like any other, not one to join by, #3103 review.)
+            let hidden = mailcraft_model::OnlineMeeting { provider: self.provider, join_url: self.join_url.clone() }.hidden_link();
+            let is_teams = self.provider == mailcraft_model::OnlineProvider::Teams && false_link.is_none() && hidden.is_none();
             let named = if is_teams || server_link.is_none() { tl!("Teams meeting") } else { tl!("Online meeting") };
             if self.online || described.is_some() {
                 row(ui, named, |ui| match server_link.clone().or_else(|| described.clone()) {
+                    Some(link) if hidden.is_some() => {
+                        if ui.add(egui::Link::new(kit::shown(&link, 80))).on_hover_text(crate::reading::link_tip(&link)).clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(link.clone()));
+                        }
+                    }
                     Some(link) => {
                         let on = false_link.is_none();
                         if ui.add_enabled(on, egui::Button::new(tl!("Join"))).on_hover_text(link.as_str()).clicked() {

@@ -24918,6 +24918,11 @@ msgstr "A descrição desta reunião é demasiado longa para ser lida na íntegr
 msgid "This meeting's join link goes to {host}, not to Teams."
 msgstr "O link para participar nesta reunião leva a {host}, não ao Teams."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
