@@ -78,7 +78,7 @@ pub fn graph_in(request: GraphRequest, zone: &str) -> GraphResult {
 }
 
 /// [`graph_in`], with how a token that covers other people's calendars is had as `renew_calendars`
-/// and one that may read groups (#2353) as `renew_groups` (the tests' own, which ask nobody).
+/// and one for groups (#2353) as `renew_groups` (the tests' own, which ask nobody).
 pub fn graph_in_with(
     request: GraphRequest,
     zone: &str,
@@ -115,10 +115,10 @@ pub fn graph_in_contacts(
         return out;
     }
     // (Tokens with a refresh token only, the groups' newest: the job used the one it was handed.)
-    let access = out.tokens.as_ref().map(|t| t.access.clone()).filter(|a| !a.is_empty()).unwrap_or(handed);
+    let access = out.tokens.as_ref().map(|t| t.access.clone()).filter(|a| !a.is_empty()).unwrap_or(handed.into());
     let renew = |shared: bool| {
         // (The newest refresh token there is: the run's own, when it got one.)
-        let newest = out.tokens.as_ref().map(|t| t.refresh.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| refresh.clone());
+        let newest = out.tokens.as_ref().map(|t| t.refresh.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| refresh.clone().into());
         if newest.is_empty() { Err(mailcraft_net::NetError::Config("no sign-in to renew".into())) } else { renew_contacts(&oauth, &newest, shared) }
     };
     let got = contacts_part(&ask, &access, &renew, signer.as_ref());
@@ -209,7 +209,7 @@ fn contacts_part(
                 return got;
             }
             Ok(renewed) => {
-                write = Some(renewed.tokens.access.clone());
+                write = Some(renewed.tokens.access.to_string());
                 got.tokens = Some(renewed.tokens);
             }
             Err(e) if e.is_consent_needed() => {
@@ -259,7 +259,7 @@ fn graph_in_calendar(
     renew_groups: RenewGroups<'_>,
 ) -> (GraphResult, String) {
     use mailcraft_net::oauth;
-    let groups = groups::GroupsAsk::take(&mut request);
+    let groups = groups::GroupsAsk::take(&mut request, zone);
     // A token for everything Graph is asked for, and for reading the Favorites of Outlook when
     // the window wants that too (it stops wanting it for the day once it was told no).
     // (An account kept in step through Graph has its token asked for with its mail, R3.)
@@ -299,7 +299,8 @@ fn graph_in_calendar(
     if out.tokens.is_none() {
         out.tokens = opened.tokens;
     }
-    // (The groups' token gives back its refresh token alone: it reads groups, nothing else.)
+    // (The groups' token gives back its refresh token alone: it is for groups, reading them or
+    // changing them too, and nothing else.)
     let renewed = groups::read_groups(&mut out, groups, renew_groups);
     groups::hand_back(&mut out.tokens, renewed);
     (out, handed)
@@ -318,7 +319,7 @@ fn smtp_route(
     if !mail.send_by_smtp || mail.sends.is_empty() {
         return None;
     }
-    let refresh = out.tokens.as_ref().map(|t| t.refresh.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| request.refresh.clone());
+    let refresh = out.tokens.as_ref().map(|t| t.refresh.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| request.refresh.clone().into());
     if refresh.is_empty() {
         log::info!("graph sending over SMTP: no sign-in to renew; the mail waits");
         out.errors.push("Mail waits to be sent: sign in again to send it through Outlook.com's mail server".to_string());
@@ -390,7 +391,7 @@ fn opened_token(
     }
     match renew(&request.oauth, &request.refresh) {
         Ok(got) => {
-            request.access = got.tokens.access.clone();
+            request.access = got.tokens.access.to_string();
             found.tokens = Some(got.tokens);
         }
         Err(e) => {
@@ -482,7 +483,7 @@ fn graph_sending_reserving(
     if access.is_empty() && sending_shared {
         match renew_send(&request.oauth, &request.refresh) {
             Ok(got) => {
-                access = got.tokens.access.clone();
+                access = got.tokens.access.to_string();
                 out.tokens = Some(got.tokens);
             }
             Err(e) => {
@@ -513,7 +514,7 @@ fn graph_sending_reserving(
         };
         match kept {
             Ok(got) => {
-                access = got.tokens.access.clone();
+                access = got.tokens.access.to_string();
                 out.tokens = Some(got.tokens);
             }
             Err(e) => {
@@ -536,7 +537,7 @@ fn graph_sending_reserving(
         // for gets its tokens for what it covers, and says what is missing.
         match renew(&request.oauth, &request.refresh, request.favorites_scopes) {
             Ok(got) => {
-                access = got.tokens.access.clone();
+                access = got.tokens.access.to_string();
                 out.extras_missing = got.extras_missing;
                 // (Asked for without the Favorites' permissions, it says nothing of them.)
                 out.favorites_covered = request.favorites_scopes.then_some(got.covers_favorites);
@@ -640,7 +641,7 @@ fn graph_sending_reserving(
         // When Graph stops taking the token part-way (it ran out during a long run, or while the
         // computer slept), one new one from the refresh token, the newest there is (#306).
         let renewed: std::cell::RefCell<Option<mailcraft_model::sync::Tokens>> = std::cell::RefCell::new(None);
-        let refresh = out.tokens.as_ref().map(|t| t.refresh.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| request.refresh.clone());
+        let refresh = out.tokens.as_ref().map(|t| t.refresh.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| request.refresh.clone().into());
         // A token renewed part-way that is somebody else's: nothing more goes with it.
         let foreign: std::cell::RefCell<Option<mailcraft_model::sync::Tokens>> = std::cell::RefCell::new(None);
         let again = || {
@@ -653,7 +654,7 @@ fn graph_sending_reserving(
                 *foreign.borrow_mut() = Some(got.tokens);
                 return Err(NetError::Config("the renewed sign-in is another account's".into()));
             }
-            let access = got.tokens.access.clone();
+            let access = got.tokens.access.to_string();
             *renewed.borrow_mut() = Some(got.tokens);
             Ok(access)
         };
@@ -692,7 +693,7 @@ fn graph_sending_reserving(
         }
         // A token renewed part-way is the one kept, and the one the rest of the run shows.
         if let Some(tokens) = renewed.into_inner() {
-            access = tokens.access.clone();
+            access = tokens.access.to_string();
             out.tokens = Some(tokens);
         }
     }
@@ -700,8 +701,8 @@ fn graph_sending_reserving(
     // comes down: what comes down then is what the server has after it.
     if let Some(changes) = request.changes.as_ref().filter(|changes| (!changes.ops.is_empty() || changes.rename.is_some()) && !refused) {
         log::info!("calendar: {} changes go to the server", changes.ops.len());
-        let uploaded =
-            graph::push_events(&access, changes, &graph::EventOptions { zone: zone.to_string(), shared: shared_address.clone().unwrap_or_default() });
+        let options = graph::EventOptions { zone: zone.to_string(), shared: shared_address.clone().unwrap_or_default(), group: String::new() };
+        let uploaded = graph::push_events(&access, changes, &options);
         // What the server made of each change, for the log: the kind of change, what was sent
         // of it by name, and the answer, never what the event says.
         for outcome in &uploaded.outcomes {

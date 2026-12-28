@@ -6,7 +6,7 @@
 //!
 //! The headers are shaped as Exchange Online writes them, with invented hosts, addresses and ids.
 
-use crate::auth_results::{AUTH_AS, Failed, dkim_passed, failed_check, forget_stamps, summary, vouched};
+use crate::auth_results::{AUTH_AS, Failed, Summary, dkim_passed, failed_check, forget_stamps, summary, vouched};
 use crate::{Account, AccountKind, Address, Message, Security, Server};
 
 /// Ada's Microsoft 365 account at Lumen.
@@ -1155,4 +1155,244 @@ fn a_line_ending_a_run_of_results_stays_when_a_file_is_read() {
     // Not split again: the message read is the very one given, untouched.
     assert!(read.get(&m.id).is_some_and(|r| std::sync::Arc::ptr_eq(r, &m)), "split again on load");
     assert!(read.values().all(|r| r.headers == headers));
+}
+
+/// #2706: iCloud writes lines of its own among its results (`X-ARC-Info` before its `arc`,
+/// `X-DMARC-Policy` and `X-DMARC-Info` after its `dmarc`, `Received-SPF` before its `spf`), in the
+/// order a tester's mail has them. Its run is read past them, so its mail vouches; before, the
+/// first of them ended the run and no iCloud message ever did.
+fn icloud_as_it_comes() -> Vec<(String, String)> {
+    vec![
+        h("Return-Path", "<alerts@bank.example>"),
+        h("Received", "from p00-icloudmta-asmtp.me.example by p151-mailgateway.icloud.example with SMTP; Tue, 5 Dec 2026 10:00:02 +0000"),
+        h("X-Apple-UUID", "00000000-0000-0000-0000-000000000000"),
+        h("Received", "from mail.bank.example by p00-icloudmta-asmtp.me.example with ESMTPS; Tue, 5 Dec 2026 10:00:01 +0000"),
+        h("X-ICL-Score", "3.3"),
+        h("Authentication-Results", "bimi.icloud.com; bimi=none"),
+        h("X-ARC-Info", "policy=fail; arc=none"),
+        h("Authentication-Results", "arc.icloud.com; arc=none"),
+        h("Authentication-Results", "dmarc.icloud.com; dmarc=pass header.from=bank.example"),
+        h("X-DMARC-Policy", "v=DMARC1; p=reject"),
+        h("X-DMARC-Info", "pass=pass; dmarc-policy=reject; s=r1; d=r1; pdomain=bank.example"),
+        h("Authentication-Results", "dkim-verifier.icloud.com; dkim=pass header.d=bank.example header.i=@bank.example"),
+        h("Received-SPF", "pass (spf.icloud.com: domain of alerts@bank.example designates 192.0.2.1 as permitted sender)"),
+        h("Authentication-Results", "spf.icloud.com; spf=pass smtp.mailfrom=alerts@bank.example"),
+        h("X-Mailer-Ref", "abc"),
+        h("Received", "from relay.bank.example by mail.bank.example with ESMTPSA; Tue, 5 Dec 2026 10:00:00 +0000"),
+        h("X-Spam-Info", "clean"),
+    ]
+}
+
+fn split_icloud(all: Vec<(String, String)>, asides_kept: bool) -> Message {
+    let (headers, header_block) = crate::headers::split(all);
+    Message {
+        uid: 7,
+        results_ends_kept: true,
+        results_asides_kept: asides_kept,
+        hops_kept: true,
+        from: Address { name: String::new(), email: "alerts@bank.example".into() },
+        headers,
+        header_block,
+        ..Message::default()
+    }
+}
+
+#[test]
+fn icloud_results_with_its_own_lines_among_them_vouch_for_the_sender() {
+    let m = split_icloud(icloud_as_it_comes(), true);
+    assert!(vouched(Some(&icloud_account()), &m), "{:?}", m.headers);
+    // What the server says of the three checks is read from its whole block, not from its topmost
+    // header (`bimi`) alone (#3107 review).
+    let said = summary(Some(&icloud_account()), &m).unwrap();
+    assert_eq!((said.spf.as_deref(), said.dkim.as_deref(), said.dmarc.as_deref()), (Some("pass"), Some("pass"), Some("pass")));
+    // And whose signature passed comes from the same block: two signatures, the first failing.
+    assert_eq!(said.dkim_domain.as_deref(), Some("bank.example"));
+    let mut two = icloud_as_it_comes();
+    two[11].1 = "dkim-verifier.icloud.com; dkim=fail header.d=mailer.example header.i=@mailer.example".into();
+    two.insert(12, h("Authentication-Results", "dkim-verifier.icloud.com; dkim=pass header.d=bank.example header.i=@bank.example"));
+    let said = summary(Some(&icloud_account()), &split_icloud(two, true)).unwrap();
+    assert_eq!((said.dkim.as_deref(), said.dkim_domain.as_deref()), (Some("pass"), Some("bank.example")));
+    // Its DMARC failure is read there too, and warns.
+    let mut failed = icloud_as_it_comes();
+    failed[8].1 = "dmarc.icloud.com; dmarc=fail header.from=bank.example".into();
+    let m = split_icloud(failed, true);
+    assert!(!vouched(Some(&icloud_account()), &m));
+    assert_eq!(failed_check(Some(&icloud_account()), &m), Some(Failed::Dmarc));
+    // Mail split by a version that let the line after them go to the block is not read past them.
+    assert!(!vouched(Some(&icloud_account()), &split_icloud(icloud_as_it_comes(), false)));
+}
+
+/// #2706: a line of the server's among its results doesn't let a sender finish a run the server
+/// left short. The line after it stays on the message as the message is split, and ends the run.
+#[test]
+fn a_line_among_the_results_does_not_let_a_sender_complete_the_run() {
+    // iCloud's run without its `spf`; the sender's own line, then the `spf` it supplies.
+    let mut short = icloud_as_it_comes();
+    short.remove(13);
+    short.insert(13, h("X-Foo", "bar"));
+    short.insert(14, h("Authentication-Results", "spf.icloud.com; spf=pass smtp.mailfrom=alerts@bank.example"));
+    let m = split_icloud(short, true);
+    assert!(m.headers.iter().any(|(name, _)| name == "X-Foo"), "the line after the server's stays: {:?}", m.headers);
+    assert!(!vouched(Some(&icloud_account()), &m));
+    // A line that is not the server's ends the run where it stands, as before.
+    let mut foreign = icloud_as_it_comes();
+    foreign[12] = h("X-Foo", "bar");
+    assert!(!vouched(Some(&icloud_account()), &split_icloud(foreign, true)));
+    // A sender who writes one of those lines itself below a run the server left short gains
+    // nothing (#3107 review): the same results written right below the server's, with no line
+    // between, read the same, as they did before #2706: both complete the run and vouch.
+    // What keeps a sender from doing either is an assumption about the provider, not this
+    // reader: iCloud strips results under its own `*.icloud.com` ids from mail as it comes in,
+    // so any it carries are its own (`provider::authserv_ids`).
+    let short_run = || {
+        let mut all = icloud_as_it_comes();
+        all.truncate(12);
+        all
+    };
+    let spf = h("Authentication-Results", "spf.icloud.com; spf=pass smtp.mailfrom=alerts@bank.example");
+    let mut bare = short_run();
+    bare.push(spf.clone());
+    let mut with_aside = short_run();
+    with_aside.extend([h("X-DMARC-Policy", "v=DMARC1; p=none"), spf]);
+    assert!(vouched(Some(&icloud_account()), &split_icloud(bare, true)));
+    assert!(vouched(Some(&icloud_account()), &split_icloud(with_aside, true)));
+}
+
+/// #3252: Mail.de writes two headers under one id, both above the hop at which it took the mail
+/// in: the signatures alone in the topmost, the DMARC verdict in the one below it.
+#[test]
+fn a_verdict_in_the_servers_second_header_above_its_intake_vouches() {
+    let mail_de = Account {
+        kind: AccountKind::Imap,
+        email: "me@mail.de".into(),
+        incoming: Some(Server { host: "imap.mail.de".into(), port: 993, security: Security::Tls }),
+        ..Account::default()
+    };
+    let signatures = "mxpostfix03.mail.de; dkim=pass (1024-bit key; unprotected) header.d=shop.example header.i=@shop.example header.a=rsa-sha256; dkim-atps=neutral";
+    let verdict = "mxpostfix03.mail.de; dkim=pass header.d=shop.example; spf=pass (mxpostfix03.mail.de: domain of b@bounces.shop.example designates 192.0.2.6 as permitted sender) smtp.mailfrom=b@bounces.shop.example; dmarc=pass (policy=quarantine) header.from=shop.example";
+    let intake = "from out.shop.example (unknown [192.0.2.6]) by mxpostfix03.mail.de (Postfix) with ESMTP id X for <me@mail.de>; Thu, 01 Jan 2026 12:00:00 +0100 (CET)";
+    let r = "Authentication-Results";
+    let mail = |headers: Vec<(String, String)>| message("news@shop.example", headers);
+    let vouches = |headers: Vec<(String, String)>| vouched(Some(&mail_de), &mail(headers));
+    assert!(vouches(vec![h(r, verdict), h("Received", intake)]), "the verdict's header alone");
+    let two = mail(vec![h(r, signatures), h(r, verdict), h("Received", intake)]);
+    assert!(vouched(Some(&mail_de), &two), "with the signatures' above it");
+    let said = summary(Some(&mail_de), &two).unwrap();
+    assert_eq!((said.spf.as_deref(), said.dkim.as_deref(), said.dmarc.as_deref()), (Some("pass"), Some("pass"), Some("pass")));
+    // A sender can write the same words, but only below the hop, or under another server's id.
+    let unsigned = "mxpostfix03.mail.de; dkim=none; dkim-atps=neutral";
+    assert!(!vouches(vec![h(r, unsigned), h("Received", intake), h(r, verdict)]), "below the hop it came with the message");
+    assert!(!vouches(vec![h(r, unsigned), h("Received", intake), h(r, verdict), h("Received", intake)]), "nor above a hop of the sender's own");
+    let elsewhere = verdict.replacen("mxpostfix03.mail.de", "mx.elsewhere.example", 1);
+    assert!(!vouches(vec![h(r, unsigned), h(r, &elsewhere), h("Received", intake)]), "another id");
+    // A failure in the second header keeps the first's signature from counting, and is told.
+    let failed = "mxpostfix03.mail.de; spf=pass smtp.mailfrom=b@evil.example; dmarc=fail (policy=quarantine) header.from=shop.example";
+    let spoof = mail(vec![h(r, unsigned), h(r, failed), h("Received", intake)]);
+    assert!(!vouched(Some(&mail_de), &spoof));
+    assert_eq!(failed_check(Some(&mail_de), &spoof), Some(Failed::Dmarc));
+    let split = mail(vec![h(r, verdict), h(r, failed), h("Received", intake)]);
+    assert!(!vouched(Some(&mail_de), &split), "two that don't agree");
+    assert_eq!(summary(Some(&mail_de), &split).unwrap().dmarc.as_deref(), Some("fail"), "what is told of it says so too");
+}
+
+/// #3280 review: with header lines left out as the message was read (`Message::headers_cut`), which
+/// results the server wrote can't be told by where they stand, nor whether one of its lines said
+/// it failed: none of them counts as a pass, whichever way the server is known. A failure still
+/// counts, as a sender can bring the cut about by padding its own mail.
+#[test]
+fn results_of_a_message_with_header_lines_left_out_are_no_pass() {
+    let r = "Authentication-Results";
+    let cut = |m: &Message| Message { headers_cut: true, ..m.clone() };
+    let gmail = Account { incoming: Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls }), ..own_server() };
+    let signature = "mx.example.org; dkim=pass header.d=bank.example";
+    let colleague = message("bo@lumen.example", internal_mail("Bo <bo@lumen.example>", Vec::new()));
+    for (what, account, m) in [
+        ("a server of its own", own_server(), bank([vec![h(r, SELF_PASS), h("Received", INTAKE)], sent(Vec::new())].concat())),
+        ("in its second header", own_server(), bank(vec![h(r, signature), h(r, SELF_PASS), h("Received", INTAKE)])),
+        ("a provider", gmail, bank(vec![h(r, "mx.google.com; dkim=pass header.d=bank.example; dmarc=pass header.from=bank.example")])),
+        ("Exchange Online", microsoft(), message("alerts@example.org", external(OWN_PASS, Vec::new()))),
+        ("a colleague on Exchange Online", microsoft(), colleague),
+    ] {
+        assert!(vouched(Some(&account), &m), "{what}: whole");
+        assert!(!vouched(Some(&account), &cut(&m)), "{what}: cut");
+        assert_eq!(summary(Some(&account), &cut(&m)), None, "{what}: no pass is told of it");
+        assert!(dkim_passed(Some(&account), &cut(&m)).is_empty(), "{what}: nor a signature's");
+    }
+    // The failure stands, in the second header too, and is told.
+    let failed = cut(&bank(vec![h(r, signature), h(r, SELF_FAIL), h("Received", INTAKE)]));
+    assert_eq!(failed_check(Some(&own_server()), &failed), Some(Failed::Dmarc));
+    assert_eq!(summary(Some(&own_server()), &failed), Some(Summary { dmarc: Some("fail".into()), ..Summary::default() }));
+    let spf = cut(&bank(vec![h(r, "mx.example.org; dkim=none; spf=fail smtp.mailfrom=bank.example"), h("Received", INTAKE)]));
+    assert_eq!(summary(Some(&own_server()), &spf), Some(Summary { spf: Some("fail".into()), ..Summary::default() }));
+}
+
+/// #3280 review: the hop at which the server took the mail in was too long to be kept, so a
+/// header the sender wrote is read with the server's: nothing it says takes the failure back.
+#[test]
+fn a_senders_header_read_with_the_servers_takes_no_failure_back() {
+    let r = "Authentication-Results";
+    let spf = "mx.example.org; dkim=none; spf=fail smtp.mailfrom=bank.example";
+    for forged in ["compauth=pass header.from=bank.example", "compauth=none reason=905", "dmarc=pass header.from=bank.example"] {
+        for (failure, want) in [(SELF_FAIL, Failed::Dmarc), (spf, Failed::Spf)] {
+            let m = bank(vec![h(r, failure), h(r, &format!("mx.example.org; {forged}")), h("Received", INTAKE)]);
+            let m = Message { headers_cut: true, ..m };
+            assert_eq!(failed_check(Some(&own_server()), &m), Some(want), "{failure} / {forged}");
+            assert!(!vouched(Some(&own_server()), &m));
+        }
+    }
+    // A DMARC failure is the one told, though the header above it has only SPF's.
+    let m = bank(vec![h(r, spf), h(r, SELF_FAIL), h("Received", INTAKE)]);
+    assert_eq!(failed_check(Some(&own_server()), &Message { headers_cut: true, ..m }), Some(Failed::Dmarc));
+    // Nor is the warning made a caution by one below it.
+    let caution = "mx.example.org; dmarc=fail (p=NONE) header.from=bank.example";
+    let m = bank(vec![h(r, spf), h(r, caution), h("Received", INTAKE)]);
+    assert_eq!(failed_check(Some(&own_server()), &Message { headers_cut: true, ..m }), Some(Failed::Spf));
+    // The server's own verdict on top, with its SPF failure in a header of its own: no failure, cut or not.
+    let whole = bank(vec![h(r, SELF_PASS), h(r, spf), h("Received", INTAKE)]);
+    let m = Message { headers_cut: true, ..whole.clone() };
+    assert_eq!((failed_check(Some(&own_server()), &whole), failed_check(Some(&own_server()), &m)), (None, None));
+}
+
+/// #3280 review: a value too long to be read to its end may take back what its start says.
+#[test]
+fn a_value_not_read_to_its_end_vouches_for_nothing() {
+    let r = "Authentication-Results";
+    let long = format!("mx.example.org; dmarc=pass header.from=bank.example; {}dmarc=fail header.from=bank.example", " ".repeat(5_000));
+    for headers in [vec![h(r, &long), h("Received", INTAKE)], vec![h(r, "mx.example.org; dkim=none"), h(r, &long), h("Received", INTAKE)]] {
+        let m = bank(headers);
+        assert!(!vouched(Some(&own_server()), &m));
+        assert!(summary(Some(&own_server()), &m).is_none_or(|s| s.dmarc.is_none()));
+    }
+}
+
+/// #3280 review: an SPF failure beside the sender's own signature that passed is how ordinary
+/// forwarded mail looks, and the signature is what makes DMARC pass: it counts the same whether
+/// the server wrote the two in one header or in two.
+#[test]
+fn an_spf_failure_in_another_header_does_not_take_a_signature_away() {
+    let r = "Authentication-Results";
+    let (dkim, spf) = ("dkim=pass header.d=bank.example", "spf=fail smtp.mailfrom=bank.example");
+    let one = bank(vec![h(r, &format!("mx.example.org; {dkim}; {spf}")), h("Received", INTAKE)]);
+    let two = bank(vec![h(r, &format!("mx.example.org; {dkim}")), h(r, &format!("mx.example.org; {spf}")), h("Received", INTAKE)]);
+    for m in [&one, &two] {
+        assert!(vouched(Some(&own_server()), m), "{:?}", m.headers);
+        assert_eq!(failed_check(Some(&own_server()), m), Some(Failed::Spf), "it is told all the same");
+    }
+}
+
+/// The server's two headers with its hop to the mailbox store above them, or between them, are
+/// both read; in mail split by a version that may have lost the server's hop, neither vouches and
+/// only the topmost's failure is read.
+#[test]
+fn two_headers_are_read_past_a_hop_to_the_store_and_only_where_the_hops_were_kept() {
+    let r = "Authentication-Results";
+    let unsigned = "mx.example.org; dkim=none";
+    let vouches = |headers: Vec<(String, String)>| vouched(Some(&own_server()), &bank(headers));
+    assert!(vouches(vec![h("Received", DELIVERY), h(r, unsigned), h(r, SELF_PASS), h("Received", INTAKE)]), "above both");
+    assert!(vouches(vec![h(r, unsigned), h("Received", DELIVERY), h(r, SELF_PASS), h("Received", INTAKE)]), "between them");
+    assert!(!vouches(vec![h("Received", DELIVERY), h(r, unsigned), h("Received", INTAKE), h(r, SELF_PASS)]), "the second below the intake");
+    let before = |second: &str| Message { hops_kept: false, ..bank(vec![h(r, unsigned), h(r, second), h("Received", INTAKE)]) };
+    assert!(vouched(Some(&own_server()), &Message { hops_kept: true, ..before(SELF_PASS) }));
+    assert!(!vouched(Some(&own_server()), &before(SELF_PASS)));
+    assert_eq!(failed_check(Some(&own_server()), &before(SELF_FAIL)), None, "the second may be the sender's");
 }

@@ -52,6 +52,8 @@ mod desktop_theme;
 mod diagnostics;
 #[cfg(test)]
 mod diagnostics_problem_tests;
+#[cfg(any(target_os = "macos", test))]
+mod dock_badge;
 #[cfg(target_os = "windows")]
 mod drag_out;
 #[cfg(test)]
@@ -95,9 +97,11 @@ mod graph_folders_flow;
 #[cfg(test)]
 mod graph_mail_flow;
 mod graphics;
+mod graphics_start;
 mod install;
 #[cfg(test)]
 mod jmap_mail_flow;
+mod jmap_push;
 mod jmap_runner;
 mod key_holders;
 mod launch;
@@ -136,6 +140,8 @@ mod spelling;
 mod system_locale;
 mod system_motion;
 #[cfg(test)]
+mod test_ports;
+#[cfg(test)]
 mod token_renew_flow;
 mod tray;
 #[cfg(test)]
@@ -162,7 +168,8 @@ use mailcraft_ui_egui::{
 /// The app, the restored window geometry until the first frame has checked it, the control
 /// server's key file (removed on exit), the file dialogs the app asked for, the hold on the
 /// mailbox that later starts hand their files and links to, a copy that updates itself's part in
-/// that (installing at exit) and, on macOS, the files opened from Finder and the menu bar.
+/// that (installing at exit) and, on macOS, the files opened from Finder, the menu bar and the
+/// Dock's unread count.
 struct App(
     MailApp,
     Option<WindowGeometry>,
@@ -173,6 +180,7 @@ struct App(
     tray::Tray,
     #[cfg(target_os = "macos")] fmv_macos_events::Inbox,
     #[cfg(target_os = "macos")] Option<menubar::MenuBar>,
+    #[cfg(target_os = "macos")] dock_badge::DockBadge,
 );
 
 /// A copy that updates itself (`self_update`): where it keeps what it needs, what it is, and what
@@ -224,11 +232,24 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             // Where the system won't let a window step in front by itself, its button says so.
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+            // With the desktop's token from the start that was handed over, the main window may
+            // come forward where Focus alone isn't allowed (Wayland, #1059).
+            activate(frame, asked.token);
         }
         // The menu bar's choices run before the frame's own work (macOS).
         #[cfg(target_os = "macos")]
         if let Some(bar) = &mut self.8 {
             bar.pump(&mut self.0, ctx);
+        }
+        // As the frame begins: a window shown from the tray is made from the frame after; with X11,
+        // from a frame after the main window has the keyboard.
+        #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+        {
+            self.0.in_tray = tray::held_in_tray(self.6.hidden(), self.0.in_tray, ctx.input(|i| i.viewport().focused));
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly")))]
+        {
+            self.0.in_tray = self.6.hidden();
         }
         self.0.logic(ctx);
         // Another mailbox file opened in the window (or File › New): the lock follows it (#517).
@@ -253,9 +274,15 @@ impl eframe::App for App {
         }
         // Pages to open, with the browser brought in front (`browser`).
         open_pages(ctx, frame);
+        // A click on an alert brings the window in front with the desktop's token (#959).
+        activate(frame, mailcraft_ui_egui::alerts::take_activation(&mut self.0));
         // Leaving (the close button, Quit, the Dock): a message being written asks first, then
         // the platform's own way out (`quit`). Last in `logic`, which runs while minimized too.
         self.6.pump(ctx, &mut self.0);
+        // The unread count on the Dock icon (#2859), while the option is on; AppKit only hears
+        // of a change. Here in `logic`, so it follows the mail while the window is minimized.
+        #[cfg(target_os = "macos")]
+        self.9.update(self.0.ui.dock_badge.then(|| tray::unread_inbox_count(&mut self.0.session)));
         quit::on_frame(ctx, &mut self.0, self.6.available());
         self.6.after_frame(ctx);
     }
@@ -269,10 +296,11 @@ impl eframe::App for App {
             desktop.apply(raw);
         }
         // Under Wayland the clipboard keys come as key events, to be turned into cut, copy and
-        // paste here, where a picture on the clipboard can be seen (`mailcraft_ui_egui::paste_keys`, #1217).
+        // paste here, where a picture on the clipboard can be seen (`mailcraft_ui_egui::paste_keys`, #1217);
+        // under X11 only Shift+Insert, Ctrl+Insert and Shift+Delete do (#2320).
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if self.0.services.clipboard_keys {
-            mailcraft_ui_egui::paste_keys::translate(&mut raw.events, self.0.services.clipboard.as_deref());
+            mailcraft_ui_egui::paste_keys::translate(&mut raw.events, self.0.services.clipboard.as_deref(), ctx.egui_wants_keyboard_input());
         }
         self.0.raw_input_hook(raw);
     }
@@ -551,7 +579,9 @@ fn save_prefs_when_changed_at(app: &MailApp, path: &std::path::Path, seen: &mut 
     if let Some(left) = seen.as_ref().and_then(|s| every.checked_sub(s.at.elapsed())).filter(|left| !left.is_zero()) {
         return Look::Wait(left);
     }
-    let Ok(text) = serde_json::to_vec(&app.prefs()) else { return Look::Same };
+    let Ok(mut text) = serde_json::to_vec(&app.prefs()) else { return Look::Same };
+    // (Settings read in plain text are written once their key is here.)
+    text.push(u8::from(app.settings_sealed()));
     // The first look only notes what the settings are: they were just read.
     if seen.as_ref().is_none_or(|s| s.text == text) {
         *seen = Some(PrefsSeen { at: std::time::Instant::now(), text });
@@ -582,7 +612,12 @@ fn try_save_prefs_at(app: &MailApp, path: &std::path::Path) -> std::io::Result<(
     if !prefs_enabled() || app.data_removed || app.is_opening() || PREFS_LEFT_IN_PLACE.load(std::sync::atomic::Ordering::Relaxed) {
         return Ok(());
     }
-    write_prefs(path, &app.prefs())
+    write_prefs(path, &app.prefs_to_keep())
+}
+
+/// The keys of encrypted mailboxes, in this computer's credential store.
+fn mailbox_keys() -> Option<mailcraft_host::mailbox_keys::Keys> {
+    secrets::store().map(mailcraft_host::mailbox_keys::Keys)
 }
 
 /// Run `work` on a background thread of its own; the answer comes back through the channel and
@@ -724,6 +759,21 @@ fn open_pages(ctx: &egui::Context, _frame: &eframe::Frame) {
     }
 }
 
+/// Bring the window in front with a token the desktop gave for it (a click on an alert): under
+/// Wayland a window may raise itself only so (xdg-activation), and `ViewportCommand::Focus` does
+/// nothing there (#959). A token the compositor doesn't take leaves the window where it was.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn activate(frame: &eframe::Frame, token: Option<String>) {
+    use winit::platform::startup_notify::WindowExtStartupNotify as _;
+    if let (Some(window), Some(token)) = (frame.winit_window(), token) {
+        window.activate_with_token(winit::window::ActivationToken::from_raw(token));
+    }
+}
+
+/// Elsewhere, asking for the focus is enough (`alerts::open`).
+#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+fn activate(_frame: &eframe::Frame, _token: Option<String>) {}
+
 /// eframe's own handling of winit's events, and the activation tokens the window asked for
 /// (`open_pages`), which eframe would drop, handed to the pages waiting for them.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -773,10 +823,17 @@ impl winit::application::ApplicationHandler<eframe::UserEvent> for WithTokens<'_
 }
 
 /// Run the window: on Linux and FreeBSD on an event loop of our own, so that the activation
-/// tokens reach `WithTokens`; elsewhere as eframe runs it.
-fn run_window(options: eframe::NativeOptions, creator: eframe::AppCreator<'_>, close_to_tray: bool) -> eframe::Result {
+/// tokens reach `WithTokens`; on Windows with the graphics `drawing` names, or the other one when
+/// that can't draw it (`graphics_start`); elsewhere as eframe runs it.
+fn run_window(
+    options: eframe::NativeOptions,
+    drawing: Option<graphics_start::Drawing>,
+    creator: eframe::AppCreator<'_>,
+    close_to_tray: bool,
+) -> eframe::Result {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     {
+        let _ = drawing;
         let _ = BROWSER.set(browser::Browser::new(std::sync::Arc::new(browser::Desktop)));
         let mut builder = winit::event_loop::EventLoop::<eframe::UserEvent>::with_user_event();
         // winit 0.30's native Wayland set_visible is a no-op. X11 (including XWayland)
@@ -806,7 +863,10 @@ fn run_window(options: eframe::NativeOptions, creator: eframe::AppCreator<'_>, c
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     {
         let _ = close_to_tray;
-        eframe::run_native("MailCraft", options, creator)
+        match drawing {
+            Some(drawing) => graphics_start::run(&options, drawing, creator),
+            None => eframe::run_native("MailCraft", options, creator),
+        }
     }
 }
 
@@ -1001,6 +1061,21 @@ fn admin_consent_with(request: AdminConsentRequest, open_page: &dyn Fn(&str) -> 
     }
 }
 
+/// [`mailcraft_ui_egui::Services::end_microsoft_sessions`]: the owner signs in on Microsoft's page
+/// for that alone, and every sign-in of that account is ended.
+fn end_microsoft_sessions(oauth: &mailcraft_model::OAuth, who: &[String]) -> Result<(), String> {
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    // (The page's address names the owner: it isn't logged.)
+    let open = |url: &str| {
+        if !open_in_browser(url) {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    };
+    let who: Vec<&str> = who.iter().map(String::as_str).collect();
+    let tokens = mailcraft_net::oauth::sign_in_to_end_sessions(oauth, &who, &open, &cancel).map_err(favorites_refusal)?;
+    mailcraft_net::graph::end_sessions(&tokens.access).map_err(|e| e.to_string())
+}
+
 /// Why the owner's yes to reading Outlook's Favorites wasn't had, in the words the window knows
 /// each kind of no by: an administrator has to approve it first, the organisation has shut the
 /// door, this kind of account has no such thing. Anything else is said as it is.
@@ -1016,11 +1091,13 @@ fn favorites_refusal(refusal: mailcraft_net::oauth::FavoritesRefusal) -> String 
 }
 
 /// Microsoft Graph's run, with what is to go Digitally signed signed first (#30): what can't be
-/// is held and never sent unsigned.
+/// is held and never sent unsigned. Stopped meanwhile, nothing that was to be signed goes.
 fn signed_graph(mut request: GraphRequest) -> mailcraft_ui_egui::GraphResult {
-    let mut unsigned = signing::sign_outbox(&mut request.outbox);
+    let cancel = request.cancel.clone();
+    let stopped = || cancel.load(std::sync::atomic::Ordering::Relaxed);
+    let mut unsigned = signing::sign_outbox(&mut request.outbox, &stopped);
     // (A run kept in step through Graph says them here too: its mail may come back in pieces.)
-    unsigned.extend(request.mail.as_mut().map(|mail| signing::sign_sends(&mut mail.sends, &|| false)).unwrap_or_default());
+    unsigned.extend(request.mail.as_mut().map(|mail| signing::sign_sends(&mut mail.sends, &stopped)).unwrap_or_default());
     let mut out = mailcraft_host::graph::graph(request);
     out.unsigned.extend(unsigned);
     out
@@ -1125,9 +1202,9 @@ fn rules_job_with(
     if !job.upload.ops.is_empty() {
         match write(&job.oauth, &refresh) {
             Ok(got) => {
-                access = got.tokens.access.clone();
+                access = got.tokens.access.to_string();
                 if !got.tokens.refresh.is_empty() {
-                    refresh = got.tokens.refresh.clone();
+                    refresh = got.tokens.refresh.to_string();
                 }
                 out.tokens = Some(got.tokens);
             }
@@ -1152,7 +1229,7 @@ fn rules_job_with(
     if access.is_empty() {
         match read(&job.oauth, &refresh) {
             Ok(got) => {
-                access = got.tokens.access.clone();
+                access = got.tokens.access.to_string();
                 out.tokens = Some(got.tokens);
             }
             Err(e) if e.is_consent_needed() => {
@@ -1246,12 +1323,13 @@ fn services(
     kept_pictures: Option<std::sync::Arc<picture_cache::Cache>>,
     updates: Option<&HostUpdates>,
 ) -> Services {
-    let pictures_ctx = ctx.clone();
+    let (pictures_ctx, plain_pictures_ctx) = (ctx.clone(), ctx.clone());
+    let end_sessions_ctx = ctx.clone();
     let unsubscribe_ctx = ctx.clone();
     let subscription_ctx = ctx.clone();
     let dav_ctx = ctx.clone();
     let dav_find_ctx = ctx.clone();
-    let pictures_kept = kept_pictures.clone();
+    let (pictures_kept, plain_pictures_kept) = (kept_pictures.clone(), kept_pictures.clone());
     let (images_ctx, images_kept) = (ctx.clone(), kept_pictures.clone());
     let wipe_pictures = kept_pictures.clone();
     // The owner's "Keep downloaded pictures on this computer" (#1346): the cache's own switch.
@@ -1263,7 +1341,7 @@ fn services(
     let imap_fetch_ctx = ctx.clone();
     let (ews_ctx, ews_fetch_ctx, ews_setup_ctx, ews_resolve_ctx, ews_calendar_ctx) =
         (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
-    let (jmap_ctx, jmap_fetch_ctx, jmap_pictures_ctx) = (ctx.clone(), ctx.clone(), ctx.clone());
+    let (jmap_ctx, jmap_fetch_ctx, jmap_push_ctx, jmap_pictures_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
     let (jmap_pictures_kept, jmap_proxies) = (kept_pictures.clone(), std::sync::Arc::new(mailcraft_jmap::pictures::Proxies::default()));
     let ews_replies_ctx = ctx.clone();
     let search_ctx = ctx.clone();
@@ -1276,6 +1354,7 @@ fn services(
     let download_ctx = ctx.clone();
     let report_ctx = ctx.clone();
     let copy_ctx = ctx.clone();
+    let encryption_ctx = ctx.clone();
     let tree_ctx = ctx.clone();
     let pst_ctx = ctx.clone();
     let alert_ctx = ctx.clone();
@@ -1287,8 +1366,8 @@ fn services(
     let goa_ctx = ctx.clone();
     let revoke_ctx = ctx.clone();
     let (sync_ctx, sign_in_ctx, graph_ctx, mx_ctx, test_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx);
-    let sync_cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let cancel = sync_cancel.clone();
+    let sync_cancel = mailcraft_ui_egui::run_stop::RunStop::default();
+    let runs = sync_cancel.clone();
     let idle_ctx = tasks_ctx.clone();
     // The host: what the platform gives the program, held by the threads that run its jobs. The
     // desktop's platform asks the window, by message, for what only the window may do.
@@ -1320,8 +1399,8 @@ fn services(
         sync: Some(Box::new(move |request| {
             use std::sync::atomic::Ordering;
             let (tx, rx) = std::sync::mpsc::sync_channel(8);
-            let (wake, cancel) = (sync_ctx.clone(), cancel.clone());
-            cancel.store(false, Ordering::Relaxed);
+            // (A flag of its own: a run called off that still waits for a key stays called off.)
+            let (wake, cancel) = (sync_ctx.clone(), runs.begin());
             let spawned = std::thread::Builder::new().name("send/receive".into()).spawn(move || {
                 // What is to go Digitally signed is signed first; what can't be is held (#30).
                 let mut deliver = |piece| {
@@ -1437,6 +1516,8 @@ fn services(
         // A JMAP account (M6): read over HTTPS, and its messages fetched whole.
         jmap: Some(Box::new(move |job| jmap_runner::run_mail(job, &jmap_ctx))),
         jmap_fetch: Some(Box::new(move |job| jmap_runner::run_fetch(job, &jmap_fetch_ctx))),
+        // New mail the moment its server has it (#2405): the event source, one thread an account.
+        jmap_push: Some(Box::new(move |job| jmap_push::start(job, &jmap_push_ctx))),
         jmap_pictures: Some(Box::new(move |job| {
             let (kept, proxies) = (jmap_pictures_kept.clone(), jmap_proxies.clone());
             background(&jmap_pictures_ctx, "picture", move || {
@@ -1490,6 +1571,11 @@ fn services(
                     .map_err(|e| in_window_language(&e))
             })
         })),
+        // Every sign-in of a removed work account ended at Microsoft, once the owner chose that: its
+        // page for the one permission, then the one request. The token goes with this thread.
+        end_microsoft_sessions: Some(Box::new(move |oauth: mailcraft_model::OAuth, who: Vec<String>| {
+            background(&end_sessions_ctx, "end sign-ins", move || end_microsoft_sessions(&oauth, &who))
+        })),
         revoke_sign_in: Some(Box::new(|oauth: mailcraft_model::OAuth, secret: String, refresh: String| {
             let started = std::thread::Builder::new().name("give back a sign-in".into()).spawn(move || {
                 if mailcraft_net::oauth::revoke_custom(&oauth, &secret, &refresh).is_err() {
@@ -1511,8 +1597,8 @@ fn services(
         })),
         // The copy of the mailbox kept before an account switches to Microsoft Graph: a large
         // mailbox takes a while to write, and the window shows a spinner meanwhile (#118).
-        write_copy: Some(Box::new(move |path, mailbox| {
-            background(&copy_ctx, "mailbox copy", move || mailcraft_engine::store::save_single(&path, &mailbox).map(|_| ()))
+        write_copy: Some(Box::new(move |from, to, mailbox| {
+            background(&copy_ctx, "mailbox copy", move || mailcraft_engine::store::save_copy(&from, &to, &mailbox).map(|_| ()))
         })),
         // A folder of mbox files, walked, read and parsed off the window's thread (#420); the
         // window shows its progress and cancels it.
@@ -1543,8 +1629,14 @@ fn services(
         // panic on the way is a file that couldn't be read.
         read_ahead: Some(Box::new(move |path: PathBuf, progress: std::sync::Arc<mailcraft_engine::io::OpenProgress>| {
             background(&ahead_ctx, "opening a mailbox", move || {
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| mailcraft_engine::store::open_ahead(&path, &progress)))
-                    .unwrap_or_else(|_| Err("MailCraft stopped reading it before it was done.".to_string()))
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    // (An encrypted one is unlocked with its key from the credential store.)
+                    if let Some(keys) = mailbox_keys() {
+                        mailcraft_engine::store::unlock_with(&path, &keys)?;
+                    }
+                    mailcraft_engine::store::open_ahead(&path, &progress)
+                }))
+                .unwrap_or_else(|_| Err("MailCraft stopped reading it before it was done.".to_string()))
             })
         })),
         // A picture a message keeps on the web, once the owner asked for that message's pictures.
@@ -1556,6 +1648,11 @@ fn services(
         pictures: Some(Box::new(move |url, keep| {
             let kept = pictures_kept.clone();
             background(&pictures_ctx, "picture", move || picture_cache::picture(&url, kept.as_ref(), keep))
+        })),
+        // The same for an `http://` one that `https` didn't bring, once the owner said yes to that.
+        pictures_unencrypted: Some(Box::new(move |url, keep| {
+            let kept = plain_pictures_kept.clone();
+            background(&plain_pictures_ctx, "picture", move || picture_cache::picture_unencrypted(&url, kept.as_ref(), keep))
         })),
         // One-click unsubscribe (#1207): a POST the owner asked for, on its own thread.
         unsubscribe: Some(Box::new(move |url| background(&unsubscribe_ctx, "unsubscribe", move || mailcraft_net::pictures::unsubscribe(&url)))),
@@ -1615,10 +1712,21 @@ fn services(
         // folder and opened with the system's program for its kind (#126).
         open_file: opened_files()
             .map(|opened| Box::new(move |name: &str, bytes: &[u8]| opened.open(name, bytes)) as Box<dyn Fn(&str, &[u8]) -> Result<(), String>>),
+        // Open With (#288): the same, with the program the owner picks in the system's own window;
+        // only where the system has one.
+        open_file_with: opened_files()
+            .filter(|_| file_launcher::can_choose_program())
+            .map(|opened| Box::new(move |name: &str, bytes: &[u8]| opened.open_with(name, bytes)) as Box<dyn Fn(&str, &[u8]) -> Result<(), String>>),
         attachment_preview,
         // File › Print (#32): the system's printers, and a PDF sent to one.
         print: opened_files().and_then(printers::host),
         secrets: secrets::store(),
+        // File › Info › Encryption: the key of an encrypted mailbox, and the mailbox written in its
+        // other form. Not for a run that keeps nothing.
+        mailbox_keys: prefs_enabled().then(|| {
+            Box::new(move |job| background(&encryption_ctx, "mailbox encryption", move || mailcraft_host::mailbox_keys::run(job, secrets::store())))
+                as mailcraft_ui_egui::mailbox_encryption::Host
+        }),
         // File › Options › Security (#30 R13): the owner's own certificates and keys listed,
         // GnuPG's valid keys read, and a key file imported, each on a thread of its own.
         own_keys: Some(Box::new(move |job| {
@@ -1652,8 +1760,6 @@ fn services(
         microsoft_client_id: microsoft_client_id(),
         google_client_id: google_client_id(),
         google_client_secret: google_client_secret(),
-        // ponytail: false once Google has verified the app (#232).
-        google_testers_only: true,
         // Whether a new version is out: GitHub is asked about this build's repository and told
         // nothing else, once a day when the owner wants that, or when they press Check for Updates.
         update_check: Some(Box::new(move |pre_releases| {
@@ -1799,7 +1905,14 @@ fn main() -> eframe::Result {
         // (This copy runs from the data folder, not from where the installer put MailCraft.)
         let folders = mailcraft_control_key::settings_dir().filter(|_| prefs_enabled()).map(self_update::Folders::new);
         let code = match (self_update::Job::parse(&all), folders) {
-            (Some(job), Some(folders)) => self_update::finish(&job, &folders),
+            (Some(job), Some(folders)) => {
+                // Its own log, beside the installer's: the program's own log is another process's
+                // file, and nothing said here would be kept without one (#3045).
+                if let Some(Err(e)) = logger.map(|l| l.attach_dir(&folders.helper())) {
+                    log::warn!("the update has no log file: {e}");
+                }
+                self_update::finish(&job, &folders)
+            }
             _ => 2,
         };
         std::process::exit(code);
@@ -1829,24 +1942,15 @@ fn main() -> eframe::Result {
             _ => files.push(a),
         }
     }
-    // A copy that updates itself: a new version waits for the one it replaced to have gone, and
-    // finds out what came of the last update (`self_update`); a start that lasts a minute worked.
+    // A copy that updates itself: a new version waits for the one it replaced to have gone,
+    // and finds out what came of the last update (`self_update`).
     let updates = HostUpdates::of_this_copy();
-    let update_start = match &updates {
+    let mut update_start = match &updates {
         Some(updates) => {
             if after_update {
                 self_update::wait_for_the_old_one(&updates.folders);
             }
-            let start = self_update::at_start(&updates.folders, env!("CARGO_PKG_VERSION"));
-            let folders = updates.folders.clone();
-            let _ = std::thread::Builder::new().name("update settle".into()).spawn(move || {
-                std::thread::sleep(self_update::SETTLED_AFTER);
-                // Not into a folder MailCraft's data was removed from (#177).
-                if !wipe::begun() {
-                    self_update::settle(&folders, env!("CARGO_PKG_VERSION"));
-                }
-            });
-            start
+            self_update::at_start(&updates.folders, env!("CARGO_PKG_VERSION"))
         }
         None => Default::default(),
     };
@@ -1897,6 +2001,23 @@ fn main() -> eframe::Result {
         // Nothing held yet: a mailbox file opened later in the window is locked all the same.
         None => Some(single_instance::none()),
     };
+    // A start of a new version is counted, and one whose window lasts a minute worked. Only now that
+    // this start makes a window of its own: one that handed its files to the window already open is
+    // not a start that failed.
+    let (window_there, window) = std::sync::mpsc::channel();
+    if let Some(updates) = &updates {
+        update_start.didnt_start = self_update::count_start(&updates.folders, env!("CARGO_PKG_VERSION"));
+        let folders = updates.folders.clone();
+        let _ = std::thread::Builder::new().name("update settle".into()).spawn(move || {
+            let there = || self_update::window_is_there(&folders);
+            self_update::settle_after_window(&window, there, self_update::SETTLED_AFTER, || {
+                // Not into a folder MailCraft's data was removed from (#177).
+                if !wipe::begun() {
+                    self_update::settle(&folders, env!("CARGO_PKG_VERSION"));
+                }
+            });
+        });
+    }
     // The log file lives in the settings directory, next to the preferences; opened after the
     // arguments, so `--version` leaves no file behind. Runs without preferences (agents' test
     // runs) log to standard error only, so they don't rotate away the user's own logs.
@@ -1926,13 +2047,15 @@ fn main() -> eframe::Result {
     }
     // Under Wayland the window layer's clipboard can't see a picture or HTML (in the Flatpak it
     // has no clipboard of its own at all): the clipboard keys are handled by `mailcraft_ui_egui::paste_keys` (#1217).
+    // Everywhere on Linux and the BSDs the keys that are paste, copy and cut besides Ctrl+V, C and
+    // X (Shift+Insert, Ctrl+Insert, Shift+Delete) are turned into them there too (#2320).
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    let clipboard_keys = mailcraft_ui_egui::paste_keys::wayland_session(
+    let clipboard_keys = true;
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    if mailcraft_ui_egui::paste_keys::wayland_session(
         std::env::var("WAYLAND_SOCKET").ok().as_deref(),
         std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
-    );
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    if clipboard_keys {
+    ) {
         options.clipboard_shortcuts = false;
     }
     // Before eframe creates the wgpu instance: default Windows to DirectX 12 only, or OpenGL when
@@ -1940,10 +2063,18 @@ fn main() -> eframe::Result {
     // premultiplied alpha, so that NVIDIA's overlay doesn't take a maximized window for a game
     // (see graphics.rs).
     #[cfg(target_os = "windows")]
-    graphics::configure(&mut options, eframe::wgpu::Backends::from_env(), eframe::wgpu::Dx12SwapchainKind::from_env());
+    let drawing = Some(graphics::choose(&options, eframe::wgpu::Backends::from_env(), eframe::wgpu::Dx12SwapchainKind::from_env()));
+    #[cfg(not(target_os = "windows"))]
+    let drawing = None;
     // Ask the device for no more than the graphics chip offers, so a smaller one (a Raspberry Pi)
     // still opens the window (#2069). After the Windows probe, which judges by what eframe wants.
     graphics::fit_limits_to_adapter(&mut options);
+    // An Intel Mac's Metal compiler can't build wgpu's indirect-call validation shaders, which loses the
+    // device before a window opens (#1485). MailCraft makes no indirect calls to validate.
+    graphics::configure_indirect_validation(
+        &mut options,
+        graphics::skips_indirect_validation(cfg!(target_os = "macos"), cfg!(target_arch = "x86_64")),
+    );
     let (prefs, settings_unread) = load_prefs();
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
     let restored = prefs.as_ref().and_then(UiState::restored_window);
@@ -1968,11 +2099,16 @@ fn main() -> eframe::Result {
     }
     run_window(
         options,
+        drawing,
         Box::new(move |cc| {
+            // (Nobody listens in a copy that doesn't update itself.)
+            let _ = window_there.send(());
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             if let Some(browser) = BROWSER.get() {
                 browser.set_window(&cc.egui_ctx);
             }
+            // A touchpad's two-finger scroll goes about as far as other programs' on Linux and the BSDs (#2763).
+            mailcraft_ui_egui::touchpad::install(&cc.egui_ctx);
             // Before the first frame, so a dark desktop's window doesn't come up light.
             #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
             let _ = DESKTOP_THEME.set(desktop_theme::follow(&cc.egui_ctx));
@@ -1992,15 +2128,28 @@ fn main() -> eframe::Result {
             // signatures (#30): read from the system's store while the mailbox is read.
             let anchors = trust_anchors();
             let wake = cc.egui_ctx.clone();
-            let arriving = launch::start(move || launch::first_mailbox(sample, mailbox_path, &reading), move || wake.request_repaint());
+            let (chosen, again, unlock_ctx) = (mailbox_path.clone(), progress.clone(), wake.clone());
+            let arriving = launch::start(
+                move || launch::first_mailbox(sample, mailbox_path, &reading, secrets::store().as_ref(), None),
+                move || wake.request_repaint(),
+            );
+            // An encrypted mailbox whose key isn't in the credential store: read again once its
+            // owner typed the recovery key (or unlocked the store).
+            let unlock: mailcraft_ui_egui::opening::Unlock = Box::new(move |typed| {
+                let (chosen, reading, wake) = (chosen.clone(), again.clone(), unlock_ctx.clone());
+                launch::start(
+                    move || launch::first_mailbox(sample, chosen, &reading, secrets::store().as_ref(), typed),
+                    move || wake.request_repaint(),
+                )
+            });
             let (file_dialog, dialogs) = file_dialogs::hook(&cc.egui_ctx);
             let ctx = cc.egui_ctx.clone();
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             let wayland_display = clipboard::wayland_display(cc);
             let (first_prefs, host_updates) = (prefs.clone(), updates.clone());
             let build: mailcraft_ui_egui::opening::Build = Box::new(move |arrival| {
-                let (mailbox, path, unavailable, unchecked, damaged) =
-                    (arrival.mailbox, arrival.path, arrival.unavailable, arrival.unchecked, arrival.damaged);
+                let (mailbox, path, unavailable, again, unchecked, damaged) =
+                    (arrival.mailbox, arrival.path, arrival.unavailable, arrival.again, arrival.unchecked, arrival.damaged);
                 let mut session = Session::new(mailbox);
                 session.zimbra = zimbra_switch();
                 let kept = path.is_some();
@@ -2008,6 +2157,8 @@ fn main() -> eframe::Result {
                 // Search answers from a word index kept beside the mailbox file, built in the
                 // background (R6.2).
                 session.index_words = true;
+                // An encrypted mailbox opened by a script finds its key where the window does.
+                session.mailbox_keys = mailbox_keys().map(|keys| std::sync::Arc::new(keys) as _);
                 // A draft that is to be Encrypted is kept Encrypted to the owner's own key (#30).
                 session.sealer = Some(std::sync::Arc::new(encrypting::DraftSealer::new()));
                 // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; changes go up
@@ -2028,6 +2179,7 @@ fn main() -> eframe::Result {
                 services.claim_mailbox =
                     claimer.map(|c| Box::new(move |path: &std::path::Path| c.claim(path)) as Box<dyn Fn(&std::path::Path) -> bool>);
                 let mut app = MailApp::new(session, services);
+                app.seal_settings = prefs_enabled();
                 app.trust_anchors_arriving = Some(anchors);
                 // Nowhere to keep the mailbox (the sample, a run without preferences): don't try.
                 app.autosave = kept;
@@ -2044,7 +2196,7 @@ fn main() -> eframe::Result {
                     _ => None,
                 };
                 let later = later.map(|(missing, bodies)| {
-                    app.check_parts_later(missing, unavailable, !damaged);
+                    app.check_parts_later(missing, unavailable, again, !damaged);
                     app.take_bodies_later(bodies);
                 });
                 if damaged {
@@ -2052,7 +2204,7 @@ fn main() -> eframe::Result {
                 } else if later.is_some() {
                     // (Said once the look is over.)
                 } else if unavailable > 0 {
-                    app.status(format!("{unavailable} bodies or attachments are missing from the mailbox's content folder, or damaged."));
+                    app.status(mailcraft_ui_egui::opening::missing_content_notice(unavailable, again));
                 }
                 // A mailbox whose Outlook Favorites were read another way than Microsoft Graph,
                 // which is no more: said once, and the file is saved without it. Mail of
@@ -2085,8 +2237,11 @@ fn main() -> eframe::Result {
                 }
                 app
             });
-            let mut app =
-                MailApp::opening(mailcraft_ui_egui::opening::Opening::new(arriving, progress, build), first_prefs, system_locale::system_locale());
+            let mut app = MailApp::opening(
+                mailcraft_ui_egui::opening::Opening::new(arriving, progress, build).with_unlock(unlock),
+                first_prefs,
+                system_locale::system_locale(),
+            );
             app.integrated_titlebar = cfg!(target_os = "macos");
             let mut key_file = None;
             if let Some(port) = control_port
@@ -2126,6 +2281,8 @@ fn main() -> eframe::Result {
                 apple_events.connect(&cc.egui_ctx),
                 #[cfg(target_os = "macos")]
                 menu_bar,
+                #[cfg(target_os = "macos")]
+                dock_badge::DockBadge::default(),
             )))
         }),
         close_to_tray,

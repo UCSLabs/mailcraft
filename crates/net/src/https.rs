@@ -13,12 +13,12 @@
 //! ([`crate::pinned`]). It is never "ignore errors":
 //!
 //! - an expired, not-yet-valid or wrong-name certificate is refused whatever the fingerprint,
-//!   and is not offered for trust ([`CertificateProblem::Unacceptable`]);
+//!   and is not offered for trust ([`cert::CertificateProblem::Unacceptable`]);
 //! - a certificate the system doesn't trust and the account doesn't know is refused with what
-//!   setup shows the owner ([`CertificateProblem::NotTrusted`]: fingerprint, subject, issuer,
+//!   setup shows the owner ([`cert::CertificateProblem::NotTrusted`]: fingerprint, subject, issuer,
 //!   dates), before any request, so no password has gone;
 //! - a different certificate than the trusted one is refused and asks again
-//!   ([`CertificateProblem::Changed`]).
+//!   ([`cert::CertificateProblem::Changed`]).
 //!
 //! The call blocks; a host calls it on a background thread.
 //!
@@ -31,11 +31,11 @@
 use std::time::Duration;
 
 use crate::NetError;
-use crate::cert::{self, CertificateProblem};
+use crate::cert;
 use crate::http::{self, Request as HttpRequest, Url};
 
 /// How long a request has to connect and to be answered.
-const PATIENCE: Duration = Duration::from_secs(30);
+pub const PATIENCE: Duration = Duration::from_secs(30);
 
 /// A request to an Exchange server.
 #[derive(Clone, Copy)]
@@ -200,6 +200,13 @@ impl Connection {
     /// request's address must be this connection's server (its path is the request's own);
     /// [`Request::trusted`] is not used (the connection was made with it).
     pub fn send(&mut self, request: &Request<'_>) -> Result<Response, NetError> {
+        self.send_within(request, PATIENCE)
+    }
+
+    /// [`Connection::send`], with `patience` (at most [`MOST_PATIENCE`]) for the whole answer in
+    /// place of the usual 30 seconds, as [`send_with`] has it. A server that says nothing for 30
+    /// seconds is still given up on.
+    pub fn send_within(&mut self, request: &Request<'_>, patience: Duration) -> Result<Response, NetError> {
         if !self.open {
             return Err(http::closed());
         }
@@ -211,7 +218,7 @@ impl Connection {
             method: request.method,
             headers: request.fields,
             body: Some(request.body),
-            patience: PATIENCE,
+            patience: patience.min(MOST_PATIENCE),
             max_body: request.max_response,
         };
         // Whatever goes wrong, the connection is not used again.
@@ -262,6 +269,98 @@ impl Connection {
     }
 }
 
+/// The body of an answer that has no end to wait for ([`listen`]): read a chunk at a time as it
+/// comes. Dropped, the connection is closed.
+pub struct Listening {
+    flow: http::listen::Flow,
+}
+
+impl std::fmt::Debug for Listening {
+    /// Nothing of what came over it.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Listening").finish_non_exhaustive()
+    }
+}
+
+impl Listening {
+    /// The next octets of the body as they come (at most 64 KB at a time), `None` once the server
+    /// ends it. A body that says nothing for `within` is called off ([`is_silent`]), and so is one
+    /// whose `stop` says so, within a fraction of a second ([`is_stopped`]); one cut off before
+    /// the end it said it has is [`is_closed`].
+    pub fn next(&mut self, within: Duration, stop: &dyn Fn() -> bool) -> Result<Option<Vec<u8>>, NetError> {
+        self.flow.next(within, stop)
+    }
+
+    /// The octets of the body still to come, when the answer gave its `Content-Length`: for a caller
+    /// with a limit to refuse a longer one before reading it.
+    pub fn length(&self) -> Option<u64> {
+        self.flow.length()
+    }
+
+    /// For a test: how long a line of the framing may take once it has begun.
+    #[cfg(test)]
+    pub(crate) fn set_line_patience(&mut self, patience: Duration) {
+        self.flow.line_patience = patience;
+    }
+}
+
+/// A `GET` whose answer goes on for as long as the server likes (an event stream, RFC 8620 §7.3): the
+/// head of the answer, with no body, and the body to read as it comes ([`Listening::next`]). The rules
+/// are [`send`]'s (TLS checked by the system's verifier or the owner's one certificate, plain `http`
+/// only to this machine, no redirect followed: a `3xx` is given back as it is, no cookie), and
+/// [`Request::method`] must be `GET`, with no body. Connecting, the handshake and the head of the answer have
+/// `within` between them (at most [`MOST_PATIENCE`]); the body has no time limit but its silences. While it
+/// waits, `stop` is looked at a few times a second, and once it says so the call ends ([`is_stopped`]).
+pub fn listen(request: &Request<'_>, within: Duration, stop: &dyn Fn() -> bool) -> Result<(Response, Listening), NetError> {
+    if request.method != "GET" || !request.body.is_empty() {
+        return Err(NetError::Config("a stream is listened to with a GET alone".into()));
+    }
+    let url = Url::parse(request.url)?;
+    let pin = pin_of(request.trusted)?;
+    let within = within.min(MOST_PATIENCE);
+    // One time for connecting, the handshake, the request and the head of the answer.
+    let started = std::time::Instant::now();
+    let until = started.checked_add(within).unwrap_or(started);
+    if stop() {
+        return Err(http::listen::stopped());
+    }
+    let mut stream = if url.secure {
+        let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
+        match http::listen::connect(&url, Some(config), until, stop) {
+            Ok(stream) => stream,
+            Err(error @ NetError::Tls { .. }) => {
+                return Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem))));
+            }
+            Err(other) => return Err(other),
+        }
+    } else {
+        http::listen::connect(&url, None, until, stop)?
+    };
+    // Reads and writes give up after a moment, so that `stop` and the clock are looked at; the
+    // connection itself is good for as long as the stream goes on.
+    let look = http::listen::LOOK;
+    stream
+        .wait_for_news(look, Duration::MAX)
+        .and_then(|()| stream.wait_for(look))
+        .map_err(|e| NetError::Config(format!("the connection can't wait: {e}").into()))?;
+    // A stop heard as the connection came: the request doesn't go.
+    if stop() {
+        return Err(http::listen::stopped());
+    }
+    let (head, flow) = http::listen::open(stream, &url, request.fields, started, within, stop)?;
+    Ok((response(head), Listening { flow }))
+}
+
+/// Whether an error of [`listen`] or [`Listening::next`] says that its `stop` ended it.
+pub fn is_stopped(error: &NetError) -> bool {
+    http::listen::is_stopped(error)
+}
+
+/// Whether an error of [`Listening::next`] says that the body said nothing for as long as it was given.
+pub fn is_silent(error: &NetError) -> bool {
+    http::listen::is_silent(error)
+}
+
 /// Whether `error` says that the server closed the connection (or never took the request): a
 /// held connection that did needs a new one.
 pub fn is_closed(error: &NetError) -> bool {
@@ -304,14 +403,6 @@ pub fn is_too_slow(error: &NetError) -> bool {
 
 /// What a person is shown about a certificate (re-exported for hosts).
 pub use crate::cert::CertificateInfo;
-
-/// The problem with the server's certificate behind `error`, when that is what it is.
-pub fn certificate_problem(error: &NetError) -> Option<&CertificateProblem> {
-    match error {
-        NetError::Certificate(problem) => Some(problem.as_ref()),
-        _ => None,
-    }
-}
 
 #[cfg(test)]
 #[path = "https_tests.rs"]

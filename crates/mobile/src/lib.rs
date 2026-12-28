@@ -40,7 +40,9 @@ mod keep;
 mod limits;
 mod links;
 mod list;
+mod mail_accounts;
 mod message;
+mod notices;
 mod people_tasks;
 mod pictures;
 mod platform;
@@ -90,6 +92,10 @@ mod list_tests;
 #[cfg(test)]
 mod long_text_tests;
 #[cfg(test)]
+mod mail_accounts_tests;
+#[cfg(test)]
+mod notices_tests;
+#[cfg(test)]
 mod people_tasks_tests;
 #[cfg(test)]
 mod pictures_tests;
@@ -105,6 +111,8 @@ mod refresh_tests;
 mod reminders_tests;
 #[cfg(test)]
 mod review_tests;
+#[cfg(test)]
+mod rule_alerts_tests;
 #[cfg(test)]
 mod settings_tests;
 #[cfg(test)]
@@ -131,11 +139,13 @@ pub use error::{CoreError, HostError};
 pub use events::{Event, EventSink, StorageNotice};
 pub use fetch::{FetchFailure, OpenState, ServerSearchAnswer};
 pub use limits::{DeviceStorage, DownloadSettings, KeepWindow};
-pub use platform::{NetworkKind, NotificationRecord, NotificationTopic, NotifiedMessage, Platform, RedirectKind, SecretStore, TroubleKind};
+pub use platform::{
+    NetworkKind, NoticeGroup, NotificationRecord, NotificationTopic, NotifiedMessage, Platform, RedirectKind, SecretStore, TroubleKind,
+};
 pub use records::*;
 pub use reminders::{MAX_SCHEDULED, MAX_SKIPPED, ReminderKind, ReminderSchedule, ScheduledReminder};
 pub use settings::{AccountSignature, DeviceSettings, KeepOfflineChange, OfflineFreed, ThinResult};
-pub use sync::{SyncAnswer, SyncStatus, SyncSummary, UnsupportedAccount};
+pub use sync::{AccountTrouble, SyncAnswer, SyncStatus, SyncSummary, UnsupportedAccount};
 
 /// For the end-to-end test (MB3.15): the recipients of the messages in the Graph stand-in's Sent
 /// Items whose subject holds `subject`, as the stand-in filed them, so the test sees what the

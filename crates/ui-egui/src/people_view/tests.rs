@@ -124,6 +124,37 @@ fn hostile_names_stay_on_one_line() {
     assert_eq!(one_line(&"x".repeat(1_000_000), 10), format!("{}…", "x".repeat(9)));
     assert_eq!(one_line("  a\r\nb\u{7}  ", 100), "a b");
     assert_eq!(one_line("\n\n", 100), "");
+    // A display name that shows nothing gives way to the company, which the second line and the
+    // card's then don't say again (#454).
+    let hidden = Contact {
+        display_name: "\u{200b}".into(),
+        company: "Harbor Books".into(),
+        emails: vec![Labeled::new("work", "hello@harborbooks.example")],
+        ..Default::default()
+    };
+    assert_eq!(
+        (shown_name(&hidden).as_str(), subtitle(&hidden).as_str(), role_line(&hidden).as_str()),
+        ("Harbor Books", "hello@harborbooks.example", "")
+    );
+    // So with a company or an address that the name shows otherwise than it is kept.
+    for company in ["Harbor  Books", "Harbor\u{200b} Books"] {
+        let org = Contact { company: company.into(), emails: hidden.emails.clone(), ..Default::default() };
+        assert_eq!((shown_name(&org).as_str(), subtitle(&org).as_str(), role_line(&org).as_str()), ("Harbor Books", "hello@harborbooks.example", ""));
+    }
+    let bare = Contact { emails: vec![Labeled::new("", "ann@example.org\u{200b}")], ..Default::default() };
+    assert_eq!((shown_name(&bare).as_str(), subtitle(&bare).as_str(), avatar_address(&bare).initials().as_str()), ("ann@example.org", "", "A"));
+    // A company or a title that shows nothing leaves no "·" behind.
+    let blank = Contact {
+        display_name: "Ann".into(),
+        company: "\u{200b}".into(),
+        title: "\u{200b}".into(),
+        department: "Orders".into(),
+        emails: vec![Labeled::new("", "ann@example.org")],
+        ..Default::default()
+    };
+    assert_eq!((subtitle(&blank).as_str(), role_line(&blank).as_str()), ("ann@example.org", "Orders"));
+    let first = Contact { display_name: "\u{202e}".into(), first: "Ada".into(), ..Default::default() };
+    assert_eq!(shown_name(&first), "Ada");
     let long = Contact { display_name: "n".repeat(100_000), company: "c".repeat(100_000), title: "t".repeat(100_000), ..Default::default() };
     assert!(shown_name(&long).chars().count() <= 200 && subtitle(&long).chars().count() <= 300 && role_line(&long).chars().count() <= 400);
 }
@@ -243,6 +274,9 @@ fn the_contact_forms_delete_asks_first() {
 fn clicks_and_keys_work_the_list() {
     use egui::{Key, PointerButton};
     let mut w = testing::window("view.people");
+    // (The reminders due in the sample would lie over the first rows.)
+    w.state_mut().execute("ui.dismissReminder", serde_json::json!({"all": true})).unwrap();
+    w.run_steps(2);
     let ids = people::sorted(&w.state().session, "");
     let at = |w: &egui_kittest::Harness<'_, MailApp>, id: Id| w.state().hit.rect("contact", id).unwrap().center();
     let selected = |w: &egui_kittest::Harness<'_, MailApp>| w.state().session.sel.contact;
@@ -441,4 +475,12 @@ fn the_card_says_when_a_contact_is_the_agents() {
         w.run();
         assert_eq!(w.query_by_label_contains("Until you edit it").is_some(), shown, "{id}");
     }
+}
+
+#[test]
+fn a_home_number_reads_as_home_not_as_the_ribbon_tab() {
+    let _restore = crate::i18n::RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::German);
+    assert_eq!(label_text("home"), "Privat");
+    assert_eq!(tl!("Home"), "Start");
 }

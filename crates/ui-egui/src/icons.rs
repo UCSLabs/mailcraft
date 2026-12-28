@@ -457,6 +457,16 @@ impl Pen<'_> {
     }
 }
 
+/// The drawing on a message row's flag button: what the message has, so that one that isn't flagged
+/// never looks as if it were.
+pub(crate) fn row_flag(flag: mailcraft_model::FlagStatus) -> &'static str {
+    match flag {
+        mailcraft_model::FlagStatus::Flagged => "flag",
+        mailcraft_model::FlagStatus::Complete => "complete",
+        mailcraft_model::FlagStatus::None => "flagOff",
+    }
+}
+
 /// Paint icon `name` into `r`, drawn on a 20-unit grid in one stroke.
 ///
 /// `c` is the ink. `accent` marks the one part that is the action or the state that changed (a
@@ -584,7 +594,10 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.fill_shape((8.0, 7.0), &[(4.5, 3.5), (16.0, 3.5), (12.5, 7.5), (16.0, 11.5), (4.5, 11.5)], red);
             pen.line(&[(4.5, 2.5), (4.5, 17.5)]);
         }
-        "clearFlag" => {
+        // (On a button for a message that isn't flagged, too: an outline in the ink alone, so that
+        // the red and the filled shape both say one is. Not fainter, or it is lost on the shade of
+        // a button under the pointer.)
+        "flagOff" | "clearFlag" => {
             pen.closed(&[(4.5, 3.5), (16.0, 3.5), (12.5, 7.5), (16.0, 11.5), (4.5, 11.5)], c);
             pen.line(&[(4.5, 2.5), (4.5, 17.5)]);
         }
@@ -989,6 +1002,15 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.frect(3.5, 6.5, 16.5, 10.0, a);
             pen.frect(3.5, 13.5, 16.5, 16.5, a);
         }
+        // Highlight Unread Messages (#2817): a list of three rows, the middle one with a bar down
+        // its left edge.
+        "highlightUnread" => {
+            pen.rect(2.5, 2.5, 17.5, 17.5, c);
+            pen.line(&[(8.0, 6.5), (15.0, 6.5)]);
+            pen.frect(4.5, 8.5, 6.5, 11.5, a);
+            pen.line_c(&[(8.0, 10.0), (15.0, 10.0)], a);
+            pen.line(&[(8.0, 13.5), (15.0, 13.5)]);
+        }
         // Zoom: a glass with a plus in it.
         "zoom" => {
             pen.circle(8.5, 8.5, 5.5, c);
@@ -1374,6 +1396,7 @@ pub const NAMES: &[&str] = &[
     "cut",
     "flag",
     "toggleFlag",
+    "flagOff",
     "followUp",
     "clearFlag",
     "complete",
@@ -1483,6 +1506,7 @@ pub const NAMES: &[&str] = &[
     "changeView",
     "density",
     "shadeRows",
+    "highlightUnread",
     "zoom",
     "recentSearches",
     "reset",

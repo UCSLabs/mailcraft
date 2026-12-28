@@ -274,6 +274,22 @@ fn a_gif_for_a_picture_that_was_deleted_or_a_message_that_was_closed_is_let_go_o
 }
 
 #[test]
+fn a_gif_that_comes_after_the_owner_went_to_another_message_goes_in_the_message_that_asked() {
+    let gif = animated_gif();
+    let (mut h, web) = writing_with_web(Default::default());
+    paste_bitmap(&mut h);
+    let asked = h.state().session.compose_id().unwrap();
+    // The owner starts another message while the GIF is on its way: that one is in front now.
+    h.state_mut().execute("mail.new", json!({"to": "kit@lumen.example"})).unwrap();
+    assert_ne!(h.state().session.compose_id(), Some(asked));
+    *web.lock().unwrap() = Some(Some(gif.clone()));
+    settle(&mut h);
+    let theirs = h.state().session.composing_by_id(asked).unwrap();
+    assert_eq!((theirs.pictures.len(), theirs.pictures[0].mime.as_str(), theirs.pictures[0].data.as_slice()), (1, "image/gif", gif.as_slice()));
+    assert!(h.state().session.compose.as_ref().unwrap().pictures.is_empty(), "the message in front got no picture");
+}
+
+#[test]
 fn a_gif_that_comes_after_the_owner_changed_the_picture_does_not_take_its_place() {
     let (mut h, web) = writing_with_web(Default::default());
     paste_bitmap(&mut h);
@@ -619,17 +635,6 @@ fn a_picture_of_the_signature_in_a_message_has_no_corner() {
     h.run_steps(3);
     assert!(h.state().hit.rect("composeBody", 0).is_some());
     assert!(h.state().hit.rect("pictureCorner", u64::from(id)).is_none(), "it is sized in File › Signatures");
-}
-
-#[test]
-fn a_picture_is_drawn_in_the_body() {
-    let board = PictureBoard::default();
-    let mut h = writing_with(&board);
-    *board.0.borrow_mut() = (Some(png(40)), None);
-    paste(&mut h);
-    h.run_steps(3);
-    // (The test PNG has no pixels to decode: it is drawn as a frame, and laying it out did not fail.)
-    assert_eq!(pictures(&h), 1);
 }
 
 /// The corner `name` of the selected (first) picture, where it is drawn.

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::PeopleSort;
 use mailcraft_engine::cmd::people;
-use mailcraft_model::contact_sync::LocalOnly;
+use mailcraft_model::contact_sync::{ContactField, LocalOnly};
 use mailcraft_model::{AccountChoice, Address, Contact, Id, Mailbox};
 use mailcraft_time::Date;
 use serde_json::json;
@@ -40,13 +40,14 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let layout = list_layout(app, ui.ctx());
     keyboard(app, ui, &layout);
     keep_picked(app);
-    let frame = egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border));
-    let max = (ui.available_width() - 320.0).max(260.0);
-    egui::Panel::left("people_list").default_size(320.0f32.min(max)).size_range(240.0..=max).resizable(true).frame(frame).show(ui, |ui| {
-        crate::nav::module_foot(app, ui);
+    crate::nav::restore_side_width(app, ui);
+    let side = crate::nav::side_panel(app).show_separator_line(t.pane_rule).frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
+        crate::nav::left_sheet(app, ui, &t, t.surface);
         list(app, ui, &layout);
     });
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| card(app, ui, layout.total));
+    crate::nav::keep_side_width(app, ui, side.response.rect);
+    let shown = egui::CentralPanel::default().frame(crate::nav::right_frame(&t, true)).show(ui, |ui| card(app, ui, layout.total));
+    crate::nav::sheet_right(ui.painter(), shown.response.rect, &t, true);
 }
 
 /// The contacts picked together are those still there and in the list, and only while the
@@ -323,6 +324,8 @@ fn list_layout(app: &MailApp, ctx: &egui::Context) -> Arc<PeopleList> {
     let mut names: Vec<String> = Vec::new();
     let layout = match s.view.people_sort {
         PeopleSort::Name => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.file_as())))),
+        // By first name, each under the first letter of its name as the row shows it (#1702).
+        PeopleSort::FirstName => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.shown_name(200))))),
         // As Outlook lists them: a contact under each of its categories, those with none first,
         // then the categories A to Z, the contacts by name under each (the order they come in).
         PeopleSort::Categories => {
@@ -359,17 +362,23 @@ pub(crate) fn clip_chars(s: &str, max: usize) -> String {
 }
 
 /// The name a row and the card show.
-fn shown_name(c: &Contact) -> String {
-    let name = one_line(&c.name(), 200);
+pub(crate) fn shown_name(c: &Contact) -> String {
+    let name = c.shown_name(200);
     if name.is_empty() { tl!("(no name)").to_string() } else { name }
+}
+
+/// Whether `text`, shown as the name is, says what the shown `name` already says (#454).
+fn says_the_name(text: &str, name: &str) -> bool {
+    one_line(text, 200).eq_ignore_ascii_case(name)
 }
 
 /// The second line of a row: company · e-mail, without repeating what the name already says.
 fn subtitle(c: &Contact) -> String {
-    let name = c.name();
+    // (The name as the row shows it above, #454.)
+    let name = c.shown_name(200);
     let company = c.company.trim();
     let email = c.primary_email().map(str::trim).unwrap_or("");
-    let parts: Vec<&str> = [company, email].into_iter().filter(|p| !p.is_empty() && !p.eq_ignore_ascii_case(name.trim())).collect();
+    let parts: Vec<&str> = [company, email].into_iter().filter(|p| !one_line(p, 200).is_empty() && !says_the_name(p, &name)).collect();
     one_line(&parts.join(" · "), 300)
 }
 
@@ -377,9 +386,8 @@ fn subtitle(c: &Contact) -> String {
 /// address, not from the address used as a name.
 fn avatar_address(c: &Contact) -> Address {
     let email = c.primary_email().unwrap_or("").trim();
-    let name = c.name();
-    let name = name.trim();
-    Address::new(if name.eq_ignore_ascii_case(email) { "" } else { name }, email)
+    let name = c.shown_name(200);
+    Address::new(if says_the_name(email, &name) { "" } else { &name }, email)
 }
 
 /// The recipient line for a message to one of the contact's addresses: `Name <address>`, or the
@@ -393,9 +401,11 @@ fn recipient(c: &Contact, email: &str) -> String {
 
 /// Title · company · department, skipping the empty ones and a company that is already the name.
 fn role_line(c: &Contact) -> String {
-    let name = c.name();
-    let company = Some(c.company.trim()).filter(|company| !company.eq_ignore_ascii_case(name.trim())).unwrap_or("");
-    let parts: Vec<&str> = [c.title.trim(), company, c.department.trim()].into_iter().filter(|p| !p.is_empty()).collect();
+    // (The name as the card shows it above, #454.)
+    let name = c.shown_name(200);
+    let company = Some(c.company.trim()).filter(|company| !says_the_name(company, &name)).unwrap_or("");
+    // (A part that shows nothing isn't one, #454.)
+    let parts: Vec<&str> = [c.title.trim(), company, c.department.trim()].into_iter().filter(|p| !one_line(p, 200).is_empty()).collect();
     one_line(&parts.join(" · "), 400)
 }
 
@@ -404,7 +414,8 @@ fn label_text(label: &str) -> String {
     let label = label.trim();
     for known in ["Work", "Home", "Mobile", "Other", "Main", "Fax"] {
         if label.eq_ignore_ascii_case(known) {
-            return tl!(known).to_string();
+            // (Not the ribbon tab of the same English name.)
+            return if known == "Home" { tlc!("a contact's address or number", "Home") } else { tl!(known) }.to_string();
         }
     }
     let mut chars = label.chars().filter(|c| !c.is_control());
@@ -914,6 +925,20 @@ pub(crate) fn folder_name(mailbox: &Mailbox, folder: Id) -> String {
     crate::i18n::fmt(tl!("{folder} ({owner})"), &[("folder", &one_line(&f.name, 80)), ("owner", &whose)])
 }
 
+/// What a contacts folder is called under its account in the Folders view (#2727): as
+/// [`folder_name`] says it, but an account's own folders without the account, which the
+/// heading above them already names.
+pub(crate) fn folder_name_in_account(mailbox: &Mailbox, folder: Id) -> String {
+    use mailcraft_model::contact_sync::FolderOwner;
+    match mailcraft_engine::cmd::contacts_remote::home(mailbox, folder) {
+        Some(f) if matches!(f.owner, FolderOwner::Own) => match one_line(&f.name, 80) {
+            name if name.is_empty() || name == "Contacts" => tl!("Contacts").to_string(),
+            name => name,
+        },
+        _ => folder_name(mailbox, folder),
+    }
+}
+
 /// Who `address` is, for a folder's name: the account (a shared mailbox) or the contact of that
 /// address by name, else the address.
 fn who(mailbox: &Mailbox, address: &str) -> String {
@@ -947,10 +972,25 @@ fn card_kept_in(app: &MailApp, ui: &mut Ui, c: &Contact) {
         field(ui, "account", &line, "", false);
     }
     if let Some(change) = app.session.mailbox.contact_changes.iter().find(|change| change.contact == c.id && change.wanted(&app.session.mailbox)) {
-        field(ui, "sync", tl!("Not sent yet"), "", false)
-            .on_hover_text(tl!("This change is on this computer and goes to the server at the next Send/Receive."));
-        // What the server last said, when it said no for now (it is tried again): a line of its
-        // own, wrapped, so a long one never hides "Not sent yet".
+        if change.unconfirmed != 0 {
+            ui.horizontal_top(|ui| {
+                let t = Tokens::get(ui.ctx());
+                let (icon, _) = ui.allocate_exact_size(vec2(24.0, 20.0), Sense::hover());
+                icons::paint(ui.painter(), Rect::from_center_size(icon.center(), vec2(16.0, 16.0)), "sync", t.text_dim, t.accent);
+                ui.add(egui::Label::new(RichText::new(tl!("Waiting for the server to confirm this contact")).font(regular(13.0))).wrap());
+            });
+            if change.base.as_deref().is_some_and(|sent| ContactField::ALL.into_iter().any(|f| f.differs(c, sent))) {
+                ui.horizontal_top(|ui| {
+                    ui.add_space(30.0);
+                    ui.add(egui::Label::new(RichText::new(tl!("Not sent yet")).font(regular(13.0))).wrap());
+                });
+            }
+        } else {
+            field(ui, "sync", tl!("Not sent yet"), "", false)
+                .on_hover_text(tl!("This change is on this computer and goes to the server at the next Send/Receive."));
+        }
+        // Keep the reason visible beside either status. An unconfirmed create can
+        // still need permission, even though it is held out of the upload queue.
         let why = one_line(&change.error, 300);
         if !why.is_empty() {
             let t = Tokens::get(ui.ctx());
@@ -1105,7 +1145,7 @@ fn card_recent(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
             t.text_dim,
             t.accent,
         );
-        let date = crate::dates::list_label(m.date, app.session.now(), app.session.offset_at(m.date), app.session.prefs.twelve_hour);
+        let date = crate::dates::mail_label(&app.session, m.account, m.date);
         let date_w = p.text(pos2(r.max.x - 8.0, r.center().y), Align2::RIGHT_CENTER, &date, regular(11.0), t.text_dim).width();
         let folder = app.session.mailbox.folder(m.folder).map(|f| one_line(crate::nav::folder_name(f), 60)).unwrap_or_default();
         let folder_w = text_width(ui, &folder, regular(11.0)).min(140.0);
@@ -1136,6 +1176,7 @@ pub(crate) mod testing {
     use mailcraft_engine::Session;
     use serde_json::json;
 
+    use crate::testing::TestWindow;
     use crate::{MailApp, Services};
 
     pub type Window = Harness<'static, MailApp>;
@@ -1153,22 +1194,9 @@ pub(crate) mod testing {
 
     /// The window on `mailbox`. Frames are 1/60 s apart, so a double click is one.
     pub fn window_on(mailbox: mailcraft_model::Mailbox, module: &str) -> Harness<'static, MailApp> {
-        let mut app = MailApp::new(Session::at(mailbox, now(), 0), Services::default());
-        app.autosave = false;
-        app.execute(module, json!({})).unwrap();
-        let mut window = Harness::builder()
-            .with_accessibility_check(false)
-            .allow_missing_glyphs()
-            .with_size(egui::vec2(1280.0, 800.0))
-            .with_step_dt(1.0 / 60.0)
-            .build_ui_state(
-                |ui, app: &mut MailApp| {
-                    let ctx = ui.ctx().clone();
-                    app.logic(&ctx);
-                    app.ui(ui);
-                },
-                app,
-            );
+        let mut window = TestWindow::new(1280.0, 800.0).frame_time(1.0 / 60.0).open(Session::at(mailbox, now(), 0), Services::default(), |app| {
+            app.execute(module, json!({})).unwrap();
+        });
         window.run_steps(5);
         window
     }

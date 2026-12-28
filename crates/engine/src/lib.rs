@@ -33,6 +33,7 @@ pub mod columns;
 pub mod composing;
 mod conversations;
 pub mod counts;
+mod dav_aside;
 pub(crate) mod dav_cards;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dav_raw;
@@ -66,6 +67,8 @@ mod opening_kind_tests;
 #[cfg(test)]
 mod opening_tests;
 #[cfg(test)]
+mod openpgp_reader_tests;
+#[cfg(test)]
 mod openpgp_signature_tests;
 mod picture_fit;
 pub mod print;
@@ -76,11 +79,22 @@ pub mod private_keys;
 mod private_keys_fixtures_tests;
 #[cfg(test)]
 mod private_keys_tests;
+mod rules_due;
 pub mod sample;
+#[cfg(test)]
+mod saved_search_unread_tests;
 pub mod send_warnings;
 pub mod sender_warnings;
 mod session;
+#[cfg(test)]
+mod signed_as_shown_tests;
+#[cfg(test)]
+mod signed_by_gnupg_tests;
+#[cfg(test)]
+mod signed_whole_tests;
 pub mod spelling;
+#[cfg(test)]
+mod steps_aside_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod store;
 #[cfg(not(target_arch = "wasm32"))]
@@ -93,6 +107,9 @@ mod undo;
 pub mod unified;
 #[cfg(test)]
 mod unified_tests;
+mod unpushed_cache;
+#[cfg(test)]
+mod unpushed_cache_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod words;
 
@@ -106,14 +123,22 @@ pub use mailcraft_model as model;
 pub use mailcraft_time as time;
 pub use session::{
     AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, MAX_SELECTED_EVENTS,
-    Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, Scope, SelectedEvent, Selection, Session, SignatureEdit, SortBy,
-    Stays, TaskFilter, TaskSort, ViewState, WordIndex,
+    MAX_THEN_BY, Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, RefusedDocument, RefusedDocuments, Scope,
+    SelectedEvent, Selection, Session, SignatureEdit, SortBy, SortKey, Stays, TaskFilter, TaskSort, ViewState, WordIndex, clean_then_by,
 };
 
 /// What a message says instead of text that couldn't be read back from where the mailbox keeps
 /// it (`store::UNAVAILABLE`; the same words in every build).
 pub fn store_placeholder() -> &'static str {
     "[This message's text is unavailable: the file that keeps it is missing from the mailbox's content folder, or damaged.]"
+}
+
+/// Whether message `m` says [`store_placeholder`] in place of its text: one whose text couldn't be
+/// read here, or such a message in a copy of a mailbox, where that is all there is of its text.
+/// (A sender can write the same words: this may keep the message from being quoted or sent, never
+/// more.)
+pub(crate) fn says_unavailable(m: &mailcraft_model::Message) -> bool {
+    m.body.text == store_placeholder()
 }
 
 /// Why a command didn't run. Its `Display` is English (for the CLI, MCP and the control
@@ -455,6 +480,8 @@ mod composing_tests;
 #[cfg(test)]
 mod conversations_tests;
 #[cfg(test)]
+mod counts_chunk_tests;
+#[cfg(test)]
 mod counts_tests;
 #[cfg(test)]
 mod draft_in_thread_tests;
@@ -468,6 +495,8 @@ mod gmail_labels_tests;
 mod gmail_tests;
 #[cfg(test)]
 mod imap_status_tests;
+#[cfg(test)]
+mod import_fold_tests;
 #[cfg(test)]
 mod import_pst_calendar_tests;
 #[cfg(test)]
@@ -483,6 +512,12 @@ mod import_tree_progress_tests;
 #[cfg(test)]
 mod import_tree_tests;
 #[cfg(test)]
+mod list_headings_tests;
+#[cfg(test)]
+mod list_in_view_tests;
+#[cfg(test)]
+mod list_multi_sort_tests;
+#[cfg(test)]
 mod list_sort_tests;
 #[cfg(test)]
 mod many_folders_tests;
@@ -497,7 +532,11 @@ mod read_header_kept_tests;
 #[cfg(test)]
 mod read_pane_off_tests;
 #[cfg(test)]
+mod rules_due_tests;
+#[cfg(test)]
 mod search_budget_tests;
+#[cfg(test)]
+mod search_view_bench_tests;
 #[cfg(test)]
 mod send_warnings_tests;
 #[cfg(test)]
@@ -506,6 +545,8 @@ mod sender_trust_tests;
 mod sender_warnings_tests;
 #[cfg(test)]
 mod shared_namespace_tests;
+#[cfg(test)]
+mod shown_names_tests;
 #[cfg(test)]
 mod shown_text_tests;
 #[cfg(test)]

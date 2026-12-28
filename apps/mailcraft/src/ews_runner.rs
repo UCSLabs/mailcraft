@@ -88,6 +88,15 @@ impl AuthProblem {
     }
 }
 
+/// How long one message may take to come whole: as a Microsoft account's (#3129). Every other
+/// answer has 30 seconds.
+const WHOLE_PATIENCE: Duration = Duration::from_secs(300);
+
+/// How long `request` has: more when a message whole comes with it, however much room it has for one.
+fn patience_for(request: &HttpRequest) -> Duration {
+    if request.carries_whole_message() { WHOLE_PATIENCE } else { mailcraft_net::https::PATIENCE }
+}
+
 /// How the run signs in, once the server has said.
 #[derive(Default)]
 struct SignIn {
@@ -224,7 +233,7 @@ impl Transport {
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
         };
-        mailcraft_net::https::send(&ask).map_err(|error| self.judged_for(error, request))
+        mailcraft_net::https::send_with(&ask, patience_for(request)).map_err(|error| self.judged_for(error, request))
     }
 
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
@@ -415,7 +424,7 @@ impl Transport {
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
             };
-            match connection.send(&ask) {
+            match connection.send_within(&ask, patience_for(request)) {
                 // A server that keeps no sign-in past one request (IIS `Persistent-Auth: false`)
                 // answers a request sent on a signed-in connection without credentials with 401:
                 // the server did nothing with it, so sign in again on a new connection and send
@@ -468,6 +477,7 @@ impl Transport {
             NetError::Connect { .. } => TransportError::Unreachable,
             // (One answer past the limit is that message's own fault, not the server being out of reach.)
             too_long if mailcraft_net::https::is_too_long(&too_long) => TransportError::BodyTooLarge,
+            slow if mailcraft_net::https::is_too_slow(&slow) => TransportError::TimedOut,
             other => {
                 log::warn!("ews transport: a failure of no known kind: {other}");
                 TransportError::Other
@@ -914,6 +924,12 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
         // (The server's own answer: asked again a day later, not a minute later.)
         Err(OabError::NotPublished) => {
             out.error = Some(format!("{LINE}: the server publishes none for this account"));
+            out.address_list_lasting = true;
+        }
+        // (The password was taken a request earlier: it is kept.)
+        Err(OabError::Refused) => {
+            let why = transport.auth_problem().map_or("the server doesn't let this account read it", AuthProblem::words);
+            out.error = Some(format!("{LINE}: {why}"));
             out.address_list_lasting = true;
         }
         Err(OabError::TooLarge) => {

@@ -515,6 +515,9 @@ pub struct State {
     /// The token may not read groups (#2353: no `Group.Read.All`): everything at `/groups` is
     /// 403 `ErrorAccessDenied`.
     pub groups_refused: bool,
+    /// The token may read groups but not change them (#2353: no `Group.ReadWrite.All`):
+    /// anything but a reading at `/groups/{id}/…` is 403 `ErrorAccessDenied`.
+    pub groups_read_only: bool,
     /// Calendars of the owner's list that somebody else shares, with the owner the list names for
     /// each (its id, the address, the name): an invitation accepted in Outlook ([`State::add_shared_by`]).
     /// Any other calendar that is shared names `else@example.org`.
@@ -2129,6 +2132,7 @@ impl State {
                 "ErrorInvalidRequest" => "ErrorInvalidRequest",
                 "ErrorInvalidUser" => "ErrorInvalidUser",
                 "ErrorGroupIsUsedInNonGroupURI" => "ErrorGroupIsUsedInNonGroupURI",
+                "ErrorInvalidIdMalformed" => "ErrorInvalidIdMalformed",
                 "ErrorQuotaExceeded" => "ErrorQuotaExceeded",
                 "ErrorSendAsDenied" => "ErrorSendAsDenied",
                 "ErrorMoveDistinguishedFolder" => "ErrorMoveDistinguishedFolder",
@@ -2159,6 +2163,7 @@ impl State {
             (_, ["beta", "me", "mailFolders", rest @ ..]) => self.user_configuration(asked, method, rest),
             (_, ["v1.0", "me", "mailFolders"]) => self.mail_folders(asked, method, None, &[]),
             (_, ["v1.0", "me", "mailFolders", folder, rest @ ..]) => self.mail_folders(asked, method, Some(folder), rest),
+            ("POST", ["v1.0", "me", "checkMemberGroups"]) => self.check_member_groups(asked),
             (_, ["v1.0", "me", rest @ ..]) => self.me(asked, method, rest),
             (_, ["v1.0", "users", user, rest @ ..]) => {
                 let user = user.to_string();
@@ -2727,13 +2732,34 @@ pub struct StandIn {
 
 impl Drop for StandIn {
     /// Let go of the port: say stop, wake the thread blocked in `accept` with a connection of
-    /// our own, and wait for it, so that the port is free again when this returns.
+    /// our own, and wait for it, so that the port is free again when this returns. A thread that
+    /// couldn't be woken is left, never waited on: it ends at the next connection it takes.
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
-        let _ = TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], self.port)), std::time::Duration::from_secs(2));
-        if let Some(thread) = self.thread.take() {
+        if wake(self.port)
+            && let Some(thread) = self.thread.take()
+        {
             let _ = thread.join();
         }
+    }
+}
+
+/// Connect to `port` of 127.0.0.1, to wake a thread blocked in `accept` there. When every local
+/// port is taken (many test runs at once leave thousands closing), the connection can't be made
+/// at first: try again as ports come free, for two seconds at most.
+fn wake(port: u16) -> bool {
+    let to = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let mut pause = std::time::Duration::from_millis(10);
+    loop {
+        if TcpStream::connect_timeout(&to, std::time::Duration::from_secs(2)).is_ok() {
+            return true;
+        }
+        if std::time::Instant::now() + pause > until {
+            return false;
+        }
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(std::time::Duration::from_millis(500));
     }
 }
 

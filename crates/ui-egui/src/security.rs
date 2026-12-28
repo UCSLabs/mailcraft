@@ -376,6 +376,7 @@ pub(crate) fn owners_press(app: &mut MailApp, id: &str, p: &Value) -> Option<Res
             mark_key_verified(app, &s("address"), &s("fingerprint"), verified)
         }
         "ui.removePrivateKey" => remove_private_key(app, p),
+        "ui.rememberSignIn" if p.get("forgetNames").and_then(Value::as_bool) == Some(true) && !app.driven => app.give_up_names(),
         _ => return None,
     })
 }
@@ -393,7 +394,7 @@ fn remove_private_key(app: &mut MailApp, p: &Value) -> Result<Value, String> {
         return Err(tl!("No key imported here has that fingerprint").to_string());
     };
     if p.get("confirmed").and_then(Value::as_bool) != Some(true) {
-        let who = key.addresses.first().cloned().unwrap_or_else(|| key.name.clone());
+        let who = key.addresses.first().cloned().unwrap_or_else(|| crate::people_view::one_line(&key.name, 200));
         let text = crate::i18n::fmt(
             tl!(
                 "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and MailCraft can't sign with it any more. Keep a copy of the file if you may need it again."
@@ -411,40 +412,43 @@ fn remove_private_key(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     if app.driven {
         return Err(tl!("Your own key is removed only by you, in the window").to_string());
     }
+    // The entry couldn't be deleted, and the owner gives it up.
+    let given_up = p.get("stopTracking").and_then(Value::as_bool) == Some(true);
     let gone = match (&app.services.secrets, crate::own_keys::is_store_name(&key.store_key)) {
-        (Some(store), true) => {
-            store.delete(&key.store_key);
-            store.get(&key.store_key).is_none()
-        }
+        _ if given_up => true,
+        (Some(store), true) => crate::delete_and_check(store.as_ref(), vec![key.store_key.clone()]).is_empty(),
         // (Nothing of the store's but a key's own name is ever deleted.)
         (None, _) | (_, false) => true,
     };
     if !gone {
         let said = tl!("The key couldn't be removed from the system's credential store.").to_string();
-        app.security.said = Some((false, said.clone()));
-        return Err(said);
+        let text = format!(
+            "{said}\n\n{}",
+            tl!("Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there.")
+        );
+        app.security.said = Some((false, said));
+        app.set_dialog(Some(Dialog::Confirm {
+            command: "ui.removePrivateKey".to_string(),
+            params: json!({"fingerprint": key.fingerprint}),
+            ask: Box::new(Question::new(tl!("Remove Your Key"), text, tl!("Stop Tracking"), json!({"confirmed": true, "stopTracking": true}))),
+        }));
+        return Ok(json!({"pending": "confirm"}));
     }
     app.ui.imported_keys.retain(|k| k.store_key != key.store_key);
-    let said = tl!("The key was removed from this computer.").to_string();
+    let said = if given_up {
+        tl!("MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft.")
+    } else {
+        tl!("The key was removed from this computer.")
+    }
+    .to_string();
     app.status(said.clone());
     app.security.said = Some((true, said));
     Ok(json!({"removed": key.fingerprint}))
 }
 
-/// Take every imported key out of the credential store (Remove MailCraft's data from this
-/// computer): the names of those still there afterwards.
-pub(crate) fn forget_imported(app: &mut MailApp) -> Vec<String> {
-    let keys = std::mem::take(&mut app.ui.imported_keys);
-    let Some(store) = &app.services.secrets else { return Vec::new() };
-    let mut left = Vec::new();
-    for key in keys.into_iter().filter(|k| crate::own_keys::is_store_name(&k.store_key)) {
-        store.delete(&key.store_key);
-        if store.get(&key.store_key).is_some() {
-            left.push(key.store_key.clone());
-            app.ui.imported_keys.push(key);
-        }
-    }
-    left
+/// The imported keys with an entry in the store, taken from the settings.
+pub(crate) fn take_imported(app: &mut MailApp) -> Vec<crate::own_keys::ImportedKey> {
+    std::mem::take(&mut app.ui.imported_keys).into_iter().filter(|k| crate::own_keys::is_store_name(&k.store_key)).collect()
 }
 
 /// `ui.verifyKey`: the dialog for the OpenPGP key kept for `address` with `fingerprint`.
@@ -804,7 +808,9 @@ fn own_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, key: &OwnKey, t: &Token
         ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
         ui.horizontal_wrapped(|ui| {
             badge(ui, format_name(key.format), t);
-            let who = if key.name.is_empty() { key.addresses.first().cloned().unwrap_or_default() } else { key.name.clone() };
+            // (The name as names are shown, #454.)
+            let name = crate::people_view::one_line(&key.name, 200);
+            let who = if name.is_empty() { key.addresses.first().cloned().unwrap_or_default() } else { name };
             ui.add(egui::Label::new(RichText::new(crate::own_keys::clip(&who)).font(semibold(12.5)).color(t.text)).truncate());
             if key.place == KeyPlace::Imported {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -944,7 +950,9 @@ pub(crate) fn card_key_line(app: &MailApp, ui: &mut Ui, key: &ContactKey, t: &To
             return;
         }
         // Who it is for: its name, else (a certificate that names only an address) its address.
-        let holder = if facts.name.is_empty() { facts.addresses.first().cloned().unwrap_or_default() } else { facts.name.clone() };
+        // (The name as names are shown, #454.)
+        let name = crate::people_view::one_line(&facts.name, 200);
+        let holder = if name.is_empty() { facts.addresses.first().cloned().unwrap_or_default() } else { name };
         if !holder.is_empty() {
             ui.add(egui::Label::new(RichText::new(crate::own_keys::clip(&holder)).color(t.text).size(12.0)).truncate());
         }

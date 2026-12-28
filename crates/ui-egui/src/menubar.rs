@@ -10,7 +10,9 @@
 //! labelled with the registry's own label. An item does what its key does in the window, and only
 //! when the key would: the same id (Search focuses the search box, Send/Receive is the host's),
 //! nothing of another module than the one in front, and nothing while File or a dialog is open
-//! (`crate::keys` decides all three for both). The Edit menu's Undo, Redo, Cut, Copy, Paste and
+//! (`crate::keys` decides all three for both). While a window of its own has the keyboard, an item
+//! acts on that window or is greyed ([`for_focus`], #2937): never on the main window's selection.
+//! The Edit menu's Undo, Redo, Cut, Copy, Paste and
 //! Select All are not commands: they are the key presses a text field already understands, so
 //! they work in whatever has the focus, the message being written included.
 //!
@@ -18,11 +20,14 @@
 //! So a key is shown only where the item may have it: never one a text field needs for editing
 //! (⌘A, ⌘C, ⌘X, ⌘V, ⌘Z, ⌘Y) or ⌘Q, W, H and M, which the system's own items have; and never a key
 //! without ⌘ (Delete, Escape, the arrows), which a text field needs as well. Those items still
-//! work with their keys, as before: the window handles them.
+//! work with their keys, as before: the window handles them. ⌘F goes from Forward to Find while a
+//! message is being written ([`shared_key`]).
 
 use std::collections::HashSet;
 
-use egui::{Event, Key, Modifiers};
+use egui::{Event, Key, Modifiers, ViewportId};
+use mailcraft_engine::Module;
+use mailcraft_model::Id;
 use serde_json::Value;
 
 use crate::{MailApp, keys};
@@ -47,6 +52,15 @@ impl Chord {
 pub enum Action {
     /// A command of the registry (or a `ui.*` command), with its params as JSON.
     Command { id: &'static str, params: &'static str },
+    /// Mark the message in a focused native reading window.
+    MarkMessage { message: Id, read: bool },
+    /// A command of a focused native reading window's own action row (Reply, Delete, Flag…),
+    /// which that window runs on its message as its button does.
+    WindowCommand { window: u64, command: &'static str },
+    /// A command on a message being written, for that message only: the one in the window that
+    /// had the keyboard in the frame it was chosen, run with its id as `compose`, so that it never
+    /// falls to another message being written (#2937).
+    Compose { id: &'static str, compose: u64 },
     /// One of the Edit menu's standard items.
     Edit(EditKey),
 }
@@ -160,6 +174,7 @@ const EDIT: &[Row] = &[
     O(Own::Edit(EditKey::Paste)),
     O(Own::Edit(EditKey::SelectAll)),
     Sep,
+    Cmd(FIND),
     Cmd("view.search"),
     Cmd("view.clearSearch"),
 ];
@@ -169,6 +184,7 @@ const VIEW: &[Row] = &[
     Cmd("view.calendar"),
     Cmd("view.people"),
     Cmd("view.tasks"),
+    Cmd("view.folders"),
     Sep,
     Cmd("view.readingPane"),
     Cmd("view.folderPane"),
@@ -207,7 +223,7 @@ const MESSAGE: &[Row] = &[
     Cmd("mail.reply"),
     Cmd("mail.replyAll"),
     Cmd("mail.replyAndDelete"),
-    Cmd("mail.forward"),
+    Cmd(FORWARD),
     Cmd("mail.forwardAsAttachment"),
     Cmd("mail.viewSource"),
     Sep,
@@ -239,6 +255,10 @@ const MESSAGE: &[Row] = &[
     Cmd("insert.businessCard"),
     Cmd("compose.checkNames"),
 ];
+
+/// The two commands that have ⌘F in turn ([`shared_key`]).
+const FIND: &str = "edit.find";
+const FORWARD: &str = "mail.forward";
 
 const HELP: &[Row] = &[O(Own::HelpTab), O(Own::About)];
 
@@ -380,7 +400,8 @@ fn block(app: &MailApp, title: &str, rows: &[Row], taken: &mut HashSet<Chord>) -
             Row::Own(own) => Some(item(*own)),
             Row::Cmd(id) => app.session.registry.get(id).map(|spec| Item {
                 label: tl!(spec.label).to_string(),
-                chord: chord(spec.shortcut),
+                // (Find has its key only while a message is written: [`shared_key`].)
+                chord: chord(spec.shortcut).filter(|_| *id != FIND),
                 action: Action::Command { id: spec.id, params: "{}" },
             }),
         };
@@ -398,6 +419,101 @@ fn block(app: &MailApp, title: &str, rows: &[Row], taken: &mut HashSet<Chord>) -
     MenuBlock { title: title.to_string(), entries }
 }
 
+/// The items that share ⌘F and the key each has now, the one without it first. As in the window
+/// ([`keys::resolve`]), it is Find's while the window with the keyboard writes a message, and
+/// Forward's otherwise (#3376). `None` while no window reports the keyboard (another program is in
+/// front): the items stay as they are.
+pub fn shared_key(app: &MailApp, ctx: &egui::Context) -> Option<[(&'static str, Option<Chord>); 2]> {
+    if !ctx.embed_viewports() && !ctx.input(|i| i.raw.viewports.values().any(|v| v.focused == Some(true))) {
+        return None;
+    }
+    let key = app.session.registry.get(FIND).and_then(|spec| chord(spec.shortcut));
+    Some(if writes_here(app, ctx).is_some() { [(FORWARD, None), (FIND, key)] } else { [(FIND, None), (FORWARD, key)] })
+}
+
+/// The window with the keyboard this frame, as the main window and the others report it: whether
+/// the main one has it (`None`: it doesn't say), and the other one that has.
+fn keyboard(ctx: &egui::Context) -> (Option<bool>, Option<ViewportId>) {
+    ctx.input(|i| {
+        let viewports = &i.raw.viewports;
+        let main = viewports.get(&ViewportId::ROOT).and_then(|info| info.focused);
+        let child = viewports.iter().find_map(|(&id, info)| (id != ViewportId::ROOT && info.focused == Some(true)).then_some(id));
+        (main, child)
+    })
+}
+
+/// The message being written in the window that has the keyboard this frame (embedded viewports:
+/// the remembered focus, a frame behind). The reading pane's is there in Mail only.
+fn writes_here(app: &MailApp, ctx: &egui::Context) -> Option<u64> {
+    let (main, child) = keyboard(ctx);
+    let here = if ctx.embed_viewports() {
+        crate::windows::compose_window::target(app)
+    } else if main == Some(true) {
+        crate::windows::compose_window::pane_compose(app)
+    } else {
+        child.and_then(|viewport| crate::windows::compose_in_viewport(app, viewport))
+    };
+    here.filter(|c| app.session.view.module == Module::Mail || app.windows.of_compose(*c).is_some())
+}
+
+/// Commands without `CommandSpec::selection` that still take the folder or message in view in the
+/// main window by default.
+const MAIN_VIEW: &[&str] = &[
+    "file.print",
+    "file.saveAsPdf",
+    "file.exportMessage",
+    "file.exportFolder",
+    "file.import",
+    "junk.list",
+    "folder.new",
+    "folder.favorite",
+    "folder.properties",
+    "mail.markAllRead",
+    "rules.run",
+];
+
+/// Resolve a command against the focus reported for this frame. The native menu is pumped before
+/// the window updates its remembered focus. For a window of its own that has the keyboard
+/// (#2937): a message window runs the commands of its own action row on its message (Mark as Read
+/// and Unread too); a command that takes a selection, a folder in view or a message being written
+/// acts on the main window or its reading pane, so it is greyed there. A command on a message
+/// being written, from any window, becomes [`Action::Compose`] for the message of the window that
+/// has the keyboard this frame (the reading pane's, for the main window), and only while that one
+/// is current; otherwise, or when where the keyboard is isn't known, it is greyed. Under
+/// `ctx.embed_viewports()` there is one window and the keyboard isn't reported per window, so
+/// the remembered focus is used, which is a frame behind. The commands that take neither run as
+/// from the main window. When the main window reports no keyboard and no other window reports it
+/// either (the keyboard is moving between windows), the destination is unknown: it is treated as
+/// a window of its own that is none of those, so what could act on the wrong window is greyed.
+pub fn for_focus(app: &MailApp, ctx: &egui::Context, action: &Action) -> Option<Action> {
+    let Action::Command { id, .. } = action else { return Some(action.clone()) };
+    let (main, child) = keyboard(ctx);
+    // A command on a message being written acts only on the one in the window that has the
+    // keyboard this frame (embedded viewports: the remembered focus, a frame behind), and only
+    // while it is current: the engine would otherwise take the current one, perhaps a message in
+    // a window behind (#2937). Where the keyboard is isn't known: greyed.
+    if let Some(run) = keys::window_command(app, id)
+        && app.session.registry.get(run).is_some_and(|spec| spec.writing)
+    {
+        let compose = writes_here(app, ctx).filter(|c| app.session.compose_id() == Some(*c))?;
+        return Some(Action::Compose { id: run, compose });
+    }
+    if main == Some(true) || (main.is_none() && child.is_none()) {
+        return Some(action.clone());
+    }
+    if matches!(*id, "mail.markRead" | "mail.markUnread") {
+        let message = child.and_then(|viewport| crate::windows::message_in_viewport(app, viewport))?;
+        return Some(Action::MarkMessage { message, read: *id == "mail.markRead" });
+    }
+    if let Some(viewport) = child
+        && let Some((window, command)) = crate::windows::own_command(app, viewport, id)
+    {
+        return Some(Action::WindowCommand { window, command });
+    }
+    let main_only = MAIN_VIEW.contains(id) || app.session.registry.get(id).is_some_and(|spec| spec.selection || spec.writing);
+    (!main_only).then(|| action.clone())
+}
+
 /// Whether the item can be chosen now: a command when the window would run it for its key
 /// ([`keys::takes_commands`], [`keys::window_command`]: not while File or a dialog is open, not a
 /// command of another module than the one in front) and it can run. The Edit menu's items always
@@ -409,24 +525,38 @@ pub fn enabled(app: &MailApp, action: &Action) -> bool {
                 && keys::window_command(app, id).is_some_and(|run| app.enabled(run) && crate::windows::compose_window::acts_here(app, run))
         }
 
+        Action::WindowCommand { window, .. } => keys::takes_commands(app) && crate::windows::is_open(app, *window),
+        Action::Compose { id, compose } => {
+            keys::takes_commands(app) && keys::window_command(app, id) == Some(*id) && app.session.compose_id() == Some(*compose) && app.enabled(id)
+        }
+        Action::MarkMessage { message, .. } => !app.is_opening() && keys::takes_commands(app) && app.session.mailbox.message(*message).is_some(),
         Action::Edit(_) => true,
     }
 }
 
 /// Choose an item: a command runs as its key does in the window (the same id: Search focuses the
-/// search box, Send/Receive is the host's), as the ribbon runs it (a failure shows in the status bar); an
-/// Edit item becomes the input a text field takes on its next frame, in the window that has the
+/// search box, Send/Receive is the host's), as the ribbon runs it (a failure shows in the status
+/// bar); an Edit item becomes the input a text field takes on its next frame, in the window that has the
 /// keyboard. `clipboard_text` is asked for only by Paste.
 pub fn run(app: &mut MailApp, action: &Action, clipboard_text: impl FnOnce() -> String) {
+    // A choice that arrives late is checked again.
+    if !enabled(app, action) {
+        return;
+    }
     match action {
         Action::Command { id, params } => {
-            // (The host asks [`enabled`] first; a choice that arrives late is checked again.)
-            if !enabled(app, action) {
-                return;
-            }
             let Some(id) = keys::window_command(app, id) else { return };
             let params = serde_json::from_str::<Value>(params).ok().filter(Value::is_object).unwrap_or_else(|| serde_json::json!({}));
             let _ = app.run(id, params);
+        }
+        Action::Compose { id, compose } => {
+            // Only `{"compose": id}` goes: an item's own params are dropped (none has any today).
+            let _ = app.run(id, serde_json::json!({"compose": compose}));
+        }
+        Action::WindowCommand { window, command } => crate::windows::ask_from_menu(app, *window, command),
+        Action::MarkMessage { message, read } => {
+            let id = if *read { "mail.markRead" } else { "mail.markUnread" };
+            let _ = app.run(id, serde_json::json!({"id": message}));
         }
         Action::Edit(key) => {
             // ⌘ as the window reports it on macOS.

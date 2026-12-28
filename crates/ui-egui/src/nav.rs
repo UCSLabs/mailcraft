@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Getting around: the switch between the modules (Mail, Calendar, People, Tasks), as a bar of
-//! icons down the left edge or as a row at the foot of the pane on the left (#1174), and the
-//! folder pane beside it in Mail.
+//! Getting around: the switch between the modules (Mail, Calendar, People, Tasks) and the Folders
+//! view (#2727), as a bar of icons down the left edge or as a row at the foot of the pane on the
+//! left (#1174), and the folder pane beside it in Mail.
 
 use std::collections::{HashMap, HashSet};
 
 use egui::{Align2, Color32, CornerRadius, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::Module;
 use mailcraft_engine::cmd::folder::sort_as_listed;
-use mailcraft_model::{Account, Folder, FolderKind, GmailCategory, Id, Mailbox, SearchFavorite};
+use mailcraft_model::{Account, AccountKind, Folder, FolderKind, GmailCategory, Id, Mailbox, SearchFavorite};
 use serde_json::json;
 
 use crate::favorites_sync::Note;
@@ -46,7 +46,7 @@ const ROW_HIGHLIGHT_INSET: f32 = 1.0;
 /// A line of text is centred by its line box; the eye centres it by its lower-case letters, which
 /// sit this much below the middle of the box.
 /// How round the pane's corner is where it meets the module bar and the ribbon.
-const SHEET_CORNER: u8 = 8;
+pub(crate) const SHEET_CORNER: u8 = 8;
 /// How wide the strip is that stays when the pane is hidden.
 const STRIP_W: f32 = 30.0;
 
@@ -56,6 +56,11 @@ const STRIP_W: f32 = 30.0;
 const FAVORITES: Id = 0;
 /// The id the All Accounts heading (#625) is folded under, past any account's or folder's.
 pub(crate) const ALL_ACCOUNTS: Id = Id::MAX;
+/// The id the Folders view's heading of what is kept on this computer (#2727) is folded under,
+/// just before All Accounts'.
+pub(crate) const ON_THIS_COMPUTER: Id = Id::MAX - 1;
+/// In the Folders view (#2727), how much room a row's icon takes before its name.
+const ICON_ROOM: f32 = 18.0;
 /// The dot of an account's colour after its name in its heading (#893), and the room it takes there.
 const ACCOUNT_DOT_RADIUS: f32 = 4.5;
 const ACCOUNT_DOT_ROOM: f32 = 16.0;
@@ -73,7 +78,7 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
         for (n, (m, icon, id)) in module_buttons().into_iter().enumerate() {
             let (r, resp) = ui.allocate_exact_size(vec2(RAIL_W, RAIL_PITCH), Sense::click());
             app.hit.add("module", n as u64, r);
-            let active = app.session.view.module == m;
+            let active = switch_active(&app.session, m, id);
             // Messages dragged over Calendar, Tasks or People are taken there (#873); Mail takes nothing.
             let takes = dropped_as(m).is_some();
             let dragged_over = takes && resp.dnd_hover_payload::<crate::mail_view::MessageDrag>().is_some();
@@ -97,7 +102,7 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
             if takes && let Some(drag) = resp.dnd_release_payload::<crate::mail_view::MessageDrag>() {
                 drop_on_module(app, m, &drag.0);
             }
-            if resp.on_hover_text(format!("{} ({sc})", tl!(m.label()))).clicked() {
+            if crate::widgets::tip(resp, format!("{} ({sc})", tl!(switch_label(m, id)))).clicked() {
                 let _ = app.run(id, json!({}));
             }
         }
@@ -191,26 +196,42 @@ const FOOT_NAME: f32 = 12.0;
 /// What a name needs beside its icon in the row: the icon, the gap to it, and a little air.
 const FOOT_NAME_ROOM: f32 = 22.0;
 
-/// The icon and command id of each module, in the order both the bar and the foot show them.
-fn module_buttons() -> [(Module, &'static str, &'static str); 4] {
+/// The command of the Folders view (#2727): Mail, with the folder pane as Outlook's Folders view.
+const FOLDERS: &str = "view.folders";
+
+/// The icon and command id of each module, and of the Folders view (#2727) after them as in
+/// Outlook, in the order both the bar and the foot show them.
+fn module_buttons() -> [(Module, &'static str, &'static str); 5] {
     [
         (Module::Mail, "mail", "view.mail"),
         (Module::Calendar, "calendar", "view.calendar"),
         (Module::People, "people", "view.people"),
         (Module::Tasks, "tasks", "view.tasks"),
+        (Module::Mail, "folder", FOLDERS),
     ]
+}
+
+/// What a place in the switch is called: its module, or Folders (#2727).
+fn switch_label(m: Module, id: &str) -> &'static str {
+    if id == FOLDERS { tl_later!("Folders") } else { m.label() }
+}
+
+/// Whether a place in the switch is the one in view: Mail and the Folders view (#2727) are both
+/// Mail, told apart by how the folder pane shows.
+fn switch_active(s: &mailcraft_engine::Session, m: Module, id: &str) -> bool {
+    s.view.module == m && s.view.folder_list == (id == FOLDERS)
 }
 
 /// Whether the row of modules sits at the foot of the pane on the left (#1174): the owner asked
 /// for it, and the module in view has a pane for it. Mail's folder pane and the calendar's side
-/// pane can be hidden, and what is left of Mail's is a strip too narrow for four modules; People
-/// and Tasks always have theirs. Without a pane the bar down the window's edge stays, so the
+/// pane can be hidden, and what is left of Mail's is a strip too narrow for the row; People
+/// and Tasks always have theirs, and the Folders view (#2727) is a pane. Without a pane the bar down the window's edge stays, so the
 /// switch is never out of reach.
 pub fn foot_in_use(s: &mailcraft_engine::Session) -> bool {
-    s.view.nav_foot && (s.view.folder_pane || matches!(s.view.module, Module::People | Module::Tasks))
+    s.view.nav_foot && (s.view.folder_pane || s.view.folder_list || matches!(s.view.module, Module::People | Module::Tasks))
 }
 
-/// Whether a module's name is written beside its icon in the row (#1174): all four or none, so
+/// Whether a module's name is written beside its icon in the row (#1174): all of them or none, so
 /// that the row doesn't read half named, and only where the pane is wide enough for the longest
 /// of them. A narrow pane leaves the icons alone, which is still the whole switch: what the row
 /// is for is the column the bar took down the window, not the names.
@@ -227,25 +248,30 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
         return;
     }
     let t = Tokens::get(ui.ctx());
-    egui::Panel::bottom("modules_foot").exact_size(FOOT_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(t.nav)).show(
-        ui,
-        |ui| {
+    egui::Panel::bottom("modules_foot")
+        .exact_size(FOOT_H)
+        .resizable(false)
+        .show_separator_line(false)
+        .frame(egui::Frame::NONE.fill(t.nav).corner_radius(CornerRadius { nw: 0, ne: 0, sw: SHEET_CORNER, se: 0 }))
+        .show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             let room = ui.max_rect();
-            let each = (room.width() / 4.0).max(1.0);
-            // The names show for all four or for none, so the row doesn't read half named as the
+            let each = (room.width() / module_buttons().len() as f32).max(1.0);
+            // The names show for all of them or for none, so the row doesn't read half named as the
             // pane narrows: the longest of them is what has to fit.
             let widest = module_buttons()
                 .into_iter()
-                .map(|(m, _, _)| crate::theme::text_width(ui.painter(), tl!(m.label()), &regular(FOOT_NAME), 0.0, t.text))
+                .map(|(m, _, id)| crate::theme::text_width(ui.painter(), tl!(switch_label(m, id)), &regular(FOOT_NAME), 0.0, t.text))
                 .fold(0.0f32, f32::max);
             let named = names_fit(each, widest);
             for (i, (m, icon, id)) in module_buttons().into_iter().enumerate() {
                 let r = Rect::from_min_size(pos2(room.min.x + each * i as f32, room.min.y), vec2(each, room.height()));
                 let resp = ui.interact(r, ui.scope_id().with(("module_foot", icon)), Sense::click());
-                let active = app.session.view.module == m;
+                let active = switch_active(&app.session, m, id);
                 if active {
-                    let line = Rect::from_min_size(pos2(r.min.x + 4.0, r.max.y - 2.0), vec2((r.width() - 8.0).max(0.0), 2.0));
+                    // (The first one starts after the pane's rounded corner, not on it.)
+                    let start = if i == 0 { f32::from(SHEET_CORNER) } else { 4.0 };
+                    let line = Rect::from_min_size(pos2(r.min.x + start, r.max.y - 2.0), vec2((r.width() - start - 4.0).max(0.0), 2.0));
                     ui.painter().rect_filled(line, 1.0, t.accent);
                 } else if resp.hovered() {
                     ui.painter().rect_filled(r.shrink(3.0), 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
@@ -255,7 +281,7 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
                     ui.painter().rect_stroke(r.shrink(3.0), 4.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
                 }
                 let ink = if active { t.accent_text } else { t.icon };
-                let name = tl!(m.label());
+                let name = tl!(switch_label(m, id));
                 let text_w = crate::theme::text_width(ui.painter(), name, &regular(FOOT_NAME), 0.0, ink);
                 let icon_x = if named { r.center().x - (text_w + 20.0) / 2.0 + 9.0 } else { r.center().x };
                 icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, r.center().y), vec2(18.0, 18.0)), icon, ink, ink);
@@ -269,12 +295,11 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                 ui.ctx().accesskit_node_builder(resp.id, |node| node.set_selected(active));
                 let sc = crate::widgets::shortcut_text(app, id);
-                if resp.on_hover_text(format!("{name} ({sc})")).clicked() {
+                if crate::widgets::tip(resp, format!("{name} ({sc})")).clicked() {
                     let _ = app.run(id, json!({}));
                 }
             }
-        },
-    );
+        });
 }
 
 /// How deep the pane follows subfolders, and how many rows it lists for one account: a mailbox
@@ -319,6 +344,37 @@ fn unread_by_account(mailbox: &Mailbox, counts: &mailcraft_engine::counts::Folde
         if let Count::Unread(n) = Count::of(f.kind, held.total, held.unread) {
             let sum = out.entry(f.account).or_default();
             *sum = sum.saturating_add(n);
+        }
+    }
+    out
+}
+
+/// The unread mail each folded folder hides: the unread counts the rows of every folder under it
+/// would show, added up (#2935). A folder under one of another account, which only a damaged file
+/// has, is listed nowhere under it, and isn't counted there.
+fn unread_under_folded(mailbox: &Mailbox, counts: &mailcraft_engine::counts::FolderCounts, folded: &[Id]) -> HashMap<Id, usize> {
+    let mut out: HashMap<Id, usize> = HashMap::new();
+    if folded.is_empty() {
+        return out;
+    }
+    // (Looked up in one pass each: the pane asks at every frame, with thousands of folders, #991.)
+    let folded: HashSet<Id> = folded.iter().copied().collect();
+    let places: HashMap<Id, (Id, Option<Id>)> = mailbox.folders.iter().map(|f| (f.id, (f.account, f.parent))).collect();
+    for f in &mailbox.folders {
+        let held = counts.folder(f.id);
+        let Count::Unread(n) = Count::of(f.kind, held.total, held.unread) else { continue };
+        let mut above = f.parent;
+        for _ in 0..MAX_DEPTH {
+            let Some(id) = above else { break };
+            let Some((account, parent)) = places.get(&id) else { break };
+            if *account != f.account {
+                break;
+            }
+            if folded.contains(&id) {
+                let sum = out.entry(id).or_default();
+                *sum = sum.saturating_add(n);
+            }
+            above = *parent;
         }
     }
     out
@@ -379,15 +435,19 @@ impl Count {
         }
     }
 
-    /// The number alone, as the pill shows it.
-    fn digits(self) -> String {
+    /// This and `hidden` unread messages of the folders folded away under it, a folder of `kind`
+    /// (#2935). One that shows a total shows no more than that, empty or not: the two can't be
+    /// added up.
+    fn with_hidden(self, kind: FolderKind, hidden: usize) -> Count {
         match self {
-            Count::Nothing => String::new(),
-            Count::Unread(n) | Count::Total(n) => n.to_string(),
+            Count::Unread(n) => Count::Unread(n.saturating_add(hidden)),
+            Count::Nothing if !matches!(kind, FolderKind::Drafts | FolderKind::Outbox | FolderKind::Junk) => folded_count(hidden),
+            _ => self,
         }
     }
 
-    #[cfg(test)]
+    /// What the pill shows: an unread count as the number alone, a total in square brackets, so
+    /// that Junk Email's messages, read or not, aren't taken for unread ones (#2932).
     fn text(self) -> String {
         match self {
             Count::Nothing => String::new(),
@@ -427,6 +487,23 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     if movable {
         resp.dnd_set_drag_payload(AccountDrag(id));
     }
+    // A folder of this account's dragged onto it goes to its top level (#3173).
+    if let Some(drag) = resp.dnd_hover_payload::<FolderDrag>()
+        && !drag.favorite
+        && app.session.mailbox.folder(drag.id).is_some_and(|f| moves_to(&app.session.mailbox, f, id, None))
+    {
+        crate::drag_pointer::note_folder(ui.ctx(), true);
+        ui.painter().rect_stroke(r.shrink2(vec2(HIGHLIGHT_LEFT, 1.0)), 4.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+        app.hit.add("folderHeadingDrop", id, r);
+    }
+    // (Only while a folder is what is dragged: letting go takes whatever is, an account too.)
+    if egui::DragAndDrop::has_payload_of_type::<FolderDrag>(ui.ctx())
+        && let Some(drag) = resp.dnd_release_payload::<FolderDrag>()
+        && !drag.favorite
+        && app.session.mailbox.folder(drag.id).is_some_and(|f| moves_to(&app.session.mailbox, f, id, None))
+    {
+        let _ = app.run("folder.move", json!({"id": drag.id, "parent": null}));
+    }
     if ruled {
         let y = r.min.y + 9.5;
         ui.painter().line_segment([pos2(r.min.x + HIGHLIGHT_LEFT, y), pos2(r.max.x - HIGHLIGHT_RIGHT, y)], Stroke::new(1.0, t.border));
@@ -438,22 +515,17 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     let color = app.session.mailbox.account(id).and_then(|a| a.color).filter(|_| id != FAVORITES && id != ALL_ACCOUNTS);
     let room = if color.is_some() { ACCOUNT_DOT_ROOM } else { 0.0 };
     // Folded, the unread mail under it, on the line of the name; open, its rows show it (#1950).
+    // (The dot has its column at the pane's right, so the count and the name end before it.)
     let count = if open { Count::Nothing } else { folded };
-    let line = Rect::from_center_size(pos2(r.center().x, y), vec2(r.width(), ROW_H));
-    let name_end = if count == Count::Nothing { r.max.x - 8.0 } else { count_pill(ui, &t, line, count, false) };
+    let line = Rect::from_min_max(pos2(r.min.x, y - ROW_H / 2.0), pos2(r.max.x - room, y + ROW_H / 2.0));
+    let name_end = if count == Count::Nothing { r.max.x - 8.0 - room } else { count_pill(ui, &t, line, count, false) };
     if count != Count::Nothing {
-        app.hit.add("headingCount", id, Rect::from_min_max(pos2(name_end, line.min.y), pos2(r.max.x, line.max.y)));
+        app.hit.add("headingCount", id, Rect::from_min_max(pos2(name_end, line.min.y), pos2(line.max.x, line.max.y)));
     }
-    let w = paint_clipped(
-        ui.painter(),
-        pos2(r.min.x + NAME_LEFT, y),
-        (name_end - r.min.x - NAME_LEFT - room).max(0.0),
-        name,
-        regular(HEADING_SIZE),
-        t.text,
-    );
+    let _ = paint_clipped(ui.painter(), pos2(r.min.x + NAME_LEFT, y), (name_end - r.min.x - NAME_LEFT).max(0.0), name, regular(HEADING_SIZE), t.text);
     if let Some(color) = color {
-        let center = pos2(r.min.x + NAME_LEFT + w + ACCOUNT_DOT_ROOM / 2.0 + 1.0, y + 1.0);
+        // At the pane's right, in one column for every account (under the button that puts the pane away).
+        let center = pos2(r.max.x - 14.0, y + 1.0);
         ui.painter().circle_filled(center, ACCOUNT_DOT_RADIUS, crate::theme::c32(color));
         // (In High Contrast a ring in the text's colour, so that a mid-tone stays in sight.)
         if t.high_contrast {
@@ -471,8 +543,9 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     if resp.clicked() {
         let _ = app.execute("ui.toggleFolder", json!({"id": id}));
     }
-    // An account's heading (not the Favorites' nor All Accounts').
-    if id != FAVORITES && id != ALL_ACCOUNTS {
+    // An account's heading (not the Favorites', All Accounts' nor the Folders view's of what is kept
+    // on this computer).
+    if id != FAVORITES && id != ALL_ACCOUNTS && id != ON_THIS_COMPUTER {
         resp.context_menu(|ui| {
             ui.set_min_width(190.0);
             // The keyboard's and the menu's way of a drag (#702), for the accounts that drag.
@@ -502,8 +575,9 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
                 }
                 return;
             }
-            // Its owner's, while the owner has it hidden: the way back (#1834 review).
-            if archive_hidden(&app.session.mailbox, id) {
+            // Its owner's, while the owner has it hidden: the way back (#1834 review). Or while the
+            // server says there is none: a new one doesn't have to wait a week (#2683).
+            if offers_archive(&app.session.mailbox, id) {
                 if ui.add(egui::Button::new(tl!("Show Online Archive")).min_size(vec2(180.0, 0.0))).clicked() {
                     // (Then a run of the owner's, as Refresh starts one: the server is asked now,
                     // and the archive comes back with its answer, #1834 review.)
@@ -514,6 +588,12 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
                 }
                 ui.separator();
             }
+            // A folder of its own at the account's top level, beside Inbox rather than in it (#3173).
+            if ui.add(egui::Button::new(tl!("New Folder…")).min_size(vec2(180.0, 0.0))).clicked() {
+                let _ = app.run("ui.dialog", json!({"name": "folder", "mode": "new", "parent": null, "account": id}));
+                ui.close();
+            }
+            ui.separator();
             if ui.add(egui::Button::new(tl!("Properties…")).min_size(vec2(180.0, 0.0))).clicked() {
                 let _ = app.run("folder.properties", json!({"account": id}));
                 ui.close();
@@ -523,10 +603,11 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     open
 }
 
-/// Whether `account` is an Exchange server account whose owner hid its online archive
-/// (`account.archive.hide`): its heading's menu offers Show Online Archive (#1834 review).
-pub(crate) fn archive_hidden(mb: &Mailbox, account: Id) -> bool {
-    mb.account(account).is_some_and(|a| !a.is_archive() && a.ews.as_ref().is_some_and(|e| e.archive_hidden))
+/// Whether the menu of `account`'s heading offers Show Online Archive: an Exchange server account
+/// whose owner hid its archive (`account.archive.hide`, #1834 review), or whose server said twice
+/// there is none, and so is asked only once a week (#2683).
+pub(crate) fn offers_archive(mb: &Mailbox, account: Id) -> bool {
+    mb.account(account).is_some_and(|a| !a.is_archive() && a.ews.as_ref().is_some_and(|e| e.archive_hidden || e.archive_absent >= 2))
 }
 
 /// An account being dragged up or down the folder pane by its heading (#702).
@@ -582,6 +663,48 @@ fn drop_before(peers: &[Id], dragged: Id, target: Id, upper: bool) -> Option<Opt
     let rest: Vec<Id> = peers.iter().copied().filter(|p| *p != dragged).collect();
     let at = rest.iter().position(|p| *p == target)?;
     Some(if upper { Some(target) } else { rest.get(at.saturating_add(1)).copied() })
+}
+
+/// Where a folder dragged over a row goes when let go there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FolderDrop {
+    /// Among the folders beside it, before this one (`None`: last).
+    Beside(Option<Id>),
+    /// Out of its parent, into `parent` (`None`: the account's top level), before `before` there
+    /// (#3173).
+    Into { parent: Option<Id>, before: Option<Id> },
+}
+
+/// Where `drag` goes when let go over the row of `target`, in its upper half (`upper`) or its
+/// lower: among its own folders (#1514), or among the folders of another level of the same
+/// account (#3173). `None` where it can't go.
+fn folder_drop(app: &MailApp, drag: FolderDrag, target: Id, favorite: bool, upper: bool) -> Option<FolderDrop> {
+    if drag.favorite != favorite {
+        return None;
+    }
+    let peers = reorder_peers(app, target, favorite);
+    if favorite || peers.contains(&drag.id) {
+        return drop_before(&peers, drag.id, target, upper).map(FolderDrop::Beside);
+    }
+    let mb = &app.session.mailbox;
+    let (dragged, there) = (mb.folder(drag.id)?, mb.folder(target)?);
+    if !moves_to(mb, dragged, there.account, there.parent) {
+        return None;
+    }
+    let at = peers.iter().position(|p| *p == target)?;
+    let before = if upper { Some(target) } else { peers.get(at.saturating_add(1)).copied() };
+    Some(FolderDrop::Into { parent: there.parent, before })
+}
+
+/// Whether the folder `f` can be dragged into `parent` of `account` (`None`: its top level), a
+/// place other than its own: where `folder.move` takes it (#3173).
+fn moves_to(mb: &Mailbox, f: &Folder, account: Id, parent: Option<Id>) -> bool {
+    f.account == account
+        && f.parent != parent
+        // (An IMAP server isn't told of the move yet, #2664: the folder would be in one place here
+        // and in another there, or be put back by the next listing when dragged to the top level.)
+        && (f.remote.is_empty() || mb.account(account).is_none_or(|a| a.kind != AccountKind::Imap))
+        && mb.may_move_folder(f.id, parent).is_ok()
 }
 
 /// How far the folder pane scrolls this frame while an account is dragged with the pointer at
@@ -685,7 +808,9 @@ fn drag_edge_scroll(ui: &mut Ui) {
 fn drag_ghost(app: &MailApp, ui: &Ui) {
     let name = if let Some(drag) = egui::DragAndDrop::payload::<AccountDrag>(ui.ctx()) {
         let Some(a) = app.session.mailbox.account(drag.0) else { return };
-        if a.name.trim().is_empty() { tl!("Mailbox").to_string() } else { a.name.clone() }
+        // (As its heading names it, #454.)
+        let name = a.shown_name(ACCOUNT_NAME);
+        if name.is_empty() { tl!("Mailbox").to_string() } else { name }
     } else if let Some(drag) = egui::DragAndDrop::payload::<FolderDrag>(ui.ctx()) {
         let Some(f) = app.session.mailbox.folder(drag.id) else { return };
         folder_name(f).to_string()
@@ -709,10 +834,11 @@ fn drag_ghost(app: &MailApp, ui: &Ui) {
     );
 }
 
-/// Where the folder in view was last picked: `true` in its account's list, `false` under
-/// Favorites (and before any pick). A folder listed in both is highlighted in that one place.
-fn picked_in_list(ui: &Ui) -> bool {
-    ui.data(|d| d.get_temp::<bool>(egui::Id::unique("folder_picked_in_list"))).unwrap_or(false)
+/// Whether the row of folder `id` is highlighted while the folder in view is `current`. Its row in
+/// the account's list always is, and its copy under Favorites is too (`favorite_selected`: it is
+/// listed there and no saved search is on), so the two show it is the same folder.
+fn row_on(favorite_row: bool, favorite_selected: bool, id: Id, current: Id) -> bool {
+    id == current && (!favorite_row || favorite_selected)
 }
 
 /// A folder's row, `selected` when it is the one the folder in view is highlighted in. `key` tells
@@ -755,19 +881,20 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     let y = r.center().y;
     let name_end = count_pill(ui, &t, r, count, selected);
     let font = name_font(count, selected);
-    paint_clipped(
-        ui.painter(),
-        pos2(x + NAME_LEFT, y),
-        (name_end - x - NAME_LEFT).max(0.0),
-        &name,
-        font,
-        if selected { t.accent_soft_text } else { t.text },
-    );
+    // In the Folders view (#2727), an icon of its kind before its name.
+    let name_x = if app.session.view.folder_list {
+        let ink = if selected { t.accent_soft_text } else { t.text_dim };
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(x + NAME_LEFT + 7.0, y), vec2(14.0, 14.0)), kind_icon(f.kind), ink, t.accent);
+        x + NAME_LEFT + ICON_ROOM
+    } else {
+        x + NAME_LEFT
+    };
+    paint_clipped(ui.painter(), pos2(name_x, y), (name_end - name_x).max(0.0), &name, font, if selected { t.accent_soft_text } else { t.text });
     if resp.clicked() {
-        ui.data_mut(|d| d.insert_temp(egui::Id::unique("folder_picked_in_list"), key == "tree"));
         let _ = app.run("folder.select", json!({"id": f.id}));
     }
-    // Messages dragged out of the list are filed in the folder they are let go over.
+    // Messages dragged out of the list are filed in the folder they are let go over; with the copy
+    // key held (Ctrl, Option on a Mac), copied there (#1772).
     if let Some(drag) = resp.dnd_hover_payload::<crate::mail_view::MessageDrag>() {
         let takes = !crate::drag_pointer::movable(&app.session.mailbox, &drag.0, f.id).is_empty();
         crate::drag_pointer::note_folder(ui.ctx(), takes);
@@ -782,7 +909,8 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         // Only what isn't here already.
         let ids = crate::drag_pointer::movable(&app.session.mailbox, &drag.0, f.id);
         if !ids.is_empty() {
-            let _ = app.run("mail.move", json!({"ids": ids, "folder": f.id}));
+            let command = if crate::drag_pointer::copying(ui.ctx()) { "mail.copy" } else { "mail.move" };
+            let _ = app.run(command, json!({"ids": ids, "folder": f.id}));
         }
     }
     // A folder dragged over another beside it: a line where it would go, and the move on letting go.
@@ -794,7 +922,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         && let Some(pos) = ui.ctx().pointer_interact_pos()
     {
         let upper = pos.y < r.center().y;
-        if (upper || !subtree_shows) && drop_before(&reorder_peers(app, f.id, favorite_row), drag.id, f.id, upper).is_some() {
+        if (upper || !subtree_shows) && folder_drop(app, *drag, f.id, favorite_row, upper).is_some() {
             crate::drag_pointer::note_folder(ui.ctx(), true);
             let y = if upper { r.min.y + 0.5 } else { r.max.y - 0.5 };
             let (left, right) = (r.min.x + depth.min(MAX_INDENT_DEPTH) as f32 * INDENT + HIGHLIGHT_LEFT, r.max.x - HIGHLIGHT_RIGHT);
@@ -808,10 +936,15 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         && drag.favorite == favorite_row
         && let Some(pos) = ui.ctx().pointer_interact_pos()
         && (pos.y < r.center().y || !subtree_shows)
-        && let Some(before) = drop_before(&reorder_peers(app, f.id, favorite_row), drag.id, f.id, pos.y < r.center().y)
+        && let Some(place) = folder_drop(app, *drag, f.id, favorite_row, pos.y < r.center().y)
     {
-        let cmd = if favorite_row { "folder.reorderFavorite" } else { "folder.reorder" };
-        let _ = app.run(cmd, json!({"id": drag.id, "before": before}));
+        let _ = match place {
+            FolderDrop::Beside(before) => {
+                let cmd = if favorite_row { "folder.reorderFavorite" } else { "folder.reorder" };
+                app.run(cmd, json!({"id": drag.id, "before": before}))
+            }
+            FolderDrop::Into { parent, before } => app.run("folder.move", json!({"id": drag.id, "parent": parent, "before": before})),
+        };
     }
     // (One of the server's own, Conversation History say, is left as it is, and takes no new
     // folder either: #756.)
@@ -873,6 +1006,92 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     });
 }
 
+/// The icon of a folder of this kind in the Folders view (#2727), as Outlook's folder list shows one.
+pub(crate) fn kind_icon(kind: FolderKind) -> &'static str {
+    match kind {
+        FolderKind::Inbox => "inbox",
+        FolderKind::Drafts => "drafts",
+        FolderKind::Sent => "send",
+        FolderKind::Deleted => "delete",
+        FolderKind::Junk => "junk",
+        FolderKind::Archive => "archive",
+        FolderKind::Outbox => "outbox",
+        FolderKind::Custom => "folder",
+    }
+}
+
+/// The calendars Calendar lists in its own pane, worked out once each time the Folders view
+/// (#2727) is drawn, for every account's [`place_rows`].
+fn listed_calendars(app: &MailApp) -> HashSet<Id> {
+    mailcraft_engine::cmd::calendar_settings::calendar_groups(&app.session).into_iter().flat_map(|g| g.calendars).collect()
+}
+
+/// Under an account in the Folders view (#2727), after its mail folders, as Outlook lists them
+/// among its folders: the account's calendars, its contacts folders and its tasks, each a row
+/// with its icon that opens it in its module. Account 0: what is kept on this computer.
+/// `listed`: the calendars Calendar lists in its own pane ([`listed_calendars`]), so a click
+/// never picks one it can't show.
+fn place_rows(app: &mut MailApp, ui: &mut Ui, account: Id, listed: &HashSet<Id>) {
+    let local = account == 0;
+    let mb = &app.session.mailbox;
+    let calendars: Vec<(Id, String)> = mb
+        .calendars
+        .iter()
+        .filter(|c| c.origin.account == account && listed.contains(&c.id))
+        .map(|c| (c.id, crate::calendar_view::calendar_name(c)))
+        .collect();
+    // In People's order: the account's own folders, then shared mailboxes', then people's.
+    let contacts: Vec<(Id, String)> = if !local && mailcraft_engine::cmd::people::keeps_contacts(mb, account) {
+        crate::address_book::contact_folders(mb, account).into_iter().map(|id| (id, crate::people_view::folder_name_in_account(mb, id))).collect()
+    } else {
+        Vec::new()
+    };
+    let tasks = local || mailcraft_engine::cmd::tasks_remote::keeps_tasks(mb, account);
+    for (id, name) in calendars {
+        if place_row(app, ui, "folderCalendar", id, "calendar", &name) {
+            let _ = app.run("view.calendar", json!({}));
+            let _ = app.run("calendar.showCalendar", json!({"id": id, "value": true}));
+            // And picked, as a click on its name in Calendar.
+            crate::calendar_view::pick(app, id);
+        }
+    }
+    if local && place_row(app, ui, "folderContacts", 0, "people", tl!("Contacts")) {
+        let _ = app.run("view.people", json!({}));
+        let _ = app.run("view.peopleAccount", json!({"value": "here"}));
+    }
+    for (id, name) in contacts {
+        if place_row(app, ui, "folderContacts", id, "people", &name) {
+            let _ = app.run("view.people", json!({}));
+            let _ = app.run("view.peopleFolder", json!({"value": id}));
+        }
+    }
+    if tasks && place_row(app, ui, "folderTasks", account, "tasks", tl!("Tasks")) {
+        let _ = app.run("view.tasks", json!({}));
+        let value = if local { json!("here") } else { json!(account) };
+        let _ = app.run("view.taskAccount", json!({"value": value}));
+    }
+}
+
+/// One row of [`place_rows`]: its icon and its name, at the level of an account's top folders.
+/// Whether it was clicked.
+fn place_row(app: &mut MailApp, ui: &mut Ui, key: &'static str, id: Id, icon: &str, name: &str) -> bool {
+    let t = Tokens::get(ui.ctx());
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+    let resp = ui.interact(r, ui.scope_id().with((key, id)), Sense::click());
+    app.hit.add(key, id, r);
+    let row = highlight(r).shrink2(vec2(0.0, ROW_HIGHLIGHT_INSET));
+    if resp.hovered() {
+        ui.painter().rect_filled(row, 6.0, t.hover_nav);
+    }
+    let y = r.center().y;
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + NAME_LEFT + 7.0, y), vec2(14.0, 14.0)), icon, t.text_dim, t.accent);
+    let x = r.min.x + NAME_LEFT + ICON_ROOM;
+    paint_clipped(ui.painter(), pos2(x, y), (r.max.x - COUNT_RIGHT - x).max(0.0), name, regular(NAME_SIZE), t.text);
+    let said = name.to_string();
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::TreeItem, true, false, &said));
+    resp.clicked()
+}
+
 /// A saved search names the folder in view, and its folder is still there.
 fn saved_search_exact(fav: &SearchFavorite, query: &str, scope: &str, folder: Id) -> bool {
     !query.is_empty() && fav.query == query && fav.scope == scope && fav.folder != 0 && fav.folder == folder
@@ -886,6 +1105,50 @@ fn saved_search_on(fav: &SearchFavorite, query: &str, scope: &str, folder: Id, e
         return false;
     }
     if exact { fav.folder == folder } else { fav.folder == 0 || fav.folder == folder }
+}
+
+/// What a saved search's row shows beside its name: the unread mail it finds
+/// ([`mailcraft_engine::list::saved_search_unread`]), worked out again only when the mailbox, the
+/// bodies it holds in memory, the day, the first day of the week, the zone dates are searched in
+/// or the search changes, not at every frame. One search is counted a frame: the others show what
+/// they last counted and are counted in the frames after, so marking a message read never counts
+/// every saved search at once. A count that met a message it couldn't decide (a body on disk, or
+/// the search budget ran out) shows no number rather than one lower than the list: it is kept
+/// under its key only so the search isn't counted again every frame, and is counted again when
+/// the key changes, as when bodies come back into memory.
+fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) -> Count {
+    let s = &app.session;
+    let key = format!(
+        "{}|{}|{}|{:?}|{}|{}|{}|{}",
+        s.rev(),
+        s.loads(),
+        s.today().to_days(),
+        s.prefs.week_start,
+        s.zone_key(),
+        fav.scope,
+        fav.folder,
+        fav.query
+    );
+    let slot = egui::Id::unique(("saved_search_unread", fav.id));
+    let kept = ctx.data(|d| d.get_temp::<(String, Count)>(slot));
+    if let Some((kept, count)) = &kept
+        && *kept == key
+    {
+        return *count;
+    }
+    let frame = ctx.cumulative_frame_nr();
+    let counted = egui::Id::unique("saved_search_counted_in_frame");
+    if ctx.data(|d| d.get_temp::<u64>(counted)) == Some(frame) {
+        ctx.request_repaint();
+        return kept.map_or(Count::Nothing, |(_, count)| count);
+    }
+    ctx.data_mut(|d| d.insert_temp(counted, frame));
+    let count = match mailcraft_engine::list::saved_search_unread(s, fav).and_then(|n| n.found()) {
+        Some(n) if n > 0 => Count::Unread(n),
+        _ => Count::Nothing,
+    };
+    ctx.data_mut(|d| d.insert_temp(slot, (key, count)));
+    count
 }
 
 /// A search saved from Advanced Search, at the top of Favorites. Clicking it runs that search.
@@ -904,16 +1167,24 @@ fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, sel
     let icon = Rect::from_center_size(pos2(r.min.x + CHEVRON_X, r.center().y), vec2(14.0, 14.0));
     let ink = if selected { t.accent_soft_text } else { t.text };
     icons::paint(ui.painter(), icon, "search", if selected { ink } else { t.text_dim }, t.accent);
-    let y = r.center().y;
+    // Its unread mail, as a folder's row shows its own (#2626).
+    let count = saved_search_count(app, ui.ctx(), fav);
+    let name_end = count_pill(ui, &t, r, count, selected);
+    if count != Count::Nothing {
+        app.hit.add("searchFavoriteCount", fav.id, Rect::from_min_max(pos2(name_end, r.min.y), r.max));
+    }
     paint_clipped(
         ui.painter(),
-        pos2(r.min.x + NAME_LEFT, y),
-        (r.max.x - COUNT_RIGHT - r.min.x - NAME_LEFT).max(0.0),
+        pos2(r.min.x + NAME_LEFT, r.center().y),
+        (name_end - r.min.x - NAME_LEFT).max(0.0),
         &fav.name,
-        if selected { bold(NAME_SIZE) } else { regular(NAME_SIZE) },
+        name_font(count, selected),
         ink,
     );
-    let said = fav.name.clone();
+    let said = match count {
+        Count::Unread(n) => format!("{}, {}", fav.name, tln!(n, "{n} unread", "{n} unread")),
+        _ => fav.name.clone(),
+    };
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::TreeItem, true, selected, &said));
     if resp.clicked() {
         app.search_text = fav.query.clone();
@@ -1015,12 +1286,15 @@ pub(crate) fn unified_name(kind: FolderKind) -> &'static str {
 
 /// A row under All Accounts (#625): every account's folder of `kind` in one list, counted as
 /// one of them would be with all of theirs, `selected` while the list shows it. A view over the
-/// accounts' folders, no folder of its own: nothing to rename, delete or drop mail on.
-fn unified_row(app: &mut MailApp, ui: &mut Ui, kind: FolderKind, count: Count, selected: bool) {
+/// accounts' folders, no folder of its own: nothing to rename, delete or drop mail on. Its menu
+/// puts it among the Favorites or takes it out (#2904), where (`favorite_row`) it is the same row
+/// again, kept in the mailbox alone.
+fn unified_row(app: &mut MailApp, ui: &mut Ui, kind: FolderKind, count: Count, selected: bool, favorite_row: bool) {
     let t = Tokens::get(ui.ctx());
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
-    let resp = ui.interact(r, ui.scope_id().with(("unified", kind.code())), Sense::click());
-    app.hit.add("unifiedFolder", mailcraft_engine::unified::KINDS.iter().position(|k| *k == kind).unwrap_or(0) as Id, r);
+    let resp = ui.interact(r, ui.scope_id().with(("unified", kind.code(), favorite_row)), Sense::click());
+    let place = mailcraft_engine::unified::KINDS.iter().position(|k| *k == kind).unwrap_or(0) as Id;
+    app.hit.add(if favorite_row { "unifiedFavorite" } else { "unifiedFolder" }, place, r);
     let row = highlight(r).shrink2(vec2(0.0, ROW_HIGHLIGHT_INSET));
     row_backdrop(ui, &t, row, selected, &resp);
     let x = r.min.x;
@@ -1037,6 +1311,28 @@ fn unified_row(app: &mut MailApp, ui: &mut Ui, kind: FolderKind, count: Count, s
     if resp.clicked() {
         let _ = app.run("view.allAccounts", json!({"kind": kind.code()}));
     }
+    let favorite = app.session.mailbox.all_accounts_favorites.contains(&kind);
+    resp.context_menu(|ui| {
+        ui.set_min_width(190.0);
+        let label = if favorite { tl!("Remove from Favorites") } else { tl!("Add to Favorites") };
+        if ui.add(egui::Button::new(label).min_size(vec2(180.0, 0.0))).clicked() {
+            let _ = app.run("folder.favorite", json!({"allAccounts": kind.code(), "value": !favorite}));
+            ui.close();
+        }
+    });
+}
+
+/// What the row of every account's folder of `kind` counts (#625): `None` when no account has one.
+fn unified_count(app: &MailApp, counts: &mailcraft_engine::counts::FolderCounts, kind: FolderKind) -> Option<Count> {
+    let folders = mailcraft_engine::unified::folders(&app.session.mailbox, kind);
+    if folders.is_empty() {
+        return None;
+    }
+    let (total, unread) = folders.iter().fold((0usize, 0usize), |(t, u), f| {
+        let held = counts.folder(*f);
+        (t.saturating_add(held.total), u.saturating_add(held.unread))
+    });
+    Some(Count::of(kind, total, unread))
 }
 
 /// A sentence under the Favorites heading that is longer than a row: wrapped to the pane, three
@@ -1147,19 +1443,98 @@ fn favorites_note(app: &mut MailApp, ui: &mut Ui, account: Id, note: &Note) {
 
 /// The pane as a sheet lying on the window: the panel colour with a line along its top and left,
 /// rounded where the two meet beside the module bar and under the ribbon.
-fn sheet(painter: &Painter, r: Rect, t: &Tokens) {
+fn sheet(painter: &Painter, r: Rect, t: &Tokens, fill: Color32) {
     let radius = f32::from(SHEET_CORNER);
-    painter.rect_filled(r, CornerRadius { nw: SHEET_CORNER, ne: 0, sw: 0, se: 0 }, t.panel);
-    // Up the left edge, round the corner, along the top: half a pixel in, so the line is crisp.
+    painter.rect_filled(r, CornerRadius { nw: SHEET_CORNER, ne: 0, sw: SHEET_CORNER, se: 0 }, fill);
+    // Up the left edge from where the bottom corner ends, round the corner, along the top: half a
+    // pixel in, so the line is crisp. ([`sheet_foot`] draws the bottom corner and the foot's line.)
     let (left, top) = (r.min.x + 0.5, r.min.y + 0.5);
     let centre = pos2(left + radius, top + radius);
-    let mut line = vec![pos2(left, r.max.y)];
+    let mut line = vec![pos2(left, r.max.y - 0.5 - radius)];
     line.extend((0..=8).map(|i| {
         let a = (180.0 + 90.0 * i as f32 / 8.0).to_radians();
         pos2(centre.x + radius * a.cos(), centre.y + radius * a.sin())
     }));
     line.push(pos2(r.max.x, top));
     painter.add(Shape::line(line, Stroke::new(1.0, t.border_strong)));
+}
+
+/// The start of a pane at the window's left, inside its panel (whose own frame is the window's
+/// colour): the sheet of its colour `fill` with its rounded corners and line, and the module bar
+/// at its foot. The pane's contents follow.
+pub(crate) fn left_sheet(app: &mut MailApp, ui: &mut Ui, t: &Tokens, fill: Color32) {
+    let whole = ui.max_rect();
+    // (Before the module bar: the pane's colour would paint over it.)
+    sheet(ui.painter(), whole, t, fill);
+    let foot = foot_in_use(&app.session);
+    if foot {
+        module_foot(app, ui);
+    } else {
+        // Without the bar the pane keeps the room of its corner at the foot, so that a row
+        // (selected or hovered) ends inside the curve, as the pane at the right does.
+        egui::Panel::bottom("sheet_corner_room")
+            .exact_size(f32::from(SHEET_CORNER))
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE)
+            .show(ui, |_| {});
+    }
+    sheet_foot(ui.painter(), whole, t, if foot { FOOT_H } else { 0.0 });
+}
+
+/// The pane at the window's left, at its foot: the line along the bottom, rounded where it meets
+/// the left edge. Drawn after the module bar, which would paint over it.
+fn sheet_foot(painter: &Painter, r: Rect, t: &Tokens, foot: f32) {
+    let radius = f32::from(SHEET_CORNER);
+    let (left, bottom) = (r.min.x + 0.5, r.max.y - 0.5);
+    let centre = pos2(left + radius, bottom - radius);
+    let mut line = vec![pos2(r.max.x, bottom)];
+    line.extend((0..=8).map(|i| {
+        let a = (90.0 + 90.0 * i as f32 / 8.0).to_radians();
+        pos2(centre.x + radius * a.cos(), centre.y + radius * a.sin())
+    }));
+    // Up the left edge along the bar itself, which paints over the line [`sheet`] draws there.
+    if foot > radius {
+        line.push(pos2(left, bottom - foot));
+    }
+    painter.add(Shape::line(line, Stroke::new(1.0, t.border_strong)));
+}
+
+/// The line [`sheet`] draws for the pane at the window's left, for the one at its right: down its
+/// right edge and along its foot, rounded at the corners, and along its top (rounded) when `top`.
+/// (Its fill is the panel's own, rounded the same, see [`right_corner`].)
+pub(crate) fn sheet_right(painter: &Painter, r: Rect, t: &Tokens, top: bool) {
+    let radius = f32::from(SHEET_CORNER);
+    let (right, upper, bottom) = (r.max.x - 0.5, r.min.y + 0.5, r.max.y - 0.5);
+    let arc = |centre: Pos2, from: f32| {
+        (0..=8).map(move |i| {
+            let a = (from + 90.0 * i as f32 / 8.0).to_radians();
+            pos2(centre.x + radius * a.cos(), centre.y + radius * a.sin())
+        })
+    };
+    let mut line = Vec::new();
+    if top {
+        line.push(pos2(r.min.x, upper));
+        line.extend(arc(pos2(right - radius, upper + radius), 270.0));
+    } else {
+        line.push(pos2(right, r.min.y));
+    }
+    line.extend(arc(pos2(right - radius, bottom - radius), 0.0));
+    line.push(pos2(r.min.x, bottom));
+    painter.add(Shape::line(line, Stroke::new(1.0, t.border_strong)));
+}
+
+/// The rounding of the pane at the window's right: its bottom right corner, and its top right one
+/// when `top` (not for the pane under the list).
+pub(crate) fn right_corner(top: bool) -> CornerRadius {
+    CornerRadius { nw: 0, ne: if top { SHEET_CORNER } else { 0 }, sw: 0, se: SHEET_CORNER }
+}
+
+/// The frame of the pane at the window's right: its colour, its rounded corners, and the room of a
+/// corner at its foot, so that what is drawn to the edge of the pane (a scroll bar, the last cell
+/// of the month, a row's fill) ends inside the curve instead of over it.
+pub(crate) fn right_frame(t: &Tokens, top: bool) -> egui::Frame {
+    egui::Frame::NONE.fill(t.surface).corner_radius(right_corner(top)).inner_margin(egui::Margin { bottom: SHEET_CORNER as i8, ..Default::default() })
 }
 
 /// The top of the pane: the button that puts the pane away.
@@ -1185,7 +1560,10 @@ fn pane_top(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 pub fn folder_pane_strip(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     egui::Panel::left("folders_hidden").exact_size(STRIP_W).resizable(false).frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
-        sheet(ui.painter(), ui.max_rect(), &t);
+        let whole = ui.max_rect();
+        sheet(ui.painter(), whole, &t, t.panel);
+        // (No module bar at its foot: the line along the bottom is the strip's own.)
+        sheet_foot(ui.painter(), whole, &t, 0.0);
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         ui.add_space(4.0);
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
@@ -1204,22 +1582,40 @@ pub fn folder_pane_strip(app: &mut MailApp, ui: &mut Ui) {
     });
 }
 
+/// The pane at the window's left, the same in every module (Mail, Calendar, People, Tasks): one
+/// panel, so it has the width the owner gave it wherever they go. The width is kept with
+/// [`keep_side_width`] after it is shown.
+pub(crate) fn side_panel(app: &MailApp) -> egui::Panel {
+    egui::Panel::left("folders").default_size(app.ui.folder_pane_width).size_range(160.0..=420.0).resizable(true)
+}
+
+/// After the pane at the window's left is shown: only the owner's resize changes the width kept
+/// for every module and the next start; a module that drew it narrower (a small window, or Tasks
+/// keeping room for its list beside a task's details) leaves the owner's width alone, and the next
+/// module shows it again ([`crate::mail_view::restore_pane_width`]).
+pub(crate) fn keep_side_width(app: &mut MailApp, ui: &Ui, shown: Rect) {
+    app.hit.add("sidePane", 0, shown);
+    crate::mail_view::keep_pane_width(ui, "folders", &mut app.ui.folder_pane_width, shown.width());
+}
+
+/// Before the pane at the window's left is shown by a module other than Mail: the owner's width
+/// again, if another module drew it narrower.
+pub(crate) fn restore_side_width(app: &MailApp, ui: &Ui) {
+    crate::mail_view::restore_pane_width(ui, "folders", app.ui.folder_pane_width);
+}
+
 /// The folder pane: favourites, then every account's folders.
 pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     crate::mail_view::restore_pane_width(ui, "folders", app.ui.folder_pane_width);
-    let panel = egui::Panel::left("folders")
-        .default_size(app.ui.folder_pane_width)
-        .size_range(160.0..=420.0)
-        .resizable(true)
+    let panel = side_panel(app)
         // In the dark the pane and the list beside it are told apart by their own colours; on a
         // light window they are nearly one white, and a line parts them.
         .show_separator_line(t.pane_rule)
         .frame(egui::Frame::NONE.fill(t.canvas));
     let shown = panel.show(ui, |ui| {
         // (After the sheet: the pane's background would paint over the row.)
-        sheet(ui.painter(), ui.max_rect(), &t);
-        module_foot(app, ui);
+        left_sheet(app, ui, &t, t.panel);
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         pane_top(app, ui, &t);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -1236,6 +1632,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let favorites: Vec<Folder> =
                 mailcraft_engine::cmd::folder::favorites(&app.session).into_iter().filter_map(|id| app.session.mailbox.folder(id).cloned()).collect();
             let saved: Vec<SearchFavorite> = app.session.mailbox.search_favorites.clone();
+            // And the rows of All Accounts put among them (#2904), while All Accounts is offered.
+            let all_accounts = mailcraft_engine::unified::favorites(&app.session.mailbox);
             let view_query = app.session.view.search.clone();
             let view_scope = crate::chrome::scope_code(app.session.view.scope);
             // And what there is to say of Outlook's, in one quiet line under the heading.
@@ -1245,6 +1643,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let mut trees = trees(&app.session.mailbox, |a| !folded.contains(&a));
             // And for each folded account, the unread mail its rows would show (#1950).
             let folded_unread = unread_by_account(&app.session.mailbox, &counts, |a| folded.contains(&a));
+            // And for each folded folder, what the rows under it would show (#2935).
+            let hidden_unread = unread_under_folded(&app.session.mailbox, &counts, &folded);
             let lists: Vec<(Id, String, Vec<(Folder, usize, bool)>)> = app
                 .session
                 .mailbox
@@ -1255,8 +1655,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                     (a.id, heading_name(app, a), rows)
                 })
                 .collect();
-            // The folder in view is highlighted once: under Favorites when it shows there, unless
-            // it was picked in its account's list and shows there too. While the list shows one of
+            // The folder in view is highlighted in its account's list, and under Favorites too when
+            // it shows there, whichever of the two was picked (`row_on`). While the list shows one of
             // Gmail's categories of it (#911), that category's row is, and the Inbox's isn't; when
             // they are tabs above the list instead (`view.gmailCategories`), the Inbox's is.
             let gmail_tabs = app.session.view.gmail_tabs;
@@ -1266,16 +1666,15 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let current = if (gmail_now.is_some() && !gmail_tabs) || unified.is_some() { 0 } else { app.session.view.folder };
             let gmail_current = app.session.view.folder;
             let among_favorites = !folded.contains(&FAVORITES) && favorites.iter().any(|f| f.id == current);
-            let in_a_list = lists.iter().any(|(_, _, rows)| rows.iter().any(|(f, _, _)| f.id == current));
             // A saved search is the row that is on when the query, the scope and the folder are
             // its own. One whose folder was removed is folder 0 and matches only when no saved
             // search names the folder in view, so the two are not both marked. The account's list
-            // still marks that folder. The copy under Favorites does not, so the same folder is
-            // not marked twice.
+            // still marks that folder. The copy under Favorites does not, so the saved search is
+            // the one marked there.
             let view_folder = app.session.view.folder;
             let exact = saved.iter().any(|fav| saved_search_exact(fav, &view_query, view_scope, view_folder));
             let search_on = saved.iter().any(|fav| saved_search_on(fav, &view_query, view_scope, view_folder, exact));
-            let favorite_selected = !search_on && among_favorites && !(in_a_list && picked_in_list(ui));
+            let favorite_selected = !search_on && among_favorites;
             // The owner's own accounts are dragged up or down by their headings (#702), when there
             // are two at least; a shared mailbox goes with its account.
             let own = owners(&app.session.mailbox);
@@ -1294,29 +1693,19 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             // Every account's Inbox (Drafts, Sent Items…) together, at the top, for an owner with two
             // accounts at least, a shared mailbox counting as one (#625): each kind that one of them has.
             if mailcraft_engine::unified::offered(&app.session.mailbox) {
-                let rows: Vec<(FolderKind, Count)> = mailcraft_engine::unified::KINDS
-                    .into_iter()
-                    .filter_map(|kind| {
-                        let folders = mailcraft_engine::unified::folders(&app.session.mailbox, kind);
-                        if folders.is_empty() {
-                            return None;
-                        }
-                        let (total, unread) = folders.iter().fold((0usize, 0usize), |(t, u), f| {
-                            let held = counts.folder(*f);
-                            (t.saturating_add(held.total), u.saturating_add(held.unread))
-                        });
-                        Some((kind, Count::of(kind, total, unread)))
-                    })
-                    .collect();
+                let rows: Vec<(FolderKind, Count)> =
+                    mailcraft_engine::unified::KINDS.into_iter().filter_map(|kind| Some((kind, unified_count(app, &counts, kind)?))).collect();
                 // Folded, what its rows show unread, together (#1950).
                 let unread = rows.iter().fold(0usize, |sum, (_, c)| if let Count::Unread(n) = c { sum.saturating_add(*n) } else { sum });
                 if head(app, ui, ALL_ACCOUNTS, tl!("All Accounts"), folded_count(unread)) {
                     for (kind, count) in rows {
-                        unified_row(app, ui, kind, count, unified == Some(kind));
+                        unified_row(app, ui, kind, count, unified == Some(kind), false);
                     }
                 }
             }
-            if (!favorites.is_empty() || !saved.is_empty() || note.is_some()) && head(app, ui, FAVORITES, tl!("Favorites"), Count::Nothing) {
+            if (!favorites.is_empty() || !saved.is_empty() || !all_accounts.is_empty() || note.is_some())
+                && head(app, ui, FAVORITES, tl!("Favorites"), Count::Nothing)
+            {
                 if let Some((account, note)) = &note {
                     favorites_note(app, ui, *account, note);
                 }
@@ -1324,12 +1713,20 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                     let on = saved_search_on(fav, &view_query, view_scope, view_folder, exact);
                     search_favorite_row(app, ui, fav, on);
                 }
+                // The rows of All Accounts put here (#2904), each as it is there, highlighted with it.
+                for &kind in &all_accounts {
+                    if let Some(count) = unified_count(app, &counts, kind) {
+                        unified_row(app, ui, kind, count, unified == Some(kind), true);
+                    }
+                }
                 for f in &favorites {
-                    folder_row(app, ui, f, 0, false, "fav", count(f), favorite_selected && f.id == current);
+                    folder_row(app, ui, f, 0, false, "fav", count(f), row_on(true, favorite_selected, f.id, current));
                 }
             }
             // Where each of the owner's accounts starts, for a drag of one.
             let mut blocks: Vec<Block> = Vec::new();
+            // The Folders view (#2727) needs it for every account: worked out once a frame.
+            let listed = if app.session.view.folder_list { listed_calendars(app) } else { HashSet::new() };
             for (account, name, rows) in &lists {
                 if movable.contains(account) {
                     let top = ui.cursor().min.y;
@@ -1366,7 +1763,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                         app.hit.add("folder", f.id, r);
                         continue;
                     }
-                    folder_row(app, ui, f, *depth, *has_children || gmail, "tree", count(f), !favorite_selected && f.id == current);
+                    let count = count(f).with_hidden(f.kind, hidden_unread.get(&f.id).copied().unwrap_or(0));
+                    folder_row(app, ui, f, *depth, *has_children || gmail, "tree", count, row_on(false, favorite_selected, f.id, current));
                     if gmail && !app.ui.collapsed_folders.contains(&f.id) {
                         for category in GmailCategory::ALL {
                             let unread = counts.gmail(f.id, category).unread;
@@ -1375,15 +1773,24 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                         }
                     }
                 }
+                // The Folders view (#2727): the account's calendars, contacts and tasks too.
+                if app.session.view.folder_list {
+                    place_rows(app, ui, *account, &listed);
+                }
             }
             let end = ui.cursor().min.y;
+            // And what is kept on this computer, under a heading of its own (no account is
+            // dragged below it).
+            if app.session.view.folder_list && head(app, ui, ON_THIS_COMPUTER, tl!("On this computer"), Count::Nothing) {
+                place_rows(app, ui, 0, &listed);
+            }
             account_drop(app, ui, &blocks, end);
             drag_edge_scroll(ui);
             ui.add_space(8.0);
         });
         drag_ghost(app, ui);
     });
-    crate::mail_view::keep_pane_width(ui, "folders", &mut app.ui.folder_pane_width, shown.response.rect.width());
+    keep_side_width(app, ui, shown.response.rect);
 }
 
 /// What the window calls a folder: in English always its own name; in another interface language,
@@ -1443,21 +1850,28 @@ pub(crate) fn account_label(a: &Account) -> String {
     if a.is_archive() {
         return crate::i18n::fmt(tl!("Online Archive – {address}"), &[("address", a.email.trim())]);
     }
-    if a.name.trim().is_empty() { a.email.trim().to_string() } else { a.name.trim().to_string() }
+    // (Its name as names are shown, #454.)
+    a.shown_name(ACCOUNT_NAME)
 }
 
-/// An account's name where it is shown as it was given (a window's title, the problems of a
-/// run): its name, and an online archive's [`account_label`], so that the name it is kept under
-/// is never shown (#1818).
+/// Most characters of an account's name the window shows: all that Account Settings keeps
+/// (`account.edit` takes 254), since a folder search reads the same name (the window cuts a long
+/// one to its width).
+const ACCOUNT_NAME: usize = 254;
+
+/// An account's name where it is shown by itself (a window's title, the problems of a run):
+/// [`account_label`], its name as names are shown or its address (#454), and an online
+/// archive's as Outlook names it, never the name it is kept under (#1818).
 pub(crate) fn account_title(a: &Account) -> String {
-    if a.is_archive() { account_label(a) } else { a.name.clone() }
+    account_label(a)
 }
 
 /// The account as a folder row away from the pane names it: [`account_label`], and its address
 /// too when the owner named it, so that two mailboxes are told apart.
 pub(crate) fn account_name(a: &Account) -> String {
     let label = account_label(a);
-    let email = a.email.trim();
+    // (The address as the label shows it for an account without a name, so that it isn't said twice.)
+    let email = mailcraft_model::Address::new("", a.email.as_str()).shown_name(ACCOUNT_NAME);
     // (An archive's label has its address in it already.)
     if email.is_empty() || email == label || a.is_archive() { label } else { format!("{label} ({email})") }
 }
@@ -1467,8 +1881,9 @@ pub(crate) fn account_name(a: &Account) -> String {
 /// mailbox it is in, so that its Inbox is never taken for the owner's (#70).
 pub(crate) fn folder_label(mb: &Mailbox, f: &Folder) -> String {
     let Some(a) = mb.account(f.account).filter(|a| a.is_shared()) else { return folder_name(f).to_string() };
-    let mailbox = if a.name.trim().is_empty() { a.email.trim() } else { a.name.trim() };
-    crate::i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", folder_name(f)), ("mailbox", mailbox)])
+    // (The mailbox as names are shown, #454.)
+    let mailbox = a.shown_name(ACCOUNT_NAME);
+    crate::i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", folder_name(f)), ("mailbox", &mailbox)])
 }
 
 /// A folder's name on a row of a search of every mailbox (#195): [`folder_label`], and for a
@@ -1483,13 +1898,7 @@ pub(crate) fn result_folder_label(mb: &Mailbox, f: &Folder) -> String {
         Some(a) if !shared && twin() => {
             // (An online archive by the name the interface gives it, never the one it is kept
             // under, #1834 review.)
-            let account = if a.is_archive() {
-                account_label(a)
-            } else if a.name.trim().is_empty() {
-                a.email.trim().to_owned()
-            } else {
-                a.name.trim().to_owned()
-            };
+            let account = account_label(a);
             crate::i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", folder_name(f)), ("mailbox", &account)])
         }
         _ => folder_label(mb, f),
@@ -1521,7 +1930,9 @@ pub(crate) fn heading_name(app: &MailApp, a: &mailcraft_model::Account) -> Strin
     if a.is_archive() {
         return account_label(a);
     }
-    if app.shared_refused.contains_key(&a.id) { crate::i18n::fmt(tl!("{account} · No access"), &[("account", &a.name)]) } else { a.name.clone() }
+    // (Its name as names are shown, #454: the address when the name shows nothing.)
+    let name = a.shown_name(ACCOUNT_NAME);
+    if app.shared_refused.contains_key(&a.id) { crate::i18n::fmt(tl!("{account} · No access"), &[("account", &name)]) } else { name }
 }
 
 #[cfg(test)]
@@ -1562,7 +1973,7 @@ fn count_pill(ui: &Ui, t: &Tokens, r: Rect, count: Count, selected: bool) -> f32
     }
     let (fill, ink) = if matches!(count, Count::Unread(_)) { (t.accent_soft, t.accent_soft_text) } else { (t.pill_quiet, t.text_dim) };
     let fill = if selected && matches!(count, Count::Unread(_)) { t.surface } else { fill };
-    let galley = ui.painter().layout_no_wrap(count.digits(), bold(NAME_SIZE - 1.0), ink);
+    let galley = ui.painter().layout_no_wrap(count.text(), bold(NAME_SIZE - 1.0), ink);
     let w = (galley.size().x + 12.0).max(20.0);
     let pill = Rect::from_center_size(pos2(r.max.x - COUNT_RIGHT + 4.0 - w / 2.0, r.center().y), vec2(w, 18.0));
     ui.painter().rect_filled(pill, 9.0, fill);

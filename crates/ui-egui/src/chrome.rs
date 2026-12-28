@@ -19,7 +19,7 @@ fn qat_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) -
     let c = if enabled { t.icon } else { t.text_disabled };
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c, if enabled { t.accent } else { c });
     let sc = crate::widgets::shortcut_text(app, if id == "ui.sync" { "sync.request" } else { id });
-    let resp = resp.on_hover_text(if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
+    let resp = crate::widgets::tip(resp, if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
     if resp.clicked() && enabled {
         let _ = app.run(id, json!({}));
     }
@@ -63,7 +63,7 @@ fn pill(ui: &mut Ui, app: &mut MailApp, h: f32, icon: &str, label: &str, tip: &s
     icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, r.center().y), vec2(16.0, 16.0)), icon, t.icon, t.accent);
     ui.painter().text(pos2(text_x, r.center().y), align, label, font, t.text);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    if resp.on_hover_text(tip).clicked() {
+    if crate::widgets::tip(resp, tip).clicked() {
         let _ = app.run(id, json!({}));
     }
 }
@@ -452,8 +452,8 @@ pub(crate) fn sync_shown(app: &MailApp) -> SyncShown {
         } else {
             match progress.current().and_then(|r| app.session.mailbox.account(r.account)) {
                 Some(account) => {
-                    let name: String = account.name.chars().filter(|c| !c.is_control()).take(32).collect();
-                    crate::i18n::fmt(tl!("Updating {account}"), &[("account", name.trim())])
+                    // (Its name as names are shown, #454.)
+                    crate::i18n::fmt(tl!("Updating {account}"), &[("account", &account.shown_name(32))])
                 }
                 None => tl!("Send/Receive").to_string(),
             }
@@ -496,7 +496,8 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                     let st = |ui: &mut Ui, s: &str, color: egui::Color32| st_most(ui, s, color, f32::INFINITY);
                     match app.session.view.module {
                         Module::Mail => {
-                            let shown = mailcraft_engine::list::listed(&app.session.rows());
+                            let rows = app.session.rows();
+                            let shown = app.listed_in(&rows);
                             let folder = app.session.view.folder;
                             st(ui, &tln!(shown, "{n} item", "{n} items"), t.text_dim);
                             // (Counted once per change, not at every frame: `Session::folder_counts`.)
@@ -628,6 +629,21 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                                 && let Err(e) = app.run("ui.sync", json!({"account": account}))
                             {
                                 app.status(e);
+                            }
+                        }
+                        // A mail server turned the sign-in away without saying the password is
+                        // wrong (#2804): the box says what it said, and tries again or takes another.
+                        else if !app.sync_would_wait()
+                            && let Some((account, address)) = app.password_to_ask()
+                        {
+                            let link = ui.link(egui::RichText::new(tl!("Sign In Again")).size(STATUS_TEXT));
+                            app.hit.add("signInAgain", account, link.rect);
+                            let tip = crate::i18n::fmt(
+                                tl!("The server turned down the sign-in for {account}: type its password again"),
+                                &[("account", &address)],
+                            );
+                            if link.on_hover_text(tip).clicked() {
+                                app.open_password_question(account);
                             }
                         }
                         let shown_sync = sync_shown(app);

@@ -184,7 +184,8 @@ pub(crate) fn hint(app: &MailApp, id: &str) -> Option<Opens> {
 /// its own when there is no room for one is refused, unless the owner starts a new message or
 /// answers one (that one stays in the reading pane). An agent's are all refused: the reading pane is the owner's. Pop
 /// Out too, for a message that has no window yet.
-pub(crate) fn before_run(app: &MailApp, id: &str, params: &Value) -> Result<(), String> {
+pub(crate) fn before_run(app: &mut MailApp, id: &str, params: &Value) -> Result<(), String> {
+    super::let_go_of_gone(app);
     if !app.windows.full() {
         return Ok(());
     }
@@ -277,7 +278,7 @@ fn put_in_window(app: &mut MailApp, compose: u64, behind: bool) -> Result<u64, S
     if app.windows.full() {
         return Err(too_many());
     }
-    let window = app.windows.add(What::Compose { compose, tab: "Message" });
+    let window = app.windows.add(What::Compose { compose, tab: "Message" }, app.driven);
     if let Some(open) = app.windows.open.iter_mut().find(|w| w.id == window) {
         open.behind = behind;
         open.raise = !behind;
@@ -428,6 +429,9 @@ pub(super) fn follow_focus(app: &mut MailApp, ctx: &egui::Context) {
         && let Some(want) = self::target(app)
     {
         app.session.show_compose(want);
+        // The native menu was drawn this frame before the message became current, with its
+        // writing items greyed: draw it again (#2937).
+        ctx.request_repaint();
     }
 }
 
@@ -496,19 +500,23 @@ pub(crate) fn back(app: &mut MailApp, fronted: Option<Fronted>) {
 /// it, [`super::keys_of`]), and the body's chords (Ctrl+B, Z…) are the body's.
 fn run_keys(app: &mut MailApp, ctx: &egui::Context) {
     let in_body = crate::compose::editor::has_focus(ctx);
-    let pressed: Vec<(Key, egui::Modifiers)> = ctx.input(|i| {
-        i.events
-            .iter()
-            .filter_map(|e| match e {
-                egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((*key, *modifiers)),
-                _ => None,
-            })
-            .take(8)
-            .collect()
-    });
-    for (key, modifiers) in pressed {
+    let events = ctx.input(|i| i.events.clone());
+    let (mac, typing) = (crate::keys::on_mac(ctx), ctx.egui_wants_keyboard_input());
+    let pressed: Vec<(usize, Key, egui::Modifiers)> = events
+        .iter()
+        .enumerate()
+        .filter_map(|(at, e)| match e {
+            egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((at, *key, *modifiers)),
+            _ => None,
+        })
+        .take(8)
+        .collect();
+    for (at, key, modifiers) in pressed {
         let Some(name) = crate::keys::key_name(key) else { continue };
         let function = name.len() > 1 && name.starts_with('F') && name[1..].chars().all(|c| c.is_ascii_digit());
+        if typing && crate::keys::typed_by_chord(mac, &events, at) {
+            continue;
+        }
         if !(modifiers.command || modifiers.alt || function)
             || (in_body && modifiers.command && crate::compose::editor::owns_chord(app, ctx, key, modifiers))
         {

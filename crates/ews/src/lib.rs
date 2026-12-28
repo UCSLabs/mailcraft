@@ -106,6 +106,9 @@ pub mod reply;
 pub mod resolve;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+mod response_codes;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod run;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
@@ -143,6 +146,8 @@ mod archive_tests;
 #[cfg(test)]
 mod big_page_tests;
 #[cfg(test)]
+mod delete_check_end_tests;
+#[cfg(test)]
 mod delete_check_tests;
 #[cfg(test)]
 mod exchange2010_tests;
@@ -153,7 +158,11 @@ mod hostile_tests;
 #[cfg(test)]
 mod items_tests;
 #[cfg(test)]
+mod large_message_tests;
+#[cfg(test)]
 mod mail_tests;
+#[cfg(test)]
+mod many_folders_tests;
 #[cfg(test)]
 mod on_screen_tests;
 #[cfg(test)]
@@ -164,6 +173,8 @@ mod own_folders_tests;
 mod push_only_tests;
 #[cfg(test)]
 mod recipients_cut_tests;
+#[cfg(test)]
+mod refusal_code_tests;
 #[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]
@@ -190,7 +201,7 @@ pub use http::{EndpointError, HttpExchange, HttpRequest, HttpResponse, Method, S
 pub use items::{GetItemListed, GetItemMime, GetItemRecipients, ItemsPage, Listed, Recipients, Shape, SyncFolderItems};
 pub use ntlm::{Credentials as NtlmCredentials, NtlmError};
 pub use oof::{Audience, GetUserOofSettings, OofRun, OofSettings, OofState, SetUserOofSettings, automatic_replies};
-pub use reply::{Message, Reply};
+pub use reply::{Message, Reach, Reply};
 pub use resolve::{Candidate, RecipientKind, ResolveNames, Resolved};
 pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail, sync_mail_following};
 pub use soap::{Element, Version};

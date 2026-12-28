@@ -457,7 +457,7 @@ pub fn merged(mailbox: &Mailbox, keep: Id, others: &[Id], picks: &BTreeMap<Strin
     let contacts = members(mailbox, &all)?;
     for c in &contacts {
         if let Some(account) = super::remote::keeper(mailbox, &c.origin) {
-            let (name, who) = (c.name(), super::remote::who(account));
+            let (name, who) = (c.shown_name(80), super::remote::who(account));
             return Err(failed!(
                 "\"{name}\" is kept by the server of {who}. Changes made here are not sent back yet, so it can't be merged here.",
                 name,
@@ -511,6 +511,8 @@ pub fn merged(mailbox: &Mailbox, keep: Id, others: &[Id], picks: &BTreeMap<Strin
         }
     }
     out.favorite = contacts.iter().any(|c| c.favorite);
+    // (Which of a server's addresses each was: some may be another card's.)
+    out.addresses.iter_mut().for_each(|a| *a = a.text());
     // Merging contacts does not confirm any address an agent added (#891).
     out.by_agent = contacts.iter().any(|c| c.by_agent);
     // (Where each came from in an imported file all stay known, so that importing the file again

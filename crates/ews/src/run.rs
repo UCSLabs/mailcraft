@@ -44,19 +44,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use mailcraft_model::FolderKind;
 use mailcraft_model::sync::{
     ArchiveSeen, EwsFetchRequest, EwsFolderDeltas, EwsMailRequest, EwsMailResult, EwsMessagePage, EwsScope, EwsSignature, FolderChange,
-    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_THREAD_ASKS, ThreadOf,
+    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_LISTED_FOLDERS, MAX_THREAD_ASKS, ThreadOf,
 };
 
 use crate::client::Client;
 use crate::error::{Error, ResponseCode};
 use crate::folder::{DistinguishedFolder, FolderInfo, GetFolder, Store};
 use crate::hierarchy::SyncFolderHierarchy;
-use crate::http::{HttpExchange, RESPONSE_LIMIT, TransportError};
+use crate::http::{HttpExchange, MAX_RESPONSE_LIMIT, RESPONSE_LIMIT, TransportError};
 use crate::items::{
     GetItemConversations, GetItemListed, GetItemMime, GetItemRecipients, MAX_CONVERSATIONS, MAX_LISTED_ASKED, MAX_RECIPIENTS_ASKED, Shape,
     SyncFolderItems,
 };
-use crate::reply::Reply;
+use crate::reply::{Reach, Reply};
 use crate::soap::Element;
 use crate::userconfig::GetUserOptions;
 
@@ -71,14 +71,25 @@ pub(crate) const BUSY_TRIES: u32 = 3;
 /// The most folders one run reads, and the most pages of one folder.
 const MAX_FOLDERS: usize = 2_000;
 const MAX_PAGES: usize = 5_000;
-/// The most pages of the folder list one read follows.
-const MAX_HIERARCHY_PAGES: usize = 20;
+/// The most pages of the folder list one read follows: a run's, and the check's before a folder is
+/// deleted for good, so that a folder the check keeps on the server, having read the list to its
+/// end, comes back in the next read of the list afresh, which reads as far (#3087).
+pub(crate) const MAX_HIERARCHY_PAGES: usize = 50;
 /// The most messages one fetch asks for.
 const MAX_FETCH: usize = 100;
 /// The most octets one fetch holds at once: it keeps every message it fetched until it returns, so
 /// it stops asking when the next one, at the most an answer may weigh, could pass this (the same
 /// as a JMAP batch, and as the engine keeps of one).
 const MAX_BATCH_OCTETS: usize = 64 << 20;
+/// The largest message taken, in octets: as for a JMAP account, and as the engine keeps. One larger
+/// is named as such ([`GraphFetchResult::too_large`], #3129), never cut.
+pub const MAX_MESSAGE: usize = 50 << 20;
+// A batch has room for the largest message there is, and an answer for one in base64 with its lines
+// broken (four characters for three octets, and two more to a line of 76).
+const _: () = assert!(MAX_BATCH_OCTETS >= MAX_MESSAGE);
+const _: () = assert!(MAX_MESSAGE / 3 * 4 / 76 * 78 + (64 << 10) <= MAX_RESPONSE_LIMIT);
+/// The most folders above one of the server's own that are looked for in a list taken in part.
+const MAX_ABOVE: usize = 64;
 /// After this many folders in a row that couldn't be read, the run ends.
 const MAX_IN_A_ROW: usize = 3;
 /// The most `GetItem`s for recipients one page asks: a page of the most changes the model takes in,
@@ -92,7 +103,8 @@ pub(crate) enum Asked {
     /// The answer wasn't one that could be read.
     Bad,
     /// A request that makes or sends something went out and its answer was lost (or was none the
-    /// server's service would give): it may have happened, and it was not sent again.
+    /// server's service would give): it may have happened, and it was not sent again. Or a message
+    /// asked for whole ([`Run::ask_whole`]) didn't come in the time it had.
     Lost,
     /// A page of a folder holds a change that can't be taken in: the folder stays where it was.
     Unreadable,
@@ -150,6 +162,17 @@ impl Outcome {
     }
 }
 
+/// How a request is made.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// A read, or a set of a property: it may be made again.
+    Again,
+    /// The same, for an answer that carries a message whole and may weigh this much.
+    Whole(usize),
+    /// It makes or sends something: never made twice.
+    Once,
+}
+
 /// How many items, all told, a run asks for one at a time when the batch they were in failed.
 pub(crate) const ONE_AT_A_TIME: u32 = 200;
 
@@ -194,6 +217,9 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) page: u32,
     /// The pages were shrunk this run: said once, with no folder named.
     pub(crate) page_said: bool,
+    /// How many times a request was made again after a busy server's wait: what was read before one
+    /// may be minutes old (the check before a folder is deleted for good, #3141).
+    pub(crate) waits: u32,
 }
 
 /// No host saying which folder is on screen: the request's word stands.
@@ -221,6 +247,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             on_screen: &no_folder,
             page: PAGE,
             page_said: false,
+            waits: 0,
         }
     }
 }
@@ -228,22 +255,44 @@ impl<'a, E: HttpExchange> Run<'a, E> {
 impl<E: HttpExchange> Run<'_, E> {
     /// Sends `operation` and reads the answer with `read`, again after a busy server's wait.
     pub(crate) async fn ask<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>) -> Result<T, Asked> {
-        self.ask_with(operation, read, false).await
+        self.ask_with(operation, read, Way::Again, BUSY_TRIES).await
+    }
+
+    /// [`Run::ask`] for an answer that carries a message whole and may weigh `room`: one past that
+    /// is [`Asked::TooLarge`], and one that didn't come in its time is [`Asked::Lost`]. Either is
+    /// that message's trouble, not the server's.
+    async fn ask_whole<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>, room: usize) -> Result<T, Asked> {
+        self.ask_with(operation, read, Way::Whole(room), BUSY_TRIES).await
+    }
+
+    /// [`Run::ask`] for a request that rests on what was read just before it: a busy server isn't
+    /// waited for here but is [`Stop::Busy`] at once, so that the caller waits and reads that again.
+    pub(crate) async fn ask_now<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>) -> Result<T, Asked> {
+        self.ask_with(operation, read, Way::Again, 0).await
     }
 
     /// [`Run::ask`] for an operation that makes or sends something: never sent twice, and an answer
     /// that was lost, or that is none the service gives, is [`Asked::Lost`].
     pub(crate) async fn ask_once<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>) -> Result<T, Asked> {
-        self.ask_with(operation, read, true).await
+        self.ask_with(operation, read, Way::Once, BUSY_TRIES).await
     }
 
-    async fn ask_with<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>, once: bool) -> Result<T, Asked> {
+    /// `waits`: how many times a busy server is waited for before the request is given up.
+    async fn ask_with<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>, way: Way, waits: u32) -> Result<T, Asked> {
+        let once = way == Way::Once;
+        // (Whose caller does something about an answer too heavy.)
+        let whole = matches!(way, Way::Whole(_));
+        let tells_heavy = whole || (!once && operation.name() == SyncFolderItems::NAME);
         let mut tries = 0u32;
         loop {
             if self.cancel.load(Ordering::Relaxed) {
                 return Err(Asked::Stop(Stop::Cancelled));
             }
-            let called = if once { self.client.call_once(self.exchange, operation).await } else { self.client.call(self.exchange, operation).await };
+            let called = match way {
+                Way::Again => self.client.call(self.exchange, operation).await,
+                Way::Whole(room) => self.client.call_whole(self.exchange, operation, room).await,
+                Way::Once => self.client.call_once(self.exchange, operation).await,
+            };
             let outcome = match called {
                 Ok(reply) => read(&reply),
                 Err(error) => Err(error),
@@ -261,9 +310,10 @@ impl<E: HttpExchange> Run<'_, E> {
             match error {
                 Error::Busy { back_off_ms } => {
                     tries = tries.saturating_add(1);
-                    if tries > BUSY_TRIES {
+                    if tries > waits {
                         return Err(Asked::Stop(Stop::Busy(back_off_ms.div_ceil(1000).max(1))));
                     }
+                    self.waits = self.waits.saturating_add(1);
                     if !(self.wait)(back_off_ms) {
                         return Err(Asked::Stop(Stop::Cancelled));
                     }
@@ -277,10 +327,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 Error::Transport(TransportError::Tls) => return Err(Asked::Stop(Stop::Tls)),
                 Error::Transport(TransportError::Unreachable) => return Err(Asked::Stop(Stop::Unreachable)),
                 // (An answer past the limit is that request's own trouble: the run goes on without
-                // it — a folder's page excepted (#1783): that is asked smaller, and asked again.
+                // it — a folder's page excepted (#1783): that is asked smaller, and asked again;
+                // and a message whole, which is told as too large (#3129).
                 // A mutation's answer stays main's: lost, outcome unknown, never a plain failure.)
-                Error::Transport(TransportError::BodyTooLarge) if !once && operation.name() != SyncFolderItems::NAME => return Err(Asked::Bad),
-                Error::Transport(TransportError::BodyTooLarge) if !once && operation.name() == SyncFolderItems::NAME => return Err(Asked::TooLarge),
+                Error::Transport(TransportError::BodyTooLarge) if tells_heavy => return Err(Asked::TooLarge),
+                Error::Transport(TransportError::BodyTooLarge) if !once => return Err(Asked::Bad),
+                Error::Transport(TransportError::TimedOut) if whole => return Err(Asked::Lost),
                 Error::Transport(_) if once => return Err(Asked::Lost),
                 Error::Transport(_) => return Err(Asked::Stop(Stop::Unreachable)),
                 Error::Server(code) => return Err(Asked::Code(code)),
@@ -289,7 +341,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 Error::Unreadable => return Err(Asked::Unreadable),
                 // (The browser reader's own too-heavy answer: the page is asked smaller, and
                 // any other read is told as main tells it (#1783).)
-                Error::TooLarge if operation.name() == SyncFolderItems::NAME => return Err(Asked::TooLarge),
+                Error::TooLarge if tells_heavy => return Err(Asked::TooLarge),
                 _ => return Err(Asked::Bad),
             }
         }
@@ -388,6 +440,72 @@ fn server_outbox(deltas: &mut EwsFolderDeltas, specials: &Specials) -> Option<St
         });
     }
     None
+}
+
+/// What is taken of a folder list `read` that has more than [`MAX_LISTED_FOLDERS`] (#3144): the
+/// folders of a `kinds` of their own first, each after the folders it lies in, then the others from
+/// the top down, so that a folder is listed only with those above it. It is no complete list: it
+/// removes nothing.
+fn in_part(read: EwsFolderDeltas, kinds: &HashMap<String, FolderKind>) -> EwsFolderDeltas {
+    // (One fewer: the server's Outbox may be added, [`server_outbox`].)
+    const MOST: usize = MAX_LISTED_FOLDERS - 1;
+    let gone: HashSet<String> = read.deleted.into_iter().collect();
+    // (Named twice, as one moved while the list was read: once, where it was said to be last.)
+    let mut have: HashMap<String, GraphFolder> = HashMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for folder in read.changed {
+        if gone.contains(&folder.id) {
+            continue;
+        }
+        let id = folder.id.clone();
+        if have.insert(id.clone(), folder).is_none() {
+            order.push(id);
+        }
+    }
+    let mut under: HashMap<String, Vec<String>> = HashMap::new();
+    let mut wanted: Vec<String> = Vec::new();
+    for id in &order {
+        let Some(folder) = have.get(id) else { continue };
+        // (In a folder that isn't in the list: at the top here.)
+        match have.contains_key(&folder.parent) {
+            true => under.entry(folder.parent.clone()).or_default().push(id.clone()),
+            false => wanted.push(id.clone()),
+        }
+    }
+    let mut first: Vec<String> = Vec::new();
+    for id in order.iter().filter(|id| kinds.contains_key(*id)) {
+        let mut chain = vec![id.clone()];
+        while let Some(above) = chain.last().and_then(|id| have.get(id)).map(|f| f.parent.clone()) {
+            // (A folder may not lie in itself, however far up.)
+            if !have.contains_key(&above) || chain.contains(&above) {
+                break;
+            }
+            // (Deeper than is followed: it waits its turn from the top, never with only some of those above.)
+            if chain.len() > MAX_ABOVE {
+                chain.clear();
+                break;
+            }
+            chain.push(above);
+        }
+        first.extend(chain.into_iter().rev());
+    }
+    let mut changed: Vec<GraphFolder> = Vec::new();
+    let mut take = |id: &String| {
+        if changed.len() < MOST
+            && let Some(folder) = have.remove(id)
+        {
+            changed.push(folder);
+        }
+    };
+    first.iter().for_each(&mut take);
+    // (Each folder is under one other, so this ends; those in a ring are reached from nowhere.)
+    let mut at = 0usize;
+    while let Some(id) = wanted.get(at).cloned() {
+        at = at.saturating_add(1);
+        take(&id);
+        wanted.extend(under.remove(&id).unwrap_or_default());
+    }
+    EwsFolderDeltas { changed, in_part: true, ..EwsFolderDeltas::default() }
 }
 
 impl Specials {
@@ -489,20 +607,47 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok(out)
     }
 
-    /// The folder list from `state`: all of it (a read afresh when the state is lost). A read afresh
+    /// The folder list from `state`: all of it (a read afresh when the state is lost, or when more
+    /// changed since than is taken in). A mailbox with more folders than are listed
+    /// ([`MAX_LISTED_FOLDERS`]) is listed in part ([`in_part`]), as a Microsoft account's is (#3144):
+    /// as a delta, so that nothing is removed for not being in it, and with no state, so that the
+    /// next run reads it from the start again. A read afresh
     /// that passed over a mail folder it couldn't read says where that folder lies, so that the
-    /// folder (and the mail kept of it) isn't taken away for not being in it (#1108).
+    /// folder (and the mail kept of it) isn't taken away for not being in it (#1108). One with an
+    /// answer that isn't whole ([`Reach::Unread`]) says that any folder may be missing in it: nothing is
+    /// taken away for that, and the list goes on from where it ended, as past an unreadable folder whose
+    /// place it doesn't say (#3189). And it says which folders it names and doesn't have as a mail folder that
+    /// can be read ([`EwsFolderDeltas::named_only`]).
     async fn folders(&mut self, state: &str, specials: &Specials) -> Result<(EwsFolderDeltas, String), Asked> {
         let (mut state, mut deltas, mut tried_afresh) =
             (state.to_owned(), EwsFolderDeltas { afresh: state.is_empty(), ..EwsFolderDeltas::default() }, false);
         let mut skipped = 0usize;
         // (What is in `unreadable_in` already, looked up in one step: a server may name thousands.)
         let mut seen = std::collections::HashSet::new();
-        for _ in 0..MAX_HIERARCHY_PAGES {
+        // Where each folder lies that a read afresh has, and whether it is a mail folder; of one named again, the last.
+        let mut lies_in: HashMap<String, (String, bool)> = HashMap::new();
+        // (The pages of this read: a read afresh after a state the server no longer knows follows
+        // as many as any, the answer that refused the state not among them.)
+        let mut pages = 0usize;
+        while pages < MAX_HIERARCHY_PAGES {
+            pages = pages.saturating_add(1);
             let op = SyncFolderHierarchy::new(&state).in_store(self.store);
             match self.ask(&op.element(), &|reply| op.answer(reply)).await {
                 Ok(page) => {
                     skipped = skipped.saturating_add(page.skipped);
+                    // (Nor is it taken for whole past more folders that aren't mail folders than are held here.)
+                    deltas.unreadable_anywhere |= page.reach == Reach::Unread || skipped > MAX_LISTED_FOLDERS;
+                    if deltas.afresh {
+                        for (id, place) in page.order {
+                            // (Past those held, one that isn't a mail folder is taken out, as one deleted.)
+                            match place.filter(|(_, mail)| *mail || skipped <= MAX_LISTED_FOLDERS) {
+                                // (One whose id couldn't be read can't be named again.)
+                                Some((parent, _)) if id.is_empty() => deltas.named_only.push(parent),
+                                Some(place) => drop(lies_in.insert(id, place)),
+                                None => drop(lies_in.remove(&id)),
+                            }
+                        }
+                    }
                     for parent in page.unreadable {
                         // (A delta keeps none of it, and once anywhere is said nothing more is needed.)
                         if !deltas.afresh || deltas.unreadable_anywhere {
@@ -532,16 +677,55 @@ impl<E: HttpExchange> Run<'_, E> {
                         deltas.changed.push(folder);
                     }
                     deltas.deleted.extend(page.deleted);
+                    // (More than is ever taken in, `EwsMailResult::check`: no more of it is read and held.)
+                    if deltas.changed.len() > MAX_LISTED_FOLDERS || deltas.deleted.len() > MAX_LISTED_FOLDERS {
+                        if deltas.afresh {
+                            log::info!("ews folders: the mailbox has more folders than are listed; they are listed in part");
+                            // (What the list said last of a folder counts, as in a whole one below.)
+                            deltas.changed.retain(|f| lies_in.get(&f.id).is_some_and(|(_, mail)| *mail));
+                            deltas.deleted.retain(|id| !lies_in.contains_key(id));
+                            return Ok((in_part(deltas, &specials.kinds), String::new()));
+                        }
+                        (state, tried_afresh, skipped, pages) = (String::new(), true, 0, 0);
+                        seen.clear();
+                        deltas = EwsFolderDeltas { afresh: true, ..EwsFolderDeltas::default() };
+                        log::info!("ews folders: more changed than is taken in; reading the list afresh");
+                        continue;
+                    }
                     state = page.state;
                     if page.last {
                         if skipped > 0 {
                             log::info!("ews folders: {skipped} folders that are not mail folders or can't be read are left out");
                         }
+                        // (A folder is what the list said last: a mail folder that is a calendar by now goes here, as
+                        // one listed only as a calendar does. A delta gives all that was said, as it came.)
+                        if deltas.afresh {
+                            deltas.changed.retain(|f| lies_in.get(&f.id).is_some_and(|(_, mail)| *mail));
+                            deltas.deleted.retain(|id| !lies_in.contains_key(id));
+                            // What else the list names is on the server too, and stays here (#3189): a mail folder that
+                            // couldn't be read, and the places, also the one that a folder that couldn't be read again is
+                            // given in (of two given, the engine takes the last). But not what it has as another kind, nor
+                            // the top of the mail.
+                            let root = specials.root.as_deref().unwrap_or_default();
+                            let given: HashMap<&str, &str> = deltas.changed.iter().map(|f| (f.id.as_str(), f.parent.as_str())).collect();
+                            let named = lies_in.iter().flat_map(|(id, (parent, _))| [id, parent]).map(String::as_str);
+                            deltas.named_only.extend(named.chain(given.values().copied()).map(str::to_owned));
+                            let left_out = |at: &str| !given.contains_key(at) && lies_in.get(at).is_none_or(|(_, mail)| *mail);
+                            deltas.named_only.retain(|at| !at.is_empty() && at != root && left_out(at));
+                        }
+                        deltas.named_only.sort_unstable();
+                        deltas.named_only.dedup();
+                        // (More than the engine takes: which they are doesn't matter when nothing is removed.)
+                        if deltas.named_only.len() > MAX_LISTED_FOLDERS {
+                            (deltas.named_only, deltas.unreadable_anywhere) = (Vec::new(), true);
+                        }
                         if !deltas.afresh {
                             // (A delta removes nothing for not being in it: where they lie means nothing.)
                             (deltas.unreadable_in, deltas.unreadable_anywhere) = (Vec::new(), false);
                         } else if deltas.unreadable_anywhere {
-                            log::info!("ews folders: a mail folder couldn't be read, nor where it lies; nothing is removed for not being listed");
+                            log::info!(
+                                "ews folders: the list isn't whole, or a mail folder couldn't be read, nor where it lies; nothing is removed for not being listed"
+                            );
                         } else if !deltas.unreadable_in.is_empty() {
                             log::info!(
                                 "ews folders: mail folders in {} folders couldn't be read; what lies there is kept",
@@ -552,8 +736,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                 }
                 Err(Asked::Code(ResponseCode::InvalidSyncState)) if !tried_afresh => {
-                    (state, tried_afresh, skipped) = (String::new(), true, 0);
+                    (state, tried_afresh, skipped, pages) = (String::new(), true, 0, 0);
                     seen.clear();
+                    lies_in.clear();
                     deltas = EwsFolderDeltas { afresh: true, ..EwsFolderDeltas::default() };
                     log::info!("ews folders: the server no longer knows the folder list's state; reading it afresh");
                 }
@@ -627,22 +812,6 @@ pub async fn sync_mail_following<E: HttpExchange>(
     store_run(run, request, emit).await;
 }
 
-/// [`sync_mail`] of the folders of `store` (#1818).
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) async fn sync_store<E: HttpExchange>(
-    store: Store,
-    client: &Client,
-    exchange: &E,
-    request: &EwsMailRequest,
-    cancel: &AtomicBool,
-    wait: &mut dyn FnMut(u32) -> bool,
-    emit: &mut dyn FnMut(EwsMailResult),
-) {
-    let mut run = Run::new(client, exchange, cancel, wait);
-    run.store = store;
-    store_run(run, request, emit).await;
-}
-
 /// The run `run` makes of `request`, to its last piece.
 async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailRequest, emit: &mut dyn FnMut(EwsMailResult)) {
     let (client, exchange, cancel, store) = (run.client, run.exchange, run.cancel, run.store);
@@ -711,6 +880,7 @@ async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailReques
     };
     emit(EwsMailResult {
         archive,
+        archive_asked: request.archive_asked,
         errors: out.errors.clone(),
         busy_for: out.busy_for,
         // (Only a run of every folder is the end of a read that may take away what the server lacks.)
@@ -840,6 +1010,11 @@ impl<E: HttpExchange> Run<'_, E> {
                     return Ok(());
                 }
             };
+            // (Only a list in part has no state to go on from.)
+            if state.is_empty() {
+                out.incomplete = true;
+                out.line("This mailbox has more folders than MailCraft lists; the rest of them are only on the server");
+            }
             left_out = server_outbox(&mut deltas, &specials);
             deltas.well_known = specials.own(&self.own);
             order.extend(deltas.changed.iter().map(|f| f.id.clone()));
@@ -1146,8 +1321,10 @@ pub fn failed_run(request: &EwsMailRequest, why: &str) -> EwsMailResult {
 }
 
 /// Fetches the messages `request` names whole (their MIME content), one request each, and says
-/// which the server no longer has (`missing`) and which it wouldn't give (`failed`). `cancel` is
-/// read before every request; `wait` is as for [`sync_mail`].
+/// which the server no longer has (`missing`) and which it wouldn't give (`failed`), those that came
+/// and are larger than is taken ([`MAX_MESSAGE`]) among them (`too_large`). One that doesn't come, whatever its
+/// size, doesn't stop those after it. `cancel` is read before every request; `wait` is as for
+/// [`sync_mail`].
 pub async fn fetch_messages<E: HttpExchange>(
     client: &Client,
     exchange: &E,
@@ -1159,7 +1336,9 @@ pub async fn fetch_messages<E: HttpExchange>(
 }
 
 /// [`fetch_messages`], stopping before a request when what is held, with `room` more (the most one
-/// answer may weigh), would pass `limit`. The ids not asked for are left for the next fetch: they
+/// ordinary answer may weigh), would pass `limit`; and at a message too heavy for what is left of
+/// it, which has all of the next batch's room. (The first of a batch always has: so each batch gets
+/// further.) The ids not asked for are left for the next fetch: they
 /// are in none of the answer's lists.
 pub(crate) async fn fetch_batch<E: HttpExchange>(
     client: &Client,
@@ -1171,9 +1350,12 @@ pub(crate) async fn fetch_batch<E: HttpExchange>(
     room: usize,
 ) -> GraphFetchResult {
     let mut run = Run::new(client, exchange, cancel, wait);
-    let mut out = GraphFetchResult { account: request.account, email: request.email.clone(), ..GraphFetchResult::default() };
+    let (email, versions) = (request.email.clone(), request.versions.clone());
+    let mut out = GraphFetchResult { account: request.account, email, versions, ..GraphFetchResult::default() };
     let mut outcome = Outcome::default();
     let mut held = 0usize;
+    // The message before this one didn't come in its time.
+    let mut late = false;
     log::info!("ews fetch: {} messages asked, one request each", request.ids.len().min(MAX_FETCH));
     for id in request.ids.iter().take(MAX_FETCH) {
         if held > 0 && held.saturating_add(room) > limit {
@@ -1181,13 +1363,33 @@ pub(crate) async fn fetch_batch<E: HttpExchange>(
             break;
         }
         let op = GetItemMime::new(id);
-        match run.ask(&op.element(), &|reply| op.answer(reply)).await {
+        let whole = held == 0 || held.saturating_add(MAX_MESSAGE) <= limit;
+        let asked = run.ask_whole(&op.element(), &|reply| op.answer(reply), if whole { MAX_RESPONSE_LIMIT } else { RESPONSE_LIMIT }).await;
+        if !whole && matches!(asked, Err(Asked::TooLarge)) {
+            log::info!("ews fetch: stopped at {} messages; the next needs more room than is left", out.fetched.len());
+            break;
+        }
+        // (One that didn't come in its time is that message's trouble; two in a row, the server's.)
+        let slow = matches!(asked, Err(Asked::Lost));
+        let asked = if slow && late { Err(Asked::Stop(Stop::Unreachable)) } else { asked };
+        late = slow;
+        match asked {
+            Ok(mime) if mime.len() > MAX_MESSAGE => {
+                log::info!("ews fetch: a message is larger than is taken; its headers stay here");
+                out.too_large.push(id.clone());
+                out.failed.push(id.clone());
+            }
             Ok(mime) => {
                 held = held.saturating_add(mime.len());
                 out.fetched.push(GraphFetched { id: id.clone(), mime });
             }
             Err(Asked::Code(ResponseCode::ItemNotFound)) => out.missing.push(id.clone()),
-            Err(Asked::Code(_) | Asked::Bad | Asked::TooLarge | Asked::Lost | Asked::Unreadable) => out.failed.push(id.clone()),
+            // (An answer past what is read says nothing sure of the message in it.)
+            Err(Asked::TooLarge) => {
+                out.past_limit.push(id.clone());
+                out.failed.push(id.clone());
+            }
+            Err(Asked::Code(_) | Asked::Bad | Asked::Lost | Asked::Unreadable) => out.failed.push(id.clone()),
             Err(Asked::Stop(stop)) => {
                 if let Stop::Busy(seconds) = stop {
                     out.busy_for = Some(seconds.max(1));

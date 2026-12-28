@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-use mailcraft_model::{Action, Condition, FlagStatus, FolderKind, Id, Importance, Keep, Mailbox, Message};
+use mailcraft_model::{Action, Condition, FlagStatus, FolderKind, Id, Importance, Keep, Mailbox, Message, PostalAddress};
 use mailcraft_time::{Date, DateTime};
 use serde_json::{Value, json};
 
@@ -667,6 +667,62 @@ fn a_new_appointment_starts_at_the_next_half_hour() {
     assert_eq!(s.mailbox.event(id).unwrap().start.iso(), "2026-10-20T08:00:00");
 }
 
+/// `addresses` is all of a contact's postal addresses, `address` the first one alone.
+#[test]
+fn a_contacts_postal_addresses_are_set_together_or_the_first_alone() {
+    let mut s = session();
+    let streets = |s: &Session, id: Id| s.mailbox.contact(id).unwrap().addresses.iter().map(|a| a.street.clone()).collect::<Vec<_>>();
+    let two = json!([{"label": "home", "street": "1 Hill Street"}, 7, {"label": "other"}, {"label": "work", "street": "2 Dock Road"}]);
+    let id = run(&mut s, "people.new", json!({"first": "Noor", "addresses": two}))["id"].as_u64().unwrap();
+    // (What is no address, and one with nothing in it, is left out.)
+    assert_eq!(streets(&s, id), ["1 Hill Street", "2 Dock Road"]);
+    run(&mut s, "people.edit", json!({"id": id, "address": {"street": "3 Mill Lane"}}));
+    assert_eq!(streets(&s, id), ["3 Mill Lane", "2 Dock Road"]);
+    run(&mut s, "people.edit", json!({"id": id, "addresses": "x"}));
+    assert_eq!(streets(&s, id), ["3 Mill Lane", "2 Dock Road"]);
+    run(&mut s, "people.edit", json!({"id": id, "addresses": []}));
+    assert!(streets(&s, id).is_empty());
+    // At most a hundred, but a contact that has more already loses none.
+    let many = |n: usize| (0..n).map(|i| json!({"label": "work", "street": format!("{i} Dock Road")})).collect::<Vec<_>>();
+    run(&mut s, "people.edit", json!({"id": id, "addresses": many(150)}));
+    assert_eq!(streets(&s, id).len(), 100);
+    s.mailbox.contact_mut(id).unwrap().addresses = serde_json::from_value(json!(many(101))).unwrap();
+    let mut list = many(101);
+    list[0]["street"] = json!("1 Hill Street");
+    run(&mut s, "people.edit", json!({"id": id, "addresses": list}));
+    assert_eq!((streets(&s, id).len(), streets(&s, id)[0].as_str(), streets(&s, id)[100].as_str()), (101, "1 Hill Street", "100 Dock Road"));
+}
+
+/// #3036: an address sent with the key people.get lists keeps it, whatever its text becomes, so
+/// that its server's entry is edited rather than another; a key the contact doesn't have, or one
+/// two addresses claim, is kept by none, and an address sent as text alone has none.
+#[test]
+fn an_address_keeps_the_key_it_was_listed_with_and_no_other() {
+    let mut s = session();
+    let id = run(&mut s, "people.new", json!({"first": "Noor"}))["id"].as_u64().unwrap();
+    let at = |street: &str, key: &str| PostalAddress { label: "home".into(), street: street.into(), key: key.into(), ..Default::default() };
+    s.mailbox.contact_mut(id).unwrap().addresses = vec![at("1 Hill Street", "a1"), at("2 Dock Road", "a2")];
+    let keys = |s: &Session| s.mailbox.contact(id).unwrap().addresses.iter().map(|a| (a.street.clone(), a.key.clone())).collect::<Vec<_>>();
+    let pair = |street: &str, key: &str| (street.to_string(), key.to_string());
+    // As people.get lists them, edited, the first removed, one added.
+    let mut listed = run(&mut s, "people.get", json!({"id": id}))["addresses"].clone();
+    assert_eq!(listed[1]["key"], "a2");
+    listed[1]["street"] = json!("9 Quay");
+    listed[0] = json!({"label": "other", "street": "5 Station Lane"});
+    run(&mut s, "people.edit", json!({"id": id, "addresses": listed}));
+    assert_eq!(keys(&s), [pair("5 Station Lane", ""), pair("9 Quay", "a2")]);
+    // A key the contact has not, or one claimed twice: none keeps it.
+    let sent = json!([{"street": "1 Hill Street", "key": "a1"}, {"street": "7 Ropery Row", "key": "a2"}, {"street": "8 Quay", "key": "a2"}]);
+    run(&mut s, "people.edit", json!({"id": id, "addresses": sent}));
+    assert_eq!(keys(&s), [pair("1 Hill Street", ""), pair("7 Ropery Row", ""), pair("8 Quay", "")]);
+    // Text alone: none.
+    s.mailbox.contact_mut(id).unwrap().addresses = vec![at("1 Hill Street", "a1")];
+    run(&mut s, "people.edit", json!({"id": id, "address": {"street": "1 Hill Street"}}));
+    assert_eq!(keys(&s), [pair("1 Hill Street", "")]);
+    run(&mut s, "people.edit", json!({"id": id, "address": {"street": "2 Hill Street", "key": "zz"}, "addresses": [{"street": "x", "key": 7}]}));
+    assert_eq!(keys(&s), [pair("2 Hill Street", "")]);
+}
+
 #[test]
 fn people_and_tasks() {
     let mut s = session();
@@ -1224,7 +1280,7 @@ mod two_way {
     }
 
     fn moved(message: Id, from: &str, uid: u32, to_folder: Id, new_uid: u32, uid_validity: u32) -> Moved {
-        Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity, gone: false }
+        Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity, ..Default::default() }
     }
 
     fn apply(s: &mut Session, result: SyncResult) -> Value {
@@ -1678,6 +1734,121 @@ mod two_way {
                 message_id: String::new()
             }]
         );
+    }
+
+    /// A server that can't move copies, and may refuse to delete the original, or take too long
+    /// over it: the message is where it was moved to, and what is asked again is the original's
+    /// deletion, never the copy. The move can be undone all the while, as any other.
+    #[test]
+    fn an_original_left_by_a_copy_is_deleted_by_the_next_run_and_never_copied_again() {
+        // Deleted by the same run after all, or by the next one, which is asked to.
+        for by_the_next in [false, true] {
+            original_left_by_a_copy(by_the_next);
+        }
+    }
+
+    fn original_left_by_a_copy(by_the_next: bool) {
+        let (mut s, a, inbox, _) = synced();
+        let trash = folder(&s, a, FolderKind::Deleted);
+        let one = titled(&s, a, "One");
+        run(&mut s, "mail.delete", json!({"id": one}));
+        let copied = Moved { original_left: true, ..moved(one, "INBOX", 1, trash, 5, 10) };
+        apply(&mut s, SyncResult { account: a, moved: vec![copied], partial: true, ..Default::default() });
+        assert_eq!((state(&s, one).0, state(&s, one).1), (trash, 5));
+        let original = RemoteOp::Delete { from: "INBOX".into(), uid: 1 };
+        assert_eq!(request(&s, a).ops, std::slice::from_ref(&original));
+        // Still listed in the Inbox, it doesn't come down again.
+        let listed = news(Some(inbox), "INBOX", FolderKind::Inbox, 7, vec![from_server(1, "One")], vec![has(2, false, false), has(3, false, false)]);
+        assert_eq!(apply(&mut s, SyncResult { account: a, folders: vec![listed], ..Default::default() })["new"], 0);
+        // Undone, the message goes back from where it is now; the original still goes.
+        run(&mut s, "edit.undo", json!({}));
+        let ops = request(&s, a).ops;
+        assert!(ops.contains(&original) && ops.iter().any(|op| matches!(op, RemoteOp::Move { from, uid: 5, .. } if from == "Trash")), "{ops:?}");
+        run(&mut s, "edit.redo", json!({}));
+        let gone = vec![Deleted { from: "INBOX".into(), uid: 1 }];
+        let (originals_gone, deleted) = if by_the_next { (Vec::new(), gone) } else { (gone, Vec::new()) };
+        apply(&mut s, SyncResult { account: a, originals_gone, deleted, ..Default::default() });
+        assert!(request(&s, a).ops.is_empty(), "{:?}", request(&s, a).ops);
+        assert!(s.can_undo(), "no deletion the owner made, by the next run: {by_the_next}");
+    }
+
+    /// The server refuses to delete the original: it isn't asked again, and the message is shown
+    /// where it is as well as where it was moved to, as the owner was told. A rule that would move
+    /// it off again leaves it there, or every run would make another copy.
+    #[test]
+    fn an_original_the_server_wont_delete_is_shown_again_and_stays() {
+        let (mut s, a, inbox, archive) = synced();
+        let one = titled(&s, a, "One");
+        let ones =
+            json!({"name": "Ones", "conditions": [{"type": "subjectContains", "value": "One"}], "actions": [{"type": "moveTo", "value": archive}]});
+        run(&mut s, "rules.add", ones);
+        run(&mut s, "mail.archive", json!({"id": one}));
+        let copied = Moved { original_left: true, ..moved(one, "INBOX", 1, archive, 5, 8) };
+        let refused = vec![Deleted { from: "INBOX".into(), uid: 1 }];
+        apply(&mut s, SyncResult { account: a, moved: vec![copied], delete_refused: refused, ..Default::default() });
+        let asked = request(&s, a);
+        assert!(asked.ops.is_empty() && s.mailbox.pending.is_empty(), "{:?}", s.mailbox.pending);
+        // The next run asks for it, however far the folder has been read.
+        let state = asked.folders.iter().find(|f| f.id == inbox).unwrap();
+        assert!(!state.known_uids.contains(&1) && state.failing.get(&1) == Some(&0), "{state:?}");
+        let listed = news(Some(inbox), "INBOX", FolderKind::Inbox, 7, vec![from_server(1, "One")], vec![has(2, false, false), has(3, false, false)]);
+        assert_eq!(apply(&mut s, SyncResult { account: a, folders: vec![listed], ..Default::default() })["new"], 0, "nothing new came");
+        assert!(request(&s, a).ops.is_empty() && s.mailbox.pending.is_empty(), "{:?}", request(&s, a).ops);
+        let in_folder = |folder| s.mailbox.messages_in(folder).filter(|m| m.subject == "One").map(|m| m.uid).collect::<Vec<_>>();
+        assert_eq!((in_folder(inbox), in_folder(archive)), (vec![1], vec![5]));
+    }
+
+    /// The move undone while the server copied the message, and nothing heard of the original since:
+    /// the message goes back from the copy, and the original goes, so that one is left, where the
+    /// owner put it back. Also when the server didn't say where the copy is.
+    #[test]
+    fn a_move_undone_while_it_was_copied_leaves_one_message_where_it_was() {
+        for new_uid in [5, 0] {
+            let (mut s, a, inbox, archive) = synced();
+            let one = titled(&s, a, "One");
+            run(&mut s, "mail.archive", json!({"id": one}));
+            run(&mut s, "edit.undo", json!({}));
+            let copied = Moved { original_left: true, ..moved(one, "INBOX", 1, archive, new_uid, if new_uid == 0 { 0 } else { 8 }) };
+            apply(&mut s, SyncResult { account: a, moved: vec![copied], partial: true, ..Default::default() });
+            assert_eq!(state(&s, one).0, inbox);
+            assert!(request(&s, a).ops.contains(&RemoteOp::Delete { from: "INBOX".into(), uid: 1 }), "{:?}", request(&s, a).ops);
+            if new_uid == 0 {
+                // The copy comes down, and is known by its Message-ID.
+                let copy = Message { uid: 5, ..from_server(1, "One") };
+                let listed =
+                    FolderDelta { complete: true, ..news(Some(archive), "Archive", FolderKind::Archive, 8, vec![copy], vec![has(1, false, false)]) };
+                apply(&mut s, SyncResult { account: a, folders: vec![listed], ..Default::default() });
+            }
+            let ops = request(&s, a).ops;
+            assert!(ops.iter().any(|op| matches!(op, RemoteOp::Move { from, uid: 5, to, .. } if from == "Archive" && to == "INBOX")), "{ops:?}");
+            assert_eq!(s.mailbox.messages.values().filter(|m| m.account == a && m.subject == "One").count(), 1);
+        }
+    }
+
+    /// The original is known by its Message-ID and what it says of itself, as any message deleted
+    /// for good: the mailbox numbered anew, it is found again. Not once the message is back in
+    /// that folder: which of the two is the original can't be told then.
+    #[test]
+    fn an_original_left_by_a_copy_is_found_again_in_a_mailbox_numbered_anew() {
+        for back in [false, true] {
+            let (mut s, a, inbox, archive) = synced();
+            let one = titled(&s, a, "One");
+            run(&mut s, "mail.archive", json!({"id": one}));
+            let copied = Moved { original_left: true, ..moved(one, "INBOX", 1, archive, 5, 8) };
+            apply(&mut s, SyncResult { account: a, moved: vec![copied], partial: true, ..Default::default() });
+            if back {
+                run(&mut s, "edit.undo", json!({}));
+                apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "Archive", 5, inbox, 9, 7)], ..Default::default() });
+            }
+            let anew = [(1, "One"), (2, "Two"), (3, "Three")].map(|(uid, subject)| Message { uid: uid + 20, ..from_server(uid, subject) }).to_vec();
+            let listed = FolderDelta { complete: true, ..news(Some(inbox), "INBOX", FolderKind::Inbox, 70, anew, vec![]) };
+            let listed = SyncResult { account: a, folders: vec![listed], ..Default::default() };
+            apply(&mut s, listed);
+            let asked = if back { Vec::new() } else { vec![RemoteOp::Delete { from: "INBOX".into(), uid: 21 }] };
+            assert_eq!(request(&s, a).ops, asked, "back: {back}");
+            let shown = s.mailbox.messages_in(inbox).filter(|m| m.subject == "One").count();
+            assert_eq!(shown, usize::from(back), "back: {back}");
+        }
     }
 
     /// Deleted for good while the run moved it into Deleted Items: the run's answer turns the
@@ -2371,7 +2542,14 @@ mod two_way {
             s.mailbox.pending,
             [
                 Pending::Move { account: a, message: two, from: "INBOX".into(), uid: 0, synced: Some(has(0, false, false)), to: archive },
-                Pending::Delete { account: a, from: "INBOX".into(), uid: 0, message_id: "three@mail.example".into(), seen: three_seen.clone() },
+                Pending::Delete {
+                    account: a,
+                    from: "INBOX".into(),
+                    uid: 0,
+                    message_id: "three@mail.example".into(),
+                    seen: three_seen.clone(),
+                    original: false
+                },
                 Pending::Move { account: a, message: filed, from: "Archive".into(), uid: 1, synced: Some(has(1, false, false)), to: deleted },
             ]
         );
@@ -3485,6 +3663,8 @@ fn hostile_params_never_panic() {
         json!(-1),
         json!({"id": -1, "ids": [-1, 0, 1.5, "x", null, 18446744073709551615u64], "folder": 0, "index": 1e300, "value": {"deep": [[[]]]}}),
         json!({"id": 18446744073709551615u64, "folder": 18446744073709551615u64, "parent": "x", "account": 1e19, "calendar": -5}),
+        json!({"by": "date", "descending": 1, "then": [{"by": "categories"}, {"by": null}, 5, [], {"by": "read", "descending": "x"}]}),
+        json!({"by": "read", "then": {"by": "date"}}),
         json!({"id": 1, "name": "", "title": "", "category": "", "query": "\"\"\"", "by": "nothing", "value": "nothing", "response": "maybe"}),
         json!({"name": "\u{0}\r\n/\\..", "title": "x".repeat(100_000), "category": "\u{202e}", "to": "a@b,;;<<>>\"", "subject": "\r\nBcc: x@example.org", "body": "\u{0}"}),
         json!({"start": "9999-12-31T23:59", "end": "0001-01-01", "date": "9999-12-31", "due": "0000-00-00", "from": "9999-01-01", "to": "0001-01-01", "occurrence": "x", "minutes": 1e300, "reminder": -1}),
@@ -3586,6 +3766,8 @@ fn hostile_params_never_panic() {
             ],
             "contacts": [{"id": "c-1", "displayName": "\u{0}", "emails": [{"value": "a@b.example\r\nBcc: x@example.org"}], "birthday": {"year": 0, "month": 13, "day": 32}}, {"id": "c-1"}, {}],
         }}),
+        // Sender addresses' kinds (#1313): unknown, of the wrong type, none.
+        json!({"id": 1, "addresses": [{"email": "a@example.org", "kind": "boss"}, {"email": "b@example.org", "kind": 5}, {"email": "c@example.org", "kind": null}, {"email": "d@example.org", "kind": "sendAs", "displayName": "\u{0}"}]}),
     ];
     let mut s = session();
     // Shared mailboxes switched on, under a Microsoft account, so that their commands get past
@@ -3644,7 +3826,7 @@ fn hostile_params_never_panic() {
     // Calendar and contacts servers (#209), switched on so that their commands get past the door:
     // homes that are none, too many, or not lists; names and pins that are none; answers that make
     // no sense.
-    s.dav_enabled = true;
+    s.switch_dav(Some("1"));
     junk.push(
         json!({"id": ews, "calendarHomes": ["https://dav.example.org/cal/", "http://evil.example/", "https://u:p@x.example/", 5, null, "\u{0}"]}),
     );

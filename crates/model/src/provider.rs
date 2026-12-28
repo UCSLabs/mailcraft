@@ -232,6 +232,7 @@ pub fn by_domain(domain: &str) -> Option<Preset> {
         "zoho.com" | "zohomail.com" => with_password("Zoho", "imap.zoho.com", ("smtp.zoho.com", 465, tls), ""),
         "gmx.com" | "gmx.us" => with_password("GMX", "imap.gmx.com", ("mail.gmx.com", 587, starttls), ""),
         "gmx.net" | "gmx.de" | "gmx.at" | "gmx.ch" => with_password("GMX", "imap.gmx.net", ("mail.gmx.net", 587, starttls), ""),
+        "web.de" => with_password("WEB.DE", "imap.web.de", ("smtp.web.de", 587, starttls), ""),
         "mail.com" => with_password("mail.com", "imap.mail.com", ("smtp.mail.com", 587, starttls), ""),
         d if d == "ymail.com" || d == "rocketmail.com" || d.starts_with("yahoo.") => {
             with_password("Yahoo", "imap.mail.yahoo.com", ("smtp.mail.yahoo.com", 465, tls), APP_PASSWORD)

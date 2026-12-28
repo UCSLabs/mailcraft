@@ -397,13 +397,20 @@ impl RemoteContact {
         labeled(&mut self.phones, &|number: &str| line(number, MAX_LINE));
         self.addresses = std::mem::take(&mut self.addresses)
             .into_iter()
-            .map(|a| PostalAddress {
-                label: line(&a.label, MAX_LINE),
-                street: text(&a.street, MAX_LINE),
-                city: line(&a.city, MAX_LINE),
-                region: line(&a.region, MAX_LINE),
-                postal_code: line(&a.postal_code, MAX_LINE),
-                country: line(&a.country, MAX_LINE),
+            .map(|a| {
+                // A key that isn't one as it came, or without what its entry said (cut to no
+                // more than the parts it is made of may be), names no entry.
+                let known = !a.key.is_empty() && key(&a.key) == a.key && !a.read_as.is_empty() && a.read_as.len() <= 6 * (MAX_LINE * 4 + 1);
+                PostalAddress {
+                    label: line(&a.label, MAX_LINE),
+                    street: text(&a.street, MAX_LINE),
+                    city: line(&a.city, MAX_LINE),
+                    region: line(&a.region, MAX_LINE),
+                    postal_code: line(&a.postal_code, MAX_LINE),
+                    country: line(&a.country, MAX_LINE),
+                    key: if known { a.key.clone() } else { String::new() },
+                    read_as: if known { a.read_as.clone() } else { String::new() },
+                }
             })
             .filter(|a| !a.is_empty())
             .take(MAX_ENTRIES)
@@ -457,6 +464,11 @@ pub struct EventsDownload {
     /// shown as such ([`crate::Rights::FreeBusy`]).
     #[serde(skip_serializing_if = "is_false")]
     pub free_busy: bool,
+    /// The server said nothing in the calendar changed since it was last read whole (#2594): the
+    /// stretch counts as read, and nothing here is changed or removed for it. `events` and `gone`
+    /// are empty.
+    #[serde(skip_serializing_if = "is_false")]
+    pub unchanged: bool,
 }
 
 impl EventsDownload {
@@ -624,6 +636,25 @@ pub struct EventChange {
     /// within one account.
     #[serde(skip_serializing_if = "is_no_id")]
     pub copy_account: Id,
+    /// For a calendar server (#209 D6): the event as each put of it went that brought no answer.
+    /// The server may have taken one of them, which the next read of the event shows. Oldest
+    /// first, [`MAX_TRIED`] at most, and empty once a read or an answer has settled it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tried: Vec<Event>,
+    /// For a calendar server (#209 D6): it was asked to delete the event, and no answer came, so
+    /// it may have. On a change, the deletion was undone here since.
+    #[serde(skip_serializing_if = "is_false")]
+    pub asked: bool,
+}
+
+/// Most versions of an event kept in [`EventChange::tried`].
+pub const MAX_TRIED: usize = 8;
+
+impl EventChange {
+    /// Whether the server may have taken something of this already, its answer lost.
+    pub fn unsettled(&self) -> bool {
+        self.asked || !self.tried.is_empty()
+    }
 }
 
 fn is_no_id(id: &Id) -> bool {
@@ -1061,6 +1092,11 @@ pub struct EventsUploaded {
     /// The server stopped taking the sign-in part-way: a new one is needed for the rest.
     #[serde(skip_serializing_if = "is_false")]
     pub token_refused: bool,
+    /// The server is busy, or couldn't be reached: nothing more is to be asked of it now, for this
+    /// upload or another (#2353). A change that merely failed doesn't say so. (Only an upload to
+    /// Microsoft Graph says it: an Exchange server's stops by itself.)
+    #[serde(skip_serializing_if = "is_false")]
+    pub paused: bool,
     /// What the server made of the upload's rename of a category ([`EventsUpload::rename`], #851).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub renamed: Option<CategoryRenamed>,

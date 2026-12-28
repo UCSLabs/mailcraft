@@ -92,18 +92,45 @@ fn a_wrong_password_is_an_auth_error_that_never_shows_it() {
     let mut s = Script::new("A0001 NO [AUTHENTICATIONFAILED] no user ada with password hunter2\r\n");
     let mut imap = Imap::resume(&mut s);
     let err = imap.login("ada", "hunter2").unwrap_err();
-    assert_eq!(err, ProtoError::Auth("[AUTHENTICATIONFAILED] no user ada with password ***".into()));
+    assert_eq!(err, ProtoError::Auth(Text::verbatim_answer("[AUTHENTICATIONFAILED] no user ada with password ***", "NO", Some("LOGIN"))));
     assert!(!imap.is_authenticated());
     assert!(!format!("{err} {err:?} {imap:?}").contains("hunter2"));
 
-    // BAD is not about the password.
+    // BAD doesn't say that it is wrong, but it was shown and not taken (#2804).
     let mut s = Script::new("A0001 BAD what\r\n");
-    assert_eq!(Imap::resume(&mut s).login("ada", "hunter2"), Err(ProtoError::Rejected("what".into())));
+    let mut imap = Imap::resume(&mut s);
+    assert_eq!(imap.login("ada", "hunter2"), Err(ProtoError::NotSignedIn(Text::verbatim_answer("what", "BAD", Some("LOGIN")))));
+    assert!(imap.password_was_sent() && !imap.password_was_refused());
+    // One with no words to it says how it answered too.
+    let mut s = Script::new("A0001 NO\r\n");
+    let refused = said!("the command was refused").answered("NO", Some("LOGIN"));
+    assert_eq!(Imap::resume(&mut s).login("ada", "hunter2"), Err(ProtoError::NotSignedIn(refused)));
 
     // Refused before the literal went out: the password is never sent.
     let mut s = Script::new("A0001 NO no literals here\r\n");
-    assert!(matches!(Imap::resume(&mut s).login("ada", "pässwörd"), Err(ProtoError::Auth(_))));
+    assert!(matches!(Imap::resume(&mut s).login("ada", "pässwörd"), Err(ProtoError::NotSignedIn(_))));
     assert_eq!(s.sent(), "A0001 LOGIN \"ada\" {10}\r\n");
+
+    // Whatever ends LOGIN before the password's turn, it wasn't shown (#2804), and a no can't be about it.
+    for (user, replies, sent) in [
+        ("ada", "", false),
+        ("ada", "A0001 NO [AUTHENTICATIONFAILED] no\r\n", false),
+        ("ädä", "", false),
+        ("ädä", "+ go on\r\n", false),
+        ("ada", "+ go on\r\n", true),
+        ("ädä", "+ go on\r\n+ go on\r\n", true),
+    ] {
+        let mut s = Script::new(replies);
+        let mut imap = Imap::resume(&mut s);
+        assert!(imap.login(user, "pässwörd").is_err());
+        assert_eq!((imap.password_was_sent(), imap.password_was_refused()), (sent, false), "{user} {replies}");
+        assert_eq!(s.sent().contains("pässwörd"), sent, "{user} {replies}");
+    }
+    for user in ["ada", "ädä"] {
+        let mut s = Script::new(if user == "ada" { "" } else { "+ go on\r\n" });
+        let mut imap = Imap::resume(&mut s);
+        assert!(imap.login(user, "hunter2").is_err() && imap.password_was_sent(), "{user}");
+    }
 
     // Nothing at all is sent when it can't be.
     let mut s = Script::new("A0001 OK welcome\r\n");
@@ -115,7 +142,7 @@ fn a_wrong_password_is_an_auth_error_that_never_shows_it() {
 fn no_password_for_a_server_that_disabled_login() {
     let mut s = Script::new("* OK [CAPABILITY IMAP4rev1 STARTTLS LOGINDISABLED] ready\r\nA0001 OK welcome\r\n");
     let mut imap = Imap::connect(&mut s).unwrap();
-    assert!(matches!(imap.login("ada", "hunter2"), Err(ProtoError::Auth(_))));
+    assert!(matches!(imap.login("ada", "hunter2"), Err(ProtoError::SignInBusy(_))));
     assert_eq!(s.sent(), "");
 }
 
@@ -163,7 +190,7 @@ fn a_refused_token_is_an_auth_error_that_never_shows_it() {
     let mut s = Script::new(format!("{caps}{reasons}A0001 NO [AUTHENTICATIONFAILED] no good: {TOKEN} ({payload})\r\n"));
     let mut imap = Imap::connect(&mut s).unwrap();
     let err = imap.authenticate_xoauth2("ada@example.org", TOKEN).unwrap_err();
-    assert_eq!(err, ProtoError::Auth("[AUTHENTICATIONFAILED] no good: *** (***)".into()));
+    assert_eq!(err, ProtoError::Auth(Text::verbatim_answer("[AUTHENTICATIONFAILED] no good: *** (***)", "NO", Some("AUTHENTICATE"))));
     assert!(!imap.is_authenticated());
     assert!(!format!("{err} {err:?} {imap:?}").contains(TOKEN));
     assert_eq!(s.sent(), format!("A0001 AUTHENTICATE XOAUTH2 {payload}\r\n\r\n"));
@@ -172,12 +199,18 @@ fn a_refused_token_is_an_auth_error_that_never_shows_it() {
     // The same after a go-ahead.
     let mut s = Script::new(format!("+ \r\n{reasons}A0001 NO AUTHENTICATE failed.\r\n"));
     let mut imap = Imap::resume(&mut s);
-    assert_eq!(imap.authenticate_xoauth2("ada@example.org", TOKEN), Err(ProtoError::Auth("AUTHENTICATE failed.".into())));
+    assert_eq!(
+        imap.authenticate_xoauth2("ada@example.org", TOKEN),
+        Err(ProtoError::Auth(Text::verbatim_answer("AUTHENTICATE failed.", "NO", Some("AUTHENTICATE"))))
+    );
     assert_eq!(s.sent(), format!("A0001 AUTHENTICATE XOAUTH2\r\n{payload}\r\n\r\n"));
 
     // Refused in one word, without reasons.
     let mut s = Script::new("+ \r\nA0001 NO AUTHENTICATE failed.\r\n");
-    assert_eq!(Imap::resume(&mut s).authenticate_xoauth2("ada@example.org", TOKEN), Err(ProtoError::Auth("AUTHENTICATE failed.".into())));
+    assert_eq!(
+        Imap::resume(&mut s).authenticate_xoauth2("ada@example.org", TOKEN),
+        Err(ProtoError::Auth(Text::verbatim_answer("AUTHENTICATE failed.", "NO", Some("AUTHENTICATE"))))
+    );
     assert_eq!(s.sent(), format!("A0001 AUTHENTICATE XOAUTH2\r\n{payload}\r\n"));
 
     // A token echoed in a long answer is hidden before the answer is shortened.
@@ -195,15 +228,21 @@ fn a_token_refused_for_a_passing_outage_is_not_a_refused_sign_in() {
     // that the token is bad; tried again later like a refused session, not asked for anew.
     let mut s = Script::new("* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=XOAUTH2] ready\r\nA0001 NO [UNAVAILABLE] try later\r\n");
     let mut imap = Imap::connect(&mut s).unwrap();
-    assert_eq!(imap.authenticate_xoauth2("ada@example.org", TOKEN), Err(ProtoError::Rejected("[UNAVAILABLE] try later".into())));
+    assert_eq!(
+        imap.authenticate_xoauth2("ada@example.org", TOKEN),
+        Err(ProtoError::Rejected(Text::verbatim_answer("[UNAVAILABLE] try later", "NO", Some("AUTHENTICATE"))))
+    );
     assert!(!imap.is_authenticated());
 }
 
 #[test]
 fn a_server_without_the_mechanism_never_sees_the_token() {
     for (server, expected) in [
-        ("A0001 NO [CANNOT] unsupported authentication mechanism\r\n", ProtoError::Auth("[CANNOT] unsupported authentication mechanism".into())),
-        ("A0001 BAD what\r\n", ProtoError::Rejected("what".into())),
+        (
+            "A0001 NO [CANNOT] unsupported authentication mechanism\r\n",
+            ProtoError::Auth(Text::verbatim_answer("[CANNOT] unsupported authentication mechanism", "NO", Some("AUTHENTICATE"))),
+        ),
+        ("A0001 BAD what\r\n", ProtoError::Rejected(Text::verbatim_answer("what", "BAD", Some("AUTHENTICATE")))),
         // "Signed in" without having been shown anything can't be true.
         ("A0001 OK welcome\r\n", ProtoError::Protocol(said!("the server ended the command early"))),
     ] {
@@ -298,6 +337,80 @@ fn opening_a_mailbox() {
     // A name the server wrote in UTF-8 goes back as a literal.
     assert_eq!(imap.select("Entwürfe", true).unwrap(), Selected { exists: 3, uid_validity: 0, uid_next: 0 });
     assert_eq!(s.sent(), "A0001 EXAMINE \"Sent Items\"\r\nA0002 SELECT \"INBOX\"\r\nA0003 EXAMINE \"Nowhere\"\r\nA0004 EXAMINE {9}\r\nEntwürfe\r\n");
+}
+
+#[test]
+fn opening_a_mailbox_skips_overlong_untagged_lines() {
+    let keywords: String = (0..6_000).map(|n| format!(" $CustomTag{n:05}")).collect();
+    assert!(keywords.len() > MAX_LINE);
+    let mut server = String::new();
+    server += &format!("* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft{keywords})\r\n");
+    server += &format!("* OK [PERMANENTFLAGS (\\Deleted \\Seen{keywords} \\*)] Flags permitted.\r\n");
+    server += "* 172 EXISTS\r\n* 1 RECENT\r\n";
+    server += "* OK [UIDVALIDITY 3857529045] UIDs valid\r\n* OK [UIDNEXT 4392] Predicted next UID\r\n";
+    server += "A0001 OK [READ-ONLY] EXAMINE completed\r\n";
+    // After SELECT/EXAMINE finishes, even over-long `* FLAGS` lines are refused again as usual.
+    server += &format!("* FLAGS (\\Seen{keywords})\r\nA0002 OK done\r\n");
+    let mut s = Script::whole(server);
+    let mut imap = Imap::resume(&mut s);
+    assert_eq!(imap.select("INBOX", true).unwrap(), Selected { exists: 172, uid_validity: 3_857_529_045, uid_next: 4392 });
+    assert!(matches!(imap.uid_search_header("Message-ID", "x"), Err(ProtoError::Protocol(_))));
+
+    // Limit restoration also holds when SELECT/EXAMINE fails with tagged NO.
+    let mut after_no = String::from("A0001 NO no such mailbox\r\n");
+    after_no += &format!("* FLAGS (\\Seen{keywords})\r\nA0002 OK done\r\n");
+    let mut s = Script::whole(after_no);
+    let mut imap = Imap::resume(&mut s);
+    assert!(matches!(imap.select("Nowhere", true), Err(ProtoError::Rejected(_))));
+    assert!(matches!(imap.uid_search_header("Message-ID", "x"), Err(ProtoError::Protocol(_))));
+
+    // Lowercase flag lines (and status text ending in `}`, which is not a literal) are skipped too.
+    let mut lower = String::new();
+    lower += &format!("* flags (\\Seen{keywords})\r\n");
+    lower += &format!("* ok [permanentflags (\\Seen{keywords})] ok {{5}}\r\n");
+    lower += "* 5 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n* OK [UIDNEXT 9] ok\r\nA0001 OK done\r\n";
+    let mut s = Script::whole(lower);
+    assert_eq!(Imap::resume(&mut s).select("INBOX", true).unwrap(), Selected { exists: 5, uid_validity: 7, uid_next: 9 });
+
+    // An over-long UIDVALIDITY (or any non-flag untagged line) is never skipped, so select cannot
+    // silently succeed with uid_validity = 0 and trigger a false FolderSync reset.
+    let mut long_uv = String::new();
+    long_uv += "* 172 EXISTS\r\n";
+    long_uv += &format!("* OK [UIDVALIDITY 3857529045]{keywords}\r\n");
+    long_uv += "* OK [UIDNEXT 4392] Predicted next UID\r\nA0001 OK done\r\n";
+    let mut s = Script::whole(long_uv);
+    assert!(matches!(Imap::resume(&mut s).select("INBOX", true), Err(ProtoError::Protocol(_))));
+
+    // An over-long FLAGS line ending in a literal marker (`{n}`) is rejected rather than skipped,
+    // so literal bytes cannot be smuggled in as a fake tagged OK completion.
+    let mut smuggle = format!("* FLAGS (\\Seen{keywords} {{16}}\r\nA0001 OK inner\r\n");
+    smuggle += ")\r\nA0001 OK real\r\n";
+    let mut s = Script::whole(smuggle);
+    assert!(matches!(Imap::resume(&mut s).select("INBOX", true), Err(ProtoError::Protocol(_))));
+
+    // A tagged response longer than MAX_LINE is never skipped.
+    let mut s = Script::whole(format!("A0001 OK{keywords}\r\n"));
+    assert!(matches!(Imap::resume(&mut s).select("INBOX", true), Err(ProtoError::Protocol(_))));
+
+    // A single untagged line past MAX_SKIPPED (4 MB) is still refused.
+    let mut huge = b"* FLAGS (".to_vec();
+    huge.extend(std::iter::repeat_n(b'x', 4 * 1024 * 1024 + 16));
+    huge.extend_from_slice(b")\r\nA0001 OK done\r\n");
+    let mut s = Script::whole(huge);
+    assert!(matches!(Imap::resume(&mut s).select("INBOX", true), Err(ProtoError::Protocol(_))));
+
+    // Skipped bytes count against MAX_COMMAND_TEXT (32 MB): 9 lines of 4 MB exceed the budget.
+    let mut line = b"* FLAGS (".to_vec();
+    line.extend(std::iter::repeat_n(b'x', 4 * 1024 * 1024 - 16));
+    line.extend_from_slice(b")\r\n");
+    let mut flood = Vec::with_capacity(line.len() * 9 + 32);
+    for _ in 0..9 {
+        flood.extend_from_slice(&line);
+    }
+    flood.extend_from_slice(b"A0001 OK done\r\n");
+    let mut s = Script::whole(flood);
+    let err = Imap::resume(&mut s).select("INBOX", true).unwrap_err();
+    assert!(matches!(err, ProtoError::Protocol(ref m) if m.to_string().contains("too much")), "{err:?}");
 }
 
 #[test]

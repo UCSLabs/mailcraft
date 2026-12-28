@@ -150,22 +150,43 @@ fn text_with_its_own_font_keeps_it() {
     assert_eq!(st.size, Some(10));
 }
 
+/// Default in the Font and size menus is the font and size File › Options gives new mail.
 #[test]
-fn the_messages_own_font_chosen_with_nothing_selected_sticks() {
+fn default_goes_back_to_the_font_and_size_for_new_mail() {
     let mut s = with_look();
     run(&mut s, "mail.new", json!({}));
+    run(&mut s, "format.font", json!({"value": "Georgia"}));
+    run(&mut s, "format.size", json!({"size": 20}));
+    let (from, to) = typed(&mut s, "Own");
+    assert_eq!(style(&s, from, to).size, Some(20));
+    // With nothing selected, for what is typed next.
+    run(&mut s, "format.font", json!({"value": null}));
+    run(&mut s, "format.size", json!({"size": null}));
+    let (next, end) = typed(&mut s, " back");
+    assert!(in_look(&style(&s, next, end)));
+    // And for selected text.
+    run(&mut s, "format.font", json!({"value": null, "from": from, "to": to}));
+    run(&mut s, "format.size", json!({"size": null, "from": from, "to": to}));
+    assert!(in_look(&style(&s, from, end)));
+    // A message that let go of them (Clear Formatting) is written on in them again.
+    run(&mut s, "compose.select", json!({"from": end}));
+    run(&mut s, "format.clear", json!({}));
+    assert!(compose(&s).body.base().is_none());
+    run(&mut s, "format.font", json!({"value": null}));
+    run(&mut s, "format.size", json!({"size": null}));
+    let (from, to) = typed(&mut s, " again");
+    assert!(in_look(&style(&s, from, to)));
+    assert_eq!(compose(&s).body.base(), &s.prefs.compose_look());
+}
+
+/// Without a choice in File › Options, Default is the message's own, as in a signature.
+#[test]
+fn default_is_the_messages_own_without_a_font_for_new_mail() {
+    let mut s = session();
+    run(&mut s, "mail.new", json!({}));
+    run(&mut s, "format.font", json!({"value": "Georgia"}));
     run(&mut s, "format.font", json!({"value": null}));
     let (from, to) = typed(&mut s, "Plain");
-    let st = style(&s, from, to);
-    assert_eq!((st.font, st.size), (None, Some(14)), "the font goes, the size stays");
-    // Clicking elsewhere and back doesn't bring it back.
-    run(&mut s, "compose.select", json!({"from": 0}));
-    run(&mut s, "compose.select", json!({"from": to}));
-    let (from, to) = typed(&mut s, " still");
-    assert_eq!(style(&s, from, to).font, None);
-    // The size the same way.
-    run(&mut s, "format.size", json!({"size": null}));
-    let (from, to) = typed(&mut s, " now");
     assert!(own(&style(&s, from, to)));
 }
 
@@ -186,8 +207,8 @@ fn a_change_to_selected_text_changes_only_that_text() {
     let mut s = with_look();
     run(&mut s, "mail.new", json!({}));
     let (from, to) = typed(&mut s, "one two");
-    run(&mut s, "format.font", json!({"value": null, "from": from, "to": from + 3}));
-    assert_eq!(style(&s, from, from + 3).font, None);
+    run(&mut s, "format.font", json!({"value": "Georgia", "from": from, "to": from + 3}));
+    assert_eq!(style(&s, from, from + 3).font, Font::parse("Georgia"));
     assert!(in_look(&style(&s, from + 4, to)));
     // Typing on at the end still takes the font for new mail.
     run(&mut s, "compose.select", json!({"from": to}));
@@ -227,13 +248,12 @@ fn plain_text_pasted_after_typing_or_pasting_keeps_it() {
     run(&mut s, "edit.paste", json!({"text": "a"}));
     run(&mut s, "edit.paste", json!({"text": "b"}));
     assert!(in_look(&style(&s, 0, 2)));
-    // Formatted HTML after them keeps its own; the message's own chosen stays chosen.
+    // Formatted HTML after them keeps its own; a message that let go of them (Clear Formatting) stays so.
     let at = compose(&s).body.selection().start();
     run(&mut s, "edit.paste", json!({"html": "<i>c</i>", "text": "c"}));
     let st = style(&s, at, at + 1);
     assert!(st.italic && own(&Style { italic: false, ..st }));
-    run(&mut s, "format.font", json!({"value": null}));
-    run(&mut s, "format.size", json!({"size": null}));
+    run(&mut s, "format.clear", json!({}));
     let at = compose(&s).body.selection().start();
     run(&mut s, "edit.paste", json!({"text": "d"}));
     assert!(own(&style(&s, at, at + 1)));
@@ -324,4 +344,99 @@ fn a_value_that_cant_be_read_is_the_messages_own_and_the_rest_still_loads() {
         assert_eq!(back.sync_minutes, 7);
         assert!(!back.quote_on_reply);
     }
+}
+
+/// Regression (#2528 review): plain text pasted takes the font and size for new mail, which is no
+/// look of its own to keep or remove; a look taken off pasted formatting goes back to them.
+#[test]
+fn the_offer_to_remove_a_pasted_look_leaves_the_font_for_new_mail_alone() {
+    let mut s = with_look();
+    run(&mut s, "mail.new", json!({}));
+    typed(&mut s, "Hello ");
+    run(&mut s, "edit.paste", json!({"text": "plain words"}));
+    assert!(!s.enabled("edit.pastedLook"));
+    assert!(in_look(&style(&s, 0, 17)));
+
+    let mut s = with_look();
+    run(&mut s, "mail.new", json!({}));
+    typed(&mut s, "Hello ");
+    run(&mut s, "edit.paste", json!({"html": "<span style=\"color:#EAECF0;font-family:Georgia\">grey words</span>"}));
+    assert!(s.enabled("edit.pastedLook"));
+    run(&mut s, "edit.pastedLook", json!({"keep": false}));
+    let all = style(&s, 0, 16);
+    assert!(in_look(&all) && all.color.is_none());
+}
+
+/// Regression (#2528 review): undoing Clear Formatting with nothing selected brings the font for new mail back,
+/// in its turn after a replacement in the Subject.
+#[test]
+fn undoing_clear_formatting_brings_the_font_for_new_mail_back() {
+    let mut s = with_look();
+    run(&mut s, "mail.new", json!({}));
+    typed(&mut s, "a");
+    run(&mut s, "format.clear", json!({}));
+    assert!(compose(&s).body.base().font.is_none());
+    run(&mut s, "compose.set", json!({"subject": "Lunch tomorow"}));
+    run(&mut s, "compose.replaceSubject", json!({"from": 6, "to": 13, "expected": "tomorow", "text": "tomorrow"}));
+    run(&mut s, "compose.undo", json!({}));
+    assert_eq!(compose(&s).subject, "Lunch tomorow");
+    assert!(compose(&s).body.base().font.is_none(), "the Subject's step alone");
+    run(&mut s, "compose.undo", json!({}));
+    assert_eq!(compose(&s).body.base().font, fira());
+    assert!(compose(&s).body.plain().starts_with('a'));
+    let (from, to) = typed(&mut s, "b");
+    assert!(in_look(&style(&s, from, to)));
+}
+
+/// Regression (#2528 review): the message's own text copied and pasted back is in the font for new
+/// mail, as the text beside it is: no offer. Text in another font still makes one.
+#[test]
+fn the_messages_own_text_pasted_back_makes_no_offer() {
+    let html = |font: &str| json!({"html": format!("<span style=\"font-family:{font};font-size:14pt\">words</span>")});
+    let mut s = with_look();
+    run(&mut s, "mail.new", json!({}));
+    typed(&mut s, "Hello ");
+    run(&mut s, "edit.paste", html("Fira Sans"));
+    assert!(in_look(&style(&s, 0, 11)));
+    assert!(!s.enabled("edit.pastedLook"));
+    run(&mut s, "edit.paste", html("Georgia"));
+    assert!(s.enabled("edit.pastedLook"));
+}
+
+/// Regression (#2528 review): the text of a pasted table's cells goes back to the font for new mail
+/// too when its look is taken off.
+#[test]
+fn a_look_taken_off_a_pasted_table_goes_back_to_the_font_for_new_mail() {
+    let mut s = with_look();
+    run(&mut s, "mail.new", json!({}));
+    run(
+        &mut s,
+        "edit.paste",
+        json!({"html": "<table><tr><td style=\"background-color:#000000\"><span style=\"color:#EAECF0\">cell</span></td></tr></table>"}),
+    );
+    run(&mut s, "edit.pastedLook", json!({"keep": false}));
+    let table = compose(&s).body.text().paragraphs().iter().flat_map(|p| &p.runs).find_map(|r| r.table.clone()).unwrap();
+    let mut pieces = 0;
+    for cell in table.rows().iter().flatten() {
+        assert!(cell.background.is_none());
+        for piece in cell.lines.iter().flatten() {
+            assert!(in_look(&piece.style) && piece.style.color.is_none());
+            pieces += 1;
+        }
+    }
+    assert!(pieces > 0);
+}
+
+/// Regression (#2528 review): a look taken off a paste goes back to the font for new mail also
+/// after an earlier paste whose look was kept, and not to that one's.
+#[test]
+fn a_look_taken_off_after_one_that_was_kept_goes_back_to_the_font_for_new_mail() {
+    let mut s = with_look();
+    run(&mut s, "mail.new", json!({}));
+    run(&mut s, "edit.paste", json!({"html": "<span style=\"font-family:Arial;font-size:20pt\">kept</span>"}));
+    run(&mut s, "edit.pastedLook", json!({"keep": true}));
+    run(&mut s, "edit.paste", json!({"html": "<span style=\"font-family:Georgia;font-size:24pt\">removed</span>"}));
+    run(&mut s, "edit.pastedLook", json!({"keep": false}));
+    assert_eq!(style(&s, 0, 4).size, Some(20));
+    assert!(in_look(&style(&s, 4, 11)));
 }

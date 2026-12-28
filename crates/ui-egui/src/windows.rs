@@ -27,8 +27,9 @@
 //! and Review tabs over the same composer as the reading pane's.
 //!
 //! An appointment's window behaves as Outlook's does. Its bar saves and closes (or sends, for a
-//! meeting); Ctrl+S saves and stays, Ctrl+Enter and Alt+S send; and closing it (Escape, its
-//! close button, Ctrl+W) asks first when something in it was changed and not saved
+//! meeting); Ctrl+S saves and stays, Ctrl+Enter and Alt+S send (on a Mac, Option+S in a text
+//! field types its letter instead, #2697); and closing it (Escape, its close button, Ctrl+W)
+//! asks first when something in it was changed and not saved
 //! ([`crate::dialogs::unsaved_changes`]). A script that closes it (`ui.closeWindow`) is asked
 //! nothing: it said what it meant.
 
@@ -139,6 +140,11 @@ pub(crate) struct Open {
     /// It opened behind the owner's window without the keyboard (an agent's message, #286): it
     /// takes the keyboard once the owner goes to it.
     behind: bool,
+    /// The control channel opened it, not the owner: a control request ([`crate::control::handle`]
+    /// marks what it opened) or the input it injects (made while the window is driven).
+    by_agent: bool,
+    /// It has asked for the main window to come back from the tray ([`MailApp::wants_main`]).
+    asked_main: bool,
     /// It was last shown inside the main window rather than as a window of the system.
     embedded: bool,
     title: String,
@@ -173,7 +179,7 @@ pub struct Windows {
     pub(crate) pane: Option<u64>,
     /// The message being written whose window had the keyboard last; `None`: the main window, or
     /// a window of another kind. Its message is the current one while it has the keyboard.
-    focus: Option<u64>,
+    pub(crate) focus: Option<u64>,
     /// Where the next message being written that a command opens goes ([`compose_window::hint`]).
     pub(crate) place: Option<Opens>,
     /// An agent's command ran: the message of the window with the keyboard is made current again
@@ -221,6 +227,10 @@ pub struct Windows {
     /// the dialog is parented to the main window, which the system brings forward when it closes
     /// (#1282).
     pub(crate) refocus: Option<u64>,
+    /// The commands of message windows' action rows that the menu bar chose for them (window,
+    /// command), in the order chosen, which each window runs as its own buttons do, one a frame.
+    /// At most [`MENU_ASKED`].
+    pub(crate) menu_asked: std::collections::VecDeque<(u64, &'static str)>,
     /// When the main window, minimized, was last painted unseen for the windows' sake ([`wake`]),
     /// in milliseconds.
     woken: f64,
@@ -284,16 +294,19 @@ impl Windows {
         if self.open.len() >= MAX_WINDOWS {
             return Err(tl!("Too many windows are open: close one first").to_string());
         }
-        Ok(self.add(What::File { message, bytes }))
+        Ok(self.add(What::File { message, bytes }, false))
     }
 
-    fn add(&mut self, what: What) -> u64 {
+    /// `by_agent`: the control channel opened it ([`Open::by_agent`]).
+    fn add(&mut self, what: What, by_agent: bool) -> u64 {
         self.last = self.last.saturating_add(1);
         self.open.push(Open {
             id: self.last,
             what,
             raise: true,
             behind: false,
+            by_agent,
+            asked_main: false,
             embedded: true,
             title: String::new(),
             asking: false,
@@ -305,6 +318,24 @@ impl Windows {
             seen: None,
         });
         self.last
+    }
+
+    /// Whether the window `id` is the control channel's ([`Open::by_agent`]).
+    #[cfg(test)]
+    pub(crate) fn is_agents(&self, id: u64) -> bool {
+        self.open.iter().any(|w| w.id == id && w.by_agent)
+    }
+
+    /// The number the newest window was given, for [`Self::opened_by_agent_after`].
+    pub(crate) fn newest(&self) -> u64 {
+        self.last
+    }
+
+    /// The windows opened after `since` ([`Self::newest`]) were opened by the control channel.
+    pub(crate) fn opened_by_agent_after(&mut self, since: u64) {
+        for window in self.open.iter_mut().filter(|w| w.id > since) {
+            window.by_agent = true;
+        }
     }
 
     /// The window that shows the message being written `compose`, by its number.
@@ -390,10 +421,11 @@ fn open_message(app: &mut MailApp, id: Id) -> Result<Value, String> {
         app.windows.raise(window);
         return Ok(json!({"window": window, "message": id, "already": true}));
     }
+    let_go_of_gone(app);
     if app.windows.len() >= MAX_WINDOWS {
         return Err(tl!("Too many windows are open: close one first").to_string());
     }
-    let window = app.windows.add(What::Message { message: id, seen: m });
+    let window = app.windows.add(What::Message { message: id, seen: m }, app.driven);
     // A window the owner opened is the owner's choice; one the control channel opened is not.
     if !app.driven && !app.control_recent() {
         app.owner_picks(id);
@@ -425,6 +457,7 @@ fn open_event(app: &mut MailApp, id: Id, p: &Value) -> Result<Value, String> {
         }
         return Ok(json!({"window": window, "event": id, "already": true}));
     }
+    let_go_of_gone(app);
     if app.windows.len() >= MAX_WINDOWS {
         return Err(tl!("Too many windows are open: close one first").to_string());
     }
@@ -438,7 +471,7 @@ fn open_event(app: &mut MailApp, id: Id, p: &Value) -> Result<Value, String> {
         fields.insert("proposed".into(), proposed.clone());
     }
     let Some(form) = Form::open("editEvent", app, &which) else { return Err(format!("no event with id {id}")) };
-    let window = app.windows.add(What::Event { event: Some((id, uid)), form: Box::new(form) });
+    let window = app.windows.add(What::Event { event: Some((id, uid)), form: Box::new(form) }, app.driven);
     Ok(json!({"window": window, "event": id}))
 }
 
@@ -446,12 +479,13 @@ fn open_event(app: &mut MailApp, id: Id, p: &Value) -> Result<Value, String> {
 /// `p` says of it filled in: `title`, `start`, `end`, `allDay`, `calendar` and the other fields
 /// of `calendar.new`. Nothing is made until it is saved there.
 fn open_new(app: &mut MailApp, meeting: bool, p: &Value) -> Result<Value, String> {
+    let_go_of_gone(app);
     if app.windows.len() >= MAX_WINDOWS {
         return Err(tl!("Too many windows are open: close one first").to_string());
     }
     let name = if meeting { "meeting" } else { "event" };
     let Some(form) = Form::open(name, app, p) else { return Err(tl!("That can't be opened in a window of its own").to_string()) };
-    let window = app.windows.add(What::Event { event: None, form: Box::new(form) });
+    let window = app.windows.add(What::Event { event: None, form: Box::new(form) }, app.driven);
     Ok(json!({"window": window, "new": if meeting { "meeting" } else { "appointment" }}))
 }
 
@@ -539,12 +573,13 @@ fn save_opened(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 
 fn close(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let closing = closing(&app.windows.open, p)?;
+    // Counted first: the commands that close a message being written let its window go too (#3206).
+    let closed = app.windows.open.iter().filter(|w| closing.contains(&w.id)).count();
     // A message being written closes with its window, saved to Drafts or not as it was told (#286).
     compose_window::close_by_command(app, &closing, p)?;
     let open = &mut app.windows.open;
-    let before = open.len();
     open.retain(|w| !closing.contains(&w.id));
-    Ok(json!({"closed": before.saturating_sub(open.len()), "open": open.len()}))
+    Ok(json!({"closed": closed, "open": open.len()}))
 }
 
 /// The windows that `ui.closeWindow` with `p` closes: every one (`all`), the one named
@@ -904,22 +939,25 @@ struct Keys {
 
 /// The keys of a window, taken out of what was pressed so that they are nobody else's: Escape
 /// (when it is the window's, [`crate::keys`]) and Ctrl+W close it; in an appointment's, Ctrl+S
-/// saves, and Ctrl+Enter and Alt+S send (a meeting) or save and close (an appointment). While a
-/// window asks about its unsaved changes, or its form has a dialog of its own open, Escape and
-/// Enter are that question's or that dialog's, and the others are nobody's. A held key is one
-/// press: its repeats are taken, and do nothing (#406). `layer` is the window's.
+/// saves, and Ctrl+Enter and Alt+S send (a meeting) or save and close (an appointment); on a Mac,
+/// Option+S in a text field is the letter it types, not the key (#2697). While a window asks
+/// about its unsaved changes, or its form has a dialog of its own open, Escape and Enter are that
+/// question's or that dialog's, and the others are nobody's. A held key is one press: its repeats
+/// are taken, and do nothing (#406). `layer` is the window's.
 fn keys_of(ctx: &egui::Context, window: &Open, layer: egui::LayerId) -> Keys {
     let engaged = window.asking || window.what.form().is_some_and(Form::engaged);
     let form = window.what.form().is_some();
     let escape = crate::keys::take_escape(ctx, layer);
+    let typing_mac = crate::keys::on_mac(ctx) && ctx.egui_wants_keyboard_input();
     ctx.input_mut(|i| {
+        let typed = crate::keys::key_typed(typing_mac, &i.events, Key::S);
         let mut keys = Keys { close: take_key(i, Modifiers::COMMAND, Key::W) | escape, ask: None, mine: true };
         if form {
             if take_key(i, Modifiers::COMMAND, Key::S) {
                 keys.ask = Some(Ask::Save);
             }
             // (Taken before a text field could see them.)
-            if take_key(i, Modifiers::COMMAND, Key::Enter) | take_key(i, Modifiers::ALT, Key::S) {
+            if take_key(i, Modifiers::COMMAND, Key::Enter) | (!typed && take_key(i, Modifiers::ALT, Key::S)) {
                 keys.ask = Some(Ask::Send);
             }
         }
@@ -940,6 +978,24 @@ fn take_key(input: &mut egui::InputState, modifiers: Modifiers, key: Key) -> boo
 /// The viewport of the window numbered `id`, where it is a window of the system.
 fn viewport_of(id: u64) -> egui::ViewportId {
     egui::ViewportId::from_hash_of(("mailcraft-window", id))
+}
+
+/// The open window shown in this native window.
+fn in_viewport(app: &MailApp, viewport: egui::ViewportId) -> Option<&Open> {
+    app.windows.open.iter().find(|w| viewport_of(w.id) == viewport)
+}
+
+/// The mailbox message shown in this native reading window, while it is still the same message.
+pub(crate) fn message_in_viewport(app: &MailApp, viewport: egui::ViewportId) -> Option<Id> {
+    let window = in_viewport(app, viewport)?;
+    let What::Message { message, seen } = &window.what else { return None };
+    let now = app.session.mailbox.message(*message)?;
+    same_message(seen, now).then_some(*message)
+}
+
+/// The message being written in this native window, if it is one of those.
+pub(crate) fn compose_in_viewport(app: &MailApp, viewport: egui::ViewportId) -> Option<u64> {
+    in_viewport(app, viewport)?.what.compose()
 }
 
 /// The viewports of the windows that are open.
@@ -969,6 +1025,30 @@ pub(crate) fn refocus_command(app: &MailApp, id: u64) -> Option<(egui::ViewportI
     app.windows.open.iter().any(|w| w.id == id).then(|| (viewport_of(id), egui::ViewportCommand::Focus))
 }
 
+/// Let go of the windows whose subject is gone. Each frame does ([`show`]), and so does whatever
+/// is about to count them against [`MAX_WINDOWS`]: while the main window is out of sight no frame
+/// is drawn, and the windows of messages sent meanwhile would leave no room for another.
+pub(crate) fn let_go_of_gone(app: &mut MailApp) {
+    let session = &app.session;
+    // What a window shows may have gone since the last frame, or become something else.
+    app.windows.open.retain_mut(|w| match &mut w.what {
+        What::Message { message, seen } => match session.mailbox.messages.get(message) {
+            Some(now) if same_message(seen, now) => {
+                *seen = now.clone();
+                true
+            }
+            _ => false,
+        },
+        What::Event { event: Some((event, uid)), .. } => session.mailbox.event(*event).is_some_and(|e| e.uid == *uid),
+        // What is being made is there until it is saved or given up.
+        What::Event { event: None, .. } => true,
+        // A file's message is its own: nothing in the mailbox can take it away.
+        What::File { .. } => true,
+        // A message being written that was sent, closed or thrown away takes its window along.
+        What::Compose { compose, .. } => session.composing_by_id(*compose).is_some(),
+    });
+}
+
 /// Show the windows that are open, and close the ones whose subject is gone. Once a frame,
 /// before the main window's shortcuts: where the windows are inside the main one, the keys of
 /// the active one (Escape closes it) are not also the main window's.
@@ -988,25 +1068,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         return;
     }
     let embedded = ctx.embed_viewports();
-    let mut open = std::mem::take(&mut app.windows.open);
+    let_go_of_gone(app);
+    let open = std::mem::take(&mut app.windows.open);
     app.windows.out = open.iter().map(|w| (w.id, w.what.compose())).collect();
-    // What a window shows may have gone since the last frame, or become something else.
-    open.retain_mut(|w| match &mut w.what {
-        What::Message { message, seen } => match app.session.mailbox.messages.get(message) {
-            Some(now) if same_message(seen, now) => {
-                *seen = now.clone();
-                true
-            }
-            _ => false,
-        },
-        What::Event { event: Some((event, uid)), .. } => app.session.mailbox.event(*event).is_some_and(|e| e.uid == *uid),
-        // What is being made is there until it is saved or given up.
-        What::Event { event: None, .. } => true,
-        // A file's message is its own: nothing in the mailbox can take it away.
-        What::File { .. } => true,
-        // A message being written that was sent, closed or thrown away takes its window along.
-        What::Compose { compose, .. } => app.session.composing_by_id(*compose).is_some(),
-    });
     // Inside the main window the active one is the one of them that has the keyboard: the one
     // last clicked or typed in (#406), not the one in front.
     let active = crate::keys::active(ctx);
@@ -1079,6 +1143,13 @@ fn title(app: &MailApp, what: &What) -> String {
         let text: String = text.chars().filter(|c| !c.is_control()).take(120).collect();
         if text.trim().is_empty() { fallback.to_string() } else { text }
     };
+    // Nothing of what is in it, when the owner asked for that ([`crate::UiState::private_titles`]).
+    if app.ui.private_titles {
+        return match what {
+            What::Message { .. } | What::File { .. } | What::Compose { .. } => tl!("Message").to_string(),
+            What::Event { form, .. } => form.title(),
+        };
+    }
     match what {
         What::Message { seen, .. } => named(&seen.subject, tl!("(no subject)")),
         What::File { message, .. } => named(&message.subject, tl!("(no subject)")),
@@ -1223,8 +1294,9 @@ fn placed(window: &Open) -> Option<egui::Rect> {
     window.seen.and_then(|p| p.rect()).or(window.start.and_then(|s| s.rect()))
 }
 
-/// The main window is minimized, or hidden (a pass of it may then run with no event loop to make
-/// a window in).
+/// The main window is minimized or covered, as the system reports it (a pass of it may then run
+/// with no event loop to make a window in). One hidden with `Visible(false)` is neither on
+/// Windows and X11: [`MailApp::in_tray`] is the host's word for that.
 fn main_is_hidden(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().visible()) == Some(false)
 }
@@ -1266,8 +1338,14 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
     // A window of the system that doesn't exist yet is made by the backend from inside this
     // frame, which it can't do for a main window that is minimized or hidden: it paints such a
     // main window outside its event loop, finds no window to make, never runs the callback, and
-    // egui panics (#1224). The window waits, still open, until the main window is on screen.
-    if !window.asked && main_is_hidden(ctx) {
+    // egui panics (#1224). The window waits, still open, until the main window is on screen. On
+    // Windows and X11 a main window the host put away in the tray reports neither minimized nor
+    // occluded (#2767), so the host's word for it counts too. One the owner opened asks for the
+    // main window back, once; one an agent opened (behind, or `by_agent`) does not.
+    if !window.asked && (main_is_hidden(ctx) || app.in_tray) {
+        if app.in_tray && !std::mem::replace(&mut window.asked_main, true) {
+            app.wants_main |= !(window.behind || window.by_agent);
+        }
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
         return false;
     }
@@ -1439,7 +1517,8 @@ pub(crate) fn edit_keys(app: &mut MailApp, ctx: &egui::Context) {
 pub(crate) fn clipboard_keys(app: &MailApp, ctx: &egui::Context) {
     if app.services.clipboard_keys {
         let board = app.services.clipboard.as_deref();
-        ctx.input_mut(|i| crate::paste_keys::translate(&mut i.events, board));
+        let typing = ctx.egui_wants_keyboard_input();
+        ctx.input_mut(|i| crate::paste_keys::translate(&mut i.events, board, typing));
     }
 }
 
@@ -1572,11 +1651,16 @@ enum Action {
     Details,
 }
 
-/// A message window's action keys and, when visible, its toolbar. Returns `true` if the action
-/// filed or deleted the message and the window should close.
-fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: bool, toolbar: bool) -> bool {
+/// One button of a message window's action row: icon, label, command, what it does, and the name
+/// `ui.inspect` knows it by.
+type ActionRow = (&'static str, &'static str, &'static str, Action, &'static str);
+
+/// The action row of a message window: the reading pane's actions, then Archive, Flag, Mark as
+/// Read or Unread and Details. The menu bar runs a command of this row through the window
+/// ([`own_command`]).
+fn action_row(m: &Message) -> Vec<ActionRow> {
     let flagged = m.flag == FlagStatus::Flagged;
-    let mut row: Vec<(&str, &str, &'static str, Action, &'static str)> =
+    let mut row: Vec<ActionRow> =
         crate::reading::ACTIONS.iter().map(|(icon, label, command)| (*icon, *label, *command, Action::Run(command), hit_kind(command))).collect();
     row.push(("archive", "Archive", "mail.archive", Action::Run("mail.archive"), "windowArchive"));
     row.push(("flag", if flagged { "Clear Flag" } else { "Flag" }, "mail.toggleFlag", Action::Flag, "windowFlag"));
@@ -1584,6 +1668,44 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
         if m.read { ("markUnread", "Mark as unread", "mail.markUnread") } else { ("markRead", "Mark as read", "mail.markRead") };
     row.push((icon, label, command, Action::Read, "windowUnread"));
     row.push(("info", "Details", "mail.details", Action::Details, "windowDetails"));
+    row
+}
+
+/// The window numbered `id`, and the command of its action row that is `command`, where the
+/// native window at `viewport` shows a message and has that command (Mark as Read and Unread are
+/// the menu bar's own, [`message_in_viewport`]).
+pub(crate) fn own_command(app: &MailApp, viewport: egui::ViewportId, command: &str) -> Option<(u64, &'static str)> {
+    let window = in_viewport(app, viewport)?;
+    let What::Message { seen, .. } = &window.what else { return None };
+    message_in_viewport(app, viewport)?;
+    action_row(seen).iter().find(|r| r.2 == command).map(|r| (window.id, r.2))
+}
+
+/// The most menu bar commands that wait for message windows to run them: what the menu bar's
+/// pump takes in a frame.
+pub(crate) const MENU_ASKED: usize = 32;
+
+/// Keep the menu bar's command `command` for the message window `window`, after those chosen
+/// before it, letting go of any for a window that has closed.
+pub(crate) fn ask_from_menu(app: &mut MailApp, window: u64, command: &'static str) {
+    let open: Vec<u64> = app.windows.open.iter().map(|w| w.id).collect();
+    app.windows.menu_asked.retain(|(w, _)| open.contains(w));
+    if app.windows.menu_asked.len() < MENU_ASKED {
+        app.windows.menu_asked.push_back((window, command));
+    } else {
+        log::warn!("{MENU_ASKED} menu bar commands wait for message windows: {command} was let go of");
+    }
+}
+
+/// Whether the window numbered `id` is open.
+pub(crate) fn is_open(app: &MailApp, id: u64) -> bool {
+    app.windows.open.iter().any(|w| w.id == id)
+}
+
+/// A message window's action keys and, when visible, its toolbar. Returns `true` if the action
+/// filed or deleted the message and the window should close.
+fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: bool, toolbar: bool) -> bool {
+    let row = action_row(m);
     let mut asked = None;
     // The keys the main window has for these, when this window has the keyboard to itself.
     if own_keys && !ui.ctx().egui_wants_keyboard_input() {
@@ -1635,6 +1757,19 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
     }
     if moved {
         return true;
+    }
+    // What the menu bar chose waits for a frame where nothing was asked in the window, and for
+    // the dialog that is open to be answered.
+    if own_keys && keys::takes_commands(app) {
+        if asked.is_none()
+            && let Some(at) = app.windows.menu_asked.iter().position(|(window, _)| *window == id)
+            && let Some((_, command)) = app.windows.menu_asked.remove(at)
+        {
+            asked = row.iter().find(|r| r.2 == command).map(|r| r.3);
+        }
+        if app.windows.menu_asked.iter().any(|(window, _)| *window == id) {
+            ui.ctx().request_repaint();
+        }
     }
     let Some(action) = asked else { return false };
     let ctx = ui.ctx().clone();
@@ -1703,6 +1838,8 @@ fn hit_kind(command: &str) -> &'static str {
 
 #[cfg(test)]
 mod attachment_shortcuts_tests;
+#[cfg(test)]
+mod menu_commands_tests;
 #[cfg(test)]
 mod message_actions_tests;
 
@@ -3120,7 +3257,9 @@ mod tests {
         // The window shows that day, and has no Recurrence of its own.
         let typed =
             |harness: &Harness, text: &str| harness.query_all_by_role(egui::accesskit::Role::TextInput).any(|n| n.value().as_deref() == Some(text));
-        assert!(typed(&harness, "2026-10-16") && says(&harness, "One of a series") && bar_rect(&harness, w, "recurrence").is_none());
+        // (A date field shows a day as the window writes numeric dates, #2517.)
+        let friday = crate::dates::numeric(mailcraft_time::Date::new(2026, 10, 16).unwrap());
+        assert!(typed(&harness, &friday) && says(&harness, "One of a series") && bar_rect(&harness, w, "recurrence").is_none());
         // Something other than its title is changed, and something else is selected meanwhile.
         bar(&mut harness, w, "private");
         run(&mut harness, "calendar.select", json!({"id": null}));
@@ -3140,7 +3279,7 @@ mod tests {
         harness.run_steps(3);
         click_label(&mut harness, "The Entire Series");
         let w = harness.state().windows.of_event(standup).expect("its window opened");
-        assert!(typed(&harness, &series.start.date.iso()) && bar_rect(&harness, w, "recurrence").is_some());
+        assert!(typed(&harness, &crate::dates::numeric(series.start.date)) && bar_rect(&harness, w, "recurrence").is_some());
         bar(&mut harness, w, "private");
         run(&mut harness, "calendar.select", json!({"id": null}));
         bar(&mut harness, w, "save");

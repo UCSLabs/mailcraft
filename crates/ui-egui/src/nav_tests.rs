@@ -182,6 +182,52 @@ fn a_folder_with_unread_mail_has_its_name_in_bold() {
     assert_eq!(name_font(Count::of(FolderKind::Junk, 28, 5), true), strong);
 }
 
+/// The texts the folder pane paints, one frame of it.
+fn painted_texts(app: &mut MailApp) -> Vec<String> {
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| folder_pane(app, ui));
+    out.textures_delta.clear();
+    out.shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// #2932: Junk Email's pill is what it holds, drawn in square brackets, so it is never taken for
+/// unread mail: Mark All as Read leaves it as it was, while the Inbox's unread number is drawn
+/// alone and goes when its mail is read.
+#[test]
+fn junk_emails_total_is_drawn_in_brackets_and_stays_after_mark_all_as_read() {
+    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    app.autosave = false;
+    let mb = &app.session.mailbox;
+    let account = mb.accounts.first().unwrap().id;
+    let junk = mb.folder_of_kind(account, FolderKind::Junk).unwrap();
+    let inbox = mb.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let held = mb.count(junk);
+    assert!(held > 0 && mb.unread_count(junk) > 0, "the sample's Junk Email holds unread mail");
+    let unread = mb.unread_count(inbox);
+    assert!(unread > 0);
+    let shown = |texts: &[String], text: &str| texts.iter().filter(|t| *t == text).count();
+    let texts = painted_texts(&mut app);
+    assert!(shown(&texts, &format!("[{held}]")) > 0, "{texts:?}");
+    let before = shown(&texts, &unread.to_string());
+    assert!(before > 0, "{texts:?}");
+
+    for folder in [junk, inbox] {
+        app.execute("mail.markAllRead", serde_json::json!({"folder": folder})).unwrap();
+    }
+    assert_eq!(app.session.mailbox.unread_count(junk), 0);
+    let texts = painted_texts(&mut app);
+    assert!(shown(&texts, &format!("[{held}]")) > 0, "Junk Email still holds {held}: {texts:?}");
+    // (The Inbox is a row under Favorites too: its number goes from both.)
+    assert!(shown(&texts, &unread.to_string()) < before, "the Inbox's unread number is gone: {texts:?}");
+}
+
 pub(crate) fn window() -> egui_kittest::Harness<'static, MailApp> {
     let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
     app.autosave = false;
@@ -365,6 +411,32 @@ fn an_account_dragged_goes_in_the_nearest_gap() {
         assert_eq!(gap_at(&blocks, end, y), gap, "at {y}");
     }
     assert_eq!(gap_at(&[], end, 10.0), 0);
+}
+
+/// A folder in view is highlighted in its account's list and under Favorites, whichever of the
+/// two was picked (the same folder); the folder of another account with the same name is not, a
+/// folder that is no favourite has no copy to mark, and a saved search takes the Favorites' mark.
+#[test]
+fn a_folder_in_view_is_marked_in_its_account_and_under_favorites() {
+    let mut harness = window();
+    let first = harness.state().session.mailbox.accounts[0].id;
+    let second = harness.state_mut().session.run("account.add", &serde_json::json!({"email": "work@example.org"})).unwrap()["id"].as_u64().unwrap();
+    let mb = &harness.state().session.mailbox;
+    let (inbox_a, inbox_b) = (mb.folder_of_kind(first, FolderKind::Inbox).unwrap(), mb.folder_of_kind(second, FolderKind::Inbox).unwrap());
+    assert_ne!(inbox_a, inbox_b);
+    let marked = |favorite_row: bool, favorite_selected: bool, current: Id| -> Vec<Id> {
+        mb.folders.iter().filter(|f| row_on(favorite_row, favorite_selected, f.id, current)).map(|f| f.id).collect()
+    };
+    // The inbox of the first account in view (picked from either place): its row in the account
+    // and its favourite are marked, the second account's inbox of the same name is not.
+    assert_eq!(marked(false, true, inbox_a), [inbox_a]);
+    assert_eq!(marked(true, true, inbox_a), [inbox_a]);
+    assert_eq!(marked(true, true, inbox_b), [inbox_b]);
+    // No favourite for the folder in view (`favorite_selected` is false): only its row in the account.
+    assert_eq!(marked(false, false, inbox_a), [inbox_a]);
+    assert!(marked(true, false, inbox_a).is_empty());
+    // Under All Accounts nothing is in view as a folder (`current` 0): no row anywhere.
+    assert!(marked(false, true, 0).is_empty() && marked(true, true, 0).is_empty());
 }
 
 /// The pointer pressed at `from` and moved to `to` a step a frame, still held.
@@ -768,4 +840,225 @@ fn unread_by_account_counts_what_the_rows_show_unread() {
     assert!(unread_by_account(mb, &counts, |_| false).is_empty());
     assert_eq!(folded_count(0), Count::Nothing);
     assert_eq!(folded_count(4), Count::Unread(4));
+}
+
+/// #2935: a folded folder adds the unread mail of every folder under it to its own, at any depth;
+/// open, it shows its own again. Junk Email keeps its total, and Favorites, where nothing is
+/// folded, what the folder itself holds.
+#[test]
+fn a_folded_folder_shows_the_unread_mail_under_it() {
+    use mailcraft_model::Message;
+    let mut s = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
+    let account = s.mailbox.accounts[0].id;
+    let mut new = |name: &str, parent: Option<Id>| {
+        s.run("folder.new", &serde_json::json!({"name": name, "account": account, "parent": parent})).unwrap()["id"].as_u64().unwrap()
+    };
+    let coding = new("Coding", None);
+    let git = new("Git", Some(coding));
+    let deep = new("Reviews", Some(git));
+    let quiet = new("Quiet", None);
+    let under_quiet = new("Read", Some(quiet));
+    for (folder, read) in [(coding, false), (git, false), (git, false), (git, true), (deep, false), (under_quiet, true)] {
+        s.mailbox.add_message(Message { folder, subject: "Synthetic".into(), read, date: NOW - 60, ..Default::default() }).unwrap();
+    }
+    let counts = s.folder_counts();
+    let mb = &s.mailbox;
+    let shown = |folded: &[Id], id: Id| {
+        let (f, held) = (mb.folder(id).unwrap(), counts.folder(id));
+        Count::of(f.kind, held.total, held.unread).with_hidden(f.kind, unread_under_folded(mb, &counts, folded).get(&id).copied().unwrap_or(0))
+    };
+    assert_eq!((shown(&[], coding), shown(&[], git)), (Count::Unread(1), Count::Unread(2)));
+    assert_eq!(shown(&[coding], coding), Count::Unread(4));
+    // The inner one folded too, or alone.
+    assert_eq!(shown(&[coding, git], coding), Count::Unread(4));
+    assert_eq!((shown(&[git], coding), shown(&[git], git)), (Count::Unread(1), Count::Unread(3)));
+    assert_eq!(shown(&[quiet], quiet), Count::Nothing, "nothing under it is unread");
+    // Under a folder of another account, as a damaged file may say, it is not counted.
+    let mut damaged = mb.clone();
+    damaged.folder_mut(git).unwrap().account = account + 1_000;
+    assert_eq!(unread_under_folded(&damaged, &counts, &[coding]).get(&coding), None);
+    assert_eq!(Count::Nothing.with_hidden(FolderKind::Deleted, 7), Count::Unread(7));
+    // Where a total is shown, no unread mail under it is, whether the folder is empty or not.
+    assert_eq!(Count::of(FolderKind::Junk, 3, 0).with_hidden(FolderKind::Junk, 7), Count::Total(3));
+    assert_eq!(Count::of(FolderKind::Junk, 0, 0).with_hidden(FolderKind::Junk, 7), Count::Nothing);
+}
+
+/// #2935: the window draws it: the number comes up beside the folder as it is folded, and goes as
+/// it is opened.
+#[test]
+fn folding_a_folder_brings_its_number_up() {
+    use mailcraft_model::Message;
+    let mut harness = window();
+    let (account, [alpha, ..]) = three_folders(&mut harness);
+    let app = harness.state_mut();
+    let under = app.execute("folder.new", serde_json::json!({"name": "Under", "account": account, "parent": alpha})).unwrap()["id"].as_u64().unwrap();
+    for _ in 0..7 {
+        app.session.mailbox.add_message(Message { folder: under, subject: "Synthetic".into(), date: NOW - 60, ..Default::default() }).unwrap();
+    }
+    // What is written on the folder's own row.
+    let said = |h: &mut egui_kittest::Harness<'static, MailApp>| -> Vec<String> {
+        h.run_steps(3);
+        let row = h.state().hit.rect("folder", alpha).unwrap();
+        let mut out = Vec::new();
+        for shape in &h.output().shapes {
+            if let egui::Shape::Text(t) = &shape.shape
+                && row.contains(t.pos + t.galley.rect.center().to_vec2())
+            {
+                out.push(t.galley.text().to_string());
+            }
+        }
+        out
+    };
+    assert_eq!(said(&mut harness), ["Zz Alpha"]);
+    harness.state_mut().execute("ui.toggleFolder", serde_json::json!({"id": alpha})).unwrap();
+    let mut folded = said(&mut harness);
+    folded.sort();
+    assert_eq!(folded, ["7", "Zz Alpha"]);
+    harness.state_mut().execute("ui.toggleFolder", serde_json::json!({"id": alpha})).unwrap();
+    assert_eq!(said(&mut harness), ["Zz Alpha"]);
+}
+
+#[test]
+fn an_account_is_named_as_names_are_shown_in_the_folder_pane() {
+    // #454: one line, without what shows nothing; the address when the name shows nothing.
+    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    let id = app.session.mailbox.accounts[0].id;
+    app.session.mailbox.accounts[0].name = "Work\n\u{200b}Mail".into();
+    let a = app.session.mailbox.account(id).unwrap().clone();
+    assert_eq!((heading_name(&app, &a).as_str(), account_label(&a).as_str(), account_title(&a).as_str()), ("Work Mail", "Work Mail", "Work Mail"));
+    app.session.mailbox.accounts[0].name = "\u{200b}\u{202e}".into();
+    let a = app.session.mailbox.account(id).unwrap().clone();
+    assert_eq!(heading_name(&app, &a), a.email.trim());
+    assert_eq!((account_label(&a).as_str(), account_title(&a).as_str()), (a.email.trim(), a.email.trim()));
+    // Where the address goes beside the name, an account without one says it once.
+    assert_eq!(account_name(&a), a.email.trim());
+    let odd = mailcraft_model::Account { name: String::new(), email: "me\u{200b}@example.org".into(), ..Default::default() };
+    assert_eq!(account_name(&odd), "me@example.org");
+    let named = mailcraft_model::Account { name: "Work".into(), ..odd };
+    assert_eq!(account_name(&named), "Work (me@example.org)");
+    // A name as long as Account Settings keeps is all there, and a folder search finds the
+    // account's folders by its last word.
+    app.session.mailbox.accounts[0].name = format!("{} ProjectZephyr", "A".repeat(199));
+    let a = app.session.mailbox.account(id).unwrap().clone();
+    assert!(account_label(&a).ends_with(" ProjectZephyr"), "{}", account_label(&a));
+    let (rows, _) = crate::ribbon::folder_rows(&app, crate::ribbon::FolderScope::EveryAccount);
+    let wanted = mailcraft_model::words::fold("ProjectZephyr");
+    let words = mailcraft_model::words::words("ProjectZephyr");
+    assert!(rows.iter().any(|row| row.matches(&wanted, &words)));
+}
+
+/// #3173: a subfolder dragged into a gap among the top-level folders goes there, out of its
+/// parent; one dragged onto its account's heading goes to the top level; and the heading's menu
+/// asks for a new folder at the account's top level.
+#[test]
+fn a_subfolder_is_dragged_out_and_the_account_makes_top_level_folders() {
+    let mut harness = window();
+    let (account, [alpha, beta, _]) = three_folders(&mut harness);
+    let sub = |h: &mut egui_kittest::Harness<'static, MailApp>, name: &str| {
+        h.state_mut().session.run("folder.new", &serde_json::json!({"name": name, "parent": alpha})).unwrap()["id"].as_u64().unwrap()
+    };
+    let (one, two) = (sub(&mut harness, "One"), sub(&mut harness, "Two"));
+    harness.run_steps(3);
+    let row = |h: &egui_kittest::Harness<'static, MailApp>, id: Id| h.state().hit.rect("folder", id).unwrap();
+    // One into the upper half of Beta's row: the line shows, and it goes before Beta, at the top level.
+    let from = row(&harness, one).center();
+    let to = pos2(from.x, row(&harness, beta).min.y + 4.0);
+    press_and_move(&mut harness, from, to);
+    assert!(harness.state().hit.rect("folderGap", beta).is_some(), "the line above Beta");
+    let_go(&mut harness, to);
+    let mb = &harness.state().session.mailbox;
+    assert_eq!(mb.folder(one).unwrap().parent, None);
+    let siblings = mb.reorder_siblings(beta);
+    let at = |id: Id| siblings.iter().position(|s| *s == id).unwrap();
+    assert_eq!(at(one) + 1, at(beta));
+    // Two onto the account's heading: the top level.
+    let from = row(&harness, two).center();
+    let to = harness.state().hit.rect("folderHeading", account).unwrap().center();
+    press_and_move(&mut harness, from, to);
+    assert!(harness.state().hit.rect("folderHeadingDrop", account).is_some(), "the heading shows it takes it");
+    let_go(&mut harness, to);
+    assert_eq!(harness.state().session.mailbox.folder(two).unwrap().parent, None);
+    // One into the gap after the last folder of the top level: last, whatever its name.
+    let one = sub(&mut harness, "A first name");
+    harness.run_steps(3);
+    let last = *harness.state().session.mailbox.reorder_siblings(beta).last().unwrap();
+    let from = row(&harness, one).center();
+    let to = pos2(from.x, row(&harness, last).max.y - 4.0);
+    press_and_move(&mut harness, from, to);
+    let_go(&mut harness, to);
+    let mb = &harness.state().session.mailbox;
+    assert_eq!((mb.folder(one).unwrap().parent, mb.reorder_siblings(beta).last()), (None, Some(&one)));
+    // Inbox doesn't drag onto the heading.
+    let inbox = harness.state().session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    assert!(!moves_to(&harness.state().session.mailbox, harness.state().session.mailbox.folder(inbox).unwrap(), account, None));
+    // The heading's menu: New Folder… at the account's top level.
+    let at = harness.state().hit.rect("folderHeading", account).unwrap().center();
+    right_click(&mut harness, at);
+    harness.get_by_label("New Folder…").click();
+    harness.run_steps(3);
+    assert!(matches!(
+        harness.state().dialog,
+        Some(crate::dialogs::Dialog::Folder { mode: crate::dialogs::FolderMode::New { parent: None, account: Some(a) }, .. }) if a == account
+    ));
+}
+
+/// #3173: a gap is offered only where `folder.move` takes the folder.
+#[test]
+fn a_gap_the_mailbox_would_refuse_is_not_offered() {
+    let mut harness = window();
+    let (account, [alpha, beta, _]) = three_folders(&mut harness);
+    let new = |h: &mut egui_kittest::Harness<'static, MailApp>, name: &str, parent: Id| -> Id {
+        h.state_mut().session.run("folder.new", &serde_json::json!({"name": name, "parent": parent})).unwrap()["id"].as_u64().unwrap()
+    };
+    let to = |h: &egui_kittest::Harness<'static, MailApp>, id: Id, parent: Id| {
+        let mb = &h.state().session.mailbox;
+        let offered = moves_to(mb, mb.folder(id).unwrap(), account, Some(parent));
+        assert_eq!(offered, mb.clone().move_folder(id, Some(parent)).is_ok(), "{id} into {parent}");
+        offered
+    };
+    let sub = new(&mut harness, "Sub", alpha);
+    let under = new(&mut harness, "Under", sub);
+    assert!(to(&harness, sub, beta) && !to(&harness, sub, under), "not into itself");
+    // Its name is taken there.
+    let same = new(&mut harness, "sub", beta);
+    assert!(!to(&harness, sub, beta));
+    harness.state_mut().session.mailbox.folder_mut(same).unwrap().name = "Other".into();
+    assert!(to(&harness, sub, beta));
+    // A place that only holds others' folders.
+    harness.state_mut().session.mailbox.folder_mut(beta).unwrap().holds_only = true;
+    assert!(!to(&harness, sub, beta));
+    harness.state_mut().session.mailbox.folder_mut(beta).unwrap().holds_only = false;
+    // Too deep for it with what it holds, while a folder alone still fits.
+    let mut deepest = beta;
+    while let Ok(made) = harness.state_mut().session.run("folder.new", &serde_json::json!({"name": "Deep", "parent": deepest})) {
+        deepest = made["id"].as_u64().unwrap();
+    }
+    let above = harness.state().session.mailbox.folder(deepest).unwrap().parent.unwrap();
+    assert!(!to(&harness, sub, above) && to(&harness, under, above));
+}
+
+/// #3173: a subfolder an IMAP server has isn't dragged to another level, as the server wouldn't be
+/// told (#2664); one that is only here is.
+#[test]
+fn an_imap_servers_subfolder_isnt_dragged_to_another_level() {
+    let mut harness = window();
+    let (account, [alpha, beta, _]) = three_folders(&mut harness);
+    let mb = &mut harness.state_mut().session.mailbox;
+    mb.accounts.iter_mut().find(|a| a.id == account).unwrap().kind = mailcraft_model::AccountKind::Imap;
+    let sub = harness.state_mut().session.run("folder.new", &serde_json::json!({"name": "Sub", "parent": alpha})).unwrap()["id"].as_u64().unwrap();
+    let to = |h: &egui_kittest::Harness<'static, MailApp>, parent: Option<Id>| {
+        let mb = &h.state().session.mailbox;
+        moves_to(mb, mb.folder(sub).unwrap(), account, parent)
+    };
+    assert!(to(&harness, None) && to(&harness, Some(beta)));
+    harness.state_mut().session.mailbox.folder_mut(sub).unwrap().remote = "Zz Alpha/Sub".into();
+    assert!(!to(&harness, None) && !to(&harness, Some(beta)));
+    // Nor by letting go of it on the account's heading.
+    harness.run_steps(3);
+    let from = harness.state().hit.rect("folder", sub).unwrap().center();
+    let heading = harness.state().hit.rect("folderHeading", account).unwrap().center();
+    press_and_move(&mut harness, from, heading);
+    assert!(harness.state().hit.rect("folderHeadingDrop", account).is_none());
+    let_go(&mut harness, heading);
+    assert_eq!(harness.state().session.mailbox.folder(sub).unwrap().parent, Some(alpha));
 }

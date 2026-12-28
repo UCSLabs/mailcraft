@@ -3,7 +3,7 @@
 //! What the calendar operations read and write: the shapes of `FindItem`, `FindFolder` and a
 //! calendar item, held to what the model keeps.
 
-use mailcraft_model::remote::{EventFields, RemoteEventKind};
+use mailcraft_model::remote::{EventFields, EventTime, EventZones, RemoteEventKind};
 
 use super::*;
 use crate::reply::Reply;
@@ -263,6 +263,37 @@ fn a_new_event_s_parts_are_in_the_schema_s_order() {
     assert!(written.contains("<t:StartDate>2027-01-15</t:StartDate>") && written.contains("<t:DaysOfWeek>Friday</t:DaysOfWeek>"), "{written}");
 }
 
+/// The zone written to a server is named as the server names it: an Exchange server refuses the
+/// IANA name ("A time zone with the specified ID could not be found."), and a zone read from the
+/// server (a Windows name) goes out unchanged. A zone Windows has no name for goes as it came.
+#[test]
+fn a_written_event_names_its_zone_as_the_server_does() {
+    let event = RemoteEvent { title: "Stand".into(), start: 1_800_000_000, end: 1_800_003_600, ..RemoteEvent::default() };
+    let written = calendar_item(&event, "Europe/Berlin", None).unwrap().write();
+    assert!(
+        written.contains(r#"<t:StartTimeZone Id="W. Europe Standard Time""#) && written.contains(r#"<t:EndTimeZone Id="W. Europe Standard Time""#),
+        "{written}"
+    );
+    assert!(!written.contains("Europe/Berlin"), "{written}");
+    let read_back = calendar_item(&event, "W. Europe Standard Time", None).unwrap().write();
+    assert!(read_back.contains(r#"<t:StartTimeZone Id="W. Europe Standard Time""#), "{read_back}");
+    let unknown = calendar_item(&event, "Mars/Olympus_Mons", None).unwrap().write();
+    assert!(unknown.contains(r#"<t:StartTimeZone Id="Mars/Olympus_Mons""#), "{unknown}");
+    let time = Some(EventTime { start: 1_800_000_000, end: 1_800_003_600, all_day: false });
+    // A change names the zone the server has for the event when it knows one; else the clock
+    // the send/receive runs by, said the server's way too.
+    let fields = EventFields {
+        time,
+        zones: Some(EventZones { start: "W. Europe Standard Time".into(), end: "W. Europe Standard Time".into() }),
+        ..EventFields::default()
+    };
+    let changed = update_event(&fields, "id-1", "key-1", false, "Europe/Berlin").unwrap().write();
+    assert!(changed.contains(r#"<t:StartTimeZone Id="W. Europe Standard Time""#), "{changed}");
+    let fields = EventFields { time, ..EventFields::default() };
+    let changed = update_event(&fields, "id-1", "key-1", false, "Europe/Berlin").unwrap().write();
+    assert!(changed.contains(r#"<t:StartTimeZone Id="W. Europe Standard Time""#) && !changed.contains("Europe/Berlin"), "{changed}");
+}
+
 /// A contacts listing gives ids and counts what it put in the page, whatever it was; the request
 /// names the default contacts folder of a mailbox, or one by its id.
 #[test]
@@ -451,4 +482,175 @@ fn a_contact_change_writes_only_what_the_change_names_and_only_to_its_version() 
     assert!(written.contains(r#"FieldIndex="EmailAddress2""#), "{written}");
     // No version to name: never written blind.
     assert!(update_contact(&fields, &contact, "c-1", "").is_none());
+}
+
+/// A dictionary member the contact leaves empty — a key no entry takes, a value that cleans to
+/// nothing, or one part of an address that is there — is cleared with a `DeleteItemField` on its
+/// indexed field URI, never written as an empty value through a `SetItemField`, which a strict
+/// server may refuse (#2301). What the contact has stays a `SetItemField` with its value.
+#[test]
+fn an_empty_dictionary_member_is_deleted_not_written_empty() {
+    let deleted =
+        |uri: &str, key: &str| format!(r#"<t:DeleteItemField><t:IndexedFieldURI FieldURI="{uri}" FieldIndex="{key}"/></t:DeleteItemField>"#);
+    let set = |uri: &str, key: &str, holder: &str| {
+        format!(r#"<t:SetItemField><t:IndexedFieldURI FieldURI="{uri}" FieldIndex="{key}"/><t:Contact>{holder}</t:Contact></t:SetItemField>"#)
+    };
+    let fields = [ContactField::Emails, ContactField::Phones, ContactField::Addresses].into_iter().collect();
+    let contact = RemoteContact {
+        display_name: "Grace Hopper".into(),
+        // The home e-mail and number are only a control character: each takes a key, but its
+        // value cleans to nothing.
+        emails: vec![Labeled::new("work", "grace@navy.example"), Labeled::new("home", "\u{7}")],
+        phones: vec![Labeled::new("business", "+1 555 0101"), Labeled::new("home", "\u{7}")],
+        addresses: vec![
+            PostalAddress {
+                label: "business".into(),
+                street: "1 Navy Yard".into(),
+                city: "Washington".into(),
+                region: " ".into(),
+                postal_code: "\n".into(),
+                ..Default::default()
+            },
+            // A home address with no part filled in.
+            PostalAddress { label: "home".into(), ..Default::default() },
+        ],
+        ..Default::default()
+    };
+    let written = update_contact(&fields, &contact, "c-1", "k-1").expect("a version is named").write();
+    // What the contact has is written, with its value.
+    assert!(
+        written.contains(&set(
+            "contacts:EmailAddress",
+            "EmailAddress1",
+            r#"<t:EmailAddresses><t:Entry Key="EmailAddress1">grace@navy.example</t:Entry></t:EmailAddresses>"#
+        )),
+        "{written}"
+    );
+    assert!(
+        written.contains(&set(
+            "contacts:PhoneNumber",
+            "BusinessPhone",
+            r#"<t:PhoneNumbers><t:Entry Key="BusinessPhone">+1 555 0101</t:Entry></t:PhoneNumbers>"#
+        )),
+        "{written}"
+    );
+    assert!(
+        written.contains(&set(
+            "contacts:PhysicalAddress:Street",
+            "Business",
+            r#"<t:PhysicalAddresses><t:Entry Key="Business"><t:Street>1 Navy Yard</t:Street></t:Entry></t:PhysicalAddresses>"#
+        )),
+        "{written}"
+    );
+    assert!(
+        written.contains(&set(
+            "contacts:PhysicalAddress:City",
+            "Business",
+            r#"<t:PhysicalAddresses><t:Entry Key="Business"><t:City>Washington</t:City></t:Entry></t:PhysicalAddresses>"#
+        )),
+        "{written}"
+    );
+    // Every other key is deleted: the keys nothing takes, the home e-mail's and number's, and the
+    // five of the empty home address.
+    for key in EMAIL_KEYS.iter().filter(|key| **key != "EmailAddress1") {
+        assert!(written.contains(&deleted("contacts:EmailAddress", key)), "{key}: {written}");
+    }
+    for key in PHONE_KEYS.iter().filter(|key| **key != "BusinessPhone") {
+        assert!(written.contains(&deleted("contacts:PhoneNumber", key)), "{key}: {written}");
+    }
+    for key in ADDRESS_KEYS.iter().filter(|key| **key != "Business") {
+        for (uri, _) in ADDRESS_PARTS {
+            assert!(written.contains(&deleted(uri, key)), "{key} {uri}: {written}");
+        }
+    }
+    // The parts the business address leaves empty (a blank state and a postal code that is only a
+    // line break among them) are deleted too.
+    for uri in ["contacts:PhysicalAddress:State", "contacts:PhysicalAddress:PostalCode", "contacts:PhysicalAddress:CountryOrRegion"] {
+        assert!(written.contains(&deleted(uri, "Business")), "{uri}: {written}");
+    }
+    // Nothing else: the four values above are the only ones set, so none is set empty.
+    assert_eq!(written.matches("<t:SetItemField>").count(), 4, "{written}");
+    assert_eq!(
+        written.matches("<t:DeleteItemField>").count(),
+        (EMAIL_KEYS.len() - 1) + (PHONE_KEYS.len() - 1) + (ADDRESS_KEYS.len() - 1) * ADDRESS_PARTS.len() + 3,
+        "{written}"
+    );
+
+    // A contact left with no address, number or e-mail: every key is deleted, nothing is set.
+    let written = update_contact(&fields, &RemoteContact { display_name: "Grace Hopper".into(), ..Default::default() }, "c-1", "k-1")
+        .expect("a version is named")
+        .write();
+    assert!(!written.contains("<t:SetItemField>"), "{written}");
+    assert_eq!(
+        written.matches("<t:DeleteItemField>").count(),
+        EMAIL_KEYS.len() + PHONE_KEYS.len() + ADDRESS_KEYS.len() * ADDRESS_PARTS.len(),
+        "{written}"
+    );
+}
+
+/// #2302: a second mobile or pager isn't sent as a business number — the server would give it back
+/// labelled "business". A new contact leaves it out; a change clears the business keys rather
+/// than put it there. It stays on this computer ([`mailcraft_model::contact_sync::keep_ews_overflow`]).
+#[test]
+fn a_second_mobile_or_pager_is_not_sent_as_a_business_number() {
+    let contact = RemoteContact {
+        display_name: "Grace Hopper".into(),
+        phones: vec![
+            Labeled::new("mobile", "+1 555 0100"),
+            Labeled::new("mobile", "+1 555 0101"),
+            Labeled::new("pager", "+1 555 0102"),
+            Labeled::new("pager", "+1 555 0103"),
+        ],
+        ..Default::default()
+    };
+    let written = contact_item(&contact).write();
+    assert!(written.contains(r#"<t:Entry Key="MobilePhone">+1 555 0100</t:Entry>"#), "{written}");
+    assert!(written.contains(r#"<t:Entry Key="Pager">+1 555 0102</t:Entry>"#), "{written}");
+    assert!(!written.contains("BusinessPhone") && !written.contains("+1 555 0101") && !written.contains("+1 555 0103"), "{written}");
+    let fields = [ContactField::Phones].into_iter().collect();
+    let written = update_contact(&fields, &contact, "c-1", "k-1").expect("a version is named").write();
+    assert!(!written.contains("+1 555 0101") && !written.contains("+1 555 0103"), "{written}");
+    assert!(
+        written.contains(r#"<t:DeleteItemField><t:IndexedFieldURI FieldURI="contacts:PhoneNumber" FieldIndex="BusinessPhone"/></t:DeleteItemField>"#),
+        "the business key is cleared: {written}"
+    );
+}
+
+/// A contact made here with a first and a last name alone, as the contact form leaves it (#2747):
+/// its full name is `DisplayName` ([MS-OXOCNTC] 2.2.1.1.8: the client makes it of the name parts),
+/// which the server was given empty. What the contact hasn't is left out, never written empty,
+/// in the order the schema has the rest.
+#[test]
+fn a_new_contact_is_given_its_full_name_and_nothing_empty() {
+    let contact = RemoteContact {
+        first: "Grace".into(),
+        last: "Hopper".into(),
+        company: "Navy".into(),
+        // (Each a control character alone: nothing is left of it.)
+        emails: vec![Labeled::new("work", "\u{7f}")],
+        phones: vec![Labeled::new("business", "\u{7f}")],
+        addresses: vec![PostalAddress { label: "home".into(), city: "Arlington".into(), ..Default::default() }],
+        ..Default::default()
+    };
+    assert_eq!(
+        contact_item(&contact).write(),
+        "<t:Contact><t:DisplayName>Grace Hopper</t:DisplayName><t:GivenName>Grace</t:GivenName><t:CompanyName>Navy</t:CompanyName>\
+         <t:PhysicalAddresses><t:Entry Key=\"Home\"><t:City>Arlington</t:City></t:Entry></t:PhysicalAddresses>\
+         <t:Surname>Hopper</t:Surname></t:Contact>"
+    );
+    // The name the owner gave it stands as it is, and isn't taken apart.
+    let named = RemoteContact { display_name: "Grace - Navy".into(), ..Default::default() };
+    assert_eq!(contact_item(&named).write(), "<t:Contact><t:DisplayName>Grace - Navy</t:DisplayName></t:Contact>");
+}
+
+/// A name part changed of a contact with no name of its own to show: its full name on the server
+/// goes with it ([MS-OXOCNTC] 3.1.5.1), or it would keep the old one (#2747).
+#[test]
+fn a_changed_name_part_changes_the_full_name_made_of_it() {
+    let contact = RemoteContact { first: "Grace".into(), last: "Hopper".into(), ..Default::default() };
+    let written = |contact: &RemoteContact| update_contact(&[ContactField::Last].into(), contact, "c-1", "k-1").unwrap().write();
+    let full = written(&contact);
+    assert!(full.contains("<t:DisplayName>Grace Hopper</t:DisplayName>") && full.contains("<t:Surname>Hopper</t:Surname>"), "{full}");
+    let named = written(&RemoteContact { display_name: "Amazing Grace".into(), ..contact });
+    assert!(!named.contains("DisplayName"), "{named}");
 }

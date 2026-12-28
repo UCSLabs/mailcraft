@@ -239,7 +239,7 @@ fn a_password_typed_meanwhile_is_kept_when_the_one_before_is_turned_down() {
     assert!(app.address_book.as_ref().unwrap().searching());
     app.passwords.insert(account, "a newer invented password".into());
     app.poll_address_book(&ctx);
-    assert_eq!(app.passwords.get(&account).map(String::as_str), Some("a newer invented password"));
+    assert_eq!(app.passwords.get(&account).map(|s| s.as_str()), Some("a newer invented password"));
     assert!(!app.jmap_refused.contains(&account));
 }
 
@@ -858,4 +858,13 @@ fn certificates_are_shown_and_go_onto_the_contacts_card() {
     let contact = h.state().session.mailbox.contacts.values().next().cloned().unwrap();
     let keys: Vec<&[u8]> = contact.keys.iter().map(|k| k.data.as_slice()).collect();
     assert_eq!(keys, [alice]);
+}
+
+/// #454: a person of an address list is named as names are shown, and by the address when the name
+/// shows nothing.
+#[test]
+fn a_person_of_an_address_list_is_named_as_names_are_shown() {
+    let who = |name: &str| DirectoryPerson { name: name.into(), email: "ada@example.org".into(), kind: DirectoryKind::Mailbox, ..Default::default() };
+    assert_eq!(shown_name(&who("Ada\n\u{200b}Byron")), "Ada Byron");
+    assert_eq!(shown_name(&who("\u{200b}\u{202e}")), "ada@example.org");
 }

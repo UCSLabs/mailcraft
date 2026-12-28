@@ -252,7 +252,7 @@ fn what_graph_says_to_a_message_it_does_not_take() {
     // What isn't Graph at all, or isn't there.
     assert!(matches!(sent_to(b"220 smtp.example.org ESMTP\r\n".to_vec()), Err(NetError::Proto(ProtoError::Protocol(_)))));
     assert!(matches!(sent_to(Vec::new()), Err(NetError::Proto(ProtoError::Io(_)))));
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (port, _held) = crate::fake::refusing_port();
     let unreachable = send_at(&format!("http://127.0.0.1:{port}"), TOKEN, &message(), &SendOptions::default()).unwrap_err();
     assert!(matches!(unreachable, NetError::Connect { .. }) && !unreachable.is_refused_sign_in(), "{unreachable:?}");
 }
@@ -931,6 +931,7 @@ fn contacts_come_page_by_page() {
                     region: String::new(),
                     postal_code: "N1 9GU".into(),
                     country: "United Kingdom".into(),
+                    ..Default::default()
                 },
                 PostalAddress { label: "other".into(), city: "Lynton".into(), region: "Devon".into(), ..Default::default() },
             ],
@@ -1279,7 +1280,7 @@ proptest! {
                 by_day: vec![Weekday::Fri, Weekday::Mon],
                 nth: rule.2,
                 count: rule.3,
-                until: None,
+                ..Default::default()
             }),
             first: Date::new(2026, 10, 12).unwrap(),
         };
@@ -1661,7 +1662,7 @@ fn what_graph_says_to_a_change_it_does_not_take() {
     assert_eq!(server.asked(), 2);
 
     // Graph can't be reached: the change waits, and the rest isn't tried against a dead line.
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (port, _held) = crate::fake::refusing_port();
     let uploaded = push_events_at(&format!("http://127.0.0.1:{port}"), TOKEN, &upload(ops()), &EventOptions::default());
     assert_eq!((uploaded.outcomes.len(), uploaded.outcomes[0].result, uploaded.token_refused), (1, Failed, false));
     assert!(!uploaded.outcomes[0].error.is_empty());
@@ -1959,9 +1960,18 @@ fn how_a_series_repeats_is_read_and_written() {
         Recurrence { interval: 2, by_day: vec![Weekday::Mon], ..rule(Freq::Daily) },
         Recurrence { by_day: vec![Weekday::Mon, Weekday::Tue], nth: Some(1), ..rule(Freq::Monthly) },
         Recurrence { by_day: vec![Weekday::Mon], nth: Some(5), ..rule(Freq::Monthly) },
+        // A start that counts though the rule doesn't name it.
+        Recurrence { by_day: vec![Weekday::Tue], start_counts: true, ..rule(Freq::Weekly) },
     ] {
         assert_eq!(recurrence_body(&odd, first, "", 0), None, "{odd:?}");
     }
+    // Nor months without the 31st that are passed over: Graph has the series on their last day.
+    assert!(recurrence_body(&rule(Freq::Monthly), day(10, 31), "", 0).is_some());
+    let skips = Recurrence { skip_short_months: true, ..rule(Freq::Monthly) };
+    assert_eq!(recurrence_body(&skips, day(10, 31), "", 0), None);
+    // Also when that is the 1st, or the 28th, as Graph is told it.
+    assert_eq!(recurrence_body(&skips, day(10, 31), "", 1), None);
+    assert_eq!(recurrence_body(&skips, day(10, 29), "", -1), None);
     // And what the mailbox has no way of saying is not read as something near it.
     let read = |pattern: Value, range: Value| rule_of(&json!({"pattern": pattern, "range": range}));
     let no_end = || json!({"type": "noEnd", "startDate": "2026-10-12"});
@@ -1989,6 +1999,35 @@ fn how_a_series_repeats_is_read_and_written() {
     }
     assert_eq!(rule_of(&json!({"pattern": daily()})), None);
     assert_eq!(rule_of(&json!("daily")), None);
+}
+
+/// Every other week on Tuesday and Sunday from Tuesday, October 13th: with weeks from Monday the
+/// first Sunday is the 18th, with weeks from Sunday it is the 25th.
+#[test]
+fn the_day_the_weeks_of_a_series_start_on_is_read_and_written() {
+    let day = |month: u8, day: u8| Date::new(2026, month, day).unwrap();
+    let first = day(10, 13);
+    let said = |start: &str| {
+        json!({
+            "pattern": {"type": "weekly", "interval": 2, "daysOfWeek": ["tuesday", "sunday"], "firstDayOfWeek": start},
+            "range": {"type": "noEnd", "startDate": "2026-10-13", "recurrenceTimeZone": "UTC"},
+        })
+    };
+    let days = |rule: &Recurrence, first: Date| rule.dates(first, first, first.add_days(20), &[]);
+    for (start, on) in
+        [("monday", [day(10, 13), day(10, 18), day(10, 27), day(11, 1)]), ("sunday", [day(10, 13), day(10, 25), day(10, 27), day(11, 8)])]
+    {
+        let (rule, _) = rule_of(&said(start)).unwrap();
+        let on_days = rule.dates(first, first, day(11, 8), &[]);
+        assert_eq!(on_days[..4], on, "{start}");
+        assert_eq!(recurrence_body(&rule, first, "UTC", 0).unwrap(), said(start));
+        // Said a day later (its zone is another day by then), it is on the same days, each a day later.
+        for shift in [1, -1] {
+            let (moved, begins) = rule_of(&recurrence_body(&rule, first, "UTC", shift).unwrap()).unwrap();
+            let expected: Vec<Date> = days(&rule, first).into_iter().map(|day| day.add_days(shift)).collect();
+            assert_eq!(days(&moved, begins), expected, "{start} {shift}");
+        }
+    }
 }
 
 #[test]

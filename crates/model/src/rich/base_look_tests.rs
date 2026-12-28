@@ -112,3 +112,85 @@ fn a_paste_after_typing_or_pasting_keeps_it() {
     let s = pasted.style_at(1);
     assert_eq!((s.font, s.size), (None, Some(14)));
 }
+
+/// Regression (#2528 review): the font and size for new mail are the message's, not a look that
+/// pasted plain text brought, so there is no offer to take one off.
+#[test]
+fn plain_text_pasted_makes_no_offer_to_take_a_look_off() {
+    let mut b = body("");
+    b.paste_unformatted(RichText::from_plain("one\ntwo")).unwrap();
+    assert!(b.text().all(0, b.text().len(), |s| s.font == look().font && s.size == Some(14)).unwrap());
+    assert!(b.pasted_look().is_none());
+    assert!(!b.drop_pasted_look().unwrap());
+}
+
+#[test]
+fn a_look_taken_off_a_paste_goes_back_to_the_font_for_new_mail() {
+    let mut grey = RichBody::from_plain("grey");
+    grey.select(0, 4).unwrap();
+    grey.format(Format::Color(safe_color("#eaecf0"))).unwrap();
+    grey.format(Format::Font(Font::parse("Georgia"))).unwrap();
+    let mut b = body("");
+    b.type_text("a").unwrap();
+    b.paste(grey.text()).unwrap();
+    assert_eq!(b.pasted_look(), Some((1, 5)));
+    assert!(b.drop_pasted_look().unwrap());
+    let first = b.text().style_at(1);
+    assert!(first.font == look().font && first.size == Some(14));
+    assert!(b.text().all(0, 5, |s| *s == first).unwrap(), "as the text beside it");
+    // One step puts the look back, and without a font for new mail it goes back to the message's own.
+    assert!(b.undo());
+    assert_eq!(b.text().style_at(3).font, Font::parse("Georgia"));
+    let mut b = RichBody::default();
+    b.paste(grey.text()).unwrap();
+    assert!(b.drop_pasted_look().unwrap());
+    assert!(b.text().style_at(2).is_plain());
+}
+
+#[test]
+fn letting_go_of_it_is_undone_and_redone() {
+    let changes: [fn(&mut RichBody); 4] = [
+        |b| b.format(Format::Font(None)).unwrap(),
+        |b| b.format(Format::Size(None)).unwrap(),
+        |b| b.format(Format::Clear).unwrap(),
+        |b| b.clear_formatting().unwrap(),
+    ];
+    for change in changes {
+        let mut b = body("");
+        b.type_text("a").unwrap();
+        change(&mut b);
+        let after = b.base().clone();
+        assert_ne!(after, look());
+        b.type_text("b").unwrap();
+        // The text typed since goes first, then the choice; the text before it stays.
+        assert!(b.undo());
+        assert_eq!((b.plain().as_str(), b.base()), ("a", &after));
+        assert!(b.undo());
+        assert_eq!((b.plain().as_str(), b.base()), ("a", &look()));
+        b.type_text("c").unwrap();
+        let s = b.text().style_at(2);
+        assert_eq!((s.font, s.size), (look().font, Some(14)));
+        // And forward again.
+        assert!(b.undo());
+        change(&mut b);
+        assert!(b.undo() && b.redo());
+        assert_eq!(b.base(), &after);
+        // Chosen again, it changes nothing and makes no step.
+        let pushes = b.undo_pushes();
+        change(&mut b);
+        assert_eq!(b.undo_pushes(), pushes);
+    }
+}
+
+/// Clear Formatting in a bulleted paragraph is one step, the bullet and the font together.
+#[test]
+fn clear_formatting_of_a_list_is_one_step() {
+    let mut b = body("a");
+    b.toggle_list(ListKind::Bullet).unwrap();
+    let pushes = b.undo_pushes();
+    b.clear_formatting().unwrap();
+    assert_eq!(b.undo_pushes(), pushes + 1);
+    assert!(b.base().is_none());
+    assert!(b.undo());
+    assert_eq!(b.base(), &look());
+}

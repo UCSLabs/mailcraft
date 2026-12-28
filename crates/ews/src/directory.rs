@@ -62,6 +62,56 @@ impl std::fmt::Debug for ItemsPage {
     }
 }
 
+/// `SyncFolderItems` for a calendar or contacts folder, asking only how many of its items changed
+/// since a state, by their ids ([MS-OXWSSYNC]): what a run reads of those folders is read by
+/// `FindItem` and `GetItem`, and this says whether there is anything to read again (#2594).
+#[derive(Clone, PartialEq, Eq)]
+pub struct ChangesSince {
+    folder: String,
+    state: String,
+}
+
+/// One page of [`ChangesSince`]: the state to go on from, whether it reaches the last change, and
+/// how many changes of any kind it holds.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Changed {
+    /// The state to go on from.
+    pub state: String,
+    /// The page reaches the last change the server has (`IncludesLastItemInRange`).
+    pub last: bool,
+    /// How many changes the page holds.
+    pub changes: usize,
+}
+
+impl ChangesSince {
+    /// The changes of `folder` (its server id) since `state` (empty: from its start).
+    pub fn new(folder: &str, state: &str) -> Self {
+        Self { folder: folder.to_owned(), state: state.to_owned() }
+    }
+
+    /// The operation: the items' ids alone, as many changes as a page may hold.
+    pub fn element(&self) -> Element {
+        let shape = Element::new("m:ItemShape").child(Element::new("t:BaseShape").text("IdOnly"));
+        let folder = Element::new("m:SyncFolderId").child(Element::new("t:FolderId").attr("Id", &self.folder));
+        let mut operation = Element::new("m:SyncFolderItems").child(shape).child(folder);
+        if !self.state.is_empty() {
+            operation = operation.child(Element::new("m:SyncState").text(&self.state));
+        }
+        operation.child(Element::new("m:MaxChangesReturned").text(&MAX_PAGE.to_string())).child(Element::new("m:SyncScope").text("NormalItems"))
+    }
+
+    /// The server's answer: a state it no longer knows is [`Error::Server`], as any refusal.
+    pub fn answer(&self, reply: &Reply) -> Result<Changed, Error> {
+        let messages = reply.messages("SyncFolderItems")?;
+        let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
+        let node = message.ok()?;
+        let state = node.child_in(MESSAGES, "SyncState").map(|n| n.text.trim().to_owned()).filter(|s| !s.is_empty()).ok_or(Error::Unexpected)?;
+        let last = node.child_in(MESSAGES, "IncludesLastItemInRange").is_none_or(|n| n.text.trim() != "false");
+        let changes = node.child_in(MESSAGES, "Changes").map_or(0, |changes| changes.children.iter().filter(|c| *c.namespace == *TYPES).count());
+        Ok(Changed { state, last, changes })
+    }
+}
+
 /// The request `FindItem` for a folder, with all of an item's properties.
 #[derive(Clone, PartialEq, Eq)]
 pub struct FindItems {
@@ -571,6 +621,7 @@ fn read_contact(node: &Node) -> Option<RemoteContact> {
                     region: line(child_text(entry, "State"), MAX_LINE),
                     postal_code: line(child_text(entry, "PostalCode"), MAX_LINE),
                     country: line(child_text(entry, "CountryOrRegion"), MAX_LINE),
+                    ..Default::default()
                 })
                 .filter(|address| !address.is_empty())
                 .collect()
@@ -933,7 +984,7 @@ fn read_recurrence(node: &Node) -> Option<Recurrence> {
                 "" => Weekday::Sun,
                 named => weekday_named(named)?,
             };
-            if interval > 1 && !same_weeks(&rule.by_day, first, week_start) {
+            if !rule.same_weeks(first, week_start) {
                 return None;
             }
         }
@@ -1017,19 +1068,6 @@ fn days_of_week(text: &str) -> Option<Vec<Weekday>> {
     (!days.is_empty()).then_some(days)
 }
 
-/// Whether every other (third, ...) week on `days`, from `first`, falls on the same days with
-/// weeks that start on `week_start` as with weeks that start on Monday, as the model counts them:
-/// so when the days (and the first one's) all lie on the same side of `week_start`.
-fn same_weeks(days: &[Weekday], first: Option<Date>, week_start: Weekday) -> bool {
-    let start = week_start.index();
-    let mut all = days.iter().copied().chain(first.map(Date::weekday));
-    let after = |day: Weekday| day.index() >= start;
-    match all.next() {
-        Some(one) => all.all(|day| after(day) == after(one)),
-        None => true,
-    }
-}
-
 /// The weekday a `DayOfWeekType` names, when it is one day.
 fn weekday_named(name: &str) -> Option<Weekday> {
     WEEKDAYS.iter().find(|(said, _)| *said == name).map(|(_, day)| *day)
@@ -1085,6 +1123,14 @@ fn read_token(node: &Node) -> String {
         .to_owned()
 }
 
+/// The name a server takes for this zone in `StartTimeZone`/`EndTimeZone`: EWS wants the Windows
+/// id (`W. Europe Standard Time`) and refuses an IANA name with "A time zone with the specified
+/// ID could not be found." A zone Windows has no name for goes out as it came.
+fn server_zone(zone: &str) -> String {
+    let zone = zone.trim();
+    mailcraft_time::Zone::named(zone).and_then(mailcraft_time::Zone::windows_name).unwrap_or(zone).to_owned()
+}
+
 /// The `t:CalendarItem` element of a new event, whole. Its parts are in the schema's order (the
 /// item's own, then the calendar's): a server that validates the order (Exchange Server) refuses
 /// anything else. `None` when its rule can't be said to the server as it is ([`UNKEPT_REPEAT`]).
@@ -1132,7 +1178,8 @@ pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) 
         item = item.child(recurrence_element(rule, anchor_day(event.series_day, event.start, event.all_day, zone))?);
     }
     if !zone.trim().is_empty() {
-        item = item.child(Element::new("t:StartTimeZone").attr("Id", zone.trim())).child(Element::new("t:EndTimeZone").attr("Id", zone.trim()));
+        let zone = server_zone(zone);
+        item = item.child(Element::new("t:StartTimeZone").attr("Id", &zone)).child(Element::new("t:EndTimeZone").attr("Id", &zone));
     }
     Some(item.child(Element::new("t:AllowNewTimeProposal").text(if event.options.allow_proposals { "true" } else { "false" })))
 }
@@ -1304,7 +1351,7 @@ fn recurrence_element(rule: &Recurrence, first: Option<Date>) -> Option<Element>
     let first = first.unwrap_or(Date { year: 1970, month: 1, day: 1 });
     // (0 reads as 1, as the model has it.)
     let interval = rule.interval.max(1);
-    if interval > MAX_INTERVAL {
+    if interval > MAX_INTERVAL || !rule.as_outlook_counts(first) {
         return None;
     }
     let mut days = if rule.by_day.is_empty() { vec![first.weekday()] } else { rule.by_day.clone() };
@@ -1313,10 +1360,11 @@ fn recurrence_element(rule: &Recurrence, first: Option<Date>) -> Option<Element>
     let names = || days.iter().map(|day| weekday_name(*day)).collect::<Vec<_>>().join(" ");
     let interval_element = || Element::new("t:Interval").text(&interval.to_string());
     let weekly = |every: u32| {
-        // Weeks are counted from Monday here, and the schema's oldest versions can't say so: a
-        // server counts them from Sunday, and every other week on a Sunday and another day
-        // would fall on other days there.
-        if every > 1 && !same_weeks(&days, Some(first), Weekday::Sun) {
+        // The schema's oldest versions can't say which day the weeks are counted from: a server
+        // counts them from Sunday, and what comes back is read as weeks from Monday
+        // ([`read_recurrence`]). Every other week on a Sunday and another day would fall on
+        // other days by one of the two.
+        if every > 1 && ![Weekday::Sun, Weekday::Mon].iter().all(|day| rule.same_weeks(Some(first), *day)) {
             return None;
         }
         Some(
@@ -1437,6 +1485,22 @@ pub fn create_contact(folder: &str, mailbox: &str, contact: &RemoteContact) -> E
     operation.child(folder).child(Element::new("m:Items").child(contact_item(contact)))
 }
 
+/// `item` with a `name` of `value`, when that says anything: what a contact hasn't is left out of
+/// it, never written empty (the reference says these elements can't be).
+fn with(item: Element, name: &str, value: &str) -> Element {
+    if value.trim().is_empty() { item } else { item.child(Element::new(name).text(value)) }
+}
+
+/// The full name a server keeps of a contact ([MS-OXOCNTC] 2.2.1.1.8, `DisplayName` here): the one
+/// it has, else what its first, middle and last names make. The client works it out: one with
+/// name parts alone, as the contact form makes them, had none there (#2747).
+fn full_name(contact: &RemoteContact) -> String {
+    match contact.display_name.trim() {
+        "" => mailcraft_model::full_name(&contact.first, &contact.middle, &contact.last),
+        name => name.to_owned(),
+    }
+}
+
 /// The `t:Contact` element of a contact, whole: what the server has places for, in the order the
 /// schema has them. Entries beyond its places are left out here and kept on this computer
 /// ([`crate::contact_sync::ews_places`]).
@@ -1457,53 +1521,45 @@ pub fn contact_item(contact: &RemoteContact) -> Element {
     }
     // The contact's own fields in the order the schema has them: the names, the ways to reach
     // them, birthday and web page, then the rest of the labels.
-    item = item
-        .child(Element::new("t:DisplayName").text(&line(&contact.display_name, MAX_LINE)))
-        .child(Element::new("t:GivenName").text(&line(&contact.first, MAX_LINE)))
-        .child(Element::new("t:MiddleName").text(&line(&contact.middle, MAX_LINE)))
-        .child(Element::new("t:Nickname").text(&line(&contact.nickname, MAX_LINE)))
-        .child(Element::new("t:CompanyName").text(&line(&contact.company, MAX_LINE)));
-    if !places.emails.is_empty() {
-        item = item.child(places.emails.iter().fold(Element::new("t:EmailAddresses"), |list, (at, key)| match contact.emails.get(*at) {
-            Some(email) => list.child(Element::new("t:Entry").attr("Key", key).text(&line(&email.value, MAX_LINE))),
-            None => list,
-        }));
-    }
-    if !places.addresses.is_empty() {
-        item = item.child(places.addresses.iter().fold(Element::new("t:PhysicalAddresses"), |list, (at, key)| match contact.addresses.get(*at) {
-            Some(address) => list.child(address_entry(key, address)),
-            None => list,
-        }));
-    }
-    if !places.phones.is_empty() {
-        item = item.child(places.phones.iter().fold(Element::new("t:PhoneNumbers"), |list, (at, key)| match contact.phones.get(*at) {
-            Some(phone) => list.child(Element::new("t:Entry").attr("Key", key).text(&line(&phone.value, MAX_LINE))),
-            None => list,
-        }));
+    item = with(item, "t:DisplayName", &line(&full_name(contact), MAX_LINE));
+    item = with(item, "t:GivenName", &line(&contact.first, MAX_LINE));
+    item = with(item, "t:MiddleName", &line(&contact.middle, MAX_LINE));
+    item = with(item, "t:Nickname", &line(&contact.nickname, MAX_LINE));
+    item = with(item, "t:CompanyName", &line(&contact.company, MAX_LINE));
+    let entries = |list: &[mailcraft_model::Labeled], places: &[(usize, &'static str)]| {
+        let filled = places.iter().filter_map(|(at, key)| Some((*key, line(&list.get(*at)?.value, MAX_LINE)))).filter(|(_, value)| !value.is_empty());
+        filled.map(|(key, value)| Element::new("t:Entry").attr("Key", key).text(&value)).collect::<Vec<_>>()
+    };
+    let addresses = places.addresses.iter().filter_map(|(at, key)| Some(address_entry(key, contact.addresses.get(*at)?))).collect();
+    for (name, list) in [
+        ("t:EmailAddresses", entries(&contact.emails, &places.emails)),
+        ("t:PhysicalAddresses", addresses),
+        ("t:PhoneNumbers", entries(&contact.phones, &places.phones)),
+    ] {
+        if !list.is_empty() {
+            item = item.child(list.into_iter().fold(Element::new(name), Element::child));
+        }
     }
     if let Some(day) = contact.birthday {
         item = item.child(Element::new("t:Birthday").text(&format!("{}T00:00:00Z", day.iso())));
     }
     if let Some(site) = places.website.and_then(|at| contact.websites.get(at)) {
-        item = item.child(Element::new("t:BusinessHomePage").text(&line(site, MAX_LINE)));
+        item = with(item, "t:BusinessHomePage", &line(site, MAX_LINE));
     }
-    item = item
-        .child(Element::new("t:Department").text(&line(&contact.department, MAX_LINE)))
-        .child(Element::new("t:JobTitle").text(&line(&contact.title, MAX_LINE)))
-        .child(Element::new("t:Surname").text(&line(&contact.last, MAX_LINE)));
-    item
+    item = with(item, "t:Department", &line(&contact.department, MAX_LINE));
+    item = with(item, "t:JobTitle", &line(&contact.title, MAX_LINE));
+    with(item, "t:Surname", &line(&contact.last, MAX_LINE))
 }
 
 /// One postal address of the dictionary, under its server key.
 fn address_entry(key: &str, address: &PostalAddress) -> Element {
-    Element::new("t:Entry")
-        .attr("Key", key)
-        .child(Element::new("t:Street").text(&text(&address.street, MAX_LINE)))
-        .child(Element::new("t:City").text(&line(&address.city, MAX_LINE)))
-        .child(Element::new("t:State").text(&line(&address.region, MAX_LINE)))
-        // The schema's order in an address entry: the country stands before the postal code.
-        .child(Element::new("t:CountryOrRegion").text(&line(&address.country, MAX_LINE)))
-        .child(Element::new("t:PostalCode").text(&line(&address.postal_code, MAX_LINE)))
+    let mut entry = Element::new("t:Entry").attr("Key", key);
+    entry = with(entry, "t:Street", &text(&address.street, MAX_LINE));
+    entry = with(entry, "t:City", &line(&address.city, MAX_LINE));
+    entry = with(entry, "t:State", &line(&address.region, MAX_LINE));
+    // The schema's order in an address entry: the country stands before the postal code.
+    entry = with(entry, "t:CountryOrRegion", &line(&address.country, MAX_LINE));
+    with(entry, "t:PostalCode", &line(&address.postal_code, MAX_LINE))
 }
 
 /// The keys an Exchange server has for one contact's phone numbers.
@@ -1533,31 +1589,42 @@ const EMAIL_KEYS: &[&str] = &["EmailAddress1", "EmailAddress2", "EmailAddress3"]
 /// The keys an Exchange server has for one contact's postal addresses.
 const ADDRESS_KEYS: &[&str] = &["Business", "Home", "Other"];
 
-/// A `SetItemField` of one dictionary member, written through its indexed field URI. An empty
-/// value clears the member; an entry all of whose parts are empty doesn't stay on the server.
+/// A `SetItemField` of one dictionary member, written through its indexed field URI, with the
+/// value the contact has: a member left empty is deleted ([`delete_indexed`]), never written empty.
 fn set_indexed(uri: &str, index: &str, holder: Element) -> Element {
     Element::new("t:SetItemField")
         .child(Element::new("t:IndexedFieldURI").attr("FieldURI", uri).attr("FieldIndex", index))
         .child(Element::new("t:Contact").child(holder))
 }
 
-/// The five parts of a postal address: the dictionary URI the server writes each under, and the
-/// element it is named in the entry.
+/// A `DeleteItemField` of one dictionary member, named by its indexed field URI: how a member the
+/// contact leaves empty is cleared, as a strict server may refuse an empty `SetItemField`.
+fn delete_indexed(uri: &str, index: &str) -> Element {
+    Element::new("t:DeleteItemField").child(Element::new("t:IndexedFieldURI").attr("FieldURI", uri).attr("FieldIndex", index))
+}
+
+/// The five parts of a postal address: the dictionary URI the server writes each under
+/// ([MS-OXWSCDATA] `DictionaryURIType`), and the element it is named in the entry. The country's
+/// URI is `contacts:PhysicalAddress:CountryOrRegion`, as its element is: the shorter
+/// `contacts:PhysicalAddress:Country` the `IndexedFieldURI` reference page lists isn't in the
+/// schema, and a server that checks requests against the schema would refuse the change.
 const ADDRESS_PARTS: [(&str, &str); 5] = [
     ("contacts:PhysicalAddress:Street", "t:Street"),
     ("contacts:PhysicalAddress:City", "t:City"),
     ("contacts:PhysicalAddress:State", "t:State"),
     ("contacts:PhysicalAddress:PostalCode", "t:PostalCode"),
-    ("contacts:PhysicalAddress:Country", "t:CountryOrRegion"),
+    ("contacts:PhysicalAddress:CountryOrRegion", "t:CountryOrRegion"),
 ];
 
 /// `UpdateItem` of a contact, with only the fields the change names: a field it doesn't name is
 /// never written, so what another client put on the server between two reads stands. A field the
 /// owner emptied is cleared — but only one this side read from the server: a dictionary is
 /// rewritten whole from the places [`crate::contact_sync::ews_places`] gives, so a number the
-/// server never returned isn't cleared by an unrelated edit. Made to the version `change_key`
-/// names: `NeverOverwrite` holds the write to it, and a newer copy on the server is refused
-/// (`ErrorIrresolvableConflict`) rather than buried. `None` without a version to name.
+/// server never returned isn't cleared by an unrelated edit; a member it leaves empty (a key no
+/// entry takes, a value that cleans to nothing, a part of an address) is deleted, not written
+/// empty. Made to the version `change_key` names: `NeverOverwrite` holds the write to it, and a
+/// newer copy on the server is refused (`ErrorIrresolvableConflict`) rather than buried. `None`
+/// without a version to name.
 pub fn update_contact(
     fields: &std::collections::BTreeSet<mailcraft_model::contact_sync::ContactField>,
     contact: &RemoteContact,
@@ -1570,6 +1637,11 @@ pub fn update_contact(
     let places = mailcraft_model::contact_sync::ews_places(&contact.emails, &contact.phones, &contact.addresses, &contact.websites);
     let mut updates = Element::new("t:Updates");
     let mut put = |field: Element| updates = std::mem::take(&mut updates).child(field);
+    let mut fields = fields.clone();
+    // A full name made of the name parts changes with them ([MS-OXOCNTC] 3.1.5.1).
+    if contact.display_name.trim().is_empty() && [ContactField::First, ContactField::Middle, ContactField::Last].iter().any(|f| fields.contains(f)) {
+        fields.insert(ContactField::DisplayName);
+    }
     let named = |field: mailcraft_model::contact_sync::ContactField| fields.contains(&field);
     let mut simple = |field: mailcraft_model::contact_sync::ContactField, uri: &str, name: &str, value: &str| {
         if named(field) {
@@ -1579,7 +1651,7 @@ pub fn update_contact(
             }
         }
     };
-    simple(ContactField::DisplayName, "contacts:DisplayName", "t:DisplayName", &contact.display_name);
+    simple(ContactField::DisplayName, "contacts:DisplayName", "t:DisplayName", &full_name(contact));
     simple(ContactField::First, "contacts:GivenName", "t:GivenName", &contact.first);
     simple(ContactField::Middle, "contacts:MiddleName", "t:MiddleName", &contact.middle);
     simple(ContactField::Last, "contacts:Surname", "t:Surname", &contact.last);
@@ -1619,31 +1691,38 @@ pub fn update_contact(
             None => put(delete_field("contacts:BusinessHomePage")),
         }
     }
-    let email_holder =
-        |key: &str, value: &str| Element::new("t:EmailAddresses").child(Element::new("t:Entry").attr("Key", key).text(&line(value, MAX_LINE)));
-    let phone_holder =
-        |key: &str, value: &str| Element::new("t:PhoneNumbers").child(Element::new("t:Entry").attr("Key", key).text(&line(value, MAX_LINE)));
+    let email_holder = |key: &str, value: &str| Element::new("t:EmailAddresses").child(Element::new("t:Entry").attr("Key", key).text(value));
+    let phone_holder = |key: &str, value: &str| Element::new("t:PhoneNumbers").child(Element::new("t:Entry").attr("Key", key).text(value));
     if named(ContactField::Emails) {
         for (at, key) in &places.emails {
             if let Some(email) = contact.emails.get(*at) {
-                put(set_indexed("contacts:EmailAddress", key, email_holder(key, &email.value)));
+                // A value made only of control characters takes a key but cleans to nothing.
+                let value = line(&email.value, MAX_LINE);
+                match value.is_empty() {
+                    true => put(delete_indexed("contacts:EmailAddress", key)),
+                    false => put(set_indexed("contacts:EmailAddress", key, email_holder(key, &value))),
+                }
             }
         }
         for key in EMAIL_KEYS {
             if !places.emails.iter().any(|(_, place)| place == key) {
-                put(set_indexed("contacts:EmailAddress", key, email_holder(key, "")));
+                put(delete_indexed("contacts:EmailAddress", key));
             }
         }
     }
     if named(ContactField::Phones) {
         for (at, key) in &places.phones {
             if let Some(phone) = contact.phones.get(*at) {
-                put(set_indexed("contacts:PhoneNumber", key, phone_holder(key, &phone.value)));
+                let value = line(&phone.value, MAX_LINE);
+                match value.is_empty() {
+                    true => put(delete_indexed("contacts:PhoneNumber", key)),
+                    false => put(set_indexed("contacts:PhoneNumber", key, phone_holder(key, &value))),
+                }
             }
         }
         for key in PHONE_KEYS {
             if !places.phones.iter().any(|(_, place)| place == key) {
-                put(set_indexed("contacts:PhoneNumber", key, phone_holder(key, "")));
+                put(delete_indexed("contacts:PhoneNumber", key));
             }
         }
     }
@@ -1653,16 +1732,19 @@ pub fn update_contact(
             let parts =
                 [address.street.as_str(), address.city.as_str(), address.region.as_str(), address.postal_code.as_str(), address.country.as_str()];
             for ((uri, element), value) in ADDRESS_PARTS.into_iter().zip(parts) {
-                let holder = Element::new("t:PhysicalAddresses")
-                    .child(Element::new("t:Entry").attr("Key", key).child(Element::new(element).text(&text(value, MAX_LINE))));
-                put(set_indexed(uri, key, holder));
+                let value = text(value, MAX_LINE);
+                let holder =
+                    || Element::new("t:PhysicalAddresses").child(Element::new("t:Entry").attr("Key", key).child(Element::new(element).text(&value)));
+                match value.trim().is_empty() {
+                    true => put(delete_indexed(uri, key)),
+                    false => put(set_indexed(uri, key, holder())),
+                }
             }
         }
         for key in ADDRESS_KEYS {
             if !places.addresses.iter().any(|(_, place)| place == key) {
-                for (uri, element) in ADDRESS_PARTS {
-                    let holder = Element::new("t:PhysicalAddresses").child(Element::new("t:Entry").attr("Key", key).child(Element::new(element)));
-                    put(set_indexed(uri, key, holder));
+                for (uri, _) in ADDRESS_PARTS {
+                    put(delete_indexed(uri, key));
                 }
             }
         }
@@ -1712,8 +1794,9 @@ pub fn update_event(fields: &mailcraft_model::remote::EventFields, id: &str, cha
         put(set("calendar:End", Element::new("t:End").text(&mailcraft_time::format_iso_utc(time.end.max(time.start)))));
         put(set("calendar:IsAllDayEvent", Element::new("t:IsAllDayEvent").text(if time.all_day { "true" } else { "false" })));
         if !zone.is_empty() {
-            put(set("calendar:StartTimeZone", Element::new("t:StartTimeZone").attr("Id", zone)));
-            put(set("calendar:EndTimeZone", Element::new("t:EndTimeZone").attr("Id", zone)));
+            let zone = server_zone(zone);
+            put(set("calendar:StartTimeZone", Element::new("t:StartTimeZone").attr("Id", &zone)));
+            put(set("calendar:EndTimeZone", Element::new("t:EndTimeZone").attr("Id", &zone)));
         }
     }
     if let Some(show_as) = fields.show_as {

@@ -38,7 +38,7 @@ use std::sync::{Arc, Mutex};
 
 use mailcraft_engine::cmd::ews_mail::apply_ews_mail;
 use mailcraft_model::Id;
-use mailcraft_model::sync::{EwsFetchRequest, EwsMailRequest, EwsScope, SyncPhase};
+use mailcraft_model::sync::{EwsFetchRequest, EwsMailRequest, EwsMailResult, EwsScope, SyncPhase};
 use serde_json::{Value, json};
 
 use crate::{MailApp, MailRun, dialogs};
@@ -48,7 +48,7 @@ pub struct EwsJob {
     pub request: EwsMailRequest,
     /// The account's password, with the request's user name (or the account's address) the
     /// credential of a Basic sign-in over TLS. Never logged.
-    pub secret: String,
+    pub secret: mailcraft_model::secret::Secret,
     /// Set when the owner stops the run (Cancel): it stops before its next request.
     pub cancel: Arc<AtomicBool>,
     /// The server id of the mail folder on screen now (empty for none), kept up to date by the
@@ -69,13 +69,53 @@ pub fn on_screen_now(shared: &Mutex<String>) -> Option<String> {
     shared.lock().ok().map(|id| id.clone()).filter(|id| !id.is_empty())
 }
 
+/// Whether `piece` says what became of something its run took up: changes of folders or of
+/// messages, drafts, messages sent, copies cleared, or (the host's own piece before the run)
+/// messages held back because they couldn't be signed. Taking it in may lower what waits to go,
+/// and that is the run's own doing, not the owner's. (Only these: what waits to go is counted over
+/// the whole account, too much to count again for every page read.)
+pub(crate) fn says_what_went_up(piece: &EwsMailResult) -> bool {
+    !(piece.changes.is_empty()
+        && piece.messages.is_empty()
+        && piece.drafts.is_empty()
+        && piece.sent.is_empty()
+        && piece.unsigned.is_empty()
+        && piece.cleared.is_empty())
+}
+
 /// What the host is asked to fetch ([`crate::Services::ews_fetch`]).
 pub struct EwsFetchJob {
     pub request: EwsFetchRequest,
     /// As for a run ([`EwsJob::secret`]).
-    pub secret: String,
+    pub secret: mailcraft_model::secret::Secret,
     pub cancel: Arc<AtomicBool>,
 }
+
+/// One frame's time for taking in Exchange pieces, shared by the first run and the runs beside it
+/// (each piece has the lists made again, ~14 ms on a big mailbox): the first piece of a frame is
+/// always taken so the work goes on, the next ones only while the time lasts.
+pub(crate) struct EwsFrame {
+    started: mailcraft_time::Stopwatch,
+    limit: std::time::Duration,
+    taken: bool,
+}
+
+impl EwsFrame {
+    pub(crate) fn new(limit: std::time::Duration) -> Self {
+        Self { started: mailcraft_time::Stopwatch::start(), limit, taken: false }
+    }
+
+    pub(crate) fn may_take(&self) -> bool {
+        !self.taken || self.started.so_far() < self.limit
+    }
+
+    pub(crate) fn took(&mut self) {
+        self.taken = true;
+    }
+}
+
+/// Most lines of its problems a run keeps, as many as are shown of an account.
+const MAX_TOLD: usize = 60;
 
 impl MailApp {
     /// The password a job of the Exchange server account `account` goes with, when one is at hand:
@@ -84,9 +124,9 @@ impl MailApp {
     pub(crate) fn ews_secret(&self, account: Id) -> Option<String> {
         let account = self.ews_credential_account(account);
         if let Some(typed) = self.passwords.get(&account) {
-            return Some(typed.clone());
+            return Some(typed.to_string());
         }
-        self.remembered("password", account)
+        self.remembered("password", account).map(|p| p.to_string())
     }
 
     /// Whether the server of the Exchange server account `account` turned its password down and no
@@ -257,7 +297,7 @@ impl MailApp {
         // (An online archive signs in as its owner, #1818: the password asked for is the owner's.)
         let holder = self.ews_credential_account(account);
         if let Some(typed) = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty()) {
-            self.passwords.insert(holder, typed.to_string());
+            self.passwords.insert(holder, typed.into());
             // The password dialog that a read of an online archive asks with is its owner's, and
             // runs the owner's Send/Receive: the archives it holds are read again with it (the
             // folder on screen once this run is through), not only after another Refresh (#2156
@@ -287,10 +327,37 @@ impl MailApp {
             self.archive_failed.remove(&account);
         }
         let inbox_pass = p.get("inboxPass").and_then(Value::as_bool).unwrap_or(false);
-        let light = p.get("light").and_then(Value::as_bool).unwrap_or(false);
-        let params = json!({"account": account, "background": quiet, "inboxPass": inbox_pass, "light": light});
-        let request = self.session.run("sync.ewsRequest", &params).map_err(|e| e.to_string())?;
+        // (A light look at the folder on screen, `crate::ews_folder_look`.)
+        let look = p.get("light").and_then(Value::as_bool).unwrap_or(false);
+        // A run nobody asked for that was started only to tell the server what changed here reads
+        // nothing, and one its server's news of new mail started reads the Inbox and the folder on
+        // screen ([`mailcraft_engine::sync_driver::RoundDriver::light_next`]): not every folder, the
+        // calendar and the contacts again for each message moved or arriving (#2594). (Each mark
+        // is taken once the run has started, so that it is not left for a run the owner asks
+        // for, nor lost with a run that doesn't start. With both, the news wins: a run called off
+        // to go up first keeps its mark, and news that came meanwhile is read. And while a change
+        // to the calendar or the contacts waits to go up, which only a run of every folder takes,
+        // neither: the run reads every folder, as before, #3027 review.)
+        let marked = |marks: &std::collections::HashSet<Id>| quiet && !inbox_pass && marks.contains(&account);
+        let (light_marked, push_marked) = (marked(&self.session.driver.round.light_next), marked(&self.session.driver.round.push_only_next));
+        let changes_due = (light_marked || push_marked) && mailcraft_engine::cmd::ews_directory::directory_changes_due(&self.session, account);
+        let light_next = light_marked && !changes_due;
+        let push_only = push_marked && !look && !light_next && !changes_due;
+        let light = look || light_next;
+        let params = json!({"account": account, "background": quiet, "inboxPass": inbox_pass, "light": light, "pushOnly": push_only});
+        let request = match self.session.run("sync.ewsRequest", &params) {
+            Ok(request) => request,
+            // (Its folders aren't the server's yet: a run that lists them, which is a whole one.)
+            Err(_) if push_only => {
+                let params = json!({"account": account, "background": quiet, "inboxPass": inbox_pass, "light": light});
+                self.session.run("sync.ewsRequest", &params).map_err(|e| e.to_string())?
+            }
+            Err(e) => return Err(e.to_string()),
+        };
         let mut request: EwsMailRequest = serde_json::from_value(request).map_err(|e| e.to_string())?;
+        // (Whether it only goes up is the request's to say: one refused for folders not yet listed
+        // was asked again as a whole run, which reads every folder, #3027 review.)
+        let push_only = request.push_only;
         // A certificate a file trusts counts once the owner has confirmed the file (AU3-02).
         if self.unconfirmed {
             request.trusted.clear();
@@ -298,24 +365,31 @@ impl MailApp {
         if self.services.ews.is_none() {
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
-        self.services.sync_cancel.store(false, Ordering::Relaxed);
+        let cancel = self.services.sync_cancel.begin();
         // A read of the calendar alone may have been asked for before what this run sends: it is
         // called off, and the run reads the calendar itself (#1274).
         self.ews_calendar_stop();
-        let sent = Some(secret.clone());
+        let sent = Some(secret.as_str().into());
         // (Only a run of every folder reads the folder on screen next, `crate::ews_folder_look`.)
         let follows = request.scope == EwsScope::All && !request.inbox_pass && !request.push_only;
         // What it sends is marked so, on disk, before it leaves (AU3-26).
-        let job = EwsJob { request, secret, cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
+        let job = EwsJob { request, secret: secret.into(), cancel, on_screen: self.ews_on_screen.clone() };
         let pieces = self.hand_ews(account, job)?;
+        // (The run has started, or waits for the mailbox to be saved first: its marks are taken,
+        // and go back if that save fails, [`MailApp::ews_marks_back`], #3027 review.)
+        self.session.driver.round.light_next.remove(&account);
+        self.session.driver.round.push_only_next.remove(&account);
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
-        self.ews_run_said = false;
+        self.sync_password_kept = false;
+        self.ews_run_said.clear();
         self.ews_run_follows = follows;
+        self.ews_run_marks = (push_only, light_next);
+        self.ews_run_took = (push_marked, light_marked);
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
         self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), pieces });
         // (A light look at the folder on screen is quiet: no row of Progress, no word in the status line.)
-        if light && quiet {
+        if look && quiet {
             return Ok(json!({"started": true, "account": account, "ews": true, "light": true}));
         }
         // (Send/Receive Progress: under way from now, the server's folders first.)
@@ -324,13 +398,44 @@ impl MailApp {
         Ok(json!({"started": true, "account": account, "ews": true}))
     }
 
+    /// The round's marks the run of `whose` took go back for its next run: one called off to go up
+    /// first, or one that waited for the mailbox to be saved and never went (#3027 review). All it
+    /// took, not only those it went by: one that read every folder because a change to the
+    /// calendar or the contacts waited to go up leaves them as they were too. (Read, not taken:
+    /// the answer that stands in for a run that never went is still the marked run's, and read no
+    /// folder, so what File > Info says of them stays as it was. The next run sets its own,
+    /// [`MailApp::start_ews_mail`].)
+    fn put_run_marks_back(&mut self, whose: Id) {
+        let (push_only, light) = self.ews_run_took;
+        if push_only {
+            self.session.driver.round.push_only_next.insert(whose);
+        }
+        if light {
+            self.session.driver.round.light_next.insert(whose);
+        }
+    }
+
+    /// The run of `account` that waited for the mailbox to be saved ([`crate::sending`]) doesn't
+    /// go: the save failed. When it is the account's Send/Receive (not a run beside it), the
+    /// marks it took go back, as for a run that couldn't start (#3027 review).
+    pub(crate) fn ews_marks_back(&mut self, account: Id) {
+        if matches!(self.sync_rx, Some(MailRun::Ews { account: whose, .. }) if whose == account) {
+            self.put_run_marks_back(account);
+        }
+    }
+
     /// What the engine said of a piece of a run of `account` that it took in: at the end of a run
     /// that read, the folders it could not read (File › Info names them until the next run), and the
-    /// problems it had, each said once. (Also for a run beside the first, [`crate::ews_push_lane`].)
-    pub(crate) fn note_ews_answer(&mut self, account: Id, said: &Value, run_ended: bool) {
+    /// problems it had, each said once a run (`told`: those it said so far). (Also for a run beside
+    /// the first, [`crate::ews_push_lane`].)
+    pub(crate) fn note_ews_answer(&mut self, account: Id, said: &Value, run_ended: bool, told: &mut Vec<String>) {
         let lines = |key: &str| -> Vec<String> {
             said[key].as_array().map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()
         };
+        if said["noArchive"] == true {
+            let name = self.session.mailbox.account(account).map(|a| a.shown_name(200)).unwrap_or_default();
+            self.status(crate::i18n::fmt(tl!("The server has no online archive for this mailbox ({account})"), &[("account", &name)]));
+        }
         // (A light look at the folder on screen read two folders: what File › Info says of the
         // others stays as the last whole run left it.)
         if run_ended && !self.folder_look_running(account) {
@@ -342,25 +447,78 @@ impl MailApp {
                 self.ews_unreadable.insert(account, folders);
             }
         }
-        self.note_sync_problems(account, &lines("errors"), false);
+        let mut errors = lines("errors");
+        errors.retain(|line| {
+            // (Past the most, a new line is not passed on: it would be said again at the end.)
+            if told.contains(line) || told.len() >= MAX_TOLD {
+                return false;
+            }
+            told.push(line.clone());
+            true
+        });
+        self.note_sync_problems(account, &errors, false);
+    }
+
+    /// A run of `account` that read all it was to read is over: nothing is left of the last run's
+    /// problems, and what this one `said` stays to be read (a folder the server kept and why, a
+    /// change it refused, #3303).
+    pub(crate) fn note_ews_run_ended(&mut self, account: Id, said: &[String]) {
+        // (What a run that read only some said just before: the folder it says came back is read
+        // back by this run, and the line would go before it could be read.)
+        let mut said = said.to_vec();
+        for line in self.ews_carried.remove(&account).unwrap_or_default() {
+            if said.len() < MAX_TOLD && !said.contains(&line) {
+                said.push(line);
+            }
+        }
+        if said.is_empty() {
+            self.note_sync_problems(account, &[], true);
+            return;
+        }
+        self.sync_problems.retain(|(a, ..)| *a != account);
+        self.keep_sync_problems(account, &said);
+    }
+
+    /// A run of `account` that was to read only some is over: what it `said` is said again by the
+    /// whole run after it ([`MailApp::note_ews_run_ended`]). (Not of one that was to read
+    /// everything and failed: once the next goes through, what stopped it is over.)
+    pub(crate) fn note_ews_part_ended(&mut self, account: Id, said: &[String]) {
+        // (An account removed meanwhile has nothing to carry.)
+        if said.is_empty() || self.session.mailbox.account(account).is_none() {
+            return;
+        }
+        let carried = self.ews_carried.entry(account).or_default();
+        for line in said {
+            if carried.len() < MAX_TOLD && !carried.contains(line) {
+                carried.push(line.clone());
+            }
+        }
     }
 
     /// Take in what the Exchange run under way has brought so far, a few pieces a frame (each one
     /// redraws the lists, and the window should stay quick); the last one ends the run. Called by
     /// [`MailApp::poll_sync`].
-    pub(crate) fn poll_ews(&mut self) {
-        for _ in 0..4 {
+    pub(crate) fn poll_ews(&mut self, frame: &mut EwsFrame) {
+        loop {
+            // (Over the frame's time: what is left waits in the channel, and the window looks again.)
+            if !frame.may_take() {
+                self.ews_more = true;
+                return;
+            }
             let Some(MailRun::Ews { account, opening, pieces }) = &self.sync_rx else { return };
             let (account, opening) = (*account, *opening);
             let piece = match pieces.try_recv() {
-                Ok(piece) => piece,
+                Ok(piece) => {
+                    frame.took();
+                    piece
+                }
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => {
                     log::warn!("ews mail: the run stopped without its last piece (its thread ended early)");
                     // (A light look at the folder on screen is quiet when it fails too: the log has it.)
                     let quiet_look = self.folder_look_running(account);
                     self.session.end_run_unfinished(account);
-                    self.archive_run_ended(account, false, true);
+                    self.archive_run_ended(account, false, &[]);
                     let then = self.folder_look_ended(account);
                     (self.sync_rx, self.sync_refused, self.sync_password) = (None, false, None);
                     if quiet_look {
@@ -419,7 +577,9 @@ impl MailApp {
             // they were: it is quiet ([`crate::ews_folder_look`]).
             let kept = self.folder_look_running(account).then(|| (self.session.sync_progress.clone(), self.session.sync_status.clone()));
             let quiet_look = kept.is_some();
-            let applied = apply_ews_mail(&mut self.session, piece);
+            let (applied, took) = self.take_counted(account, piece, apply_ews_mail);
+            let applied_ok = applied.is_ok();
+            self.run_line_down(account, took);
             if let Some((progress, status)) = kept {
                 (self.session.sync_progress, self.session.sync_status) = (progress, status);
             }
@@ -428,12 +588,17 @@ impl MailApp {
                     self.folder_look_taken(saw);
                     self.ews_calendar_run_read(stretch, &said);
                     crate::alerts::downloaded(self, &said);
-                    self.note_ews_answer(account, &said, last);
+                    // (A run that only went up, or read the Inbox and the folder on screen, read
+                    // too little to say which folders can't be read: what File > Info says of
+                    // them stays as the last whole run left it, #3027 review.)
+                    let limited = self.ews_run_marks.0 || self.ews_run_marks.1;
+                    let mut told = std::mem::take(&mut self.ews_run_said);
+                    self.note_ews_answer(account, &said, last && !limited, &mut told);
+                    self.ews_run_said = told;
                     // (A read is judged as the engine judges it: a change the server refused is
                     // said, but doesn't make the read a failed one, #1834 review. These are the
                     // first run's own: a run beside it keeps its own, `crate::ews_push_lane`.)
                     self.ews_run_trouble |= said["readFailed"].as_bool().unwrap_or(true);
-                    self.ews_run_said |= said["errors"].as_array().is_some_and(|errors| !errors.is_empty());
                 }
                 Err(e) => {
                     self.ews_run_trouble = true;
@@ -467,9 +632,13 @@ impl MailApp {
             let restarts = matches!(self.sync_run, Some((_, _, true, _)));
             // (Whether the owner asked for this run, or it came by itself.)
             let asked = matches!(self.sync_run, Some((_, _, _, false)));
+            let said = std::mem::take(&mut self.ews_run_said);
+            // (A run whose last piece couldn't be taken in ended nothing: it leaves what was carried.)
+            let went_through = whole && applied_ok;
             // Called off for something else (a shared mailbox's first read): it goes on after.
             if let Some((whose, _, true, quiet)) = self.sync_run.take() {
                 self.session.driver.round.queue.push_front((whose, quiet));
+                self.put_run_marks_back(whose);
             }
             if std::mem::take(&mut self.sync_refused) {
                 self.ews_password_refused(account);
@@ -488,21 +657,22 @@ impl MailApp {
             } else if untrusted {
                 // The certificate question comes first (File › Info): no round by itself tries again.
                 self.jmap_refused.insert(account);
-            } else if whole {
+            } else if went_through {
                 // It went through: that password is worth remembering (when the owner lets it be,
                 // and no piece said so before), and nothing is left of the last run's problems.
                 self.keep_accepted_password(account);
                 self.ews_certificate.remove(&account);
-                self.note_sync_problems(account, &[], true);
+                self.note_ews_run_ended(account, &said);
+            } else if !self.ews_run_follows {
+                self.note_ews_part_ended(account, &said);
             }
             // (Stopped to make way for something that goes first, and started again after it, a
             // read isn't a failed one: it goes on when it starts again, #1834 review. Stopped by
             // the owner, or by anything else, it is.)
             let stopped = std::mem::take(&mut self.ews_run_stopped);
             let trouble = std::mem::take(&mut self.ews_run_trouble);
-            let said = std::mem::take(&mut self.ews_run_said);
             if !(restarts && stopped && !trouble) {
-                self.archive_run_ended(account, !trouble && !stopped, said);
+                self.archive_run_ended(account, !trouble && !stopped, &said);
             }
             self.sync_password = None;
             self.note_pushed(account);
@@ -512,6 +682,41 @@ impl MailApp {
             let then = self.folder_look_ended(account);
             self.start_after_folder_look(then);
             return;
+        }
+    }
+
+    /// Take in `piece` of a run of `account` with `apply` ([`apply_ews_mail`]): what that answered,
+    /// and how much of what waited to go the piece took when it says what became of something the
+    /// run took up ([`says_what_went_up`]; else none). What waits is counted before and after at
+    /// one time, so that a message whose Send time comes while the piece is taken in counts as
+    /// still waiting both times, not as one taken up less (#2950 review).
+    pub(crate) fn take_counted<R>(
+        &mut self,
+        account: Id,
+        piece: EwsMailResult,
+        apply: impl FnOnce(&mut mailcraft_engine::Session, EwsMailResult) -> R,
+    ) -> (R, usize) {
+        let now = self.session.now();
+        let before = says_what_went_up(&piece).then(|| self.waiting_to_go_at(account, now));
+        let applied = apply(&mut self.session, piece);
+        let took = before.map_or(0, |before| before.saturating_sub(self.waiting_to_go_at(account, now)));
+        (applied, took)
+    }
+
+    /// The run under way of `account` took in a piece that took up `took` of what waited to go
+    /// ([`MailApp::take_counted`]): that lowers the line a change of the owner's is told by
+    /// ([`MailApp::auto_sync`]). The line is what waited when the run began, and the run takes that
+    /// up first: left where it was, a message the owner sends afterwards doesn't cross it, and
+    /// waits in the Outbox for the whole read to end. Lowered only by what the piece itself took,
+    /// so that what the owner did meanwhile still counts.
+    pub(crate) fn run_line_down(&mut self, account: Id, took: usize) {
+        if took == 0 {
+            return;
+        }
+        if let Some((whose, Some(line), called_off, quiet)) = self.sync_run
+            && whose == account
+        {
+            self.sync_run = Some((whose, Some(line.saturating_sub(took)), called_off, quiet));
         }
     }
 
@@ -532,10 +737,10 @@ impl MailApp {
         }
     }
 
-    /// A run of `account` ended, `read` when it went through, `said` when it told the owner of
-    /// something (a change the server refused, say): for an online archive, whether it is read
+    /// A run of `account` ended, `read` when it went through, `said` what it told the owner
+    /// (a change the server refused, say): for an online archive, whether it is read
     /// again by itself (#1818). One that failed waits for the owner to ask.
-    pub(crate) fn archive_run_ended(&mut self, account: Id, read: bool, said: bool) {
+    pub(crate) fn archive_run_ended(&mut self, account: Id, read: bool, said: &[String]) {
         if !self.session.mailbox.account(account).is_some_and(mailcraft_model::Account::is_archive) {
             return;
         }
@@ -543,9 +748,7 @@ impl MailApp {
             self.archive_failed.remove(&account);
             // (Never `whole`, so the end of a run that went well clears what earlier ones said
             // went wrong here, #1834 review; not what this one said.)
-            if !said {
-                self.note_sync_problems(account, &[], true);
-            }
+            self.note_ews_run_ended(account, said);
         } else {
             self.archive_failed.insert(account);
         }

@@ -9,7 +9,7 @@ use std::{collections::HashMap, sync::Arc};
 mod capitals;
 
 use super::find::{Place, moved};
-use super::{Align, BaseLook, Format, ListKind, MAX_CHARS, MAX_FIND, RichText, Style, clean_line};
+use super::{Align, BaseLook, Font, Format, ListKind, MAX_CHARS, MAX_FIND, MAX_LINK, OBJECT, RichText, Style, clean_line};
 use crate::ModelError;
 
 /// Most undo steps one message keeps.
@@ -55,6 +55,8 @@ struct Step {
     selection: Selection,
     /// A picture's width this step puts back, kept beside the text by its holder.
     mark: Option<Mark>,
+    /// The font and size for new mail the message had (#2528).
+    base: BaseLook,
 }
 
 /// The width a picture is shown at, as a step of undo puts it back: the picture is kept beside
@@ -92,15 +94,24 @@ pub struct RichBody {
     /// How many times a new undo step was stored. A step put back by redo is not one of these.
     #[serde(skip)]
     undo_pushes: u64,
+    /// The table cell the last undo step changed (place, row, cell), and the pushes it left:
+    /// more typing in that cell joins the step while nothing else was done.
+    #[serde(skip)]
+    cell_step: Option<((usize, usize, usize), u64)>,
     /// The look Format Painter copied, to be put on the next selection.
     #[serde(skip)]
     painter: Option<Style>,
     /// The font and size File › Options gives new mail (#2528), taken by what is typed (and plain
     /// text pasted) where the text at the caret has none of its own. Only a new message, reply or
-    /// forward in HTML starts with one; choosing the message's own font or size (or Clear
+    /// forward in HTML starts with one; choosing none (Clear
     /// Formatting) with nothing selected lets go of it for the rest of the message.
     #[serde(skip_serializing_if = "BaseLook::is_none")]
     base: BaseLook,
+    /// Where the last paste put text with a look of its own (start, end), and the number of undo
+    /// steps just after it, with the font and size for new mail that text goes back to (#2528). The
+    /// offer to take that look off stands while nothing else was edited.
+    #[serde(skip)]
+    pasted_look: Option<(usize, usize, u64, BaseLook)>,
 }
 
 /// A body as stored: plain text (what a message being written held before rich text), or the
@@ -196,6 +207,12 @@ impl RichBody {
         self.base = BaseLook { size: base.size.map(super::clamp_size), ..base };
     }
 
+    /// The font and size plain text pasted at the caret takes (see [`RichBody::in_base`]).
+    fn base_here(&self) -> BaseLook {
+        let caret = self.typing_style();
+        BaseLook { font: self.base.font.as_ref().and(caret.font), size: self.base.size.and(caret.size) }
+    }
+
     /// Plain text about to be pasted (#2528), with the font and size for new mail on every run
     /// that has none of its own: the font and size typing would take at the caret
     /// ([`RichBody::typing_style`]), which is the one for new mail, or what text typed or pasted
@@ -203,8 +220,7 @@ impl RichBody {
     /// one let go of (the message's own chosen) is left alone, and a message without them pastes
     /// as it always did. Pasted formatting is never given them: only text that came without.
     pub fn in_base(&self, fragment: RichText) -> RichText {
-        let caret = self.typing_style();
-        let base = BaseLook { font: self.base.font.as_ref().and(caret.font), size: self.base.size.and(caret.size) };
+        let base = self.base_here();
         if base.is_none() {
             return fragment;
         }
@@ -277,6 +293,10 @@ impl RichBody {
     /// Drop what Redo would put back. A new edit of another part of the message (the Subject)
     /// does this, as a new edit of the text itself does.
     pub fn clear_redo(&mut self) {
+        // A paste that was undone and is now gone for good leaves nothing to offer.
+        if !self.redo.is_empty() {
+            self.pasted_look = None;
+        }
         self.redo.clear();
     }
 
@@ -292,6 +312,9 @@ impl RichBody {
         }
         if text != self.text && !typing {
             self.push_undo();
+        }
+        if text != self.text {
+            self.pasted_look = None;
         }
         self.text = text;
         self.selection = selection;
@@ -318,12 +341,24 @@ impl RichBody {
         self.text = text;
         self.pending = None;
         self.typing = None;
+        self.pasted_look = None;
+        Ok(())
+    }
+
+    /// Put `fragment` after the text as paragraphs of its own ([`RichText::append`]), as the
+    /// text the message opened with: no undo step. The selection stays.
+    pub fn append_initial(&mut self, fragment: &RichText) -> Result<(), ModelError> {
+        let mut next = self.text.clone();
+        next.append(fragment)?;
+        self.text = next;
+        self.pending = None;
+        self.typing = None;
         Ok(())
     }
 
     fn push_step(&mut self, mark: Option<Mark>) {
         self.undo_pushes = self.undo_pushes.saturating_add(1);
-        self.undo.push(Step { text: self.text.clone(), selection: self.selection, mark });
+        self.undo.push(Step { text: self.text.clone(), selection: self.selection, mark, base: self.base.clone() });
         self.redo.clear();
         let mut kept: usize = self.undo.iter().map(|s| s.text.len()).sum();
         // Snapshots share a table's immutable allocation, so charge it once across the history.
@@ -449,8 +484,53 @@ impl RichBody {
         Ok(true)
     }
 
-    /// Put a pasted document over the selection.
+    /// After a space or a line end typed at the caret: the word before it, when it is a web
+    /// address (`http://`, `https://`, or `www.` which gets `https://`), becomes a link to itself,
+    /// as an undo step of its own (Undo leaves the address as text). Punctuation that closes the
+    /// sentence around it stays outside the link. Nothing for a word with a link in it already or an
+    /// address [`safe_link`](super::safe_link) refuses. Whether it changed.
+    pub fn auto_link(&mut self) -> Result<bool, ModelError> {
+        let sel = self.selection;
+        if !sel.is_empty() || sel.head == 0 {
+            return Ok(false);
+        }
+        let end = sel.head - 1;
+        let Some((start, _)) = self.text.paragraph_span(end) else { return Ok(false) };
+        let before = self.text.slice(start, end)?.text();
+        let word = before.rsplit(|c: char| c.is_whitespace() || c == OBJECT).next().unwrap_or("");
+        let Some((skip, url)) = web_address(word) else { return Ok(false) };
+        let to = end - (word.chars().count() - skip - url.chars().count());
+        let from = to - url.chars().count();
+        if self.text.slice(from, to)?.paragraphs().iter().flat_map(|p| &p.runs).any(|run| run.style.link.is_some()) {
+            return Ok(false);
+        }
+        let www = url.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("www."));
+        let Some(address) = super::safe_link(&if www { format!("https://{url}") } else { url.to_string() }) else { return Ok(false) };
+        self.edit(false, |t, _| t.format(from, to, &Format::Link(Some(address))))?;
+        self.typing = None;
+        Ok(true)
+    }
+
+    /// Put a pasted document over the selection. The font and size for new mail, which the
+    /// message's own text copied and pasted back has, are no look to take off (#2528).
     pub fn paste(&mut self, fragment: &RichText) -> Result<(), ModelError> {
+        self.put_pasted(fragment, fragment.has_look_beside(&self.base))
+    }
+
+    /// Put pasted text that came without formatting over the selection, in the font and size for
+    /// new mail ([`RichBody::in_base`]). Those are the message's, not a look the text brought, so
+    /// they are no reason to offer to take one off.
+    pub fn paste_unformatted(&mut self, fragment: RichText) -> Result<(), ModelError> {
+        let has_look = fragment.has_look();
+        self.put_pasted(&self.in_base(fragment), has_look)
+    }
+
+    /// Put `fragment` over the selection; `has_look`: it came with a look of its own, which can be
+    /// taken off again ([`RichBody::drop_pasted_look`]).
+    fn put_pasted(&mut self, fragment: &RichText, has_look: bool) -> Result<(), ModelError> {
+        // (The message's own choice, not the text's at the caret: that can be an earlier paste whose
+        // look was kept.)
+        let base = self.base.clone();
         let sel = self.selection;
         self.edit(false, |t, s| {
             t.delete(sel.start(), sel.end())?;
@@ -460,7 +540,40 @@ impl RichBody {
         })?;
         self.pending = None;
         self.typing = None;
+        let end = self.selection.head;
+        // A paste that changed nothing (the same text over itself) made no undo step and left
+        // Redo as it was: a redo could then put other text where the offer points, so none is made.
+        self.pasted_look = (has_look && end > sel.start() && self.redo.is_empty()).then_some((sel.start(), end, self.undo_pushes, base));
         Ok(())
+    }
+
+    /// The span the last paste filled with text that has a look of its own, while nothing was
+    /// edited since (an undo or a redo that leaves it so counts as nothing).
+    pub fn pasted_look(&self) -> Option<(usize, usize)> {
+        let &(from, to, pushes, _) = self.pasted_look.as_ref()?;
+        (pushes == self.undo_pushes && self.redo.is_empty() && from < to && to <= self.text.len()).then_some((from, to))
+    }
+
+    /// Keep the look of what was pasted: the offer to take it off is dropped.
+    pub fn keep_pasted_look(&mut self) {
+        self.pasted_look = None;
+    }
+
+    /// Take the look off what the last paste put in, as one undo step: it is written as the rest
+    /// of the message is (no bold, italic, underline or highlight; the message's own colour, font
+    /// and size, or the ones for new mail it is written in, #2528), and a link keeps its address. Lists, alignment and tables stay, and the cells
+    /// lose their backgrounds. Whether there was something to do.
+    pub fn drop_pasted_look(&mut self) -> Result<bool, ModelError> {
+        let Some((from, to)) = self.pasted_look() else { return Ok(false) };
+        let base = self.pasted_look.as_ref().map(|(.., base)| base.clone()).unwrap_or_default();
+        let look = base.fill(Style::default());
+        self.edit(false, |t, _| {
+            t.format(from, to, &Format::Look(look))?;
+            t.plain_tables(from, to, &base)
+        })?;
+        self.pasted_look = None;
+        self.typing = None;
+        Ok(true)
     }
 
     /// Remove `[from, to)`; the caret goes where it was.
@@ -593,6 +706,38 @@ impl RichBody {
         Ok(())
     }
 
+    /// Make the text of one cell of the table at `at` be `text`, and select the table. With
+    /// `more`, part of the step the last change of that cell made, when nothing was done since.
+    pub fn set_table_cell(&mut self, at: usize, row: usize, cell: usize, text: &str, more: bool) -> Result<(), ModelError> {
+        let key = (at, row, cell);
+        let join = more && self.redo.is_empty() && self.cell_step == Some((key, self.undo_pushes));
+        let pushes = self.undo_pushes;
+        self.edit(join, |t, s| {
+            t.set_table_cell(at, row, cell, text)?;
+            *s = Selection { anchor: at, head: at.saturating_add(1) };
+            Ok(())
+        })?;
+        (self.typing, self.pending) = (None, None);
+        // Only a step this cell's change made is this cell's: an edit that changed nothing leaves
+        // the step before it (a paste, say) to itself.
+        if self.undo_pushes != pushes {
+            self.cell_step = Some((key, self.undo_pushes));
+        }
+        Ok(())
+    }
+
+    /// Put an empty row after the last one of the table at `at` (`column`: an empty column after
+    /// its last one), as one undo step, and select the table.
+    pub fn grow_table(&mut self, at: usize, column: bool) -> Result<(), ModelError> {
+        self.edit(false, |t, s| {
+            if column { t.add_table_column(at) } else { t.add_table_row(at) }?;
+            *s = Selection { anchor: at, head: at.saturating_add(1) };
+            Ok(())
+        })?;
+        (self.typing, self.pending) = (None, None);
+        Ok(())
+    }
+
     /// Replace the expected text at an exact position, as one undo step. The text
     /// keeps the formatting of its unchanged edges, and the caret goes just after it.
     pub fn replace_exact(&mut self, place: Place, expected: &str, with: &str) -> Result<(), ModelError> {
@@ -675,9 +820,9 @@ impl RichBody {
             // The message's own font or size, chosen with nothing selected, lets go of the one
             // for new mail: what is typed next is in the message's own, and so is what follows.
             match change {
-                Format::Font(None) => self.base.font = None,
-                Format::Size(None) => self.base.size = None,
-                Format::Clear => self.base = BaseLook::default(),
+                Format::Font(None) => self.change_base(BaseLook { font: None, ..self.base.clone() }),
+                Format::Size(None) => self.change_base(BaseLook { size: None, ..self.base.clone() }),
+                Format::Clear => self.change_base(BaseLook::default()),
                 _ => {}
             }
             return Ok(());
@@ -774,10 +919,40 @@ impl RichBody {
         Ok(self.text != before)
     }
 
+    /// The font for new mail chosen as the Font menu's Default (#2528), for the selection as
+    /// [`RichBody::format`] puts it there; with nothing selected the message is written on in it,
+    /// also one that had let go of it. None: the message's own font.
+    pub fn default_font(&mut self, font: Option<Font>) -> Result<(), ModelError> {
+        if self.selection.is_empty() && font.is_some() {
+            self.change_base(BaseLook { font: font.clone(), ..self.base.clone() });
+        }
+        self.format(Format::Font(font))
+    }
+
+    /// The size for new mail chosen as the size menu's Default, as [`RichBody::default_font`].
+    pub fn default_size(&mut self, size: Option<u8>) -> Result<(), ModelError> {
+        let size = size.map(super::clamp_size);
+        if self.selection.is_empty() && size.is_some() {
+            self.change_base(BaseLook { size, ..self.base.clone() });
+        }
+        self.format(Format::Size(size))
+    }
+
+    /// Write on in `base` as the font and size for new mail (#2528), as an undo step of its own
+    /// that changes no text: undoing it puts back what they were. None when nothing changes.
+    fn change_base(&mut self, base: BaseLook) {
+        if base != self.base {
+            self.push_step(None);
+            self.base = base;
+            self.typing = None;
+        }
+    }
+
     /// Plain text again: the selection loses its formatting and its paragraphs their bullets,
     /// numbers, indent and alignment. With nothing selected, the next typed character is plain.
     pub fn clear_formatting(&mut self) -> Result<(), ModelError> {
         let sel = self.selection;
+        let pushes = self.undo_pushes;
         self.edit(false, |t, _| {
             t.format(sel.start(), sel.end(), &Format::Clear)?;
             t.set_list(sel.start(), sel.end(), ListKind::None)?;
@@ -785,8 +960,13 @@ impl RichBody {
         })?;
         if sel.is_empty() {
             self.pending = Some(Style::default());
-            // As the message's own font and size chosen with nothing selected (#2528).
-            self.base = BaseLook::default();
+            // As the message's own font and size chosen with nothing selected (#2528), in the
+            // same step as the paragraph's bullets and alignment when those changed.
+            if self.undo_pushes == pushes {
+                self.change_base(BaseLook::default());
+            } else {
+                self.base = BaseLook::default();
+            }
         }
         self.typing = None;
         Ok(())
@@ -825,11 +1005,64 @@ impl RichBody {
         let mark = step.mark.map(swap);
         self.pending = None;
         self.typing = None;
-        Step { text: std::mem::replace(&mut self.text, step.text), selection: std::mem::replace(&mut self.selection, step.selection), mark }
+        // (A cell's next change after an undo or a redo is a step of its own.)
+        self.cell_step = None;
+        Step {
+            text: std::mem::replace(&mut self.text, step.text),
+            selection: std::mem::replace(&mut self.selection, step.selection),
+            mark,
+            base: std::mem::replace(&mut self.base, step.base),
+        }
     }
 }
 
 /// Whether typing `text` ends a line: a new paragraph or a manual line break (Shift+Enter).
+/// The web address a typed word holds, and how many characters of the word come before it: the
+/// word without an opening bracket or quote, and without what closes the sentence after it (a
+/// closing bracket goes only when the address did not open it, so `…/Rust_(language)` stays
+/// whole). `None` when what is left does not start as a web address or is only its start, and
+/// for a word too long to hold one.
+fn web_address(word: &str) -> Option<(usize, &str)> {
+    // No address is longer, and the trimming below is not for a page of brackets.
+    if word.len() > 2 * MAX_LINK {
+        return None;
+    }
+    let inner = word.trim_start_matches(['(', '[', '<', '"', '\'']);
+    let skip = word.chars().count() - inner.chars().count();
+    let count = |s: &str, c: char| s.chars().filter(|x| *x == c).count();
+    let mut url = inner;
+    loop {
+        let cut = url.trim_end_matches(['.', ',', ';', ':', '!', '?', '"', '\'', '>']);
+        // A closing bracket is the sentence's when the address did not open it.
+        let cut = match cut.chars().next_back() {
+            Some(')') if count(cut, ')') > count(cut, '(') => cut.strip_suffix(')').unwrap_or(cut),
+            Some(']') if count(cut, ']') > count(cut, '[') => cut.strip_suffix(']').unwrap_or(cut),
+            _ => cut,
+        };
+        if cut.len() == url.len() {
+            break;
+        }
+        url = cut;
+    }
+    let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
+    let rest = if lower.starts_with("https://") {
+        url.get(8..)?
+    } else if lower.starts_with("http://") {
+        url.get(7..)?
+    } else if lower.starts_with("www.") {
+        // `www.` alone, or with one more label only (`www.example`), is not an address yet.
+        let rest = url.get(4..)?;
+        let (name, tld) = rest.split(['/', '?', '#']).next()?.rsplit_once('.')?;
+        if name.is_empty() || tld.is_empty() {
+            return None;
+        }
+        rest
+    } else {
+        return None;
+    };
+    (!rest.is_empty()).then_some((skip, url))
+}
+
 fn ends_line(text: &str) -> bool {
     text.contains(['\n', '\r', super::LINE_BREAK])
 }
