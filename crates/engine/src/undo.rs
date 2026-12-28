@@ -59,6 +59,9 @@ pub(crate) struct Touched {
     /// Of those, the ones it took away: an undo brings back only these, not one a server
     /// removed since ([`imap_back`]).
     removed_messages: BTreeSet<Id>,
+    /// Of those, the ones whose read mark, flag, answered mark or flag's date it changed, and
+    /// which of the four: undone, only those go back, and the others stay as they are by then.
+    changed_flags: BTreeMap<Id, [bool; 4]>,
     /// The messages whose reminder the change itself changed (#948).
     follow_up_changed: BTreeSet<Id>,
     changed_folders: BTreeSet<Id>,
@@ -189,7 +192,7 @@ fn key(p: &Pending) -> String {
 fn loose_key(p: &Pending) -> Option<String> {
     match p {
         Pending::Move { account, message, from, uid: 0, to, .. } => Some(format!("move {account} {message} {from:?} {to}")),
-        Pending::Delete { account, from, uid: 0, message_id, seen: Some(seen) } if !message_id.is_empty() => {
+        Pending::Delete { account, from, uid: 0, message_id, seen: Some(seen), .. } if !message_id.is_empty() => {
             Some(format!("delete {account} {from:?} {message_id:?} {seen:?}"))
         }
         _ => None,
@@ -233,6 +236,10 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
                 }
                 if a.follow_up != b.follow_up {
                     t.follow_up_changed.insert(id);
+                }
+                let flags = [a.read != b.read, a.flag != b.flag, a.answered != b.answered, a.flag_due != b.flag_due];
+                if flags.contains(&true) {
+                    t.changed_flags.insert(id, flags);
                 }
                 if relevant(b, &g) || relevant(a, &g) {
                     t.messages.insert(id, Some(a.clone()));
@@ -870,7 +877,8 @@ pub(crate) fn subscribed_as_now(out: &mut Mailbox, now: &Mailbox) {
 /// moved to this one again after the undo (`Session::settle_zone`): times by two clocks in one
 /// mailbox would be hours out.
 fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
-    if out.zone != now.zone {
+    // (Without a time in `now` there are no two clocks: what a download took away stays away.)
+    if out.zone != now.zone && now.has_times() {
         return;
     }
     let mine = |id: &Id| touched.changed_events.contains(id);
@@ -1393,6 +1401,59 @@ fn returned(out: &mut Mailbox, now: &Mailbox) {
     }
 }
 
+/// Of a message's read mark, flag and answered mark, only those the change changed go back: the
+/// others are as they are now (read by opening it since, or flagged elsewhere). And what an IMAP
+/// server last said of them is the server's, not the change's: a mark goes back against what the
+/// server says now, so that one that has gone up is taken back there too at the next run. For a
+/// message waiting to be moved, what it said is with the move ([`Pending::Move`]), before the
+/// undo and after it. A flag's date is this computer's alone, so a change of it by itself never
+/// brings the flag back: it goes back on a message that still has the flag it had.
+fn flags_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id>) {
+    let (was, is) = (waiting_moves(out), waiting_moves(now));
+    // (Once for all of them: an undo of a big move has thousands.)
+    let mut said: HashMap<Id, Option<RemoteFlags>> = HashMap::new();
+    for id in &touched.changed_messages {
+        let (Some(t), Some(c)) = (out.messages.get(id), now.messages.get(id)) else { continue };
+        if relevant(t, g) || relevant(c, g) {
+            continue;
+        }
+        let imap = now.account(c.account).is_some_and(|a| a.kind == AccountKind::Imap);
+        // (Of one that is elsewhere on the server now, `imap_back` sees to it.)
+        let place = server_place(now, &is, c);
+        let same_place = imap && t.account == c.account && place.is_some() && server_place(out, &was, t) == place;
+        let last = is.get(id).map_or(c.synced, |(_, _, synced)| *synced);
+        if same_place && was.contains_key(id) {
+            said.insert(*id, last);
+        }
+        let synced = if same_place && t.uid != 0 { last } else { t.synced };
+        let [read, flag, answered, due] = touched.changed_flags.get(id).copied().unwrap_or_default();
+        let marks = (
+            if read { t.read } else { c.read },
+            match (flag, due && t.flag == c.flag) {
+                (true, _) => (t.flag, t.flag_due),
+                (false, true) => (c.flag, t.flag_due),
+                (false, false) => (c.flag, c.flag_due),
+            },
+            if answered { t.answered } else { c.answered },
+        );
+        if (t.read, (t.flag, t.flag_due), t.answered, t.synced) != (marks.0, marks.1, marks.2, synced)
+            && let Some(t) = out.messages.get_mut(id)
+        {
+            let t = Arc::make_mut(t);
+            (t.read, (t.flag, t.flag_due), t.answered) = marks;
+            t.synced = synced;
+        }
+    }
+    for p in &mut out.pending {
+        if let Pending::Move { account, message, synced, .. } = p
+            && let Some(last) = said.get(message)
+            && now.message(*message).is_some_and(|m| m.account == *account)
+        {
+            *synced = *last;
+        }
+    }
+}
+
 /// Everything but the Microsoft accounts' mail (the rest of `keep_in_step`'s work) stays as it is
 /// now, but for what the change touched (#605): mail that came down after it, a message the
 /// server took away since, and how far each IMAP folder has been read are not the change's to
@@ -1446,6 +1507,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
             (t.gmail_synced, t.gmail_refusals) = (synced, 0);
         }
     }
+    flags_back(out, touched, now, g);
     // Gmail's refusals count against a move waiting, and nothing else.
     for id in &touched.changed_messages {
         if let Some(t) = out.messages.get_mut(id)
@@ -1977,6 +2039,8 @@ fn tidy(out: &mut Mailbox, now: &Mailbox, g: &BTreeSet<Id>) {
             f.parent = now.folder(f.id).and_then(|c| c.parent).filter(|p| folders.contains(p));
         }
     }
+    // (The server may have moved a folder's old parent into it since.)
+    out.untangle_folders();
     let lies_nowhere = |m: &Message| relevant(m, g) && !folders.contains(&m.folder);
     // A message as it is now lies in a folder there is now: while every folder there is now is
     // here too, only the others can lie in none (one walk of a few hundred thousand messages

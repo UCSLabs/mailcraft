@@ -88,7 +88,7 @@ pub mod zoned;
 use serde::{Deserialize, Serialize};
 
 pub use accounts::AccountRow;
-pub use address::{Address, MAX_ADDRESS, format_list, format_list_capped, is_valid_email, mailbox_address};
+pub use address::{Address, MAX_ADDRESS, format_list, format_list_capped, is_valid_email, mailbox_address, shown_list_capped, shown_whole_address};
 pub use calendar::{
     Attendee, Calendar, CalendarOwner, Event, Freq, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, Occurrence, OnlineMeeting, OnlineProvider,
     OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,
@@ -134,7 +134,7 @@ pub use rule::{
     RULE_WORK, Rule, RuleClock, RuleGone, RulePart, RuleParts, RuleWaiting, RuleWork, RulesWaiting, ServerRule, Words, fold_exceptions, said,
     same_conditions, same_word,
 };
-pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses};
+pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses, sender_state};
 pub use sign_in_wait::{MOST_WAIT, SignInWait, wait_after as sign_in_wait_after};
 pub use signature::Signature;
 pub use task::{LocalTasks, MAX_TASK_GONE, SharedTaskList, SharedTaskLists, Task, TaskFields, TaskGone, TaskPatch};
@@ -247,6 +247,8 @@ mod default_account_tests;
 #[cfg(test)]
 mod folder_order_tests;
 #[cfg(test)]
+mod folder_tree_tests;
+#[cfg(test)]
 mod gmail_labels_tests;
 #[cfg(test)]
 mod gmail_tests;
@@ -294,6 +296,8 @@ mod search_tests;
 mod send_warnings_tests;
 #[cfg(test)]
 mod sender_warnings_tests;
+#[cfg(test)]
+mod shown_hidden_tests;
 #[cfg(test)]
 mod shown_ids_tokenizer_tests;
 #[cfg(test)]

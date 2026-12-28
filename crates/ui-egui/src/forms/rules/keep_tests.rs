@@ -436,6 +436,25 @@ fn with_an_online_archive_in_view_the_dialog_opens_on_its_owner_and_names_its_fo
     assert_eq!(actions_said(&s.mailbox, &r), ["move it to 2019 - Online Archive \u{2013} ada@corp.example"]);
 }
 
+/// #566, #454: the rules' words name an account with no address as the rest of MailCraft shows
+/// its name: format characters left out, and not named at all when its name shows nothing.
+#[test]
+fn an_account_with_no_address_is_named_in_the_rules_words_as_its_name_is_shown() {
+    let mut s = session();
+    let inbox = s.mailbox.folders.iter().find(|f| f.kind == FolderKind::Inbox).unwrap().id;
+    let id = s.mailbox.folder(inbox).unwrap().account;
+    let path = crate::nav::folder_path(&s.mailbox, inbox);
+    let name = |s: &mut Session, name: &str| {
+        let a = s.mailbox.accounts.iter_mut().find(|a| a.id == id).unwrap();
+        a.email.clear();
+        a.name = name.into();
+    };
+    name(&mut s, "Home\u{202e}Mail");
+    assert_eq!(over_name(&s.mailbox, inbox), format!("{path} - HomeMail"));
+    name(&mut s, "\u{200b}\u{202e}");
+    assert_eq!(over_name(&s.mailbox, inbox), path);
+}
+
 /// With "Rules for" switched to another account, Run Rules Now runs the rules shown, over that
 /// account's Inbox, and not the rules of the account in view, which the dialog doesn't show (one
 /// of them deletes).
