@@ -221,11 +221,16 @@ impl MailApp {
         let mut in_line: Vec<Id> = Vec::new();
         let mut held = std::mem::take(&mut self.sync_after_secrets);
         // (The outgoing server's password one came with is its account's from here on, also when the run
-        // is put in line, which only knows accounts, or can't start: CodeRabbit on #3287.)
-        for p in &mut held {
-            if let Some(account) = p.get("smtpAccount").and_then(Value::as_u64) {
-                self.take_typed_passwords(account, p);
-                p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
+        // is put in line, which only knows accounts, or can't start: CodeRabbit on #3287. Behind Work
+        // Offline it stays in the request: the gate `start_sync` first refuses every run at is the same
+        // one credential install waits behind — a replay that can't send anything doesn't replace the
+        // password a later admitted run signs in with (CodeRabbit on #1270).)
+        if !self.offline() {
+            for p in &mut held {
+                if let Some(account) = p.get("smtpAccount").and_then(Value::as_u64) {
+                    self.take_typed_passwords(account, p);
+                    p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
+                }
             }
         }
         for mut p in held {
