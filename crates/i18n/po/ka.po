@@ -196,8 +196,8 @@ msgstr "„{subject}“ გადადებულების საქაღ�
 msgid "'{subject}' stays where it was moved: it is Digitally signed or Encrypted, and its copy in the mailbox it came from was removed while the copy it was first moved out of keeps the bytes it came as. Move it back to put it there again."
 msgstr "„{subject}“ იქ რჩება, სადაც გადაიტანეს: ციფრული ხელმოწერითაა ან დაშიფრულია, მისი ასლი იმ საფოსტო ყუთიდან, საიდანაც მოვიდა, წაიშალა, ხოლო ასლი, საიდანაც პირველად გადაიტანეს, თავდაპირველ ბაიტებს ინახავს. იქ ხელახლა მოსათავსებლად უკან გადაიტანეთ."
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/calendar_view.rs
+#. android, interface, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/engine/src/cmd/repeats.rs crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "(No title)"
 msgstr "(უსათაურო)"
@@ -601,6 +601,12 @@ msgstr "ციფრული ხელმოწერა აჩვენებ�
 #, fuzzy
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "JMAP ანგარიშის ფოსტის გადადება ჯერ შეუძლებელია."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A Microsoft 365 group's calendar takes no answers: answer the meeting in your own calendar."
+msgstr "Microsoft 365 ჯგუფის კალენდარი პასუხებს არ იღებს: უპასუხეთ შეხვედრას თქვენს საკუთარ კალენდარში."
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -3608,6 +3614,11 @@ msgstr "ყველასთვის დაშიფვრა შეუძლ�
 msgid "Can't export “{folder}” whole. Messages not in full on this computer: {n}. Open those messages once you're online (or keep all mail offline in the account's settings), then export again. A message too large to download can't be exported."
 msgstr "„{folder}“-ის სრულად ექსპორტირება ვერ ხერხდება. წერილები, რომლებიც ამ კომპიუტერზე სრულად არ არის: {n}. გახსენით ეს წერილები, როცა ონლაინ იქნებით (ან ანგარიშის პარამეტრებში მთელი ფოსტა ოფლაინ შეინახეთ), შემდეგ ხელახლა სცადეთ ექსპორტირება. ჩამოსატვირთად ზედმეტად დიდი წერილის ექსპორტირება შეუძლებელია."
 
+#. what a command says
+#: crates/engine/src/cmd/file.rs
+msgid "Can't export “{folder}” whole. Messages whose text or attachments can't be read on this computer: {n}. The first is “{subject}”."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
@@ -3655,7 +3666,7 @@ msgid "Cancel Opening the Mailbox"
 msgstr "საფოსტო ყუთის გახსნის გაუქმება"
 
 #. command label, interface
-#: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/send_later.rs
+#: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Cancel Send"
 msgstr "გაგზავნის გაუქმება"
@@ -11319,6 +11330,12 @@ msgstr "MailCraft ამ გასაღებს თვალყურს ა�
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr "MailCraft ახლა განახლებებს თავად აინსტალირებს. ამის გამორთვა შეგიძლიათ: ფაილი › შესახებ."
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "MailCraft offers at most {n} of the addresses the server lists; any after them are left out."
+msgstr "MailCraft გთავაზობთ სერვერის მიერ ჩამოთვლილი მისამართებიდან მაქსიმუმ {n}-ს; დანარჩენი გამოტოვებულია."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -14813,7 +14830,7 @@ msgid "Open Dialog"
 msgstr "დიალოგის გახსნა"
 
 #. command label, interface
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Open Draft"
 msgstr "მონახაზის გახსნა"
@@ -16428,8 +16445,8 @@ msgstr "მიღებულია შუალედში"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "„მიღებულია შუალედში“ იღებს ერთ ან ორ დღეს (YYYY-MM-DD), ჯერ ადრინდელს."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "„მიღებულია შუალედში“ იღებს ერთ ან ორ დღეს, ჯერ ადრინდელს."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -21286,6 +21303,12 @@ msgstr "GNOME ანგარიშის კავშირი შეიცვ�
 msgid "The GNOME account is unavailable."
 msgstr "GNOME ანგარიში მიუწვდომელია."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: your organisation's administrator hasn't allowed MailCraft to change groups (Group.ReadWrite.All) or your organisation asks for a further step of signing in first, this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars."
+msgstr "Microsoft 365 ჯგუფის კალენდრის „{name}“ ჯერჯერობით მხოლოდ წაკითხვაა შესაძლებელი, ერთ-ერთი ამ მიზეზის გამო: თქვენი ორგანიზაციის ადმინისტრატორს MailCraft-ისთვის ჯგუფების შეცვლის ნება არ მიუცია (Group.ReadWrite.All) ან თქვენი ორგანიზაცია ჯერ შესვლის დამატებით ნაბიჯს მოითხოვს, ეს ანგარიში ჯგუფის წევრი არ არის, ან ახლა ვერ შემოწმდა, არის თუ არა. ეს კვლავ შემოწმდება კალენდრების შემდეგი წაკითხვისას."
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -21429,6 +21452,12 @@ msgstr "მისამართების სიაში ამ სახე
 #, fuzzy
 msgid "The address of the calendar"
 msgstr "კალენდრის მისამართი"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
+msgstr "მისამართები, საიდანაც თქვენი JMAP სერვერი ამ ანგარიშს გაგზავნის უფლებას აძლევს. ისინი სერვერიდან მოდის გაგზავნა/მიღებისას და იქ იცვლება."
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -23260,6 +23289,12 @@ msgstr "სერვერზე {total} საქაღალდეა: ერ�
 #, fuzzy
 msgid "The server is busy. Try again in a few minutes."
 msgstr "სერვერი დაკავებულია. სცადეთ რამდენიმე წუთში."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The server lists no other address."
+msgstr "სერვერი სხვა მისამართს არ ასახელებს."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -26206,12 +26241,6 @@ msgid "Use Voting Buttons"
 msgstr "კენჭისყრის ღილაკების გამოყენება"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "გამოიყენეთ ფორმატი წწწწ-თთ-დდ"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -26294,6 +26323,12 @@ msgstr "სანაცვლოდ თქვენი საკუთარი 
 #, fuzzy
 msgid "Use {address}"
 msgstr "გამოყენება: {address}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "გამოიყენეთ {format}"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -27073,12 +27108,6 @@ msgstr "დაწერეთ ხელმოწერა"
 msgid "Writing the mailbox in the clear…"
 msgstr "საფოსტო ყუთი დაუშიფრავად იწერება…"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "წწწწ-თთ-დდ"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -27749,6 +27778,12 @@ msgstr ".pst ფაილი შემოდის მხოლოდ ამ კ
 #, fuzzy
 msgid "a .pst file is imported into a folder on this computer only, never an account on a server or an Outbox"
 msgstr ".pst ფაილი შემოდის მხოლოდ ამ კომპიუტერის საქაღალდეში და არასდროს სერვერზე არსებულ ანგარიშში ან „გასაგზავნებში“"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
+msgstr "JMAP ანგარიში აგზავნის სერვერის მიერ ჩამოთვლილი მისამართებიდან, რომლებიც გაგზავნა/მიღებისას მოდის"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29672,6 +29707,11 @@ msgid "only a message you sent can be sent again"
 msgstr "ხელახლა მხოლოდ თქვენ მიერ გაგზავნილი წერილის გაგზავნა შეიძლება"
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+msgid "only a part of “{subject}” is on this computer, so it can't be sent"
+msgstr ""
+
+#. what a command says
 #: crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
@@ -30952,7 +30992,7 @@ msgid "the mailbox wasn't opened"
 msgstr "საფოსტო ყუთი არ გაიხსნა"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "the message as it was kept can't be read just now, so it stays held"
 msgstr "შენახული წერილის წაკითხვა ახლა შეუძლებელია, ამიტომ ის შეჩერებული რჩება"
@@ -31697,12 +31737,22 @@ msgstr "ჩასანაცვლებელ ადგილას ტექ�
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+msgid "the text of “{subject}” can't be read on this computer, so it can't be edited"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "the text of “{subject}” can't be read on this computer, so it can't be forwarded as an attachment"
 msgstr "წერილის „{subject}“ ტექსტი ამ კომპიუტერზე ვერ იკითხება, ამიტომ მისი დანართად გადაგზავნა შეუძლებელია"
 
 #. what a command says
-#: crates/engine/src/sync_driver/as_received.rs
+#: crates/engine/src/cmd/compose.rs
+msgid "the text of “{subject}” can't be read on this computer, so it can't be quoted"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/session.rs crates/engine/src/sync_driver/as_received.rs
 #, fuzzy
 msgid "the text of “{subject}” can't be read on this computer, so it can't be saved as a message"
 msgstr "წერილის „{subject}“ ტექსტი ამ კომპიუტერზე ვერ იკითხება, ამიტომ მისი წერილის სახით შენახვა შეუძლებელია"
@@ -32652,6 +32702,12 @@ msgstr "{address} დაყენებულია"
 #, fuzzy
 msgid "{address} isn't a shared mailbox open here."
 msgstr "{address} აქ გახსნილი საერთო საფოსტო ყუთი არ არის."
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "{address} isn't one of the addresses this account's server lets it send from"
+msgstr "{address} არ არის იმ მისამართებს შორის, საიდანაც სერვერი ამ ანგარიშს გაგზავნის უფლებას აძლევს"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -34717,6 +34773,16 @@ msgstr "{subject} - წერილი"
 msgid "{time} ago"
 msgstr "გავიდა {time}"
 
+#. what a command says
+#: crates/engine/src/cmd/repeats.rs
+msgid "{titles}: shown on some of its days only. How it repeats can't be kept."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/repeats.rs
+msgid "{titles}: shown on the first day only. How it repeats can't be kept."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -34928,7 +34994,17 @@ msgstr "−სტრ."
 #~ msgid "Only a Microsoft account signs in on the phone for now."
 #~ msgstr "ტელეფონზე ჯერჯერობით მხოლოდ Microsoft-ის ანგარიშით შესვლაა შესაძლებელი."
 
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "წწწწ-თთ-დდ"
+
 #, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "„მიღებულია შუალედში“ იღებს ერთ ან ორ დღეს (YYYY-MM-DD), ჯერ ადრინდელს."
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "გამოიყენეთ ფორმატი წწწწ-თთ-დდ"
+
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "აქ დაშიფრული საფოსტო ყუთი ინახებოდა და მისი დაშიფრული შიგთავსი ჯერ კიდევ გვერდითაა. მაგრამ მისი ფაილი აღარ არის, ან მის ადგილას სხვა, დაუშიფრავი ფაილია. შესაძლოა ღრუბლოვან დისკს ის ჯერ არ მოუტანია, ან ვიღაცამ შეცვალა."
 

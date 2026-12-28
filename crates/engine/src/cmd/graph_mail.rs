@@ -290,7 +290,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = p::id(v, "account")
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind == AccountKind::Microsoft).map(|a| a.id))
         .ok_or_else(|| fail("no account is kept in step through Microsoft Graph"))?;
-    super::graph_send::hold_kept_encrypted(s, account);
+    super::graph_send::hold_what_cannot_go(s, account);
     serde_json::to_value(graph_mail_request_noted(s, account)?).map_err(|e| fail(e.to_string()))
 }
 
@@ -522,7 +522,7 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
         }
     }
     errors.extend(refused.iter().cloned());
-    s.graph_said.extend(refused);
+    s.graph_said.entry(account).or_default().extend(refused);
     if let Some(listing) = &result.listing {
         take_listing(&mut s.mailbox, account, listing, &mut taken);
         mark_own(&mut s.mailbox, account, &taken.own);
@@ -657,7 +657,7 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
         (_, false) => {
             let t = s.local_now();
             // What the server refused in this run, said once, ahead of anything else.
-            let refused = std::mem::take(&mut s.graph_said);
+            let refused = s.graph_said.remove(&account).unwrap_or_default();
             let lang = s.interface_language;
             let said = if !refused.is_empty() {
                 refused.join(" ")

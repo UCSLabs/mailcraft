@@ -336,6 +336,9 @@ impl Run<'_> {
                 for (_, why) in &mut piece.refused {
                     *why = blank_all(why, &hidden);
                 }
+                for (_, why) in &mut piece.refused_unsent {
+                    *why = blank_all(why, &hidden);
+                }
                 piece.said =
                     std::mem::take(&mut piece.said).into_iter().map(|said| said.map_plain(&|text: String| blank_all(&text, &hidden))).collect();
             }
@@ -344,6 +347,9 @@ impl Run<'_> {
                     *line = scrub(&scrub(line, password), token);
                 }
                 for (_, why) in &mut piece.refused {
+                    *why = scrub(&scrub(why, password), token);
+                }
+                for (_, why) in &mut piece.refused_unsent {
                     *why = scrub(&scrub(why, password), token);
                 }
                 piece.said = std::mem::take(&mut piece.said)
@@ -519,6 +525,7 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
     // The copy this run puts there itself carries a marker (#2657), which the mailbox keeps the
     // copy waiting with until it hears where the server put it.
     let puts_copy = filed_there && !host.files_sent && !request.account.skip_sent_append;
+    let mut lost = crate::send::LostInARow::default();
     for (at, message) in request.outbox.iter().enumerate() {
         if run.cancelled() {
             break;
@@ -553,6 +560,7 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
         let outcome = deliver_all(&mut smtp, &request.account, &message, &mut went, &mut receipt).map_err(|e| relay_hint(&request.account, e));
         match outcome {
             Ok(receipt) => {
+                lost.answered();
                 // The message went. A delivery receipt that the server can't give is said, and
                 // is not a failure of the send.
                 if message.delivery_receipt && !receipt {
@@ -601,27 +609,51 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
                     run.out.blind_sent.push((message.id, went));
                 }
                 run.note_auth_error(&e);
-                // Refused for good (5xx): held in the Outbox with why, never tried again by itself,
-                // so that it is said once (#2347). A refusal to try again later (4xx) is retried.
-                if crate::send::refused_for_good(&smtp, &request.account, &e) {
-                    run.out.refused.push((message.id, e.said().to_string()));
+                // One that can't go as it is, found before anything of it went, is held (#1686):
+                // carried apart from a 5xx so the engine can tell a hold that nothing went (and so
+                // can be taken back to be corrected) from one that may have gone.
+                if let Some(why) = crate::send::unsendable(&message) {
+                    run.out.refused_unsent.push((message.id, why.to_string()));
                     run.out.problem(said!(
                         "Couldn't send '{subject}': {why}. It is held in the Outbox.",
                         subject = subject_said(&message),
-                        why = Arg::said(e.said())
+                        why = Arg::said(why)
+                    ));
+                    continue;
+                }
+                // Refused for good (5xx): held in the Outbox with why, never tried again by itself,
+                // so that it is said once (#2347). A refusal to try again later (4xx) is retried.
+                if crate::send::refused_for_good(&smtp, &request.account, &e) {
+                    lost.answered();
+                    let why = e.said();
+                    run.out.refused.push((message.id, why.to_string()));
+                    run.out.problem(said!(
+                        "Couldn't send '{subject}': {why}. It is held in the Outbox.",
+                        subject = subject_said(&message),
+                        why = Arg::said(why)
                     ));
                     continue;
                 }
                 run.out.problem(said!("Couldn't send \"{subject}\": {error}", subject = subject_said(&message), error = Arg::said(e.said())));
-                // Cut off once it was handed over: whether it went is not known (AU3-26). A
-                // refusal the server answered with is known not to have gone.
-                if matches!(e, NetError::Proto(ProtoError::Io(_)) | NetError::Tls { .. }) {
+                // Cut off once it was handed over: whether it went is not known (AU3-26). One the
+                // server refused, or that was never asked for (a server that says "too many" and
+                // hangs up on the rest), is known not to have gone, and goes with the next run.
+                if crate::send::may_have_gone(&smtp, &e) {
                     run.out.unsure.push(message.id);
                 }
-                // The rest waits for the next run when the connection is gone.
-                if e.is_fatal() {
+                if !crate::send::connection_gone(&smtp, &e) {
+                    lost.answered();
+                    continue;
+                }
+                // The connection is gone. The messages after this one get another; when that fails
+                // too, they wait for the next run.
+                if run.cancelled() || !lost.connect_again(&smtp, &e, waiting.saturating_sub(at + 1)) {
                     return sent;
                 }
+                let again = open_smtp_configured(&smtp_account, smtp_secret, &run.limits.patience, Some(run.cancel), request.smtp_password.is_some());
+                let Ok(again) = again else { return sent };
+                smtp = again;
+                smtp.get_mut().watch(None);
             }
         }
     }
@@ -2989,6 +3021,10 @@ mod inbox_first_tests;
 #[cfg(test)]
 #[path = "sync_shared_namespace_tests.rs"]
 mod shared_namespace_tests;
+
+#[cfg(test)]
+#[path = "sync_send_unsure_tests.rs"]
+mod send_unsure_tests;
 
 #[cfg(test)]
 mod tests {
