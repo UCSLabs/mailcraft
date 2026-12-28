@@ -333,9 +333,15 @@ fn sender_of(s: &Session, account: Id, from: Option<&str>) -> Result<String, Cmd
     if from.eq_ignore_ascii_case(a.email.trim()) {
         return Ok(String::new());
     }
-    a.sender_address(from)
-        .map(|x| x.email.clone())
-        .ok_or_else(|| failed!("{address} isn't one of this account's sender addresses (add it in Account Settings)", address = shown_address(from)))
+    if let Some(x) = a.sender_address(from) {
+        return Ok(x.email.clone());
+    }
+    // A JMAP account's list is its server's (#2377): nothing is added to it here.
+    Err(if a.sender_addresses_from_server() {
+        failed!("{address} isn't one of the addresses this account's server lets it send from", address = shown_address(from))
+    } else {
+        failed!("{address} isn't one of this account's sender addresses (add it in Account Settings)", address = shown_address(from))
+    })
 }
 
 fn is_response(mode: ComposeMode) -> bool {
@@ -394,7 +400,7 @@ fn reply_source(s: &Session, v: &Value) -> Result<Message, CmdError> {
     if s.mailbox.message(id).is_none() {
         return Err(failed!("no message with id {id}", id));
     }
-    s.loaded_for_reply(id).map(|m| Message::clone(&m))
+    s.loaded_for_reply(id, s.prefs.quote_on_reply).map(|m| Message::clone(&m))
 }
 
 /// `RE: subject`, unless it already starts that way.
@@ -881,6 +887,11 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     // An original in HTML is carried below with its look; one in plain text is quoted in the body,
     // and so is one whose HTML the reading pane shows its text for.
     let (shown, envs) = as_shown(s, &m, place);
+    // What the message says in place of a text that can't be read isn't what its sender wrote
+    // (#3277): never quoted as that. (File › Options can turn quoting off for replies.)
+    if quoting && shown.is_none() && crate::says_unavailable(&m) {
+        return Err(failed!("the text of “{subject}” can't be read on this computer, so it can't be quoted", subject = subject_of(&m)));
+    }
     let mut attachments = Vec::new();
     let quote = match shown {
         Some(html) if quoting => {
@@ -1179,8 +1190,14 @@ fn numbered(name: String, taken: &[Attachment]) -> String {
 /// Message `id` whole as an `.eml` attachment, as Forward as Attachment and Attach Item attach
 /// it, read in first: refused when its text can't be read here or was never downloaded.
 fn eml_attachment(s: &Session, id: Id) -> Result<Attachment, CmdError> {
-    let m = s.loaded_message(id)?;
-    if m.kept.as_deref().is_some_and(|k| k.failed) {
+    let m = s.loaded_message(id).map_err(|e| match s.mailbox.message(id).filter(|m| m.kept.as_deref().is_some_and(|k| k.failed)) {
+        Some(m) => {
+            failed!("the text of “{subject}” can't be read on this computer, so it can't be forwarded as an attachment", subject = subject_of(m))
+        }
+        None => e,
+    })?;
+    // (In a copy of a mailbox only the words say so.)
+    if crate::says_unavailable(&m) {
         return Err(failed!(
             "the text of “{subject}” can't be read on this computer, so it can't be forwarded as an attachment",
             subject = subject_of(&m)
@@ -1273,11 +1290,23 @@ fn goes_along(name: &str) -> bool {
         )
 }
 
+/// Whether message `m` can be opened to be written again: not in a copy of a mailbox that has only
+/// what it says in place of its text (#3277), which would go as the owner's own.
+fn has_its_text(m: &Message) -> Result<(), CmdError> {
+    if crate::says_unavailable(m) {
+        return Err(failed!("the text of “{subject}” can't be read on this computer, so it can't be edited", subject = subject_of(m)));
+    }
+    Ok(())
+}
+
 fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     let mut m = source_message(s, v)?;
+    has_its_text(&m)?;
     // A message waiting in the Outbox for its Send time is taken out of the queue to be changed
-    // (#950): it goes only when Send is pressed again, with its time kept.
-    if !m.draft && super::send_later::waits_in_outbox(s, &m) {
+    // (#950): it goes only when Send is pressed again, with its time kept. One held because it
+    // couldn't go as it was, before anything of it went (#1686), is taken out the same way, so a
+    // wrong address can be corrected and it goes once.
+    if !m.draft && (super::send_later::waits_in_outbox(s, &m) || super::send_later::held_recoverable(s, &m)) {
         super::send_later::cancel_send(s, m.id)?;
         m = source_message(s, &json!({"id": m.id}))?;
     }
@@ -1336,6 +1365,7 @@ fn resend(s: &mut Session, v: &Value) -> CmdResult {
     if m.unfetched || m.incomplete || not_downloaded(&m) {
         return Err(fail("this message isn't downloaded: open it once you're online, then send it again"));
     }
+    has_its_text(&m)?;
     let c = reopened(s, &m)?;
     let account = composing_account(s, c.account);
     let compose = s.open_compose(Compose { mode: ComposeMode::New, dirty: true, account, ..c })?;
@@ -2717,10 +2747,10 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     m.draft = true;
     // An agent or a script started it: opening the draft later still leaves the original (#1584).
     m.agent_started = c.agent_started || old.as_ref().is_some_and(|o| o.agent_started);
-    // A draft is editable state, not the outgoing plain-text representation. Keep its pictures
-    // and positions without changing the format chosen by the owner. Send always uses build_as
-    // with the original Compose, so draft-only pictures never leak into a plain-text send.
-    if c.format == BodyFormat::Plain && c.has_pictures() {
+    // A draft is editable state, not the outgoing plain-text representation. Keep its pictures,
+    // its horizontal lines and their positions without changing the format chosen by the owner.
+    // Send always uses build_as with the original Compose, so draft-only pictures never leak into a plain-text send.
+    if c.format == BodyFormat::Plain && (c.has_pictures() || c.body.text().has_rules()) {
         let html = Compose { format: BodyFormat::Html, ..c.clone() };
         (m.body, m.attachments) = body_and_attachments(&html, &m.message_id, false);
         m.draft_plain = true;

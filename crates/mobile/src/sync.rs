@@ -450,10 +450,16 @@ impl SyncHost {
 
     /// How long the driver waits after a wake: [`SyncHost::next_wait`], and once after a change no
     /// longer than the time between two looks for something to push. The wake the change itself
-    /// caused may have come too soon after the look before it.
+    /// caused may have come too soon after the look before it. While a round is under way the change
+    /// is kept for the wait after it: the round may not carry it, and may end just after a look.
     pub(crate) fn wait_after_wake(&self) -> Duration {
+        // (Taken before it is asked whether a round is under way: a change made in one is seen with it.)
+        let again = self.look_again.swap(false, Ordering::AcqRel);
         let wait = self.next_wait();
-        if self.look_again.swap(false, Ordering::AcqRel) { wait.min(LOOK_WAIT) } else { wait }
+        if again && wait < LOOK_WAIT {
+            self.look_again.store(true, Ordering::Release);
+        }
+        if again { wait.min(LOOK_WAIT) } else { wait }
     }
 
     /// Whether something done here waits to go to the server of an account the phone runs (not the

@@ -697,7 +697,11 @@ fn run(args: &[String]) -> Result<(), Failure> {
                 Some(mailcraft_engine::io::Format::Mailbox) => open(input)?,
                 _ => {
                     let mut s = trusting(Session::new(Mailbox::with_local_account("", "")));
-                    s.run("file.import", &json!({"path": input})).map_err(|e| format!("{input}: {e}"))?;
+                    let read = s.run("file.import", &json!({"path": input})).map_err(|e| format!("{input}: {e}"))?;
+                    // (What of it isn't kept whole: a rule that a repeating event has, say.)
+                    for line in read.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+                        eprintln!("{line}");
+                    }
                     s
                 }
             };

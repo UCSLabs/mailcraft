@@ -1753,10 +1753,10 @@ pub struct Session {
     /// Messages being moved out of a Microsoft account that were whole in the mailbox file when
     /// it was last saved: only for those is the server's copy removed (R3 spec S19). Never saved.
     pub(crate) saved_whole: std::collections::HashSet<Id>,
-    /// What the server refused in the Graph run under way, for the status at its end (S20).
-    pub(crate) graph_said: Vec<String>,
-    /// Lines a JMAP run still has to say, by account. An Exchange push that finishes during the
-    /// run drains [`graph_said`] and must not take these with it. Never saved.
+    /// What the server refused in the Graph or Exchange run under way, for the status at its end
+    /// (S20), by account: another account's run that ends first says none of it. Never saved.
+    pub(crate) graph_said: std::collections::HashMap<Id, Vec<String>>,
+    /// Lines a JMAP run still has to say, by account. Never saved.
     pub(crate) jmap_said: std::collections::HashMap<Id, Vec<String>>,
     /// How many lines of [`jmap_said`] for that account are a notice rather than a refusal (a
     /// message that went without a delivery receipt). The count a run was refused by leaves them
@@ -2039,6 +2039,9 @@ pub struct Session {
     /// For each account, the sync token and change tag each collection was last asked from (#209
     /// D6), until the answer comes. Never saved.
     pub dav_asked_from: std::collections::HashMap<Id, std::collections::HashMap<String, (String, String)>>,
+    /// What the command under way put aside of all this, to get back should it fail, and the
+    /// documents it is to let go of once it has gone through ([`crate::dav_aside`]). Never saved.
+    pub(crate) dav_aside: crate::dav_aside::Aside,
     /// The width and theme each message was last read at in each place (the reading pane, a window
     /// of its own), whether its text part was shown instead of its HTML, and when it was last said
     /// ([`Session::read_at`]): a reply or forward quotes it as it was read where it was asked for,
@@ -2234,7 +2237,7 @@ impl Session {
             openings: 0,
             restored: 0,
             saved_whole: Default::default(),
-            graph_said: Vec::new(),
+            graph_said: std::collections::HashMap::new(),
             jmap_said: std::collections::HashMap::new(),
             jmap_noted: std::collections::HashMap::new(),
             graph_swept: Default::default(),
@@ -2321,6 +2324,7 @@ impl Session {
             dav_sent: Default::default(),
             dav_again: Default::default(),
             dav_asked_from: Default::default(),
+            dav_aside: Default::default(),
             read_at: HashMap::new(),
             drawn_checked: HashSet::new(),
             read_count: 0,
@@ -3718,9 +3722,22 @@ impl Session {
     }
 
     /// A copy of message `id` with what a reply quotes in memory: its body, and the pictures its
-    /// HTML shows in place (`cid:`). Its other attachments stay where they are.
-    pub fn loaded_for_reply(&self, id: Id) -> Result<Arc<Message>, CmdError> {
-        let m = self.loaded_message_where(id, |_| false)?;
+    /// HTML shows in place (`cid:`). Its other attachments stay where they are. A text that couldn't
+    /// be read before is tried again; the copy says so in its place when it still can't be
+    /// ([`crate::says_unavailable`]), for the reply not to quote. Where nothing is quoted (`quoted`
+    /// is false) nothing of it has to be readable: what can't be read is left out.
+    pub fn loaded_for_reply(&self, id: Id, quoted: bool) -> Result<Arc<Message>, CmdError> {
+        let failed = self.mailbox.messages.get(&id).filter(|m| m.kept.as_deref().is_some_and(|k| k.failed));
+        let m = match failed.and_then(|m| self.text_read_again(m).ok()) {
+            Some(again) => Arc::new(again),
+            None => match (self.loaded_message_where(id, |_| false), self.mailbox.messages.get(&id)) {
+                (Err(_), Some(m)) if !quoted => m.clone(),
+                (loaded, _) => loaded?,
+            },
+        };
+        if !quoted {
+            return Ok(m);
+        }
         let ids = shown_ids(m.body.html.as_deref().unwrap_or(""));
         if m.attachments.iter().all(|a| a.is_loaded() || !shown_in(&ids, a)) {
             return Ok(m);
@@ -3733,9 +3750,146 @@ impl Session {
     /// [`Session::loaded_message_where`] with every attachment, and the bytes a Digitally signed
     /// or Encrypted message came as (#30), which is what writing it whole writes. An original
     /// that can't be read is no reason to keep the message from going anywhere: the copy is
-    /// without it then (built from the parts, as before it was kept), with a line in the log.
+    /// without it then (built from the parts, as before it was kept), with a line in the log;
+    /// unless its parts are only a note, the message being in those bytes alone (one kept
+    /// Encrypted, or sent so).
+    ///
+    /// A text that couldn't be read before ([`mailcraft_model::KeptBody::failed`]) is read again, and
+    /// is an error when it still can't be: what the message says in its place is never the
+    /// message, so it is never sent, put on a server, exported or written over.
     pub fn loaded_message(&self, id: Id) -> Result<Arc<Message>, CmdError> {
-        let m = self.with_header_block(self.loaded_message_where(id, |_| true)?);
+        let m = self.mailbox.messages.get(&id).ok_or_else(|| failed!("no message with id {id}", id))?;
+        let m = if m.kept.as_deref().is_some_and(|k| k.failed) {
+            let mut again = self.text_read_again(m)?;
+            loaded_into(&mut again, |part| self.content(id, part), &|_| true)?;
+            Arc::new(again)
+        } else {
+            self.loaded_message_where(id, |_| true)?
+        };
+        self.with_original(id, m, true)
+    }
+
+    /// [`Session::loaded_message`] for a copy of the whole mailbox (File › Save As, an export of
+    /// it): a text that can't be read says so in its place there too, so that one lost for good
+    /// never keeps the rest from being copied. The mailbox itself is as it was.
+    ///
+    /// The copy doesn't name what is missing, so nothing there tells it from the message: one that
+    /// was to be sent, or to go up as a draft, is marked in what the file keeps, which every
+    /// version goes by. In an Outbox it is held, with only a part of it here
+    /// ([`Message::only_a_part_here`]), so that Send Again refuses it too; a draft no longer waits
+    /// to go up.
+    pub(crate) fn loaded_for_copy(&self, id: Id) -> Result<Arc<Message>, CmdError> {
+        let m = self.mailbox.message(id).ok_or_else(|| failed!("no message with id {id}", id))?;
+        let in_outbox = self.mailbox.folder(m.folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Outbox);
+        let goes = in_outbox || m.server_draft.as_ref().is_some_and(|d| d.pending);
+        if let Ok(whole) = if goes { self.loaded_to_send(id) } else { self.loaded_message(id) } {
+            return Ok(whole);
+        }
+        // (Nothing may have looked for its text before: this is then the first to miss it.)
+        let copy = match self.loaded_message_where(id, |_| true) {
+            Err(_) if m.body_is_kept() => self.loaded_in_part(id, m)?,
+            read => read?,
+        };
+        let copy = self.with_original(id, copy, false)?;
+        if !goes {
+            return Ok(copy);
+        }
+        let mut copy = Arc::unwrap_or_clone(copy);
+        if in_outbox {
+            copy.incomplete = true;
+            // (One handed to a server already is held by the next run, which says that it may have
+            // gone; one held for another reason keeps that.)
+            if !copy.sending && (copy.held.is_empty() || copy.held == crate::cmd::graph_send::UNREADABLE_HELD) {
+                copy.held = crate::cmd::graph_send::UNREADABLE_COPY_HELD.to_string();
+            }
+        } else if let Some(draft) = copy.server_draft.as_mut() {
+            draft.pending = false;
+        }
+        Ok(Arc::new(copy))
+    }
+
+    /// Message `m` with what can be read of its body, for a copy: a text that can't says so in its
+    /// place, HTML that can't is left out. Its attachments are all in it, or it is an error.
+    fn loaded_in_part(&self, id: Id, m: &Message) -> Result<Arc<Message>, CmdError> {
+        let mut copy = Message::clone(m);
+        if let Some(kept) = copy.kept.take() {
+            if kept.text.is_some() && copy.body.text.is_empty() {
+                copy.body.text = self.content(id, Part::Text).map_or_else(|_| crate::store_placeholder().to_string(), |text| text_of(&text));
+            }
+            if kept.html.is_some() && copy.body.html.is_none() {
+                copy.body.html = self.content(id, Part::Html).ok().map(|html| text_of(&html));
+            }
+            if kept.hidden.is_some()
+                && copy.hidden_text.is_empty()
+                && let Ok(hidden) = self.content(id, Part::Hidden)
+            {
+                copy.hidden_text = text_of(&hidden);
+            }
+        }
+        loaded_into(&mut copy, |part| self.content(id, part), &|_| true)?;
+        Ok(Arc::new(copy))
+    }
+
+    /// [`Session::loaded_message`] for a message about to be sent or to go up as a draft: also an
+    /// error when the bytes it is kept as (#30) can't be read, which may be all there is of it, and
+    /// when what it says in place of its text is all this mailbox has (a copy of another).
+    pub(crate) fn loaded_to_send(&self, id: Id) -> Result<Arc<Message>, CmdError> {
+        let whole = self.loaded_message(id)?;
+        if crate::says_unavailable(&whole) {
+            return Err(CmdError::Failed(crate::store_placeholder().into()));
+        }
+        if whole.original.is_none() && self.mailbox.message(id).is_some_and(|m| m.original.is_some()) {
+            return Err(CmdError::Failed("the message as it was kept can't be read just now, so it stays held".into()));
+        }
+        Ok(whole)
+    }
+
+    /// Message `m`, whose text or HTML couldn't be read before, with them read now from where they
+    /// are still named; an error when they still can't be.
+    fn text_read_again(&self, m: &Message) -> Result<Message, CmdError> {
+        let mut copy = Message::clone(m);
+        let Some(kept) = copy.kept.take() else { return Ok(copy) };
+        let noted = copy.body.text == crate::store_placeholder();
+        // (Where what is missing was isn't known.)
+        if kept.text.is_none() && (noted || kept.html.is_none()) {
+            return Err(CmdError::Failed(crate::store_placeholder().into()));
+        }
+        if let Some(r) = kept.text {
+            copy.body.text = text_of(&self.fetch(&r)?);
+        }
+        if let Some(r) = kept.html.filter(|_| copy.body.html.is_none()) {
+            copy.body.html = Some(text_of(&self.fetch(&r)?));
+        }
+        // (What the sender hid is no hidden text when it can't be read, as in [`loaded_into`].)
+        if let Some(bytes) = kept.hidden.filter(|_| copy.hidden_text.is_empty()).and_then(|r| self.fetch(&r).ok()) {
+            copy.hidden_text = text_of(&bytes);
+        }
+        Ok(copy)
+    }
+
+    /// The text of message `id`, which couldn't be read before, can be again
+    /// ([`Session::loaded_message`]): it is on disk and named, to be brought in when it is wanted, as
+    /// one never asked for, instead of saying that it is unavailable until the mailbox is opened anew.
+    pub(crate) fn text_is_back(&mut self, id: Id) {
+        let Some(m) = self.mailbox.messages.get(&id).filter(|m| m.kept.as_deref().is_some_and(|k| k.failed)) else { return };
+        let mut copy = Message::clone(m);
+        if let Some(kept) = copy.kept.as_deref_mut() {
+            kept.failed = false;
+            if kept.text.is_some() && copy.body.text == crate::store_placeholder() {
+                copy.body.text = String::new();
+            }
+            kept.text_hash = mailcraft_model::text_hash(&copy.body.text);
+        }
+        self.put_message(id, copy);
+        self.display_failed.remove(&id);
+        self.loads += 1;
+    }
+
+    /// `m`, message `id` with its parts in memory, with its header block and the bytes it came as
+    /// (#30) too. Without those when they can't be read; an error instead, when `strict`, for one
+    /// whose parts are only a note.
+    fn with_original(&self, id: Id, m: Arc<Message>, strict: bool) -> Result<Arc<Message>, CmdError> {
+        let m = self.with_header_block(m);
         if m.original.as_ref().is_none_or(|o| o.is_loaded()) {
             return Ok(m);
         }
@@ -3747,6 +3901,11 @@ impl Session {
                 }
             }
             Err(e) => {
+                // (Kept Encrypted, or sent so: `encrypt` stays on the copy in Sent Items.)
+                if strict && (m.sealed_draft || m.encrypt == Some(true)) {
+                    self.want_original(id);
+                    return Err(e);
+                }
                 log::warn!("message {id}: the bytes it came as couldn't be read ({e}); it is written from its parts and asked for again");
                 copy.original = None;
                 self.want_original(id);
@@ -3760,8 +3919,17 @@ impl Session {
     /// verdicts and Exchange's stamps behind, as a copy put on another server does: its block may
     /// be one lost (unreadable, read as none, or split again without it) with the server's hop
     /// in it, and read back as fresh mail its verdicts would stand above a sender's hop.
+    ///
+    /// One that says what stands in place of its text ([`crate::says_unavailable`]) is an error: in
+    /// a copy of a mailbox nothing else marks it.
     pub(crate) fn loaded_to_write(&self, id: Id) -> Result<Arc<Message>, CmdError> {
         let m = self.loaded_message(id)?;
+        if crate::says_unavailable(&m) {
+            return Err(failed!(
+                "the text of “{subject}” can't be read on this computer, so it can't be saved as a message",
+                subject = crate::cmd::compose::subject_of(&m)
+            ));
+        }
         if m.hops_kept {
             return Ok(m);
         }
@@ -4499,8 +4667,9 @@ impl Session {
     pub fn loaded_mailbox(&self) -> Result<Mailbox, CmdError> {
         let mut mailbox = self.mailbox.clone();
         for (id, m) in &self.mailbox.messages {
-            if !m.is_loaded() || !m.header_block.is_loaded() {
-                mailbox.messages.insert(*id, self.loaded_message(*id)?);
+            let failed = m.kept.as_deref().is_some_and(|k| k.failed);
+            if failed || !m.is_loaded() || !m.header_block.is_loaded() {
+                mailbox.messages.insert(*id, self.loaded_for_copy(*id)?);
             }
         }
         Ok(mailbox)
@@ -4513,10 +4682,11 @@ impl Session {
         outbox
             .into_iter()
             .filter_map(|m| {
-                if m.is_loaded() && m.header_block.is_loaded() {
+                // (A text that couldn't be read says so in its place: in memory, but not the text.)
+                if m.is_loaded() && m.header_block.is_loaded() && !m.kept.as_deref().is_some_and(|k| k.failed) && !crate::says_unavailable(&m) {
                     return Some(m);
                 }
-                match self.loaded_message(m.id) {
+                match self.loaded_to_send(m.id) {
                     // (With the Outbox message's own slot for what it goes as, so that the Encrypted
                     // message the host makes of this copy reaches it, and Sent Items keeps that,
                     // never the clear text: CodeRabbit on #1116.)
@@ -5134,6 +5304,7 @@ impl Session {
         let old_idents = idents(&self.mailbox);
         let new_idents = idents(&mailbox);
         let same_accounts = same_path && old_idents == new_idents;
+        self.put_dav_aside();
         self.mailbox = mailbox;
         self.resident.clear();
         // (Its messages are looked at for the first time, whatever their ids.)
@@ -5162,6 +5333,7 @@ impl Session {
         self.graph_aside_full.clear();
         self.graph_listed_short.clear();
         self.run_had.clear();
+        self.graph_said.clear();
         self.jmap_read.clear();
         self.jmap_calendars_read.clear();
         self.auto_replies.clear();
@@ -5397,9 +5569,11 @@ impl Session {
 
     /// A run of `account` that ends without its last piece (an Inbox check that gave way to a run
     /// the owner asked for, a job whose thread ended early): what the account had before the run's new mail is let go of, so that
-    /// its next run starts from what it has then (#566).
+    /// its next run starts from what it has then (#566), and what the run was to say at its end,
+    /// which is not its next run's to say (#3299 review).
     pub fn end_run_unfinished(&mut self, account: Id) {
         self.run_had.remove(&account);
+        self.graph_said.remove(&account);
     }
 
     /// Forget every undo and redo step: the mailbox as it was then is not what the mail server
@@ -6385,18 +6559,13 @@ impl Session {
         // (A public folder a refused step closed stays shown: a run on its way still brings its
         // calendar (#3184 review).)
         let closes = self.public_closes.clone();
-        // (The file the mailbox is kept in goes back with it too: `file.open` with `data` clears
-        // that path, and a step the run refuses after that point would leave the restored
-        // mailbox without the file it saves back to (#1270 review round 22).)
-        let path = self.path.clone();
-        // (And so does the dirty flag: a mailbox swap clears it with the mailbox, and the
-        // restored one may well hold unsaved changes (#1270 review round 23).)
-        let dirty = self.dirty;
         // (The Send/Receive line goes back with the mailbox when a swap is refused: the line a
         // swap cleared is no help to a browse that hadn't started, and the listing coming back
         // with the mailbox would wait for a turn that isn't there any more (#1270 review
         // round 40).)
         let in_line = self.driver.round.queue.clone();
+        let (path, dirty) = (self.path.clone(), self.dirty);
+        let dav_outer = std::mem::take(&mut self.dav_aside);
         let waiting_read = self.waiting_read;
         // A wait whose mark goes into the last step done ([`Session::read_into_step`]), while it does.
         let wait_step = self.read_wait_step.filter(|(_, at)| *at == self.steps_moved);
@@ -6654,8 +6823,6 @@ impl Session {
                 // to the mailbox that stands stays keyed to it (#1270 review).)
                 self.openings = openings;
                 self.public_closes = closes;
-                self.path = path;
-                self.dirty = dirty;
                 // (And so does all else the sync driver remembered of it.)
                 if let Some(driver) = self.driver_aside.take() {
                     self.driver = *driver;
@@ -6677,8 +6844,14 @@ impl Session {
                 self.composing = composing;
                 self.signature_edit = signature_edit;
                 self.view = view;
+                // The mailbox put back is kept in its own file, and has the changes it had that
+                // aren't saved yet: File › Open had put another's in their place. (Its calendar
+                // servers' documents are looked for beside that file, #3411.)
+                self.path = path;
+                self.dirty |= dirty;
             }
         }
+        self.settle_dav_aside(dav_outer, result.is_ok());
         result
     }
 }
