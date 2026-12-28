@@ -62,3 +62,26 @@ fn a_refused_file_open_leaves_what_the_driver_remembers() {
     assert!(!s.driver.round.is_queued(account) && s.driver.round.light_next.is_empty(), "another mailbox starts afresh");
     assert!(s.still_so(account, SignInFor::Round, false));
 }
+
+/// What the mail servers were said and asked of the mailbox a swap took goes back with it: a run
+/// under way whose piece a server refused still says so at its end, though a refused File Open sat
+/// between the two — without this, the last answer says the folders are up to date over a refusal
+/// the run had already heard of (CodeRabbit on #1270). A swap that is taken lets all of it go.
+#[test]
+fn a_refused_file_open_leaves_what_the_servers_were_said() {
+    let data = outbox_mailbox();
+    let mut s = Session::empty();
+    let account =
+        s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    s.graph_said.insert(account, vec!["The server refused the change.".into()]);
+    s.run_had.insert(account, std::iter::once("<ada-before-run@example.org>".to_string()).collect());
+    s.jmap_calendars_read.insert(account, 1_700_000_000_000);
+    s.agent = Some(vec![Class::Mailbox]);
+    s.run("file.open", &json!({"name": "waiting.mailcraft", "data": data.clone()})).unwrap_err();
+    assert_eq!(s.graph_said.get(&account), Some(&vec!["The server refused the change.".to_string()]), "the refused swap keeps what the run was told");
+    assert!(s.run_had.contains_key(&account), "and what the Inbox held before it brought mail in");
+    assert_eq!(s.jmap_calendars_read.get(&account).copied(), Some(1_700_000_000_000));
+    s.agent = None;
+    s.run("file.open", &json!({"name": "waiting.mailcraft", "data": data})).unwrap();
+    assert!(s.graph_said.is_empty() && s.run_had.is_empty() && s.jmap_calendars_read.is_empty(), "the mailbox that came in starts afresh");
+}

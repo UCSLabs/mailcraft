@@ -1668,6 +1668,23 @@ pub struct RefusedDocument {
     pub said: String,
 }
 
+/// What the mail servers were said and asked, of the mailbox a [`Session::swap`] may still put
+/// back ([`Session::server_aside`]): the accumulators a swap of the mailbox lets go of. A command
+/// that fails after such a swap — a `file.open` the owner's guard refuses — brings them back with
+/// the mailbox: without them, the run under way forgets what an earlier piece of it was refused
+/// and its last answer says the folders and books are up to date (#1270 review).
+#[derive(Default)]
+struct ServerSaid {
+    graph_swept: std::collections::HashMap<Id, Timestamp>,
+    graph_aside_full: std::collections::HashMap<Id, u8>,
+    graph_listed_short: std::collections::HashSet<Id>,
+    run_had: std::collections::HashMap<Id, std::collections::HashSet<String>>,
+    graph_said: std::collections::HashMap<Id, Vec<String>>,
+    jmap_read: std::collections::HashMap<Id, std::collections::HashMap<String, bool>>,
+    jmap_calendars_read: std::collections::HashMap<Id, Timestamp>,
+    auto_replies: std::collections::HashMap<Id, crate::cmd::auto_replies::Known>,
+}
+
 pub struct Session {
     /// Trusted host settings only, never loaded from a mailbox or exposed as command parameters.
     /// Called afresh when a message chooses its account's default signature.
@@ -1859,6 +1876,11 @@ pub struct Session {
     /// mailbox's still, and what they signed in with is what their answers are held against
     /// (CodeRabbit on #1270).
     pub(crate) driver_aside: Option<Box<crate::sync_driver::Driver>>,
+    /// What the mail servers were said and asked of the mailbox a swap of this run took: it goes
+    /// back with that mailbox should the run fail, as the listings and the driver's memory do —
+    /// the run under way is that mailbox's still, and its last answer must say what an earlier
+    /// piece of it was refused by ([`ServerSaid`], #1270 review).
+    server_aside: Option<Box<ServerSaid>>,
     /// Counts the browses of the public folders this session asked for: every browse gets its
     /// own number for its whole life, and a listing settles only the browse numbered on the
     /// request it answers — so the late answer to one mailbox's browse can't settle another's,
@@ -2280,6 +2302,7 @@ impl Session {
             public_folders: Default::default(),
             public_aside: None,
             driver_aside: None,
+            server_aside: None,
             browse_seq: 0,
             history: Vec::new(),
             redo: Vec::new(),
@@ -5368,6 +5391,23 @@ impl Session {
         // (The trust anchors stay: they are this computer's, not the mailbox's.)
         self.signatures.forget_messages();
         self.decryptions.forget_messages();
+        // (What the mail servers were said and asked belongs to the mailbox that may still come
+        // back: a command that fails after this swap — a file.open the owner's guard refuses —
+        // brings it back with the mailbox, so the run under way still knows what an earlier piece
+        // of it was refused by and its last answer doesn't say "Up to date." over that (#1270
+        // review). Moved, not copied: a run's `run_had` may name tens of thousands of messages.)
+        if self.in_command() && self.server_aside.is_none() {
+            self.server_aside = Some(Box::new(ServerSaid {
+                graph_swept: std::mem::take(&mut self.graph_swept),
+                graph_aside_full: std::mem::take(&mut self.graph_aside_full),
+                graph_listed_short: std::mem::take(&mut self.graph_listed_short),
+                run_had: std::mem::take(&mut self.run_had),
+                graph_said: std::mem::take(&mut self.graph_said),
+                jmap_read: std::mem::take(&mut self.jmap_read),
+                jmap_calendars_read: std::mem::take(&mut self.jmap_calendars_read),
+                auto_replies: std::mem::take(&mut self.auto_replies),
+            }));
+        }
         self.graph_swept.clear();
         self.graph_aside_full.clear();
         self.graph_listed_short.clear();
@@ -6535,6 +6575,7 @@ impl Session {
         // (Only what this run's own swap puts aside can come back with its failure.)
         self.public_aside = None;
         self.driver_aside = None;
+        self.server_aside = None;
         let before = if light { self.snapshot_light(spec.label) } else { self.snapshot(spec.label) };
         #[cfg(test)]
         let claimed = spec.reads.then(|| self.mailbox.clone());
@@ -6684,6 +6725,9 @@ impl Session {
         match &result {
             Ok(_) => {
                 self.driver_aside = None;
+                // (The mailbox that came in is taken: what the servers were said of the one it
+                // replaced is done with.)
+                self.server_aside = None;
                 // Whatever put the caret there (a format, an account, a signature, an undo, an agent).
                 if let Some(c) = self.compose.as_mut() {
                     c.keep_out_of_signature();
@@ -6839,6 +6883,20 @@ impl Session {
                     self.driver = *driver;
                 }
                 self.driver.round.queue = in_line;
+                // (As does what the mail servers were said and asked of it: the run under way
+                // still knows what an earlier piece of it was refused by, and its last answer
+                // doesn't say the folders and books are up to date over that (#1270 review).)
+                if let Some(said) = self.server_aside.take() {
+                    let said = *said;
+                    self.graph_swept = said.graph_swept;
+                    self.graph_aside_full = said.graph_aside_full;
+                    self.graph_listed_short = said.graph_listed_short;
+                    self.run_had = said.run_had;
+                    self.graph_said = said.graph_said;
+                    self.jmap_read = said.jmap_read;
+                    self.jmap_calendars_read = said.jmap_calendars_read;
+                    self.auto_replies = said.auto_replies;
+                }
                 // The message selected waits File › Options' seconds as it did: what the command
                 // did to the wait goes with the selection it made (an Undo refused after it ran
                 // had ended it, the message a removal went to had started one, #2004).

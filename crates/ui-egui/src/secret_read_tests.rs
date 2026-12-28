@@ -275,6 +275,22 @@ fn a_stopped_send_receive_takes_its_outgoing_password_with_it() {
     }
 }
 
+/// Work Offline closed while the store read is out: a replay that finds the gate closed can't send
+/// anything, and the outgoing password one came with stays in the request instead of becoming the
+/// account's — install waits behind the same gate the run is refused at, and the one the store kept
+/// signs in for a later run (CodeRabbit on #1270). The ribbon's own switch goes further still:
+/// Work Offline calls what is held off (`stoppable` counts it), so the Stop path takes it with its
+/// password as `a_stopped_send_receive_takes_its_outgoing_password_with_it` says; this is the
+/// boundary the replay itself keeps, whichever way the gate got closed.
+#[test]
+fn work_offline_at_the_stores_answer_leaves_the_typed_password_in_the_request() {
+    let (mut a, imap, _) = held_with_an_outgoing_password(true, true);
+    a.session.prefs.offline = true;
+    settle(&mut a);
+    assert!(a.outgoing_passwords.is_empty(), "a refused replay installs nothing: {:?}", a.outgoing_passwords.keys().collect::<Vec<_>>());
+    assert_eq!(a.remembered("smtp", imap).as_deref(), Some("earlier"), "the kept one still signs in");
+}
+
 /// Nor is it shown to another outgoing server, which the account has by the time the store answers, or
 /// put over one typed since. A run that names no account came with the password of the one it starts
 /// with: once that one is gone, it is not the next one's.
