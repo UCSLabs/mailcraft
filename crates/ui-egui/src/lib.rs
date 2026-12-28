@@ -1332,6 +1332,9 @@ struct SigningIn {
     opening: u64,
     /// The application it went through (the effective client id; not a secret).
     client: String,
+    /// The refresh token the host was handed to renew with, empty when the owner signs in on a
+    /// page. A grant the provider says is revoked is forgotten only where it is still this one.
+    renewed: String,
     rx: Receiver<Result<Tokens, String>>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
@@ -5400,6 +5403,7 @@ impl MailApp {
                 &[("account", email)],
             ));
         }
+        let renewed = refresh.clone();
         let request = SignInRequest {
             account,
             oauth: self.effective_oauth(oauth),
@@ -5420,7 +5424,7 @@ impl MailApp {
         let client = request.oauth.client_id.clone();
         let rx = sign_in(request);
         let opening = self.session.openings();
-        self.signing_in = Some(SigningIn { graph, favorites, quiet, account, snapshot, shared, sync, browser, opening, client, rx, cancel });
+        self.signing_in = Some(SigningIn { graph, favorites, quiet, account, snapshot, shared, sync, browser, opening, client, renewed, rx, cancel });
         self.session.sync_status = waiting.to_string();
         Ok(())
     }
@@ -6766,6 +6770,7 @@ impl MailApp {
         let started_under = waiting.opening;
         let on_the_page = waiting.browser;
         let client = waiting.client.clone();
+        let renewed = waiting.renewed.clone();
         self.signing_in = None;
         // Another mailbox took the place of the one it was for: its accounts are other accounts,
         // whatever their ids, and this answer is nobody's.
@@ -6883,13 +6888,17 @@ impl MailApp {
             }
             Err(e) => {
                 // A confirmed revoked Google refresh grant is different from a closed browser,
-                // denied consent or transient network failure. Delete only this account's
-                // old key and in-memory tokens; a later owner-initiated sync opens the browser.
+                // denied consent or transient network failure. The store is asked to forget the
+                // refused grant through the write queue, and only while it still holds it: a
+                // newer sign-in that came through meanwhile keeps its own (#3287 review). A
+                // later owner-initiated sync opens the browser.
                 if e == approval::GOOGLE_REAUTH_REQUIRED
                     && let Some(saved) = self.session.mailbox.account(account).cloned()
                     && saved.oauth.as_ref().is_some_and(|oauth| oauth.provider == mailcraft_model::OAuthProvider::Google)
                 {
-                    self.forget_account_refresh(&saved);
+                    for key in self.secret_keys_of("refresh", &saved) {
+                        self.forget_refused_sign_in(refused_sign_in::RunSignIn::new(key, &renewed));
+                    }
                     self.tokens.remove(&account);
                 } else if let Some(tokens) = self.tokens.get_mut(&account) {
                     // A retry may renew the otherwise usable refresh grant. Never erase it

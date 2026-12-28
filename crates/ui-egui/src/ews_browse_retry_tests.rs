@@ -457,6 +457,7 @@ fn stop_is_offered_for_a_turn_in_line_behind_a_question() {
             browser: true,
             opening: a.session.openings(),
             client: String::new(),
+            renewed: String::new(),
             rx,
             cancel: Default::default(),
         });

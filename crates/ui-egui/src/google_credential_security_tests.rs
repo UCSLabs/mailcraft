@@ -70,6 +70,18 @@ fn pending_sign_in(a: &mut MailApp, id: Id, refresh: String) -> (mpsc::Sender<Re
     (tx, a.signing_in.as_ref().unwrap().cancel.clone())
 }
 
+/// Wait for the store to have answered every removal the window asked of it in the background.
+fn forgotten(a: &mut MailApp) {
+    for _ in 0..2_000 {
+        a.secrets_tick();
+        if a.refused_sign_ins.is_empty() && a.secret_read.is_none() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    panic!("the store never answered the removal");
+}
+
 fn record_sync(a: &mut MailApp) -> Arc<Mutex<Vec<SyncRequest>>> {
     let requests = Arc::new(Mutex::new(Vec::new()));
     let recorded = requests.clone();
@@ -467,6 +479,9 @@ fn google_security_direct_engine_edit_cannot_accept_stale_async_tokens() {
 fn google_security_revoked_refresh_deletes_only_its_own_key_not_another_account() {
     let store = Store::default();
     let mut a = app(&store);
+    // (Otherwise the first read of the store migrates the entry kept under the old name into the
+    // current one, which has nothing to do with what the removal of a refused grant may do.)
+    a.ui.sign_ins_bound = true;
     let (first, second) = (add_google(&mut a, "one@example.org"), add_google(&mut a, "two@example.org"));
     a.adopt_tokens(first, tokens("one@example.org", "revoked"));
     a.adopt_tokens(second, tokens("two@example.org", "still-valid"));
@@ -483,9 +498,11 @@ fn google_security_revoked_refresh_deletes_only_its_own_key_not_another_account(
     a.begin_sign_in(first, oauth, "one@example.org", "audit-refresh-revoked-unique".into(), true, false).unwrap();
     a.poll_sign_in();
     assert!(!a.tokens.contains_key(&first));
-    crate::secret_write::tests::settle(&mut a);
-    assert!(store.get(&key_one).is_none());
-    assert!(store.get("refresh:one@example.org").is_none());
+    forgotten(&mut a);
+    assert!(store.get(&key_one).is_none(), "the store held {:?}", store.0.lock().unwrap());
+    // The legacy name holds another grant, which was never tried: the removal asks for the
+    // refused one alone, so this one stays (until the account's settings forget it wholesale).
+    assert_eq!(store.get("refresh:one@example.org").as_deref(), Some("old-legacy-refresh"));
     assert_eq!(store.get(&key_two).as_deref(), Some("audit-refresh-still-valid-unique"));
     assert_eq!(a.tokens.get(&second).map(|t| t.refresh.as_str()), Some("audit-refresh-still-valid-unique"));
 
@@ -494,6 +511,33 @@ fn google_security_revoked_refresh_deletes_only_its_own_key_not_another_account(
     for private in ["audit-access-revoked-unique", "audit-refresh-revoked-unique", "audit-refresh-still-valid-unique", "old-legacy-refresh"] {
         assert!(!text.contains(private));
     }
+}
+
+#[test]
+fn google_security_revoked_refresh_keeps_a_newer_grant_the_store_holds() {
+    let store = Store::default();
+    let mut a = app(&store);
+    let first = add_google(&mut a, "one@example.org");
+    a.adopt_tokens(first, tokens("one@example.org", "spent"));
+    let owner = a.session.mailbox.account(first).unwrap().clone();
+    let key = MailApp::secret_key("refresh", &owner);
+    crate::secret_write::tests::settle(&mut a);
+    // Another window signs this account in again meanwhile: the store now holds a newer grant.
+    store.set(&key, "newer-window-refresh").unwrap();
+    a.services.sign_in = Some(Box::new(|_req| {
+        let (tx, rx) = mpsc::channel();
+        tx.send(Err(crate::approval::GOOGLE_REAUTH_REQUIRED.into())).unwrap();
+        rx
+    }));
+    a.begin_sign_in(first, owner.oauth.unwrap(), "one@example.org", "audit-refresh-spent-unique".into(), true, false).unwrap();
+    a.poll_sign_in();
+    // The window thread asked the store nothing itself: the removal was still on its way.
+    assert!(!a.refused_sign_ins.is_empty());
+    forgotten(&mut a);
+    assert_eq!(store.get(&key).as_deref(), Some("newer-window-refresh"), "a newer sign-in keeps its grant");
+    assert!(!a.tokens.contains_key(&first));
+    // A read of the store may bring the newer grant back into the cache; the spent one may not.
+    assert_ne!(a.secret_cache.get(&key).map(|s| s.as_str()), Some("audit-refresh-spent-unique"));
 }
 
 #[test]

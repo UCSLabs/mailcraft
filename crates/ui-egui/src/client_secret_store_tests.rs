@@ -227,6 +227,7 @@ fn a_cancelled_renewal_after_a_refused_token_may_be_tried_again() {
         browser: true,
         opening: a.session.openings(),
         client: String::new(),
+        renewed: String::new(),
         rx,
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     });
@@ -258,6 +259,7 @@ fn a_renewal_that_cant_start_leaves_another_accounts_retry_alone() {
         browser: false,
         opening: a.session.openings(),
         client: String::new(),
+        renewed: String::new(),
         rx,
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     });

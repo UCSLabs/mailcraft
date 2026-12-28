@@ -410,6 +410,7 @@ fn pending(w: &mut Window, account: u64, client: &str) -> std::sync::mpsc::Sende
         browser: false,
         opening: app.session.openings(),
         client: client.to_string(),
+        renewed: String::new(),
         rx,
         cancel: Default::default(),
     });
