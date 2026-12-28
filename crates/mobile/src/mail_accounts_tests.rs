@@ -19,7 +19,7 @@ use serde_json::json;
 use crate::fake_tests::{FakePlatform, block_on, now};
 use crate::fetch_tests::{eventually, until};
 use crate::limits::DownloadSettings;
-use crate::mail_accounts::{MailAccountOutcome, MailLookup, MailSetup, ServerSecurity, checked_as};
+use crate::mail_accounts::{MailAccountOutcome, MailLookup, MailServerRole, MailSetup, ServerSecurity, ServerTrouble, checked_as};
 use crate::sync_tests::drain;
 use crate::{Core, Event, FetchFailure, NetworkKind, OpenState};
 
@@ -114,6 +114,14 @@ fn setup(core: &Core, imap: &FakeImap, smtp: &FakeSmtp) -> MailSetup {
 
 fn add(core: &Core, setup: MailSetup, password: &str) -> MailAccountOutcome {
     block_on(core.add_mail_account(setup, "Ada Example".into(), password.into(), DownloadSettings::default())).unwrap()
+}
+
+/// Which server said no, at which port and what kind of trouble it was, with why.
+fn failed_server(outcome: MailAccountOutcome) -> (MailServerRole, u16, ServerTrouble, String) {
+    match outcome {
+        MailAccountOutcome::ServerFailed { server, port, trouble, reason } => (server, port, trouble, reason),
+        other => panic!("{other:?}"),
+    }
 }
 
 fn added(core: &Core, imap: &FakeImap, smtp: &FakeSmtp) -> u64 {
@@ -248,15 +256,18 @@ fn a_set_up_that_does_not_come_to_its_end_keeps_nothing() {
     let (core, platform) = core();
     let form = setup(&core, &imap, &smtp);
     let refused = add(&core, form.clone(), "a wrong one");
-    assert!(matches!(&refused, MailAccountOutcome::PasswordRefused { reason } if !reason.contains("a wrong one")), "{refused:?}");
+    assert!(!format!("{refused:?}").contains("a wrong one"), "{refused:?}");
+    let (server, _, trouble, _) = failed_server(refused);
+    assert_eq!((server, trouble), (MailServerRole::Incoming, ServerTrouble::SignInRefused));
     // The outgoing server is asked too.
     smtp.world().password = "another".into();
-    assert!(matches!(add(&core, form.clone(), PASSWORD), MailAccountOutcome::PasswordRefused { .. }));
+    let (server, port, trouble, _) = failed_server(add(&core, form.clone(), PASSWORD));
+    assert_eq!((server, port, trouble), (MailServerRole::Outgoing, smtp.port, ServerTrouble::SignInRefused));
     smtp.world().password = PASSWORD.into();
     // Nobody there.
     let mut nowhere = form.clone();
     nowhere.incoming.port = 1;
-    assert!(matches!(add(&core, nowhere, PASSWORD), MailAccountOutcome::Failed { .. }));
+    assert!(matches!(add(&core, nowhere, PASSWORD), MailAccountOutcome::ServerFailed { server: MailServerRole::Incoming, port: 1, .. }));
     assert!(matches!(add(&core, form.clone(), ""), MailAccountOutcome::Failed { .. }));
     assert!(matches!(add(&core, form.clone(), &"x".repeat(5_000)), MailAccountOutcome::Failed { .. }));
     // A store that keeps nothing.
@@ -271,6 +282,45 @@ fn a_set_up_that_does_not_come_to_its_end_keeps_nothing() {
     assert_eq!(accounts(&core), 1);
 }
 
+/// The app shows what is wrong at the server it is about, so it is told which one, and what.
+#[test]
+fn a_failed_check_names_the_server_and_what_was_wrong() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, platform) = core();
+    let form = setup(&core, &imap, &smtp);
+    // (A port of this machine that was free a moment ago.)
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // (A label no name may have, so nobody is asked for it.)
+    let unknown = format!("{}.example", "a".repeat(80));
+    let (incoming, outgoing) = (MailServerRole::Incoming, MailServerRole::Outgoing);
+    for side in [incoming, outgoing] {
+        let with = |host: &str, port: Option<u16>| {
+            let mut form = form.clone();
+            let server = if side == incoming { &mut form.incoming } else { &mut form.outgoing };
+            (server.host, server.port, server.security) = (host.to_string(), port.unwrap_or(server.port), ServerSecurity::Tls);
+            let (server, asked, trouble, reason) = failed_server(add(&core, form, PASSWORD));
+            assert!(server == side && !reason.is_empty() && port.is_none_or(|p| p == asked), "{server:?} {asked} {reason}");
+            trouble
+        };
+        assert_eq!(with("127.0.0.1", Some(closed)), ServerTrouble::ConnectionRefused);
+        assert_eq!(with(&unknown, None), ServerTrouble::NameNotFound);
+        // (Under this name the fake servers have to speak TLS, and don't.)
+        assert_eq!(with("localhost", None), ServerTrouble::NotSecure);
+    }
+    // A no that doesn't say the password is wrong, and one that says it isn't.
+    let said = |reply: &str| {
+        imap.world().password_replies = vec![reply.into(), reply.into()];
+        let (server, _, trouble, reason) = failed_server(add(&core, form.clone(), PASSWORD));
+        assert_eq!(server, incoming);
+        (trouble, reason)
+    };
+    let (trouble, reason) = said("NO LOGIN failed.");
+    assert!(trouble == ServerTrouble::SignInUnclear && reason.contains("LOGIN failed."), "{trouble:?} {reason}");
+    let (trouble, reason) = said("NO [LIMIT] LOGIN Rate limit hit");
+    assert!(trouble == ServerTrouble::Other && reason.contains("Rate limit hit"), "{trouble:?} {reason}");
+    assert_eq!((accounts(&core), secrets(&platform).len()), (0, 0));
+}
+
 #[test]
 fn a_server_that_is_not_encrypted_is_never_signed_in_to() {
     // (Anything but the fake servers' own address is TLS or STARTTLS.)
@@ -278,8 +328,8 @@ fn a_server_that_is_not_encrypted_is_never_signed_in_to() {
     let (core, platform) = core();
     let mut form = setup(&core, &imap, &smtp);
     (form.incoming.host, form.incoming.security) = ("localhost".into(), ServerSecurity::StartTls);
-    let answer = add(&core, form, PASSWORD);
-    assert!(matches!(answer, MailAccountOutcome::Failed { .. }), "{answer:?}");
+    let (server, _, trouble, _) = failed_server(add(&core, form, PASSWORD));
+    assert_eq!((server, trouble), (MailServerRole::Incoming, ServerTrouble::NotSecure));
     assert!(!imap.world().log.iter().any(|line| line.contains("LOGIN") || line.contains("AUTHENTICATE")), "no sign-in without STARTTLS");
     assert_eq!((accounts(&core), secrets(&platform).len()), (0, 0));
 }
@@ -297,7 +347,7 @@ fn a_refused_password_is_forgotten_and_the_next_one_is_kept_once_the_servers_tak
     assert!(secrets(&platform).is_empty(), "a refused password is not kept");
 
     let wrong = block_on(core.enter_password(account, PASSWORD.into())).unwrap();
-    assert!(matches!(wrong, MailAccountOutcome::PasswordRefused { .. }), "{wrong:?}");
+    assert_eq!(failed_server(wrong).2, ServerTrouble::SignInRefused);
     assert!(secrets(&platform).is_empty());
     let right = block_on(core.enter_password(account, "changed since".into())).unwrap();
     assert_eq!(right, MailAccountOutcome::Ready { account });
@@ -1148,8 +1198,9 @@ fn an_outgoing_server_that_never_took_the_password_is_not_checked() {
     let (core, platform) = core();
     let form = setup(&core, &imap, &smtp);
     smtp.world().auth = false;
-    let answer = add(&core, form.clone(), PASSWORD);
-    assert!(matches!(&answer, MailAccountOutcome::Failed { reason } if reason.contains("sign-in")), "{answer:?}");
+    let (server, _, trouble, reason) = failed_server(add(&core, form.clone(), PASSWORD));
+    assert_eq!((server, trouble), (MailServerRole::Outgoing, ServerTrouble::Other));
+    assert!(reason.contains("sign-in"), "{reason}");
     assert_eq!((accounts(&core), secrets(&platform).len()), (0, 0));
     smtp.world().auth = true;
     let account = added(&core, &imap, &smtp);
@@ -1386,7 +1437,7 @@ fn an_outgoing_no_to_a_password_the_incoming_server_takes_stops_only_sending() {
     imap.world().password = "the new one".into();
     round(&core);
     assert!(secrets(&platform).is_empty());
-    assert!(matches!(block_on(core.enter_password(account, PASSWORD.into())).unwrap(), MailAccountOutcome::PasswordRefused { .. }));
+    assert_eq!(failed_server(block_on(core.enter_password(account, PASSWORD.into())).unwrap()).0, MailServerRole::Incoming);
     assert_eq!(block_on(core.enter_password(account, "the new one".into())).unwrap(), MailAccountOutcome::Ready { account });
     assert_eq!(secrets(&platform), ["the new one"]);
     let status = block_on(core.sync_status()).unwrap();
@@ -1403,7 +1454,8 @@ fn a_busy_outgoing_server_does_not_cost_the_password_typed_again() {
     let (imap, smtp) = servers(vec![arrived(1, "", "One", now() - DAY, "Hello")]);
     let (core, platform) = core();
     smtp.world().busy_sign_in = true;
-    assert!(matches!(add(&core, setup(&core, &imap, &smtp), PASSWORD), MailAccountOutcome::Failed { .. }));
+    let (server, _, trouble, _) = failed_server(add(&core, setup(&core, &imap, &smtp), PASSWORD));
+    assert_eq!((server, trouble), (MailServerRole::Outgoing, ServerTrouble::Other));
     assert_eq!((accounts(&core), secrets(&platform).len()), (0, 0));
     smtp.world().busy_sign_in = false;
     let account = added(&core, &imap, &smtp);
@@ -1476,6 +1528,7 @@ fn a_refused_password_is_not_kept_for_an_account_that_only_sends() {
         Ok(())
     }))
     .unwrap();
-    assert!(matches!(block_on(core.enter_password(account, "wrong".into())).unwrap(), MailAccountOutcome::PasswordRefused { .. }));
+    let (server, _, trouble, _) = failed_server(block_on(core.enter_password(account, "wrong".into())).unwrap());
+    assert_eq!((server, trouble), (MailServerRole::Outgoing, ServerTrouble::SignInRefused));
     assert!(!secrets(&platform).contains(&"wrong".to_string()));
 }

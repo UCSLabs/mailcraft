@@ -87,7 +87,7 @@ internal class MailAccountSetup(
         if (form.busy) return
         val problem = problemOf(form, texts)
         if (problem != null) {
-            change { it.copy(notice = problem) }
+            change { it.copy(notice = problem, showServers = it.showServers || problem.atServer) }
             return
         }
         calledOff = null
@@ -104,7 +104,7 @@ internal class MailAccountSetup(
                 LookupResult.Microsoft -> AddAccountState.Form(add.email, Notice.UseMicrosoft, add.keep)
                 is LookupResult.Refused -> {
                     val why = found.reason.ifBlank { texts.t("Type your whole e-mail address.") }
-                    add.copy(busy = false, notice = why)
+                    add.copy(busy = false, notice = MailNotice(why))
                 }
             }
             state.copy(add = next)
@@ -118,7 +118,8 @@ internal class MailAccountSetup(
             // (Apart from this job, which leaving the screen calls off.)
             scope.launch { ready(result.account, form.keep, true) }
         } else {
-            change { it.copy(busy = false, notice = mailNotice(texts, result)) }
+            val notice = mailNotice(texts, result)
+            change { it.copy(busy = false, notice = notice, showServers = it.showServers || notice?.atServer == true) }
         }
     }
 
@@ -152,7 +153,7 @@ internal class MailAccountSetup(
                 ui.update { it.copy(password = null, passwordsNeeded = it.passwordsNeeded - account) }
                 scope.launch { ready(account, KeepChoice(), false) }
             } else {
-                passwordForm { it.copy(checking = false, notice = mailNotice(texts, result)) }
+                passwordForm { it.copy(checking = false, notice = passwordNotice(texts, result)) }
             }
         }
     }
@@ -163,13 +164,15 @@ internal class MailAccountSetup(
 }
 
 /** What is missing in [form] before its servers can be asked, or null. */
-internal fun problemOf(form: AddAccountState.Mail, texts: Texts): String? {
+internal fun problemOf(form: AddAccountState.Mail, texts: Texts): MailNotice? {
     val setup = form.setup
     return when {
         setup == null -> null
-        form.password.text.isEmpty() -> texts.t("Type the password.")
-        listOf(setup.incoming, setup.outgoing).any { portOf(it.port) == null } ->
-            texts.t("A port is a number from 1 to 65535")
+        form.password.text.isEmpty() -> MailNotice(texts.t("Type the password."), MailNotice.Place.Password)
+        portOf(setup.incoming.port) == null -> badPort(texts, MailNotice.Place.Incoming)
+        portOf(setup.outgoing.port) == null -> badPort(texts, MailNotice.Place.Outgoing)
         else -> null
     }
 }
+
+private fun badPort(texts: Texts, at: MailNotice.Place) = MailNotice(texts.t("A port is a number from 1 to 65535"), at)

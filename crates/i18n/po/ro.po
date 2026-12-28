@@ -4741,6 +4741,12 @@ msgstr "Conectați-vă ca să vedeți culorile categoriilor și programul de luc
 msgid "Connecting to the mail server"
 msgstr "Conectare la serverul de e-mail"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Connection refused on port {port}"
+msgstr "Conexiune refuzată pe portul {port}"
+
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5115,6 +5121,12 @@ msgstr "Nu s-a putut păstra pe server o copie a „{subject}”: {error}"
 msgid "Couldn't look for \"{subject}\" in \"{folder}\" on the server"
 msgstr "„{subject}” nu a putut fi căutat în „{folder}” pe server"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't look up the server's name"
+msgstr "Numele serverului nu a putut fi căutat"
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5270,6 +5282,12 @@ msgstr "Nu s-a putut trimite e-mail: contul nu are server de ieșire"
 #, fuzzy
 msgid "Couldn't send through Outlook.com's mail server"
 msgstr "Nu s-a putut trimite prin serverul de e-mail Outlook.com"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't sign in"
+msgstr "Conectarea nu a reușit"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -9517,17 +9535,17 @@ msgstr "Includeți diagnosticul"
 msgid "Include the original message when replying"
 msgstr "Includeți mesajul original la răspuns"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Incoming (IMAP)"
+msgstr "Intrare (IMAP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Incoming mail (IMAP)"
 msgstr "E-mail de intrare (IMAP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Incoming mail server (IMAP)"
-msgstr "Server de e-mail de intrare (IMAP)"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -10084,6 +10102,12 @@ msgstr "Doar aceasta"
 msgid "KB"
 msgstr "KB"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Keep"
+msgstr "Păstrează"
+
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
@@ -10161,12 +10185,6 @@ msgstr "Sincronizare cu Outlook"
 #, fuzzy
 msgid "Keep it here, invite nobody"
 msgstr "Se păstrează aici, nu se invită nimeni"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Keep mail from the last"
-msgstr "Păstrează e-mailurile din ultimele"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10967,7 +10985,7 @@ msgid "Mail on the servers is not touched. This can't be undone."
 msgstr "E-mailurile de pe servere nu sunt atinse. Acest lucru nu poate fi anulat."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
 #, fuzzy
 msgid "Mail on this phone"
 msgstr "E-mailuri pe acest telefon"
@@ -11121,12 +11139,6 @@ msgstr "MailCraft nu a putut salva încă ultimele modificări. Va încerca din 
 #, fuzzy
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
 msgstr "MailCraft nu a putut pune deoparte cutia poștală salvată pe care nu a putut-o citi, deci modificările nu se salvează de data aceasta. Eliberați spațiu și reporniți aplicația."
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
-msgstr "MailCraft nu s-a putut conecta la serverele de e-mail. Nu s-a păstrat nimic."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13184,6 +13196,12 @@ msgstr "Încă niciun server de cont nu păstrează un calendar aici, deci nu ex
 #, fuzzy
 msgid "No addresses found: {reason}"
 msgstr "Nu s-au găsit adrese: {reason}"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "No answer on port {port}"
+msgstr "Niciun răspuns pe portul {port}"
 
 #. android, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/mobile/src/attachments.rs
@@ -15310,17 +15328,17 @@ msgstr "Absent de la birou"
 msgid "Outbox"
 msgstr "Mesaje de trimis"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Outgoing (SMTP)"
+msgstr "Ieșire (SMTP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Outgoing mail (SMTP)"
 msgstr "E-mail de ieșire (SMTP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Outgoing mail server (SMTP)"
-msgstr "Server de e-mail de ieșire (SMTP)"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -16456,12 +16474,6 @@ msgstr "Fișiere recente"
 #, fuzzy
 msgid "Recent mail"
 msgstr "E-mailuri recente"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
-msgstr "E-mailurile recente sunt păstrate pe acest telefon, iar cele mai vechi rămân pe serverul dvs. de e-mail. Nu se șterge nimic de pe server."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -18160,6 +18172,12 @@ msgstr "Se caută…"
 #, fuzzy
 msgid "Second time zone"
 msgstr "Al doilea fus orar"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Secure connection failed"
+msgstr "Conexiunea securizată a eșuat"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
@@ -20215,17 +20233,17 @@ msgstr "Sunet, vibrații și ecran de blocare, în setările telefonului"
 msgid "Source of {subject}"
 msgstr "Sursa pentru {subject}"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Space"
+msgstr "Spațiu"
+
 #. command label
 #: crates/engine/src/cmd/offline.rs
 #, fuzzy
 msgid "Space Older Mail Takes"
 msgstr "Spațiul ocupat de e-mailurile mai vechi"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Space for mail, at most"
-msgstr "Spațiu pentru e-mailuri, cel mult"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -22338,12 +22356,6 @@ msgid "The mail of this account is then downloaded again from Microsoft. The new
 msgstr "E-mailurile acestui cont se descarcă apoi din nou de la Microsoft. Cele mai noi mesaje apar în câteva minute; restul urmează în fundal."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "The mail server didn't accept this user name and password. Check them and try again."
-msgstr "Serverul de e-mail nu a acceptat acest nume de utilizator și această parolă. Verificați-le și încercați din nou."
-
-#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
@@ -22864,6 +22876,12 @@ msgstr "Intervalul are nevoie de o zi de încheiere"
 #, fuzzy
 msgid "The range needs a day to start on"
 msgstr "Intervalul are nevoie de o zi de început"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "The reason isn't known"
+msgstr "Motivul nu este cunoscut"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -26313,6 +26331,12 @@ msgstr "Folosiți {format}"
 #, fuzzy
 msgid "User name"
 msgstr "Nume de utilizator"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "User name or password not accepted"
+msgstr "Numele de utilizator sau parola nu au fost acceptate"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -31604,7 +31628,7 @@ msgid "the server took too long"
 msgstr "serverul a durat prea mult"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
+#: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server took too long to answer"
 msgstr "serverul a răspuns prea greu"
@@ -34875,6 +34899,12 @@ msgstr[2] "{sent} de mesaje trimise"
 msgid "{server} (This server wants a sign-in: untick \"My outgoing server needs no sign-in\" in the account's settings.)"
 msgstr "{server} (Acest server cere autentificare: debifați „Serverul meu de ieșire nu necesită autentificare” în setările contului.)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "{server}: {problem}"
+msgstr "{server}: {problem}"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -35088,6 +35118,34 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Incoming mail server (IMAP)"
+#~ msgstr "Server de e-mail de intrare (IMAP)"
+
+#, fuzzy
+#~ msgid "Keep mail from the last"
+#~ msgstr "Păstrează e-mailurile din ultimele"
+
+#, fuzzy
+#~ msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
+#~ msgstr "MailCraft nu s-a putut conecta la serverele de e-mail. Nu s-a păstrat nimic."
+
+#, fuzzy
+#~ msgid "Outgoing mail server (SMTP)"
+#~ msgstr "Server de e-mail de ieșire (SMTP)"
+
+#, fuzzy
+#~ msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
+#~ msgstr "E-mailurile recente sunt păstrate pe acest telefon, iar cele mai vechi rămân pe serverul dvs. de e-mail. Nu se șterge nimic de pe server."
+
+#, fuzzy
+#~ msgid "Space for mail, at most"
+#~ msgstr "Spațiu pentru e-mailuri, cel mult"
+
+#, fuzzy
+#~ msgid "The mail server didn't accept this user name and password. Check them and try again."
+#~ msgstr "Serverul de e-mail nu a acceptat acest nume de utilizator și această parolă. Verificați-le și încercați din nou."
 
 #, fuzzy
 #~ msgid "Marked as read"

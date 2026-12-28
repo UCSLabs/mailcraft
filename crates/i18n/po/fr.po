@@ -4389,6 +4389,12 @@ msgstr "Connectez-vous pour afficher les couleurs de vos catégories et vos heur
 msgid "Connecting to the mail server"
 msgstr "Connexion au serveur de messagerie"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Connection refused on port {port}"
+msgstr "Connexion refusée sur le port {port}"
+
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 msgid "Contact"
@@ -4757,6 +4763,12 @@ msgstr "Impossible de conserver une copie de « {subject} » sur le serveur : {e
 msgid "Couldn't look for \"{subject}\" in \"{folder}\" on the server"
 msgstr "Impossible de chercher « {subject} » dans « {folder} » sur le serveur"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't look up the server's name"
+msgstr "Impossible de résoudre le nom du serveur"
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -4912,6 +4924,12 @@ msgstr "Impossible d'envoyer le courrier : le compte n'a pas de serveur sortant"
 #, fuzzy
 msgid "Couldn't send through Outlook.com's mail server"
 msgstr "Impossible d'envoyer par le serveur de messagerie d'Outlook.com"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't sign in"
+msgstr "Connexion impossible"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -9056,17 +9074,17 @@ msgstr "Inclure les diagnostics"
 msgid "Include the original message when replying"
 msgstr "Inclure le message d'origine dans les réponses"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Incoming (IMAP)"
+msgstr "Entrant (IMAP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Incoming mail (IMAP)"
 msgstr "Courrier entrant (IMAP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Incoming mail server (IMAP)"
-msgstr "Serveur de courrier entrant (IMAP)"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -9612,6 +9630,12 @@ msgstr "Celle-ci uniquement"
 msgid "KB"
 msgstr "Ko"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Keep"
+msgstr "Garder"
+
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
@@ -9689,12 +9713,6 @@ msgstr "Synchroniser avec Outlook"
 #, fuzzy
 msgid "Keep it here, invite nobody"
 msgstr "Le garder ici, n'inviter personne"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Keep mail from the last"
-msgstr "Conserver le courrier des"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10486,7 +10504,7 @@ msgid "Mail on the servers is not touched. This can't be undone."
 msgstr "Le courrier sur les serveurs n'est pas touché. Cette action est irréversible."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
 #, fuzzy
 msgid "Mail on this phone"
 msgstr "Courrier sur ce téléphone"
@@ -10640,12 +10658,6 @@ msgstr "MailCraft n'a pas encore pu enregistrer vos dernières modifications. Il
 #, fuzzy
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
 msgstr "MailCraft n'a pas pu mettre de côté la boîte aux lettres enregistrée qu'il n'a pas pu lire, les modifications ne sont donc pas enregistrées cette fois. Libérez de l'espace et redémarrez l'application."
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
-msgstr "MailCraft n’a pas pu se connecter aux serveurs de messagerie. Rien n’a été conservé."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -12661,6 +12673,12 @@ msgstr "Aucun serveur de compte ne conserve encore de calendrier ici, il n'y a d
 #, fuzzy
 msgid "No addresses found: {reason}"
 msgstr "Aucune adresse trouvée : {reason}"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "No answer on port {port}"
+msgstr "Aucune réponse sur le port {port}"
 
 #. android, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/mobile/src/attachments.rs
@@ -14775,17 +14793,17 @@ msgstr "Absent du bureau"
 msgid "Outbox"
 msgstr "Boîte d'envoi"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Outgoing (SMTP)"
+msgstr "Sortant (SMTP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Outgoing mail (SMTP)"
 msgstr "Courrier sortant (SMTP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Outgoing mail server (SMTP)"
-msgstr "Serveur de courrier sortant (SMTP)"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -15898,12 +15916,6 @@ msgstr "Fichiers récents"
 #, fuzzy
 msgid "Recent mail"
 msgstr "Courrier récent"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
-msgstr "Le courrier récent est conservé sur ce téléphone, et le courrier plus ancien reste sur votre serveur de messagerie. Rien n'est supprimé du serveur."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -17563,6 +17575,12 @@ msgstr "Recherche…"
 #, fuzzy
 msgid "Second time zone"
 msgstr "Deuxième fuseau horaire"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Secure connection failed"
+msgstr "Échec de la connexion sécurisée"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
@@ -19594,17 +19612,17 @@ msgstr "Son, vibration et écran de verrouillage, dans les paramètres du télé
 msgid "Source of {subject}"
 msgstr "Source de {subject}"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Space"
+msgstr "Espace"
+
 #. command label
 #: crates/engine/src/cmd/offline.rs
 #, fuzzy
 msgid "Space Older Mail Takes"
 msgstr "Espace occupé par le courrier ancien"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Space for mail, at most"
-msgstr "Espace pour le courrier, au maximum"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -21697,12 +21715,6 @@ msgid "The mail of this account is then downloaded again from Microsoft. The new
 msgstr "Le courrier de ce compte est alors de nouveau téléchargé depuis Microsoft. Les messages les plus récents apparaissent en quelques minutes ; le reste suit en arrière-plan."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "The mail server didn't accept this user name and password. Check them and try again."
-msgstr "Le serveur de messagerie n’a pas accepté ce nom d’utilisateur et ce mot de passe. Vérifiez-les et réessayez."
-
-#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
@@ -22222,6 +22234,12 @@ msgstr "La plage a besoin d'un jour de fin"
 #, fuzzy
 msgid "The range needs a day to start on"
 msgstr "La plage a besoin d'un jour de début"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "The reason isn't known"
+msgstr "La raison n’est pas connue"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -25630,6 +25648,12 @@ msgstr "Utilisez {format}"
 #, fuzzy
 msgid "User name"
 msgstr "Nom d'utilisateur"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "User name or password not accepted"
+msgstr "Nom d’utilisateur ou mot de passe non accepté"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -30868,7 +30892,7 @@ msgid "the server took too long"
 msgstr "le serveur a pris trop de temps"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
+#: crates/proto/src/line.rs
 msgid "the server took too long to answer"
 msgstr "le serveur a mis trop de temps à répondre"
 
@@ -33983,6 +34007,12 @@ msgstr[1] "{sent} messages envoyés"
 msgid "{server} (This server wants a sign-in: untick \"My outgoing server needs no sign-in\" in the account's settings.)"
 msgstr "{server} (Ce serveur demande une connexion : décochez « Mon serveur sortant ne nécessite pas de connexion » dans les paramètres du compte.)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "{server}: {problem}"
+msgstr "{server} : {problem}"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -34193,6 +34223,34 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Incoming mail server (IMAP)"
+#~ msgstr "Serveur de courrier entrant (IMAP)"
+
+#, fuzzy
+#~ msgid "Keep mail from the last"
+#~ msgstr "Conserver le courrier des"
+
+#, fuzzy
+#~ msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
+#~ msgstr "MailCraft n’a pas pu se connecter aux serveurs de messagerie. Rien n’a été conservé."
+
+#, fuzzy
+#~ msgid "Outgoing mail server (SMTP)"
+#~ msgstr "Serveur de courrier sortant (SMTP)"
+
+#, fuzzy
+#~ msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
+#~ msgstr "Le courrier récent est conservé sur ce téléphone, et le courrier plus ancien reste sur votre serveur de messagerie. Rien n'est supprimé du serveur."
+
+#, fuzzy
+#~ msgid "Space for mail, at most"
+#~ msgstr "Espace pour le courrier, au maximum"
+
+#, fuzzy
+#~ msgid "The mail server didn't accept this user name and password. Check them and try again."
+#~ msgstr "Le serveur de messagerie n’a pas accepté ce nom d’utilisateur et ce mot de passe. Vérifiez-les et réessayez."
 
 #~ msgid "YYYY-MM-DD"
 #~ msgstr "AAAA-MM-JJ"

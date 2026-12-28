@@ -27,6 +27,7 @@ use mailcraft_model::provider::Discovered;
 use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::SignInNo;
 use mailcraft_model::{Account, AccountKind};
+use mailcraft_net::ServerFault;
 use serde_json::{Value, json};
 
 use crate::queue::{Queue, Shed, Weight};
@@ -92,20 +93,80 @@ pub enum MailLookup {
 pub enum MailAccountOutcome {
     /// Both servers took the password: the account is in the mailbox with it.
     Ready { account: u64 },
-    /// A server refused the user name or the password; `reason` is what it said.
-    PasswordRefused { reason: String },
-    /// Anything else (a server that can't be reached, a certificate the system doesn't trust);
-    /// `reason` is for the owner.
+    /// One of its two servers couldn't be reached or didn't take the sign-in: which one, the port it
+    /// was asked at, what kind of trouble, and why, in the interface language or the server's words.
+    ServerFailed { server: MailServerRole, port: u16, trouble: ServerTrouble, reason: String },
+    /// Anything else, which is about neither server (the address is on the phone already, the
+    /// secure store keeps nothing); `reason` is for the owner.
     Failed { reason: String },
+}
+
+/// Which of an account's two servers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum MailServerRole {
+    /// IMAP.
+    Incoming,
+    /// SMTP.
+    Outgoing,
+}
+
+/// What kind of trouble a server gave ([`ServerFault`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ServerTrouble {
+    /// Nothing came back in the time a server is given.
+    NoAnswer,
+    /// Its name couldn't be looked up; the phone may be offline.
+    NameNotFound,
+    /// It takes no connection on the port.
+    ConnectionRefused,
+    /// No secure connection could be made.
+    NotSecure,
+    /// It refused the user name or the password.
+    SignInRefused,
+    /// It turned the sign-in away without saying that the password is wrong, which it may be.
+    SignInUnclear,
+    /// Anything else; the reason says what.
+    Other,
+}
+
+impl From<ServerFault> for ServerTrouble {
+    fn from(fault: ServerFault) -> ServerTrouble {
+        match fault {
+            ServerFault::NoAnswer => ServerTrouble::NoAnswer,
+            ServerFault::NameNotFound => ServerTrouble::NameNotFound,
+            ServerFault::ConnectionRefused => ServerTrouble::ConnectionRefused,
+            ServerFault::NotSecure => ServerTrouble::NotSecure,
+            ServerFault::SignInRefused => ServerTrouble::SignInRefused,
+            ServerFault::SignInUnclear => ServerTrouble::SignInUnclear,
+            ServerFault::Other => ServerTrouble::Other,
+        }
+    }
+}
+
+/// What a server's no was.
+struct ServerNo {
+    server: MailServerRole,
+    port: u16,
+    trouble: ServerTrouble,
+    /// Why, by itself.
+    reason: String,
+    /// It was reached and turned the sign-in away, and what was said of that.
+    turned_away: Option<String>,
+}
+
+impl ServerNo {
+    fn outcome(self) -> MailAccountOutcome {
+        let ServerNo { server, port, trouble, reason, .. } = self;
+        MailAccountOutcome::ServerFailed { server, port, trouble, reason }
+    }
 }
 
 /// What the check of an account's servers came to.
 enum Checked {
     Good,
-    Refused(String),
-    /// Not let in, and the server didn't say that the password is wrong, which it may be.
-    Unclear(String),
-    Failed(String),
+    No(ServerNo),
+    /// The check itself went wrong at this server: nothing is known of it.
+    Failed(MailServerRole, String),
 }
 
 /// A reply to one call: the queue holds one, never reaches its bound.
@@ -252,23 +313,21 @@ const ALREADY: &str = words("This account is already on the phone.");
 
 impl Core {
     /// Sign `account` in to both its servers with `password`, the incoming one first: what the first
-    /// that didn't take it said, and whether that was the outgoing one.
-    async fn check_servers(&self, account: Account, password: Secret, asked: Asked) -> (bool, Checked) {
+    /// that didn't take it said.
+    async fn check_servers(&self, account: Account, password: Secret, asked: Asked) -> Checked {
         let (incoming, outgoing) = (Account { outgoing: None, ..account.clone() }, Account { incoming: None, ..account });
-        for (is_outgoing, one) in [(false, incoming), (true, outgoing)] {
-            if one.incoming.is_none() && one.outgoing.is_none() {
-                continue;
-            }
-            match self.check_server(one, password.clone(), asked.clone()).await {
+        for (server, one) in [(MailServerRole::Incoming, incoming), (MailServerRole::Outgoing, outgoing)] {
+            let Some(port) = one.incoming.as_ref().or(one.outgoing.as_ref()).map(|s| s.port) else { continue };
+            match self.check_server(one, (server, port), password.clone(), asked.clone()).await {
                 Checked::Good => {}
-                no => return (is_outgoing, no),
+                no => return no,
             }
         }
-        (true, Checked::Good)
+        Checked::Good
     }
 
     /// Sign `account` in to the one server it is given with, on a thread of its own.
-    async fn check_server(&self, account: Account, password: Secret, asked: Asked) -> Checked {
+    async fn check_server(&self, account: Account, (server, port): (MailServerRole, u16), password: Secret, asked: Asked) -> Checked {
         let lang = self.lang();
         let reply = Queue::<Checked>::new();
         let job_reply = reply.clone();
@@ -277,16 +336,17 @@ impl Core {
         let shown = !account.outgoing_own_sign_in && !account.outgoing_without_sign_in;
         let job = move || match mailcraft_net::test_account_until(&account, &password, shown.then_some(&*password), &asked.0.cancelled) {
             Ok(()) => Checked::Good,
-            Err(e) if e.is_refused_sign_in() => Checked::Refused(e.said().in_lang(lang)),
-            Err(e) if e.unclear_sign_in().is_some() => Checked::Unclear(e.said().in_lang(lang)),
-            Err(e) => Checked::Failed(e.said().in_lang(lang)),
+            Err(e) => {
+                let turned_away = (e.is_refused_sign_in() || e.unclear_sign_in().is_some()).then(|| e.said().in_lang(lang));
+                Checked::No(ServerNo { server, port, trouble: e.fault().into(), reason: e.reason().in_lang(lang), turned_away })
+            }
         };
         // (A panic in the job is an answer, not a wait that never ends.)
         let spawned = std::thread::Builder::new().name("mailcraft-check".to_string()).spawn(move || {
-            let stopped = || Checked::Failed(lang.t(words("The check of the mail servers stopped unexpectedly.")).to_string());
+            let stopped = || Checked::Failed(server, lang.t(words("The check of the mail servers stopped unexpectedly.")).to_string());
             job_reply.push(std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or_else(|_| stopped()));
         });
-        let unable = || Checked::Failed(lang.t(words("The check of the mail servers couldn't be started.")).to_string());
+        let unable = || Checked::Failed(server, lang.t(words("The check of the mail servers couldn't be started.")).to_string());
         if spawned.is_err() {
             return unable();
         }
@@ -366,10 +426,10 @@ impl Core {
         };
         let asked = Asked::default();
         let _call_off = CallOff(asked.clone());
-        match self.check_servers(account, password.clone(), asked.clone()).await.1 {
+        match self.check_servers(account, password.clone(), asked.clone()).await {
             Checked::Good => {}
-            Checked::Refused(reason) => return Ok(MailAccountOutcome::PasswordRefused { reason }),
-            Checked::Unclear(reason) | Checked::Failed(reason) => return Ok(MailAccountOutcome::Failed { reason }),
+            Checked::No(no) => return Ok(no.outcome()),
+            Checked::Failed(_, reason) => return Ok(MailAccountOutcome::Failed { reason }),
         }
         // One job on the session's thread: the account and its password, or neither.
         let sync = self.sync.clone();
@@ -418,12 +478,15 @@ impl Core {
         // (With no incoming server, the outgoing one's word is all there is.)
         let took = before.incoming.is_some();
         let outgoing_no = match self.check_servers(before.clone(), password.clone(), asked.clone()).await {
-            (_, Checked::Good) => None,
-            (true, Checked::Refused(reason) | Checked::Unclear(reason)) if took => Some(format!("{}: {reason}", lang.t(words("Couldn't send mail")))),
-            // (Not reached, or it asks for no password: it said nothing of this one, and sending finds out.)
-            (true, Checked::Failed(_)) if took => None,
-            (_, Checked::Refused(reason)) => return Ok(MailAccountOutcome::PasswordRefused { reason }),
-            (_, Checked::Unclear(reason) | Checked::Failed(reason)) => return Ok(MailAccountOutcome::Failed { reason }),
+            Checked::Good => None,
+            // (With nothing said: not reached, or it asks for no password. It said nothing of this one,
+            // and sending finds out.)
+            Checked::No(ServerNo { server: MailServerRole::Outgoing, turned_away, .. }) if took => {
+                turned_away.map(|said| format!("{}: {said}", lang.t(words("Couldn't send mail"))))
+            }
+            Checked::Failed(MailServerRole::Outgoing, _) if took => None,
+            Checked::No(no) => return Ok(no.outcome()),
+            Checked::Failed(_, reason) => return Ok(MailAccountOutcome::Failed { reason }),
         };
         let sync = self.sync.clone();
         self.call(move |s| {

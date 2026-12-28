@@ -4739,6 +4739,12 @@ msgstr "Kategori renklerinizi ve çalışma saatlerinizi göstermek için bağla
 msgid "Connecting to the mail server"
 msgstr "Posta sunucusuna bağlanılıyor"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Connection refused on port {port}"
+msgstr "{port} numaralı bağlantı noktasında bağlantı reddedildi"
+
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5113,6 +5119,12 @@ msgstr "\"{subject}\" iletisinin bir kopyası sunucuda saklanamadı: {error}"
 msgid "Couldn't look for \"{subject}\" in \"{folder}\" on the server"
 msgstr "Sunucudaki \"{folder}\" klasöründe \"{subject}\" aranamadı"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't look up the server's name"
+msgstr "Sunucunun adı aranamadı"
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5268,6 +5280,12 @@ msgstr "E-posta gönderilemedi: hesabın giden sunucusu yok"
 #, fuzzy
 msgid "Couldn't send through Outlook.com's mail server"
 msgstr "Outlook.com'un posta sunucusu üzerinden gönderilemedi"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't sign in"
+msgstr "Oturum açılamadı"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -9502,17 +9520,17 @@ msgstr "Tanılama bilgilerini dahil et"
 msgid "Include the original message when replying"
 msgstr "Yanıtlarken özgün iletiyi dahil et"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Incoming (IMAP)"
+msgstr "Gelen (IMAP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Incoming mail (IMAP)"
 msgstr "Gelen posta (IMAP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Incoming mail server (IMAP)"
-msgstr "Gelen posta sunucusu (IMAP)"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -10068,6 +10086,12 @@ msgstr "Yalnızca Bu"
 msgid "KB"
 msgstr "KB"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Keep"
+msgstr "Sakla"
+
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
@@ -10145,12 +10169,6 @@ msgstr "Outlook ile Eşzamanlı Tut"
 #, fuzzy
 msgid "Keep it here, invite nobody"
 msgstr "Burada tut, kimseyi davet etme"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Keep mail from the last"
-msgstr "Son şu sürelik postaları tut"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10951,7 +10969,7 @@ msgid "Mail on the servers is not touched. This can't be undone."
 msgstr "Sunuculardaki postalara dokunulmaz. Bu işlem geri alınamaz."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
 #, fuzzy
 msgid "Mail on this phone"
 msgstr "Bu telefondaki postalar"
@@ -11105,12 +11123,6 @@ msgstr "MailCraft son değişikliklerinizi henüz kaydedemedi. Tekrar deneyecek;
 #, fuzzy
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
 msgstr "MailCraft okuyamadığı kayıtlı posta kutusunu kenara ayıramadı, bu nedenle değişiklikler bu sefer kaydedilmedi. Yer açın ve uygulamayı yeniden başlatın."
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
-msgstr "MailCraft posta sunucularında oturum açamadı. Hiçbir şey saklanmadı."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13165,6 +13177,12 @@ msgstr "Burada henüz takvim barındıran bir hesap sunucusu yok, bu nedenle bun
 #, fuzzy
 msgid "No addresses found: {reason}"
 msgstr "Adres bulunamadı: {reason}"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "No answer on port {port}"
+msgstr "{port} numaralı bağlantı noktasından yanıt yok"
 
 #. android, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/mobile/src/attachments.rs
@@ -15290,17 +15308,17 @@ msgstr "İş Yeri Dışında"
 msgid "Outbox"
 msgstr "Giden Kutusu"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Outgoing (SMTP)"
+msgstr "Giden (SMTP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Outgoing mail (SMTP)"
 msgstr "Giden posta (SMTP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Outgoing mail server (SMTP)"
-msgstr "Giden posta sunucusu (SMTP)"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -16435,12 +16453,6 @@ msgstr "Son dosyalar"
 #, fuzzy
 msgid "Recent mail"
 msgstr "Son e-postalar"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
-msgstr "Son e-postalar bu telefonda tutulur, daha eski e-postalar posta sunucunuzda kalır. Sunucudan hiçbir şey silinmez."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -18137,6 +18149,12 @@ msgstr "Aranıyor…"
 #, fuzzy
 msgid "Second time zone"
 msgstr "İkinci saat dilimi"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Secure connection failed"
+msgstr "Güvenli bağlantı kurulamadı"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
@@ -20190,17 +20208,17 @@ msgstr "Telefon ayarlarında ses, titreşim ve kilit ekranı"
 msgid "Source of {subject}"
 msgstr "{subject} kaynağı"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Space"
+msgstr "Alan"
+
 #. command label
 #: crates/engine/src/cmd/offline.rs
 #, fuzzy
 msgid "Space Older Mail Takes"
 msgstr "Eski Postaların Kapladığı Alan"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Space for mail, at most"
-msgstr "Posta için en fazla alan"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -22307,12 +22325,6 @@ msgid "The mail of this account is then downloaded again from Microsoft. The new
 msgstr "Bu hesabın postaları daha sonra Microsoft'tan yeniden indirilir. En yeni iletiler birkaç dakika içinde görünür; geri kalanı arka planda indirilir."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "The mail server didn't accept this user name and password. Check them and try again."
-msgstr "Posta sunucusu bu kullanıcı adını ve parolayı kabul etmedi. Bunları denetleyip yeniden deneyin."
-
-#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
@@ -22833,6 +22845,12 @@ msgstr "Aralık için bir bitiş günü gerekli"
 #, fuzzy
 msgid "The range needs a day to start on"
 msgstr "Aralık için bir başlangıç günü gerekli"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "The reason isn't known"
+msgstr "Nedeni bilinmiyor"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -26257,6 +26275,12 @@ msgstr "{format} biçimini kullan"
 #, fuzzy
 msgid "User name"
 msgstr "Kullanıcı adı"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "User name or password not accepted"
+msgstr "Kullanıcı adı veya parola kabul edilmedi"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -31542,7 +31566,7 @@ msgid "the server took too long"
 msgstr "sunucu çok uzun süre yanıt vermedi"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
+#: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server took too long to answer"
 msgstr "sunucunun yanıt vermesi çok uzun sürdü"
@@ -34662,6 +34686,12 @@ msgstr[1] "{sent} ileti gönderildi"
 msgid "{server} (This server wants a sign-in: untick \"My outgoing server needs no sign-in\" in the account's settings.)"
 msgstr "{server} (Bu sunucu oturum açma gerektiriyor: Hesap ayarlarında \"Giden sunucum oturum açma gerektirmiyor\" seçeneğinin işaretini kaldırın.)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "{server}: {problem}"
+msgstr "{server}: {problem}"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -34873,6 +34903,34 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Incoming mail server (IMAP)"
+#~ msgstr "Gelen posta sunucusu (IMAP)"
+
+#, fuzzy
+#~ msgid "Keep mail from the last"
+#~ msgstr "Son şu sürelik postaları tut"
+
+#, fuzzy
+#~ msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
+#~ msgstr "MailCraft posta sunucularında oturum açamadı. Hiçbir şey saklanmadı."
+
+#, fuzzy
+#~ msgid "Outgoing mail server (SMTP)"
+#~ msgstr "Giden posta sunucusu (SMTP)"
+
+#, fuzzy
+#~ msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
+#~ msgstr "Son e-postalar bu telefonda tutulur, daha eski e-postalar posta sunucunuzda kalır. Sunucudan hiçbir şey silinmez."
+
+#, fuzzy
+#~ msgid "Space for mail, at most"
+#~ msgstr "Posta için en fazla alan"
+
+#, fuzzy
+#~ msgid "The mail server didn't accept this user name and password. Check them and try again."
+#~ msgstr "Posta sunucusu bu kullanıcı adını ve parolayı kabul etmedi. Bunları denetleyip yeniden deneyin."
 
 #, fuzzy
 #~ msgid "Marked as read"

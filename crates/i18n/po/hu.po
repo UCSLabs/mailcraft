@@ -4733,6 +4733,12 @@ msgstr "Csatlakozás a kategóriák színeinek és munkaidejének megjelenítés
 msgid "Connecting to the mail server"
 msgstr "Csatlakozás a levelező szerverhez"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Connection refused on port {port}"
+msgstr "A kapcsolat elutasítva a(z) {port} porton"
+
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5105,6 +5111,12 @@ msgstr "Nem sikerült másolatot menteni a kiszolgálón erről az üzenetről: 
 msgid "Couldn't look for \"{subject}\" in \"{folder}\" on the server"
 msgstr "A kiszolgálón nem sikerült megkeresni a(z) „{subject}” üzenetet a(z) „{folder}” mappában"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't look up the server's name"
+msgstr "A kiszolgáló nevét nem lehetett felnézni"
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5260,6 +5272,12 @@ msgstr "Nem sikerült e-mailt küldeni: a fióknak nincs kimenő szervere"
 #, fuzzy
 msgid "Couldn't send through Outlook.com's mail server"
 msgstr "Nem sikerült küldeni az Outlook.com levelezőkiszolgálóján át"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't sign in"
+msgstr "Nem sikerült bejelentkezni"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -9480,17 +9498,17 @@ msgstr "A diagnosztika felvétele"
 msgid "Include the original message when replying"
 msgstr "Az eredeti üzenet beillesztése válaszadáskor"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Incoming (IMAP)"
+msgstr "Bejövő (IMAP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Incoming mail (IMAP)"
 msgstr "Bejövő levél (IMAP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Incoming mail server (IMAP)"
-msgstr "Bejövő levelek kiszolgálója (IMAP)"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -10046,6 +10064,12 @@ msgstr "Csak ezt az egyet."
 msgid "KB"
 msgstr "KB"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Keep"
+msgstr "Megőrzés"
+
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
@@ -10123,12 +10147,6 @@ msgstr "Szinkronban tartás az Outlookkal"
 #, fuzzy
 msgid "Keep it here, invite nobody"
 msgstr "Megtartás itt, senki sem kap meghívót"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Keep mail from the last"
-msgstr "Levelek megtartása az utolsó"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10929,7 +10947,7 @@ msgid "Mail on the servers is not touched. This can't be undone."
 msgstr "A szervereken lévő levelekhez nem nyúltak, ezt nem lehet visszacsinálni."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
 #, fuzzy
 msgid "Mail on this phone"
 msgstr "Levelek ezen a telefonon"
@@ -11083,12 +11101,6 @@ msgstr "A MailCraft még nem tudta elmenteni a legutóbbi módosításokat. Újr
 #, fuzzy
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
 msgstr "A MailCraft nem tudta félretenni az olvashatatlan mentett postafiókot, ezért ezúttal a módosítások nem kerülnek mentésre. Szabadítson fel helyet, és indítsa újra az alkalmazást."
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
-msgstr "A MailCraft nem tudott bejelentkezni a levelezőkiszolgálókra. Semmi sem lett megőrizve."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13139,6 +13151,12 @@ msgstr "Még nincs itt a fiókja, ahová el lehetne vinni."
 #, fuzzy
 msgid "No addresses found: {reason}"
 msgstr "Nem található cím: {reason}"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "No answer on port {port}"
+msgstr "Nincs válasz a(z) {port} porton"
 
 #. android, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/mobile/src/attachments.rs
@@ -15264,17 +15282,17 @@ msgstr "Házon kívül"
 msgid "Outbox"
 msgstr "Postázandó üzenetek"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Outgoing (SMTP)"
+msgstr "Kimenő (SMTP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Outgoing mail (SMTP)"
 msgstr "Kimenő posta (SMTP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Outgoing mail server (SMTP)"
-msgstr "Kimenő levelek kiszolgálója (SMTP)"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -16407,12 +16425,6 @@ msgstr "Legutóbbi fájlok"
 #, fuzzy
 msgid "Recent mail"
 msgstr "Legutóbbi levelek"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
-msgstr "A friss levelek ezen a telefonon maradnak, a régebbiek a levelezőszerveren. A szerverről semmi sem törlődik."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -18104,6 +18116,12 @@ msgstr "Keresés…"
 #, fuzzy
 msgid "Second time zone"
 msgstr "Második időzóna"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Secure connection failed"
+msgstr "A biztonságos kapcsolat nem sikerült"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
@@ -20153,17 +20171,17 @@ msgstr "Hang, rezgés és zárképernyő a telefon beállításaiban"
 msgid "Source of {subject}"
 msgstr "A {subject} forrása"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Space"
+msgstr "Hely"
+
 #. command label
 #: crates/engine/src/cmd/offline.rs
 #, fuzzy
 msgid "Space Older Mail Takes"
 msgstr "Az űridős levél"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Space for mail, at most"
-msgstr "A levelek legfeljebb ennyi helyet foglalhatnak"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -22270,12 +22288,6 @@ msgid "The mail of this account is then downloaded again from Microsoft. The new
 msgstr "A fiók levele ezután ismét letölthető a Microsoft-tól. A legújabb üzenetek perceken belül megjelennek, a többi a háttérben következik."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "The mail server didn't accept this user name and password. Check them and try again."
-msgstr "A levelezőkiszolgáló nem fogadta el ezt a felhasználónevet és jelszót. Ellenőrizze őket, majd próbálja újra."
-
-#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
@@ -22796,6 +22808,12 @@ msgstr "A tartományhoz záró nap szükséges"
 #, fuzzy
 msgid "The range needs a day to start on"
 msgstr "A tartományhoz kezdő nap szükséges"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "The reason isn't known"
+msgstr "Az ok nem ismert"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -26219,6 +26237,12 @@ msgstr "Használja: {format}"
 #, fuzzy
 msgid "User name"
 msgstr "Felhasználónév"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "User name or password not accepted"
+msgstr "A felhasználónév vagy a jelszó nem elfogadott"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -31501,7 +31525,7 @@ msgid "the server took too long"
 msgstr "a szerver túl sokáig tartott"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
+#: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server took too long to answer"
 msgstr "a szerver túl sokáig tartott, hogy válaszoljon"
@@ -34622,6 +34646,12 @@ msgstr[1] "{sent} üzenet elküldve"
 msgid "{server} (This server wants a sign-in: untick \"My outgoing server needs no sign-in\" in the account's settings.)"
 msgstr "{server} (Ez a szerver bejelentkezést kér: a fiók beállításaiban törölje a jelet „A kimenő szerverem nem kér bejelentkezést” elől.)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "{server}: {problem}"
+msgstr "{server}: {problem}"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -34833,6 +34863,34 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Incoming mail server (IMAP)"
+#~ msgstr "Bejövő levelek kiszolgálója (IMAP)"
+
+#, fuzzy
+#~ msgid "Keep mail from the last"
+#~ msgstr "Levelek megtartása az utolsó"
+
+#, fuzzy
+#~ msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
+#~ msgstr "A MailCraft nem tudott bejelentkezni a levelezőkiszolgálókra. Semmi sem lett megőrizve."
+
+#, fuzzy
+#~ msgid "Outgoing mail server (SMTP)"
+#~ msgstr "Kimenő levelek kiszolgálója (SMTP)"
+
+#, fuzzy
+#~ msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
+#~ msgstr "A friss levelek ezen a telefonon maradnak, a régebbiek a levelezőszerveren. A szerverről semmi sem törlődik."
+
+#, fuzzy
+#~ msgid "Space for mail, at most"
+#~ msgstr "A levelek legfeljebb ennyi helyet foglalhatnak"
+
+#, fuzzy
+#~ msgid "The mail server didn't accept this user name and password. Check them and try again."
+#~ msgstr "A levelezőkiszolgáló nem fogadta el ezt a felhasználónevet és jelszót. Ellenőrizze őket, majd próbálja újra."
 
 #, fuzzy
 #~ msgid "Marked as read"

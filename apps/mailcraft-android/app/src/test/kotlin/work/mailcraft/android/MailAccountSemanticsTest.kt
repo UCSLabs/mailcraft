@@ -66,7 +66,7 @@ class MailAccountSemanticsTest {
         var signedIn = 0
         var spoken = emptyList<String>()
         val actions = AccountActions(mail = MailActions(onNext = { signedIn++ }))
-        val state = AddAccountState.Mail("ada@example.org", "Ada", setup, Typed("invented"), busy = true, notice = "Refused.")
+        val state = AddAccountState.Mail("ada@example.org", "Ada", setup, Typed("invented"), busy = true, notice = MailNotice("Refused.", MailNotice.Place.Password))
         nodes({ all ->
             spoken = said(all)
             if (signedIn == 0) passwordField(all)?.config?.getOrNull(SemanticsActions.OnImeAction)?.action?.invoke()
@@ -75,17 +75,77 @@ class MailAccountSemanticsTest {
         assertTrue("$spoken", "Refused." in spoken && "Signing in to your mail servers…" in spoken)
     }
 
+    /** What is read of a slider while its nodes are there: its name, its value in words, its steps, whether it is off. */
+    private data class SliderSaid(val name: String?, val value: String?, val steps: Int?, val off: Boolean)
+
+    private fun sliders(nodes: List<SemanticsNode>) = nodes.filter { it.config.getOrNull(SemanticsActions.SetProgress) != null }
+
+    private fun read(node: SemanticsNode) = SliderSaid(
+        node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(),
+        node.config.getOrNull(SemanticsProperties.StateDescription),
+        node.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.steps,
+        node.config.getOrNull(SemanticsProperties.Disabled) != null,
+    )
+
     @Test
-    fun whatThePhoneKeepsCannotBeChangedWhileTheServersAreAsked() {
-        var chips = emptyList<SemanticsNode>()
-        val state = AddAccountState.Mail("ada@example.org", "Ada", setup, Typed("invented"))
+    fun whatThePhoneKeepsIsTwoSlidersWithANameAndAValueInWords() {
         for (busy in listOf(false, true)) {
-            nodes({ all -> chips = all.filter { it.config.getOrNull(SemanticsProperties.Selected) != null } }) {
-                KeepOnPhone(EnglishTexts, state.keep, AccountActions(), enabled = !busy)
+            var said = emptyList<SliderSaid>()
+            var texts = emptyList<String>()
+            var least = 0
+            nodes({ all ->
+                said = sliders(all).map(::read)
+                least = sliders(all).minOfOrNull { it.size.height } ?: 0
+                texts = all.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+            }) {
+                KeepOnPhone(EnglishTexts, KeepChoice(KeepSpan.Months12, 2048L), AccountActions(), enabled = !busy)
             }
-            assertEquals(KeepSpan.entries.size + KeepChoice.STORAGE_STEPS.size, chips.size)
-            assertEquals(busy, chips.all { it.config.getOrNull(SemanticsProperties.Disabled) != null })
+            val between = 2
+            val expected = listOf(
+                SliderSaid("Keep", "12 months", KeepSpan.entries.size - between, busy),
+                SliderSaid("Space", "2 GB", KeepChoice.STORAGE_STEPS.size - between, busy),
+            )
+            assertEquals(expected, said)
+            assertEquals("name and value are said once, by the slider", listOf("Mail on this phone"), texts)
+            assertTrue("$least pixels high", least >= TOUCH_DP * DeviceConfig.PIXEL_5.density.dpiValue / DP_PER_INCH)
         }
+    }
+
+    @Test
+    fun aSliderChoosesTheSameStepsAsBefore() {
+        val spans = mutableListOf<KeepSpan>()
+        val spaces = mutableListOf<Long>()
+        var asked = false
+        val actions = AccountActions(onKeepSpan = spans::add, onStorage = spaces::add)
+        nodes({ all ->
+            val (keep, space) = sliders(all).takeIf { it.size == 2 && !asked } ?: return@nodes
+            asked = true
+            fun set(node: SemanticsNode, to: Int) = node.config.getOrNull(SemanticsActions.SetProgress)?.action?.invoke(to.toFloat())
+            KeepSpan.entries.forEach { set(keep, it.ordinal) }
+            KeepChoice.STORAGE_STEPS.indices.forEach { set(space, it) }
+        }) { KeepOnPhone(EnglishTexts, KeepChoice(), actions) }
+        val start = KeepChoice()
+        assertEquals(KeepSpan.entries - start.span, spans)
+        assertEquals(KeepChoice.STORAGE_STEPS - start.storageMb, spaces)
+    }
+
+    @Test
+    fun theServerThatFailedSaysSoAtItsFields() {
+        val wrong = "No answer on port 587"
+        val state = AddAccountState.Mail(
+            "ada@example.org", "Ada", setup, Typed("invented"), showServers = true, notice = MailNotice(wrong, MailNotice.Place.Outgoing),
+        )
+        var fields = emptyList<Pair<String, String?>>()
+        var spoken = emptyList<String>()
+        nodes({ all ->
+            spoken = said(all)
+            fields = all.filter { it.config.getOrNull(SemanticsActions.SetText) != null }.map { field ->
+                field.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty() to field.config.getOrNull(SemanticsProperties.Error)
+            }
+        }) { MailAccountForm(EnglishTexts, state, AccountActions()) }
+        assertEquals("said once, by itself", listOf(wrong), spoken)
+        // (The password, the user name, then each server and its port.)
+        assertEquals(listOf(null, null, null, null, wrong, wrong), fields.map { it.second })
     }
 
     @Test
@@ -101,3 +161,6 @@ class MailAccountSemanticsTest {
         assertEquals(listOf("Refused."), spoken)
     }
 }
+
+private const val TOUCH_DP = 48
+private const val DP_PER_INCH = 160

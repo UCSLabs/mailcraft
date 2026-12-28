@@ -74,6 +74,12 @@ impl ProtoError {
         matches!(self, ProtoError::Auth(why) if why.template == oauthbearer::scope_missing_said().template)
     }
 
+    /// Whether the server was reached and then said nothing in the time it is given. Told by our own
+    /// words, never by anything the server wrote.
+    pub fn is_unanswered(&self) -> bool {
+        matches!(self, ProtoError::Io(why) if why.template == line::too_long_said().template)
+    }
+
     /// What a sign-in that ended with this error came to once the password was `sent`: anything but
     /// a yes is a sign-in turned away. A connection that was cut off there may be the network's
     /// doing, so nobody is asked for the password; it waits all the same before it is shown again.

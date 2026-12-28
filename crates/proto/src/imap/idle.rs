@@ -157,7 +157,7 @@ impl<S: Read + Write> Imap<S> {
                     break;
                 }
             }
-            let Some(line) = polled else { return Err(ProtoError::Io(said!("the server took too long to answer"))) };
+            let Some(line) = polled else { return Err(ProtoError::Io(crate::line::too_long_said())) };
             if let Some(rest) = line.strip_prefix(b"* ") {
                 if parse::literal_marker(rest).is_some() {
                     return Err(ProtoError::Protocol(said!("the server sent data it has no reason to send while idle")));

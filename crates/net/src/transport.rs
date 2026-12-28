@@ -20,6 +20,7 @@ use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, StreamOwned};
 
 use crate::NetError;
+use crate::fault::ServerFault;
 use mailcraft_i18n::{Text, said};
 
 /// How long connecting may take, over all of a server's addresses.
@@ -372,13 +373,45 @@ pub(crate) fn upgrade<'a>(stream: Stream<'a>, host: &str) -> Result<Stream<'a>, 
     Ok(secured)
 }
 
+// Why a server can't be connected to. Each is said in one place, since [`connect_fault`] tells them
+// apart by our own words.
+fn not_looked_up() -> Text {
+    said!("the name couldn't be looked up")
+}
+
+fn no_address() -> Text {
+    said!("no address was found for the name")
+}
+
+fn no_answer() -> Text {
+    said!("the server didn't answer")
+}
+
+fn connection_refused() -> Text {
+    said!("the server refused the connection")
+}
+
+/// What kind of trouble the `reason` of a [`NetError::Connect`] is.
+pub(crate) fn connect_fault(reason: &Text) -> ServerFault {
+    let is = |said: Text| reason.template == said.template;
+    if is(no_answer()) {
+        ServerFault::NoAnswer
+    } else if is(connection_refused()) {
+        ServerFault::ConnectionRefused
+    } else if is(not_looked_up()) || is(no_address()) {
+        ServerFault::NameNotFound
+    } else {
+        ServerFault::Other
+    }
+}
+
 /// A TCP connection with timeouts: `connect` for connecting, over all of the server's addresses,
 /// and `io` for each read and write after. With `loopback_only`, whatever the name resolves to,
 /// only addresses of this machine are connected to; with [`Reach::Public`], only addresses of
 /// the public internet, and the very ones that were checked.
 fn dial(host: &str, port: u16, loopback_only: bool, reach: Reach, connect: Duration, io: Duration) -> Result<TcpStream, NetError> {
     let failed = |reason: Text| NetError::Connect { host: host.to_string(), reason };
-    let found: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|_| failed(said!("the name couldn't be looked up")))?.collect();
+    let found: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|_| failed(not_looked_up()))?.collect();
     let addresses = allowed(found, loopback_only, reach).map_err(failed)?;
     let tcp = connect_first(&addresses, connect).map_err(failed)?;
     // No time at all would mean "wait for ever".
@@ -417,12 +450,12 @@ fn connect_resolved<T>(
     mut connector: impl FnMut(&SocketAddr, Duration) -> std::io::Result<T>,
     elapsed: impl Fn() -> Duration,
 ) -> Result<T, Text> {
-    let mut reason = said!("no address was found for the name");
+    let mut reason = no_address();
     let count = addresses.len().min(MAX_ADDRESSES);
     for (index, address) in addresses.iter().take(count).enumerate() {
         let left = connect.saturating_sub(elapsed());
         if left.is_zero() {
-            reason = said!("the server didn't answer");
+            reason = no_answer();
             break;
         }
         // One unreachable DNS result must not consume the entire connection deadline. Divide
@@ -434,8 +467,8 @@ fn connect_resolved<T>(
             Ok(connection) => return Ok(connection),
             Err(error) => {
                 reason = match error.kind() {
-                    ErrorKind::ConnectionRefused => said!("the server refused the connection"),
-                    ErrorKind::TimedOut | ErrorKind::WouldBlock => said!("the server didn't answer"),
+                    ErrorKind::ConnectionRefused => connection_refused(),
+                    ErrorKind::TimedOut | ErrorKind::WouldBlock => no_answer(),
                     _ => said!("the network couldn't get there"),
                 };
             }

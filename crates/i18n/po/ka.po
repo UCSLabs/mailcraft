@@ -4736,6 +4736,12 @@ msgstr "დაკავშირება კატეგორიების �
 msgid "Connecting to the mail server"
 msgstr "საფოსტო სერვერთან დაკავშირება"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Connection refused on port {port}"
+msgstr "პორტზე {port} კავშირი უარყოფილია"
+
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5110,6 +5116,12 @@ msgstr "წერილის „{subject}“ ასლი სერვერზ
 msgid "Couldn't look for \"{subject}\" in \"{folder}\" on the server"
 msgstr "წერილი „{subject}“ სერვერზე, საქაღალდეში „{folder}“, ვერ მოიძებნა"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't look up the server's name"
+msgstr "სერვერის სახელის მოძიება ვერ მოხერხდა"
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5265,6 +5277,12 @@ msgstr "ფოსტა ვერ გაიგზავნა: ანგარ�
 #, fuzzy
 msgid "Couldn't send through Outlook.com's mail server"
 msgstr "Outlook.com-ის ფოსტის სერვერით გაგზავნა ვერ მოხერხდა"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't sign in"
+msgstr "შესვლა ვერ მოხერხდა"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -9499,17 +9517,17 @@ msgstr "დიაგნოსტიკის დართვა"
 msgid "Include the original message when replying"
 msgstr "პასუხისას საწყისი წერილის დართვა"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Incoming (IMAP)"
+msgstr "შემომავალი (IMAP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Incoming mail (IMAP)"
 msgstr "შემომავალი ფოსტა (IMAP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Incoming mail server (IMAP)"
-msgstr "შემომავალი ფოსტის სერვერი (IMAP)"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -10065,6 +10083,12 @@ msgstr "მხოლოდ ეს"
 msgid "KB"
 msgstr "კბ"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Keep"
+msgstr "შენახვა"
+
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
@@ -10142,12 +10166,6 @@ msgstr "Outlook-თან სინქრონიზაცია"
 #, fuzzy
 msgid "Keep it here, invite nobody"
 msgstr "აქვე დატოვება, მოწვევის გარეშე"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Keep mail from the last"
-msgstr "შესანახი ფოსტის პერიოდი"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10948,7 +10966,7 @@ msgid "Mail on the servers is not touched. This can't be undone."
 msgstr "სერვერებზე არსებულ ფოსტას არაფერი ეხება. ამის დაბრუნება შეუძლებელია."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
 #, fuzzy
 msgid "Mail on this phone"
 msgstr "ფოსტა ამ ტელეფონზე"
@@ -11102,12 +11120,6 @@ msgstr "MailCraft-მა თქვენი ბოლო ცვლილებ�
 #, fuzzy
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
 msgstr "MailCraft-მა გვერდზე ვერ გადადო შენახული საფოსტო ყუთი, რომლის წაკითხვაც ვერ შეძლო, ამიტომ ამჯერად ცვლილებები არ ინახება. გაათავისუფლეთ ადგილი და აპლიკაცია ხელახლა გაუშვით."
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
-msgstr "MailCraft-მა ფოსტის სერვერებზე შესვლა ვერ შეძლო. არაფერი შენახულა."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13162,6 +13174,12 @@ msgstr "აქ ჯერ არცერთი ანგარიშის ს�
 #, fuzzy
 msgid "No addresses found: {reason}"
 msgstr "მისამართები ვერ მოიძებნა: {reason}"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "No answer on port {port}"
+msgstr "პორტზე {port} პასუხი არ არის"
 
 #. android, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/mobile/src/attachments.rs
@@ -15287,17 +15305,17 @@ msgstr "ოფისში არ ვარ"
 msgid "Outbox"
 msgstr "გასაგზავნები"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Outgoing (SMTP)"
+msgstr "გამავალი (SMTP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Outgoing mail (SMTP)"
 msgstr "გამავალი ფოსტა (SMTP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Outgoing mail server (SMTP)"
-msgstr "გამავალი ფოსტის სერვერი (SMTP)"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -16432,12 +16450,6 @@ msgstr "ბოლო ფაილები"
 #, fuzzy
 msgid "Recent mail"
 msgstr "ბოლო ფოსტა"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
-msgstr "ბოლო დროის ფოსტა ინახება ამ ტელეფონზე, უფრო ძველი კი თქვენს საფოსტო სერვერზე რჩება. სერვერიდან არაფერი იშლება."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -18133,6 +18145,12 @@ msgstr "ძიება…"
 #, fuzzy
 msgid "Second time zone"
 msgstr "მეორე სასაათო სარტყელი"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Secure connection failed"
+msgstr "უსაფრთხო კავშირი ვერ დამყარდა"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
@@ -20186,17 +20204,17 @@ msgstr "ხმა, ვიბრაცია და ჩაკეტილი ე�
 msgid "Source of {subject}"
 msgstr "{subject} — წყარო"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Space"
+msgstr "ადგილი"
+
 #. command label
 #: crates/engine/src/cmd/offline.rs
 #, fuzzy
 msgid "Space Older Mail Takes"
 msgstr "ძველი ფოსტის დაკავებული ადგილი"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Space for mail, at most"
-msgstr "ფოსტისთვის მაქსიმალური ადგილი"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -22303,12 +22321,6 @@ msgid "The mail of this account is then downloaded again from Microsoft. The new
 msgstr "ამ ანგარიშის ფოსტა შემდეგ Microsoft-იდან ხელახლა ჩამოიტვირთება. უახლესი წერილები რამდენიმე წუთში გამოჩნდება; დანარჩენი ფონურ რეჟიმში მოჰყვება."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "The mail server didn't accept this user name and password. Check them and try again."
-msgstr "ფოსტის სერვერმა ეს მომხმარებლის სახელი და პაროლი არ მიიღო. შეამოწმეთ და სცადეთ ხელახლა."
-
-#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
@@ -22829,6 +22841,12 @@ msgstr "პერიოდს დასრულების დღე სჭი
 #, fuzzy
 msgid "The range needs a day to start on"
 msgstr "პერიოდს დაწყების დღე სჭირდება"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "The reason isn't known"
+msgstr "მიზეზი უცნობია"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -26253,6 +26271,12 @@ msgstr "გამოიყენეთ {format}"
 #, fuzzy
 msgid "User name"
 msgstr "მომხმარებლის სახელი"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "User name or password not accepted"
+msgstr "მომხმარებლის სახელი ან პაროლი არ იქნა მიღებული"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -31541,7 +31565,7 @@ msgid "the server took too long"
 msgstr "სერვერმა ზედმეტად დიდხანს დააყოვნა"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
+#: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server took too long to answer"
 msgstr "სერვერმა პასუხს ზედმეტად დიდხანს მოანდომა"
@@ -34662,6 +34686,12 @@ msgstr[1] "გაგზავნილი წერილი: {sent}"
 msgid "{server} (This server wants a sign-in: untick \"My outgoing server needs no sign-in\" in the account's settings.)"
 msgstr "{server} (ამ სერვერს შესვლა სჭირდება: ანგარიშის პარამეტრებში მოხსენით „ჩემს გამავალ სერვერს შესვლა არ სჭირდება“.)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "{server}: {problem}"
+msgstr "{server}: {problem}"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -34873,6 +34903,34 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Incoming mail server (IMAP)"
+#~ msgstr "შემომავალი ფოსტის სერვერი (IMAP)"
+
+#, fuzzy
+#~ msgid "Keep mail from the last"
+#~ msgstr "შესანახი ფოსტის პერიოდი"
+
+#, fuzzy
+#~ msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
+#~ msgstr "MailCraft-მა ფოსტის სერვერებზე შესვლა ვერ შეძლო. არაფერი შენახულა."
+
+#, fuzzy
+#~ msgid "Outgoing mail server (SMTP)"
+#~ msgstr "გამავალი ფოსტის სერვერი (SMTP)"
+
+#, fuzzy
+#~ msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
+#~ msgstr "ბოლო დროის ფოსტა ინახება ამ ტელეფონზე, უფრო ძველი კი თქვენს საფოსტო სერვერზე რჩება. სერვერიდან არაფერი იშლება."
+
+#, fuzzy
+#~ msgid "Space for mail, at most"
+#~ msgstr "ფოსტისთვის მაქსიმალური ადგილი"
+
+#, fuzzy
+#~ msgid "The mail server didn't accept this user name and password. Check them and try again."
+#~ msgstr "ფოსტის სერვერმა ეს მომხმარებლის სახელი და პაროლი არ მიიღო. შეამოწმეთ და სცადეთ ხელახლა."
 
 #, fuzzy
 #~ msgid "Marked as read"

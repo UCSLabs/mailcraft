@@ -9,8 +9,10 @@ import uniffi.mailcraft_mobile.CoreException
 import uniffi.mailcraft_mobile.MailAccountOutcome
 import uniffi.mailcraft_mobile.MailLookup
 import uniffi.mailcraft_mobile.MailServer
+import uniffi.mailcraft_mobile.MailServerRole
 import uniffi.mailcraft_mobile.MailSetup
 import uniffi.mailcraft_mobile.ServerSecurity
+import uniffi.mailcraft_mobile.ServerTrouble
 
 /**
  * A password while it is typed. It lives in the memory of a screen's state only: it says nothing of
@@ -54,9 +56,55 @@ internal sealed interface LookupResult {
 internal sealed interface MailResult {
     class Ready(val account: ULong) : MailResult
 
-    class PasswordRefused(val reason: String) : MailResult
+    /** The [outgoing] server, or else the incoming one, asked at [port], said no or nothing. */
+    class ServerFailed(val outgoing: Boolean, val port: Int, val trouble: Trouble, val reason: String) : MailResult
 
+    /** Something that is about neither server, or that nothing is known of. */
     class Failed(val reason: String) : MailResult
+}
+
+/** What kind of trouble a mail server gave. */
+internal enum class Trouble {
+    NoAnswer,
+    NameNotFound,
+    ConnectionRefused,
+    NotSecure,
+
+    /** The user name or the password is wrong, says the server. */
+    SignInRefused,
+
+    /** The sign-in was turned away; the server didn't say that the password is wrong, which it may be. */
+    SignInUnclear,
+    Other,
+    ;
+
+    /** It is about who signs in, not about where the server is. */
+    val ofSignIn: Boolean get() = this == SignInRefused || this == SignInUnclear
+
+    companion object {
+        fun of(trouble: ServerTrouble): Trouble = when (trouble) {
+            ServerTrouble.NO_ANSWER -> NoAnswer
+            ServerTrouble.NAME_NOT_FOUND -> NameNotFound
+            ServerTrouble.CONNECTION_REFUSED -> ConnectionRefused
+            ServerTrouble.NOT_SECURE -> NotSecure
+            ServerTrouble.SIGN_IN_REFUSED -> SignInRefused
+            ServerTrouble.SIGN_IN_UNCLEAR -> SignInUnclear
+            ServerTrouble.OTHER -> Other
+        }
+    }
+}
+
+/** What is wrong with the form of a new account, and where on it that is shown. */
+internal data class MailNotice(val text: String, val at: Place = Place.Page) {
+    enum class Place {
+        Page,
+        Password,
+        Incoming,
+        Outgoing,
+    }
+
+    /** It is about the fields of one of the servers, which have to be there to be seen. */
+    val atServer: Boolean get() = at == Place.Incoming || at == Place.Outgoing
 }
 
 /**
@@ -131,7 +179,12 @@ internal class CoreMailAccounts(private val core: Core) {
     private suspend fun asked(ask: suspend () -> MailAccountOutcome): MailResult = try {
         when (val outcome = ask()) {
             is MailAccountOutcome.Ready -> MailResult.Ready(outcome.account)
-            is MailAccountOutcome.PasswordRefused -> MailResult.PasswordRefused(outcome.reason)
+            is MailAccountOutcome.ServerFailed -> MailResult.ServerFailed(
+                outcome.server == MailServerRole.OUTGOING,
+                outcome.port.toInt(),
+                Trouble.of(outcome.trouble),
+                outcome.reason,
+            )
             is MailAccountOutcome.Failed -> MailResult.Failed(outcome.reason)
         }
     } catch (_: CoreException) {
@@ -139,15 +192,48 @@ internal class CoreMailAccounts(private val core: Core) {
     }
 }
 
-/** Why an account with a password wasn't added, or its password not taken, in plain words. */
-internal fun mailNotice(texts: Texts, result: MailResult): String? {
-    fun said(text: String, reason: String) = text + reason.takeIf { it.isNotBlank() }?.let { "\n$it" }.orEmpty()
-    return when (result) {
-        is MailResult.Ready -> null
-        is MailResult.PasswordRefused -> {
-            val refused = texts.t("The mail server didn't accept this user name and password. Check them and try again.")
-            said(refused, result.reason)
-        }
-        is MailResult.Failed -> said(texts.t("MailCraft couldn't sign in to the mail servers. Nothing was kept."), result.reason)
+/** Why a new account with a password wasn't added, beside the part of the form it is about; null when it was. */
+internal fun mailNotice(texts: Texts, result: MailResult): MailNotice? = when (result) {
+    is MailResult.Ready -> null
+    is MailResult.Failed -> MailNotice(generalText(texts, result))
+    is MailResult.ServerFailed -> when {
+        // (The incoming server is the one a person thinks of as signing in to; the other is named.)
+        result.trouble.ofSignIn -> MailNotice(serverText(texts, result, named = result.outgoing), MailNotice.Place.Password)
+        result.outgoing -> MailNotice(serverText(texts, result), MailNotice.Place.Outgoing)
+        else -> MailNotice(serverText(texts, result), MailNotice.Place.Incoming)
     }
+}
+
+/** Why the password of an account, typed again, wasn't taken: with no server's fields to show it at, the server is named. */
+internal fun passwordNotice(texts: Texts, result: MailResult): String? = when (result) {
+    is MailResult.Ready -> null
+    is MailResult.Failed -> generalText(texts, result)
+    is MailResult.ServerFailed -> serverText(texts, result, named = result.outgoing || !result.trouble.ofSignIn)
+}
+
+internal fun incomingName(texts: Texts): String = texts.t("Incoming (IMAP)")
+
+internal fun outgoingName(texts: Texts): String = texts.t("Outgoing (SMTP)")
+
+private fun generalText(texts: Texts, result: MailResult.Failed): String =
+    texts.t("Couldn't sign in") + "\n" + result.reason.ifBlank { texts.t("The reason isn't known") }
+
+/** What a server did in a few words, and under them its reason where the words don't say it all. */
+private fun serverText(texts: Texts, result: MailResult.ServerFailed, named: Boolean = false): String {
+    val port = result.port.toString()
+    val words = when (result.trouble) {
+        Trouble.NoAnswer -> texts.t("No answer on port {port}").replace("{port}", port)
+        Trouble.NameNotFound -> texts.t("Couldn't look up the server's name")
+        Trouble.ConnectionRefused -> texts.t("Connection refused on port {port}").replace("{port}", port)
+        Trouble.NotSecure -> texts.t("Secure connection failed")
+        Trouble.SignInRefused -> texts.t("User name or password not accepted")
+        Trouble.SignInUnclear, Trouble.Other -> texts.t("Couldn't sign in")
+    }
+    val whole = when (result.trouble) {
+        Trouble.NoAnswer, Trouble.NameNotFound, Trouble.ConnectionRefused -> true
+        Trouble.NotSecure, Trouble.SignInRefused, Trouble.SignInUnclear, Trouble.Other -> false
+    }
+    val name = if (result.outgoing) outgoingName(texts) else incomingName(texts)
+    val line = if (named) texts.t("{server}: {problem}").replace("{server}", name).replace("{problem}", words) else words
+    return if (whole || result.reason.isBlank()) line else line + "\n" + result.reason
 }

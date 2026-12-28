@@ -9,7 +9,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -128,7 +127,7 @@ class MailAccountsTest {
         actions.mail.onSetup { it.copy(incoming = it.incoming.copy(host = "mail.example.org", port = "0")) }
         actions.mail.onPassword("a secret")
         actions.mail.onNext()
-        assertNotNull("a port that isn't one is said", form.notice)
+        assertEquals("a port that isn't one is said at its server", MailNotice.Place.Incoming, form.notice?.at)
         assertTrue(api.added.isEmpty())
         actions.mail.onSetup { it.copy(incoming = it.incoming.copy(port = "143", startTls = true)) }
         assertNull(form.notice)
@@ -140,18 +139,54 @@ class MailAccountsTest {
     fun aRefusedPasswordIsSaidAndTheFormStaysToTryAgain() {
         toServers()
         actions.mail.onNext()
-        assertNotNull("no password, nothing asked", form.notice)
+        assertEquals("no password, nothing asked", MailNotice("Type the password.", MailNotice.Place.Password), form.notice)
         assertTrue(api.added.isEmpty())
-        api.result = MailResult.PasswordRefused("app password required")
+        api.result = MailResult.ServerFailed(outgoing = false, 993, Trouble.SignInRefused, "app password required")
         actions.mail.onPassword("everyday")
         actions.mail.onNext()
-        assertTrue(form.notice.orEmpty().endsWith("app password required"))
+        assertEquals(MailNotice("User name or password not accepted\napp password required", MailNotice.Place.Password), form.notice)
+        assertFalse("the servers are not what is wrong", form.showServers)
         assertFalse(form.busy)
         assertTrue(ready.isEmpty())
         api.result = MailResult.Ready(9u)
         actions.mail.onPassword("an app password")
         actions.mail.onNext()
         assertEquals(AddAccountState.Done(9u), ui.add)
+    }
+
+    @Test
+    fun aServerThatFailsIsNamedAtItsFieldsWhichOpen() {
+        toServers()
+        actions.mail.onPassword("a secret")
+        assertFalse(form.showServers)
+        api.result = MailResult.ServerFailed(outgoing = true, 587, Trouble.NoAnswer, "the server took too long to answer")
+        actions.mail.onNext()
+        assertEquals(MailNotice("No answer on port 587", MailNotice.Place.Outgoing), form.notice)
+        assertTrue(form.showServers)
+        assertFalse(form.busy)
+        actions.mail.onSetup { it.copy(outgoing = it.outgoing.copy(port = "465")) }
+        assertNull("changed, so no longer said", form.notice)
+    }
+
+    @Test
+    fun everyTroubleIsSaidInItsPlaceAndNoReasonIsLost() {
+        fun at(trouble: Trouble, outgoing: Boolean = false) =
+            mailNotice(EnglishTexts, MailResult.ServerFailed(outgoing, 143, trouble, "why"))
+        assertEquals(MailNotice("Connection refused on port 143", MailNotice.Place.Incoming), at(Trouble.ConnectionRefused))
+        assertEquals(MailNotice("Couldn't look up the server's name", MailNotice.Place.Outgoing), at(Trouble.NameNotFound, outgoing = true))
+        assertEquals(MailNotice("Secure connection failed\nwhy", MailNotice.Place.Incoming), at(Trouble.NotSecure))
+        assertEquals(MailNotice("Couldn't sign in\nwhy", MailNotice.Place.Outgoing), at(Trouble.Other, outgoing = true))
+        // Turned away without a word about the password: not called wrong.
+        assertEquals(MailNotice("Couldn't sign in\nwhy", MailNotice.Place.Password), at(Trouble.SignInUnclear))
+        // The incoming server took the password that the outgoing one didn't.
+        val outgoing = MailNotice("Outgoing (SMTP): User name or password not accepted\nwhy", MailNotice.Place.Password)
+        assertEquals(outgoing, at(Trouble.SignInRefused, outgoing = true))
+        // Nothing known of either server, and nobody is blamed.
+        assertEquals(MailNotice("Couldn't sign in\nThe reason isn't known"), mailNotice(EnglishTexts, MailResult.Failed("")))
+        assertEquals(MailNotice("Couldn't sign in\nfull"), mailNotice(EnglishTexts, MailResult.Failed("full")))
+        // Typed again there are no fields to show it at, so the server is named.
+        val again = passwordNotice(EnglishTexts, MailResult.ServerFailed(outgoing = false, 993, Trouble.NoAnswer, "why"))
+        assertEquals("Incoming (IMAP): No answer on port 993", again)
     }
 
     @Test
@@ -199,10 +234,10 @@ class MailAccountsTest {
         actions.onShown(listOf(post))
         assertTrue(ui.statuses.isEmpty())
         actions.mail.onAskPassword(post)
-        api.result = MailResult.PasswordRefused("")
+        api.result = MailResult.ServerFailed(outgoing = false, 993, Trouble.SignInRefused, "")
         actions.mail.onNewPassword("wrong")
         actions.mail.onPasswordNext()
-        assertNotNull(ui.password?.notice)
+        assertEquals("User name or password not accepted", ui.password?.notice)
         assertEquals(setOf<ULong>(9u), ui.passwordsNeeded)
         api.result = MailResult.Ready(9u)
         actions.mail.onNewPassword("right")

@@ -4751,6 +4751,12 @@ msgstr "Povežite se za prikaz barv vaših kategorij in delovnega časa"
 msgid "Connecting to the mail server"
 msgstr "Povezovanje s poštnim strežnikom"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Connection refused on port {port}"
+msgstr "Povezava zavrnjena na vratih {port}"
+
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5125,6 +5131,12 @@ msgstr "Kopije „{subject}“ ni bilo mogoče obdržati na strežniku: {error}"
 msgid "Couldn't look for \"{subject}\" in \"{folder}\" on the server"
 msgstr "„{subject}“ ni bilo mogoče poiskati v „{folder}“ na strežniku"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't look up the server's name"
+msgstr "Imena strežnika ni bilo mogoče poiskati"
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5280,6 +5292,12 @@ msgstr "Pošte ni bilo mogoče poslati: račun nima odhodnega strežnika"
 #, fuzzy
 msgid "Couldn't send through Outlook.com's mail server"
 msgstr "Pošiljanje prek poštnega strežnika Outlook.com ni uspelo"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't sign in"
+msgstr "Prijava ni uspela"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -9544,17 +9562,17 @@ msgstr "Vključi diagnostiko"
 msgid "Include the original message when replying"
 msgstr "Pri odgovoru vključi izvirno sporočilo"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Incoming (IMAP)"
+msgstr "Dohodna (IMAP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Incoming mail (IMAP)"
 msgstr "Dohodna pošta (IMAP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Incoming mail server (IMAP)"
-msgstr "Strežnik za dohodno pošto (IMAP)"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -10112,6 +10130,12 @@ msgstr "Samo ta"
 msgid "KB"
 msgstr "KB"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Keep"
+msgstr "Ohrani"
+
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
@@ -10189,12 +10213,6 @@ msgstr "Uskladi z Outlookom"
 #, fuzzy
 msgid "Keep it here, invite nobody"
 msgstr "Obdrži tukaj, nikogar ne povabi"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Keep mail from the last"
-msgstr "Hrani pošto od zadnjih"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10995,7 +11013,7 @@ msgid "Mail on the servers is not touched. This can't be undone."
 msgstr "Pošta na strežnikih se ne spremeni. Tega ni mogoče razveljaviti."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
 #, fuzzy
 msgid "Mail on this phone"
 msgstr "Pošta na tem telefonu"
@@ -11149,12 +11167,6 @@ msgstr "MailCraft še ni mogel shraniti vaših zadnjih sprememb. Poskusil bo zno
 #, fuzzy
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
 msgstr "MailCraft ni mogel odložiti shranjenega poštnega predala, ki ga ni mogel prebrati, zato spremembe tokrat niso shranjene. Sprostite prostor in znova zaženite program."
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
-msgstr "MailCraft se ni mogel prijaviti v poštna strežnika. Nič ni bilo shranjeno."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13215,6 +13227,12 @@ msgstr "Strežnik nobenega računa tukaj še ne hrani koledarja, zato jih ni kam
 #, fuzzy
 msgid "No addresses found: {reason}"
 msgstr "Ni najdenih naslovov: {reason}"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "No answer on port {port}"
+msgstr "Ni odgovora na vratih {port}"
 
 #. android, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/mobile/src/attachments.rs
@@ -15342,17 +15360,17 @@ msgstr "Zunaj pisarne"
 msgid "Outbox"
 msgstr "Odpošlji"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Outgoing (SMTP)"
+msgstr "Odhodna (SMTP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Outgoing mail (SMTP)"
 msgstr "Odhodna pošta (SMTP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Outgoing mail server (SMTP)"
-msgstr "Strežnik za odhodno pošto (SMTP)"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -16489,12 +16507,6 @@ msgstr "Nedavne datoteke"
 #, fuzzy
 msgid "Recent mail"
 msgstr "Nedavna pošta"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
-msgstr "Nedavna pošta se hrani na tem telefonu, starejša pa ostane na vašem poštnem strežniku. S strežnika se nič ne izbriše."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -18197,6 +18209,12 @@ msgstr "Iskanje…"
 #, fuzzy
 msgid "Second time zone"
 msgstr "Drugi časovni pas"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Secure connection failed"
+msgstr "Varna povezava ni uspela"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
@@ -20254,17 +20272,17 @@ msgstr "Zvok, vibriranje in zaklenjeni zaslon v nastavitvah telefona"
 msgid "Source of {subject}"
 msgstr "Vir {subject}"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Space"
+msgstr "Prostor"
+
 #. command label
 #: crates/engine/src/cmd/offline.rs
 #, fuzzy
 msgid "Space Older Mail Takes"
 msgstr "Prostor starejše pošte"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Space for mail, at most"
-msgstr "Prostor za pošto, največ"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -22383,12 +22401,6 @@ msgid "The mail of this account is then downloaded again from Microsoft. The new
 msgstr "Pošta tega računa se nato znova prenese iz Microsofta. Najnovejša sporočila se pokažejo v nekaj minutah; preostanek sledi v ozadju."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "The mail server didn't accept this user name and password. Check them and try again."
-msgstr "Poštni strežnik ni sprejel tega uporabniškega imena in gesla. Preverite ju in poskusite znova."
-
-#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
@@ -22909,6 +22921,12 @@ msgstr "Obdobje potrebuje dan, do katerega traja"
 #, fuzzy
 msgid "The range needs a day to start on"
 msgstr "Obdobje potrebuje dan, na katerega se začne"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "The reason isn't known"
+msgstr "Razlog ni znan"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -26381,6 +26399,12 @@ msgstr "Uporabite {format}"
 #, fuzzy
 msgid "User name"
 msgstr "Uporabniško ime"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "User name or password not accepted"
+msgstr "Uporabniško ime ali geslo ni sprejeto"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -31682,7 +31706,7 @@ msgid "the server took too long"
 msgstr "strežnik je potreboval predolgo"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
+#: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server took too long to answer"
 msgstr "strežnik je za odgovor potreboval predolgo"
@@ -35103,6 +35127,12 @@ msgstr[3] "{sent} poslanih sporočil"
 msgid "{server} (This server wants a sign-in: untick \"My outgoing server needs no sign-in\" in the account's settings.)"
 msgstr "{server} (Ta strežnik zahteva prijavo: v nastavitvah računa odznačite „Moj odhodni strežnik ne potrebuje prijave“.)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "{server}: {problem}"
+msgstr "{server}: {problem}"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -35318,6 +35348,34 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Incoming mail server (IMAP)"
+#~ msgstr "Strežnik za dohodno pošto (IMAP)"
+
+#, fuzzy
+#~ msgid "Keep mail from the last"
+#~ msgstr "Hrani pošto od zadnjih"
+
+#, fuzzy
+#~ msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
+#~ msgstr "MailCraft se ni mogel prijaviti v poštna strežnika. Nič ni bilo shranjeno."
+
+#, fuzzy
+#~ msgid "Outgoing mail server (SMTP)"
+#~ msgstr "Strežnik za odhodno pošto (SMTP)"
+
+#, fuzzy
+#~ msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
+#~ msgstr "Nedavna pošta se hrani na tem telefonu, starejša pa ostane na vašem poštnem strežniku. S strežnika se nič ne izbriše."
+
+#, fuzzy
+#~ msgid "Space for mail, at most"
+#~ msgstr "Prostor za pošto, največ"
+
+#, fuzzy
+#~ msgid "The mail server didn't accept this user name and password. Check them and try again."
+#~ msgstr "Poštni strežnik ni sprejel tega uporabniškega imena in gesla. Preverite ju in poskusite znova."
 
 #, fuzzy
 #~ msgid "Marked as read"

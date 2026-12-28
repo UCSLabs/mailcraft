@@ -58,6 +58,12 @@ impl std::fmt::Display for DamagedStream {
 
 impl std::error::Error for DamagedStream {}
 
+/// Why a connection failed on which the server said nothing in the time it is given
+/// ([`ProtoError::is_unanswered`] tells it by these words).
+pub(crate) fn too_long_said() -> mailcraft_i18n::Text {
+    said!("the server took too long to answer")
+}
+
 fn io_error(e: &std::io::Error) -> ProtoError {
     if e.get_ref().is_some_and(|inner| inner.is::<DamagedStream>()) {
         return ProtoError::Io(said!(
@@ -65,7 +71,7 @@ fn io_error(e: &std::io::Error) -> ProtoError {
         ));
     }
     match e.kind() {
-        ErrorKind::TimedOut | ErrorKind::WouldBlock => ProtoError::Io(said!("the server took too long to answer")),
+        ErrorKind::TimedOut | ErrorKind::WouldBlock => ProtoError::Io(too_long_said()),
         ErrorKind::UnexpectedEof | ErrorKind::ConnectionAborted | ErrorKind::ConnectionReset | ErrorKind::BrokenPipe => closed(),
         // The system's own words, as it said them.
         _ => ProtoError::Io(crate::tidy(&e.to_string()).into()),

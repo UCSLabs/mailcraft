@@ -4727,6 +4727,12 @@ msgstr "连接以显示您的类别颜色和工作时间"
 msgid "Connecting to the mail server"
 msgstr "连接到邮件服务器"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Connection refused on port {port}"
+msgstr "端口 {port} 拒绝连接"
+
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5101,6 +5107,12 @@ msgstr "无法在服务器上保留“{subject}”的副本：{error}"
 msgid "Couldn't look for \"{subject}\" in \"{folder}\" on the server"
 msgstr "无法在服务器上的“{folder}”中查找“{subject}”"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't look up the server's name"
+msgstr "无法查询服务器的名字"
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5256,6 +5268,12 @@ msgstr "无法发送邮件：该账户没有发送服务器"
 #, fuzzy
 msgid "Couldn't send through Outlook.com's mail server"
 msgstr "无法通过 Outlook.com 的邮件服务器发送"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't sign in"
+msgstr "无法登录"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -9474,17 +9492,17 @@ msgstr "包含诊断信息"
 msgid "Include the original message when replying"
 msgstr "回复时包含原始邮件"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Incoming (IMAP)"
+msgstr "接收 (IMAP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Incoming mail (IMAP)"
 msgstr "接收邮件（IMAP）"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Incoming mail server (IMAP)"
-msgstr "接收邮件服务器 (IMAP)"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -10039,6 +10057,12 @@ msgstr "仅此日程"
 msgid "KB"
 msgstr "KB"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Keep"
+msgstr "保留"
+
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
@@ -10116,12 +10140,6 @@ msgstr "与 Outlook 保持同步"
 #, fuzzy
 msgid "Keep it here, invite nobody"
 msgstr "保留在此，不邀请任何人"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Keep mail from the last"
-msgstr "保留最近这段时间的邮件"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10922,7 +10940,7 @@ msgid "Mail on the servers is not touched. This can't be undone."
 msgstr "服务器上的邮件不会受到影响。这无法撤消。"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
 #, fuzzy
 msgid "Mail on this phone"
 msgstr "手机上的邮件"
@@ -11076,12 +11094,6 @@ msgstr "MailCraft 暂时无法保存您最近的更改。它会重试；如果�
 #, fuzzy
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
 msgstr "MailCraft 无法将读取失败的已保存邮箱另行存放，因此这次不会保存更改。请释放存储空间并重启应用。"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
-msgstr "MailCraft 无法登录邮件服务器。未保存任何内容。"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13131,6 +13143,12 @@ msgstr "当前没有账户的服务器在此处保存日历，因此无法将这
 #, fuzzy
 msgid "No addresses found: {reason}"
 msgstr "未找到地址：{reason}"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "No answer on port {port}"
+msgstr "端口 {port} 没有应答"
 
 #. android, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/mobile/src/attachments.rs
@@ -15255,17 +15273,17 @@ msgstr "外出"
 msgid "Outbox"
 msgstr "发件箱"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Outgoing (SMTP)"
+msgstr "发送 (SMTP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Outgoing mail (SMTP)"
 msgstr "外发邮件（SMTP）"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Outgoing mail server (SMTP)"
-msgstr "发送邮件服务器 (SMTP)"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -16397,12 +16415,6 @@ msgstr "最近的文件"
 #, fuzzy
 msgid "Recent mail"
 msgstr "最近的邮件"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
-msgstr "最近的邮件保存在这部手机上，较早的邮件保留在邮件服务器上。不会从服务器删除任何内容。"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -18095,6 +18107,12 @@ msgstr "正在搜索…"
 #, fuzzy
 msgid "Second time zone"
 msgstr "第二时区"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Secure connection failed"
+msgstr "安全连接失败"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
@@ -20142,17 +20160,17 @@ msgstr "声音、振动和锁屏，在手机设置中"
 msgid "Source of {subject}"
 msgstr "{subject} 的邮件原文"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Space"
+msgstr "空间"
+
 #. command label
 #: crates/engine/src/cmd/offline.rs
 #, fuzzy
 msgid "Space Older Mail Takes"
 msgstr "旧邮件占用空间"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Space for mail, at most"
-msgstr "邮件占用空间上限"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -22253,12 +22271,6 @@ msgid "The mail of this account is then downloaded again from Microsoft. The new
 msgstr "随后将从 Microsoft 重新下载此账户的邮件。最新邮件会在几分钟内显示，其余邮件在后台继续下载。"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "The mail server didn't accept this user name and password. Check them and try again."
-msgstr "邮件服务器未接受此用户名和密码。请检查后重试。"
-
-#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
@@ -22779,6 +22791,12 @@ msgstr "范围需要一个结束日期"
 #, fuzzy
 msgid "The range needs a day to start on"
 msgstr "范围需要一个开始日期"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "The reason isn't known"
+msgstr "原因未知"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -26180,6 +26198,12 @@ msgstr "使用 {format}"
 #, fuzzy
 msgid "User name"
 msgstr "用户名"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "User name or password not accepted"
+msgstr "用户名或密码未被接受"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -31461,7 +31485,7 @@ msgid "the server took too long"
 msgstr "服务器响应超时"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
+#: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server took too long to answer"
 msgstr "服务器响应时间过长"
@@ -34432,6 +34456,12 @@ msgstr[0] "已发送 {sent} 封邮件"
 msgid "{server} (This server wants a sign-in: untick \"My outgoing server needs no sign-in\" in the account's settings.)"
 msgstr "{server}（此服务器需要登录：请在账户设置中取消勾选“我的发送服务器无需登录”。）"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "{server}: {problem}"
+msgstr "{server}：{problem}"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -34641,6 +34671,34 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Incoming mail server (IMAP)"
+#~ msgstr "接收邮件服务器 (IMAP)"
+
+#, fuzzy
+#~ msgid "Keep mail from the last"
+#~ msgstr "保留最近这段时间的邮件"
+
+#, fuzzy
+#~ msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
+#~ msgstr "MailCraft 无法登录邮件服务器。未保存任何内容。"
+
+#, fuzzy
+#~ msgid "Outgoing mail server (SMTP)"
+#~ msgstr "发送邮件服务器 (SMTP)"
+
+#, fuzzy
+#~ msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
+#~ msgstr "最近的邮件保存在这部手机上，较早的邮件保留在邮件服务器上。不会从服务器删除任何内容。"
+
+#, fuzzy
+#~ msgid "Space for mail, at most"
+#~ msgstr "邮件占用空间上限"
+
+#, fuzzy
+#~ msgid "The mail server didn't accept this user name and password. Check them and try again."
+#~ msgstr "邮件服务器未接受此用户名和密码。请检查后重试。"
 
 #, fuzzy
 #~ msgid "Marked as read"

@@ -317,7 +317,7 @@ internal sealed interface AddAccountState {
         val password: Typed = Typed(),
         val showServers: Boolean = false,
         val busy: Boolean = false,
-        val notice: String? = null,
+        val notice: MailNotice? = null,
         val keep: KeepChoice = KeepChoice(),
     ) : AddAccountState
 
