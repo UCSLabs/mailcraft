@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Working hours of a day's own (#2831): kept, checked, and in effect for that day alone.
+use mailcraft_model::FlagDue;
 use serde_json::json;
 
 use super::*;
@@ -161,7 +162,7 @@ fn a_flag_falls_due_at_the_end_of_its_own_day() {
         let at = s.mailbox.message(id).unwrap().flag_due.unwrap();
         assert_eq!((s.wall_at(at).date.iso(), s.wall_at(at).time_short(false)), (day.to_string(), due.to_string()));
         if day == "2026-10-15" {
-            assert_eq!(mailcraft_model::FlagDue::Tomorrow.due(&s.rule_clock()), Some(at));
+            assert_eq!(FlagDue::Tomorrow.due(&s.rule_clock()), Some(at));
         }
     }
 }
@@ -177,4 +178,53 @@ fn a_flag_due_after_the_clocks_change_stays_on_its_day() {
     s.run("mail.flag", &json!({"ids": [id], "due": "2027-06-18"})).unwrap();
     let at = s.wall_at(s.mailbox.message(id).unwrap().flag_due.unwrap());
     assert_eq!((at.date.iso(), at.time_short(false)), ("2027-06-18".to_string(), "23:59".to_string()));
+}
+
+/// Next week's Friday can be on the other side of a clock change from this week's.
+#[test]
+fn a_rules_flag_for_next_week_goes_by_that_friday() {
+    // Monday 2027-03-22 12:00 UTC; Berlin's clocks change on the Sunday after.
+    let now = 1_805_716_800;
+    let mut s = Session::at(crate::sample::mailbox(now, 0), now, 0);
+    let email = s.mailbox.accounts.first().unwrap().email.clone();
+    s.prefs.mailbox_hours =
+        Some(MailboxHours { email, days: vec![Weekday::Fri], start: 480, end: 1020, zone: "Europe/Berlin".into(), ..Default::default() });
+    let id = s.mailbox.messages.keys().next().copied().unwrap();
+    for (due, day, end) in [(FlagDue::ThisWeek, "2027-03-26", "16:00"), (FlagDue::NextWeek, "2027-04-02", "15:00")] {
+        let at = due.due(&s.rule_clock()).unwrap();
+        assert_eq!((s.wall_at(at).date.iso(), s.wall_at(at).time_short(false)), (day.to_string(), end.to_string()));
+        s.run("mail.flag", &json!({"ids": [id], "due": day})).unwrap();
+        assert_eq!(s.mailbox.message(id).unwrap().flag_due, Some(at), "{day}");
+    }
+}
+
+/// Work that goes on over the night the clocks change starts by the clock before it and ends by
+/// the one after.
+#[test]
+fn hours_over_a_clock_change_start_and_end_by_the_clock_of_then() {
+    let now = 1_805_716_800;
+    let mut s = Session::in_zone(crate::sample::mailbox(now, 60), now, mailcraft_time::Zone::named("Europe/Berlin").unwrap());
+    let email = s.mailbox.accounts.first().unwrap().email.clone();
+    // Saturday's 16:00 to 21:00, seven hours behind UTC, is 23:00 to 4:00 there.
+    let (days, saturday) = (vec![Weekday::Sat], Date::new(2027, 3, 27).unwrap());
+    s.prefs.mailbox_hours = Some(MailboxHours { email, days, start: 16 * 60, end: 21 * 60, offset: Some(-7 * 60), ..Default::default() });
+    // Midnight to five in winter, midnight to six over the change, one to six in summer.
+    for (sunday, hours) in [(-6, (0, 300)), (1, (0, 360)), (8, (60, 360))] {
+        let day = saturday.add_days(sunday);
+        let work = work_hours_on(&s, day);
+        assert_eq!((work.on(Weekday::Sun), work.days.clone()), (hours, vec![Weekday::Sun]), "{sunday}");
+        assert_eq!(i64::from(day_start(&s, day).minutes_of_day()), hours.0);
+    }
+}
+
+/// Work that starts in the evening begins then, however long the night before's goes on.
+#[test]
+fn a_day_begins_with_its_own_work() {
+    let mut s = session();
+    let email = s.mailbox.accounts.first().unwrap().email.clone();
+    s.prefs.mailbox_hours =
+        Some(MailboxHours { email, days: vec![Weekday::Sun, Weekday::Mon], start: 480, end: 1080, offset: Some(-720), ..Default::default() });
+    let work = work_hours(&s);
+    assert_eq!((work.begins_on(Weekday::Mon), work.begins_on(Weekday::Tue)), (Some(1200), None));
+    assert_eq!((work.on(Weekday::Mon), work.spans(Weekday::Tue)), ((0, 360), vec![(0, 360)]));
 }

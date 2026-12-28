@@ -436,6 +436,11 @@ impl WorkHours {
         self.on(day).0.clamp(0, DAY_MINUTES - 1)
     }
 
+    /// When the work of `day` itself starts, whatever the day before's leaves past midnight.
+    pub fn begins_on(&self, day: Weekday) -> Option<i64> {
+        self.each.iter().filter(|(d, ..)| *d == day).map(|(_, start, _)| *start).min()
+    }
+
     /// The days with any work on them, the one a late day runs into too: what a Work Week shows.
     pub fn worked(&self) -> Vec<Weekday> {
         Weekday::ALL.into_iter().filter(|day| self.days.contains(day) || !self.spans(*day).is_empty()).collect()
@@ -456,11 +461,10 @@ pub fn day_start(s: &Session, date: Date) -> DateTime {
     DateTime::at_midnight(date).add_minutes(work_hours_on(s, date).start_on(date.weekday()))
 }
 
-/// When each of the next seven days ends, from Monday, in minutes: when a rule's flag falls due.
-pub fn day_ends(s: &Session) -> [u16; 7] {
+/// When work ends on each day a rule's flag can fall due on, in minutes.
+pub fn flag_ends(s: &Session) -> [u16; 4] {
     let today = s.today();
-    let next = |day: Weekday| today.add_days((i64::from(day.index()) - i64::from(today.weekday().index())).rem_euclid(7));
-    Weekday::ALL.map(|day| u16::try_from(day_end(s, next(day)).minutes_of_day()).unwrap_or(0))
+    mailcraft_model::FlagDue::ALL.map(|due| u16::try_from(day_end(s, due.day(today)).minutes_of_day()).unwrap_or(0))
 }
 
 /// When the working day ends on `date`, before its midnight.
@@ -468,44 +472,49 @@ pub fn day_end(s: &Session, date: Date) -> DateTime {
     DateTime::at_midnight(date).add_minutes(work_hours_on(s, date).on(date.weekday()).1.clamp(0, DAY_MINUTES - 1))
 }
 
-/// The working hours the mailbox has, by the clock of this computer as it is at `at`; `None` when it has none,
+/// The working hours the mailbox has, by the clock of this computer in the days around `date`; `None` when it has none,
 /// or the account they came for is not in the mailbox (any more).
-fn mailbox_hours(s: &Session, at: mailcraft_time::Timestamp) -> Option<WorkHours> {
+fn mailbox_hours(s: &Session, date: Date) -> Option<WorkHours> {
     let hours = s.prefs.mailbox_hours.as_ref()?.tidy()?;
     let whose = |account: &&Account| !hours.email.is_empty() && account.email.trim().eq_ignore_ascii_case(&hours.email);
     s.mailbox.accounts.iter().take(50).find(whose)?;
-    let (start, length) = (i64::from(hours.start), i64::from(hours.end) - i64::from(hours.start));
     // A mailbox whose hours are in another zone: when it is that time there, it is this time
     // here. (What then runs past midnight goes on into the next day.) The zone is the one the mailbox names,
     // when that is one that is known (it is looked up as it is then, so the hours stay right
     // when only one of the two zones changes its clocks); else the offset a host gave; else
     // the times are taken as they are.
-    let theirs = mailcraft_time::Zone::named(&hours.zone).map(|zone| zone.offset_at(at)).or(hours.offset);
-    let shift = theirs.map_or(0, |offset| i64::from(s.offset_at(at)).saturating_sub(i64::from(offset)));
-    let start = start.saturating_add(shift);
+    // The start and the end are each looked up: the clocks may change in the night between them.
+    let theirs = mailcraft_time::Zone::named(&hours.zone).or_else(|| mailcraft_time::Zone::fixed(hours.offset?));
+    let here = |day: Date| {
+        let at = |minutes: u16| {
+            let there = DateTime::at_midnight(day).add_minutes(i64::from(minutes));
+            theirs.map_or(there, |zone| s.wall_at(zone.instant(there)))
+        };
+        let (start, end) = (at(hours.start), at(hours.end));
+        let from = i64::from(start.minutes_of_day());
+        (start.date.weekday(), from, from + start.minutes_until(end))
+    };
     // (Work that starts there on Monday morning may start here on Sunday evening.)
-    let mut days: Vec<Weekday> = hours.days.iter().map(|day| Weekday::from_index(i64::from(day.index()) + start.div_euclid(DAY_MINUTES))).collect();
-    days.sort();
-    let start = start.rem_euclid(DAY_MINUTES);
-    let each = days.iter().map(|day| (*day, start, start + length)).collect();
-    Some(WorkHours { days, start, end: (start + length).min(DAY_MINUTES), each, from_mailbox: true })
+    let around = (-3..=3).map(|n| date.add_days(n)).filter(|day| hours.days.contains(&day.weekday()));
+    let mut each: Vec<(Weekday, i64, i64)> = around.map(here).collect();
+    each.sort();
+    let mut days: Vec<Weekday> = each.iter().map(|(day, ..)| *day).collect();
+    days.dedup();
+    let (_, start, end) = here(date);
+    Some(WorkHours { days, start, end: end.min(DAY_MINUTES), each, from_mailbox: true })
 }
 
 /// The working hours in effect: the mailbox's own when it has them, unless the owner would
 /// rather have the ones of the local options (`view.workHours`), which is also what there is
 /// without a mailbox that says.
 pub fn work_hours(s: &Session) -> WorkHours {
-    hours_at(s, s.now())
+    work_hours_on(s, s.today())
 }
 
 /// The working hours in effect on `date`: a mailbox's in another zone can be an hour off today's.
 pub fn work_hours_on(s: &Session, date: Date) -> WorkHours {
-    hours_at(s, s.instant_of(DateTime::at_midnight(date).add_minutes(DAY_MINUTES / 2)))
-}
-
-fn hours_at(s: &Session, at: mailcraft_time::Timestamp) -> WorkHours {
     if !s.prefs.own_work_hours
-        && let Some(hours) = mailbox_hours(s, at)
+        && let Some(hours) = mailbox_hours(s, date)
     {
         return hours;
     }

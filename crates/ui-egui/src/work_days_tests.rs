@@ -102,11 +102,11 @@ fn the_calendar_shows_each_days_hours() {
 #[test]
 fn the_day_after_a_late_one_opens_at_midnight() {
     // The hours written beside the grid that are in sight, on a day and on its week.
-    let hours = |view: &str, day: &str| -> Vec<String> {
+    let hours_of = |days: Vec<Weekday>, end: u16, view: &str, day: &str| -> Vec<String> {
         let mut w = testing::window("view.month");
         let email = w.state().session.mailbox.accounts.first().unwrap().email.clone();
         // Monday's eight to five, ten hours behind, is 18:00 to 3:00 here.
-        let theirs = MailboxHours { email, days: vec![Weekday::Mon], start: 480, end: 1020, offset: Some(-600), ..Default::default() };
+        let theirs = MailboxHours { email, days, start: 480, end, offset: Some(-600), ..Default::default() };
         w.state_mut().session.prefs.mailbox_hours = Some(theirs);
         w.state_mut().execute("view.goToDate", json!({"date": day})).unwrap();
         w.state_mut().execute(view, json!({})).unwrap();
@@ -123,10 +123,33 @@ fn the_day_after_a_late_one_opens_at_midnight() {
         // (An hour is written as its small AM or PM and then its figures.)
         texts.windows(2).filter(|pair| pair[0] == "AM" || pair[0] == "PM").map(|pair| pair.join(" ")).collect()
     };
+    let hours = |view: &str, day: &str| hours_of(vec![Weekday::Mon], 1020, view, day);
     let sees = |shown: &[String], hour: &str| shown.iter().any(|text| text == hour);
     let (tuesday, monday, week) = (hours("view.day", "2026-10-20"), hours("view.day", "2026-10-19"), hours("view.week", "2026-10-20"));
     assert!(sees(&tuesday, "AM 2") && !sees(&tuesday, "PM 7"), "{tuesday:?}");
     assert!(sees(&monday, "PM 7") && !sees(&monday, "AM 2"), "{monday:?}");
     // The week opens on the evening that work starts on, not on the end of that night.
     assert!(sees(&week, "PM 7") && !sees(&week, "AM 2"), "{week:?}");
+    // So does a day whose night before is the longer part: 18:00 to 7:00, on Sunday and Monday.
+    let monday = hours_of(vec![Weekday::Sun, Weekday::Mon], 1260, "view.day", "2026-10-19");
+    assert!(sees(&monday, "PM 7") && !sees(&monday, "AM 2"), "{monday:?}");
+}
+
+/// In the smallest window (`with_min_inner_size` in `apps/mailcraft/src/main.rs`) both times of a
+/// day can be reached: they go under it. In a wide one they stand beside it.
+#[test]
+fn a_narrow_window_has_both_times_in_sight() {
+    for (width, beside) in [(1280.0, true), (760.0, false)] {
+        let mut w = options_window();
+        w.set_size(egui::vec2(width, 480.0));
+        w.run_steps(4);
+        let day = w.get_by_role_and_label(Role::CheckBox, tl!("Wednesday"));
+        day.scroll_to_me();
+        w.run_steps(4);
+        let day = w.get_by_role_and_label(Role::CheckBox, tl!("Wednesday")).rect();
+        let time = |name: &str| w.get_by_role_and_label(Role::ComboBox, &format!("{}: {name}", tl!("Wednesday"))).rect();
+        let (start, end) = (time(tl!("Start")), time(tl!("End")));
+        assert!(start.right() < end.left() && end.right() <= width, "{width}: {start} {end}");
+        assert_eq!(start.top() < day.bottom(), beside, "{width}: {day} {start}");
+    }
 }

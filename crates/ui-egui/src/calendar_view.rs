@@ -4572,7 +4572,7 @@ fn hour_grid(app: &mut MailApp, ui: &mut Ui, g: &Grid, frame: &mut Frame, segs: 
     let mut area = egui::ScrollArea::vertical().id_salt("calendar_hours").auto_shrink([false, false]);
     if shown != Some(view) {
         // (Without one, a day that the work of the day before runs into.)
-        let starts = work.iter().filter(|(day, work)| work.days.contains(day)).map(|(day, work)| work.start_on(*day)).min();
+        let starts = work.iter().filter_map(|(day, work)| work.begins_on(*day)).min();
         let runs_on = || work.iter().filter(|(day, work)| !work.spans(*day).is_empty()).map(|(day, work)| work.start_on(*day)).min();
         let usual = || work.first().map_or(0, |(_, work)| work.start.clamp(0, DAY_MINUTES));
         let first = starts.or_else(runs_on).unwrap_or_else(usual);

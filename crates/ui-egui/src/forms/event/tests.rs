@@ -538,7 +538,9 @@ fn a_whole_day_moved_gets_that_days_start() {
     assert_eq!(untick(new("2026-10-16"), "2026-10-16"), times("10:30 AM", "11:00 AM"));
     assert_eq!(untick(new("2026-10-16"), "2026-10-19"), times("6:00 AM", "6:30 AM"));
     assert_eq!(untick(made(), "2026-10-19"), times("6:00 AM", "6:30 AM"));
+    // A time that was given stays, the usual one too.
     assert_eq!(untick(new("2026-10-16T14:00"), "2026-10-19"), times("2:00 PM", "2:30 PM"));
+    assert_eq!(untick(new("2026-10-16T10:30"), "2026-10-19"), times("10:30 AM", "11:00 AM"));
     // A time from before All day was ticked comes back.
     let mut f = EventForm::new(&s, &json!({"start": "2026-10-16T15:00"}), false);
     f.set_all_day(true, None, true);

@@ -344,7 +344,7 @@ fn a_flag_for_this_week_falls_due_on_its_friday_at_the_end_of_the_day() {
     let zone = Zone::fixed(120).unwrap();
     // Tuesday 3 November 2026, 09:00 there.
     let now = DateTime::new(Date::new(2026, 11, 3).unwrap(), 9, 0, 0).unwrap().to_timestamp(120);
-    let clock = RuleClock { now, zone, due_at: [17 * 60; 7] };
+    let clock = RuleClock { now, zone, due_at: [17 * 60; 4] };
     let due = |f: FlagDue| zone.wall(f.due(&clock).unwrap());
     assert_eq!(due(FlagDue::Today), DateTime::new(Date::new(2026, 11, 3).unwrap(), 17, 0, 0).unwrap());
     assert_eq!(due(FlagDue::Tomorrow).date, Date::new(2026, 11, 4).unwrap());
@@ -626,7 +626,7 @@ fn sent_only_to_me_doesnt_hold_of_recipients_cut_short() {
     let how = Matching { me, ..Default::default() };
     let msg = mb.message(id).unwrap().clone();
     assert!(Condition::SentOnlyToMe.untold_in(&msg, &how), "the condition says it can't be told");
-    let clock = RuleClock { now: 1_800_000_000, zone: crate::time::Zone::UTC, due_at: [17 * 60; 7] };
+    let clock = RuleClock { now: 1_800_000_000, zone: crate::time::Zone::UTC, due_at: [17 * 60; 4] };
     mb.run_rules(id, true, &clock);
     let copied = mb.messages.values().filter(|m| m.folder == theirs).count();
     let placed = mb.queued.iter().filter(|q| matches!(q, Queued::PlaceMessage { account, .. } if *account == other)).count();

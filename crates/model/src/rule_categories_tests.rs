@@ -8,7 +8,7 @@ use crate::*;
 const RED: Rgb = Rgb(200, 0, 0);
 
 fn clock() -> RuleClock {
-    RuleClock { now: 0, zone: crate::time::Zone::UTC, due_at: [17 * 60; 7] }
+    RuleClock { now: 0, zone: crate::time::Zone::UTC, due_at: [17 * 60; 4] }
 }
 
 fn tagged(name: &str, color: Rgb) -> Category {

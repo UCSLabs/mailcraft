@@ -1261,7 +1261,7 @@ fn a_switch_to_ask_before_deleting_a_conversation_this_version_cant_read_still_o
 }
 
 fn utc_clock() -> RuleClock {
-    RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_at: [17 * 60; 7] }
+    RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_at: [17 * 60; 4] }
 }
 
 /// Exchange's stamp that mail came from inside the organisation is its server's word, or a

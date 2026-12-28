@@ -265,9 +265,9 @@ pub struct RuleClock {
     pub now: Timestamp,
     /// The zone the calendar is shown in.
     pub zone: Zone,
-    /// When a flag falls due on its day, in minutes, by the day of the week from Monday: the end
-    /// of the working day, as the ribbon's.
-    pub due_at: [u16; 7],
+    /// When a flag falls due on its day, in minutes, for each of [`FlagDue::ALL`]: the end of that
+    /// day's work, as the ribbon's.
+    pub due_at: [u16; 4],
 }
 
 /// The text of `m` a rule reads: none of a message too large to download, whose text here is
@@ -643,7 +643,7 @@ impl FlagDue {
     /// The moment it falls due, by `clock`.
     pub fn due(self, clock: &RuleClock) -> Option<Timestamp> {
         let day = self.day(clock.zone.wall(clock.now).date);
-        let minutes = clock.due_at.get(usize::from(day.weekday().index()))?;
+        let minutes = clock.due_at.get(FlagDue::ALL.iter().position(|due| *due == self)?)?;
         Some(clock.zone.instant(DateTime::at_midnight(day).add_minutes(i64::from(*minutes).min(24 * 60 - 1))))
     }
 }

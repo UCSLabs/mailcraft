@@ -12,6 +12,10 @@ use crate::MailApp;
 
 const DAY_MINUTES: u16 = 24 * 60;
 
+/// Where a day's times stand beside its name, and the room the two take there.
+const TIMES_AT: f32 = 130.0;
+const TIMES_WIDE: f32 = 200.0;
+
 /// A line for each day of the week, in the order of the week as it is counted here.
 pub(crate) fn rows(app: &mut MailApp, ui: &mut Ui) {
     let prefs = app.session.prefs.clone();
@@ -23,21 +27,8 @@ pub(crate) fn rows(app: &mut MailApp, ui: &mut Ui) {
         let mut works = prefs.work_days.contains(&day);
         let usual = (u16::from(prefs.work_start) * 60, u16::from(prefs.work_end) * 60);
         let (start, end) = own_hours(&prefs, day).map_or(usual, |own| (own.start, own.end));
-        crate::backstage::row(ui, if n == 0 { tl!("Working days") } else { "" }, |ui| {
-            // (The last working day stays one: a week without any has no Work Week.)
-            let only = works && prefs.work_days.len() == 1;
-            let width = ui.available_width();
-            let tick = ui.add_enabled(!only, egui::Checkbox::new(&mut works, tl!(day.name())));
-            if tick.changed() {
-                let days: Vec<&str> =
-                    Weekday::ALL.iter().filter(|d| if **d == day { works } else { prefs.work_days.contains(d) }).map(|d| d.name()).collect();
-                let _ = app.run("file.options", json!({"workDays": days}));
-            }
-            if !prefs.work_days.contains(&day) {
-                return;
-            }
-            // (The times stand under one another, whatever the days are called.)
-            ui.add_space((130.0 - (width - ui.available_width())).max(0.0));
+        // The two times, and which was chosen.
+        let times = |app: &mut MailApp, ui: &mut Ui| {
             let mut chosen = None;
             // One of the two times, named for a screen reader by its day.
             let mut time = |ui: &mut Ui, id: &str, name: &str, now: u16, from: u16, to: u16| {
@@ -60,6 +51,33 @@ pub(crate) fn rows(app: &mut MailApp, ui: &mut Ui) {
             if let Some((start, end)) = chosen {
                 let _ = app.run("file.options", json!({"workHours": {day.name(): [iso(start), iso(end)]}}));
             }
+        };
+        let mut below = false;
+        crate::backstage::row(ui, if n == 0 { tl!("Working days") } else { "" }, |ui| {
+            // (The last working day stays one: a week without any has no Work Week.)
+            let only = works && prefs.work_days.len() == 1;
+            let width = ui.available_width();
+            let tick = ui.add_enabled(!only, egui::Checkbox::new(&mut works, tl!(day.name())));
+            if tick.changed() {
+                let days: Vec<&str> =
+                    Weekday::ALL.iter().filter(|d| if **d == day { works } else { prefs.work_days.contains(d) }).map(|d| d.name()).collect();
+                let _ = app.run("file.options", json!({"workDays": days}));
+            }
+            if !prefs.work_days.contains(&day) {
+                return;
+            }
+            // In a narrow window the times go under the day.
+            let named = width - ui.available_width();
+            below = named.max(TIMES_AT) + TIMES_WIDE > width;
+            if below {
+                return;
+            }
+            // (The times stand under one another, whatever the days are called.)
+            ui.add_space((TIMES_AT - named).max(0.0));
+            times(app, ui);
         });
+        if below {
+            crate::backstage::row(ui, "", |ui| times(app, ui));
+        }
     }
 }

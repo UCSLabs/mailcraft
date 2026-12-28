@@ -165,7 +165,7 @@ impl Down {
     }
 
     fn rule_clock(&self) -> mailcraft_model::RuleClock {
-        let system = || mailcraft_model::RuleClock { now: mailcraft_time::now(), zone: mailcraft_time::Zone::system(), due_at: [17 * 60; 7] };
+        let system = || mailcraft_model::RuleClock { now: mailcraft_time::now(), zone: mailcraft_time::Zone::system(), due_at: [17 * 60; 4] };
         self.clock.unwrap_or_else(system)
     }
 }

@@ -1511,6 +1511,11 @@ mod event {
         }
     }
 
+    /// A time as a command has it, and whether it says a time of day.
+    fn read_time(text: Option<&str>) -> Option<(DateTime, bool)> {
+        text.and_then(|t| mailcraft_time::parse_iso(t).map(|(at, _)| (at, t.trim().contains(['T', 't', ' ']))))
+    }
+
     /// When a new event starts and ends, as an event keeps it (whole days end at the midnight
     /// after the last one): what `start` and `end` say (ISO; a date alone is fine, and names the
     /// last day of a whole-day event), else what `calendar.new` would pick: the next half hour
@@ -1518,7 +1523,7 @@ mod event {
     /// a start with a time of day, for when the event stops being all day.
     fn new_span(s: &Session, start: Option<&str>, end: Option<&str>, all_day: bool) -> (DateTime, DateTime, DateTime) {
         let clock = |day: Date| usual_start(s, day);
-        let read = |text: Option<&str>| text.and_then(|t| mailcraft_time::parse_iso(t).map(|(at, _)| (at, t.trim().contains(['T', 't', ' ']))));
+        let read = read_time;
         let timed = match read(start) {
             Some((at, true)) => at,
             Some((at, false)) => clock(at.date),
@@ -2337,7 +2342,7 @@ mod event {
             f.zones = !all_day && !f.start_zone.is_empty();
             f.set_span(start, end, all_day, clock, s.prefs.twelve_hour);
             // (A time that was said stays.)
-            f.clock_day = f.clock_day.filter(|day| usual_start(s, *day) == clock);
+            f.clock_day = f.clock_day.filter(|_| !read_time(p.get("start").and_then(Value::as_str)).is_some_and(|(_, said)| said));
             // What it opened with is nothing to ask about when its window closes.
             f.baseline = f.fields();
             f
