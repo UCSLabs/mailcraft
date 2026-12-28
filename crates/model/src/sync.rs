@@ -889,6 +889,10 @@ pub struct Moved {
     /// Nothing was moved: the message was no longer where it was to be moved from (#1884).
     #[serde(skip_serializing_if = "is_false")]
     pub gone: bool,
+    /// The server could only copy the message: its original is still in `from`, and is to be
+    /// deleted there ([`SyncResult::originals_gone`] says once it is). It is never copied again.
+    #[serde(skip_serializing_if = "is_false")]
+    pub original_left: bool,
 }
 
 /// A deletion that is finished ([`RemoteOp::Delete`]): the message is gone from the server, or
@@ -1010,6 +1014,13 @@ pub struct SyncResult {
     /// same message sent again would be refused again. The run told the owner already.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refused: Vec<(Id, String)>,
+    /// Outbox messages found to not go as they are before anything of them was handed over (a
+    /// recipient that isn't an address, or none at all), with why (#1686): held in the Outbox,
+    /// and, when nothing of them went, takeable by Open Draft and Cancel Send to be corrected.
+    /// Kept apart from [`SyncResult::refused`] (a 5xx) so the engine can tell a hold that nothing
+    /// went from one that may have gone. The run told the owner already.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused_unsent: Vec<(Id, String)>,
     /// What became of [`SyncRequest::ops`]. An op that isn't here failed (see `errors`) or wasn't
     /// tried, and is still to be pushed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1018,6 +1029,15 @@ pub struct SyncResult {
     pub moved: Vec<Moved>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub deleted: Vec<Deleted>,
+    /// The originals of copied messages ([`Moved::original_left`]) that are deleted now. Not among
+    /// `deleted`: they are the end of a move, no deletion the owner made.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub originals_gone: Vec<Deleted>,
+    /// Messages the server refused to delete, in so many words (a lost connection is no refusal).
+    /// The owner's own deletions are asked for again; an original ([`Moved::original_left`]) isn't:
+    /// it stays, and is shown again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub delete_refused: Vec<Deleted>,
     /// Mailboxes made on the server, whether or not the move they were made for went through.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub created: Vec<Created>,
@@ -1164,8 +1184,11 @@ impl SyncResult {
             && self.blind_sent.is_empty()
             && self.unsigned.is_empty()
             && self.refused.is_empty()
+            && self.refused_unsent.is_empty()
             && self.gmail_refused.is_empty()
             && self.gmail_unsent == 0
+            && self.originals_gone.is_empty()
+            && self.delete_refused.is_empty()
             && self.not_read.is_empty()
             && self.not_opened.is_empty()
             && self.pushed_count() == 0)
@@ -1193,9 +1216,12 @@ impl SyncResult {
             blind_sent: _,
             unsigned: _,
             refused: _,
+            refused_unsent: _,
             flagged: _,
             moved: _,
             deleted: _,
+            originals_gone: _,
+            delete_refused: _,
             created: _,
             placed: _,
             unplaced: _,
@@ -1253,9 +1279,12 @@ impl SyncResult {
         self.blind_sent.extend(later.blind_sent);
         self.unsigned.extend(later.unsigned);
         self.refused.extend(later.refused);
+        self.refused_unsent.extend(later.refused_unsent);
         self.flagged.extend(later.flagged);
         self.moved.extend(later.moved);
         self.deleted.extend(later.deleted);
+        self.originals_gone.extend(later.originals_gone);
+        self.delete_refused.extend(later.delete_refused);
         self.created.extend(later.created);
         self.placed.extend(later.placed);
         self.unplaced.extend(later.unplaced);
@@ -1900,7 +1929,7 @@ fn is_zero_usize(n: &usize) -> bool {
     *n == 0
 }
 
-fn is_zero_u32(n: &u32) -> bool {
+pub(crate) fn is_zero_u32(n: &u32) -> bool {
     *n == 0
 }
 
@@ -2391,7 +2420,7 @@ mod tests {
         let result = SyncResult {
             flagged: vec![FlagsPushed { folder: "INBOX".into(), uid: 7, read: Some(true), ..Default::default() }],
             moved: vec![
-                Moved { message: 12, from: "INBOX".into(), uid: 7, to_folder: 4, new_uid: 31, uid_validity: 9, gone: false },
+                Moved { message: 12, from: "INBOX".into(), uid: 7, to_folder: 4, new_uid: 31, uid_validity: 9, ..Default::default() },
                 Moved { gone: true, ..Default::default() },
             ],
             deleted: vec![Deleted { from: "Trash".into(), uid: 2 }],

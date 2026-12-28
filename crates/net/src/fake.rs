@@ -369,6 +369,9 @@ pub struct ImapWorld {
     pub hang_up_at_uid: Option<u32>,
     /// Answer NO to every command, once signed in, whose line has one of these in it.
     pub refuse: Vec<String>,
+    /// Answer this many more commands of signed-in sessions; then say NO `[LIMIT]` to one, and
+    /// close every session at its next command, as a server that counts a user's commands does.
+    pub commands_left: Option<usize>,
     /// Hang up instead of answering a command whose line has this in it.
     pub hang_up_on: Option<String>,
     /// Once, keep a message put in a mailbox by an APPEND whose line has this in it, and hang up
@@ -532,6 +535,10 @@ pub struct SmtpWorld {
     pub hang_up_after_data: bool,
     /// Hang up on MAIL FROM, before any of the message is asked for.
     pub hang_up_on_mail: bool,
+    /// What to answer MAIL FROM before hanging up on the rest ("421 4.7.0 too many messages").
+    pub turn_down_on_mail: String,
+    /// Hang up when a recipient with this address is named, before the message is asked for.
+    pub hang_up_on_recipient: String,
     pub delivered: Vec<Delivery>,
     /// Every line received (not the messages).
     pub log: Vec<String>,
@@ -791,6 +798,17 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                 return;
             }
             continue;
+        }
+        if signed_in && let Some(left) = world.commands_left {
+            if left == 0 {
+                return;
+            }
+            world.commands_left = Some(left - 1);
+            if left == 1 {
+                drop(world);
+                let _ = reader.get_mut().write_all(format!("{tag} NO [LIMIT] Too many requests, retry in 46 seconds\r\n").as_bytes());
+                continue;
+            }
         }
         if signed_in && world.refuse.iter().any(|text| line.contains(text.as_str())) {
             drop(world);
@@ -1505,6 +1523,10 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             if world.hang_up_on_mail {
                 return;
             }
+            if !world.turn_down_on_mail.is_empty() {
+                let _ = reader.get_mut().write_all(format!("{}\r\n", world.turn_down_on_mail).as_bytes());
+                return;
+            }
             if ((world.auth && !world.auth_optional) || !world.token.is_empty()) && !signed_in {
                 "530 5.7.0 sign in first".to_string()
             } else {
@@ -1514,6 +1536,9 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             }
         } else if upper.starts_with("RCPT TO:") {
             let address = path(&line);
+            if !address.is_empty() && address == world.hang_up_on_recipient {
+                return;
+            }
             if world.deny_relay && !signed_in {
                 "554 5.7.1 <Relay access denied>".to_string()
             } else if world.refuse.contains(&address) {
