@@ -858,7 +858,6 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
                 said.push(e.to_string());
             }
         }
-        }
     }
     counts["contacts"] = json!(contacts);
     // (A new contact whose answer was lost and that no whole read of its book has ruled in or out
