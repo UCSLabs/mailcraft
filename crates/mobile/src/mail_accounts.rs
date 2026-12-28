@@ -317,7 +317,8 @@ impl Core {
     async fn check_servers(&self, account: Account, password: Secret, asked: Asked) -> Checked {
         let (incoming, outgoing) = (Account { outgoing: None, ..account.clone() }, Account { incoming: None, ..account });
         for (server, one) in [(MailServerRole::Incoming, incoming), (MailServerRole::Outgoing, outgoing)] {
-            let Some(port) = one.incoming.as_ref().or(one.outgoing.as_ref()).map(|s| s.port) else { continue };
+            let asked_at = one.incoming.as_ref().map(mailcraft_net::imap_port).or(one.outgoing.as_ref().map(mailcraft_net::smtp_port));
+            let Some(port) = asked_at else { continue };
             match self.check_server(one, (server, port), password.clone(), asked.clone()).await {
                 Checked::Good => {}
                 no => return no,

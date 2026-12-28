@@ -357,6 +357,21 @@ fn a_refused_password_is_forgotten_and_the_next_one_is_kept_once_the_servers_tak
     assert_eq!(listed(&core, FolderKind::Inbox).len(), 1);
 }
 
+/// A server kept without a port is asked at the usual one, and that is the one named.
+#[test]
+fn the_port_that_was_asked_is_named_when_the_account_names_none() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, _platform) = core();
+    let account = added(&core, &imap, &smtp);
+    // (A label no name may have, so nobody is asked for it.)
+    let unknown = format!("{}.example", "a".repeat(80));
+    for (security, usual) in [("tls", 993), ("starttls", 143)] {
+        run(&core, "account.edit", json!({"id": account, "incoming": {"host": unknown, "security": security}}));
+        let (server, port, trouble, _) = failed_server(block_on(core.enter_password(account, PASSWORD.into())).unwrap());
+        assert_eq!((server, port, trouble), (MailServerRole::Incoming, usual, ServerTrouble::NameNotFound));
+    }
+}
+
 #[test]
 fn removing_the_account_and_forgetting_the_sign_ins_take_the_password() {
     let (imap, smtp) = servers(Vec::new());

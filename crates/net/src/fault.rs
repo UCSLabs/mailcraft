@@ -4,9 +4,11 @@
 //! that shows it beside the fields it is about.
 
 use mailcraft_i18n::Text;
+use mailcraft_model::Server;
 use mailcraft_proto::ProtoError;
 
 use crate::NetError;
+use crate::transport::{self, Service};
 
 /// What kind of trouble a mail server gave.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,12 +30,25 @@ pub enum ServerFault {
     Other,
 }
 
+/// The port `server`, for incoming mail over IMAP, is asked at: its own, or the usual one for its
+/// security when it names none.
+pub fn imap_port(server: &Server) -> u16 {
+    transport::port(server, Service::Imap)
+}
+
+/// [`imap_port`] of a server for outgoing mail over SMTP.
+pub fn smtp_port(server: &Server) -> u16 {
+    transport::port(server, Service::Smtp)
+}
+
 impl NetError {
     /// What kind of trouble the error is.
     pub fn fault(&self) -> ServerFault {
         match self {
-            NetError::Connect { reason, .. } => crate::transport::connect_fault(reason),
+            NetError::Connect { reason, .. } => transport::connect_fault(reason),
             NetError::Tls { .. } | NetError::Certificate(_) => ServerFault::NotSecure,
+            // (Offered, and then refused: the check goes no further without it.)
+            NetError::Refused { command: "STARTTLS", .. } => ServerFault::NotSecure,
             NetError::Proto(e) if e.is_unanswered() => ServerFault::NoAnswer,
             NetError::Proto(ProtoError::Auth(_)) => ServerFault::SignInRefused,
             // (A server too busy for a sign-in says nothing of the password.)

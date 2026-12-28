@@ -74,10 +74,11 @@ impl ProtoError {
         matches!(self, ProtoError::Auth(why) if why.template == oauthbearer::scope_missing_said().template)
     }
 
-    /// Whether the server was reached and then said nothing in the time it is given. Told by our own
-    /// words, never by anything the server wrote.
+    /// Whether the server was reached and then said nothing in the time it is given, before the
+    /// password was sent or [after](Self::after_password). Told by our own words, never by anything
+    /// the server wrote.
     pub fn is_unanswered(&self) -> bool {
-        matches!(self, ProtoError::Io(why) if why.template == line::too_long_said().template)
+        matches!(self, ProtoError::Io(why) | ProtoError::SignInBusy(why) if why.template == line::too_long_said().template)
     }
 
     /// What a sign-in that ended with this error came to once the password was `sent`: anything but

@@ -3,6 +3,7 @@
 //! What kind of trouble a mail server gave, from real connections to this machine. Every name and
 //! password is invented.
 
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::time::Duration;
 
@@ -51,6 +52,12 @@ fn a_server_that_says_nothing_did_not_answer() {
     assert_eq!((imap.fault(), smtp.fault()), (ServerFault::NoAnswer, ServerFault::NoAnswer), "{imap:?} {smtp:?}");
     let unanswered = NetError::Connect { host: "mail.example.org".into(), reason: mailcraft_i18n::said!("the server didn't answer") };
     assert_eq!(unanswered.fault(), ServerFault::NoAnswer);
+    // Nor did one that goes silent once it has the password; one that is busy then did.
+    for silent in [imap, smtp] {
+        let NetError::Proto(e) = silent else { panic!("{silent:?}") };
+        assert_eq!(NetError::Proto(e.after_password(true)).fault(), ServerFault::NoAnswer);
+    }
+    assert_eq!(NetError::Proto(ProtoError::SignInBusy("try again later".into())).fault(), ServerFault::Other);
     // A server that hangs up answered, in its way.
     let gone = NetError::Proto(ProtoError::Io("the server closed the connection".into()));
     assert_eq!(gone.fault(), ServerFault::Other);
@@ -64,6 +71,29 @@ fn no_encryption_to_be_had_is_not_a_wrong_password() {
     let plain = check(&to(Security::StartTls));
     assert_eq!((plain.fault(), plain.reason().to_string().as_str()), (ServerFault::NotSecure, "the server doesn't offer STARTTLS"));
     assert_eq!(check(&to(Security::Tls)).fault(), ServerFault::NotSecure);
+}
+
+#[test]
+fn a_refused_starttls_is_no_secure_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut out = stream.try_clone().unwrap();
+        out.write_all(b"220 mail.example.org\r\n").unwrap();
+        for line in BufReader::new(stream).lines() {
+            let reply: &[u8] = match line.unwrap_or_default().split(' ').next() {
+                Some("EHLO") => b"250-mail.example.org\r\n250 STARTTLS\r\n",
+                Some("STARTTLS") => b"454 TLS temporarily unavailable\r\n",
+                _ => return,
+            };
+            out.write_all(reply).unwrap();
+        }
+    });
+    let refused = check(&Account { outgoing: at("127.0.0.1", port, Security::StartTls), ..incoming(None) });
+    server.join().unwrap();
+    assert_eq!(refused.fault(), ServerFault::NotSecure, "{refused:?}");
+    assert!(refused.reason().to_string().contains("TLS temporarily unavailable"), "{refused:?}");
 }
 
 #[test]
