@@ -6424,7 +6424,7 @@ msgid "Encryption"
 msgstr "Chiffrement"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "End"
 msgstr "Fin"
@@ -19671,7 +19671,7 @@ msgid "Stand this calendar beside the others"
 msgstr "Placer ce calendrier à côté des autres"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "Start"
 msgstr "Début"
@@ -26335,6 +26335,12 @@ msgstr "Heures de travail"
 #, fuzzy
 msgid "Working Offline"
 msgstr "Travail hors connexion"
+
+#. interface
+#: crates/ui-egui/src/work_days.rs
+#, fuzzy
+msgid "Working days"
+msgstr "Jours ouvrés"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

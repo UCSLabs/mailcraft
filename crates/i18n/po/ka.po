@@ -6815,7 +6815,7 @@ msgid "Encryption"
 msgstr "დაშიფვრა"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "End"
 msgstr "დასასრული"
@@ -20264,7 +20264,7 @@ msgid "Stand this calendar beside the others"
 msgstr "ამ კალენდრის სხვების გვერდით განთავსება"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "Start"
 msgstr "დაწყება"
@@ -26975,6 +26975,12 @@ msgstr "სამუშაო საათები"
 #, fuzzy
 msgid "Working Offline"
 msgstr "ოფლაინ მუშაობა"
+
+#. interface
+#: crates/ui-egui/src/work_days.rs
+#, fuzzy
+msgid "Working days"
+msgstr "სამუშაო დღეები"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

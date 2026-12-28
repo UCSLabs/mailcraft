@@ -799,7 +799,7 @@ fn choice_row<T: Copy + PartialEq>(
 }
 
 /// A labelled row: the label on the left, the control after it.
-fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
+pub(crate) fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     crate::rtl::line(ui, |ui| {
         let t = Tokens::get(ui.ctx());
         // A label longer than the column, as a translation can be, pushes its control along.
@@ -1379,13 +1379,14 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         });
         ui.label("–");
         egui::ComboBox::from_id_salt("opt_work_end").selected_text(hour(prefs.work_end)).show_ui(ui, |ui| {
-            for h in (prefs.work_start + 1)..=24 {
+            for h in prefs.work_start.saturating_add(1)..=24 {
                 if ui.selectable_label(h == prefs.work_end, hour(h)).clicked() {
                     set(app, json!({"workEnd": h}));
                 }
             }
         });
     });
+    crate::work_days::rows(app, ui);
     // (The mailbox's own working hours are the ones in effect unless this says otherwise.)
     crate::calendar_view::work_hours_option(app, ui);
     row(ui, tl!("Reminder for new appointments"), |ui| {

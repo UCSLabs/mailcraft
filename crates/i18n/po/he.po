@@ -6815,7 +6815,7 @@ msgid "Encryption"
 msgstr "הצפנה"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "End"
 msgstr "סיום"
@@ -20265,7 +20265,7 @@ msgid "Stand this calendar beside the others"
 msgstr "הצגת לוח שנה זה לצד האחרים"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "Start"
 msgstr "התחלה"
@@ -26977,6 +26977,12 @@ msgstr "שעות עבודה"
 #, fuzzy
 msgid "Working Offline"
 msgstr "עבודה במצב לא מקוון"
+
+#. interface
+#: crates/ui-egui/src/work_days.rs
+#, fuzzy
+msgid "Working days"
+msgstr "ימי עבודה"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

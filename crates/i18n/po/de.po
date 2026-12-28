@@ -6516,7 +6516,7 @@ msgid "Encryption"
 msgstr "Verschlüsselung"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/work_days.rs
 msgid "End"
 msgstr "Ende"
 
@@ -19298,7 +19298,7 @@ msgid "Stand this calendar beside the others"
 msgstr "Diesen Kalender neben die anderen stellen"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "Start"
 msgstr "Beginn"
@@ -25699,6 +25699,12 @@ msgstr "Arbeitszeit"
 #: crates/ui-egui/src/chrome.rs
 msgid "Working Offline"
 msgstr "Offline arbeiten"
+
+#. interface
+#: crates/ui-egui/src/work_days.rs
+#, fuzzy
+msgid "Working days"
+msgstr "Arbeitstage"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

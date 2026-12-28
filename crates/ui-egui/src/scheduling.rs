@@ -472,9 +472,9 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, view: &mut View, meeting: &Me
 
     // The meeting's own time, in minutes of the day shown.
     let span = meeting.span.map(|(start, end)| (midnight.minutes_until(start), midnight.minutes_until(end))).filter(|(start, end)| end >= start);
-    let prefs = &app.session.prefs;
-    let working = prefs.work_days.contains(&meeting.day.weekday());
-    let (work_start, work_end) = (u32::from(prefs.work_start.min(24)) * 60, u32::from(prefs.work_end.min(24)) * 60);
+    // The working hours in effect, as the calendar shades them.
+    let work = mailcraft_engine::cmd::calendar_settings::work_hours(&app.session);
+    let work_start = work.start_on(meeting.day.weekday());
     let legend_h = 44.0;
     let grid_h = (height - legend_h).max(HEAD_H + 2.0 * ROW_H);
     let content = vec2(NAME_W + f32::from(DAY as u16) * MINUTE_W, HEAD_H + rows.len() as f32 * ROW_H);
@@ -482,7 +482,7 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, view: &mut View, meeting: &Me
     let mut area = egui::ScrollArea::both().id_salt(("scheduling", window)).max_height(grid_h).auto_shrink([false, false]);
     if !std::mem::replace(&mut view.placed, true) {
         // To begin with: the working day, or the meeting when that starts before it.
-        let first = span.map_or(i64::from(work_start), |(start, _)| start.min(i64::from(work_start)));
+        let first = span.map_or(work_start, |(start, _)| start.min(work_start));
         area = area.horizontal_scroll_offset(((first - 60).clamp(0, i64::from(DAY)) as f32) * MINUTE_W);
     }
     let frame = egui::Frame::NONE.stroke(Stroke::new(1.0, t.border)).corner_radius(4.0);
@@ -500,8 +500,8 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, view: &mut View, meeting: &Me
             let painter = ui.painter().with_clip_rect(grid);
             // The hours outside the working day are darker.
             painter.rect_filled(grid, 0.0, t.off_hours);
-            if working && work_end > work_start {
-                let hours = Rect::from_min_max(pos2(x_of(work_start as f32), grid.min.y), pos2(x_of(work_end as f32), grid.max.y));
+            for (from, to) in work.spans(meeting.day.weekday()) {
+                let hours = Rect::from_min_max(pos2(x_of(from as f32), grid.min.y), pos2(x_of(to as f32), grid.max.y));
                 painter.rect_filled(hours, 0.0, t.surface);
             }
             for half in 0..=48u16 {

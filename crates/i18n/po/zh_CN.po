@@ -6804,7 +6804,7 @@ msgid "Encryption"
 msgstr "加密"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "End"
 msgstr "结束"
@@ -20220,7 +20220,7 @@ msgid "Stand this calendar beside the others"
 msgstr "将此日历与其他日历并排显示"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "Start"
 msgstr "开始"
@@ -26902,6 +26902,12 @@ msgstr "工作时间"
 #, fuzzy
 msgid "Working Offline"
 msgstr "离线工作"
+
+#. interface
+#: crates/ui-egui/src/work_days.rs
+#, fuzzy
+msgid "Working days"
+msgstr "工作日"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

@@ -23,7 +23,7 @@ fn any_day_can_be_the_first_of_the_week() {
             .expect("the choice, with the day in effect")
             .click();
         w.run_steps(3);
-        w.get_all_by_label(day.name()).last().expect("the day is offered").click();
+        w.get_by_role_and_label(Role::Button, day.name()).click();
         w.run_steps(3);
         assert_eq!(w.state().session.prefs.week_start, day);
     }

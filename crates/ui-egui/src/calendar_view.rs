@@ -3413,7 +3413,6 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
     let (from, to) = calendar_range(&app.session);
     // Home and End go to the ends of the working day: the mailbox's own, or the local options'.
     let work = calendar_settings::work_hours(&app.session);
-    let (work_start, work_end) = (work.start.clamp(0, DAY_MINUTES - 60), work.end.clamp(0, DAY_MINUTES));
     let in_view = |day: &Date| (from..=to).contains(day);
     let selected = app.session.sel.event.and_then(|id| {
         let e = app.session.mailbox.event(id)?;
@@ -3432,7 +3431,7 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
             // today is in view, in the block of the calendar being worked in, and goes no further.
             let today = app.session.today();
             let day = [today, app.session.view.date].into_iter().find(in_view).unwrap_or(from);
-            let slot = if month { Slot::day(day) } else { Slot::timed(day, work_start, scale.slot) };
+            let slot = if month { Slot::day(day) } else { Slot::timed(day, work.start_on(day.weekday()), scale.slot) };
             let current = mailcraft_engine::cmd::calendar::current_calendar(&app.session);
             return place(app, ctx, frame, slot.in_calendar(front_of(app, current)));
         }
@@ -3445,7 +3444,7 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
             Key::ArrowLeft | Key::ArrowRight => day.add_days(dir),
             Key::ArrowUp | Key::ArrowDown if month => day.add_days(7 * dir),
             // Out of the row of whole days, down into the hours.
-            Key::ArrowDown => return place(app, ctx, frame, Slot::timed(day, work_start, scale.slot).in_calendar(slot.calendar)),
+            Key::ArrowDown => return place(app, ctx, frame, Slot::timed(day, work.start_on(day.weekday()), scale.slot).in_calendar(slot.calendar)),
             // The first and the last day of the week.
             Key::Home | Key::End if month => from.add_days(from.days_until(day).div_euclid(7) * 7 + if back { 0 } else { 6 }),
             Key::PageUp | Key::PageDown if month => return app.run(if back { "view.previous" } else { "view.next" }, json!({})).is_ok(),
@@ -3470,8 +3469,8 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
             Key::ArrowDown => at + step,
             Key::PageUp => at - screen * step,
             Key::PageDown => at + screen * step,
-            Key::Home => work_start,
-            Key::End => work_end - step,
+            Key::Home => work.start_on(day.weekday()),
+            Key::End => work.on(day.weekday()).1 - step,
             Key::ArrowLeft | Key::ArrowRight if !shift => return place(app, ctx, frame, slot.on_day(day.add_days(dir), step)),
             _ => return false,
         };
@@ -4548,22 +4547,23 @@ fn hour_grid(app: &mut MailApp, ui: &mut Ui, g: &Grid, frame: &mut Frame, segs: 
     let now = app.session.local_now();
     // The working hours in effect: the mailbox's own, or the ones of the local options.
     let work = calendar_settings::work_hours(&app.session);
-    let (work_start, work_end) = (work.start.clamp(0, DAY_MINUTES), work.end.clamp(0, DAY_MINUTES));
     // The second time zone of the time bar: how many minutes its clock is ahead of the calendar's.
     let ahead = mailcraft_engine::cmd::zones::second_zone(&app.session).map(|zone| {
         let at = bar_instant(app, g);
         i64::from(zone.offset_at(at)) - i64::from(app.session.offset_at(at))
     });
 
-    // The first time, and when the view or the time scale changes, the working day starts near
-    // the top.
+    // The first time, and when the view or the time scale changes, the earliest working day in
+    // view starts near the top.
     let view = (app.session.view.calendar, scale.slot);
     let memory = egui::Id::unique(GRID_VIEW_ID);
     let shown: Option<(CalView, i64)> = ui.ctx().data(|d| d.get_temp(memory));
     ui.ctx().data_mut(|d| d.insert_temp(memory, view));
     let mut area = egui::ScrollArea::vertical().id_salt("calendar_hours").auto_shrink([false, false]);
     if shown != Some(view) {
-        area = area.vertical_scroll_offset(scale.y((work_start - 60).max(0)));
+        let working = g.days.iter().map(|day| day.weekday()).filter(|day| work.days.contains(day));
+        let first = working.map(|day| work.start_on(day)).min().unwrap_or(work.start.clamp(0, DAY_MINUTES));
+        area = area.vertical_scroll_offset(scale.y((first - 60).max(0)));
     }
     let reveal = frame.reveal.take();
     area.show(ui, |ui| {
@@ -4589,8 +4589,8 @@ fn hour_grid(app: &mut MailApp, ui: &mut Ui, g: &Grid, frame: &mut Frame, segs: 
                 let col = cols.span(i, i, top, rect.max.y);
                 let (lit, off) = if *day == g.today { (t.today, mix(t.off_hours, t.today, 0.6)) } else { (t.surface, t.off_hours) };
                 p.rect_filled(col, 0.0, off);
-                if work.days.contains(&day.weekday()) && work_end > work_start {
-                    let hours = Rect::from_min_max(pos2(col.min.x, top + scale.y(work_start)), pos2(col.max.x, top + scale.y(work_end)));
+                for (from, to) in work.spans(day.weekday()) {
+                    let hours = Rect::from_min_max(pos2(col.min.x, top + scale.y(from)), pos2(col.max.x, top + scale.y(to)));
                     p.rect_filled(hours, 0.0, lit);
                 }
             }
@@ -8684,6 +8684,16 @@ mod tests {
         rig.click(after_noon(&rig, 1.0), 1);
         rig.key(Key::Home);
         assert_eq!(rig.pick().map(|pick| pick.0), Some(at(wednesday, 8, 0)));
+        // Wednesday has hours of its own (#2831), and Thursday the usual ones.
+        rig.run("file.options", json!({"workHours": {"wed": ["09:30", "12:00"]}}));
+        rig.click(after_noon(&rig, 1.0), 1);
+        rig.key(Key::Home);
+        assert_eq!(rig.pick().map(|pick| pick.0), Some(at(wednesday, 9, 30)));
+        rig.key(Key::End);
+        assert_eq!(rig.pick().map(|pick| pick.0), Some(at(wednesday, 11, 30)));
+        rig.key(Key::ArrowRight);
+        rig.key(Key::Home);
+        assert_eq!(rig.pick().map(|pick| pick.0), Some(at(d(2026, 10, 15), 8, 0)));
         rig.run("view.workHours", json!({"own": false}));
         assert_eq!(hours(&rig), (5, 840, 1320, true));
 

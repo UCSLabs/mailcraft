@@ -484,6 +484,9 @@ mod window_alt_tests;
 pub mod window_geometry;
 pub mod window_places;
 pub mod windows;
+mod work_days;
+#[cfg(test)]
+mod work_days_tests;
 #[cfg(test)]
 mod writing_tools_tests;
 #[cfg(test)]

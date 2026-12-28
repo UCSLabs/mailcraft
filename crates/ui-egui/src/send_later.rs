@@ -64,7 +64,7 @@ impl Ask {
         let now = s.now();
         let at = current.filter(|at| *at > now).unwrap_or_else(|| {
             let wall = s.wall_at(now);
-            let morning = DateTime { date: wall.date.add_days(1), hour: s.prefs.work_start.min(23), minute: 0, second: 0 };
+            let morning = mailcraft_engine::cmd::calendar_settings::day_start(s, wall.date.add_days(1));
             s.instant_of(morning)
         });
         let wall = s.wall_at(at);

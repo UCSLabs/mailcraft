@@ -1511,7 +1511,7 @@ mod event {
             if day == now.date {
                 DateTime::at_midnight(day).add_minutes((i64::from(now.minutes_of_day()) / 30 + 1) * 30)
             } else {
-                DateTime { hour: s.prefs.work_start.min(23), ..DateTime::at_midnight(day) }
+                mailcraft_engine::cmd::calendar_settings::day_start(s, day)
             }
         };
         let read = |text: Option<&str>| text.and_then(|t| mailcraft_time::parse_iso(t).map(|(at, _)| (at, t.trim().contains(['T', 't', ' ']))));
@@ -2400,7 +2400,7 @@ mod event {
                 (f.zones, f.had_zones, f.start_zone, f.end_zone) = (true, true, zone.id(), ends_in.id());
                 f.repeat = Repeat::of(e.recurrence.as_ref(), first.date);
             }
-            let clock = DateTime { hour: s.prefs.work_start.min(23), ..DateTime::at_midnight(start.date) };
+            let clock = mailcraft_engine::cmd::calendar_settings::day_start(s, start.date);
             f.set_span(start, end, e.all_day, clock, s.prefs.twelve_hour);
             f.baseline = f.fields();
             // Opened to take up another time somebody proposed: that time is in its fields, for
@@ -4258,7 +4258,7 @@ mod task {
     use mailcraft_engine::Session;
     use mailcraft_engine::cmd::{tasks, tasks_remote};
     use mailcraft_model::{Id, Importance};
-    use mailcraft_time::{Date, time_short};
+    use mailcraft_time::{Date, DateTime};
     use serde_json::{Map, Value, json};
 
     use super::kit::{
@@ -4306,8 +4306,8 @@ mod task {
         completed: bool,
         /// The task was complete when the form opened.
         was_completed: bool,
-        /// The hour a reminder gets when only its day is given (the start of the working day).
-        day_start: u8,
+        /// The working hours: a reminder with only its day given gets the time work starts then.
+        work: mailcraft_engine::cmd::calendar_settings::WorkHours,
         error: String,
         focus: bool,
         /// The fields as the form opened; OK sends what differs from them.
@@ -4320,7 +4320,7 @@ mod task {
     impl TaskForm {
         /// A new task, prefilled from `p` (`title`, `due`, `start`, `notes`, `importance`).
         pub fn new(s: &Session, p: &Value) -> TaskForm {
-            let mut f = TaskForm { day_start: s.prefs.work_start.min(23), focus: true, ..Default::default() };
+            let mut f = TaskForm { work: mailcraft_engine::cmd::calendar_settings::work_hours(s), focus: true, ..Default::default() };
             // What OK sends is what differs from an empty form.
             f.baseline = f.fields();
             let text = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
@@ -4351,7 +4351,7 @@ mod task {
                 notes: t.notes.clone(),
                 completed: t.is_complete(),
                 was_completed: t.is_complete(),
-                day_start: s.prefs.work_start.min(23),
+                work: mailcraft_engine::cmd::calendar_settings::work_hours(s),
                 focus: true,
                 ..Default::default()
             };
@@ -4386,13 +4386,18 @@ mod task {
             self.title.trim()
         }
 
+        /// When work starts on `day`.
+        fn work_starts(&self, day: Date) -> DateTime {
+            DateTime::at_midnight(day).add_minutes(self.work.start_on(day.weekday()))
+        }
+
         /// What `tasks.new` gets as the reminder: `2026-10-16T09:00`, or `null` for none. A day
         /// without a time is reminded at the start of the working day.
         fn reminder(&self) -> Value {
             let (date, time) = (self.remind_date.trim(), self.remind_time.trim());
             match (date.is_empty(), time.is_empty(), Date::parse_iso(date)) {
                 (true, true, _) => Value::Null,
-                (false, true, Some(day)) => json!(format!("{}T{:02}:00", day.iso(), self.day_start)),
+                (false, true, Some(day)) => json!(format!("{}T{}", day.iso(), self.work_starts(day).time_short(false))),
                 _ => json!(stamp(date, time)),
             }
         }
@@ -4518,8 +4523,11 @@ mod task {
                 row(ui, tl!("Reminder"), |ui| {
                     let timed = !self.remind_time.trim().is_empty();
                     // A day picked for the reminder brings a time with it.
-                    if pass.date(ui, "remind_date", &mut self.remind_date, timed) && !timed && Date::parse_iso(&self.remind_date).is_some() {
-                        self.remind_time = time_short(self.day_start, 0, pass.twelve);
+                    if pass.date(ui, "remind_date", &mut self.remind_date, timed)
+                        && !timed
+                        && let Some(day) = Date::parse_iso(&self.remind_date)
+                    {
+                        self.remind_time = self.work_starts(day).time_short(pass.twelve);
                     }
                     pass.time(ui, "remind_time", &mut self.remind_time, false, None);
                     date_note(ui, &self.remind_date, timed);

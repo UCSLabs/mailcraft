@@ -165,7 +165,7 @@ impl ProposeTime {
         dialog.current = when_text(start, end, all_day, twelve);
         // It opens on the time the meeting has, for the owner to move.
         let (start, end) = if all_day {
-            let nine = DateTime { hour: app.session.prefs.work_start.min(23), ..DateTime::at_midnight(start.date) };
+            let nine = mailcraft_engine::cmd::calendar_settings::day_start(&app.session, start.date);
             (nine, nine.add_minutes(60))
         } else {
             (start, end.max(start.add_minutes(1)))

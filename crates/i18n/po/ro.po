@@ -6823,7 +6823,7 @@ msgid "Encryption"
 msgstr "Criptare"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "End"
 msgstr "Sfârșit"
@@ -20293,7 +20293,7 @@ msgid "Stand this calendar beside the others"
 msgstr "Așezați acest calendar lângă celelalte"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "Start"
 msgstr "Început"
@@ -27033,6 +27033,12 @@ msgstr "Program de lucru"
 #, fuzzy
 msgid "Working Offline"
 msgstr "Lucru offline"
+
+#. interface
+#: crates/ui-egui/src/work_days.rs
+#, fuzzy
+msgid "Working days"
+msgstr "Zile lucrătoare"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

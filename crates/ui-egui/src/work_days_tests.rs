@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! File › Options › Calendar: the working days and each one's hours (#2831), and what the
+//! calendar and the dialogs make of them.
+
+use egui::accesskit::Role;
+use egui_kittest::kittest::Queryable;
+use mailcraft_engine::cmd::calendar_settings::work_hours;
+use mailcraft_time::Weekday;
+use serde_json::json;
+
+use crate::people_view::testing::{self, Window};
+
+fn options_window() -> Window {
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    w.run_steps(5);
+    w
+}
+
+fn shot(w: &mut Window, name: &str) {
+    if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+        w.render().unwrap().save(std::path::Path::new(&dir).join(format!("{name}.png"))).unwrap();
+    }
+}
+
+fn tick(w: &mut Window, day: &str) {
+    w.get_by_role_and_label(Role::CheckBox, day).scroll_to_me();
+    w.run_steps(4);
+    w.get_by_role_and_label(Role::CheckBox, day).click();
+    w.run_steps(4);
+}
+
+#[test]
+fn a_day_is_ticked_and_given_its_own_hours() {
+    let mut w = options_window();
+    tick(&mut w, tl!("Saturday"));
+    assert!(w.state().session.prefs.work_days.contains(&Weekday::Sat));
+    shot(&mut w, "work-days");
+    let start = format!("{}: {}", tl!("Saturday"), tl!("Start"));
+    w.get_by_role_and_label(Role::ComboBox, &start).click();
+    w.run_steps(4);
+    let half_past_nine = crate::dates::time(9, 30, w.state().session.prefs.twelve_hour);
+    w.get_by_role_and_label(Role::Button, &half_past_nine).click_accesskit();
+    w.run_steps(4);
+    let work = work_hours(&w.state().session);
+    assert_eq!((work.on(Weekday::Sat), work.on(Weekday::Fri)), ((570, 1020), (480, 1020)));
+    // Off again: no hours to choose, and they are kept for when it is ticked once more.
+    tick(&mut w, tl!("Saturday"));
+    let session = &w.state().session;
+    assert_eq!((work_hours(session).spans(Weekday::Sat), session.prefs.day_hours.len()), (vec![], 1));
+}
+
+#[test]
+fn the_last_working_day_stays() {
+    let mut w = options_window();
+    w.state_mut().execute("file.options", json!({"workDays": ["wed"]})).unwrap();
+    w.run_steps(4);
+    tick(&mut w, tl!("Wednesday"));
+    assert_eq!(w.state().session.prefs.work_days, [Weekday::Wed]);
+}
+
+/// Hours nobody would set, as a settings file can have them, still draw.
+#[test]
+fn odd_settings_are_drawn() {
+    let mut w = options_window();
+    for (start, end) in [(200, 3), (255, 255), (0, 0), (24, 24), (23, 255)] {
+        let prefs = &mut w.state_mut().session.prefs;
+        (prefs.work_start, prefs.work_end) = (start, end);
+        w.run_steps(3);
+    }
+    w.state_mut().session.prefs.work_days.clear();
+    w.run_steps(3);
+}
+
+#[test]
+fn the_calendar_shows_each_days_hours() {
+    let mut w = testing::window("view.week");
+    w.state_mut().execute("file.options", json!({"workHours": {"fri": ["10:30", "13:00"], "mon": ["06:00", "12:00"]}})).unwrap();
+    w.run_steps(5);
+    // Drawn as working time, a day after the other: Monday, Tuesday, (today has its own colour,)
+    // Thursday and Friday.
+    let surface = crate::theme::Tokens::get(&w.ctx).surface;
+    let lit: Vec<f32> = w
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Rect(r) if r.fill == surface => Some(r.rect.height()),
+            _ => None,
+        })
+        .collect();
+    let hours = |days: &[f32]| days.iter().zip([6.0, 9.0, 9.0, 2.5]).all(|(h, want)| (h / days[1] * 9.0 - want).abs() < 0.01);
+    assert!(lit.windows(4).any(hours), "{lit:?}");
+    shot(&mut w, "work-days-week");
+    w.state_mut().execute("ui.theme", json!({"value": "dark"})).unwrap();
+    w.run_steps(5);
+    shot(&mut w, "work-days-week-dark");
+}

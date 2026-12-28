@@ -6804,7 +6804,7 @@ msgid "Encryption"
 msgstr "Titkosítás"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "End"
 msgstr "Vége"
@@ -20231,7 +20231,7 @@ msgid "Stand this calendar beside the others"
 msgstr "Naptár megjelenítése a többi mellett"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "Start"
 msgstr "Indítás"
@@ -26935,6 +26935,12 @@ msgstr "Munkaidő"
 #, fuzzy
 msgid "Working Offline"
 msgstr "Kapcsolat nélküli munka"
+
+#. interface
+#: crates/ui-egui/src/work_days.rs
+#, fuzzy
+msgid "Working days"
+msgstr "Munkanapok"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

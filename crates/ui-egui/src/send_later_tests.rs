@@ -56,6 +56,21 @@ fn delay_delivery_without_a_time_asks_for_one_and_sets_it() {
     assert!(at > NOW, "the next morning");
 }
 
+/// The time offered is when the next day's work starts, by that day's own hours (#2831).
+#[test]
+fn delay_delivery_offers_the_start_of_the_next_days_work() {
+    let (mut h, account) = window();
+    h.state_mut().run("file.options", json!({"workHours": {"thu": ["09:30", "13:00"]}})).unwrap();
+    write(&mut h, account);
+    h.state_mut().run("compose.delay", json!({})).unwrap();
+    h.run_steps(3);
+    h.get_by_label("OK").click();
+    h.run_steps(3);
+    let s = &h.state().session;
+    let at = s.wall_at(s.compose.as_ref().unwrap().send_at.expect("a time was set"));
+    assert_eq!((at.date.iso(), at.time_short(false)), ("2026-10-15".to_string(), "09:30".to_string()));
+}
+
 #[test]
 fn a_message_waiting_in_the_outbox_says_when_it_goes_and_can_be_cancelled() {
     let (mut h, account) = window();

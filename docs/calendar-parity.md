@@ -20,7 +20,7 @@ server; what has met the real Microsoft 365 service is only what the owner has u
 | Go to Date (Ctrl+G) | Done |
 | Alt+1…0 shows that many days; Alt+= month, Alt+- week | Done |
 | Half-hour time scale by default; 60, 15, 10, 6 and 5 minutes on request | Done (right-click the time bar, View › Time Scale, or File › Options); no minute labels at the fine scales yet |
-| Working hours lighter than the rest, from the owner's settings (start, end, days) | Done: the mailbox's own (days, start, end; asked for once an hour, and it takes the permission to read mailbox settings) for the shading, Work Week's days and Home/End, the local options until they come and whenever File › Options › "Use my own working hours" is ticked. The hours are those of the zone the mailbox keeps them in, shown by the clock the calendar is shown by (a mailbox in Pacific time that works 8 to 5 is shaded 11 to 8 on a calendar in New York); a zone this program doesn't know leaves them as written. The first day of the week stays a local option: the mailbox's settings as Microsoft Graph gives them don't have it |
+| Working hours lighter than the rest, from the owner's settings (start, end, days) | Done: each day of the week is a working day or not, with hours of its own where they differ (File › Options › Calendar, `file.options`' `workHours`), which the Scheduling Assistant shades too and new appointments, reminders and flags go by. The mailbox's own (days, start, end; asked for once an hour, and it takes the permission to read mailbox settings) are used for all of that, Work Week's days and Home/End too, the local options until they come and whenever File › Options › "Use my own working hours" is ticked. The hours are those of the zone the mailbox keeps them in, shown by the clock the calendar is shown by (a mailbox in Pacific time that works 8 to 5 is shaded 11 to 8 on a calendar in New York); a zone this program doesn't know leaves them as written. The first day of the week stays a local option: the mailbox's settings as Microsoft Graph gives them don't have it |
 | A line at the present time | Done |
 | A time zone for the calendar, with a label over the time bar; a second time zone beside it | Done: File › Options › Calendar › Time zones (`view.timeZone`). The calendar is shown in this computer's zone and follows it, or in one that is chosen; "Today", the line at the present time, reminders and working hours go by it. A second zone adds a column of its hours to the time bar, each column under its label (the zone's short name, `UTC-5`, unless one is typed). One second zone, where Outlook now takes two |
 | The computer is carried to another time zone | Done: every appointment stays at its moment and is read by the new clock; an all-day item stays on its day (Outlook moves it, so that it straddles two days); a series goes on repeating at the clock time of the zone it was made in; reminders come up at the same moments; nothing is sent to the server for it. Noticed while the program runs (within a few minutes) and when it starts |
@@ -186,9 +186,9 @@ server; what has met the real Microsoft 365 service is only what the owner has u
   day of a series can't be in another calendar than the rest): that is said, and Ctrl copies the
   occurrence there instead.
 - The mailbox's working hours are shifted from its zone by what the two clocks differ today;
-  hours that cross midnight that way are shown to the end of the day. Working days that are not
-  next to one another (Monday,
-  Wednesday, Friday) make a Work Week from the first of them to the last.
+  hours that cross midnight that way go on into the next day. They are the same on every day, as
+  the mailbox gives them; other hours on a day are kept on this computer only, not sent to the
+  server. Working days that are not next to one another (Monday, Wednesday, Friday) make a Work Week from the first of them to the last.
 - An appointment is moved to another calendar of the account by making it there and deleting
   it where it was (the service has no move): the original goes only once the copy has been seen
   on the server, and the move is taken back and said if either half is refused. A meeting, a
