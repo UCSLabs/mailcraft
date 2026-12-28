@@ -419,3 +419,61 @@ fn google_integration_refused_expired_access_recovers_with_fake_refresh_and_no_t
     assert_eq!(smtp.world().delivered.len(), 1);
     assert!(!imap.world().log.iter().chain(smtp.world().log.iter()).any(|line| line.contains(expired)));
 }
+
+#[test]
+fn the_calendars_are_asked_for_beside_the_mail_only_when_switched_on() {
+    let without = crate::oauth::google_scope_with(false);
+    assert_eq!(without, "https://mail.google.com/ openid email");
+    let with = crate::oauth::google_scope_with(true);
+    assert!(with.split(' ').any(|s| s == "https://mail.google.com/"));
+    assert!(with.split(' ').any(|s| s == mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE));
+}
+
+fn answer_with_scope(address: &str, scope: Option<&str>) -> Vec<u8> {
+    let mut body = serde_json::json!({
+        "token_type": "Bearer",
+        "expires_in": 3600,
+        "access_token": "fake-access",
+        "refresh_token": "fake-refresh",
+        "id_token": jwt(address),
+    });
+    if let Some(scope) = scope {
+        body["scope"] = scope.into();
+    }
+    json_answer("200 OK", &body.to_string())
+}
+
+#[test]
+fn turn_on_reaches_googles_page_for_the_calendar_alone_and_keeps_the_mail() {
+    let calendar = mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE;
+    let alone = Endpoints { scope: crate::oauth::google_calendar_alone_scope(), ..endpoint(&FakeHttp::answering(Vec::new())) };
+    // Google kept the mail granted before: the tokens carry both, and they are taken.
+    let server = FakeHttp::answering(answer_with_scope("one@example.org", Some(&format!("https://mail.google.com/ openid email {calendar}"))));
+    let ends = Endpoints { authorize: server.url("/authorize"), token: server.url("/token"), ..alone.clone() };
+    let (open, seen) = browser(false);
+    let got = sign_in_google_at(&ends, &google(), STAND_IN_SECRET, "one@example.org", &open, &AtomicBool::new(false)).unwrap();
+    assert!(got.granted_scope.split_whitespace().any(|s| s == calendar));
+    let page = seen.lock().unwrap().clone();
+    let query: HashMap<String, String> = http::pairs(page.split_once('?').unwrap().1).into_iter().collect();
+    assert_eq!(query["scope"], crate::oauth::google_calendar_alone_scope());
+    assert_eq!(query["include_granted_scopes"], "true");
+
+    // Google left the mail out, or said nothing of what it granted: the mail's tokens stay as they were.
+    for scope in [Some(format!("openid email {calendar}")), None] {
+        let server = FakeHttp::answering(answer_with_scope("one@example.org", scope.as_deref()));
+        let ends = Endpoints { authorize: server.url("/authorize"), token: server.url("/token"), ..alone.clone() };
+        let (open, _) = browser(false);
+        assert!(sign_in_google_at(&ends, &google(), STAND_IN_SECRET, "one@example.org", &open, &AtomicBool::new(false)).is_err());
+    }
+
+    // Anything else without the mail is still refused before a page opens.
+    let server = FakeHttp::answering(good("one@example.org", 3600));
+    let ends = Endpoints { scope: "openid email".into(), ..endpoint(&server) };
+    let opened = Mutex::new(false);
+    let open = |_: &str| *opened.lock().unwrap() = true;
+    assert!(matches!(
+        sign_in_google_at(&ends, &google(), STAND_IN_SECRET, "one@example.org", &open, &AtomicBool::new(false)),
+        Err(NetError::Config(_))
+    ));
+    assert!(!*opened.lock().unwrap());
+}

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Google Desktop OAuth for Gmail IMAP/SMTP (issue #232).
 //! Reuses the parent's hardened PKCE, state, loopback listener and token parsing.
-//! No web Gmail API, calendar, contacts, or account persistence is introduced here.
+//! No web Gmail API, contacts, or account persistence is introduced here; the calendars are
+//! asked for beside the mail only when Google Calendar is switched on (`ask_google_calendar`).
 
 use super::*;
 
@@ -45,6 +46,9 @@ fn authorization_page(endpoints: &Endpoints, id: &str, redirect: &str, state: &s
         ("code_challenge_method", "S256"),
         ("access_type", "offline"),
         ("prompt", "consent select_account"),
+        // (Google's incremental authorization: what the account allowed before stays allowed, so
+        // a sign-in that adds the calendars keeps the mail.)
+        ("include_granted_scopes", "true"),
     ];
     let hint = login_hint.trim();
     if !hint.is_empty() && hint.len() <= 320 && !hint.chars().any(char::is_control) {
@@ -79,7 +83,11 @@ pub(super) fn sign_in_google_refused(
     let (id, secret) = registration(oauth, client_secret)?;
     Url::parse(&endpoints.authorize)?;
     let endpoint = Url::parse(&endpoints.token)?;
-    if !endpoints.scope.split_ascii_whitespace().any(|s| s == "https://mail.google.com/") {
+    let asks = |wanted: &str| endpoints.scope.split_ascii_whitespace().any(|s| s == wanted);
+    // Google Calendar's Turn On asks for the calendar alone; Google keeps what was granted before
+    // (`include_granted_scopes`), and the tokens replace the mail's only if they still carry it.
+    let calendar_alone = !asks(MAIL_SCOPE) && asks(mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE);
+    if !asks(MAIL_SCOPE) && !calendar_alone {
         return Err(NetError::Config("Google sign-in needs the Gmail IMAP/SMTP scope".into()).into());
     }
     if cancel.load(Ordering::Relaxed) {
@@ -101,8 +109,15 @@ pub(super) fn sign_in_google_refused(
         ("redirect_uri", redirect_uri.as_str()),
         ("code_verifier", verifier.as_str()),
     ];
-    exchange(&endpoint, &fields, "", id, &[code.as_str(), verifier.as_str(), secret], true)
+    let tokens = exchange(&endpoint, &fields, "", id, &[code.as_str(), verifier.as_str(), secret], true)?;
+    if calendar_alone && !tokens.granted_scope.split_ascii_whitespace().any(|s| s == MAIL_SCOPE) {
+        return Err(NetError::Config("Google no longer allows MailCraft the mail. Sign in again with Send/Receive.".into()).into());
+    }
+    Ok(tokens)
 }
+
+/// The scope that lets MailCraft read and send Gmail over IMAP and SMTP.
+const MAIL_SCOPE: &str = "https://mail.google.com/";
 
 /// Renew a Google mail access token; the refresh grant stays scoped to the same account.
 /// No refresh token, old or new, is written to disk by this module.

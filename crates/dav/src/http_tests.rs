@@ -58,3 +58,13 @@ fn basic_refuses_a_colon_in_the_user_name() {
     assert_eq!(Secret::basic("a:b", "pw"), Err(CredentialError));
     assert!(Secret::basic("ab", "p:w").is_ok());
 }
+
+#[test]
+fn bearer_takes_a_b64token_and_nothing_else() {
+    assert_eq!(Secret::bearer("ya29.a0-B_c~d+e/f==").unwrap().expose(), "Bearer ya29.a0-B_c~d+e/f==");
+    for bad in ["", "==", "a b", "a\r\nX-Injected: 1", "a,b", "a;b", "é", "a=b"] {
+        assert_eq!(Secret::bearer(bad), Err(CredentialError), "{bad:?}");
+    }
+    assert!(Secret::bearer(&"a".repeat(9 * 1024)).is_err());
+    assert!(!format!("{:?}", Secret::bearer("token-value").unwrap()).contains("token-value"));
+}

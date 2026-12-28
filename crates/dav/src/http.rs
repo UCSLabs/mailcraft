@@ -56,6 +56,18 @@ impl Secret {
         Ok(Self::new(&out))
     }
 
+    /// `Bearer <token>` (RFC 6750 §2.1): an access token from a sign-in on the provider's page.
+    /// Refused unless the token is the `b64token` the RFC allows (letters, digits and
+    /// `-._~+/`, then `=` padding), so that nothing else can ride in the field.
+    pub fn bearer(token: &str) -> Result<Self, CredentialError> {
+        let body = token.trim_end_matches('=');
+        let fine = !body.is_empty() && token.len() <= 8 * 1024 && body.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~+/".contains(&b));
+        if !fine {
+            return Err(CredentialError);
+        }
+        Ok(Self(format!("Bearer {token}")))
+    }
+
     /// The value, for whoever sends it.
     pub fn expose(&self) -> &str {
         &self.0
