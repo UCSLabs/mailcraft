@@ -1367,10 +1367,11 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         // (Put aside before it goes, as a removal does: this run can still be refused after the
         // mailbox is changed — an agent taking what the owner is changing, say — and a refused
         // step says nothing was changed, listing and pending browse included. An edit that goes
-        // through lets the listing go: the aside only ever comes back with a failure (#1270
-        // review).)
+        // through lets the listing go: the aside only ever comes back with a failure. A swap of
+        // this run that already put the earlier listings aside keeps them: the first snapshot is
+        // what a refusal brings back (#1270 review).)
         if s.public_folders.contains_key(&id) {
-            s.public_aside = Some(s.public_folders.clone());
+            s.public_aside.get_or_insert_with(|| s.public_folders.clone());
         }
         s.public_folders.remove(&id);
     }
@@ -1578,9 +1579,10 @@ pub(crate) fn remove_within(s: &mut Session, id: Id, budget: u64) -> Result<usiz
     // (Put aside before they go: this run can still be refused after the mailbox is changed —
     // an agent taking what the owner is changing, say — and a refused step says nothing was
     // changed, listings included. A removal that goes through lets them go: the aside only
-    // ever comes back with a failure (#1270 review).)
+    // ever comes back with a failure; a snapshot put aside earlier in the run stands (#1270
+    // review).)
     if s.public_folders.keys().any(|account| going.contains(account)) {
-        s.public_aside = Some(s.public_folders.clone());
+        s.public_aside.get_or_insert_with(|| s.public_folders.clone());
     }
     s.public_folders.retain(|account, _| !going.contains(account));
     // Where the sync driver's jobs and permissions stood for them goes too (to-dos, rules,
