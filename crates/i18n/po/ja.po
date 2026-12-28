@@ -2556,8 +2556,9 @@ msgstr "受信者から見た表示"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ascending"
-msgstr ""
+msgstr "昇順"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5583,8 +5584,9 @@ msgstr "既定のアカウント"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default sort"
-msgstr ""
+msgstr "既定の並べ替え"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5809,8 +5811,9 @@ msgstr "部署"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Descending"
-msgstr ""
+msgstr "降順"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -22213,16 +22216,17 @@ msgstr "署名した鍵は、署名が許可された鍵ではありません。
 msgid "The key was removed from this computer."
 msgstr "鍵をこのコンピューターから削除しました。"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "最後に選んだもの"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The line above the status bar after a Microsoft work or school account is removed"
 msgstr "Microsoft の職場または学校アカウントを削除した後に、ステータス バーの上に表示される行"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "The last one picked"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

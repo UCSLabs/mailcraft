@@ -2461,8 +2461,9 @@ msgstr "So, wie Empfänger es sehen"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ascending"
-msgstr ""
+msgstr "Aufsteigend"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5349,8 +5350,9 @@ msgstr "Standardkonto"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default sort"
-msgstr ""
+msgstr "Standardsortierung"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5568,8 +5570,9 @@ msgstr "Abteilung"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Descending"
-msgstr ""
+msgstr "Absteigend"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -21166,16 +21169,17 @@ msgstr "Der Schlüssel, mit dem sie erstellt wurde, ist nicht zum Signieren zuge
 msgid "The key was removed from this computer."
 msgstr "Der Schlüssel wurde von diesem Computer entfernt."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "Die zuletzt gewählte"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The line above the status bar after a Microsoft work or school account is removed"
 msgstr "Die Zeile über der Statusleiste, nachdem ein Geschäfts- oder Schulkonto von Microsoft entfernt wurde"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "The last one picked"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

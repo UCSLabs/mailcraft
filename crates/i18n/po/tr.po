@@ -2564,8 +2564,9 @@ msgstr "Alıcıların gördüğü gibi"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ascending"
-msgstr ""
+msgstr "Artan"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5592,8 +5593,9 @@ msgstr "Varsayılan hesap"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default sort"
-msgstr ""
+msgstr "Varsayılan sıralama"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5819,8 +5821,9 @@ msgstr "Bölüm"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Descending"
-msgstr ""
+msgstr "Azalan"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -22254,16 +22257,17 @@ msgstr "Bunu oluşturan anahtar imzalama yetkisine sahip değil."
 msgid "The key was removed from this computer."
 msgstr "Anahtar bu bilgisayardan kaldırıldı."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "Son seçilen"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The line above the status bar after a Microsoft work or school account is removed"
 msgstr "Bir Microsoft iş veya okul hesabı kaldırıldıktan sonra durum çubuğunun üstünde görünen satır"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "The last one picked"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

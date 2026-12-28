@@ -2561,8 +2561,9 @@ msgstr "כפי שהנמענים רואים אותה"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ascending"
-msgstr ""
+msgstr "עולה"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5589,8 +5590,9 @@ msgstr "חשבון ברירת מחדל"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default sort"
-msgstr ""
+msgstr "מיון ברירת מחדל"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5816,8 +5818,9 @@ msgstr "מחלקה"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Descending"
-msgstr ""
+msgstr "יורד"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -22251,16 +22254,17 @@ msgstr "המפתח שיצר אותה אינו מפתח שמורשה לחתום."
 msgid "The key was removed from this computer."
 msgstr "המפתח הוסר ממחשב זה."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "האחרון שנבחר"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The line above the status bar after a Microsoft work or school account is removed"
 msgstr "השורה שמעל שורת המצב לאחר הסרת חשבון עבודה או בית ספר של Microsoft"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "The last one picked"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

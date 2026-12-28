@@ -376,7 +376,7 @@ pub fn clean_then_by(primary: SortBy, keys: impl IntoIterator<Item = SortKey>) -
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SortSpec {
-    #[serde(deserialize_with = "sort_or_date")]
+    #[serde(deserialize_with = "named_sort_or_date")]
     pub by: SortBy,
     #[serde(default)]
     pub descending: bool,
@@ -430,6 +430,12 @@ fn lenient_then_by<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<SortKey
 /// so the rest of the view is kept.
 fn sort_or_date<'de, D: serde::Deserializer<'de>>(d: D) -> Result<SortBy, D::Error> {
     Ok(SortBy::deserialize(Value::deserialize(d)?).unwrap_or_default())
+}
+
+/// [`sort_or_date`] for a [`SortSpec`]: a key that is no name at all is a damaged entry, not a later build's.
+fn named_sort_or_date<'de, D: serde::Deserializer<'de>>(d: D) -> Result<SortBy, D::Error> {
+    let name = String::deserialize(d)?;
+    Ok(serde_json::from_value(Value::String(name)).unwrap_or_default())
 }
 
 /// View state that commands change (the View tab, the navigation bar, the search box).
@@ -1701,6 +1707,7 @@ pub(crate) struct StepsAside {
     undo_send: Option<Id>,
     undo_send_step: Option<u64>,
     collapsed_groups: BTreeMap<Id, BTreeSet<String>>,
+    own_sorts: HashMap<Id, SortSpec>,
 }
 
 /// What a mailbox's documents refused to be let go of ([`Session::take_refused_documents`]).
@@ -1731,6 +1738,8 @@ pub struct Session {
     /// The arrangement picked in each folder (#2828, saved in ui.json), kept only while File › Options has a
     /// default sort: a folder in it is arranged so when it is opened again, else by the default.
     pub(crate) own_sorts: HashMap<Id, SortSpec>,
+    /// The list the folder's arrangement was last applied to: the folder, and every account's (#625).
+    sorted_for: Option<(Id, Option<mailcraft_model::FolderKind>)>,
     /// Messages whose original (#30) couldn't be read when they were written whole, each once:
     /// looked at again at the next command ([`Session::ask_for_lost_originals`]).
     pub(crate) lost_originals: std::sync::Mutex<Vec<Id>>,
@@ -2259,6 +2268,7 @@ impl Session {
             mailbox,
             view: ViewState::default(),
             own_sorts: HashMap::new(),
+            sorted_for: None,
             sel: Selection::default(),
             lost_originals: std::sync::Mutex::default(),
             dav_wanted: std::sync::Mutex::default(),
@@ -2788,6 +2798,10 @@ impl Session {
 
     /// Takes back what [`Session::folder_sorts`] saved: folders this mailbox no longer has are left out.
     pub fn restore_folder_sorts(&mut self, saved: impl IntoIterator<Item = FolderSort>) {
+        // Without a default sort (none, or one this build couldn't read) no folder has its own.
+        if self.prefs.default_sort.is_none() {
+            return;
+        }
         for f in saved.into_iter().take(MAX_FOLDER_SORTS) {
             if self.mailbox.folder(f.folder).is_some() {
                 let then_by = clean_then_by(f.sort.by, f.sort.then_by);
@@ -2799,18 +2813,33 @@ impl Session {
     /// The folder in view keeps the arrangement just picked in it (#2828), when there is a default
     /// sort for the others to differ from.
     pub(crate) fn remember_sort(&mut self) {
-        if self.prefs.default_sort.is_some() && (self.own_sorts.len() < 10_000 || self.own_sorts.contains_key(&self.view.folder)) {
+        // Every account's list (#625) is not the folder that stands in view for it.
+        if crate::unified::of(self).is_none()
+            && self.prefs.default_sort.is_some()
+            && (self.own_sorts.len() < 10_000 || self.own_sorts.contains_key(&self.view.folder))
+        {
             self.own_sorts.insert(self.view.folder, SortSpec::of(&self.view));
         }
     }
 
     /// Arranges the list as the folder in view has it (#2828): by the arrangement picked in it,
-    /// else by the default sort. No default sort: nothing changes.
+    /// else by the default sort; every account's list by the default. No default sort: nothing changes.
     pub fn use_folder_sort(&mut self) {
-        let Some(spec) = self.own_sorts.get(&self.view.folder).or(self.prefs.default_sort.as_ref()).cloned() else { return };
+        let unified = crate::unified::of(self);
+        self.sorted_for = Some((self.view.folder, unified));
+        let own = if unified.is_none() { self.own_sorts.get(&self.view.folder) } else { None };
+        let Some(spec) = own.or(self.prefs.default_sort.as_ref()).cloned() else { return };
         self.view.sort = spec.by;
         self.view.sort_descending = spec.descending;
         self.view.then_by = clean_then_by(spec.by, spec.then_by);
+    }
+
+    /// [`Session::use_folder_sort`] when another list has come into view since it was last applied,
+    /// however it did (a folder deleted, a message opened elsewhere, Undo, an account removed).
+    pub(crate) fn follow_folder_sort(&mut self) {
+        if self.sorted_for != Some((self.view.folder, crate::unified::of(self))) {
+            self.use_folder_sort();
+        }
     }
 
     /// What is selected is in the list (#485): when the list in view doesn't show the message
@@ -2829,6 +2858,8 @@ impl Session {
             self.view.folder = folder;
             self.show_whole_folder();
         }
+        // Before what follows looks at the list's groups and rows.
+        self.follow_folder_sort();
         self.select_in_view();
         let selection = self.sel.messages.clone();
         let shown = self.in_list(&selection);
@@ -2837,6 +2868,7 @@ impl Session {
                 self.view.folder = folder;
             }
             self.show_whole_folder();
+            self.follow_folder_sort();
             self.select_in_view();
             self.keep_clicked();
             // On this way out too: a message selected under a collapsed group would otherwise
@@ -5114,6 +5146,7 @@ impl Session {
         // The calendar's times are by the clock of the zone it is shown in. First, because moving
         // them makes the message list due again, and everything below reads the rows.
         self.settle_zone();
+        self.follow_folder_sort();
         // What a collapsed group hides leaves the selection (#929) before `select_in_view` does
         // its own work: a message of another folder, listed under an open conversation, is let go
         // of there, and the group's row would then have nothing to take the focus from.
@@ -5389,7 +5422,10 @@ impl Session {
         self.put_steps_aside();
         if from.is_none() || from != self.path {
             self.prefs.collapsed_groups.clear();
+            // Another mailbox's folders may have the same ids.
+            self.own_sorts.clear();
         }
+        self.sorted_for = None;
         self.put_dav_aside();
         self.mailbox = mailbox;
         self.resident.clear();
@@ -6284,6 +6320,7 @@ impl Session {
             undo_send: self.undo_send,
             undo_send_step: self.undo_send_step,
             collapsed_groups: self.prefs.collapsed_groups.clone(),
+            own_sorts: self.own_sorts.clone(),
         }));
     }
 
@@ -6301,6 +6338,7 @@ impl Session {
             self.undo_send = was.undo_send;
             self.undo_send_step = was.undo_send_step;
             self.prefs.collapsed_groups = was.collapsed_groups;
+            self.own_sorts = was.own_sorts;
         } else if self.in_command() && self.steps_aside.is_none() {
             self.steps_aside = Some(was);
         }

@@ -2566,8 +2566,9 @@ msgstr "Jak to vidí příjemci"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ascending"
-msgstr ""
+msgstr "Vzestupně"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5594,8 +5595,9 @@ msgstr "Výchozí účet"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default sort"
-msgstr ""
+msgstr "Výchozí řazení"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5822,8 +5824,9 @@ msgstr "Oddělení"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Descending"
-msgstr ""
+msgstr "Sestupně"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -22287,16 +22290,17 @@ msgstr "Klíč, který ho vytvořil, nesmí podepisovat."
 msgid "The key was removed from this computer."
 msgstr "Klíč byl z tohoto počítače odebrán."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "Naposledy zvolené"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The line above the status bar after a Microsoft work or school account is removed"
 msgstr "Řádek nad stavovým řádkem po odebrání pracovního nebo školního účtu Microsoft"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "The last one picked"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

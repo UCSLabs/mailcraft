@@ -1184,9 +1184,14 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     row(ui, tl!("Default sort"), |ui| {
         use mailcraft_engine::SortBy;
         let current = prefs.default_sort.clone();
-        let shown = current.as_ref().map_or_else(|| tl!("The last one picked").to_string(), |d| d.by.label().to_string());
+        let shown = current.as_ref().map_or_else(|| tl!("The last one picked").to_string(), |d| tl!(d.by.label()).to_string());
         let spec = |by: SortBy, descending: bool| {
-            let then: Vec<_> = current.iter().flat_map(|d| d.then_by.iter()).map(|k| json!({"by": k.by, "descending": k.descending})).collect();
+            let then: Vec<_> = current
+                .iter()
+                .flat_map(|d| d.then_by.iter())
+                .filter(|k| k.by != by)
+                .map(|k| json!({"by": k.by, "descending": k.descending}))
+                .collect();
             json!({"defaultSort": {"by": by, "descending": descending, "then": then}})
         };
         let combo = egui::ComboBox::from_id_salt("opt_default_sort").selected_text(shown.clone()).show_ui(ui, |ui| {
@@ -1194,7 +1199,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 set(app, json!({"defaultSort": null}));
             }
             for by in SortBy::ALL {
-                if ui.selectable_label(current.as_ref().is_some_and(|d| d.by == by), by.label()).clicked() {
+                if ui.selectable_label(current.as_ref().is_some_and(|d| d.by == by), tl!(by.label())).clicked() {
                     // A key chosen starts the way its own list starts (the newest, A, the largest).
                     set(app, spec(by, by.starts_high()));
                 }

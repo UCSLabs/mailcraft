@@ -2554,8 +2554,9 @@ msgstr "正如收件人所见"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ascending"
-msgstr ""
+msgstr "升序"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5580,8 +5581,9 @@ msgstr "默认帐户"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default sort"
-msgstr ""
+msgstr "默认排序"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5807,8 +5809,9 @@ msgstr "部门"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Descending"
-msgstr ""
+msgstr "降序"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -22200,16 +22203,17 @@ msgstr "生成该签名的密钥不具备签名权限。"
 msgid "The key was removed from this computer."
 msgstr "密钥已从此计算机上移除。"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "上次选择的排序"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The line above the status bar after a Microsoft work or school account is removed"
 msgstr "移除 Microsoft 工作或学校账户后，状态栏上方显示的一行"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "The last one picked"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

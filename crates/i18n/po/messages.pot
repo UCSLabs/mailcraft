@@ -18452,14 +18452,14 @@ msgstr ""
 msgid "The key was removed from this computer."
 msgstr ""
 
-#. ribbon location
-#: crates/ui-egui/src/lib.rs
-msgid "The line above the status bar after a Microsoft work or school account is removed"
-msgstr ""
-
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "The last one picked"
+msgstr ""
+
+#. ribbon location
+#: crates/ui-egui/src/lib.rs
+msgid "The line above the status bar after a Microsoft work or school account is removed"
 msgstr ""
 
 #. interface

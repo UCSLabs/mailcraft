@@ -2574,8 +2574,9 @@ msgstr "Kot vidijo prejemniki"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ascending"
-msgstr ""
+msgstr "Naraščajoče"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5604,8 +5605,9 @@ msgstr "Privzeti račun"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default sort"
-msgstr ""
+msgstr "Privzeto razvrščanje"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5833,8 +5835,9 @@ msgstr "Oddelek"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Descending"
-msgstr ""
+msgstr "Padajoče"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -22330,16 +22333,17 @@ msgstr "Ključ, ki ga je ustvaril, ni tak, ki sme podpisovati."
 msgid "The key was removed from this computer."
 msgstr "Ključ je bil odstranjen s tega računalnika."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "Nazadnje izbrano"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The line above the status bar after a Microsoft work or school account is removed"
 msgstr "Vrstica nad vrstico stanja po odstranitvi Microsoftovega službenega ali šolskega računa"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "The last one picked"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

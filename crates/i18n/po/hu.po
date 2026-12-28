@@ -2561,8 +2561,9 @@ msgstr "A címzettek ezt fogják látni"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ascending"
-msgstr ""
+msgstr "Növekvő"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5582,8 +5583,9 @@ msgstr "Alapértelmezett fiók"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default sort"
-msgstr ""
+msgstr "Alapértelmezett rendezés"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5807,8 +5809,9 @@ msgstr "Osztály"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Descending"
-msgstr ""
+msgstr "Csökkenő"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -22217,16 +22220,17 @@ msgstr "A kulcs, ami ezt tette, nem lehet, hogy aláírja."
 msgid "The key was removed from this computer."
 msgstr "A kulcsot eltávolították a számítógépről."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "Az utoljára választott"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The line above the status bar after a Microsoft work or school account is removed"
 msgstr "Az állapotsor feletti sor egy munkahelyi vagy iskolai Microsoft-fiók eltávolítása után"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "The last one picked"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

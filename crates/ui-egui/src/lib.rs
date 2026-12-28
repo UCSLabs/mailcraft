@@ -212,6 +212,8 @@ mod compose_signing_tests;
 #[cfg(test)]
 mod dates_numeric_tests;
 #[cfg(test)]
+mod folder_sort_tests;
+#[cfg(test)]
 mod folders_view_tests;
 /// The fonts of this computer that text is drawn in: what a message asks for and what the
 /// composer offers, the index of what is installed and the faces read for it.
@@ -1463,6 +1465,9 @@ pub struct UiState {
     /// The arrangement picked in each mail folder, while File › Options has a default sort (#2828).
     #[serde(deserialize_with = "mailcraft_engine::lenient_folder_sorts")]
     pub folder_sorts: Vec<mailcraft_engine::FolderSort>,
+    /// The mailbox file `folder_sorts` belong to (folder ids repeat between mailboxes); empty
+    /// where there is no file.
+    pub folder_sorts_mailbox: String,
     /// Mailbox files opened lately, most recent first.
     pub recent: Vec<String>,
     /// The application (client) id Microsoft knows this installation by, for accounts that sign
@@ -1621,6 +1626,7 @@ impl Default for UiState {
             sync_panel_height: 0.0,
             collapsed_folders: Vec::new(),
             folder_sorts: Vec::new(),
+            folder_sorts_mailbox: String::new(),
             recent: Vec::new(),
             microsoft_client_id: String::new(),
             google_client_id: String::new(),
@@ -3210,13 +3216,21 @@ impl MailApp {
         }
     }
 
+    /// The mailbox file as `ui.json` names it.
+    fn mailbox_name(&self) -> String {
+        self.session.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default()
+    }
+
     /// Preferences to save between runs: the UI state plus the engine's preferences and view.
     pub fn prefs(&self) -> UiState {
         let mut ui = self.ui.clone();
         ui.window = ui.window.map(|window| window.scaled(ui.interface_size.zoom_factor().recip()));
         ui.options = self.session.prefs.clone();
         ui.view = self.session.view.clone();
+        // ponytail: one mailbox's folder sorts are kept, the one last open; a map by mailbox if
+        // switching between mailboxes should keep each one's.
         ui.folder_sorts = self.session.folder_sorts();
+        ui.folder_sorts_mailbox = self.mailbox_name();
         // All Accounts only while it is what the list shows (#625).
         ui.view.unified = mailcraft_engine::unified::of(&self.session);
         ui.task_account_address = self.choice_address(ui.view.task_account);
@@ -3302,7 +3316,10 @@ impl MailApp {
             (v.folder, v.unified) = (anchor, Some(kind));
         }
         // A default sort of File › Options is how the list opens (#2828), a folder's own sort kept from the last run first.
-        self.session.restore_folder_sorts(std::mem::take(&mut self.ui.folder_sorts));
+        let saved = std::mem::take(&mut self.ui.folder_sorts);
+        if self.ui.folder_sorts_mailbox == self.mailbox_name() {
+            self.session.restore_folder_sorts(saved);
+        }
         self.session.use_folder_sort();
     }
 

@@ -598,6 +598,8 @@ fn the_options_switch_opens_replies_and_forwards_in_a_window() {
     script(&mut h, "compose.close", json!({"discard": true}));
     // File › Options › Mail.
     script(&mut h, "ui.backstage", json!({"value": true, "page": "options"}));
+    h.get_by_label("Open new messages, replies and forwards in a new window").scroll_to_me();
+    h.run_steps(3);
     let rect = h.state().hit.rect("optionRepliesInWindow", 0).expect("the switch in File › Options");
     click(&mut h, rect.center());
     assert!(h.state().ui.replies_in_window);

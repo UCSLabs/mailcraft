@@ -88,6 +88,8 @@ fn settings_from_before_the_default_load_and_a_strange_one_is_none() {
     assert!(json.get("defaultSort").is_none(), "none is not written, so an older build reads the file");
     let strange: Prefs = serde_json::from_value(json!({"twelveHour": false, "defaultSort": {"by": 5}})).unwrap();
     assert!(!strange.twelve_hour);
+    assert!(strange.default_sort.is_none());
+    assert!(crate::lenient_folder_sorts(json!([{"folder": 1, "sort": {"by": 5}}])).unwrap().is_empty());
     let later: Prefs = serde_json::from_value(
         json!({"defaultSort": {"by": "somethingNew", "descending": true, "thenBy": [{"by": "read", "descending": false}, {"by": "x"}]}}),
     )
@@ -125,4 +127,58 @@ fn a_folders_own_sort_is_saved_and_comes_back_in_the_next_run() {
     assert_eq!(state(&next), (SortBy::Size, true, vec![(SortBy::From, false)]));
     go(&mut next, "inbox");
     assert_eq!(next.view.sort, SortBy::Read);
+}
+
+#[test]
+fn a_folder_reached_without_picking_it_is_arranged_as_its_own() {
+    let mut s = session();
+    s.run("file.options", &json!({"defaultSort": {"by": "read"}})).unwrap();
+    let inbox = s.view.folder;
+    let made = s.run("folder.new", &json!({"name": "Sort test", "parent": inbox})).unwrap();
+    s.run("folder.select", &json!({"folder": made["id"]})).unwrap();
+    s.run("view.sort", &json!({"by": "size"})).unwrap();
+    s.run("folder.delete", &json!({"folder": made["id"]})).unwrap();
+    assert_ne!(s.view.folder.to_string(), made["id"].to_string());
+    assert_eq!(s.view.sort, SortBy::Read);
+
+    // A message of another folder, opened from outside the list.
+    go(&mut s, "sent");
+    let sent = s.view.folder;
+    s.run("view.sort", &json!({"by": "from"})).unwrap();
+    let id = s.mailbox.messages.iter().find(|(_, m)| m.folder == sent).map(|(id, _)| *id).unwrap();
+    go(&mut s, "inbox");
+    s.run("mail.select", &json!({"ids": [id], "elsewhere": true})).unwrap();
+    assert_eq!((s.view.folder, s.view.sort), (sent, SortBy::From));
+}
+
+#[test]
+fn every_accounts_list_has_the_default_and_saves_nothing_to_a_folder() {
+    let mut s = Session::empty();
+    for address in ["avery@one.example", "avery@two.example"] {
+        let account = json!({"email": address, "incoming": {"host": "imap.one.example"}, "outgoing": {"host": "smtp.one.example"}});
+        s.run("account.add", &account).unwrap();
+    }
+    s.run("file.options", &json!({"defaultSort": {"by": "read"}})).unwrap();
+    s.run("view.sort", &json!({"by": "subject"})).unwrap();
+    s.run("view.allAccounts", &json!({})).unwrap();
+    assert_eq!(s.view.sort, SortBy::Read);
+    s.run("view.sort", &json!({"by": "size"})).unwrap();
+    s.run("view.reverseSort", &json!({})).unwrap();
+    go(&mut s, "inbox");
+    assert_eq!(s.view.sort, SortBy::Subject);
+}
+
+#[test]
+fn another_mailbox_and_no_default_have_no_folder_sorts() {
+    let mut s = session();
+    s.run("file.options", &json!({"defaultSort": {"by": "read"}})).unwrap();
+    s.run("view.sort", &json!({"by": "size"})).unwrap();
+    let saved = s.folder_sorts();
+    s.replace_mailbox(crate::sample::mailbox(NOW, 0), None);
+    assert!(s.folder_sorts().is_empty());
+    assert_eq!(s.view.sort, SortBy::Read);
+
+    let mut none = session();
+    none.restore_folder_sorts(saved);
+    assert!(none.folder_sorts().is_empty());
 }

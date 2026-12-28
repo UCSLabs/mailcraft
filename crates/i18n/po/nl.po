@@ -2491,8 +2491,9 @@ msgstr "Zoals ontvangers het zien"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ascending"
-msgstr ""
+msgstr "Oplopend"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5433,8 +5434,9 @@ msgstr "Standaardaccount"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default sort"
-msgstr ""
+msgstr "Standaardsortering"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5650,8 +5652,9 @@ msgstr "Afdeling"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Descending"
-msgstr ""
+msgstr "Aflopend"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -21656,16 +21659,17 @@ msgstr "De sleutel waarmee het is gemaakt, mag niet ondertekenen."
 msgid "The key was removed from this computer."
 msgstr "De sleutel is van deze computer verwijderd."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "De laatst gekozen"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The line above the status bar after a Microsoft work or school account is removed"
 msgstr "De regel boven de statusbalk nadat een werk- of schoolaccount van Microsoft is verwijderd"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "The last one picked"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
