@@ -37,7 +37,7 @@ mod tests;
 
 const MIN_LABEL_WIDTH: f32 = 62.0;
 
-fn header_id(compose: u64, field: &str) -> egui::Id {
+pub(crate) fn header_id(compose: u64, field: &str) -> egui::Id {
     egui::Id::unique("mailcraft-compose-header").with((compose, field))
 }
 

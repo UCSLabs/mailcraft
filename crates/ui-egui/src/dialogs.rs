@@ -2484,6 +2484,30 @@ pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnO
 /// [`window`] under an id of its own, with or without the close button (without it the answer is
 /// always `true`).
 pub(crate) fn window_in(ctx: &egui::Context, id: egui::Id, closable: bool, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
+    window_put(ctx, id, closable, title, width, |window| window.anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0)), add)
+}
+
+/// [`window`] with its top left corner where `at` says, asked each frame with the window's size (no
+/// height in the first frame, which egui draws unseen to measure it).
+pub(crate) fn window_at(ctx: &egui::Context, title: &str, width: f32, at: impl FnOnce(egui::Vec2) -> egui::Pos2, add: impl FnOnce(&mut Ui)) -> bool {
+    let id = egui::Id::unique("dialog");
+    let size = ctx.memory(|m| m.area_rect(id)).map_or(vec2(width, 0.0), |r| r.size());
+    let at = at(size);
+    // (Not one to drag: egui 0.37 takes a place for a window dragged by its title bar in the first
+    // frame only, and leaves it there. The centred ones aren't dragged either.)
+    window_put(ctx, id, true, title, width, |window| window.movable(false).current_pos(at), add)
+}
+
+/// The frame of [`window_in`] and [`window_at`], put in its place by `put`.
+fn window_put(
+    ctx: &egui::Context,
+    id: egui::Id,
+    closable: bool,
+    title: &str,
+    width: f32,
+    put: impl for<'w> FnOnce(egui::Window<'w>) -> egui::Window<'w>,
+    add: impl FnOnce(&mut Ui),
+) -> bool {
     let mut open = true;
     // A click on the scrim lifts it to the top of its order, over the dialog, where it would take
     // every click after (Escape alone still answered): the dialog goes back above it each frame.
@@ -2492,10 +2516,10 @@ pub(crate) fn window_in(ctx: &egui::Context, id: egui::Id, closable: bool, title
         .id(id)
         .collapsible(false)
         .resizable(false)
-        .anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0))
         .default_width(width)
         .min_width(width)
         .max_width(width);
+    let window = put(window);
     let window = if closable { window.open(&mut open) } else { window };
     window.show(ctx, |ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
@@ -3502,7 +3526,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::FindReplace(dialog) => {
             let mut done = false;
             let title = if dialog.replace { tl!("Replace") } else { tl!("Find") };
-            let open = window(ctx, title, crate::find_replace::WIDTH, |ui| done = dialog.show(app, ui, enter));
+            // Off the text it found (#3376).
+            let (found, pane) = (dialog.found_rect(app, ctx), crate::compose::editor::shown_body(app, ctx));
+            let at = dialog.stand(ctx, found, pane);
+            let open = window_at(ctx, title, crate::find_replace::WIDTH, at, |ui| done = dialog.show(app, ui, enter));
             close |= !open || done;
             // The keyboard goes back to the text.
             if close {

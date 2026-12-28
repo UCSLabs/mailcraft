@@ -130,7 +130,7 @@ impl MailApp {
             self.dav.contacts.shown.remove(&account);
             return;
         }
-        if matches!(problem, DavProblem::Full | DavProblem::ServerErrors) {
+        if matches!(problem, DavProblem::CutShort | DavProblem::Full | DavProblem::ServerErrors) {
             self.dav.contacts.trouble.remove(&account);
         } else {
             // (The back-off says when, not the quarter of an hour: another password ends it.)
@@ -151,6 +151,9 @@ impl MailApp {
             DavProblem::NotCalendarServer => tl!("No contacts were found at the address kept for {account}. File › Info says what to do."),
             DavProblem::ServerErrors => {
                 tl!("The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later.")
+            }
+            DavProblem::CutShort => {
+                tl!("The contacts server of {account} gives only part of an address book at a time: some contacts are missing here.")
             }
             DavProblem::Full => tl!("MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."),
             _ => return,

@@ -534,7 +534,7 @@ impl MailApp {
             self.dav.more.insert((account, contacts), was.unwrap_or(0).saturating_add(1));
         } else if let Some(runs) = was.filter(|_| wrote && matches!(problem, DavProblem::None | DavProblem::Limits)) {
             self.dav.more.insert((account, contacts), runs);
-        } else if !matches!(problem, DavProblem::None | DavProblem::Limits | DavProblem::Full | DavProblem::ServerErrors)
+        } else if !matches!(problem, DavProblem::None | DavProblem::Limits | DavProblem::CutShort | DavProblem::Full | DavProblem::ServerErrors)
             && if problem == DavProblem::WrongPassword { self.dav_shares_refusal(account, &refusing) } else { !self.dav_contacts_apart(account) }
         {
             self.dav.more.remove(&(account, !contacts));
@@ -564,7 +564,7 @@ impl MailApp {
             self.dav.trouble.remove(&account);
             self.dav.shown.remove(&account);
         } else {
-            if matches!(problem, DavProblem::Full | DavProblem::ServerErrors) {
+            if matches!(problem, DavProblem::CutShort | DavProblem::Full | DavProblem::ServerErrors) {
                 self.dav.trouble.remove(&account);
             } else {
                 let failing = self.dav.trouble.get(&account).map_or(0, |(n, _)| *n).saturating_add(1);
@@ -592,6 +592,9 @@ impl MailApp {
                     DavProblem::ServerErrors => Some(tl!(
                         "The calendar server of {account} answered with errors, so some events may be out of date. MailCraft will try again later."
                     )),
+                    DavProblem::CutShort => {
+                        Some(tl!("The calendar server of {account} gives only part of a calendar at a time: some of its events are missing here."))
+                    }
                     DavProblem::Full => {
                         Some(tl!("MailCraft holds as much from the calendar server of {account} as it can: some calendars or events were left out."))
                     }

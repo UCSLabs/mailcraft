@@ -1045,6 +1045,24 @@ fn the_bars_command_takes_anything_and_never_panics() {
     assert!(app.run("calendar.respond", json!({"message": plain, "response": "accept"})).is_err() && app.dialog.is_none());
 }
 
+/// The bar's command refuses with what the engine says of the message: one that isn't downloaded
+/// yet isn't said to carry no invitation, and one that carries none is (#3388 review).
+#[test]
+fn the_bars_command_says_why_as_the_engine_does() {
+    let (mut app, _, ids) = mail_app(vec![Meeting::default().mail()]);
+    let plain = deliver(&mut app, 1, vec![super::message(1, ("Jo", "jo@example.org"), "Lunch?", None, "Lunch?".into())])[0];
+    let message = Arc::make_mut(app.session.mailbox.messages.get_mut(&ids[0]).unwrap());
+    message.attachments.clear();
+    message.unfetched = true;
+    for (id, why) in [
+        (ids[0], "this message isn't downloaded yet: open it once you're online, then try again"),
+        (plain, "This message carries no invitation."),
+        (999_999, "no message with id 999999"),
+    ] {
+        assert_eq!(app.run("ui.findInvitation", json!({"message": id})).unwrap_err(), why);
+    }
+}
+
 /// The bar for each kind of meeting mail, in light and dark, as PNG files to look at:
 /// `MAILCRAFT_SHOTS_DIR=<dir> cargo test -p mailcraft-ui-egui shots_of_meeting_mail -- --ignored`
 #[test]

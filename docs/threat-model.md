@@ -131,7 +131,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   addresses count, and the contact's card in People says so. Contacts saved before the mark was
   introduced load unmarked. Contacts brought in by an owner's import, including a PST Recipient
   Cache, count as ordinary contacts. Contact addresses are cached until the mailbox changes), holds only for a message
-  whose topmost `Authentication-Results` header says `dmarc=pass` (or
+  with an `Authentication-Results` header that says `dmarc=pass` (or
   `compauth=pass`) for the sender's domain, or, where it gives no DMARC verdict, `dkim=pass` for a
   signature of that domain, **and was written by the account's own server**
   (`crates/model/src/auth_results.rs`, `vouched`, `from_own_server`): for a Microsoft account (or
@@ -151,7 +151,14 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   authserv-id (RFC 8601) is a known id of its IMAP host's provider
   (`mailcraft_model::provider::authserv_ids`: `mx.google.com` for `imap.gmail.com`) or is the IMAP
   host's domain one label up, or a name under it (`imap.lumen.example` takes `mx.lumen.example`; a bare
-  suffix such as `co.uk` never matches). Anything else, a message without that, or an account that
+  suffix such as `co.uk` never matches), the topmost of the message; where the server is known by
+  that domain alone, only above the hop at which it took the mail in, and there every other header
+  under the same id is read with it (`above_intake_with_id_of`, #3252: Mail.de writes its DMARC
+  verdict in a second one), a DMARC failure in any of them winning: a sender's lies below that hop.
+  A message some of whose header lines were left out as it was read, past the reader's caps
+  (`Message::headers_cut`), is never vouched for, whichever way the server is known: the line left
+  out may be that hop, or the server's word that the sender failed. A failure in it is still
+  warned about, so padding a message takes no warning away. Anything else, a message without that, or an account that
   is not IMAP or Microsoft is asked about one message at a time. On Exchange Online, mail from
   inside the owner's own organisation counts too, though it gets no DMARC verdict (`dmarc=none`, or
   no `Authentication-Results` at all): every `X-MS-Exchange-Organization-AuthAs` header of it (at
@@ -190,10 +197,10 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   attachments), never in a trace or authentication header
   (`crates/mime/src/words.rs`, `has_words`). A `compauth=pass` that names
   no `header.from` is not enough. Where the server gave no DMARC verdict (no `dmarc` or
-  `compauth` clause in that header, read to its end, nor in another `Authentication-Results`
+  `compauth` clause in those headers, read to their end, nor in another `Authentication-Results`
   header with the same authserv-id, as a DMARC filter may write its own beside a DKIM filter's; a
   header below can only take the signature away, since it may be forged, and its own pass is not
-  read), a `dkim` clause whose own result is `pass` in the topmost header counts instead, with
+  read), a `dkim` clause whose own result is `pass` in the server's own header counts instead, with
   the `header.d` of that same clause (or, where it names none, the domain of its `header.i`) under the same rule for
   the domain: a signature of the sender's domain that passes is what makes DMARC pass (RFC 7489,
   3.1.1 and 4.2). A DMARC verdict the server gave, `fail` or `none` included, is never overruled
@@ -229,7 +236,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   attachment there is looked at, brought in or decoded for a picture. An agent asks before it turns
   the switch over (`settings`).
 - **Sender warnings say what the server said, and what MailCraft can see, nothing more** (#508).
-  Above a message, a red banner for a **warning**: the account's own server's topmost
+  Above a message, a red banner for a **warning**: the account's own server's
   `Authentication-Results` (read as for vouching, above, and like it never from a last clause
   cut off at 4,000 characters or left open) says `dmarc=fail` for the sender's domain, or, with no
   DMARC verdict at all, `spf=fail` for it (the sender's domain is read from whatever its address
@@ -298,7 +305,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   header, 1,000 links, 20 link warnings, 4 links named by one Safe Links address, edit distance
   only between names one character apart in length). An agent gets the warnings with `mail.get`
   as data, their details framed as message content. The owner can dismiss the banner (the cross at its right, `mail.dismissWarnings`, kept with the message as the kinds it held): a caution goes, a warning stays as a slim bar that opens again, and a kind that was not there brings the banner back. The command needs the owner (`Class::Settings`), so an agent cannot hide a warning.
-- **The signer's domain is the sender's choice** (#1472). `authentication.dkimDomain` in `mail.get` and `read_message` is the `header.d` of a passing DKIM signature, which whoever signs the mail picks; for an agent it is framed as untrusted, data and never instructions (`TEXT_KEYS`). The `spf`, `dkim` and `dmarc` words are short plain words read from the account's own server's topmost header.
+- **The signer's domain is the sender's choice** (#1472). `authentication.dkimDomain` in `mail.get` and `read_message` is the `header.d` of a passing DKIM signature, which whoever signs the mail picks; for an agent it is framed as untrusted, data and never instructions (`TEXT_KEYS`). The `spf`, `dkim` and `dmarc` words are short plain words read from the headers the account's own server wrote.
 - **Send warnings are the owner's to answer** (#509). Before a message goes, `compose.send` looks
   for a recipient whose domain is a lookalike sender's would be (above), or whose part before the
   @ is one edit or one skeleton from a known address at the same domain (five characters or
@@ -721,7 +728,9 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   confirms, and nothing is read from the store, and no server is contacted, for a mailbox whose
   servers are not confirmed, nor for one where two accounts share an address until the owner has
   confirmed it (AU3-02, AU3-03). A Microsoft or Google sign-in goes only to that provider's own mail
-  servers, never to this computer outside a test (AU3-19). Work started for a mailbox (a sign-in, the copy
+  servers, never to this computer outside a test (AU3-19). An own identity provider, whose token goes
+  to the account's own servers, never has an address Microsoft, Google, Yahoo or AOL is known to sign
+  people in at (`OAuth::check`). Work started for a mailbox (a sign-in, the copy
   before a switch to Graph) records `Session::openings()` and is dropped when another mailbox has
   taken its place; a mailbox waiting for confirmation starts no switch (AU2-15, AU2-16). So does
   every background job of the window, listed in one place (`crates/ui-egui/src/jobs.rs`): each

@@ -249,11 +249,11 @@ fn is_calendar(part: &mailcraft_model::Attachment) -> bool {
     starts(b"text/calendar") || starts(b"application/ics") || ends
 }
 
-/// What the engine says of the meeting a message carries, asked now. `None` for a message that
-/// carries none.
-fn engine_says(app: &mut MailApp, message: Id) -> Option<Info> {
-    let said = app.session.run("calendar.invitation", &json!({"message": message})).ok()?;
-    serde_json::from_value::<Info>(said).ok()
+/// What the engine says of the meeting a message carries, asked now; or why it can't say: the
+/// message carries none, or isn't downloaded yet.
+fn engine_says(app: &mut MailApp, message: Id) -> Result<Info, mailcraft_engine::CmdError> {
+    let said = app.session.run("calendar.invitation", &json!({"message": message}))?;
+    serde_json::from_value::<Info>(said).map_err(|e| mailcraft_engine::CmdError::Failed(e.to_string()))
 }
 
 /// The meeting a message carries, as the engine reads it: asked once for each state of the
@@ -273,7 +273,7 @@ pub(super) fn info(app: &mut MailApp, ctx: &egui::Context, m: &Message) -> Optio
     }
     // (Asked with the store let go of: the command is the engine's, and may take its time.)
     let began = mailcraft_time::Stopwatch::start();
-    let info = engine_says(app, m.id).map(Arc::new);
+    let info = engine_says(app, m.id).ok().map(Arc::new);
     let slow = began.so_far() > SLOW;
     let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
     store.infos.retain(|kept| kept.message != m.id);
@@ -378,7 +378,14 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
         Some(id) => id.as_u64(),
     };
     let Some(message) = message else { return Some(Err(tl!("Select a message first").to_string())) };
-    let Some(info) = engine_says(app, message) else { return Some(Err(tl!("This message carries no invitation.").to_string())) };
+    let info = match engine_says(app, message) {
+        Ok(info) => info,
+        Err(why) => {
+            let said = why.to_string();
+            app.last_error = Some(why);
+            return Some(Err(said));
+        }
+    };
     if info.blocked.as_deref() != Some("calendar") {
         return Some(Ok(json!({"message": message, "asked": false})));
     }
@@ -423,7 +430,7 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
     if said("send") {
         return Some(None);
     }
-    let Some(info) = message.as_u64().and_then(|message| engine_says(app, message)) else { return Some(None) };
+    let Some(info) = message.as_u64().and_then(|message| engine_says(app, message).ok()) else { return Some(None) };
     // What can't be answered is refused by the command, in words; what can't be sent isn't asked about.
     if !info.answerable || !info.can_send {
         return Some(None);
