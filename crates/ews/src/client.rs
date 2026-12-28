@@ -71,7 +71,7 @@ impl Client {
 
     /// Sends `operation` and judges the answer to the point of its response messages.
     pub async fn call<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, false, None, &mut false, &mut false).await
+        self.negotiated(exchange, operation, false, None, &mut false, &mut false, None).await
     }
 
     pub(crate) fn endpoint(&self) -> &str {
@@ -106,25 +106,39 @@ impl Client {
         again: &mut bool,
         heard: &mut bool,
     ) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, false, route, again, heard).await
+        self.negotiated(exchange, operation, false, route, again, heard, None).await
+    }
+
+    /// [`Client::call`] for an answer that carries a message whole: it may weigh `room`, at most
+    /// what any answer may ([`crate::http::MAX_RESPONSE_LIMIT`]).
+    pub async fn call_whole<E: HttpExchange>(&self, exchange: &E, operation: &Element, room: usize) -> Result<Reply, Error> {
+        self.negotiated(exchange, operation, false, None, &mut false, &mut false, Some(room)).await
+    }
+
+    /// [`Client::call_whole`], with `heard` set when the service answered ([`Client::send`]).
+    pub(crate) async fn call_whole_heard<E: HttpExchange>(&self, exchange: &E, operation: &Element, room: usize, heard: &mut bool) -> Result<Reply, Error> {
+        self.negotiated(exchange, operation, false, None, &mut false, heard, Some(room)).await
     }
 
     /// [`Client::call`] for an operation that makes or sends something (`CreateItem`, `SendItem`,
     /// a move): the request is marked so that the program never sends it twice
     /// ([`HttpRequest::once`]), and an answer lost after it went out is [`TransportError::Lost`].
     pub async fn call_once<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, true, None, &mut false, &mut false).await
+        self.negotiated(exchange, operation, true, None, &mut false, &mut false, None).await
     }
 
     /// [`Client::call_once`], with `heard` set when the service answered ([`Client::send`]).
     pub(crate) async fn call_once_heard<E: HttpExchange>(&self, exchange: &E, operation: &Element, heard: &mut bool) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, true, None, &mut false, heard).await
+        self.negotiated(exchange, operation, true, None, &mut false, heard, None).await
     }
 
     /// Sends `operation` in the version asked for now, and once more in [`Version::FALLBACK`] when
     /// the server says it doesn't know that version. (Making it again is safe even for a request
     /// that is never sent twice: a server judges the version in the header before it reads the
     /// operation, so nothing of it was done.)
+    /// `route` adds the fields that point the request at a public folder; `again` and `heard` are
+    /// set as [`Client::call_routed`] tells; `whole`: the answer carries a message whole, and may
+    /// weigh so much.
     async fn negotiated<E: HttpExchange>(
         &self,
         exchange: &E,
@@ -133,18 +147,20 @@ impl Client {
         route: Option<&Route>,
         again: &mut bool,
         heard: &mut bool,
+        whole: Option<usize>,
     ) -> Result<Reply, Error> {
         let asked = self.version();
         let request = |version| {
-            self.request_in(version, operation)
-                .map(|r| if once { r.once() } else { r })
-                // (The optional word carries to the older-version resend too: the same request
-                // asked again is no more the run's own sign-in trouble than the first was.)
-                .map(|r| if operation.is_optional() { r.optional() } else { r })
-                .map(|r| match route {
-                    Some(route) => route.on(r),
-                    None => r,
-                })
+            let request = self.request_in(version, operation)?;
+            let request = if let Some(room) = whole { request.with_larger_response_limit(room) } else { request };
+            let request = if once { request.once() } else { request };
+            // (The optional word carries to the older-version resend too: the same request
+            // asked again is no more the run's own sign-in trouble than the first was.)
+            let request = if operation.is_optional() { request.optional() } else { request };
+            Ok::<_, Error>(match route {
+                Some(route) => route.on(request),
+                None => request,
+            })
         };
         // A batch of changes is answered item by item: a busy item beside items that were done is
         // its own ([`Reply::busy_with_nothing_done`]).
