@@ -323,6 +323,8 @@ mod unsubscribe_tests;
 mod upcoming_reminders_tests;
 pub mod view;
 #[cfg(test)]
+mod view_holder_jobs_tests;
+#[cfg(test)]
 mod wipe_tests;
 pub mod writing_tools;
 #[cfg(test)]
