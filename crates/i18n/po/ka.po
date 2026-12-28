@@ -23193,6 +23193,12 @@ msgstr "სერვერმა წერილები არ გააგზ
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "სერვერმა არ მიიღო ცვლილება {name}{why}: ის ისევ ისეთია, როგორიც სერვერზეა, ხოლო რაც მხოლოდ ამ კომპიუტერში ინახებოდა, კვლავ აქ არის."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "The server didn't take the change to {name}{why}: it is as the server has it again."
 msgstr "სერვერმა არ მიიღო ცვლილება {name}{why}: ის ისევ ისეთია, როგორიც სერვერზეა."
 
@@ -23290,6 +23296,12 @@ msgstr "სერვერმა ან ორგანიზაციამ კ
 #, fuzzy
 msgid "The server or the organisation wouldn't give its settings. Ask your administrator for the server's address and type it in Server settings."
 msgstr "სერვერმა ან ორგანიზაციამ თავისი პარამეტრები არ გასცა. სთხოვეთ ადმინისტრატორს სერვერის მისამართი და შეიყვანეთ ის სერვერის პარამეტრებში."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server said it added {name} to {folder}, but doesn't have it: it is kept on this computer."
+msgstr "სერვერმა აცნობა, რომ {name} დაამატა საქაღალდეში {folder}, მაგრამ იქ არ არის: ის ამ კომპიუტერზე ინახება."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -24934,6 +24946,11 @@ msgstr "ამ შეხვედრის აღწერა ზედმეტ
 #, fuzzy
 msgid "This meeting's join link goes to {host}, not to Teams."
 msgstr "ამ შეხვედრაზე შეერთების ბმული მიდის აქ: {host}, და არა Teams-ში."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

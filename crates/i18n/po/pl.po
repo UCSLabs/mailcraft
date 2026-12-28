@@ -23234,6 +23234,12 @@ msgstr "Serwer nie wysłał wiadomości. Spróbuj ponownie za kilka minut."
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "Serwer nie przyjął zmiany kontaktu {name}{why}: jest znowu taki, jak na serwerze, a to, co było przechowywane tylko na tym komputerze, nadal na nim jest."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "The server didn't take the change to {name}{why}: it is as the server has it again."
 msgstr "Serwer nie przyjął zmiany kontaktu {name}{why}: jest znowu taki, jak na serwerze."
 
@@ -23334,6 +23340,12 @@ msgstr "Serwer lub organizacja nie udostępniły kalendarzy ani kontaktów. Zapy
 #, fuzzy
 msgid "The server or the organisation wouldn't give its settings. Ask your administrator for the server's address and type it in Server settings."
 msgstr "Serwer lub organizacja nie udostępniły swoich ustawień. Poproś administratora o adres serwera i wpisz go w Ustawieniach serwera."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server said it added {name} to {folder}, but doesn't have it: it is kept on this computer."
+msgstr "Serwer zgłosił dodanie kontaktu {name} do folderu {folder}, ale go nie ma: kontakt pozostaje na tym komputerze."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -24990,6 +25002,11 @@ msgstr "Opis tego spotkania jest zbyt długi, aby odczytać go w całości, wię
 #, fuzzy
 msgid "This meeting's join link goes to {host}, not to Teams."
 msgstr "Łącze do dołączenia do tego spotkania prowadzi do {host}, a nie do Teams."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

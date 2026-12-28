@@ -2546,9 +2546,11 @@ fn tooltip(ui: &mut Ui, item: &Item, twelve: bool, own: Option<&str>) {
         Importance::Normal => {}
     }
     // (Its server says so, or its description holds a Teams meeting's link, #3038; not called Teams
-    // when its link only claims to be.)
+    // when its link only claims to be, or hides whether it is.)
     if let Some(provider) = ev.online.as_ref().map(|online| online.provider).or_else(|| ev.link_to_join().map(|(provider, _)| provider)) {
-        let teams = provider == mailcraft_model::OnlineProvider::Teams && ev.not_teams().is_none();
+        let teams = provider == mailcraft_model::OnlineProvider::Teams
+            && ev.not_teams().is_none()
+            && ev.online.as_ref().is_none_or(|online| online.hidden_link().is_none());
         state.push(if teams { tl!("Teams meeting") } else { tl!("Online meeting") });
     }
     if !state.is_empty() {

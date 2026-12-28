@@ -314,7 +314,7 @@ fn a_teams_meeting_is_made_by_the_server_and_comes_back_with_its_link() {
     assert!(applied.messages.is_empty() && s.mailbox.event_changes.is_empty(), "{applied:?}");
     assert_eq!(s.mailbox.event(made).unwrap().online, Some(OnlineMeeting { provider: OnlineProvider::Teams, join_url: JOIN.into() }));
     assert_eq!(run(&mut s, "calendar.join", json!({"id": made})), json!({"id": made, "url": JOIN, "provider": "teams"}));
-    assert_eq!(run(&mut s, "calendar.get", json!({"id": made}))["online"], json!({"provider": "teams", "joinUrl": JOIN}));
+    assert_eq!(run(&mut s, "calendar.get", json!({"id": made}))["online"], json!({"provider": "teams", "joinUrl": JOIN, "hidden": false}));
 
     // Once the server has made it, it stays one: taking it back is refused, by every way of asking.
     let stays = "The account's server has made this a Teams meeting, and it stays one: that can't be taken back from here.";

@@ -23156,6 +23156,12 @@ msgstr "サーバーがメッセージを送信しませんでした。数分後
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "サーバーが {name}への変更を受け付けませんでした{why}。サーバー上の内容に戻っています。このコンピューターにのみ保存されていたものは、そのまま残っています。"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "The server didn't take the change to {name}{why}: it is as the server has it again."
 msgstr "サーバーが {name}への変更を受け付けませんでした{why}。サーバー上の内容に戻っています。"
 
@@ -23250,6 +23256,12 @@ msgstr "サーバーまたは組織が予定表や連絡先を提供しません
 #, fuzzy
 msgid "The server or the organisation wouldn't give its settings. Ask your administrator for the server's address and type it in Server settings."
 msgstr "サーバーまたは組織が設定を提供しませんでした。管理者にサーバーのアドレスを問い合わせ、サーバー設定に入力してください。"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server said it added {name} to {folder}, but doesn't have it: it is kept on this computer."
+msgstr "サーバーは {name}を {folder}に追加したと応答しましたが、サーバー上にありません。このコンピューター上に保存されています。"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -24882,6 +24894,11 @@ msgstr "この会議の説明は長すぎて全体を読み取れないため、
 #, fuzzy
 msgid "This meeting's join link goes to {host}, not to Teams."
 msgstr "この会議の参加リンクの移動先は {host} で、Teams ではありません。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

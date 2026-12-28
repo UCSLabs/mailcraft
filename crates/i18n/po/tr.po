@@ -23198,6 +23198,12 @@ msgstr "Sunucu iletileri göndermedi. Birkaç dakika sonra yeniden deneyin."
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "Sunucu {name} üzerindeki değişikliği kabul etmedi{why}: kişi yeniden sunucudaki hâline döndü; yalnızca bu bilgisayarda tutulanlar yerinde duruyor."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "The server didn't take the change to {name}{why}: it is as the server has it again."
 msgstr "Sunucu {name} üzerindeki değişikliği kabul etmedi{why}: kişi yeniden sunucudaki hâline döndü."
 
@@ -23295,6 +23301,12 @@ msgstr "Sunucu veya kuruluş takvimlerini ya da kişilerini vermedi. Yöneticini
 #, fuzzy
 msgid "The server or the organisation wouldn't give its settings. Ask your administrator for the server's address and type it in Server settings."
 msgstr "Sunucu veya kuruluş ayarlarını vermedi. Yöneticinizden sunucunun adresini isteyip Sunucu ayarları bölümüne yazın."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server said it added {name} to {folder}, but doesn't have it: it is kept on this computer."
+msgstr "Sunucu {name} kişisini {folder} klasörüne eklediğini bildirdi, ancak kişi sunucuda yok: bu bilgisayarda tutuluyor."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -24939,6 +24951,11 @@ msgstr "Bu toplantının açıklaması tamamı okunamayacak kadar uzun, bu yüzd
 #, fuzzy
 msgid "This meeting's join link goes to {host}, not to Teams."
 msgstr "Bu toplantıya katılma bağlantısı Teams'e değil, {host} adresine gidiyor."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

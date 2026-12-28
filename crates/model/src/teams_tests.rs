@@ -134,7 +134,20 @@ fn a_fake_teams_description_turns_off_a_link_that_is_not_teams() {
         let event = meeting(OnlineProvider::Other, zoom, &text);
         assert_eq!((event.link_to_join(), event.not_teams()), (Some((OnlineProvider::Other, zoom.to_string())), None), "{text}");
     }
-    assert!(meeting(OnlineProvider::Teams, hidden, &block(hidden)).link_to_join().is_some());
+    // Beside no fake, one that claims to be Teams and hides its place is no more known to be.
+    for hidden in [hidden, "https://urldefense.com/v3/__https://teams.microsoft.com/l/meetup-join/1*2__;Kw!!abc!def$"] {
+        for text in [String::new(), block(hidden), block(JOIN)] {
+            let event = meeting(OnlineProvider::Teams, hidden, &text);
+            assert_eq!((event.link_to_join(), event.not_teams()), (None, None), "{hidden}");
+            assert_eq!(event.online.unwrap().hidden_link().as_deref(), Some(hidden));
+        }
+    }
+    // One that can be read, or claims nothing, hides nothing.
+    for (provider, link) in
+        [(OnlineProvider::Teams, JOIN), (OnlineProvider::Teams, evil), (OnlineProvider::Other, hidden), (OnlineProvider::Teams, "")]
+    {
+        assert_eq!(meeting(provider, link, "").online.unwrap().hidden_link(), None, "{link}");
+    }
 }
 
 /// A Safe Links address that stands for each of `targets`.
@@ -517,20 +530,23 @@ fn a_link_that_claims_to_be_teams_and_is_not_joins_nothing() {
         let server = Event { online: online(OnlineProvider::Teams, JOIN), ..event };
         assert_eq!(server.link_to_join(), Some((OnlineProvider::Teams, JOIN.to_string())));
     }
-    // A server's Teams link of another of Microsoft's clouds, one a rewriter hides, and one that is
-    // no meeting's address: none of them is known to go elsewhere.
+    // A server's Teams link of another of Microsoft's clouds, and one that is no meeting's address:
+    // neither is known to go elsewhere, and both can be read.
     for real in [
         "https://gov.teams.microsoft.us/l/meetup-join/1",
         "https://dod.teams.microsoft.us/l/meetup-join/1",
         "https://teams.microsoftonline.cn/l/meetup-join/1",
         "https://teams.cloud.microsoft/meet/1",
-        "https://protect-eu.mimecast.com/s/AbCd",
         "https://teams.microsoft.com/v2/?meetingjoin=true",
     ] {
         let event = Event { online: online(OnlineProvider::Teams, real), ..Default::default() };
         assert_eq!(event.link_to_join(), Some((OnlineProvider::Teams, real.to_string())), "{real}");
         assert_eq!(false_join(&block(real)), None, "{real}");
     }
+    // One a rewriter hides isn't known to either, and isn't joined by.
+    let hidden = "https://protect-eu.mimecast.com/s/AbCd";
+    assert_eq!(Event { online: online(OnlineProvider::Teams, hidden), ..Default::default() }.link_to_join(), None);
+    assert_eq!(false_join(&block(hidden)), None);
     assert_eq!(join_link_in(&block("https://gov.teams.microsoft.us/l/meetup-join/1")), None, "only the two hosts are joined from a description");
 }
 

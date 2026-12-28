@@ -260,6 +260,10 @@ fn importance_what_is_asked_of_the_people_invited_and_the_link_to_join_by_round_
         let event = read(&format!("X-MICROSOFT-SKYPETEAMSMEETINGURL:{}", safe(to)));
         assert_eq!((event.not_teams().as_deref(), event.link_to_join().is_some()), (host, host.is_none()), "{to}");
     }
+    // One that hides where it goes isn't known to be Teams, whatever the file says: no joining it.
+    let hidden = read("X-MICROSOFT-SKYPETEAMSMEETINGURL:https://protect-eu.mimecast.com/s/AbCd");
+    assert_eq!((hidden.link_to_join(), hidden.not_teams()), (None, None));
+    assert!(hidden.online.is_some_and(|online| online.hidden_link().is_some()));
     assert_eq!(read("X-MICROSOFT-CDO-IMPORTANCE:2").importance, Importance::High);
     assert_eq!(read("PRIORITY:9\r\nX-MICROSOFT-CDO-IMPORTANCE:2").importance, Importance::Low, "PRIORITY is the standard's word");
     assert_eq!(read("PRIORITY:0\r\nPRIORITY:banana").importance, Importance::Normal);

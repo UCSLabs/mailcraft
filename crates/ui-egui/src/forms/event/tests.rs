@@ -1242,6 +1242,65 @@ fn a_link_that_claims_to_be_teams_and_is_not_is_joined_and_copied_from_nowhere()
     }
 }
 
+/// How many times the last frame drew `text` by itself: a row's name is drawn, not a node to ask for.
+fn drawn(harness: &egui_kittest::Harness<'_, crate::MailApp>, text: &str) -> usize {
+    fn count(shape: &egui::Shape, text: &str) -> usize {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().map(|shape| count(shape, text)).sum(),
+            egui::Shape::Text(t) => usize::from(t.galley.text() == text),
+            _ => 0,
+        }
+    }
+    harness.output().shapes.iter().map(|clipped| count(&clipped.shape, text)).sum()
+}
+
+/// A server's link that claims to be Teams and hides where it goes: no Join and no Copy Link, no
+/// word that it is Teams, and the link there to open like any other (#3103 review).
+#[test]
+fn a_link_that_hides_where_it_goes_is_not_joined_or_called_teams_but_can_be_opened() {
+    use egui_kittest::kittest::Queryable as _;
+    let hidden = "https://protect-eu.mimecast.com/s/AbCd";
+    let mut app = crate::MailApp::new(session(), crate::Services::default());
+    app.autosave = false;
+    let id = app.session.mailbox.events.values().next().unwrap().id;
+    let event = app.session.mailbox.event_mut(id).unwrap();
+    event.online = Some(mailcraft_model::OnlineMeeting { join_url: hidden.into(), ..Default::default() });
+    (event.location, event.description) = (String::new(), String::new());
+    let mut harness = egui_kittest::Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, app: &mut crate::MailApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+    harness.run_steps(8);
+    let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    harness.state_mut().execute("ui.openWindow", json!({"event": id})).unwrap();
+    harness.run_steps(5);
+    let refused = harness.state_mut().execute("ui.joinMeeting", json!({"event": id})).unwrap_err();
+    assert!(refused.contains("hides where it goes"), "{refused}");
+    for label in ["Join", "Copy Link"] {
+        assert_eq!(harness.query_all_by_label(label).count(), 0, "{label}");
+    }
+    assert_eq!((drawn(&harness, "Teams meeting"), drawn(&harness, "Online meeting")), (0, 1));
+    let at = harness.get_by_label(hidden).rect().center();
+    harness.event(egui::Event::PointerMoved(at));
+    harness.step();
+    let mut opened = false;
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        harness.step();
+        opened |= harness.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::OpenUrl(to) if to.url == hidden));
+    }
+    assert!(opened);
+}
+
 /// Today's Teams block, with a short and a long address for the one meeting: joined by the short
 /// one, and the window says nothing against it (#3038 review).
 #[test]
@@ -1357,7 +1416,7 @@ fn links_to_different_teams_meetings_offer_no_join_and_stay_listed() {
     assert!(why.contains("more than one Teams meeting"), "{why}");
     harness.state_mut().execute("ui.openWindow", json!({"event": id})).unwrap();
     harness.run_steps(5);
-    assert!(harness.query_by_label("Copy Link").is_none() && harness.query_by_label("Teams meeting").is_none());
+    assert!(harness.query_by_label("Copy Link").is_none() && drawn(&harness, "Teams meeting") == 0);
     assert!(harness.query_by_label("teams.microsoft.com/meet/42").is_some(), "listed under Links");
     assert!(harness.query_by_label("Not a Teams link.").is_none());
 }

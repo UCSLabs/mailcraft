@@ -23143,6 +23143,12 @@ msgstr "服务器未发送邮件。请几分钟后重试。"
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "服务器未接受对 {name}{why} 的更改：它已恢复为服务器上的样子，仅保存在此计算机上的内容仍然保留。"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "The server didn't take the change to {name}{why}: it is as the server has it again."
 msgstr "服务器未接受对 {name}{why} 的更改：它已恢复为服务器上的样子。"
 
@@ -23237,6 +23243,12 @@ msgstr "服务器或组织不提供其日历或联系人。请联系管理员。
 #, fuzzy
 msgid "The server or the organisation wouldn't give its settings. Ask your administrator for the server's address and type it in Server settings."
 msgstr "服务器或组织未提供其设置。请向管理员询问服务器地址，并在服务器设置中输入。"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server said it added {name} to {folder}, but doesn't have it: it is kept on this computer."
+msgstr "服务器称已将 {name} 添加到 {folder}，但服务器上没有它：它保留在此计算机上。"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -24869,6 +24881,11 @@ msgstr "此会议的说明过长，无法完整读取，因此不会从中提取
 #, fuzzy
 msgid "This meeting's join link goes to {host}, not to Teams."
 msgstr "此会议的加入链接指向 {host}，而不是 Teams。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
