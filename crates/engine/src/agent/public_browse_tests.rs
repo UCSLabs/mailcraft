@@ -84,3 +84,24 @@ fn a_separate_exchange_sign_in_is_named_in_the_question() {
     let question = asked(&s, Some(ids[0]));
     assert!(question.contains("signed in as EXAMPLE\\ada.l") && question.contains("one.example.org"), "{question}");
 }
+
+/// A yes to the question is one for the address it was asked about, which the lookup of where the
+/// folders are names: with another, even one that reads the same as far as the question shows it,
+/// it is asked again (CodeRabbit on #1270). Spelled otherwise it is the same address.
+#[test]
+fn a_yes_does_not_reach_another_address_of_the_account() {
+    let (mut s, ids) = with_accounts(&[ONE]);
+    let long = "a".repeat(100);
+    let readdress = |s: &mut Session, end: &str| s.mailbox.account_mut(ids[0]).unwrap().email = format!("{long}{end}@example.org");
+    s.mailbox.account_mut(ids[0]).unwrap().ews.as_mut().unwrap().username = "EXAMPLE\\ada.l".into();
+    readdress(&mut s, "one");
+    let params = json!({"account": ids[0]});
+    let what = describe(&s, "publicFolders.list", &params);
+    let shown = super::bind::Shown::new(&s, "publicFolders.list", &params, &what).unwrap();
+    assert!(shown.check(&s, "publicFolders.list", &params).is_ok());
+    readdress(&mut s, "ONE");
+    assert!(shown.check(&s, "publicFolders.list", &params).is_ok(), "the same address");
+    readdress(&mut s, "two");
+    assert_eq!(describe(&s, "publicFolders.list", &params), what, "the question reads the same");
+    assert!(shown.check(&s, "publicFolders.list", &params).is_err());
+}
