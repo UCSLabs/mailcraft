@@ -94,7 +94,7 @@ pub use calendar::{
     MAX_PUBLIC_NAME, MAX_PUBLIC_STRETCH_DAYS, Occurrence, OnlineMeeting, OnlineProvider, OpenedCalendar, PUBLIC_DAYS_AHEAD, PUBLIC_DAYS_BEHIND,
     PUBLIC_GROUP, Proposal, PublicFolder, PublicFolderKind, Recurrence, Response, ResponseOptions, Rights, ShowAs, is_public_group,
 };
-pub use contact::{Contact, ContactKey, KeyKind, Labeled, PostalAddress};
+pub use contact::{Contact, ContactKey, KeyKind, Labeled, PostalAddress, full_name};
 pub use dav_down::{
     DavAsk, DavAskCollection, DavCalendar, DavChange, DavCreate, DavCreated, DavDelete, DavDeleted, DavDownload, DavGone, DavKnown, DavListing,
     DavProblem, DavPut, DavPutOver, DavRead, DavReadState, DavUpdate, DavUpdated, DavWrite, DavWriteKind, DavWriteResult, DavWritten,
