@@ -8278,6 +8278,9 @@ impl MailApp {
             // A close that waited for a save would come by itself, and be taken for the next one.
             self.closing_after_save = None;
             self.quit_requested = false;
+            // Nor may an Open that waited bring another mailbox under the signature being put
+            // right: Save would then change the one of that name there.
+            self.drop_for_close();
             let text = crate::i18n::fmt(tl!("The signature couldn't be saved: {why}. Close again to leave it unsaved."), &[("why", &why)]);
             signatures::refuse(self, text);
             return false;

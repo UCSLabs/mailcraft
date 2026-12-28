@@ -201,3 +201,15 @@ fn a_held_close_ends_the_wait_of_an_earlier_one() {
     assert!(w.state().session.signature_edit.as_ref().is_some_and(|e| e.dirty));
     assert!(w.state_mut().close_requested());
 }
+
+/// An Open that waited for the mailbox to be written gives way to the close all the same: the
+/// signature held would otherwise be saved into the mailbox opened over it.
+#[test]
+fn a_held_close_ends_the_wait_of_an_open() {
+    let mut w = with_a_picture_from_a_file();
+    w.state_mut().after_save = Some(("file.open".into(), json!({"path": "other.mailcraft"})));
+    assert!(!w.state_mut().close_requested());
+    assert!(note(&w).contains("Close again"), "{}", note(&w));
+    assert!(w.state().after_save.is_none(), "it doesn't open any more");
+    assert!(w.state().session.signature_edit.as_ref().is_some_and(|e| e.dirty));
+}
