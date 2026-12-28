@@ -1869,20 +1869,39 @@ fn named_by(f: &Folder) -> Option<Named> {
     }
 }
 
-/// A folder's place in its account's tree (`Inbox/Projects`), each folder by [`folder_name`].
+/// A folder's place in its account's tree (`Inbox/Projects`), each folder by [`row_name`]; one in a
+/// mailbox shared with an IMAP account by its place there, and that mailbox (#1496).
 pub(crate) fn folder_path(mb: &Mailbox, id: Id) -> String {
-    let mut parts = Vec::new();
+    let mut line: Vec<&Folder> = Vec::new();
     let mut cur = mb.folder(id);
     while let Some(f) = cur {
-        parts.push(folder_name(f));
+        line.push(f);
         // No deeper than a mailbox lets a tree go, however a file tangles it.
-        if parts.len() > 32 {
+        if line.len() > 32 {
             break;
         }
         cur = f.parent.and_then(|p| mb.folder(p));
     }
-    parts.reverse();
-    parts.join("/")
+    let place = |line: &[&Folder]| line.iter().rev().map(|f| row_name(f)).collect::<Vec<_>>().join("/");
+    let owner = line.iter().find_map(|f| f.owner());
+    if let Some(owner) = owner {
+        let mailbox = crate::shared_trees::full_name(owner);
+        // (Up to the highest folder that is that owner's; the mailbox's own level is its name.)
+        let same = |f: &&&Folder| f.owner().is_none_or(|o| o.eq_ignore_ascii_case(owner));
+        let theirs = line.iter().take_while(same).count();
+        line.truncate(theirs);
+        while line.len() > 1 && line.last().is_some_and(|f| f.owner().is_none()) {
+            line.pop();
+        }
+        if line.last().is_some_and(|f| f.is_shared_level()) {
+            line.pop();
+        }
+        if line.is_empty() {
+            return mailbox;
+        }
+        return crate::i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", &place(&line)), ("mailbox", &mailbox)]);
+    }
+    place(&line)
 }
 
 /// What the folder pane calls an account: its name (Account Settings › Account name), and its

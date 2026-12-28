@@ -41,6 +41,13 @@ pub struct SharedColor {
     pub color: String,
 }
 
+/// A shared mailbox as a list of folders away from the pane names it, as [`nav::account_name`]
+/// names an account: its name, and whose it is on the server.
+pub(crate) fn full_name(owner: &str) -> String {
+    let (name, domain) = mailcraft_model::shared_name(owner);
+    if domain.is_empty() { name } else { format!("{name} ({})", mailcraft_names::shown(owner, 254)) }
+}
+
 /// The colours a settings file holds: what isn't one is left out, never the rest of the file.
 pub(crate) fn read_colors<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<SharedColor>, D::Error> {
     let read = serde_json::Value::deserialize(d)?;

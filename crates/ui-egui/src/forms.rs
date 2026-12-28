@@ -5468,17 +5468,23 @@ pub(crate) mod rules {
     }
 
     /// An account's folders as a rule can move mail to them: id and path, in the folder pane's
-    /// order.
+    /// order: its own, then those of each mailbox shared with it (#1496).
     pub fn folder_choices(mb: &Mailbox, account: Id) -> Vec<(Id, String)> {
+        let trees = mb.shared_trees();
         let mut out: Vec<(Id, String)> = Vec::new();
-        let mut waiting: Vec<Id> = mb.children(account, None).iter().rev().map(|f| f.id).collect();
+        let mut waiting: Vec<Id> = trees.with(account).flat_map(|(_, m)| m.first.iter().copied()).collect();
+        waiting.reverse();
+        waiting.extend(mb.children(account, None).iter().rev().map(|f| f.id).filter(|f| !trees.is_apart(*f)));
         while let Some(id) = waiting.pop() {
             // Every folder once, however the tree is tangled.
             if out.len() >= mb.folders.len() {
                 break;
             }
             out.push((id, crate::nav::folder_path(mb, id)));
-            waiting.extend(mb.children(account, Some(id)).iter().rev().map(|f| f.id));
+            // (What is right in a shared mailbox is listed already.)
+            if !trees.is_top(id) {
+                waiting.extend(mb.children(account, Some(id)).iter().rev().map(|f| f.id).filter(|f| trees.same_mailbox(id, *f)));
+            }
         }
         out
     }

@@ -400,3 +400,62 @@ fn hostile_names_and_many_folders_are_drawn() {
     assert_eq!(h.state_mut().shared_trees().mailboxes.len(), 6);
     assert!(at(&h, "folder", w.first[1]).is_some());
 }
+
+/// The Move menu and Move Items list each as the pane does, not by its address under a level that
+/// is no row there.
+#[test]
+fn the_move_list_has_each_as_a_mailbox_of_its_own() {
+    use crate::ribbon::{FolderScope, folder_rows};
+    let (mut h, w) = window();
+    let everyones = {
+        let s = &mut h.state_mut().session;
+        let id = add(s, w.account, None, "Everyone", "", FolderKind::Custom);
+        s.mailbox.folder_mut(id).unwrap().holds_only = false;
+        id
+    };
+    for scope in [FolderScope::EveryAccount, FolderScope::ThisAccount, FolderScope::CopyTargets] {
+        let (rows, many) = folder_rows(h.state(), scope);
+        assert!(many);
+        let headings: Vec<&str> = rows.iter().filter_map(|r| r.heading.as_deref()).collect();
+        assert_eq!(headings, ["Grace (grace@example.org)", "Support (support@example.org)", "Support (support@studio.example)"]);
+        assert!([w.top, w.first[0], w.second[0]].iter().all(|f| rows.iter().all(|r| r.id != *f)));
+        let of = |folders: [Id; 5]| {
+            let start = rows.iter().position(|r| r.id == folders[1]).unwrap();
+            rows[start..start + 4].iter().map(|r| (r.id, r.depth, r.path.clone())).collect::<Vec<_>>()
+        };
+        for [_, inbox, sent, projects, north] in [w.first, w.second] {
+            let wanted = [(inbox, 0, "Inbox"), (sent, 0, "Sent Items"), (projects, 0, "Projects"), (north, 1, "Projects/North")];
+            assert_eq!(of([0, inbox, sent, projects, north]), wanted.map(|(id, depth, path)| (id, depth, path.to_string())));
+        }
+        // One that everyone shares is nobody's: it stays among the account's.
+        let at = |id: Id| rows.iter().position(|r| r.id == id).unwrap();
+        assert!(at(everyones) < at(w.first[1]));
+        assert_eq!(rows.len(), h.state().session.mailbox.folders.len() - 3, "every folder once, but the three levels");
+        // Found by the name or the address of the mailbox.
+        let found = |typed: &str| rows.iter().filter(|r| r.matches(&mailcraft_model::words::fold(typed), &[])).map(|r| r.id).collect::<Vec<_>>();
+        assert_eq!(found("Inbox - Support (support@studio.example"), [w.second[1]]);
+        assert_eq!(found(SUPPORT).len(), 4);
+    }
+}
+
+/// A rule's list of folders, and what a rule is said to do, name one by its place in its mailbox.
+#[test]
+fn a_rules_folders_say_which_mailbox_they_are_in() {
+    let (h, w) = window();
+    let mb = &h.state().session.mailbox;
+    let all = crate::forms::rules::folder_choices(mb, w.account);
+    let theirs: Vec<(Id, &str)> = all.iter().filter(|(id, _)| w.first.contains(id)).map(|(id, path)| (*id, path.as_str())).collect();
+    let [_, inbox, sent, projects, north] = w.first;
+    assert_eq!(
+        theirs,
+        [
+            (inbox, "Inbox - Support (support@example.org)"),
+            (sent, "Sent Items - Support (support@example.org)"),
+            (projects, "Projects - Support (support@example.org)"),
+            (north, "Projects/North - Support (support@example.org)"),
+        ]
+    );
+    assert!(all.iter().all(|(id, _)| *id != w.top) && all.len() == mb.folders.len() - 3);
+    assert_eq!(nav::folder_path(mb, w.own_inbox), "Inbox");
+    assert_eq!(nav::folder_path(mb, w.first[0]), "Support (support@example.org)");
+}

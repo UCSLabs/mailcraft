@@ -1563,32 +1563,36 @@ fn account_in_view(app: &MailApp) -> Option<Id> {
 const FOLDER_ROWS_MAX: usize = 100_000;
 const FOLDER_DEPTH_MAX: usize = 32;
 
-/// `account`'s folders, and those under `parent`, appended to `out` as a tree, each with its place
-/// built as the tree is walked.
-fn walk_folders(
-    under: &HashMap<(Id, Option<Id>), Vec<&Folder>>,
-    account: &Account,
-    parent: Option<Id>,
-    above: &str,
-    depth: usize,
-    out: &mut Vec<FolderRow>,
-) {
-    if depth > FOLDER_DEPTH_MAX {
-        return;
-    }
-    let account_name = crate::nav::account_name(account);
-    let label = crate::nav::account_label(account);
-    let email = account.email.trim();
-    for f in under.get(&(account.id, parent)).into_iter().flatten() {
-        if out.len() >= FOLDER_ROWS_MAX {
+/// A mailbox whose folders are listed as a tree: an account, or a mailbox shared with an IMAP one
+/// (#1496).
+struct FolderWalk<'a> {
+    under: &'a HashMap<(Id, Option<Id>), Vec<&'a Folder>>,
+    trees: &'a mailcraft_model::SharedTrees,
+    /// What a search's match says it is in.
+    name: String,
+    /// Its name and address, as a search finds it by them.
+    found_by: String,
+}
+
+impl FolderWalk<'_> {
+    /// `f` and the folders under it, appended to `out` as a tree, each with its place built as the
+    /// tree is walked.
+    fn add(&self, f: &Folder, above: &str, depth: usize, out: &mut Vec<FolderRow>) {
+        if depth > FOLDER_DEPTH_MAX || out.len() >= FOLDER_ROWS_MAX {
             return;
         }
-        let name = crate::nav::folder_name(f).to_string();
+        let name = crate::nav::row_name(f).to_string();
         let path = if above.is_empty() { name.clone() } else { format!("{above}/{name}") };
         // (A search finds a folder by its place, by the mailbox it is in, or by its address.)
-        let fold = mailcraft_model::words::fold(&format!("{path} - {label} - {email}"));
-        out.push(FolderRow { id: f.id, name, path: path.clone(), depth, fold, account: account_name.clone(), heading: None });
-        walk_folders(under, account, Some(f.id), &path, depth + 1, out);
+        let fold = mailcraft_model::words::fold(&format!("{path} - {}", self.found_by));
+        out.push(FolderRow { id: f.id, name, path: path.clone(), depth, fold, account: self.name.clone(), heading: None });
+        // (What is right in a shared mailbox is listed beside its own level, not under it.)
+        if self.trees.is_top(f.id) {
+            return;
+        }
+        for below in self.under.get(&(f.account, Some(f.id))).into_iter().flatten().filter(|b| self.trees.same_mailbox(f.id, b.id)) {
+            self.add(below, &path, depth + 1, out);
+        }
     }
 }
 
@@ -1635,9 +1639,11 @@ fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (V
 
 /// The folders of `accounts`, in that order, each account's as a tree: as [`folder_rows`] lists
 /// them, for a list of accounts of its own (the accounts a rule's move may go to, #566). `bool`
-/// is whether more than one mailbox is listed.
+/// is whether more than one mailbox is listed. Those shared with an IMAP account come after its own
+/// folders, each under its name, as the folder pane has them (#1496).
 pub(crate) fn account_folder_rows(mb: &mailcraft_model::Mailbox, mut accounts: Vec<&Account>) -> (Vec<FolderRow>, bool) {
-    let many = accounts.len() > 1;
+    let trees = mb.shared_trees();
+    let many = accounts.len() > 1 || accounts.iter().any(|a| trees.with(a.id).next().is_some());
     // (Each account's folders under their parent, sorted as `Mailbox::children` sorts them.)
     let rank = |f: &Folder| FolderKind::STANDARD.iter().position(|k| *k == f.kind).unwrap_or(usize::MAX);
     let listed: std::collections::HashSet<Id> = accounts.iter().map(|a| a.id).collect();
@@ -1652,12 +1658,21 @@ pub(crate) fn account_folder_rows(mb: &mailcraft_model::Mailbox, mut accounts: V
     }
     let mut out = Vec::new();
     for a in accounts.drain(..) {
-        let first = out.len();
-        walk_folders(&under, a, None, "", 0, &mut out);
+        let mut listed = |name: String, found_by: String, first: &mut dyn Iterator<Item = &Folder>| {
+            let start = out.len();
+            let walk = FolderWalk { under: &under, trees: &trees, name: name.clone(), found_by };
+            first.for_each(|f| walk.add(f, "", 0, &mut out));
+            if many && let Some(row) = out.get_mut(start) {
+                row.heading = Some(name);
+            }
+        };
         // (The account's name above the first of its folders, none for an account that has none;
         // with its address when that differs, since two accounts may share a name, #2376 review.)
-        if many && let Some(row) = out.get_mut(first) {
-            row.heading = Some(crate::nav::account_name(a));
+        let mut own = under.get(&(a.id, None)).into_iter().flatten().copied().filter(|f| !trees.is_apart(f.id));
+        listed(crate::nav::account_name(a), format!("{} - {}", crate::nav::account_label(a), a.email.trim()), &mut own);
+        for (_, m) in trees.with(a.id) {
+            let name = crate::shared_trees::full_name(&m.owner);
+            listed(name.clone(), name, &mut m.first.iter().filter_map(|f| mb.folder(*f)));
         }
     }
     (out, many)

@@ -74,6 +74,12 @@ impl SharedTrees {
         self.of.contains_key(&folder) || self.above.contains(&folder)
     }
 
+    /// Whether `below`, a folder under `folder`, is listed under it: both are in one shared mailbox,
+    /// or both are the account's own.
+    pub fn same_mailbox(&self, folder: Id, below: Id) -> bool {
+        self.index_of(folder) == self.index_of(below) && !self.above.contains(&below)
+    }
+
     /// Whether `folder` is the level of a shared mailbox itself, whose folders are shown beside it
     /// rather than under it.
     pub fn is_top(&self, folder: Id) -> bool {
@@ -120,6 +126,11 @@ impl Folder {
         };
         let mut above = above.chars();
         above.next_back().is_some_and(|c| !c.is_alphanumeric()) && ends_in(above.as_str(), owner)
+    }
+
+    /// Whether it is the level of a shared mailbox itself (`Shared Folders/team@example.org`).
+    pub fn is_shared_level(&self) -> bool {
+        self.owner().is_some_and(|owner| ends_in(self.remote.trim_end(), owner))
     }
 
     /// Where it comes among the first folders of the shared mailbox it is in; 0 for that mailbox's
@@ -172,7 +183,7 @@ impl Mailbox {
         let mut highest: Vec<&Folder> =
             self.folders.iter().filter(|f| out.of.contains_key(&f.id) && above(f).is_none_or(|p| out.of.get(&p.id) != out.of.get(&f.id))).collect();
         sort_as_listed(&mut highest, false);
-        out.tops = highest.iter().filter(|f| f.owner().is_some_and(|owner| ends_in(f.remote.trim_end(), owner))).map(|f| f.id).collect();
+        out.tops = highest.iter().filter(|f| f.is_shared_level()).map(|f| f.id).collect();
         let mut children: HashMap<Id, Vec<&Folder>> = HashMap::new();
         for f in &self.folders {
             if let Some(top) = above(f).filter(|p| out.tops.contains(&p.id)) {
