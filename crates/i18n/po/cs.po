@@ -962,6 +962,12 @@ msgid "A preview may omit some content from the original file."
 msgstr "Náhled nemusí zobrazit veškerý obsah původního souboru."
 
 #. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "A public folder's calendar is read here, and can't be forwarded."
+msgstr "Kalendář veřejné složky se zde jen čte a nelze jej předat dál."
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -2786,6 +2792,12 @@ msgstr "Podle adresy lze otevřít nejvýše {n} kalendářů: nejprve jeden ode
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "Odebírat lze nejvýše {n} kalendářů: nejprve jeden přestaňte odebírat."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "At most {n} public folders can be shown: remove one first."
+msgstr "Lze zobrazit nejvýše {n} veřejných složek: nejprve jednu odeberte."
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -3486,8 +3498,8 @@ msgstr "Kalendáře a kontakty"
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
-msgstr "Kalendáře a adresáře ve veřejných složkách vaší organizace, čtené s přihlášením {owner}. Seznam je uchován pouze v tomto počítači."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
+msgstr "Kalendáře a adresáře ve veřejných složkách vaší organizace, čtené přihlášením uživatele {owner}. Z kalendářů, které zaškrtnete, se při každém odeslání/přijetí přečtou údaje jen pro čtení; zaškrtnutý adresář zatím čten není. Zaškrtnutí se uchovává pouze v tomto počítači."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -9855,6 +9867,12 @@ msgstr "Nyní je {when}."
 msgid "It is on this device only: nothing is sent to or fetched from a server."
 msgstr "Je jen v tomto zařízení: nic se neodesílá na server ani se z něj nestahuje."
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "It is read at the next Send/Receive."
+msgstr "Načte se při příštím odeslání/přijetí."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -13896,6 +13914,12 @@ msgid "Not every layout checked."
 msgstr "Nebylo zkontrolováno každé rozložení."
 
 #. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "Not every public folder could be looked through, so this list may be incomplete. Listing again may leave the same folders out."
+msgstr "Nebylo možné projít všechny veřejné složky, tento seznam tedy nemusí být úplný. Při dalším výpisu mohou opět stejné složky chybět."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Not every server was found: the rest is only a guess made from the domain. Check it with your provider or administrator before you connect."
@@ -16236,6 +16260,18 @@ msgstr "Veřejné složky vypsány"
 msgid "Public Keys"
 msgstr "Veřejné klíče"
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+msgstr "Veřejné adresáře zatím nelze zobrazit: přijdou až v pozdější verzi. Veřejné kalendáře zobrazit lze už teď."
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "Public address books come with a later version."
+msgstr "Veřejné adresáře přijdou až v pozdější verzi."
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
@@ -16831,6 +16867,12 @@ msgstr "Odebrat originál"
 #, fuzzy
 msgid "Remove Picture"
 msgstr "Odebrat obrázek"
+
+#. command label
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "Remove Public Folder"
+msgstr "Odebrat veřejnou složku"
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -19323,6 +19365,12 @@ msgid "Show Progress"
 msgstr "Zobrazit průběh"
 
 #. command label
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "Show Public Folder"
+msgstr "Zobrazit veřejnou složku"
+
+#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Recovery Key"
@@ -21243,6 +21291,12 @@ msgstr "To je na hlášení příliš dlouhé: zkraťte to"
 msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at most. Leave the box empty if you have none."
 msgstr "To není uživatelské jméno na GitHubu: písmena, číslice a jednotlivé pomlčky, nejvýše 39. Pokud žádné nemáte, nechte pole prázdné."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "That isn't a calendar or an address book of the last listing of the public folders: list them first."
+msgstr "To není kalendář ani adresář z posledního výpisu veřejných složek: nejprve je vypište."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -21278,6 +21332,18 @@ msgstr "Toto vložení se právě provedlo, takže se nic znovu nevložilo"
 #, fuzzy
 msgid "That printer can't be printed to."
 msgstr "Na tuto tiskárnu nelze tisknout."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "That public folder is shown already."
+msgstr "Tato veřejná složka už je zobrazena."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "That public folder isn't shown."
+msgstr "Tato veřejná složka se nezobrazuje."
 
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
@@ -22951,17 +23017,17 @@ msgstr "Soukromý klíč v tomto souboru není šifrovaný, takže ho MailCraft 
 msgid "The proposed end has to be after the proposed start."
 msgstr "Navržený konec musí být po navrženém začátku."
 
+#. what a command says
+#: crates/engine/src/undo.rs
+#, fuzzy
+msgid "The public calendar '{name}' is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgstr "Veřejný kalendář '{name}' čeká: seznam kalendářů je plný, vrátil se tedy bez schůzek. Odeberte nějaký kalendář, aby se uvolnilo místo; příští odeslání/přijetí jej načte znovu."
+
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
 msgid "The public folders have no calendar or address book that you can see."
 msgstr "Veřejné složky neobsahují žádný kalendář ani adresář, který byste viděli."
-
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-#, fuzzy
-msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
-msgstr "Veřejné složky obsahují více složek, než jedno vypsání projde; ne všechny byly dosaženy. Opětovné vypsání jde stejnou cestou a může vynechat stejné složky."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24889,6 +24955,18 @@ msgid "This item hasn't reached the server of {who} yet. Forward it once it is t
 msgstr "Tato položka se ještě nedostala na server účtu {who}. Přepošlete ji, až tam bude (za chvíli)."
 
 #. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This item is in a public folder, which is only read: it can't be changed from here."
+msgstr "Tato položka je ve veřejné složce, která se jen čte: nelze ji zde měnit."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This item is in a public folder, which is only read: it can't be forwarded from there."
+msgstr "Tato položka je ve veřejné složce, která se jen čte: nelze ji odtud předat dál."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "This item is still on its way to the account's server. Move it once it is there (in a moment)."
@@ -25340,6 +25418,12 @@ msgstr "Tento obrázek je na webu. Toto sestavení nemůže stahovat obrázky."
 #, fuzzy
 msgid "This picture was downloaded, but can't be shown."
 msgstr "Tento obrázek byl stažen, ale nelze ho zobrazit."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first."
+msgstr "Tato veřejná složka obsahuje schůzky, které tato schránka vytvořila sama, a není místo na vlastní kalendář schránky, který by je udržel: nejprve odeberte nějaký kalendář."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -29600,6 +29684,12 @@ msgstr "v tomto podpisu není obrázek {id}"
 msgid "no picture {id} was put in this message"
 msgstr "do této zprávy nebyl vložen obrázek {id}"
 
+#. why a command can't run
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "no public folder is shown"
+msgstr "není zobrazena žádná veřejná složka"
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -30480,7 +30570,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "účet nemá uživatelské jméno ani e-mailovou adresu k přihlášení"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/public_folders.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "účet už neexistuje"
@@ -34654,6 +34744,15 @@ msgstr[0] "{n} problém"
 msgstr[1] "{n} problémy"
 msgstr[2] "{n} problémů"
 
+#. what a command says
+#: crates/engine/src/undo.rs
+#, fuzzy
+msgid "{n} public calendar is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgid_plural "{n} public calendars are waiting: the calendar list is full, so they came back without their appointments. Remove calendars to free slots; the next send and receive then reads them again."
+msgstr[0] "{n} veřejný kalendář čeká: seznam kalendářů je plný, vrátil se tedy bez schůzek. Odeberte kalendář a uvolněte místo; příští odeslání/přijetí jej načte znovu."
+msgstr[1] "{n} veřejné kalendáře čekají: seznam kalendářů je plný, vrátily se tedy bez schůzek. Odeberte kalendáře a uvolněte místa; příští odeslání/přijetí je načte znovu."
+msgstr[2] "{n} veřejných kalendářů čeká: seznam kalendářů je plný, vrátily se tedy bez schůzek. Odeberte kalendáře a uvolněte místa; příští odeslání/přijetí je načte znovu."
+
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
@@ -35248,6 +35347,14 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
+#~ msgstr "Kalendáře a adresáře ve veřejných složkách vaší organizace, čtené s přihlášením {owner}. Seznam je uchován pouze v tomto počítači."
+
+#, fuzzy
+#~ msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
+#~ msgstr "Veřejné složky obsahují více složek, než jedno vypsání projde; ne všechny byly dosaženy. Opětovné vypsání jde stejnou cestou a může vynechat stejné složky."
 
 #, fuzzy
 #~ msgid "Marked as read"

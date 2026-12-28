@@ -962,6 +962,12 @@ msgid "A preview may omit some content from the original file."
 msgstr "Az előnézetben előfordulhat, hogy az eredeti fájl egyes részei nem jelennek meg."
 
 #. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "A public folder's calendar is read here, and can't be forwarded."
+msgstr "A nyilvános mappa naptárát itt csak olvassuk, és nem továbbítható."
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -2781,6 +2787,12 @@ msgstr "A {n} naptárak legfeljebb cím alapján nyithatók meg: először egy t
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "Legfeljebb {n} naptárra lehet előfizetni: előbb mondjon le egyről."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "At most {n} public folders can be shown: remove one first."
+msgstr "Legfeljebb {n} nyilvános mappa jeleníthető meg: először vegyen el egyet."
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -3480,8 +3492,8 @@ msgstr "Naptárak és névjegyek"
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
-msgstr "Naptárak és címjegyzékek a szervezet nyilvános mappáiban, a(z) {owner} bejelentkezésével olvasva. A lista csak ezen a számítógépen van tárolva."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
+msgstr "Naptárak és címjegyzékek a szervezet nyilvános mappáiban, {owner} bejelentkezésével olvasva. A bejelölt naptárak minden Küldés/Fogadáskor csak olvashatóként olvasódnak be; egy bejelölt címjegyzék még nem olvasódik be. A bejelölések csak ezen a számítógépen tárolódnak."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -9816,6 +9828,12 @@ msgstr "Új időpont: {when}."
 msgid "It is on this device only: nothing is sent to or fetched from a server."
 msgstr "Csak ezen az eszközön van: semmi sem kerül elküldésre vagy levételre egy szerverről."
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "It is read at the next Send/Receive."
+msgstr "A következő Küldés/Fogadáskor olvasódik be."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -13849,6 +13867,12 @@ msgid "Not every layout checked."
 msgstr "Nem minden terv ellenőrizve."
 
 #. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "Not every public folder could be looked through, so this list may be incomplete. Listing again may leave the same folders out."
+msgstr "Nem minden nyilvános mappa nézhető át, ezért a lista hiányos lehet. Az újbóli listázás ugyanazokat a mappákat hagyhatja ki."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Not every server was found: the rest is only a guess made from the domain. Check it with your provider or administrator before you connect."
@@ -16187,6 +16211,18 @@ msgstr "Nyilvános mappák listázva"
 msgid "Public Keys"
 msgstr "Nyilvános kulcsok"
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+msgstr "A nyilvános címjegyzékek még nem jeleníthetők meg: egy későbbi verzióval érkeznek. A nyilvános naptárak már most megjeleníthetők."
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "Public address books come with a later version."
+msgstr "A nyilvános címjegyzékek egy későbbi verzióval érkeznek."
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
@@ -16778,6 +16814,12 @@ msgstr "Eredeti eltávolítása"
 #, fuzzy
 msgid "Remove Picture"
 msgstr "Kép eltávolítása"
+
+#. command label
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "Remove Public Folder"
+msgstr "Nyilvános mappa eltávolítása"
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -19259,6 +19301,12 @@ msgid "Show Progress"
 msgstr "Előrelépések megjelenítése"
 
 #. command label
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "Show Public Folder"
+msgstr "Nyilvános mappa megjelenítése"
+
+#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Recovery Key"
@@ -21179,6 +21227,12 @@ msgstr "Ez túl hosszú egy jelentéshez: rövidítse meg"
 msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at most. Leave the box empty if you have none."
 msgstr "Ez nem egy GitHub felhasználónév: betűk, számjegyek és egyetlen kötőjelek, legfeljebb 39. Hagyja üresen a dobozt, ha nincs."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "That isn't a calendar or an address book of the last listing of the public folders: list them first."
+msgstr "Ez nem a nyilvános mappák legutóbbi listáján szereplő naptár vagy címjegyzék: először listázza őket."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -21214,6 +21268,18 @@ msgstr "Ez a beillesztés épp most történt meg, ezért semmi sem lett újra b
 #, fuzzy
 msgid "That printer can't be printed to."
 msgstr "Erre a nyomtatóra nem lehet nyomtatni."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "That public folder is shown already."
+msgstr "Ez a nyilvános mappa már meg jelenik."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "That public folder isn't shown."
+msgstr "Ez a nyilvános mappa nincs megjelenítve."
 
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
@@ -22881,17 +22947,17 @@ msgstr "A fájlban található privát kulcs nincs titkosítva, így a MailCraft
 msgid "The proposed end has to be after the proposed start."
 msgstr "A javasolt cél a javasolt kezdés után kell, hogy legyen."
 
+#. what a command says
+#: crates/engine/src/undo.rs
+#, fuzzy
+msgid "The public calendar '{name}' is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgstr "A(z) '{name}' nyilvános naptár várakozik: a naptárlista tele van, ezért értekezletek nélkül tért vissza. Vegyen el egy naptárt egy hely felszabadításához; a következő Küldés/Fogadás újra beolvassa."
+
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
 msgid "The public folders have no calendar or address book that you can see."
 msgstr "A nyilvános mappákban nincs olyan naptár vagy címjegyzék, amelyet láthat."
-
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-#, fuzzy
-msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
-msgstr "A nyilvános mappák több mappát tartalmaznak, mint amennyit egy listázás végignézet; nem minden érhető el. Az újra listázás ugyanazon az útvonalon halad, és ugyanazokat a mappákat hagyhatja ki."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24803,6 +24869,18 @@ msgid "This item hasn't reached the server of {who} yet. Forward it once it is t
 msgstr "Ez a tétel még nem érte el a {who} szerverét. Ha már ott van (egy pillanat alatt)."
 
 #. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This item is in a public folder, which is only read: it can't be changed from here."
+msgstr "Ez a bejegyzés egy nyilvános mappában van, amelyet csak olvasunk: innen nem módosítható."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This item is in a public folder, which is only read: it can't be forwarded from there."
+msgstr "Ez a bejegyzés egy nyilvános mappában van, amelyet csak olvasunk: onnan nem továbbítható."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "This item is still on its way to the account's server. Move it once it is there (in a moment)."
@@ -25251,6 +25329,12 @@ msgstr "Ez a kép az interneten van, és nem tud letölteni képeket."
 #, fuzzy
 msgid "This picture was downloaded, but can't be shown."
 msgstr "Ezt a képet letöltötték, de nem lehet megmutatni."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first."
+msgstr "Ez a nyilvános mappa a postaláda által maga készített értekezleteket tartalmazza, és nincs hely a postaláda saját naptárának, amely tárolná őket: először vegyen el egy naptárt."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -29492,6 +29576,12 @@ msgstr "nincs kép {id} ezen az aláíráson"
 msgid "no picture {id} was put in this message"
 msgstr "ebbe az üzenetbe nem került {id} kép"
 
+#. why a command can't run
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "no public folder is shown"
+msgstr "nincs nyilvános mappa megjelenítve"
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -30371,7 +30461,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "a fiókhoz nincs bejelentkezésre használható felhasználónév vagy e-mail-cím"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/public_folders.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "a fiók már nincs meg"
@@ -34420,6 +34510,14 @@ msgid_plural "{n} problems"
 msgstr[0] "{n} probléma"
 msgstr[1] "{n} probléma"
 
+#. what a command says
+#: crates/engine/src/undo.rs
+#, fuzzy
+msgid "{n} public calendar is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgid_plural "{n} public calendars are waiting: the calendar list is full, so they came back without their appointments. Remove calendars to free slots; the next send and receive then reads them again."
+msgstr[0] "{n} nyilvános naptár várakozik: a naptárlista tele van, ezért értekezletek nélkül tért vissza. Vegyen el egy naptárt egy hely felszabadításához; a következő Küldés/Fogadás újra beolvassa."
+msgstr[1] "{n} nyilvános naptár várakozik: a naptárlista tele van, ezért értekezletek nélkül tértek vissza. Vegyen el naptárakat helyek felszabadításához; a következő Küldés/Fogadás újra beolvassa őket."
+
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
@@ -34987,6 +35085,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
+#~ msgstr "Naptárak és címjegyzékek a szervezet nyilvános mappáiban, a(z) {owner} bejelentkezésével olvasva. A lista csak ezen a számítógépen van tárolva."
+
+#, fuzzy
+#~ msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
+#~ msgstr "A nyilvános mappák több mappát tartalmaznak, mint amennyit egy listázás végignézet; nem minden érhető el. Az újra listázás ugyanazon az útvonalon halad, és ugyanazokat a mappákat hagyhatja ki."
 
 #, fuzzy
 #~ msgid "Marked as read"

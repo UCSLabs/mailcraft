@@ -958,6 +958,12 @@ msgid "A preview may omit some content from the original file."
 msgstr "תצוגה מקדימה עשויה להשמיט חלק מהתוכן של הקובץ המקורי."
 
 #. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "A public folder's calendar is read here, and can't be forwarded."
+msgstr "לוח השנה של תיקייה ציבורית נקרא כאן ואי אפשר להעבירו."
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -2781,6 +2787,12 @@ msgstr "אפשר לפתוח לפי כתובת עד {n} יומנים. יש להס
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "ניתן להירשם לכל היותר ל־{n} לוחות שנה: יש לבטל תחילה את המינוי לאחד מהם."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "At most {n} public folders can be shown: remove one first."
+msgstr "אפשר להציג עד {n} תיקיות ציבוריות: הסירו קודם אחת."
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -3480,8 +3492,8 @@ msgstr "לוחות שנה ואנשי קשר"
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
-msgstr "לוחות שנה ופנקסי כתובות בתיקיות הציבוריות של הארגון,נקראים בכניסה של {owner}. הרשימה נשמרת במחשב זה בלבד."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
+msgstr "לוחות שנה וספרי כתובות בתיקיות הציבוריות של הארגון שלכם, הנקראים עם ההתחברות של {owner}. לוחות השנה שסומנו נקראים בכל שלח/קבל כלקריאה בלבד; ספר כתובות שסומן עדיין אינו נקרא. הסימונים נשמרים במחשב זה בלבד."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -9835,6 +9847,12 @@ msgstr "כעת היא מתקיימת ב־{when}."
 msgid "It is on this device only: nothing is sent to or fetched from a server."
 msgstr "המידע נשמר במכשיר זה בלבד: דבר אינו נשלח לשרת או מתקבל ממנו."
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "It is read at the next Send/Receive."
+msgstr "הוא ייקרא בשלח/קבל הבא."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -13872,6 +13890,12 @@ msgid "Not every layout checked."
 msgstr "לא כל תצוגות ההודעה נבדקו."
 
 #. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "Not every public folder could be looked through, so this list may be incomplete. Listing again may leave the same folders out."
+msgstr "לא כל התיקיות הציבוריות נבדקו, ולכן הרשימה עשויה להיות חלקית. הצגה חוזרת עשויה להשאיר את אותן תיקיות בחוץ."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Not every server was found: the rest is only a guess made from the domain. Check it with your provider or administrator before you connect."
@@ -16210,6 +16234,18 @@ msgstr "התיקיות הציבוריות נרשמו"
 msgid "Public Keys"
 msgstr "מפתחות ציבוריים"
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+msgstr "ספרי כתובות ציבוריים עדיין אינם ניתנים להצגה: הם יגיעו בגרסה מאוחרת יותר. לוחות שנה ציבוריים כבר ניתנים להצגה."
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "Public address books come with a later version."
+msgstr "ספרי כתובות ציבוריים יגיעו בגרסה מאוחרת יותר."
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
@@ -16805,6 +16841,12 @@ msgstr "הסרת המקור"
 #, fuzzy
 msgid "Remove Picture"
 msgstr "הסרת תמונה"
+
+#. command label
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "Remove Public Folder"
+msgstr "הסר תיקייה ציבורית"
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -19293,6 +19335,12 @@ msgid "Show Progress"
 msgstr "הצגת התקדמות"
 
 #. command label
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "Show Public Folder"
+msgstr "הצג תיקייה ציבורית"
+
+#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Recovery Key"
@@ -21213,6 +21261,12 @@ msgstr "הטקסט ארוך מדי עבור דוח: יש לקצר אותו"
 msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at most. Leave the box empty if you have none."
 msgstr "זה אינו שם משתמש תקין ב־GitHub: אותיות, ספרות ומקפים בודדים, עד 39 תווים. יש להשאיר את התיבה ריקה אם אין שם משתמש."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "That isn't a calendar or an address book of the last listing of the public folders: list them first."
+msgstr "זה אינו לוח שנה או ספר כתובות מהרשימה האחרונה של התיקיות הציבוריות: הצג אותן תחילה."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -21248,6 +21302,18 @@ msgstr "ההדבקה הזו בוצעה זה עתה, ולכן דבר לא הוד�
 #, fuzzy
 msgid "That printer can't be printed to."
 msgstr "לא ניתן להדפיס במדפסת הזו."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "That public folder is shown already."
+msgstr "התיקייה הציבורית הזו כבר מוצגת."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "That public folder isn't shown."
+msgstr "התיקייה הציבורית הזו אינה מוצגת."
 
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
@@ -22915,17 +22981,17 @@ msgstr "המפתח הפרטי בקובץ זה אינו מוצפן, ולכן Mail
 msgid "The proposed end has to be after the proposed start."
 msgstr "שעת הסיום המוצעת חייבת להיות אחרי שעת ההתחלה המוצעת."
 
+#. what a command says
+#: crates/engine/src/undo.rs
+#, fuzzy
+msgid "The public calendar '{name}' is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgstr "לוח השנה הציבורי '{name}' ממתין: רשימת לוחות השנה מלאה, ולכן הוא חזר בלי הפגישות שלו. הסירו לוח שנה כדי לפנות מקום; השלח/קבל הבא יקרא אותו שוב."
+
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
 msgid "The public folders have no calendar or address book that you can see."
 msgstr "אין בתיקיות הציבוריות לוח שנה או פנקס כתובות שביכולתך לראות."
-
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-#, fuzzy
-msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
-msgstr "התיקיות הציבוריות מכילות יותר תיקיות משרשימה אחת סוקרת; לא הושגה כל אחת מהן. רשימה שוב הולכת באותה הדרך ועלולה להשאיר את אותן תיקיות בחוץ."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24837,6 +24903,18 @@ msgid "This item hasn't reached the server of {who} yet. Forward it once it is t
 msgstr "פריט זה עדיין לא הגיע לשרת של {who}. יש להעביר אותו לאחר שיגיע לשם (בעוד רגע)."
 
 #. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This item is in a public folder, which is only read: it can't be changed from here."
+msgstr "הפריט הזה נמצא בתיקייה ציבורית שנקראת בלבד: אי אפשר לשנותו מכאן."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This item is in a public folder, which is only read: it can't be forwarded from there."
+msgstr "הפריט הזה נמצא בתיקייה ציבורית שנקראת בלבד: אי אפשר להעביר אותו משם."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "This item is still on its way to the account's server. Move it once it is there (in a moment)."
@@ -25285,6 +25363,12 @@ msgstr "תמונה זו נמצאת באינטרנט. גרסה זו אינה יכ
 #, fuzzy
 msgid "This picture was downloaded, but can't be shown."
 msgstr "תמונה זו הורדה, אך אי אפשר להציג אותה."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first."
+msgstr "התיקייה הציבורית הזו מכילה פגישות שהתיבה הזו יצרה בעצמה, ואין מקום ללוח שנה של התיבה עצמה שישמור אותן: הסירו קודם לוח שנה."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -29534,6 +29618,12 @@ msgstr "אין תמונה {id} בחתימה זו"
 msgid "no picture {id} was put in this message"
 msgstr "לא הוכנסה להודעה זו תמונה {id}"
 
+#. why a command can't run
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "no public folder is shown"
+msgstr "אין תיקייה ציבורית מוצגת"
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -30413,7 +30503,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "לחשבון אין שם משתמש או כתובת דוא״ל להתחברות"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/public_folders.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "החשבון אינו קיים עוד"
@@ -34462,6 +34552,14 @@ msgid_plural "{n} problems"
 msgstr[0] "{n} בעיה"
 msgstr[1] "{n} בעיות"
 
+#. what a command says
+#: crates/engine/src/undo.rs
+#, fuzzy
+msgid "{n} public calendar is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgid_plural "{n} public calendars are waiting: the calendar list is full, so they came back without their appointments. Remove calendars to free slots; the next send and receive then reads them again."
+msgstr[0] "{n} לוח שנה ציבורי ממתין: רשימת לוחות השנה מלאה, ולכן הוא חזר בלי הפגישות שלו. הסירו לוח שנה כדי לפנות מקום; השלח/קבל הבא יקרא אותו שוב."
+msgstr[1] "{n} לוחות שנה ציבוריים ממתינים: רשימת לוחות השנה מלאה, ולכן הם חזרו בלי הפגישות שלהם. הסירו לוחות שנה כדי לפנות מקומות; השלח/קבל הבא יקרא אותם שוב."
+
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
@@ -35029,6 +35127,14 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
+#~ msgstr "לוחות שנה ופנקסי כתובות בתיקיות הציבוריות של הארגון,נקראים בכניסה של {owner}. הרשימה נשמרת במחשב זה בלבד."
+
+#, fuzzy
+#~ msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
+#~ msgstr "התיקיות הציבוריות מכילות יותר תיקיות משרשימה אחת סוקרת; לא הושגה כל אחת מהן. רשימה שוב הולכת באותה הדרך ועלולה להשאיר את אותן תיקיות בחוץ."
 
 #, fuzzy
 #~ msgid "Marked as read"

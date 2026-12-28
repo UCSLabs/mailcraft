@@ -961,6 +961,12 @@ msgid "A preview may omit some content from the original file."
 msgstr "Önizleme, özgün dosyadaki bazı içerikleri atlayabilir."
 
 #. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "A public folder's calendar is read here, and can't be forwarded."
+msgstr "Genel klasörün takvimi burada yalnızca okunur ve iletilemez."
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -2784,6 +2790,12 @@ msgstr "Adresle en fazla {n} takvim açılabilir: önce birini kaldırın."
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "En fazla {n} takvime abone olunabilir: önce birinin aboneliğinden çıkın."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "At most {n} public folders can be shown: remove one first."
+msgstr "En fazla {n} genel klasör gösterilebilir: önce birini kaldırın."
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -3483,8 +3495,8 @@ msgstr "Takvimler ve Kişiler"
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
-msgstr "Kuruluşunuzun ortak klasörlerinde takvimler ve adres defterleri, {owner} oturum açma bilgileriyle okunur. Listesi yalnızca bu bilgisayarda tutulur."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
+msgstr "Kuruluşunuzun genel klasörlerindeki takvimler ve kişi rehberleri, {owner} oturum açma bilgileriyle okunur. Seçtiğiniz takvimler her Gönder/Al'da salt okunur olarak okunur; seçili bir kişi rehberi henüz okunmaz. Seçimler yalnızca bu bilgisayarda saklanır."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -9838,6 +9850,12 @@ msgstr "Artık {when} tarihinde."
 msgid "It is on this device only: nothing is sent to or fetched from a server."
 msgstr "Yalnızca bu cihazdadır: bir sunucuya hiçbir şey gönderilmez ve sunucudan alınmaz."
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "It is read at the next Send/Receive."
+msgstr "Bir sonraki Gönder/Al'da okunur."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -13875,6 +13893,12 @@ msgid "Not every layout checked."
 msgstr "Tüm düzenler denetlenmedi."
 
 #. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "Not every public folder could be looked through, so this list may be incomplete. Listing again may leave the same folders out."
+msgstr "Genel klasörlerin tümü gözden geçirilemedi, bu liste bu yüzden eksik olabilir. Yeniden listelemeyi denerseniz yine aynı klasörler eksik kalabilir."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Not every server was found: the rest is only a guess made from the domain. Check it with your provider or administrator before you connect."
@@ -16213,6 +16237,18 @@ msgstr "Ortak Klasörler Listelendi"
 msgid "Public Keys"
 msgstr "Ortak Anahtarlar"
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+msgstr "Genel kişi rehberleri henüz gösterilemiyor: daha sonraki bir sürümle gelecekler. Genel takvimler şimdi gösterilebilir."
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "Public address books come with a later version."
+msgstr "Genel kişi rehberleri daha sonraki bir sürümle geliyor."
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
@@ -16808,6 +16844,12 @@ msgstr "Özgün iletiyi kaldır"
 #, fuzzy
 msgid "Remove Picture"
 msgstr "Resmi Kaldır"
+
+#. command label
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "Remove Public Folder"
+msgstr "Genel klasörü kaldır"
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -19296,6 +19338,12 @@ msgid "Show Progress"
 msgstr "İlerlemeyi Göster"
 
 #. command label
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "Show Public Folder"
+msgstr "Genel klasörü göster"
+
+#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Recovery Key"
@@ -21216,6 +21264,12 @@ msgstr "Rapor için çok uzun: kısaltın"
 msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at most. Leave the box empty if you have none."
 msgstr "Bu bir GitHub kullanıcı adı değil: en fazla 39 harf, rakam ve tek tire olabilir. Yoksa kutuyu boş bırakın."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "That isn't a calendar or an address book of the last listing of the public folders: list them first."
+msgstr "Bu, genel klasörlerin son listesindeki bir takvim veya kişi rehberi değil: önce onları listeleyin."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -21251,6 +21305,18 @@ msgstr "Bu yapıştırma az önce yapıldı, bu nedenle yeniden yapıştırılma
 #, fuzzy
 msgid "That printer can't be printed to."
 msgstr "Bu yazıcıya yazdırılamıyor."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "That public folder is shown already."
+msgstr "Bu genel klasör zaten gösteriliyor."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "That public folder isn't shown."
+msgstr "Bu genel klasör gösterilmiyor."
 
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
@@ -22918,17 +22984,17 @@ msgstr "Bu dosyadaki özel anahtar şifrelenmemiş, bu nedenle MailCraft onu sak
 msgid "The proposed end has to be after the proposed start."
 msgstr "Önerilen bitiş, önerilen başlangıçtan sonra olmalıdır."
 
+#. what a command says
+#: crates/engine/src/undo.rs
+#, fuzzy
+msgid "The public calendar '{name}' is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgstr "'{name}' adlı genel takvim bekliyor: takvim listesi dolu, bu yüzden randevuları olmadan geri geldi. Bir yer açmak için bir takvim kaldırın; sonraki Gönder/Al onu tekrar okur."
+
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
 msgid "The public folders have no calendar or address book that you can see."
 msgstr "Ortak klasörlerde görebileceğiniz bir takvim veya adres defteri yok."
-
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-#, fuzzy
-msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
-msgstr "Ortak klasörler, tek bir listelemenin gözden geçireceğinden daha fazla klasör barındırıyor; her birine ulaşılamadı. Yeniden listeleme aynı yolu izler ve aynı klasörleri atlayabilir."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24840,6 +24906,18 @@ msgid "This item hasn't reached the server of {who} yet. Forward it once it is t
 msgstr "Bu öğe henüz {who} sunucusuna ulaşmadı. Kısa süre içinde oraya ulaştığında iletin."
 
 #. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This item is in a public folder, which is only read: it can't be changed from here."
+msgstr "Bu öğe yalnızca okunan bir genel klasörde: buradan değiştirilemez."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This item is in a public folder, which is only read: it can't be forwarded from there."
+msgstr "Bu öğe yalnızca okunan bir genel klasörde: oradan iletilemez."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "This item is still on its way to the account's server. Move it once it is there (in a moment)."
@@ -25288,6 +25366,12 @@ msgstr "Bu resim web üzerinde. Bu sürüm resimleri indiremez."
 #, fuzzy
 msgid "This picture was downloaded, but can't be shown."
 msgstr "Bu resim indirildi ancak gösterilemiyor."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first."
+msgstr "Bu genel klasör, bu posta kutusunun kendisinin oluşturduğu randevuları içeriyor ve bunları saklayacak kendi takvimi için yer yok: önce bir takvim kaldırın."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -29533,6 +29617,12 @@ msgstr "bu imzada {id} resmi yok"
 msgid "no picture {id} was put in this message"
 msgstr "bu iletiye {id} resmi eklenmemiş"
 
+#. why a command can't run
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "no public folder is shown"
+msgstr "hiçbir genel klasör gösterilmiyor"
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -30412,7 +30502,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "hesabın oturum açılabilecek bir kullanıcı adı veya e-posta adresi yok"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/public_folders.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "hesap artık yok"
@@ -34460,6 +34550,14 @@ msgid_plural "{n} problems"
 msgstr[0] "{n} sorun"
 msgstr[1] "{n} sorun"
 
+#. what a command says
+#: crates/engine/src/undo.rs
+#, fuzzy
+msgid "{n} public calendar is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgid_plural "{n} public calendars are waiting: the calendar list is full, so they came back without their appointments. Remove calendars to free slots; the next send and receive then reads them again."
+msgstr[0] "{n} genel takvim bekliyor: takvim listesi dolu, bu yüzden randevuları olmadan geri geldi. Bir yer açmak için bir takvim kaldırın; sonraki Gönder/Al onu tekrar okur."
+msgstr[1] "{n} genel takvim bekliyor: takvim listesi dolu, bu yüzden randevuları olmadan geri geldiler. Yer açmak için birkaç takvim kaldırın; sonraki Gönder/Al onları tekrar okur."
+
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
@@ -35027,6 +35125,14 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
+#~ msgstr "Kuruluşunuzun ortak klasörlerinde takvimler ve adres defterleri, {owner} oturum açma bilgileriyle okunur. Listesi yalnızca bu bilgisayarda tutulur."
+
+#, fuzzy
+#~ msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
+#~ msgstr "Ortak klasörler, tek bir listelemenin gözden geçireceğinden daha fazla klasör barındırıyor; her birine ulaşılamadı. Yeniden listeleme aynı yolu izler ve aynı klasörleri atlayabilir."
 
 #, fuzzy
 #~ msgid "Marked as read"
