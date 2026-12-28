@@ -405,6 +405,8 @@ pub fn ews_directory_request(
                     .contact_changes
                     .iter()
                     .any(|c| c.folder == f.id && c.kind == mailcraft_model::contact_sync::ContactChangeKind::Create && (c.unconfirmed != 0 || c.sent))
+                    // (Nor one with a contact the server said it made and no list has shown, #2747.)
+                    && !s.mailbox.contacts.values().any(|c| c.folder == f.id && c.unlisted != 0)
             })
             .take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS)
             .map(|f| EwsFolderState { folder: f.remote.clone(), state: f.delta.clone() })
@@ -837,22 +839,25 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
             stepped |= download.confirm_walked != 0;
         }
         contacts = contacts.saturating_add(download.contacts.len());
-        let applied = super::remote::apply_contacts(s, download);
+        let applied = super::remote::take_in_contacts(s, download);
         // (A book listed and left unread, as the run held all it may, says nothing of what is in it.)
         let said_something = download.complete || download.through || found_unchanged(download);
         if applied.is_ok() && turn != 0 && (said_something || !download.contacts.is_empty() || !download.gone.is_empty()) {
             taken.note(book_of(download), turn, applied_after);
         }
         match applied {
-            Ok(_) if download.through => {
-                let folder = super::contacts_remote::folder_of(&s.mailbox, download.account, download.folder.as_ref());
-                read_through.extend(folder.map(|folder| (folder, download.read_at)));
+            Ok(merged) => {
+                said.extend(merged.messages);
+                if download.through {
+                    let folder = super::contacts_remote::folder_of(&s.mailbox, download.account, download.folder.as_ref());
+                    read_through.extend(folder.map(|folder| (folder, download.read_at)));
+                }
             }
-            Ok(_) => {}
             Err(e) => {
                 refused = refused.saturating_add(1);
                 said.push(e.to_string());
             }
+        }
         }
     }
     counts["contacts"] = json!(contacts);
