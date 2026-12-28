@@ -111,3 +111,22 @@ fn proto_errors_read_as_before() {
         "couldn't reach mail.example.org: refused"
     );
 }
+
+/// #1954: a refusal without a code (GMX says `NO authentication failed`) still tells the log how
+/// the server answered: the status word and the command, ours and never the server's.
+#[test]
+fn a_sign_in_refusal_carries_how_the_server_answered() {
+    for (plain, command) in [(true, "AUTHENTICATE"), (false, "LOGIN")] {
+        let imap = Fake::imap(ImapWorld {
+            user: "ada".into(),
+            password: PASSWORD.into(),
+            plain,
+            password_replies: vec!["NO authentication failed for ada@example.org".into()],
+            ..Default::default()
+        });
+        let error = test_account(&account(Some(imap.port), None, Security::None), PASSWORD).unwrap_err();
+        let NetError::Proto(error) = error else { panic!("{error}") };
+        assert_eq!(error.reason().server_answer(), Some(("NO", Some(command))));
+        assert_eq!(error.to_string(), "sign-in failed: authentication failed for ada@example.org");
+    }
+}

@@ -959,11 +959,6 @@ msgid "A preview may omit some content from the original file."
 msgstr "წინასწარ ნახვაში ორიგინალი ფაილის ნაწილი შეიძლება არ ჩანდეს."
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
-msgid "A public folder's calendar is read here, and can't be forwarded."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -1609,8 +1604,9 @@ msgstr "მისამართების წიგნი"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Address book"
-msgstr ""
+msgstr "მისამართების წიგნი"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -2786,11 +2782,6 @@ msgstr "მისამართით მაქსიმუმ {n} კალე
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "შეიძლება გამოიწეროთ მაქსიმუმ {n} კალენდარი: ჯერ ერთ-ერთის გამოწერა გააუქმეთ."
 
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "At most {n} public folders can be shown: remove one first."
-msgstr ""
-
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -3489,8 +3480,9 @@ msgstr "კალენდრები და კონტაქტები"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars and address books you tick are read at each Send/Receive, read-only. What is ticked is kept on this computer only."
-msgstr ""
+#, fuzzy
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
+msgstr "კალენდრები და მისამართების წიგნები თქვენი ორგანიზაციის საჯარო საქაღალდეებში, წაკითხული {owner}-ის შესვლით. სიის შენახვა მხოლოდ ამ კომპიუტერში ხდება."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4716,8 +4708,9 @@ msgstr "სერვერების დადასტურება"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "Confirm this mailbox's servers first: the bar across the window has Confirm servers."
-msgstr ""
+msgstr "ჯერ დაადასტურეთ ამ სამუშაო ყუთის სერვერები: ფანჯრის ზოლში არის სერვერების დადასტურება."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -5239,8 +5232,9 @@ msgstr "საქაღალდეების სია ვერ წაიკ
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Couldn't read the list of public folders from the server."
-msgstr ""
+msgstr "სერვერიდან საჯარო საქაღალდეების სიის წაკითხვა ვერ მოხერხდა."
 
 #. why a mail server couldn't be used
 #: crates/net/src/imap_fetch.rs
@@ -9841,11 +9835,6 @@ msgstr "ახლა ის არის: {when}."
 msgid "It is on this device only: nothing is sent to or fetched from a server."
 msgstr "ის მხოლოდ ამ მოწყობილობაზეა: სერვერზე არაფერი იგზავნება და არც იქიდან მოდის."
 
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-msgid "It is read at the next Send/Receive."
-msgstr ""
-
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -10636,8 +10625,9 @@ msgstr "ანგარიშების ჩამოთვლა"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "List Again"
-msgstr ""
+msgstr "სიის თავიდან გაშლა"
 
 #. command label
 #: crates/engine/src/cmd/calendar_settings.rs
@@ -10689,8 +10679,9 @@ msgstr "შენიშვნების ჩამოთვლა"
 
 #. command label, interface
 #: crates/engine/src/cmd/public_folders.rs crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "List Public Folders"
-msgstr ""
+msgstr "საჯარო საქაღალდეების ჩამოთვლა"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
@@ -10712,8 +10703,9 @@ msgstr "სია {n}"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Listing them runs this account's Send/Receive, which also sends the mail and changes that are waiting."
-msgstr ""
+msgstr "ჩამოთვლა უშვებს ამ ანგარიშის გაგზავნა/მიღებას, რომელიც ასევე გზავნის მოლოდინში მყოფ ფოსტასა და ცვლილებებს."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -13173,8 +13165,9 @@ msgstr "გაგზავნა/მიღება არ მიმდინა
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "No account here can show public folders."
-msgstr ""
+msgstr "აქ არცერთ ანგარიშს საჯარო საქაღალდეების ჩვენება არ შეუძლია."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -13877,11 +13870,6 @@ msgstr "არ არის დაკავშირებული: ამ წ�
 #, fuzzy
 msgid "Not every layout checked."
 msgstr "ყველა განლაგება არ შემოწმებულა."
-
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-msgid "Not every public folder could be looked through, so this list may be incomplete. Listing again may leave the same folders out."
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -16206,24 +16194,21 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Public Folders"
-msgstr ""
+msgstr "საჯარო საქაღალდეები"
 
 #. command label
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "Public Folders Listed"
-msgstr ""
+msgstr "საჯარო საქაღალდეები ჩამოთვლილია"
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "Public Keys"
 msgstr "საჯარო გასაღებები"
-
-#. interface
-#: crates/ui-egui/src/check_names.rs
-msgid "Public address book"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -16233,8 +16218,9 @@ msgstr "საჯარო საქაღალდე"
 
 #. what a command says
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "Public folders can be shown under an Exchange server account"
-msgstr ""
+msgstr "საჯარო საქაღალდეების ჩვენება შესაძლებელია Exchange-ის სერვერის ანგარიშის ქვეშ"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -16440,8 +16426,9 @@ msgstr "კალენდრის წაკითხვა Microsoft-იდა
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Reading the list of public folders from the server…"
-msgstr ""
+msgstr "საჯარო საქაღალდეების სიის წაკითხვა სერვერიდან…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt
@@ -16818,11 +16805,6 @@ msgstr "ორიგინალის წაშლა"
 #, fuzzy
 msgid "Remove Picture"
 msgstr "სურათის წაშლა"
-
-#. command label
-#: crates/engine/src/cmd/public_folders.rs
-msgid "Remove Public Folder"
-msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -19310,11 +19292,6 @@ msgid "Show Progress"
 msgstr "პროგრესის ჩვენება"
 
 #. command label
-#: crates/engine/src/cmd/public_folders.rs
-msgid "Show Public Folder"
-msgstr ""
-
-#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Recovery Key"
@@ -21235,11 +21212,6 @@ msgstr "ეს მოხსენებისთვის ზედმეტა�
 msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at most. Leave the box empty if you have none."
 msgstr "ეს GitHub-ის მომხმარებლის სახელი არ არის: ასოები, ციფრები და ცალკეული დეფისები, მაქსიმუმ 39. თუ არ გაქვთ, ველი ცარიელი დატოვეთ."
 
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "That isn't a calendar or an address book of the last listing of the public folders: list them first."
-msgstr ""
-
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -21275,16 +21247,6 @@ msgstr "ეს ჩასმა ახლახან შესრულდა, �
 #, fuzzy
 msgid "That printer can't be printed to."
 msgstr "ამ პრინტერზე ბეჭდვა შეუძლებელია."
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "That public folder is shown already."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "That public folder isn't shown."
-msgstr ""
 
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
@@ -22372,8 +22334,9 @@ msgstr "მიბმული GNOME ანგარიში აღარ არ
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The list is read at the next Send/Receive."
-msgstr ""
+msgstr "სიის წაკითხვა მოხდება გაგზავნა/მიღების შემდეგი გაშვებისას."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -22826,11 +22789,6 @@ msgid "The online archive needs a connection to the server"
 msgstr "ონლაინ არქივს სერვერთან კავშირი სჭირდება"
 
 #. interface
-#: crates/ui-egui/src/check_names.rs
-msgid "The only match found for \"{name}\" is in a public address book. Is this who you mean?"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "The organisation's address book is empty"
@@ -22956,15 +22914,17 @@ msgstr "ამ ფაილში პირადი გასაღები �
 msgid "The proposed end has to be after the proposed start."
 msgstr "შეთავაზებული დასასრული შეთავაზებული დაწყების შემდეგ უნდა იყოს."
 
-#. what a command says
-#: crates/engine/src/undo.rs
-msgid "The public calendar '{name}' is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
-msgstr ""
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "The public folders have no calendar or address book that you can see."
+msgstr "საჯარო საქაღალდეებში არ არის კალენდარი ან მისამართების წიგნი, რომლის ნახვაც შეგიძლიათ."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
-msgid "The public folders have no calendar or address book that you can see."
-msgstr ""
+#, fuzzy
+msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
+msgstr "საჯარო საქაღალდეებში მეტი საქაღალდეა, ვიდრე ერთმა ჩამოთვლამ გადახედავს; ყველას ვერ მისწვდნენ. თავიდან ჩამოთვლა იმავე გზას დადგება და იმავე საქაღალდეებს გამოტოვებს."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23308,6 +23268,12 @@ msgstr "სერვერმა არ თქვა, სად არის თ
 #, fuzzy
 msgid "The server didn't send the messages. Try again in a few minutes."
 msgstr "სერვერმა წერილები არ გააგზავნა. რამდენიმე წუთში ისევ სცადეთ."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "სერვერმა არ მიიღო ცვლილება {name}{why}: ის ისევ ისეთია, როგორიც სერვერზეა, ხოლო რაც მხოლოდ ამ კომპიუტერში ინახებოდა, კვლავ აქ არის."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -24391,11 +24357,6 @@ msgid "This account's sign-in never goes to these servers: they need a password 
 msgstr "ამ ანგარიშის შესვლის მონაცემები ამ სერვერებზე არასოდეს იგზავნება: მათ საკუთარი პაროლი სჭირდებათ."
 
 #. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "This address book holds contacts of another account that has no room for a main contacts folder: remove an address book of that account first."
-msgstr ""
-
-#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
@@ -24616,11 +24577,6 @@ msgstr "ამ კომპიუტერის დრო"
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "ამ კომპიუტერისა, სადაც არ უნდა იყოს"
-
-#. interface
-#: crates/ui-egui/src/people_view.rs
-msgid "This contact is in a public address book, not among your own contacts. Its addresses don't bring pictures in mail from your contacts."
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -24877,16 +24833,6 @@ msgstr "ამ ელემენტს მიმაგრებული აქ
 #, fuzzy
 msgid "This item hasn't reached the server of {who} yet. Forward it once it is there (in a moment)."
 msgstr "ეს ელემენტი ანგარიშის {who} სერვერამდე ჯერ არ მისულა. გადააგზავნეთ, როცა იქ აღმოჩნდება (ცოტა ხანში)."
-
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
-msgid "This item is in a public folder, which is only read: it can't be changed from here."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/calendar/meeting.rs
-msgid "This item is in a public folder, which is only read: it can't be forwarded from there."
-msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -25337,11 +25283,6 @@ msgstr "ეს სურათი ინტერნეტშია. ამ ა�
 #, fuzzy
 msgid "This picture was downloaded, but can't be shown."
 msgstr "ეს სურათი ჩამოიტვირთა, მაგრამ მისი ჩვენება შეუძლებელია."
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first."
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -29591,11 +29532,6 @@ msgstr "ამ ხელმოწერაში სურათი {id} არ 
 msgid "no picture {id} was put in this message"
 msgstr "ამ წერილში სურათი {id} არ ჩასმულა"
 
-#. why a command can't run
-#: crates/engine/src/cmd/public_folders.rs
-msgid "no public folder is shown"
-msgstr ""
-
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -29964,8 +29900,9 @@ msgstr "პირადი"
 
 #. why a command can't run
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "public folders open under an Exchange server account"
-msgstr ""
+msgstr "საჯარო საქაღალდეები გახსნილი Exchange-ის სერვერის ანგარიშის ქვეშ"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -30474,7 +30411,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "ანგარიშს შესასვლელად მომხმარებლის სახელი ან ელფოსტის მისამართი არ აქვს"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/public_folders.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "ანგარიში აღარ არსებობს"
@@ -34523,13 +34460,6 @@ msgid_plural "{n} problems"
 msgstr[0] "პრობლემა: {n}"
 msgstr[1] "პრობლემა: {n}"
 
-#. what a command says
-#: crates/engine/src/undo.rs
-msgid "{n} public calendar is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
-msgid_plural "{n} public calendars are waiting: the calendar list is full, so they came back without their appointments. Remove calendars to free slots; the next send and receive then reads them again."
-msgstr[0] ""
-msgstr[1] ""
-
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
@@ -34966,8 +34896,9 @@ msgstr "{who} MailCraft-ის უფრო ახალმა ვერსი�
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "{why} Press List again to ask for it."
-msgstr ""
+msgstr "{why} დააჭირე „სიის თავიდან გაშლას“, რომ თავიდან მოითხოვო."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
