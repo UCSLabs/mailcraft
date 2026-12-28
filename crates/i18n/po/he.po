@@ -7349,8 +7349,8 @@ msgstr "קבצים מסוג זה עלולים להכיל פקודות מאקרו
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "לא ניתן היה להסיר שוב קבצים שנכתבו לצורך השינוי, וייתכן שהם מכילים דואר לא מוצפן. יש לסגור את מה שעשוי להשתמש בהם (גיבוי, תוכנת אנטי-וירוס), ואז להסיר אותם בקובץ › מידע."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "קבצים שלא ניתן היה להסיר שוב, או שייתכן שאינם מהשינוי, עדיין נמצאים ליד תיבת הדואר, וייתכן שהם מכילים דואר לא מוצפן. יש לסגור את מה שעשוי להשתמש בהם (גיבוי, תוכנת אנטי-וירוס), ואז לטפל בהם בקובץ › מידע."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -24075,6 +24075,12 @@ msgstr "הם מוסרים גם משרת הדואר."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "הם נשמרים לקובץ לבחירה, שאותו ניתן לצרף לדיווח (Issue) ב־GitHub. הם לעולם אינם נכללים בקישור."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "ייתכן שהם מכילים דואר לא מוצפן. הוא יישאר בכונן עד שתמחקו אותם בעצמכם, לאחר שהוזזו הצידה."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

@@ -7333,8 +7333,8 @@ msgstr "この種のファイルにはマクロが含まれることがあり、
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "変更のために書き込んだファイルを削除できませんでした。暗号化されていないメールが含まれている可能性があります。それらを使用している可能性のあるもの (バックアップ、ウイルス対策ソフト) を閉じてから、ファイル › 情報で削除してください。"
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "削除できなかったファイル、または今回の変更によるものではない可能性があるファイルが、まだメールボックスの横に残っています。暗号化されていないメールが含まれている可能性があります。それらを使用している可能性のあるもの (バックアップ、ウイルス対策ソフト) を閉じてから、ファイル › 情報で対処してください。"
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -24029,6 +24029,12 @@ msgstr "これらはメール サーバーからも削除されます。"
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "選択したファイルに保存されます。これを GitHub の問題に添付してください。リンクには含まれません。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "暗号化されていないメールが含まれている可能性があります。よけておいた後にご自身で削除するまで、ディスクに残ります。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

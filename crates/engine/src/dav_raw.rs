@@ -218,13 +218,19 @@ const NAME: usize = 64;
 
 /// The documents in `root`, a mailbox's folder of them, with the names they have on disk (half-written
 /// ones and those of an account let go of among them), and the folders they are in, each after those in
-/// it. Never through a link, and never anything that isn't named as ours are.
-pub(crate) fn walk(root: &Path) -> (Vec<(crate::store::Digest, PathBuf)>, Vec<PathBuf>) {
+/// it; and whether one of them couldn't be read just now. Never through a link, and never anything that
+/// isn't named as ours are.
+pub(crate) fn walk(root: &Path) -> (Vec<(crate::store::Digest, PathBuf)>, Vec<PathBuf>, bool) {
     let (mut files, mut folders) = (Vec::new(), Vec::new());
+    let unread = std::cell::Cell::new(false);
     let real = |dir: &Path| std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir());
-    let entries = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().flatten().take(200_000);
+    let entries = |dir: &Path| {
+        let entries = std::fs::read_dir(dir);
+        unread.set(unread.get() || entries.is_err());
+        entries.into_iter().flatten().flatten().take(200_000)
+    };
     if !real(root) {
-        return (files, folders);
+        return (files, folders, false);
     }
     for account in entries(root).filter(|e| e.file_name().to_str().is_some_and(|n| account_of(n).is_some() || is_gone(n))) {
         for dir in [account.path().join("cards"), account.path()].into_iter().filter(|dir| real(dir)) {
@@ -237,7 +243,7 @@ pub(crate) fn walk(root: &Path) -> (Vec<(crate::store::Digest, PathBuf)>, Vec<Pa
         }
     }
     folders.push(root.to_path_buf());
-    (files, folders)
+    (files, folders, unread.get())
 }
 
 /// Every document in `from`, a mailbox's folder of them, sealed with `was`, into `to`, sealed with

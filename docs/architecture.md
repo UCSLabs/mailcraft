@@ -214,7 +214,9 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
     lists it, and its owner has it removed (still only when the marker and the mailbox file agree on
     which form is the mailbox's, all that the file names is in its own folder, and the marker lists the
     file as one the change copied or made, by a name bound to its content; the list is on the disk before
-    the files are (a pack of header lines is on it once it is whole), covered by a hash, and counts only whole and on the computer that wrote it; once the marker didn't
+    anything is written into the files (a pack of header lines is on it once it is whole), covered by a hash, and
+    counts only whole and on the computer that wrote it, and not where turning encryption off was cut short before
+    the rename: another computer's files in the clear have the same names and bytes; once the marker didn't
     fit a mailbox that was opened it says so, and nothing is removed by it any more; with nothing else beside the mailbox it goes by itself) or moved aside,
     which renames the folders to `….aside-<time>`, listed in File › Info for as long as they are there;
     until then the encryption isn't changed again. A mailbox whose file name isn't text isn't encrypted. The

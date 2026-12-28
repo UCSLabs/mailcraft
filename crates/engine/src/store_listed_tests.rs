@@ -259,8 +259,8 @@ fn what_is_written_is_on_the_list_first() {
     for on in [true, false] {
         for step in 1..=6 {
             let (_t, path, _, mb) = cut_short(&format!("listed-first-{on}-{step}"), on, step);
-            assert!(convert::removable(&path), "{on} {step}");
-            assert_eq!(convert::remove_left(&path).unwrap(), Vec::<PathBuf>::new(), "{on} {step}");
+            open_for_window(&path, &OpenProgress::default()).unwrap();
+            see_to_left(&path, on);
             assert!(!other_folder(&path).exists() && convert::left_behind(&path).is_empty(), "{on} {step}");
             // (No half-written mailbox file either.)
             assert!(!files(path.parent().unwrap()).iter().any(|(f, _)| f.extension().is_some_and(|x| x == "tmp")), "{on} {step}");
@@ -283,11 +283,9 @@ fn content_that_comes_during_the_change_is_listed_too() {
         let bytes = "late ".repeat(3_000).into_bytes();
         let (dir, r) = (blob_dir(&path), Ref::of(&bytes));
         convert::AFTER_CHECK.set(Some(Box::new(move || assert!(put(&dir, &r, &bytes).unwrap()))));
-        stopped_at(6, || if on { turn_on(&sealed, &path) } else { turn_off(&path) });
+        // (Turned off, Remove is only for after the switch: there it is the old form's file that is listed.)
+        stopped_at(if on { 6 } else { 7 }, || if on { turn_on(&sealed, &path) } else { turn_off(&path) });
         sealed.restart(&path);
-        if !on {
-            unlock_with(&path, &sealed).unwrap();
-        }
         assert_eq!(convert::remove_left(&path).unwrap(), Vec::<PathBuf>::new(), "{on}");
         assert!(blob_path(&blob_dir(&path), &r.hash).unwrap().1.exists(), "{on}");
     }
@@ -297,7 +295,7 @@ fn content_that_comes_during_the_change_is_listed_too() {
 /// name that isn't MailCraft's never is.
 #[test]
 fn documents_and_temporary_files_that_came_since_stay() {
-    for (on, step) in [(true, 6), (true, 7), (false, 6), (false, 7)] {
+    for (on, step) in [(true, 6), (true, 7), (false, 7)] {
         let (t, path, _, mb) = cut_short(&format!("listed-documents-{on}-{step}"), on, step);
         let docs = beside(&path, if sealed_id(&path).unwrap().is_some() { PLAIN_DAV } else { SEALED_DAV });
         assert_eq!(snapshot(&docs).len(), 1);
@@ -379,4 +377,208 @@ fn a_list_that_is_too_long_is_none() {
     fs::write(marker(&path), format!("{text}sum {}\n", Digest::of(text.as_bytes()).hex())).unwrap();
     assert!(convert::is_marker_broken(&path));
     only_moved_aside(&path, "too long");
+}
+
+/// Turning encryption off was cut short here; another computer turned it off too and finished, and its files
+/// in the clear are here before its mailbox file is. They have the names and the bytes of the ones made
+/// here: nothing is removed.
+#[test]
+fn what_turning_it_off_left_before_the_switch_is_only_moved_aside() {
+    for step in 1..=6 {
+        let (_t, path, _, mb) = cut_short(&format!("listed-off-{step}"), false, step);
+        // (All that the other has, in the place it has there.)
+        let there = Temp::new(&format!("listed-off-there-{step}"));
+        save(&there.file(), &mb).unwrap();
+        let theirs = snapshot(&beside(&there.file(), PLAIN));
+        for (file, bytes) in &theirs {
+            let to = path.parent().unwrap().join(file.strip_prefix(&there.0).unwrap());
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            fs::write(to, bytes).unwrap();
+        }
+        only_moved_aside(&path, &step.to_string());
+        let moved = convert::set_aside(&path).unwrap();
+        assert!(snapshot(&moved[0]).len() >= theirs.len(), "{step}");
+        // It is in the clear, and is told for as long as it is there.
+        assert!(convert::in_the_clear(&path).contains(&moved[0]), "{step}");
+        assert_is(&path, &mb);
+    }
+}
+
+/// The same with a piece that is damaged here, and good there: theirs may be the only one there is.
+#[test]
+fn a_good_copy_of_a_piece_that_is_damaged_here_is_not_removed() {
+    // Cut short, or refused without a crash.
+    for crash in [true, false] {
+        let t = Temp::new(&format!("listed-damaged-{crash}"));
+        let path = t.file();
+        let mb = secret_mailbox(4);
+        save(&path, &mb).unwrap();
+        let sealed = Sealed::new();
+        sealed.encrypt(&path);
+        let html = mb.messages.values().next().unwrap().body.html.clone().unwrap().into_bytes();
+        let hash = Digest::of(&html);
+        fs::write(blob_path(&blob_dir(&path), &hash).unwrap().1, "damaged").unwrap();
+        clear_cache();
+        let Err(Refused::Missing(lost)) = turn_off(&path) else { panic!("it is missing") };
+        assert!(!other_folder(&path).exists(), "nothing else is in the way");
+        let good = named_path(&beside(&path, PLAIN), &hash).unwrap().1;
+        let to = good.clone();
+        convert::AFTER_CHECK.set(Some(Box::new(move || {
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            fs::write(to, html).unwrap();
+            if !crash {
+                convert::ADD_FAILS.set(1);
+            }
+        })));
+        let run = || convert::decrypt(&path, &lost, &ConvertProgress::default());
+        if crash {
+            stopped_at(6, run);
+            sealed.restart(&path);
+            unlock_with(&path, &sealed).unwrap();
+            only_moved_aside(&path, "damaged");
+        } else {
+            assert!(run().unwrap_err().to_string().ends_with(REMAINS));
+            assert_eq!(snapshot(&beside(&path, PLAIN)).into_keys().collect::<Vec<_>>(), std::slice::from_ref(&good));
+        }
+        assert!(good.exists() && convert::unfinished(&path), "{crash}");
+    }
+}
+
+/// A change that fails without a crash takes away what it wrote, whatever moment it fails at, and nothing
+/// else.
+#[test]
+fn a_change_that_fails_takes_all_of_its_own_away() {
+    for on in [true, false] {
+        for add in 1..=4 {
+            let t = Temp::new(&format!("listed-fails-{on}-{add}"));
+            let path = t.file();
+            let mb = secret_mailbox(4);
+            save(&path, &mb).unwrap();
+            let sealed = Sealed::new();
+            if !on {
+                sealed.encrypt(&path);
+            }
+            let before = all_but_notes(&path);
+            // (The second is that of the pack, which is written by then and on no list.)
+            convert::ADD_FAILS.set(add);
+            let why = if on { turn_on(&sealed, &path) } else { turn_off(&path) }.unwrap_err();
+            assert_eq!(convert::ADD_FAILS.get(), 0);
+            assert!(why.to_string().contains("the disk is full") && !why.to_string().contains(REMAINS), "{on} {add}: {why}");
+            assert_eq!(all_but_notes(&path), before, "{on} {add}");
+            assert!(!convert::unfinished(&path), "{on} {add}");
+            if on { turn_on(&sealed, &path) } else { turn_off(&path) }.unwrap();
+            assert_is(&path, &mb);
+        }
+    }
+}
+
+/// The same with another computer's content there by then: that stays, and is told.
+#[test]
+fn a_change_that_fails_leaves_another_computers_files() {
+    let t = Temp::new("listed-fails-theirs");
+    let path = t.file();
+    let mb = secret_mailbox(4);
+    save(&path, &mb).unwrap();
+    let there = Temp::new("listed-fails-theirs-there");
+    save(&there.file(), &mb).unwrap();
+    Sealed::new().encrypt(&there.file());
+    let put: BTreeMap<PathBuf, Vec<u8>> = snapshot(&beside(&there.file(), seal::FOLDER))
+        .into_iter()
+        .map(|(file, bytes)| (t.0.join(file.strip_prefix(&there.0).unwrap()), bytes))
+        .chain([(t.0.join("mailbox.mailcraft.99-ab-1.tmp"), b"theirs".to_vec())])
+        .collect();
+    let theirs = put.clone();
+    convert::AFTER_CHECK.set(Some(Box::new(move || {
+        for (file, bytes) in theirs {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, bytes).unwrap();
+        }
+        convert::ADD_FAILS.set(1);
+    })));
+    let before = all_but_notes(&path);
+    let why = turn_on(&Sealed::new(), &path).unwrap_err().to_string();
+    assert!(why.ends_with(REMAINS), "{why}");
+    let now: BTreeMap<_, _> = all_but_notes(&path).into_iter().filter(|(file, _)| !before.contains_key(file)).collect();
+    assert!(put.keys().any(|f| f.ends_with("headers-1.pack")) && now == put);
+    assert!(convert::left_behind(&path).contains(&beside(&path, seal::FOLDER)));
+    assert_is(&path, &mb);
+}
+
+/// A pack that came or grew while the change ran holds header lines that weren't copied: the change that
+/// succeeds leaves it.
+#[test]
+fn a_pack_that_came_or_grew_during_the_change_stays() {
+    for on in [true, false] {
+        for grown in [true, false] {
+            let t = Temp::new(&format!("listed-pack-{on}-{grown}"));
+            let path = t.file();
+            let mb = secret_mailbox(4);
+            save(&path, &mb).unwrap();
+            let sealed = Sealed::new();
+            if !on {
+                sealed.encrypt(&path);
+            }
+            let folder = blob_dir(&path);
+            let pack = folder.join("headers-1.pack");
+            let mut bytes = fs::read(&pack).unwrap();
+            bytes.extend(b"another computer's header lines");
+            let theirs = if grown { pack } else { folder.join("headers-7.pack") };
+            let (to, put) = (theirs.clone(), bytes.clone());
+            convert::AFTER_CHECK.set(Some(Box::new(move || fs::write(to, put).unwrap())));
+            let done = if on { turn_on(&sealed, &path) } else { turn_off(&path) }.unwrap();
+            assert_eq!(done.left, std::slice::from_ref(&folder), "{on} {grown}");
+            assert_eq!(snapshot(&folder), BTreeMap::from([(theirs, bytes)]), "{on} {grown}: and nothing else");
+            assert_is(&path, &mb);
+        }
+    }
+}
+
+/// What can't be read just then isn't taken for somebody else's: Remove is offered again.
+#[cfg(unix)]
+#[test]
+fn what_cannot_be_read_just_then_is_removed_later() {
+    use std::os::unix::fs::PermissionsExt;
+    for (on, what) in [(true, "pack"), (false, "pack"), (true, "documents"), (false, "documents")] {
+        let (_t, path, _, mb) = cut_short(&format!("listed-unread-{on}-{what}"), on, 7);
+        let file = match what {
+            "pack" => other_folder(&path).join("headers-1.pack"),
+            _ => beside(&path, if on { PLAIN_DAV } else { SEALED_DAV }).join("7"),
+        };
+        let mode = fs::metadata(&file).unwrap().permissions();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::File::open(&file).is_ok() {
+            return; // (Nothing is kept from root.)
+        }
+        assert!(!convert::remove_left(&path).unwrap().is_empty(), "{on} {what}");
+        assert!(file.exists() && convert::unfinished(&path), "{on} {what}");
+        fs::set_permissions(&file, mode).unwrap();
+        assert!(convert::removable(&path), "{on} {what}");
+        assert_eq!(convert::remove_left(&path).unwrap(), Vec::<PathBuf>::new(), "{on} {what}");
+        assert_is(&path, &mb);
+    }
+}
+
+/// The marker may name hundreds of thousands of files: a window that asks again and again has it read once,
+/// and not at all when it was opened, or the change ended, just before.
+#[test]
+fn an_unchanged_marker_is_not_read_again() {
+    let (_t, path, _, _) = cut_short("listed-glance", true, 7);
+    let reads = |run: &dyn Fn()| {
+        let before = convert::MARKER_READS.get();
+        run();
+        convert::MARKER_READS.get() - before
+    };
+    let ask = || {
+        assert!(!convert::left_behind(&path).is_empty());
+        convert::left_alone(&path)
+    };
+    open_for_window(&path, &OpenProgress::default()).unwrap();
+    assert_eq!(reads(&|| assert!(!ask())), 0, "read when it was opened");
+    // Changed, it is read again, once.
+    let text = fs::read_to_string(marker(&path)).unwrap();
+    fs::write(marker(&path), format!("{text}void\n")).unwrap();
+    assert_eq!(reads(&|| assert!(ask())), 1);
+    assert_eq!(reads(&|| assert!(ask())), 0);
+    fs::remove_file(marker(&path)).unwrap();
+    assert!(!convert::left_alone(&path));
 }

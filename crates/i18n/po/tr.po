@@ -7352,8 +7352,8 @@ msgstr "Bunun gibi dosyalar, programlar gibi çalışan makrolar içerebilir. Ya
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "Değişiklik için yazılan dosyalar kaldırılamadı ve şifrelenmemiş posta içerebilir. Onları kullanıyor olabilecek şeyleri (yedekleme, virüs tarayıcı) kapatın, sonra dosyaları Dosya › Bilgi bölümünden kaldırın."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "Kaldırılamayan veya değişiklikten kalmamış olabilecek dosyalar hâlâ posta kutusunun yanında ve şifrelenmemiş posta içerebilir. Onları kullanıyor olabilecek şeyleri (yedekleme, virüs tarayıcı) kapatın, sonra Dosya › Bilgi bölümünden onlarla ilgilenin."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -24078,6 +24078,12 @@ msgstr "Bunlar posta sunucusundan da kaldırılır."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Bunlar seçtiğiniz bir dosyaya kaydedilir; bu dosyayı GitHub'daki soruna eklersiniz. Bağlantının içine asla konulmazlar."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "Şifrelenmemiş posta içerebilirler. Kenara alındıktan sonra siz silene kadar diskte kalır."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

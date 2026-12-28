@@ -1,1 +1,1 @@
-| 2026-12-28 | patch | #3264: rough edges: Remove takes only what the change listed; the one case left, turning encryption off on two computers at once |
+| 2026-12-28 | patch | #3264: rough edges: Remove takes only what the change listed, and isn't offered after turning encryption off was cut short: what is in the clear stays until its owner deletes it |

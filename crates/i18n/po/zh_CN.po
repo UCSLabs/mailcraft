@@ -7331,8 +7331,8 @@ msgstr "此类文件可能包含能像程序一样运行的宏。只有在确认
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "为更改而写入的文件无法删除，其中可能含有未加密的邮件。请关闭可能正在使用它们的程序（备份、病毒扫描程序），然后在“文件 › 信息”中删除它们。"
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "邮箱旁边仍有无法删除或可能并非来自此次更改的文件，其中可能含有未加密的邮件。请关闭可能正在使用它们的程序（备份、病毒扫描程序），然后在“文件 › 信息”中处理它们。"
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -24016,6 +24016,12 @@ msgstr "它们也会从邮件服务器中删除。"
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "它们将保存到您选择的文件中，您可以将该文件附加到 GitHub 的 issue。它们不会被放入链接。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "其中可能含有未加密的邮件。移到一旁后，在您自行删除之前，它们会一直留在磁盘上。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

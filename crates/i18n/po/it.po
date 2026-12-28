@@ -7340,8 +7340,8 @@ msgstr "File come questo possono contenere macro, che vengono eseguite come prog
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "Non è stato possibile rimuovere di nuovo i file scritti per la modifica, che possono contenere posta non crittografata. Chiudi ciò che potrebbe usarli (un backup, un antivirus), poi rimuovili in File › Informazioni."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "Accanto alla cassetta postale ci sono ancora file che non è stato possibile rimuovere o che forse non provengono dalla modifica, e possono contenere posta non crittografata. Chiudi ciò che potrebbe usarli (un backup, un antivirus), poi occupatene in File › Informazioni."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -24026,6 +24026,12 @@ msgstr "Vengono rimossi anche dal server di posta."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Vengono salvati in un file che scegli tu e che alleghi alla segnalazione su GitHub. Non vengono mai inseriti nel link."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "Possono contenere posta non crittografata. Resta sul disco finché non li elimini tu, una volta messi da parte."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

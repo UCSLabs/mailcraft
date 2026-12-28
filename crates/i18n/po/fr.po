@@ -6949,8 +6949,8 @@ msgstr "Les fichiers de ce type peuvent contenir des macros, qui s'exécutent co
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "Les fichiers écrits pour le changement n'ont pas pu être supprimés et peuvent contenir du courrier non chiffré. Fermez ce qui les utilise peut-être (une sauvegarde, un antivirus), puis supprimez-les dans Fichier › Informations."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "Des fichiers qui n'ont pas pu être supprimés, ou qui ne viennent peut-être pas du changement, sont encore à côté de la boîte aux lettres et peuvent contenir du courrier non chiffré. Fermez ce qui les utilise peut-être (une sauvegarde, un antivirus), puis occupez-vous-en dans Fichier › Informations."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -23465,6 +23465,12 @@ msgstr "Ils sont aussi supprimés du serveur de messagerie."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Ils sont enregistrés dans un fichier que vous choisissez et que vous joignez au ticket sur GitHub. Ils ne sont jamais placés dans le lien."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "Ils peuvent contenir du courrier non chiffré. Il reste sur le disque jusqu'à ce que vous les supprimiez vous-même, une fois mis de côté."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

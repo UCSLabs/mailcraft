@@ -7131,8 +7131,8 @@ msgstr "Bestanden zoals deze kunnen macro's bevatten, die net als programma's wo
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "Bestanden die voor de wijziging zijn geschreven, konden niet meer worden verwijderd en kunnen onversleutelde e-mail bevatten. Sluit wat ze mogelijk gebruikt (een back-up, een virusscanner) en verwijder ze daarna in Bestand › Info."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "Naast het postvak staan nog bestanden die niet meer konden worden verwijderd of misschien niet van de wijziging komen, en ze kunnen onversleutelde e-mail bevatten. Sluit wat ze mogelijk gebruikt (een back-up, een virusscanner) en handel ze daarna af in Bestand › Info."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -23476,6 +23476,12 @@ msgstr "Ze worden ook van de e-mailserver verwijderd."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Ze worden in een bestand naar keuze opgeslagen, dat u bij het GitHub-issue voegt. Ze komen nooit in de koppeling."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "Ze kunnen onversleutelde e-mail bevatten. Die blijft op de schijf tot u ze zelf verwijdert, nadat ze opzij zijn gezet."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

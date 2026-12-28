@@ -7384,8 +7384,8 @@ msgstr "Takšne datoteke lahko vsebujejo makre, ki se izvajajo kot programi. Odp
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "Datotek, zapisanih za spremembo, ni bilo mogoče spet odstraniti in morda vsebujejo nešifrirano pošto. Zaprite, kar jih morda uporablja (varnostno kopiranje, protivirusni program), nato jih odstranite v Datoteka › Informacije."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "Poleg poštnega predala so še datoteke, ki jih ni bilo mogoče spet odstraniti ali morda niso od te spremembe, in morda vsebujejo nešifrirano pošto. Zaprite, kar jih morda uporablja (varnostno kopiranje, protivirusni program), nato jih uredite v Datoteka › Informacije."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -24170,6 +24170,12 @@ msgstr "Odstrani se jih tudi s poštnega strežnika."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Shranijo se v datoteko, ki jo izberete in jo priložite prijavi na GitHubu. V povezavo nikoli ne gredo."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "Morda vsebujejo nešifrirano pošto. Ta ostane na disku, dokler jih po tem, ko so dane na stran, ne izbrišete sami."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

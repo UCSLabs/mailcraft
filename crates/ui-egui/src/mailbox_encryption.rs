@@ -72,7 +72,7 @@ pub(crate) const SAID_ELSEWHERE: [&str; 15] = [
     ),
     tl_later!("the mailbox is open in another MailCraft: close it there, and try again"),
     tl_later!(
-        "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
+        "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
     ),
     tl_later!(
         "a copy of the mailbox, or the report of an import, that you weren't shown turned up beside it; nothing was changed: start again to see it"
@@ -689,6 +689,12 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
                 ui.label(tl!(
                     "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
                 ));
+                // (Of the two forms' content folders, the one in the clear.)
+                if files.iter().any(|file| file.to_string_lossy().ends_with(".blobs")) {
+                    ui.label(tl!(
+                        "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+                    ));
+                }
             }
             ui.add_space(6.0);
             button_row(ui, |ui| {

@@ -7349,8 +7349,8 @@ msgstr "ასეთ ფაილებს შეიძლება მაკრ
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "ცვლილებისთვის ჩაწერილი ფაილების წაშლა ვერ მოხერხდა და მათში შეიძლება დაუშიფრავი წერილები იყოს. დახურეთ ის, რაც შეიძლება მათ იყენებდეს (სარეზერვო ასლი, ანტივირუსი), შემდეგ კი წაშალეთ ისინი აქ: ფაილი › ინფორმაცია."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "საფოსტო ყუთის გვერდით ჯერ კიდევ არის ფაილები, რომელთა წაშლა ვერ მოხერხდა ან რომლებიც შეიძლება ამ ცვლილებიდან არ იყოს, და მათში შეიძლება დაუშიფრავი წერილები იყოს. დახურეთ ის, რაც შეიძლება მათ იყენებდეს (სარეზერვო ასლი, ანტივირუსი), შემდეგ კი მიხედეთ მათ აქ: ფაილი › ინფორმაცია."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -24073,6 +24073,12 @@ msgstr "ისინი საფოსტო სერვერიდანა�
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "ისინი შეინახება თქვენ მიერ არჩეულ ფაილში, რომელსაც GitHub-ზე საკითხს მიამაგრებთ. ბმულში ისინი არასოდეს ჩაიწერება."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "მათში შეიძლება დაუშიფრავი წერილები იყოს. ისინი დისკზე რჩება, სანამ გვერდზე გადადების შემდეგ თავად არ წაშლით."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

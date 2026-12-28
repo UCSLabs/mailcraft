@@ -448,6 +448,22 @@ fn the_pages_fit_in_both_looks() {
     }
 }
 
+/// Where leftovers can only be moved aside, the page says that what isn't encrypted among them stays on the
+/// disk.
+#[test]
+fn leftovers_in_the_clear_that_are_only_moved_aside_are_said_to_stay() {
+    let (_t, file, _, mut w) = window("stay");
+    for (folder, fit, is_said) in [(".blobs", false, true), (".blobs", true, false), (".sealed", false, false)] {
+        w.state_mut().mailbox_encryption.of = Some((file.clone(), w.state().session.openings()));
+        let files = vec![PathBuf::from(format!("mailbox.mailcraft{folder}"))];
+        w.state_mut().mailbox_encryption.step = Some(Step::Left { files, fit });
+        w.run_steps(4);
+        assert_eq!(said(&w).contains("It stays on the disk until you delete them yourself"), is_said, "{folder} {fit}");
+        assert_eq!(w.query_by_label("Remove Them").is_some(), fit);
+        press(&mut w, "Cancel");
+    }
+}
+
 /// Turn encryption on as far as the last button.
 fn up_to_the_last_step(w: &mut Window) {
     press(w, "Encrypt This Mailbox…");

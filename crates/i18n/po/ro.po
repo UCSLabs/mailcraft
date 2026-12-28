@@ -7364,8 +7364,8 @@ msgstr "Fișierele de acest tip pot conține macrocomenzi, care rulează ca prog
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "Fișierele scrise pentru modificare nu au putut fi eliminate și pot conține mesaje necriptate. Închideți ce le-ar putea folosi (o copie de rezervă, un antivirus), apoi eliminați-le în Fișier › Informații."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "Lângă cutia poștală se află încă fișiere care nu au putut fi eliminate sau care poate nu provin din modificare și pot conține mesaje necriptate. Închideți ce le-ar putea folosi (o copie de rezervă, un antivirus), apoi ocupați-vă de ele în Fișier › Informații."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -24117,6 +24117,12 @@ msgstr "Sunt eliminate și de pe serverul de e-mail."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Sunt salvate într-un fișier ales de dvs., pe care îl atașați la problema de pe GitHub. Nu sunt puse niciodată în link."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "Pot conține mesaje necriptate. Acestea rămân pe disc până când le ștergeți chiar dvs., după ce sunt puse deoparte."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

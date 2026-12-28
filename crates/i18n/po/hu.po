@@ -7336,8 +7336,8 @@ msgstr "Az ilyen fájlok makrókat hordozhatnak, amik programként futnak. Csak 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "A módosításhoz írt fájlokat nem lehetett újra eltávolítani, és titkosítatlan leveleket tartalmazhatnak. Zárja be, ami használhatja őket (biztonsági mentés, víruskereső), majd távolítsa el őket itt: Fájl › Információ."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "A postafiók mellett még vannak fájlok, amelyeket nem lehetett újra eltávolítani, vagy amelyek talán nem a módosításból származnak, és titkosítatlan leveleket tartalmazhatnak. Zárja be, ami használhatja őket (biztonsági mentés, víruskereső), majd intézkedjen róluk itt: Fájl › Információ."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -24041,6 +24041,12 @@ msgstr "Őket is eltávolítják a postaszerverről."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "A GitHub-on található fájlba mentjük őket, amit a GitHub-on lévő kérdéshez csatolunk."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "Titkosítatlan leveleket tartalmazhatnak. Ezek a lemezen maradnak, amíg a félretétel után Ön nem törli őket."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

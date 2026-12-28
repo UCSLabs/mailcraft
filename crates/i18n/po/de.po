@@ -7016,8 +7016,8 @@ msgstr "Dateien wie diese können Makros enthalten, die wie Programme ausgeführ
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "Für die Änderung geschriebene Dateien konnten nicht wieder entfernt werden und können unverschlüsselte E-Mails enthalten. Schließen Sie, was sie möglicherweise verwendet (eine Sicherung, ein Virenscanner), und entfernen Sie sie dann unter Datei › Informationen."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "Dateien, die nicht wieder entfernt werden konnten oder vielleicht nicht von der Änderung stammen, liegen noch neben dem Postfach und können unverschlüsselte E-Mails enthalten. Schließen Sie, was sie möglicherweise verwendet (eine Sicherung, ein Virenscanner), und kümmern Sie sich dann unter Datei › Informationen um sie."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -22912,6 +22912,12 @@ msgstr "Sie werden auch vom Mailserver entfernt."
 #: crates/ui-egui/src/report_problem.rs
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Sie werden in einer Datei Ihrer Wahl gespeichert, die Sie dem Issue auf GitHub anhängen. Sie werden niemals in den Link aufgenommen."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "Sie können unverschlüsselte E-Mails enthalten. Diese bleiben auf dem Datenträger, bis Sie sie nach dem Beiseitelegen selbst löschen."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
