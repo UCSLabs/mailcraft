@@ -9793,6 +9793,12 @@ msgid "It is the same for an installed and a portable copy. MailCraft quits afte
 msgstr "安装版和便携版均是如此。随后 MailCraft 将退出。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "无法确定它们全部来自那次更改，也无法确定邮箱中已有它们包含的所有内容。它们可能包含某些邮件的唯一副本，因此只能移到一旁。"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "It isn't for this account's address: recipients will see the signer as not verified."
@@ -23882,8 +23888,8 @@ msgstr "这些是他人组织的会议；您受邀参加。删除它们只会将
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "以下内容仍然存在，因为它们正在使用中，或者含有无法读取或加密副本所需的内容。您可以在“文件 › 信息”中将这些文件夹移到一旁："
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "以下内容仍然存在，因为它们正在使用中，或者含有无法读取、加密副本所需或可能并非来自此次更改的内容。您可以在“文件 › 信息”中将这些文件夹移到一旁："
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -24010,12 +24016,6 @@ msgstr "它们也会从邮件服务器中删除。"
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "它们将保存到您选择的文件中，您可以将该文件附加到 GitHub 的 issue。它们不会被放入链接。"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "它们与当前的邮箱文件不匹配，或曾经不匹配，可能包含某些邮件的唯一副本，因此只能移到一旁。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

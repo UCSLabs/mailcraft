@@ -1,0 +1,1 @@
+- Remove, in File › Info, for what a change of the mailbox's encryption left beside it, now takes only the files that change made or copied: mail that another computer put into a shared folder stays. What an earlier version left can only be moved aside ([#3264](https://github.com/GITHUB_REPOSITORY/issues/3264)).

@@ -366,7 +366,7 @@ pub(crate) fn poll(app: &mut MailApp, ctx: &egui::Context) {
         Ok(Answer::Leftovers { files, fit }) => state.step = Some(Step::Left { files, fit }),
         Ok(Answer::Removed(left)) if left.is_empty() => app.status(tl!("The files the change of the mailbox's encryption left are gone.")),
         Ok(Answer::Removed(left)) => {
-            let mut lines = vec![tl!("These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:").to_string()];
+            let mut lines = vec![tl!("These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:").to_string()];
             lines.extend(left.iter().map(|p| name_of(p)));
             state.step = Some(Step::Said(lines));
         }
@@ -687,7 +687,7 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
                 ui.label(tl!("If you remove them, what only they hold is gone for good."));
             } else {
                 ui.label(tl!(
-                    "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
+                    "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
                 ));
             }
             ui.add_space(6.0);

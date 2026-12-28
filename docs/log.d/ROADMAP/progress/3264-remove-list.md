@@ -1,0 +1,1 @@
+| 2026-12-28 | #3264: Remove, in File › Info, takes only the files that the change of the mailbox's encryption wrote down as its own, so that nothing another computer put beside the mailbox goes with them; without a whole list of this computer's they can only be moved aside |

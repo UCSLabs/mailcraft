@@ -6,6 +6,9 @@
 
 use super::*;
 
+#[path = "store_listed_tests.rs"]
+mod listed;
+
 fn stopped_at(step: u32, run: impl FnOnce() -> Result<convert::Converted, Refused>) {
     STOP_AT.set(step);
     let done = run();
@@ -331,7 +334,7 @@ fn whatever_is_written_beside_a_mailbox_is_encrypted_removed_or_told() {
             // As an earlier version left it: documents, a backup and a report beside the link.
             let old_docs = path.with_file_name(format!("{}.dav", path.file_name().unwrap().to_string_lossy()));
             fs::create_dir_all(old_docs.join("7")).unwrap();
-            fs::write(old_docs.join("7/old"), SECRETS[6]).unwrap();
+            fs::write(old_docs.join("7").join("0d".repeat(32)), SECRETS[6]).unwrap();
             open_for_window(&path, &OpenProgress::default()).unwrap();
             assert_eq!(old_docs.exists(), !linked, "brought beside the file");
             let mut docs = crate::dav_raw::Store::open(&path, 7);

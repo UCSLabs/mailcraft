@@ -9817,6 +9817,12 @@ msgid "It is the same for an installed and a portable copy. MailCraft quits afte
 msgstr "É o mesmo para cópia instalada e portátil. O MailCraft sai depois."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Não é certo que todos sejam dessa alteração, nem que a caixa de correio tenha tudo o que há neles. Podem conter a única cópia de algumas mensagens, pelo que só podem ser postos de lado."
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "It isn't for this account's address: recipients will see the signer as not verified."
@@ -23940,8 +23946,8 @@ msgstr "Estas são reuniões que outra pessoa organiza; está convidado. Excluí
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "Estes ainda lá estão, porque estão a ser usados ou contêm algo que não pôde ser lido ou de que uma cópia encriptada precisa. Pode pôr as pastas de lado em Ficheiro › Informações:"
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "Estes ainda lá estão, porque estão a ser usados ou contêm algo que não pôde ser lido, de que uma cópia encriptada precisa ou que talvez não seja da alteração. Pode pôr as pastas de lado em Ficheiro › Informações:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -24068,12 +24074,6 @@ msgstr "Eles também são removidos do servidor de e-mail."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "São guardados num ficheiro que escolhe, que anexa ao problema no GitHub. Nunca vão no link."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Não correspondem ao ficheiro atual da caixa de correio, ou já não corresponderam alguma vez, e podem conter a única cópia de algumas mensagens, pelo que só podem ser postos de lado."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

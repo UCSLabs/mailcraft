@@ -9863,6 +9863,12 @@ msgid "It is the same for an installed and a portable copy. MailCraft quits afte
 msgstr "Enako je za nameščeno in prenosno kopijo. MailCraft se nato zapre."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Ni gotovo, da so vse od te spremembe ali da ima poštni predal vse, kar je v njih. Lahko vsebujejo edino kopijo nekatere pošte, zato jih je mogoče le dati na stran."
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "It isn't for this account's address: recipients will see the signer as not verified."
@@ -24036,8 +24042,8 @@ msgstr "To so sestanki, ki jih organizira nekdo drug; vi ste povabljeni nanje. Z
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "To je še vedno tu, ker je v uporabi ali pa vsebuje nekaj, česar ni bilo mogoče prebrati ali kar potrebuje šifrirana kopija. Mape lahko daste na stran v Datoteka › Informacije:"
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "To je še vedno tu, ker je v uporabi ali pa vsebuje nekaj, česar ni bilo mogoče prebrati, kar potrebuje šifrirana kopija ali kar morda ni od te spremembe. Mape lahko daste na stran v Datoteka › Informacije:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -24164,12 +24170,6 @@ msgstr "Odstrani se jih tudi s poštnega strežnika."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Shranijo se v datoteko, ki jo izberete in jo priložite prijavi na GitHubu. V povezavo nikoli ne gredo."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Ne ustrezajo sedanji datoteki poštnega predala ali ji nekoč niso ustrezale in lahko vsebujejo edino kopijo nekatere pošte, zato jih je mogoče le dati na stran."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

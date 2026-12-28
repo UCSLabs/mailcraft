@@ -9517,6 +9517,12 @@ msgid "It is the same for an installed and a portable copy. MailCraft quits afte
 msgstr "Het is hetzelfde voor een geïnstalleerde en een draagbare kopie. MailCraft sluit daarna af."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Het is niet zeker dat ze allemaal van die wijziging komen, of dat het postvak alles heeft wat erin zit. Ze kunnen de enige kopie van sommige e-mail bevatten, dus ze kunnen alleen opzij worden gezet."
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "It isn't for this account's address: recipients will see the signer as not verified."
@@ -23342,8 +23348,8 @@ msgstr "Dit zijn vergaderingen die iemand anders organiseert; u bent ervoor uitg
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "Deze zijn er nog, omdat ze in gebruik zijn of iets bevatten dat niet kon worden gelezen of dat een versleutelde kopie nodig heeft. U kunt de mappen opzijzetten in Bestand › Info:"
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "Deze zijn er nog, omdat ze in gebruik zijn of iets bevatten dat niet kon worden gelezen, dat een versleutelde kopie nodig heeft of dat misschien niet van de wijziging komt. U kunt de mappen opzijzetten in Bestand › Info:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -23470,12 +23476,6 @@ msgstr "Ze worden ook van de e-mailserver verwijderd."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Ze worden in een bestand naar keuze opgeslagen, dat u bij het GitHub-issue voegt. Ze komen nooit in de koppeling."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Ze passen niet bij het huidige postvakbestand, of deden dat ooit niet, en kunnen de enige kopie van sommige e-mail bevatten, dus ze kunnen alleen opzij worden gezet."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

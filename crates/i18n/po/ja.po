@@ -9797,6 +9797,12 @@ msgid "It is the same for an installed and a portable copy. MailCraft quits afte
 msgstr "インストール版でもポータブル版でも同じです。完了後に MailCraft は終了します。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "すべてがその変更によるものかどうか、またその中身がすべてメールボックスにあるかどうかは確かではありません。一部のメールの唯一のコピーを含んでいる可能性があるため、よけておくことしかできません。"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "It isn't for this account's address: recipients will see the signer as not verified."
@@ -23895,8 +23901,8 @@ msgstr "これらは他のユーザーが開催する会議で、自分は招待
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "次のものがまだ残っています。使用中か、読み取れないものや暗号化されたコピーに必要なものが含まれているためです。フォルダーはファイル › 情報で別名で取り置けます:"
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "次のものがまだ残っています。使用中か、読み取れないもの、暗号化されたコピーに必要なもの、または今回の変更によるものではない可能性があるものが含まれているためです。フォルダーはファイル › 情報で別名で取り置けます:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -24023,12 +24029,6 @@ msgstr "これらはメール サーバーからも削除されます。"
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "選択したファイルに保存されます。これを GitHub の問題に添付してください。リンクには含まれません。"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "現在のメールボックス ファイルと一致しないか、一度一致しなかったことがあり、一部のメールの唯一のコピーを含んでいる可能性があるため、よけておくことしかできません。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

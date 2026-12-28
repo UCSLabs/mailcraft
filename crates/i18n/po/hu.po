@@ -9799,6 +9799,12 @@ msgid "It is the same for an installed and a portable copy. MailCraft quits afte
 msgstr "Ugyanez vonatkozik egy beépített és hordozható másolatra is. A MailCraft utána kilép."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Nem biztos, hogy mindegyik abból a módosításból származik, vagy hogy a postafiókban minden megvan, ami bennük van. Egyes levelek egyetlen példányát tartalmazhatják, ezért csak félretenni lehet őket."
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "It isn't for this account's address: recipients will see the signer as not verified."
@@ -23907,8 +23913,8 @@ msgstr "Ezek más által szervezett értekezletek; Ön meghívott rájuk. A tör
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "Ezek még megvannak, mert használatban vannak, vagy olyasmit tartalmaznak, ami nem olvasható, vagy amire egy titkosított másolatnak szüksége van. A mappákat itt teheti félre: Fájl › Információ:"
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "Ezek még megvannak, mert használatban vannak, vagy olyasmit tartalmaznak, ami nem olvasható, amire egy titkosított másolatnak szüksége van, vagy ami talán nem a módosításból származik. A mappákat itt teheti félre: Fájl › Információ:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -24035,12 +24041,6 @@ msgstr "Őket is eltávolítják a postaszerverről."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "A GitHub-on található fájlba mentjük őket, amit a GitHub-on lévő kérdéshez csatolunk."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Nem illenek a jelenlegi postafiókfájlhoz, vagy egyszer nem illettek hozzá, és egyes levelek egyetlen példányát tartalmazhatják, ezért csak félretenni lehet őket."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

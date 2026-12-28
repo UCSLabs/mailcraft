@@ -9818,6 +9818,12 @@ msgid "It is the same for an installed and a portable copy. MailCraft quits afte
 msgstr "ეს ერთნაირია დაინსტალირებული და პორტატული ასლისთვის. ამის შემდეგ MailCraft დაიხურება."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "არ არის დარწმუნებით ცნობილი, რომ ყველა მათგანი ამ ცვლილებიდანაა ან რომ საფოსტო ყუთში ყველაფერია, რაც მათშია. მათში შეიძლება ზოგიერთი წერილის ერთადერთი ასლი იყოს, ამიტომ მათი მხოლოდ გვერდზე გადადებაა შესაძლებელი."
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "It isn't for this account's address: recipients will see the signer as not verified."
@@ -23939,8 +23945,8 @@ msgstr "ეს შეხვედრებია, რომლებსაც �
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "ესენი ჯერ კიდევ დარჩა, რადგან გამოიყენება ან შეიცავს რამეს, რისი წაკითხვაც ვერ მოხერხდა ან რაც დაშიფრულ ასლს სჭირდება. საქაღალდეების გვერდზე გადადება შეგიძლიათ აქ: ფაილი › ინფორმაცია:"
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "ესენი ჯერ კიდევ დარჩა, რადგან გამოიყენება ან შეიცავს რამეს, რისი წაკითხვაც ვერ მოხერხდა, რაც დაშიფრულ ასლს სჭირდება ან რაც შეიძლება ამ ცვლილებიდან არ იყოს. საქაღალდეების გვერდზე გადადება შეგიძლიათ აქ: ფაილი › ინფორმაცია:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -24067,12 +24073,6 @@ msgstr "ისინი საფოსტო სერვერიდანა�
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "ისინი შეინახება თქვენ მიერ არჩეულ ფაილში, რომელსაც GitHub-ზე საკითხს მიამაგრებთ. ბმულში ისინი არასოდეს ჩაიწერება."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "ისინი საფოსტო ყუთის ახლანდელ ფაილს არ შეესაბამება, ან ერთხელ არ შეესაბამებოდა, და შეიძლება ზოგიერთი წერილის ერთადერთ ასლს შეიცავდეს, ამიტომ მათი მხოლოდ გვერდზე გადადებაა შესაძლებელი."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

@@ -9836,6 +9836,12 @@ msgid "It is the same for an installed and a portable copy. MailCraft quits afte
 msgstr "Este la fel pentru o copie instalată și una portabilă. MailCraft se închide după aceea."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Nu este sigur că toate provin din acea modificare sau că în cutia poștală există tot ce este în ele. Pot conține singura copie a unor mesaje, așa că pot fi doar puse deoparte."
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "It isn't for this account's address: recipients will see the signer as not verified."
@@ -23983,8 +23989,8 @@ msgstr "Acestea sunt întâlniri organizate de altcineva; sunteți invitat la el
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "Acestea se află încă acolo, pentru că sunt în uz sau conțin ceva ce nu a putut fi citit ori de care are nevoie o copie criptată. Puteți pune folderele deoparte în Fișier › Informații:"
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "Acestea se află încă acolo, pentru că sunt în uz sau conțin ceva ce nu a putut fi citit, de care are nevoie o copie criptată ori care poate nu provine din modificare. Puteți pune folderele deoparte în Fișier › Informații:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -24111,12 +24117,6 @@ msgstr "Sunt eliminate și de pe serverul de e-mail."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Sunt salvate într-un fișier ales de dvs., pe care îl atașați la problema de pe GitHub. Nu sunt puse niciodată în link."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Nu se potrivesc cu fișierul actual al cutiei poștale, sau cândva nu s-au potrivit, și pot conține singura copie a unor mesaje, așa că pot fi doar puse deoparte."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

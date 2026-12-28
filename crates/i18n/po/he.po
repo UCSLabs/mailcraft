@@ -9818,6 +9818,12 @@ msgid "It is the same for an installed and a portable copy. MailCraft quits afte
 msgstr "הפעולה זהה בגרסה מותקנת ובגרסה ניידת. MailCraft ייסגר בסיומה."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "לא בטוח שכולם מאותו שינוי, או שבתיבת הדואר יש כל מה שנמצא בהם. ייתכן שהם מכילים את העותק היחיד של דואר כלשהו, ולכן אפשר רק להזיז אותם הצידה."
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "It isn't for this account's address: recipients will see the signer as not verified."
@@ -23941,8 +23947,8 @@ msgstr "אלה פגישות שמישהו אחר מארגן ושמתקבלת אל
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "הפריטים האלה עדיין קיימים, משום שהם בשימוש או מכילים משהו שלא ניתן היה לקרוא או שעותק מוצפן זקוק לו. אפשר להניח את התיקיות בצד בקובץ › מידע:"
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "הפריטים האלה עדיין קיימים, משום שהם בשימוש או מכילים משהו שלא ניתן היה לקרוא, שעותק מוצפן זקוק לו או שייתכן שאינו מהשינוי. אפשר להניח את התיקיות בצד בקובץ › מידע:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -24069,12 +24075,6 @@ msgstr "הם מוסרים גם משרת הדואר."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "הם נשמרים לקובץ לבחירה, שאותו ניתן לצרף לדיווח (Issue) ב־GitHub. הם לעולם אינם נכללים בקישור."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "הם אינם תואמים לקובץ תיבת הדואר הנוכחי, או שלא תאמו לו בעבר, ועשויים להכיל את העותק היחיד של דואר כלשהו, ולכן אפשר רק להזיז אותם הצידה."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
