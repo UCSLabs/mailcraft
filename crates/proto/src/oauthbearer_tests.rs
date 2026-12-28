@@ -100,7 +100,10 @@ fn imap_answers_the_reasons_with_0x01_and_keeps_them() {
 fn imap_refused_without_reasons_or_with_a_server_that_keeps_asking() {
     let mut s = Script::new("+ \r\nA0001 NO AUTHENTICATE failed.\r\n");
     let mut imap = Imap::resume(&mut s);
-    assert_eq!(imap.authenticate_oauthbearer("alice", "mail.example.org", 993, TOKEN), Err(ProtoError::Auth("AUTHENTICATE failed.".into())));
+    assert_eq!(
+        imap.authenticate_oauthbearer("alice", "mail.example.org", 993, TOKEN),
+        Err(ProtoError::Auth(mailcraft_i18n::Text::verbatim_answer("AUTHENTICATE failed.", "NO", Some("AUTHENTICATE"))))
+    );
     assert!(imap.sasl_failure().is_none());
     // Reasons that can't be read are no reasons; a third question ends the exchange.
     let mut s = Script::new("+ \r\n+ !!!not base64\r\n+ again\r\nA0001 NO cancelled\r\n");

@@ -23134,6 +23134,12 @@ msgstr "Il server non ha inviato i messaggi. Riprova tra qualche minuto."
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "Il server non ha accettato la modifica a {name}{why}: è di nuovo come lo ha il server, e ciò che era conservato solo su questo computer lo è ancora."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "The server didn't take the change to {name}{why}: it is as the server has it again."
 msgstr "Il server non ha accettato la modifica a {name}{why}: è di nuovo come lo ha il server."
 
@@ -23231,6 +23237,12 @@ msgstr "Il server o l'organizzazione non ha fornito i suoi calendari o contatti.
 #, fuzzy
 msgid "The server or the organisation wouldn't give its settings. Ask your administrator for the server's address and type it in Server settings."
 msgstr "Il server o l'organizzazione non ha fornito le impostazioni. Chiedi all'amministratore l'indirizzo del server e scrivilo in Impostazioni server."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server said it added {name} to {folder}, but doesn't have it: it is kept on this computer."
+msgstr "Il server ha indicato di aver aggiunto {name} a {folder}, ma non lo contiene: viene conservato su questo computer."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
