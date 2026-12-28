@@ -3507,8 +3507,8 @@ msgstr "Koledarji in stiki"
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
-msgstr "Koledarji in imeniki v javnih mapah vaše organizacije, prebrani z prijavo {owner}. Koledarji, ki jih označite, se pri vsakem Pošlji/Prejmi preberejo samo za branje; označen imenik še ni prebran. Označitve so shranjene samo na tem računalniku."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars and address books you tick are read at each Send/Receive, read-only. What is ticked is kept on this computer only."
+msgstr "Koledarji in imeniki v javnih mapah vaše organizacije, prebrani z prijavo {owner}. Koledarji in imeniki, ki jih označite, se pri vsakem Pošlji/Prejmi preberejo samo za branje. Označitve so shranjene samo na tem računalniku."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -16291,17 +16291,11 @@ msgstr "Javne mape izpisane"
 msgid "Public Keys"
 msgstr "Javni ključi"
 
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-#, fuzzy
-msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
-msgstr "Javnih imenikov še ni mogoče prikazati: pridejo z novejšo različico. Javni koledarji pa se že lahko prikažejo."
-
 #. interface
-#: crates/ui-egui/src/public_folders.rs
+#: crates/ui-egui/src/check_names.rs
 #, fuzzy
-msgid "Public address books come with a later version."
-msgstr "Javni imeniki pridejo z novejšo različico."
+msgid "Public address book"
+msgstr "Javni imenik"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -22935,6 +22929,12 @@ msgid "The online archive needs a connection to the server"
 msgstr "Spletni arhiv potrebuje povezavo s strežnikom"
 
 #. interface
+#: crates/ui-egui/src/check_names.rs
+#, fuzzy
+msgid "The only match found for \"{name}\" is in a public address book. Is this who you mean?"
+msgstr "Edini najdeni zadetek za \"{name}\" je v javnem imeniku. Ali mislite to osebo?"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "The organisation's address book is empty"
@@ -24520,6 +24520,12 @@ msgid "This account's sign-in never goes to these servers: they need a password 
 msgstr "Prijavni podatki tega računa nikoli ne gredo na te strežnike: potrebujejo lastno geslo."
 
 #. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "This address book holds contacts of another account that has no room for a main contacts folder: remove an address book of that account first."
+msgstr "Ta imenik vsebuje stike drugega računa, za katerega ni več prostora za glavno mapo stikov: najprej odstranite en imenik tega računa."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
@@ -24740,6 +24746,12 @@ msgstr "Čas tega računalnika"
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "Tega računalnika, kamor koli gre"
+
+#. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "This contact is in a public address book, not among your own contacts. Its addresses don't bring pictures in mail from your contacts."
+msgstr "Ta stik je v javnem imeniku, ne med vašimi lastnimi stiki. Njegovi naslovi ne prinašajo slik v pošti od vaših stikov."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -35572,6 +35584,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
+#~ msgstr "Koledarji in imeniki v javnih mapah vaše organizacije, prebrani z prijavo {owner}. Koledarji, ki jih označite, se pri vsakem Pošlji/Prejmi preberejo samo za branje; označen imenik še ni prebran. Označitve so shranjene samo na tem računalniku."
+
+#, fuzzy
+#~ msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+#~ msgstr "Javnih imenikov še ni mogoče prikazati: pridejo z novejšo različico. Javni koledarji pa se že lahko prikažejo."
+
+#, fuzzy
+#~ msgid "Public address books come with a later version."
+#~ msgstr "Javni imeniki pridejo z novejšo različico."
 
 #, fuzzy
 #~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."

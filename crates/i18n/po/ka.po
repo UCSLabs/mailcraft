@@ -3493,8 +3493,8 @@ msgstr "კალენდრები და კონტაქტები"
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
-msgstr "კალენდრები და სამისამართო წიგნები თქვენი ორგანიზაციის საჯარო საქაღალდეებში, წაკითხული {owner}-ის შესვლით. მონიშნული კალენდრები ყოველი გაგზავნა/მიღებისას მხოლოდ წასაკითხად მოდის; მონიშნული სამისამართო წიგნი ჯერ არ იკითხება. მონიშვნები მხოლოდ ამ კომპიუტერზე ინახება."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars and address books you tick are read at each Send/Receive, read-only. What is ticked is kept on this computer only."
+msgstr "კალენდრები და სამისამართო წიგნები თქვენი ორგანიზაციის საჯარო საქაღალდეებში, წაკითხული {owner}-ის შესვლით. მონიშნული კალენდრები და სამისამართო წიგნები ყოველი გაგზავნა/მიღებისას მხოლოდ წასაკითხად მოდის. მონიშვნები მხოლოდ ამ კომპიუტერზე ინახება."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -16234,17 +16234,11 @@ msgstr "საჯარო საქაღალდეები ჩამოთ�
 msgid "Public Keys"
 msgstr "საჯარო გასაღებები"
 
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-#, fuzzy
-msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
-msgstr "საჯარო სამისამართო წიგნები ჯერ არ შეიძლება ჩანდეს: ისინი უფრო გვიან ვერსიას მოჰყვება. საჯარო კალენდრები უკვე ახლავე ჩანს."
-
 #. interface
-#: crates/ui-egui/src/public_folders.rs
+#: crates/ui-egui/src/check_names.rs
 #, fuzzy
-msgid "Public address books come with a later version."
-msgstr "საჯარო სამისამართო წიგნები უფრო გვიან ვერსიაში მოდის."
+msgid "Public address book"
+msgstr "საჯარო სამისამართო წიგნი"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -22855,6 +22849,12 @@ msgid "The online archive needs a connection to the server"
 msgstr "ონლაინ არქივს სერვერთან კავშირი სჭირდება"
 
 #. interface
+#: crates/ui-egui/src/check_names.rs
+#, fuzzy
+msgid "The only match found for \"{name}\" is in a public address book. Is this who you mean?"
+msgstr "\"{name}\"-ის ერთადერთი ნაპოვნი შესაბამისი საჯარო სამისამართო წიგნშია. ეს გაქვს მხედველობაში?"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "The organisation's address book is empty"
@@ -24423,6 +24423,12 @@ msgid "This account's sign-in never goes to these servers: they need a password 
 msgstr "ამ ანგარიშის შესვლის მონაცემები ამ სერვერებზე არასოდეს იგზავნება: მათ საკუთარი პაროლი სჭირდებათ."
 
 #. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "This address book holds contacts of another account that has no room for a main contacts folder: remove an address book of that account first."
+msgstr "ეს სამისამართო წიგნი შეიცავს სხვა ანგარიშის კონტაქტებს, რომლისთვისაც მთავარი საკონტაქტო საქაღალდისთვის ადგილი აღარაა: ჯერ ამოიღეთ ამ ანგარიშის ერთ-ერთი სამისამართო წიგნი."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
@@ -24643,6 +24649,12 @@ msgstr "ამ კომპიუტერის დრო"
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "ამ კომპიუტერისა, სადაც არ უნდა იყოს"
+
+#. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "This contact is in a public address book, not among your own contacts. Its addresses don't bring pictures in mail from your contacts."
+msgstr "ეს კონტაქტი საჯარო სამისამართო წიგნშია, არა თქვენს კონტაქტებს შორის. მისი სამისამართები არ შემოაქვს სურათებს თქვენი კონტაქტების ფოსტაში."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -35125,6 +35137,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
+#~ msgstr "კალენდრები და სამისამართო წიგნები თქვენი ორგანიზაციის საჯარო საქაღალდეებში, წაკითხული {owner}-ის შესვლით. მონიშნული კალენდრები ყოველი გაგზავნა/მიღებისას მხოლოდ წასაკითხად მოდის; მონიშნული სამისამართო წიგნი ჯერ არ იკითხება. მონიშვნები მხოლოდ ამ კომპიუტერზე ინახება."
+
+#, fuzzy
+#~ msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+#~ msgstr "საჯარო სამისამართო წიგნები ჯერ არ შეიძლება ჩანდეს: ისინი უფრო გვიან ვერსიას მოჰყვება. საჯარო კალენდრები უკვე ახლავე ჩანს."
+
+#, fuzzy
+#~ msgid "Public address books come with a later version."
+#~ msgstr "საჯარო სამისამართო წიგნები უფრო გვიან ვერსიაში მოდის."
 
 #, fuzzy
 #~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."

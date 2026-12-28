@@ -3498,8 +3498,8 @@ msgstr "Calendare și contacte"
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
-msgstr "Calendare și cărți de adrese în folderele publice ale organizației dumneavoastră, citite cu autentificarea lui {owner}. Calendarele bifate sunt citite în regim numai pentru citire la fiecare Trimite/Preia; o carte de adrese bifată nu este încă citită. Bifările se păstrează doar pe acest computer."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars and address books you tick are read at each Send/Receive, read-only. What is ticked is kept on this computer only."
+msgstr "Calendare și cărți de adrese în folderele publice ale organizației dumneavoastră, citite cu autentificarea lui {owner}. Calendarele și cărțile de adrese bifate sunt citite în regim numai pentru citire la fiecare Trimite/Preia. Bifările se păstrează doar pe acest computer."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -16258,17 +16258,11 @@ msgstr "Foldere publice afișate"
 msgid "Public Keys"
 msgstr "Chei publice"
 
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-#, fuzzy
-msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
-msgstr "Cărțile de adrese publice nu pot fi încă afișate: vin cu o versiune ulterioară. Calendarele publice pot fi afișate acum."
-
 #. interface
-#: crates/ui-egui/src/public_folders.rs
+#: crates/ui-egui/src/check_names.rs
 #, fuzzy
-msgid "Public address books come with a later version."
-msgstr "Cărțile de adrese publice vin cu o versiune ulterioară."
+msgid "Public address book"
+msgstr "Carte de adrese publică"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -22890,6 +22884,12 @@ msgid "The online archive needs a connection to the server"
 msgstr "Arhiva online are nevoie de o conexiune la server"
 
 #. interface
+#: crates/ui-egui/src/check_names.rs
+#, fuzzy
+msgid "The only match found for \"{name}\" is in a public address book. Is this who you mean?"
+msgstr "Singura potrivire găsită pentru \"{name}\" se află într-o carte de adrese publică. Aceasta este persoana la care vă gândiți?"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "The organisation's address book is empty"
@@ -24467,6 +24467,12 @@ msgid "This account's sign-in never goes to these servers: they need a password 
 msgstr "Datele de conectare ale acestui cont nu ajung niciodată la aceste servere: au nevoie de o parolă proprie."
 
 #. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "This address book holds contacts of another account that has no room for a main contacts folder: remove an address book of that account first."
+msgstr "Această carte de adrese conține contacte ale altui cont pentru care nu mai există loc pentru un folder principal de contacte: eliminați mai întâi o carte de adrese a acelui cont."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
@@ -24687,6 +24693,12 @@ msgstr "Ora acestui computer"
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "Cel al acestui computer, oriunde ar fi"
+
+#. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "This contact is in a public address book, not among your own contacts. Its addresses don't bring pictures in mail from your contacts."
+msgstr "Acest contact se află într-o carte de adrese publică, nu printre contactele dumneavoastră. Adresele sale nu aduc imagini în mailul de la contactele dumneavoastră."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -35341,6 +35353,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
+#~ msgstr "Calendare și cărți de adrese în folderele publice ale organizației dumneavoastră, citite cu autentificarea lui {owner}. Calendarele bifate sunt citite în regim numai pentru citire la fiecare Trimite/Preia; o carte de adrese bifată nu este încă citită. Bifările se păstrează doar pe acest computer."
+
+#, fuzzy
+#~ msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+#~ msgstr "Cărțile de adrese publice nu pot fi încă afișate: vin cu o versiune ulterioară. Calendarele publice pot fi afișate acum."
+
+#, fuzzy
+#~ msgid "Public address books come with a later version."
+#~ msgstr "Cărțile de adrese publice vin cu o versiune ulterioară."
 
 #, fuzzy
 #~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."

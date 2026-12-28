@@ -3492,8 +3492,8 @@ msgstr "לוחות שנה ואנשי קשר"
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
-msgstr "לוחות שנה וספרי כתובות בתיקיות הציבוריות של הארגון שלכם, הנקראים עם ההתחברות של {owner}. לוחות השנה שסומנו נקראים בכל שלח/קבל כלקריאה בלבד; ספר כתובות שסומן עדיין אינו נקרא. הסימונים נשמרים במחשב זה בלבד."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars and address books you tick are read at each Send/Receive, read-only. What is ticked is kept on this computer only."
+msgstr "לוחות שנה וספרי כתובות בתיקיות הציבוריות של הארגון שלכם, הנקראים עם ההתחברות של {owner}. לוחות השנה וספרי הכתובות שסומנו נקראים בכל שלח/קבל כלקריאה בלבד. הסימונים נשמרים במחשב זה בלבד."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -16234,17 +16234,11 @@ msgstr "התיקיות הציבוריות נרשמו"
 msgid "Public Keys"
 msgstr "מפתחות ציבוריים"
 
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-#, fuzzy
-msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
-msgstr "ספרי כתובות ציבוריים עדיין אינם ניתנים להצגה: הם יגיעו בגרסה מאוחרת יותר. לוחות שנה ציבוריים כבר ניתנים להצגה."
-
 #. interface
-#: crates/ui-egui/src/public_folders.rs
+#: crates/ui-egui/src/check_names.rs
 #, fuzzy
-msgid "Public address books come with a later version."
-msgstr "ספרי כתובות ציבוריים יגיעו בגרסה מאוחרת יותר."
+msgid "Public address book"
+msgstr "ספר כתובות ציבורי"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -22856,6 +22850,12 @@ msgid "The online archive needs a connection to the server"
 msgstr "הארכיון המקוון דורש חיבור לשרת"
 
 #. interface
+#: crates/ui-egui/src/check_names.rs
+#, fuzzy
+msgid "The only match found for \"{name}\" is in a public address book. Is this who you mean?"
+msgstr "התוצאה היחידה שנמצאה עבור \"{name}\" נמצאת בספר כתובות ציבורי. האם זו הכוונה שלך?"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "The organisation's address book is empty"
@@ -24425,6 +24425,12 @@ msgid "This account's sign-in never goes to these servers: they need a password 
 msgstr "פרטי הכניסה של חשבון זה לעולם אינם נשלחים לשרתים אלה: הם צריכים סיסמה משלהם."
 
 #. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "This address book holds contacts of another account that has no room for a main contacts folder: remove an address book of that account first."
+msgstr "ספר כתובות זה מכיל אנשי קשר של חשבון אחר שאין לו מקום לתיקיית אנשי הקשר הראשית: הסר תחילה ספר כתובות של אותו חשבון."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
@@ -24645,6 +24651,12 @@ msgstr "השעה של מחשב זה"
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "של מחשב זה, בכל מקום שבו הוא נמצא"
+
+#. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "This contact is in a public address book, not among your own contacts. Its addresses don't bring pictures in mail from your contacts."
+msgstr "איש קשר זה נמצא בספר כתובות ציבורי, לא בין אנשי הקשר שלך. הכתובות שלו לא מביאות תמונות בדואר מאנשי הקשר שלך."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -35127,6 +35139,18 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
+#~ msgstr "לוחות שנה וספרי כתובות בתיקיות הציבוריות של הארגון שלכם, הנקראים עם ההתחברות של {owner}. לוחות השנה שסומנו נקראים בכל שלח/קבל כלקריאה בלבד; ספר כתובות שסומן עדיין אינו נקרא. הסימונים נשמרים במחשב זה בלבד."
+
+#, fuzzy
+#~ msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+#~ msgstr "ספרי כתובות ציבוריים עדיין אינם ניתנים להצגה: הם יגיעו בגרסה מאוחרת יותר. לוחות שנה ציבוריים כבר ניתנים להצגה."
+
+#, fuzzy
+#~ msgid "Public address books come with a later version."
+#~ msgstr "ספרי כתובות ציבוריים יגיעו בגרסה מאוחרת יותר."
 
 #, fuzzy
 #~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."

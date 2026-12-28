@@ -3492,8 +3492,8 @@ msgstr "Naptárak és névjegyek"
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
-msgstr "Naptárak és címjegyzékek a szervezet nyilvános mappáiban, {owner} bejelentkezésével olvasva. A bejelölt naptárak minden Küldés/Fogadáskor csak olvashatóként olvasódnak be; egy bejelölt címjegyzék még nem olvasódik be. A bejelölések csak ezen a számítógépen tárolódnak."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars and address books you tick are read at each Send/Receive, read-only. What is ticked is kept on this computer only."
+msgstr "Naptárak és címjegyzékek a szervezet nyilvános mappáiban, {owner} bejelentkezésével olvasva. A bejelölt naptárak és címjegyzékek minden Küldés/Fogadáskor csak olvashatóként olvasódnak be. A bejelölések csak ezen a számítógépen tárolódnak."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -16211,17 +16211,11 @@ msgstr "Nyilvános mappák listázva"
 msgid "Public Keys"
 msgstr "Nyilvános kulcsok"
 
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-#, fuzzy
-msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
-msgstr "A nyilvános címjegyzékek még nem jeleníthetők meg: egy későbbi verzióval érkeznek. A nyilvános naptárak már most megjeleníthetők."
-
 #. interface
-#: crates/ui-egui/src/public_folders.rs
+#: crates/ui-egui/src/check_names.rs
 #, fuzzy
-msgid "Public address books come with a later version."
-msgstr "A nyilvános címjegyzékek egy későbbi verzióval érkeznek."
+msgid "Public address book"
+msgstr "Nyilvános címjegyzék"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -22822,6 +22816,12 @@ msgid "The online archive needs a connection to the server"
 msgstr "Az online archívumhoz kapcsolat kell a kiszolgálóval"
 
 #. interface
+#: crates/ui-egui/src/check_names.rs
+#, fuzzy
+msgid "The only match found for \"{name}\" is in a public address book. Is this who you mean?"
+msgstr "Az egyetlen találat \"{name}\" esetén egy nyilvános címjegyzékben van. Erre a személyre gondolt?"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "The organisation's address book is empty"
@@ -24391,6 +24391,12 @@ msgid "This account's sign-in never goes to these servers: they need a password 
 msgstr "A fiók bejelentkezési adatai sosem jutnak el ezekhez a kiszolgálókhoz: saját jelszó kell nekik."
 
 #. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "This address book holds contacts of another account that has no room for a main contacts folder: remove an address book of that account first."
+msgstr "Ez a címjegyzék egy másik fiók névjegyeit tartalmazza, amelynél nincs hely egy fő névjegymappának: először távolítson el egy címjegyzéket ettől a fióktól."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
@@ -24611,6 +24617,12 @@ msgstr "A számítógép ideje"
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "Ez a számítógép, bárhová is megy."
+
+#. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "This contact is in a public address book, not among your own contacts. Its addresses don't bring pictures in mail from your contacts."
+msgstr "Ez a névjegy egy nyilvános címjegyzékben van, nem az Ön névjegyei között. Címei nem hoznak képeket az Ön néjegyeitől érkező levelekbe."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -35085,6 +35097,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
+#~ msgstr "Naptárak és címjegyzékek a szervezet nyilvános mappáiban, {owner} bejelentkezésével olvasva. A bejelölt naptárak minden Küldés/Fogadáskor csak olvashatóként olvasódnak be; egy bejelölt címjegyzék még nem olvasódik be. A bejelölések csak ezen a számítógépen tárolódnak."
+
+#, fuzzy
+#~ msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+#~ msgstr "A nyilvános címjegyzékek még nem jeleníthetők meg: egy későbbi verzióval érkeznek. A nyilvános naptárak már most megjeleníthetők."
+
+#, fuzzy
+#~ msgid "Public address books come with a later version."
+#~ msgstr "A nyilvános címjegyzékek egy későbbi verzióval érkeznek."
 
 #, fuzzy
 #~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."

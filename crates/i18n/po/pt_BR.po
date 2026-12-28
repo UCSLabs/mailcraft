@@ -3493,8 +3493,8 @@ msgstr "Calendários e Contatos"
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 #, fuzzy
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
-msgstr "Calendários e livros de endereços nas pastas públicas da sua organização, lidos com a entrada de {owner}. Os calendários marcados são lidos somente para leitura a cada Enviar/Receber; um livro de endereços marcado ainda não é lido. O que é marcado fica somente neste computador."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars and address books you tick are read at each Send/Receive, read-only. What is ticked is kept on this computer only."
+msgstr "Calendários e livros de endereços nas pastas públicas da sua organização, lidos com a entrada de {owner}. Os calendários e livros de endereços marcados são lidos somente para leitura a cada Enviar/Receber. O que é marcado fica somente neste computador."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -16233,17 +16233,11 @@ msgstr "Pastas públicas listadas"
 msgid "Public Keys"
 msgstr "Chaves Públicas"
 
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-#, fuzzy
-msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
-msgstr "Livros de endereços públicos ainda não podem ser exibidos: chegam em uma versão posterior. Os calendários públicos já podem ser exibidos."
-
 #. interface
-#: crates/ui-egui/src/public_folders.rs
+#: crates/ui-egui/src/check_names.rs
 #, fuzzy
-msgid "Public address books come with a later version."
-msgstr "Livros de endereços públicos chegam em uma versão posterior."
+msgid "Public address book"
+msgstr "Livro de endereços público"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -22855,6 +22849,12 @@ msgid "The online archive needs a connection to the server"
 msgstr "O arquivo online precisa de uma conexão com o servidor"
 
 #. interface
+#: crates/ui-egui/src/check_names.rs
+#, fuzzy
+msgid "The only match found for \"{name}\" is in a public address book. Is this who you mean?"
+msgstr "A única correspondência encontrada para \"{name}\" está em um livro de endereços público. É essa a pessoa que você procura?"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "The organisation's address book is empty"
@@ -24424,6 +24424,12 @@ msgid "This account's sign-in never goes to these servers: they need a password 
 msgstr "O login desta conta nunca vai para esses servidores: eles precisam de uma senha própria."
 
 #. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
+msgid "This address book holds contacts of another account that has no room for a main contacts folder: remove an address book of that account first."
+msgstr "Este livro de endereços contém contatos de outra conta que não tem espaço para uma pasta principal de contatos: remova primeiro um livro de endereços dessa conta."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
@@ -24644,6 +24650,12 @@ msgstr "Horário deste computador"
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "Deste computador, para onde for"
+
+#. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "This contact is in a public address book, not among your own contacts. Its addresses don't bring pictures in mail from your contacts."
+msgstr "Este contato está em um livro de endereços público, não entre seus próprios contatos. Seus endereços não trazem imagens em mensagens de seus contatos."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -35122,6 +35134,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
+#~ msgstr "Calendários e livros de endereços nas pastas públicas da sua organização, lidos com a entrada de {owner}. Os calendários marcados são lidos somente para leitura a cada Enviar/Receber; um livro de endereços marcado ainda não é lido. O que é marcado fica somente neste computador."
+
+#, fuzzy
+#~ msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+#~ msgstr "Livros de endereços públicos ainda não podem ser exibidos: chegam em uma versão posterior. Os calendários públicos já podem ser exibidos."
+
+#, fuzzy
+#~ msgid "Public address books come with a later version."
+#~ msgstr "Livros de endereços públicos chegam em uma versão posterior."
 
 #, fuzzy
 #~ msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
