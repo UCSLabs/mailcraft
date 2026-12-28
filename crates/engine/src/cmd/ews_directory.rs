@@ -781,7 +781,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // whole read puts that right, so the folders aren't found unchanged until one has.)
     if contacts_sent && turn != 0 && taken.any_past(turn) {
         for folder in s.mailbox.contact_folders.iter_mut().filter(|f| f.account == account && f.owner == FolderOwner::Own) {
-            folder.read_as = 0;
+            folder.read_at = 0;
         }
     }
     // (What this run changed in a book on the server an earlier read of it doesn't know: it would

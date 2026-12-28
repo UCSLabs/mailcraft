@@ -5,10 +5,10 @@
 //! here, and where a calendar is at is kept from a run that went through, for this opening of the
 //! mailbox alone.
 
-use mailcraft_model::Rights;
-use mailcraft_model::contact_sync::RemoteContactFolder;
+use mailcraft_model::contact_sync::{EWS_CONTACT_READER, RemoteContactFolder};
 use mailcraft_model::remote::{CalendarsDownload, ContactsDownload, EventsDownload, RemoteCalendar, RemoteContact, RemoteEvent, RemoteEventKind};
 use mailcraft_model::sync::{EwsCalendarState, EwsFolderState};
+use mailcraft_model::{Labeled, Rights};
 use serde_json::json;
 
 use super::*;
@@ -750,6 +750,49 @@ fn a_folder_a_partial_read_added_to_is_read_until_it_is_read_whole() {
     assert_eq!(states(&asks(&s, account).contact_states), ["S1"]);
 }
 
+/// A cut-short run says the book's word of when away, not of which reader: the work number
+/// somebody deletes on the server after it is gone here too, and is not taken for one never sent
+/// and sent back up. The mobile number kept only on this computer, sent up and settled though no
+/// server read ever had room for it, stays (#3093 review, with #3444).
+#[test]
+fn a_run_cut_short_doesnt_send_a_number_the_server_let_go_back_up() {
+    use mailcraft_model::contact_sync::{ContactOutcome, ContactResult, ContactsUploaded};
+    let (mut s, account) = session();
+    // (Read whole: Kit Lee with one mobile number and two work numbers on the server.)
+    let mobiles =
+        || vec![Labeled::new("mobile", "+44 7700 900001"), Labeled::new("work", "+44 20 7946 0001"), Labeled::new("work", "+44 20 7946 0002")];
+    let mut first = result(account, false, "S1", 1_000, 9_000);
+    first.contacts[0].contacts[0].phones = mobiles();
+    apply_ews_directory(&mut s, &first).unwrap();
+    // The owner adds a second mobile number: an Exchange server holds one mobile number, so it
+    // stays on this computer.
+    let kit = s.mailbox.contacts.values().find(|c| c.origin.id == "contact-1").unwrap().id;
+    let mut phones: Vec<_> = mobiles().into_iter().map(|p| json!({"label": p.label, "value": p.value})).collect();
+    phones.insert(1, json!({"label": "mobile", "value": "+44 7700 900002"}));
+    s.run("people.edit", &json!({"id": kit, "phones": phones})).unwrap();
+    // The number goes up once and the answer settles it: nothing of it waits in the queue more.
+    let ops = asks(&s, account).contact_changes.as_ref().expect("the edit goes up").ops.clone();
+    let outcomes = ops.into_iter().map(|op| ContactOutcome { op, result: ContactResult::Done, ..Default::default() }).collect();
+    let uploaded = ContactsUploaded { account, email: ME.into(), outcomes, ..Default::default() };
+    super::super::contacts_remote::apply_contact_outcomes(&mut s, &uploaded).unwrap();
+    // A run cut short: it brings rows of the book, but says no position - and the cut came
+    // before this card, so its list here stands as it is.
+    let mut part = result(account, false, "S1", 1_000, 9_000);
+    part.contacts[0].contacts = vec![RemoteContact { id: "contact-9".into(), display_name: "Ann Rye".into(), ..Default::default() }];
+    (part.contacts[0].complete, part.contacts[0].delta) = (false, String::new());
+    apply_ews_directory(&mut s, &part).unwrap();
+    // Somebody deletes the second work number on the server; the next whole read doesn't have it.
+    let mut whole = result(account, false, "S2", 1_000, 9_000);
+    whole.contacts[0].contacts[0].phones = vec![Labeled::new("mobile", "+44 7700 900001"), Labeled::new("work", "+44 20 7946 0001")];
+    apply_ews_directory(&mut s, &whole).unwrap();
+    let here: Vec<String> = s.mailbox.contact(kit).unwrap().phones.iter().map(|p| p.value.clone()).collect();
+    assert!(here.iter().any(|v| v == "+44 7700 900002"), "the mobile number kept only here stays: {here:?}");
+    assert!(!here.iter().any(|v| v == "+44 20 7946 0002"), "the work number the server let go goes: {here:?}");
+    // And nothing of it waits to go up again.
+    let asked = serde_json::to_string(&asks(&s, account).contact_changes).unwrap();
+    assert!(!asked.contains("7946 0002"), "the number the server let go is not sent back up: {asked}");
+}
+
 /// And once a day, whoever read it: a read found unchanged doesn't put that off (#3027 review).
 #[test]
 fn a_folder_last_read_a_day_ago_is_read_again() {
@@ -971,6 +1014,11 @@ fn an_older_read_does_not_undo_what_a_later_run_sent_to_the_book() {
             // (The same said of the older one: the later turn stands.)
             sent.turn = older.turn;
             apply_ews_directory(&mut s, &sent).unwrap();
+            // (And the book is left to be read whole again: said away its word of when, while
+            // the reader that read it stands - saying that away would make a later whole read
+            // take a server-deleted number for one never sent, #3444.)
+            let book = s.mailbox.contact_folders.iter().find(|f| f.account == account).unwrap();
+            assert_eq!((book.read_as, book.read_at), (EWS_CONTACT_READER, 0), "{result:?}");
         }
         let applied = apply_ews_directory(&mut s, &of(&older, answer(&older, "S2", vec![named("contact-1", "Kit Lee")]))).unwrap();
         assert_eq!(applied["refused"].as_u64(), Some(u64::from(stays)), "{result:?}");
