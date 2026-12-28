@@ -807,7 +807,8 @@ fn a_first_download_that_is_killed_goes_on_where_it_was() {
     drop(first);
     imap.world().drip_on = None;
     std::thread::sleep(Duration::from_millis(300));
-    let fetched = || imap.world().log.iter().filter(|l| l.contains("BODY.PEEK[]<0.")).count();
+    // How many messages were asked for: one command names many (`UID FETCH 1:50,60 (…`).
+    let fetched = || imap.world().log.iter().filter(|l| l.contains("BODY.PEEK[]<0.")).map(|l| asked_for(l)).sum::<usize>();
     let before = fetched();
     let second = open(&dirs[1]);
     round(&second);
@@ -816,6 +817,17 @@ fn a_first_download_that_is_killed_goes_on_where_it_was() {
     for dir in &dirs {
         let _ = std::fs::remove_dir_all(dir);
     }
+}
+
+/// How many messages a `UID FETCH` names.
+fn asked_for(line: &str) -> usize {
+    let set = line.split("UID FETCH ").nth(1).and_then(|rest| rest.split(' ').next()).unwrap();
+    set.split(',')
+        .map(|part| {
+            let (first, last) = part.split_once(':').unwrap_or((part, part));
+            last.parse::<usize>().unwrap() - first.parse::<usize>().unwrap() + 1
+        })
+        .sum()
 }
 
 fn copy(from: &std::path::Path, to: &std::path::Path) {
