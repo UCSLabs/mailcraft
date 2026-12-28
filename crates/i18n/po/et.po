@@ -10621,7 +10621,7 @@ msgstr "Loetle ülesanded"
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
 msgid "List {n}"
-msgstr "Loetle {n}"
+msgstr "Loend {n}"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -27684,7 +27684,7 @@ msgstr "seeria ühe esinemise teisaldamiseks on vaja ühte seeria päeva"
 #: crates/model/src/mailbox_followup.rs
 #, fuzzy
 msgid "a draft can't have a reminder: send it first, or use Follow Up in the message itself"
-msgstr "mustandil ei saa olla meeldetuletust: saada see esmalt või kasuta sõnumis endas valikut Jälgi"
+msgstr "mustandil ei saa olla meeldetuletust: saada see esmalt või kasuta sõnumis endas valikut Järeltegevus"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs
@@ -31954,8 +31954,8 @@ msgstr "see allkiri ei mahuta enam ühte pilti: selle lisamiseks loo allkiri uue
 #, fuzzy
 msgid "time"
 msgid_plural "times"
-msgstr[0] "aeg"
-msgstr[1] "aega"
+msgstr[0] "kord"
+msgstr[1] "korda"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
