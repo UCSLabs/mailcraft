@@ -760,7 +760,9 @@ fn a_server_that_takes_no_tokens_is_not_shown_one() {
     let imap = Fake::imap(ImapWorld { user: "ada@example.org".into(), ..imap_world() });
     let smtp = Fake::smtp(SmtpWorld { user: "ada@example.org".into(), ..smtp_world() });
     let error = test_account(&oauth_account(Some(&imap), None), TOKEN).unwrap_err();
-    assert_eq!(error, NetError::Proto(ProtoError::Auth("[CANNOT] no such way to sign in".into())));
+    // (The server's words come with how it said them, for the log, so the English is what is compared.)
+    assert!(matches!(&error, NetError::Proto(ProtoError::Auth(_))), "{error:?}");
+    assert_eq!(error.to_string(), "sign-in failed: [CANNOT] no such way to sign in");
     // Not even one that would take anything with the command.
     imap.world().sasl_ir = true;
     assert!(matches!(test_account(&oauth_account(Some(&imap), None), TOKEN), Err(NetError::Proto(ProtoError::Auth(_)))));

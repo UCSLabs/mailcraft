@@ -965,11 +965,6 @@ msgid "A preview may omit some content from the original file."
 msgstr "Predogled lahko izpusti del vsebine izvirne datoteke."
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
-msgid "A public folder's calendar is read here, and can't be forwarded."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -1615,8 +1610,9 @@ msgstr "Adresni imenik"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Address book"
-msgstr ""
+msgstr "Adresni imenik"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -2798,11 +2794,6 @@ msgstr "Po naslovu je mogoče odpreti največ {n} koledarjev: najprej enega odst
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "Naročiti se je mogoče na največ {n} koledarjev: najprej se od enega odjavite."
 
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "At most {n} public folders can be shown: remove one first."
-msgstr ""
-
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -3503,8 +3494,9 @@ msgstr "Koledarji in stiki"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
-msgstr ""
+#, fuzzy
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
+msgstr "Koledarji in adresni imeniki v javnih mapah vaše organizacije, prebrani z prijavo {owner}. Seznam je shranjen samo na tem računalniku."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4731,8 +4723,9 @@ msgstr "Potrdi strežnike"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "Confirm this mailbox's servers first: the bar across the window has Confirm servers."
-msgstr ""
+msgstr "Najprej potrdite strežnike tega nabiralnika: v vrstici v oknu je Potrdi strežnike."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -5254,8 +5247,9 @@ msgstr "Seznama map ni bilo mogoče prebrati"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Couldn't read the list of public folders from the server."
-msgstr ""
+msgstr "Seznam javnih map ni bilo mogoče prebrati s strežnika."
 
 #. why a mail server couldn't be used
 #: crates/net/src/imap_fetch.rs
@@ -9886,11 +9880,6 @@ msgstr "Zdaj je {when}."
 msgid "It is on this device only: nothing is sent to or fetched from a server."
 msgstr "Samo na tej napravi: nič se ne pošlje na strežnik in nič se ne prenese z njega."
 
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-msgid "It is read at the next Send/Receive."
-msgstr ""
-
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -10683,8 +10672,9 @@ msgstr "Navedi račune"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "List Again"
-msgstr ""
+msgstr "Seznam znova"
 
 #. command label
 #: crates/engine/src/cmd/calendar_settings.rs
@@ -10736,8 +10726,9 @@ msgstr "Navedi opombe"
 
 #. command label, interface
 #: crates/engine/src/cmd/public_folders.rs crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "List Public Folders"
-msgstr ""
+msgstr "Izpiši javne mape"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
@@ -10759,8 +10750,9 @@ msgstr "Seznam {n}"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Listing them runs this account's Send/Receive, which also sends the mail and changes that are waiting."
-msgstr ""
+msgstr "Seznam zažene Pošlji/prejmi tega računa, ki pošlje tudi čakajočo pošto in spremembe."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -13226,8 +13218,9 @@ msgstr "Pošlji/prejmi se ne izvaja"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "No account here can show public folders."
-msgstr ""
+msgstr "Noben račun tu ne more pokazati javnih map."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -13930,11 +13923,6 @@ msgstr "Ni povezave: preostanek tega sporočila je na strežniku"
 #, fuzzy
 msgid "Not every layout checked."
 msgstr "Vse postavitve niso preverjene."
-
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-msgid "Not every public folder could be looked through, so this list may be incomplete. Listing again may leave the same folders out."
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -16263,29 +16251,21 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Public Folders"
-msgstr ""
+msgstr "Javne mape"
 
 #. command label
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "Public Folders Listed"
-msgstr ""
+msgstr "Javne mape izpisane"
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "Public Keys"
 msgstr "Javni ključi"
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-msgid "Public address books come with a later version."
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -16295,8 +16275,9 @@ msgstr "Javna mapa"
 
 #. what a command says
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "Public folders can be shown under an Exchange server account"
-msgstr ""
+msgstr "Javne mape so lahko prikazane pod računom strežnika Exchange"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -16502,8 +16483,9 @@ msgstr "Branje koledarja iz Microsofta…"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Reading the list of public folders from the server…"
-msgstr ""
+msgstr "Branje seznama javnih map s strežnika…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt
@@ -16880,11 +16862,6 @@ msgstr "Odstrani izvirnik"
 #, fuzzy
 msgid "Remove Picture"
 msgstr "Odstrani sliko"
-
-#. command label
-#: crates/engine/src/cmd/public_folders.rs
-msgid "Remove Public Folder"
-msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -19383,11 +19360,6 @@ msgid "Show Progress"
 msgstr "Pokaži napredek"
 
 #. command label
-#: crates/engine/src/cmd/public_folders.rs
-msgid "Show Public Folder"
-msgstr ""
-
-#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Recovery Key"
@@ -21308,11 +21280,6 @@ msgstr "To je predolgo za poročilo: skrajšajte"
 msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at most. Leave the box empty if you have none."
 msgstr "To ni uporabniško ime za GitHub: črke, števke in posamezni vezaji, največ 39. Če ga nimate, pustite polje prazno."
 
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "That isn't a calendar or an address book of the last listing of the public folders: list them first."
-msgstr ""
-
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -21348,16 +21315,6 @@ msgstr "To lepljenje je bilo pravkar opravljeno, zato ni bilo ničesar ponovno p
 #, fuzzy
 msgid "That printer can't be printed to."
 msgstr "Na ta tiskalnik ni mogoče tiskati."
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "That public folder is shown already."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "That public folder isn't shown."
-msgstr ""
 
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
@@ -22457,8 +22414,9 @@ msgstr "Povezani račun GNOME ni več na voljo."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The list is read at the next Send/Receive."
-msgstr ""
+msgstr "Seznam se prebere ob naslednjem Pošlji/prejmi."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -23036,15 +22994,17 @@ msgstr "Zasebni ključ v tej datoteki ni šifriran, zato ga MailCraft ne shrani:
 msgid "The proposed end has to be after the proposed start."
 msgstr "Predlagani konec mora biti za predlaganim začetkom."
 
-#. what a command says
-#: crates/engine/src/undo.rs
-msgid "The public calendar '{name}' is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
-msgstr ""
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+#, fuzzy
+msgid "The public folders have no calendar or address book that you can see."
+msgstr "Javne mape ne vsebujejo koledarja ali adresnega imenika, ki bi ga videli."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
-msgid "The public folders have no calendar or address book that you can see."
-msgstr ""
+#, fuzzy
+msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
+msgstr "Javne mape vsebujejo več map, kot jih pregleda en seznam; ne vse so bile dosežene. Znova izpisano gre po isti poti in lahko izpusti iste mape."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23391,6 +23351,12 @@ msgstr "Strežnik ni povedal, kje so vaši koledarji ali stiki. Vnesite naslov s
 #, fuzzy
 msgid "The server didn't send the messages. Try again in a few minutes."
 msgstr "Strežnik ni poslal sporočil. Čez nekaj minut poskusite znova."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "Strežnik ni sprejel spremembe za {name}{why}: spet je tako, kot ga ima strežnik, kar je bilo shranjeno samo v tem računalniku, pa je še vedno tu."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -24982,16 +24948,6 @@ msgid "This item hasn't reached the server of {who} yet. Forward it once it is t
 msgstr "Ta element še ni dosegel strežnika {who}. Posredujte ga, ko bo tam (čez hip)."
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs
-msgid "This item is in a public folder, which is only read: it can't be changed from here."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/calendar/meeting.rs
-msgid "This item is in a public folder, which is only read: it can't be forwarded from there."
-msgstr ""
-
-#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "This item is still on its way to the account's server. Move it once it is there (in a moment)."
@@ -25446,11 +25402,6 @@ msgstr "Ta slika je na spletu. Ta različica ne more prenesti slik."
 #, fuzzy
 msgid "This picture was downloaded, but can't be shown."
 msgstr "Ta slika je bila prenesena, a je ni mogoče pokazati."
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first."
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -29720,11 +29671,6 @@ msgstr "v tem podpisu ni slike {id}"
 msgid "no picture {id} was put in this message"
 msgstr "v to sporočilo ni bila vstavljena slika {id}"
 
-#. why a command can't run
-#: crates/engine/src/cmd/public_folders.rs
-msgid "no public folder is shown"
-msgstr ""
-
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -30095,8 +30041,9 @@ msgstr "zasebno"
 
 #. why a command can't run
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "public folders open under an Exchange server account"
-msgstr ""
+msgstr "javne mape odprte pod računom strežnika Exchange"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -30605,7 +30552,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "račun nima uporabniškega imena ali e-poštnega naslova za prijavo"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/public_folders.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "računa ni več"
@@ -34904,15 +34851,6 @@ msgstr[1] "{n} problema"
 msgstr[2] "{n} problemi"
 msgstr[3] "{n} problemov"
 
-#. what a command says
-#: crates/engine/src/undo.rs
-msgid "{n} public calendar is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
-msgid_plural "{n} public calendars are waiting: the calendar list is full, so they came back without their appointments. Remove calendars to free slots; the next send and receive then reads them again."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
-
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
@@ -35401,8 +35339,9 @@ msgstr "Novejša različica MailCraft je dodala {who}, {then}"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "{why} Press List again to ask for it."
-msgstr ""
+msgstr "{why} Pritisnite Seznam znova, da znova zahtevate."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
