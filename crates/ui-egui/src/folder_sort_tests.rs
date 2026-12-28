@@ -23,6 +23,7 @@ fn folder_sorts_come_back_only_to_their_own_mailbox() {
     a.execute("file.options", json!({"defaultSort": {"by": "read"}})).unwrap();
     a.execute("view.sort", json!({"by": "size"})).unwrap();
     let saved = a.prefs();
+    assert!(!saved.folder_sorts_mailbox.contains("a.mailcraft"), "no path in the plain settings");
 
     let mut same = app("a.mailcraft");
     same.apply_prefs(saved.clone());

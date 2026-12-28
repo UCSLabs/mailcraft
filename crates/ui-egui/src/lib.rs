@@ -1465,8 +1465,9 @@ pub struct UiState {
     /// The arrangement picked in each mail folder, while File › Options has a default sort (#2828).
     #[serde(deserialize_with = "mailcraft_engine::lenient_folder_sorts")]
     pub folder_sorts: Vec<mailcraft_engine::FolderSort>,
-    /// The mailbox file `folder_sorts` belong to (folder ids repeat between mailboxes); empty
-    /// where there is no file.
+    /// Which mailbox file `folder_sorts` belong to (folder ids repeat between mailboxes): a hash,
+    /// as this field isn't sealed and a path names people and places. Empty with no folder sorts,
+    /// or no file.
     pub folder_sorts_mailbox: String,
     /// Mailbox files opened lately, most recent first.
     pub recent: Vec<String>,
@@ -3216,9 +3217,11 @@ impl MailApp {
         }
     }
 
-    /// The mailbox file as `ui.json` names it.
+    /// The mailbox file as `ui.json` names it: the SHA-256 of its path.
     fn mailbox_name(&self) -> String {
-        self.session.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default()
+        use sha2::{Digest, Sha256};
+        let Some(path) = self.session.path.as_ref() else { return String::new() };
+        Sha256::digest(path.as_os_str().as_encoded_bytes()).iter().map(|b| format!("{b:02x}")).collect()
     }
 
     /// Preferences to save between runs: the UI state plus the engine's preferences and view.
@@ -3230,7 +3233,7 @@ impl MailApp {
         // ponytail: one mailbox's folder sorts are kept, the one last open; a map by mailbox if
         // switching between mailboxes should keep each one's.
         ui.folder_sorts = self.session.folder_sorts();
-        ui.folder_sorts_mailbox = self.mailbox_name();
+        ui.folder_sorts_mailbox = if ui.folder_sorts.is_empty() { String::new() } else { self.mailbox_name() };
         // All Accounts only while it is what the list shows (#625).
         ui.view.unified = mailcraft_engine::unified::of(&self.session);
         ui.task_account_address = self.choice_address(ui.view.task_account);

@@ -182,3 +182,12 @@ fn another_mailbox_and_no_default_have_no_folder_sorts() {
     none.restore_folder_sorts(saved);
     assert!(none.folder_sorts().is_empty());
 }
+
+#[test]
+fn a_refused_mailbox_replacement_leaves_the_folder_sorts() {
+    let mut s = session();
+    s.run("file.options", &json!({"defaultSort": {"by": "read"}})).unwrap();
+    s.run("view.sort", &json!({"by": "size"})).unwrap();
+    assert!(s.run("file.open", &json!({"path": "/nonexistent/x.mailcraft"})).is_err());
+    assert_eq!((s.view.sort, s.folder_sorts().len()), (SortBy::Size, 1));
+}

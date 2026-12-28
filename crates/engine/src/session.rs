@@ -1708,6 +1708,7 @@ pub(crate) struct StepsAside {
     undo_send_step: Option<u64>,
     collapsed_groups: BTreeMap<Id, BTreeSet<String>>,
     own_sorts: HashMap<Id, SortSpec>,
+    sorted_for: Option<(Id, Option<mailcraft_model::FolderKind>)>,
 }
 
 /// What a mailbox's documents refused to be let go of ([`Session::take_refused_documents`]).
@@ -6321,6 +6322,7 @@ impl Session {
             undo_send_step: self.undo_send_step,
             collapsed_groups: self.prefs.collapsed_groups.clone(),
             own_sorts: self.own_sorts.clone(),
+            sorted_for: self.sorted_for,
         }));
     }
 
@@ -6339,6 +6341,7 @@ impl Session {
             self.undo_send_step = was.undo_send_step;
             self.prefs.collapsed_groups = was.collapsed_groups;
             self.own_sorts = was.own_sorts;
+            self.sorted_for = was.sorted_for;
         } else if self.in_command() && self.steps_aside.is_none() {
             self.steps_aside = Some(was);
         }
