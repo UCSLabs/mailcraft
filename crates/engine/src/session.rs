@@ -5440,25 +5440,25 @@ impl Session {
         if !same_accounts {
             // (The listings ride aside for this run: a command that fails after this swap — a
             // file.open the owner's guard refuses — brings them back with the mailbox, as it
-            // does the mailbox its snapshot took; a successful one leaves the aside for the
-            // next run to drop. Of a same-file reload the listings of the accounts that still
-            // connect where they were read stand; a changed or vanished account loses its own
-            // listing and with it the answer of a server the reload no longer connects to
-            // (#1270 review).)
-            self.public_aside = Some(std::mem::take(&mut self.public_folders));
+            // does the mailbox its snapshot took; a successful one hands them to the command
+            // running this one, or drops them when it is the outermost (the settle at the end
+            // of [`Session::run`]). Of a replacement after a replacement the first snapshot
+            // stands: every failure, this run's or an enclosing command's, brings back what
+            // stood before the first (#1270 review). Of a same-file reload the listings of the
+            // accounts that still connect where they were read stand; a changed or vanished
+            // account loses its own listing and with it the answer of a server the reload no
+            // longer connects to (#1270 review).)
+            let replaced = std::mem::take(&mut self.public_folders);
             if same_path {
-                let kept: std::collections::HashMap<Id, crate::cmd::public_folders::Listing> = self
-                    .public_aside
-                    .as_ref()
-                    .map(|aside| {
-                        aside
-                            .iter()
-                            .filter(|(account, _)| old_idents.get(account).is_some_and(|was| new_idents.get(account) == Some(was)))
-                            .map(|(account, listing)| (*account, listing.clone()))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                self.public_folders = kept;
+                if self.public_aside.is_none() {
+                    self.public_aside = Some(replaced.clone());
+                }
+                self.public_folders = replaced
+                    .into_iter()
+                    .filter(|(account, _)| old_idents.get(account).is_some_and(|was| new_idents.get(account) == Some(was)))
+                    .collect();
+            } else if self.public_aside.is_none() {
+                self.public_aside = Some(replaced);
             }
         }
         self.openings = self.openings.wrapping_add(1);
@@ -5840,8 +5840,10 @@ impl Session {
         let departed: Vec<Id> = self.public_folders.keys().filter(|account| self.mailbox.account(**account).is_none()).copied().collect();
         if !server_changes.is_empty() || !departed.is_empty() {
             // (Put aside, not thrown away: a step the run refuses after this point is restored
-            // from here, and a refused step says nothing was changed (#1270 review).)
-            self.public_aside = Some(self.public_folders.clone());
+            // from here, and a refused step says nothing was changed (#1270 review). A swap of
+            // this run that already put the earlier listings aside keeps them: the first
+            // snapshot is what a refusal brings back.)
+            self.public_aside.get_or_insert_with(|| self.public_folders.clone());
             for account in server_changes {
                 crate::cmd::public_folders::after_server_swap(self, account);
             }
@@ -6642,10 +6644,14 @@ impl Session {
         // copy of its own, `claimed`, so that the tests run the path the program runs). An
         // agent's command is copied whatever it is: what it did is checked against the copy.
         let light = (spec.reads || staged) && self.agent.is_none();
-        // (Only what this run's own swap puts aside can come back with its failure.)
-        self.public_aside = None;
-        self.driver_aside = None;
-        self.server_aside = None;
+        // (What this run's own swap puts aside is what its failure brings back. An enclosing
+        // command's asides ride through in the locals below: a nested command neither throws
+        // them away nor mistakes them for its own, and the enclosing command finds them again
+        // when this run ends — its failure still brings them back (#1270 review). What an
+        // earlier run or a host's own swap left behind is dropped when this is the outermost.)
+        let public_outer = self.public_aside.take().filter(|_| self.in_command());
+        let driver_outer = self.driver_aside.take().filter(|_| self.in_command());
+        let said_outer = self.server_aside.take().filter(|_| self.in_command());
         let before = if light { self.snapshot_light(spec.label) } else { self.snapshot(spec.label) };
         #[cfg(test)]
         let claimed = spec.reads.then(|| self.mailbox.clone());
@@ -6797,10 +6803,10 @@ impl Session {
         self.settle_steps_aside(steps_outer, result.is_ok());
         match &result {
             Ok(_) => {
-                self.driver_aside = None;
-                // (The mailbox that came in is taken: what the servers were said of the one it
-                // replaced is done with.)
-                self.server_aside = None;
+                // (What the run put aside of the servers' say-so and the sync driver is settled
+                // below: dropped when this is the outermost command, handed to the enclosing
+                // one when it has none of its own — the mailbox that came in is taken either
+                // way, and only a failure further out brings any of it back.)
                 // Whatever put the caret there (a format, an account, a signature, an undo, an agent).
                 if let Some(c) = self.compose.as_mut() {
                     c.keep_out_of_signature();
@@ -7001,7 +7007,30 @@ impl Session {
             }
         }
         self.settle_dav_aside(dav_outer, result.is_ok());
+        // (The asides go back per scope: a failure of this run brought its own back in the arm
+        // above; the enclosing command's snapshot, which rode through in the locals, stands
+        // again, and this run's own outlives it only when the enclosing command has none of its
+        // own — where this run's is the earlier state. An outermost run hands nothing on; its
+        // own was the last word (#1270 review).)
+        let nested = self.in_command();
+        let went_through = result.is_ok();
+        self.public_aside = settle_run_aside(public_outer, self.public_aside.take(), nested, went_through);
+        self.driver_aside = settle_run_aside(driver_outer, self.driver_aside.take(), nested, went_through);
+        self.server_aside = settle_run_aside(said_outer, self.server_aside.take(), nested, went_through);
         result
+    }
+}
+
+/// Where the aside of a mailbox-swapping command goes when its run ends: the enclosing command's
+/// snapshot, which rode through in a local, comes back where it was; what this run put aside was
+/// brought back with its failure before this, outlives a run that went through only when an
+/// enclosing command has none of its own (and is then the earlier state), and is dropped when
+/// this run is the outermost or the enclosing command has its own snapshot already.
+/// [`Session::settle_steps_aside`] works the same way with the steps (#1270 review).
+fn settle_run_aside<T>(outer: Option<T>, own: Option<T>, nested: bool, went_through: bool) -> Option<T> {
+    match (went_through, nested, own) {
+        (false, ..) | (true, false, _) => outer,
+        (true, true, own) => own.filter(|_| outer.is_none()).or(outer),
     }
 }
 
