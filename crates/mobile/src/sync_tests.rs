@@ -174,11 +174,13 @@ fn sync_now_brings_mail_in_and_the_app_learns_through_events() {
     let told: Vec<_> = second
         .iter()
         .filter_map(|e| match e {
-            Event::Notification { notification } => Some(notification.clone()),
+            Event::Notification { notification } if notification.message.is_some() => Some(notification.clone()),
             _ => None,
         })
         .collect();
     assert_eq!(told.len(), 1, "{second:?}");
+    // The account's group says it stands for that one message.
+    assert!(second.iter().any(|e| matches!(e, Event::Notification { notification } if notification.group.as_ref().is_some_and(|g| g.summary) && notification.body == "1 new message")));
     assert_eq!((told[0].topic, told[0].title.as_str(), told[0].body.as_str()), (NotificationTopic::Mail, "Ada Lovelace", "Budget review"));
     // One message told of names it, for the notification's buttons: the one the inbox now has.
     let budget = block_on(core.call(|s| Ok(s.mailbox.messages.values().find(|m| m.subject == "Budget review").map(|m| (m.id, m.folder))))).unwrap();
