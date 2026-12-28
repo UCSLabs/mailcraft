@@ -673,9 +673,19 @@ pub struct GraphFetchResult {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub failed: Vec<String>,
     /// Of `failed`, those larger than the request's [`GraphFetchRequest::most_bytes`] (or the
-    /// host's own cap): they wait until the owner opens them on a device that takes them.
+    /// host's own cap): they wait until the owner opens them on a device that takes them. An
+    /// Exchange server account's are not asked for again ([`crate::Message::not_downloaded`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub too_large: Vec<String>,
+    /// Of `failed`, an Exchange server account's whose answer passed what is read of one (#3129): too
+    /// large to download when the server lists them as such too, else only not given.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub past_limit: Vec<String>,
+    /// The change key each draft had when it was asked for, by its id, as the request gave them
+    /// ([`EwsFetchRequest::versions`], #3129): what comes of a version that isn't the one here any
+    /// more, whole or not, says nothing of the one that is.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub versions: std::collections::BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<String>,
     /// The server could not be reached: whatever wasn't fetched waits until it can.
@@ -889,6 +899,10 @@ pub struct Moved {
     /// Nothing was moved: the message was no longer where it was to be moved from (#1884).
     #[serde(skip_serializing_if = "is_false")]
     pub gone: bool,
+    /// The server could only copy the message: its original is still in `from`, and is to be
+    /// deleted there ([`SyncResult::originals_gone`] says once it is). It is never copied again.
+    #[serde(skip_serializing_if = "is_false")]
+    pub original_left: bool,
 }
 
 /// A deletion that is finished ([`RemoteOp::Delete`]): the message is gone from the server, or
@@ -1010,6 +1024,13 @@ pub struct SyncResult {
     /// same message sent again would be refused again. The run told the owner already.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refused: Vec<(Id, String)>,
+    /// Outbox messages found to not go as they are before anything of them was handed over (a
+    /// recipient that isn't an address, or none at all), with why (#1686): held in the Outbox,
+    /// and, when nothing of them went, takeable by Open Draft and Cancel Send to be corrected.
+    /// Kept apart from [`SyncResult::refused`] (a 5xx) so the engine can tell a hold that nothing
+    /// went from one that may have gone. The run told the owner already.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused_unsent: Vec<(Id, String)>,
     /// What became of [`SyncRequest::ops`]. An op that isn't here failed (see `errors`) or wasn't
     /// tried, and is still to be pushed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1018,6 +1039,15 @@ pub struct SyncResult {
     pub moved: Vec<Moved>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub deleted: Vec<Deleted>,
+    /// The originals of copied messages ([`Moved::original_left`]) that are deleted now. Not among
+    /// `deleted`: they are the end of a move, no deletion the owner made.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub originals_gone: Vec<Deleted>,
+    /// Messages the server refused to delete, in so many words (a lost connection is no refusal).
+    /// The owner's own deletions are asked for again; an original ([`Moved::original_left`]) isn't:
+    /// it stays, and is shown again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub delete_refused: Vec<Deleted>,
     /// Mailboxes made on the server, whether or not the move they were made for went through.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub created: Vec<Created>,
@@ -1164,8 +1194,11 @@ impl SyncResult {
             && self.blind_sent.is_empty()
             && self.unsigned.is_empty()
             && self.refused.is_empty()
+            && self.refused_unsent.is_empty()
             && self.gmail_refused.is_empty()
             && self.gmail_unsent == 0
+            && self.originals_gone.is_empty()
+            && self.delete_refused.is_empty()
             && self.not_read.is_empty()
             && self.not_opened.is_empty()
             && self.pushed_count() == 0)
@@ -1193,9 +1226,12 @@ impl SyncResult {
             blind_sent: _,
             unsigned: _,
             refused: _,
+            refused_unsent: _,
             flagged: _,
             moved: _,
             deleted: _,
+            originals_gone: _,
+            delete_refused: _,
             created: _,
             placed: _,
             unplaced: _,
@@ -1253,9 +1289,12 @@ impl SyncResult {
         self.blind_sent.extend(later.blind_sent);
         self.unsigned.extend(later.unsigned);
         self.refused.extend(later.refused);
+        self.refused_unsent.extend(later.refused_unsent);
         self.flagged.extend(later.flagged);
         self.moved.extend(later.moved);
         self.deleted.extend(later.deleted);
+        self.originals_gone.extend(later.originals_gone);
+        self.delete_refused.extend(later.delete_refused);
         self.created.extend(later.created);
         self.placed.extend(later.placed);
         self.unplaced.extend(later.unplaced);
@@ -1447,10 +1486,13 @@ pub enum FolderChange {
     /// The folder `folder`, which the server calls `id`, is called `name` now.
     Rename { folder: Id, id: String, name: String },
     /// The folder `folder`, which the server calls `id`, lies in `parent` now. (Delete Folder is
-    /// one of these: into Deleted Items, as Outlook does.)
+    /// one of these: into Deleted Items, as Outlook does.) `name`: what it is called here, for
+    /// what is said of it should it be deleted for good here before the server answers.
     Move {
         folder: Id,
         id: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        name: String,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         parent: String,
     },
@@ -1499,11 +1541,14 @@ impl Shown {
             out.dedup();
             out
         }
-        Shown {
-            name: name.chars().filter(|c| !c.is_control()).take(MAX_SHOWN_NAME).collect(),
-            folders: keys(folders.into_iter(), MAX_SHOWN_FOLDERS),
-            messages: keys(messages.into_iter(), MAX_SHOWN_MESSAGES),
-        }
+        let (folders, messages) = (keys(folders.into_iter(), MAX_SHOWN_FOLDERS), keys(messages.into_iter(), MAX_SHOWN_MESSAGES));
+        Shown { name: String::new(), folders, messages }.named(name)
+    }
+
+    /// The same, for the deletion of the folder called `name`: each folder asked for is said by its
+    /// own name, whatever went with it.
+    pub fn named(self, name: &str) -> Self {
+        Shown { name: name.chars().filter(|c| !c.is_control()).take(MAX_SHOWN_NAME).collect(), ..self }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -1900,7 +1945,7 @@ fn is_zero_usize(n: &usize) -> bool {
     *n == 0
 }
 
-fn is_zero_u32(n: &u32) -> bool {
+pub(crate) fn is_zero_u32(n: &u32) -> bool {
     *n == 0
 }
 
@@ -2391,7 +2436,7 @@ mod tests {
         let result = SyncResult {
             flagged: vec![FlagsPushed { folder: "INBOX".into(), uid: 7, read: Some(true), ..Default::default() }],
             moved: vec![
-                Moved { message: 12, from: "INBOX".into(), uid: 7, to_folder: 4, new_uid: 31, uid_validity: 9, gone: false },
+                Moved { message: 12, from: "INBOX".into(), uid: 7, to_folder: 4, new_uid: 31, uid_validity: 9, ..Default::default() },
                 Moved { gone: true, ..Default::default() },
             ],
             deleted: vec![Deleted { from: "Trash".into(), uid: 2 }],

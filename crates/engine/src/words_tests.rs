@@ -64,7 +64,7 @@ fn filled(file: Option<PathBuf>) -> Index {
 }
 
 /// The message ids `index` finds for `query` (its words) in `fields`.
-fn found(index: &Index, query: &str, fields: u8) -> Vec<Id> {
+pub(super) fn found(index: &Index, query: &str, fields: u8) -> Vec<Id> {
     let bits = index.matching(&words::words(query), fields);
     let mut ids: Vec<Id> = index.ids().filter(|id| index.slot_of(*id).is_some_and(|s| bits.has(s))).collect();
     ids.sort_unstable();
@@ -119,7 +119,7 @@ fn a_body_kept_on_disk_has_the_fingerprint_it_has_in_memory() {
     lean.body.text.clear();
     lean.kept = Some(Box::new(mailcraft_model::KeptBody { text: Some(r), ..Default::default() }));
     assert_eq!(fingerprint(&lean), fingerprint(&m));
-    assert!(body_in_memory(&lean).is_none() && body_in_memory(&m).is_some());
+    assert!(body_on_disk(&lean) && !body_on_disk(&m));
     // Its reading failed and its text says so: still the file it is kept in.
     lean.kept.as_mut().unwrap().failed = true;
     lean.body.text = crate::store_placeholder().into();
@@ -412,6 +412,44 @@ mod in_step {
         s.wait_for_word_index();
         s.view.search = "quokkaoffer".into();
         assert_eq!((s.rows().len(), s.unsearched), (12, 0), "the background read the rest");
+    }
+
+    /// With the index on, a search for attachments works out the newest messages first too, though
+    /// it meets them in the order they were added (#2806 review).
+    #[test]
+    fn a_search_for_attachments_from_the_index_works_out_the_newest_first() {
+        let tmp = Temp::new("files-newest");
+        let (path, first, _) = kept(&tmp);
+        let mut s = session(&path);
+        s.wait_for_word_index();
+        let folder = s.mailbox.folders.iter().find(|f| f.account == first && f.kind == FolderKind::Inbox).unwrap().id;
+        let filler = "<p>Autumn offers on everything in store, this week only.</p>".repeat(500);
+        // The later a message was added, the newer it is: the order of ids is the wrong one.
+        let ids: Vec<Id> = (0..6)
+            .map(|i| {
+                let mut m = message(0, &format!("Hidden {i}"), "Shop", "");
+                (m.folder, m.account, m.date, m.received) = (folder, first, 2_000_000_000 + 3600 * i, 0);
+                m.body.html = Some(format!("<p>Hidden picture, indexed {i}</p>{filler}<p hidden><img src=\"cid:logo@a.example\"></p>"));
+                let logo = mailcraft_model::Attachment::new("logo.png", "image/png", b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec());
+                m.attachments = vec![mailcraft_model::Attachment { content_id: "logo@a.example".into(), inline: true, ..logo }];
+                (m.date, s.mailbox.add_message(m).unwrap())
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+            .into_values()
+            .rev()
+            .collect();
+        let each = s.mailbox.message(ids[0]).unwrap().body.html.as_deref().unwrap().len() as u64;
+        s.view.scope = crate::Scope::Everywhere;
+        // Every one of them in the index first.
+        s.search_work = u64::MAX;
+        s.view.search = "hidden".into();
+        s.wait_for_word_index();
+        assert_eq!(s.rows().len(), 6);
+        s.search_work = 2 * each + each / 2;
+        s.view.search = "has:attachment subject:hidden".into();
+        let found: Vec<Id> = s.rows().iter().map(|r| r.id).collect();
+        assert!((2..=4).contains(&found.len()) && found.len() + s.unsearched == 6, "{found:?}, {} unsearched", s.unsearched);
+        assert_eq!(found, ids[..found.len()], "the newest");
     }
 
     /// #301: a whole address after `from:` finds that sender's mail alone, answered from the word
@@ -1147,7 +1185,8 @@ fn the_index_reads_what_the_pane_shows_its_html_kept_on_disk_or_not() {
     let html = "<p>Lunch on Friday?</p>";
     m.body.html = Some(html.into());
     let doc = |text: &str| Doc::of(&m, text).words.into_iter().map(|(w, _)| w).collect::<Vec<_>>();
-    let shown = body_in_memory(&m).unwrap().into_owned();
+    assert!(!body_on_disk(&m));
+    let shown = body_text(&m, &|_| None);
     assert_eq!(shown, "Lunch on Friday?");
     let words = doc(&shown);
     assert!(words.contains(&"lunch".to_string()) && !words.contains(&"money".to_string()), "{words:?}");
@@ -1157,7 +1196,7 @@ fn the_index_reads_what_the_pane_shows_its_html_kept_on_disk_or_not() {
     lean.body.html = None;
     lean.kept = Some(Box::new(mailcraft_model::KeptBody { html: Some(r), ..Default::default() }));
     assert_eq!(fingerprint(&lean), fingerprint(&m));
-    assert!(body_in_memory(&lean).is_none() && body_on_disk(&lean));
+    assert!(body_on_disk(&lean));
     assert_eq!(body_text(&lean, &|asked| (*asked == r).then(|| html.as_bytes().to_vec())), "Lunch on Friday?");
     // HTML that can't be read leaves nothing to read, never the text part beside it.
     assert_eq!(body_text(&lean, &|_| None), "");

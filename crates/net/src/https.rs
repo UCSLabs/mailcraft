@@ -13,12 +13,12 @@
 //! ([`crate::pinned`]). It is never "ignore errors":
 //!
 //! - an expired, not-yet-valid or wrong-name certificate is refused whatever the fingerprint,
-//!   and is not offered for trust ([`CertificateProblem::Unacceptable`]);
+//!   and is not offered for trust ([`cert::CertificateProblem::Unacceptable`]);
 //! - a certificate the system doesn't trust and the account doesn't know is refused with what
-//!   setup shows the owner ([`CertificateProblem::NotTrusted`]: fingerprint, subject, issuer,
+//!   setup shows the owner ([`cert::CertificateProblem::NotTrusted`]: fingerprint, subject, issuer,
 //!   dates), before any request, so no password has gone;
 //! - a different certificate than the trusted one is refused and asks again
-//!   ([`CertificateProblem::Changed`]).
+//!   ([`cert::CertificateProblem::Changed`]).
 //!
 //! The call blocks; a host calls it on a background thread.
 //!
@@ -31,11 +31,11 @@
 use std::time::Duration;
 
 use crate::NetError;
-use crate::cert::{self, CertificateProblem};
+use crate::cert;
 use crate::http::{self, Request as HttpRequest, Url};
 
 /// How long a request has to connect and to be answered.
-const PATIENCE: Duration = Duration::from_secs(30);
+pub const PATIENCE: Duration = Duration::from_secs(30);
 
 /// A request to an Exchange server.
 #[derive(Clone, Copy)]
@@ -200,6 +200,13 @@ impl Connection {
     /// request's address must be this connection's server (its path is the request's own);
     /// [`Request::trusted`] is not used (the connection was made with it).
     pub fn send(&mut self, request: &Request<'_>) -> Result<Response, NetError> {
+        self.send_within(request, PATIENCE)
+    }
+
+    /// [`Connection::send`], with `patience` (at most [`MOST_PATIENCE`]) for the whole answer in
+    /// place of the usual 30 seconds, as [`send_with`] has it. A server that says nothing for 30
+    /// seconds is still given up on.
+    pub fn send_within(&mut self, request: &Request<'_>, patience: Duration) -> Result<Response, NetError> {
         if !self.open {
             return Err(http::closed());
         }
@@ -211,7 +218,7 @@ impl Connection {
             method: request.method,
             headers: request.fields,
             body: Some(request.body),
-            patience: PATIENCE,
+            patience: patience.min(MOST_PATIENCE),
             max_body: request.max_response,
         };
         // Whatever goes wrong, the connection is not used again.
@@ -377,14 +384,6 @@ pub fn is_too_slow(error: &NetError) -> bool {
 
 /// What a person is shown about a certificate (re-exported for hosts).
 pub use crate::cert::CertificateInfo;
-
-/// The problem with the server's certificate behind `error`, when that is what it is.
-pub fn certificate_problem(error: &NetError) -> Option<&CertificateProblem> {
-    match error {
-        NetError::Certificate(problem) => Some(problem.as_ref()),
-        _ => None,
-    }
-}
 
 #[cfg(test)]
 #[path = "https_tests.rs"]
