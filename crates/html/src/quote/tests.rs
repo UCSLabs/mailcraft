@@ -422,6 +422,21 @@ fn a_signatures_body_leaves_its_text_look() {
     assert_eq!(quotable(html), "<p>Priya</p>");
 }
 
+/// A piece pasted out of a page has no `<body>`, and a browser makes one, so what the sheet says of
+/// it counts all the same.
+#[test]
+fn a_signature_without_a_body_keeps_what_its_sheet_says_of_one() {
+    assert_eq!(
+        signed("<style>body{font-family:Arial;margin:9px} body > p{color:#333}</style><p>Regards</p>Priya"),
+        "<div style=\"font-family:Arial\"><p style=\"color:#333\">Regards</p>Priya</div>"
+    );
+    // Nothing is put around one whose sheet says nothing of it, or that has no sheet.
+    assert_eq!(signed("<style>p{color:#333}</style><p>Priya</p>"), "<p style=\"color:#333\">Priya</p>");
+    assert_eq!(signed("<p>Priya</p>"), "<p>Priya</p>");
+    // One of its own is not put in another.
+    assert_eq!(signed("<style>body{color:red}</style><body><p>Priya</p>"), "<div style=\"color:red\"><p>Priya</p></div>");
+}
+
 /// The colours a `<body>` gives in its attributes go with those it gives in CSS, which count for
 /// more: white text isn't left without the black it was to be read on.
 #[test]

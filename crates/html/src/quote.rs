@@ -12,11 +12,13 @@
 //! [`quotable_with_pictures`] hands each one the reading pane drew (as it decoded it) to its caller, to go as a
 //! part of its own, and refers to it by the Content-ID the caller gives it (#602).
 
+use std::borrow::Cow;
+
 use crate::blocks::{self, css_of, picture_url};
 use crate::data::{self, Budget, Picture};
 use crate::entities::{escape, unescape};
 use crate::media::Env;
-use crate::sheet::Sheet;
+use crate::sheet::{Sheet, has_style};
 use crate::tokenizer::{Tag, Token, Tokenizer};
 use crate::{MAX_INPUT_WITH_PICTURES, Rgb, is_embedded, is_safe_url, truncate};
 
@@ -295,10 +297,10 @@ pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs
 /// rest of it and the original quoted below, and many mail programs leave one out. So what only a
 /// sheet can say is not carried: the looks for another width or for dark windows (`@media`), for a
 /// link under the pointer, `::before`. What a `<body>` says of the text in it goes on a `<div>` in
-/// its place.
+/// its place, also when the sheet speaks of a `<body>` that a pasted piece doesn't have.
 /// Supplying `written` carries embedded pictures as parts; `None` cleans existing CID HTML.
 pub fn signature_html(html: &str, written: Option<&mut WrittenPicture<'_>>) -> String {
-    quote(html, written, &[Env::default()], None, None, For::Signature).html
+    quote(&in_a_body(html), written, &[Env::default()], None, None, For::Signature).html
 }
 
 /// The first picture that [`signature_html`] leaves out of the owner's signature because its
@@ -306,7 +308,15 @@ pub fn signature_html(html: &str, written: Option<&mut WrittenPicture<'_>>) -> S
 /// relative to where the HTML was): that address, as it is written. Not one that is hidden or too small
 /// to see, which would not go out from the web either.
 pub fn signature_file_picture(html: &str) -> Option<String> {
-    quote(html, None, &[Env::default()], None, None, For::FilePicture).file_picture
+    quote(&in_a_body(html), None, &[Env::default()], None, None, For::FilePicture).file_picture
+}
+
+/// A signature with a style sheet and no `<body>` of its own (a piece pasted out of a page), in one:
+/// a browser makes one around it, and the sheet may say something of it (`body{font-family:Arial}`).
+fn in_a_body(html: &str) -> Cow<'_, str> {
+    let bodiless = has_style(html.as_bytes())
+        && !Tokenizer::new(truncate(html, MAX_INPUT_WITH_PICTURES)).any(|token| matches!(token, Token::Open(tag) if tag.name == "body"));
+    if bodiless { Cow::Owned(format!("<body>{html}")) } else { Cow::Borrowed(html) }
 }
 
 /// What [`quote`] is asked for.

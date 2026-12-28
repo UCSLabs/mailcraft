@@ -1898,7 +1898,7 @@ fn flatten(last_first: &[&Decl]) -> String {
 }
 
 /// Whether `<style` (in any letter case) is in the text at all.
-fn has_style(b: &[u8]) -> bool {
+pub(crate) fn has_style(b: &[u8]) -> bool {
     b.windows(6).any(|w| w.first() == Some(&b'<') && w.get(1..6).is_some_and(|s| s.eq_ignore_ascii_case(b"style")))
 }
 
