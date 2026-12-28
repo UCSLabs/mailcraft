@@ -44,6 +44,8 @@ fn allowed_time(patience: Duration, moved: u64) -> Duration {
 
 /// How long the TLS handshake may take.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
+/// How often a handshake that can be stopped looks at its flag.
+const ABORT_LOOK: Duration = Duration::from_millis(250);
 /// How long saying goodbye may take: nobody waits for the answer.
 const FAREWELL_TIMEOUT: Duration = Duration::from_secs(5);
 /// Most addresses of one server that are tried.
@@ -71,6 +73,8 @@ pub(crate) struct Patience {
     pub(crate) command: Duration,
     /// For the TLS handshake.
     pub(crate) handshake: Duration,
+    /// When connecting and the handshake together are to be over, if they have one time between them.
+    pub(crate) until: Option<Instant>,
 }
 
 /// Which of the addresses a name has may be connected to.
@@ -86,7 +90,7 @@ pub(crate) enum Reach {
 
 impl Default for Patience {
     fn default() -> Self {
-        Patience { connect: CONNECT_TIMEOUT, io: IO_TIMEOUT, command: COMMAND_TIMEOUT, handshake: HANDSHAKE_TIMEOUT }
+        Patience { connect: CONNECT_TIMEOUT, io: IO_TIMEOUT, command: COMMAND_TIMEOUT, handshake: HANDSHAKE_TIMEOUT, until: None }
     }
 }
 
@@ -376,7 +380,7 @@ pub(crate) fn open<'a>(server: &Server, service: Service, patience: &Patience) -
 
 /// [`open`] with TLS settings of the caller's (`None`: the usual ones, `crate::tls`).
 pub(crate) fn open_with<'a>(server: &Server, service: Service, patience: &Patience, tls: Option<Tls>) -> Result<(Stream<'a>, String), NetError> {
-    open_reaching(server, service, patience, tls, Reach::Any)
+    open_reaching(server, service, patience, tls, Reach::Any, None)
 }
 
 /// [`open_with`], connecting only to the addresses `reach` allows.
@@ -386,13 +390,16 @@ pub(crate) fn open_reaching<'a>(
     patience: &Patience,
     tls: Option<Tls>,
     reach: Reach,
+    abort: Option<&AtomicBool>,
 ) -> Result<(Stream<'a>, String), NetError> {
     let host = checked_host(server)?;
     log::debug!("connecting to {host}:{} ({service:?}, {})", port(server, service), server.security.code());
-    let (connect, io) = (patience.connect.min(CONNECT_TIMEOUT), patience.io.min(IO_TIMEOUT));
+    // One time for both, when the caller has one: the handshake gets what connecting left.
+    let left = || patience.until.map_or(Duration::MAX, |until| until.saturating_duration_since(Instant::now()));
+    let (connect, io) = (patience.connect.min(CONNECT_TIMEOUT).min(left()), patience.io.min(IO_TIMEOUT));
     let tcp = dial(&host, port(server, service), server.security == Security::None, reach, connect, io)?;
-    let handshake = patience.handshake.min(HANDSHAKE_TIMEOUT);
-    let mut stream = if server.security == Security::Tls { secure(tcp, &host, tls, handshake)? } else { Stream::over(Io::Plain(tcp)) };
+    let handshake = patience.handshake.min(HANDSHAKE_TIMEOUT).min(left());
+    let mut stream = if server.security == Security::Tls { secure(tcp, &host, tls, handshake, abort)? } else { Stream::over(Io::Plain(tcp)) };
     stream.patience = patience.command.min(COMMAND_TIMEOUT);
     Ok((stream, host))
 }
@@ -407,7 +414,7 @@ pub(crate) fn open_within<'a>(server: &Server, service: Service, connect: Durati
 pub(crate) fn upgrade<'a>(stream: Stream<'a>, host: &str) -> Result<Stream<'a>, NetError> {
     let Stream { io, cancel, patience, .. } = stream;
     let mut secured = match io {
-        Io::Plain(tcp) => secure(tcp, host, None, HANDSHAKE_TIMEOUT)?,
+        Io::Plain(tcp) => secure(tcp, host, None, HANDSHAKE_TIMEOUT, None)?,
         tls @ Io::Tls(_) => Stream::over(tls),
         #[cfg(windows)]
         tls @ Io::System(_) => Stream::over(tls),
@@ -497,7 +504,11 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
 /// Shake hands over `tcp`, within `handshake`, and check the server's certificate against `host`.
 /// With settings of the caller's (`tls`), their check of the certificate, and the owner's answer
 /// about older encryption for this connection alone.
-fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration) -> Result<Stream<'a>, NetError> {
+///
+/// With `abort`, the handshake is given up (an error) soon after it is set, and a wait that runs out
+/// is not the end of it: only `handshake` is. (The system's TLS ends by `handshake` alone: what can
+/// be stopped, a JMAP account's event stream, never uses older encryption.)
+fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration, abort: Option<&AtomicBool>) -> Result<Stream<'a>, NetError> {
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
     // Shake hands now, so that a bad certificate is reported as one, and within a time limit: no
     // wait in it is longer than what is left of that, whichever TLS speaks. Afterwards the
@@ -512,7 +523,7 @@ fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration)
         let Some(address) = address.filter(|address| REFUSED.usual_way_due(address, Instant::now())) else {
             return system_tls::secure(tcp, host, agreed.verifier.clone(), deadline, io);
         };
-        return match shake(tcp, host, agreed.config.clone(), deadline, io) {
+        return match shake(tcp, host, agreed.config.clone(), deadline, io, abort) {
             Ok(stream) => Ok(stream),
             Err(Stopped::Handshake(e)) if older_encryption_failure(&e) => {
                 REFUSED.note(address, Instant::now());
@@ -531,7 +542,7 @@ fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration)
         // (The system's own words, as it said them.)
         None => tls_config().map_err(|e| failed(e.into()))?,
     };
-    let stopped = match shake(tcp, host, config.clone(), deadline, io) {
+    let stopped = match shake(tcp, host, config.clone(), deadline, io, abort) {
         Ok(stream) => return Ok(stream),
         Err(Stopped::Failed(e)) => return Err(e),
         Err(Stopped::Handshake(e)) => e,
@@ -545,7 +556,7 @@ fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration)
     if let Some(address) = could_ask.filter(|_| older_encryption_failure(&stopped))
         && let Some(again) = system_tls::reconnect(&address, deadline)
     {
-        match shake(again, host, config, deadline, io) {
+        match shake(again, host, config, deadline, io, abort) {
             Ok(stream) => return Ok(stream),
             Err(Stopped::Handshake(e)) if older_encryption_failure(&e) => {
                 if system_tls::offers_only_older(&address, host, deadline, io) {
@@ -608,8 +619,15 @@ enum Stopped {
 }
 
 /// One rustls handshake over `tcp` with `config`, by `deadline`, no read or write waiting longer
-/// than `io`.
-fn shake<'a>(mut tcp: TcpStream, host: &str, config: Arc<ClientConfig>, deadline: Instant, io: Duration) -> Result<Stream<'a>, Stopped> {
+/// than `io`; given up soon after `abort` is set ([`secure`]).
+fn shake<'a>(
+    mut tcp: TcpStream,
+    host: &str,
+    config: Arc<ClientConfig>,
+    deadline: Instant,
+    io: Duration,
+    abort: Option<&AtomicBool>,
+) -> Result<Stream<'a>, Stopped> {
     let failed = |reason: Text| Stopped::Failed(NetError::Tls { host: host.to_string(), reason });
     let name = ServerName::try_from(host.to_string()).map_err(|_| failed(said!("its name isn't one a certificate can be checked against")))?;
     let mut connection = ClientConnection::new(config, name).map_err(|e| failed(e.to_string().into()))?;
@@ -620,13 +638,16 @@ fn shake<'a>(mut tcp: TcpStream, host: &str, config: Arc<ClientConfig>, deadline
     // (Its last words too: what is still to be sent when the handshake is over.)
     while connection.is_handshaking() || connection.wants_write() {
         let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
+        // (Stopped, nobody waits for the reason any more.)
+        if left.is_zero() || abort.is_some_and(|abort| abort.load(Ordering::Relaxed)) {
             return Err(failed(said!("the server took too long")));
         }
-        waits(&tcp, io.min(left))?;
+        // (Short waits when it can be stopped, so that the flag is looked at.)
+        waits(&tcp, if abort.is_some() { io.min(left).min(ABORT_LOOK) } else { io.min(left) })?;
         match handshake_step(&mut connection, &mut tcp) {
             // A signal came in between: once more, with the time that is left.
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) if abort.is_some() && matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
             step => step.map_err(Stopped::Handshake)?,
         }
     }
@@ -844,7 +865,7 @@ mod tests {
         // A name no certificate could be for is refused before anything is sent.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let tcp = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-        assert!(matches!(secure(tcp, "not a host name", None, HANDSHAKE_TIMEOUT), Err(NetError::Tls { .. })));
+        assert!(matches!(secure(tcp, "not a host name", None, HANDSHAKE_TIMEOUT, None), Err(NetError::Tls { .. })));
     }
 
     /// A server on this machine that does with its one connection what `serve` says.

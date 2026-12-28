@@ -120,7 +120,7 @@ fn an_answer_past_the_size_limit_is_told_apart_from_an_unreachable_server() {
 fn an_answer_too_slow_is_told_apart_and_a_message_whole_has_longer() {
     let slow = || NetError::Proto(mailcraft_proto::ProtoError::Io("the server took too long to answer".into()));
     assert!(mailcraft_net::https::is_too_slow(&slow()));
-    let transport = Transport::new(" ");
+    let transport = Transport::new(" ", false);
     assert_eq!(transport.judged(slow()), TransportError::TimedOut);
     let request = HttpRequest::soap("https://mail.example.org/EWS/Exchange.asmx", &Secret::new("x"), String::new()).unwrap();
     // (One that is never sent twice may have been done all the same.)
