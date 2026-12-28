@@ -1158,6 +1158,39 @@ fn a_terminal_page_counting_more_than_the_walk_reached_is_not_whole() {
     assert!(!whole, "the count promises an entry no page brought: the listing says nothing about deletions: {ids:?}");
 }
 
+/// A walk that spends its page allowance without ever getting a last page: only the count can say
+/// it reached the book's end. As many entries as it counted: it saw the whole book; more counted
+/// than walked, or no count at all: entries no page brought may stand in the book, and the
+/// listing says nothing of what became of them (CodeRabbit on #3093).
+#[test]
+fn a_walk_out_of_pages_is_whole_only_when_the_count_says_it_reached_the_end() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let walked = |book| {
+        let server = PagedContacts { book };
+        let mut run = directory_run(&client, &server);
+        crate::standin::block_on(run.list_book_paged(&folder, None))
+    };
+    let Some(Ok((ids, listed, pages, _, gap))) = walked(Book::NeverEndsCounted) else { panic!("the book wasn't listed") };
+    assert_eq!(pages, super::MAX_PAGES, "the walk went page after page to its allowance");
+    assert_eq!(ids.len(), 2 * super::MAX_PAGES + 1, "the entries it walked stand");
+    assert!(!listed, "no page said it was the last");
+    assert!(!gap, "as many entries as the count says were walked: the walk reached the end");
+    let Some(Ok((_, _, _, _, gap))) = walked(Book::NeverEndsBlind) else { panic!("the book wasn't listed") };
+    assert!(gap, "a walk out of pages that never counted has no evidence of its end");
+    let Some(Ok((_, _, _, _, gap))) = walked(Book::NeverEndsLying) else { panic!("the book wasn't listed") };
+    assert!(gap, "the count promises entries no page brought: the listing says nothing about deletions");
+}
+
 /// A terminal page whose count can't be read leaves the own book without its completeness: the
 /// contacts it named stand, but nothing is taken for gone on a count nobody can check (#1270
 /// review).
@@ -1708,10 +1741,10 @@ fn each_book_says_whether_it_was_read_through() {
     }
 }
 
-/// A book longer than a run's pages is read through as far as a run ever reads it, but not when
-/// one of its pages had contradicted another by then, they had brought more than are counted, or
-/// one came in two parts of which only one is read: the next read may do better (CodeRabbit on
-/// #3093).
+/// A walk out of a run's pages is read through only when the count says the pages were all the
+/// book has; a tail the count holds back is no read through, and neither is a listing whose pages
+/// contradicted one another, brought more than are counted, or came in two parts of which only one
+/// is read: the next read may do better (CodeRabbit on #3093).
 #[test]
 fn a_list_without_an_end_is_read_through_unless_it_contradicts_itself() {
     struct Endless(&'static str);
@@ -1732,6 +1765,9 @@ fn a_list_without_an_end_is_read_through_unless_it_contradicts_itself() {
             let total = match self.0 {
                 "count" if from == 3 => 9_001,
                 "fewer" | "fewer, of lists" => 100,
+                // (One entry more walked than there are whole pages: the last page steps by one,
+                // and the count says the walk saw every entry.)
+                "just" => super::MAX_PAGES as u32 + 1,
                 _ => 9_000,
             };
             let mut page = find_ok_total(&rows, false, total);
@@ -1744,7 +1780,9 @@ fn a_list_without_an_end_is_read_through_unless_it_contradicts_itself() {
             Ok(crate::http::HttpResponse::new(200, page.into_bytes()))
         }
     }
-    for (fault, through) in [("", true), ("count", false), ("fewer", false), ("fewer, of lists", false), ("unreadable", false), ("split", false)] {
+    for (fault, through) in
+        [("", false), ("just", true), ("count", false), ("fewer", false), ("fewer, of lists", false), ("unreadable", false), ("split", false)]
+    {
         let book = read_the_book(&Endless(fault), None, 0);
         assert!(!book.complete && !book.contacts.is_empty());
         assert_eq!(book.through, through, "{fault}");
@@ -2660,6 +2698,13 @@ enum Book {
     BadTotal,
     /// The first page says a count that isn't a number, the terminal one a good count.
     BadFirstTotal,
+    /// The pages line up and none says it is the last: the walk spends its page allowance on a
+    /// book of four hundred and one entries, all of which it walks.
+    NeverEndsCounted,
+    /// As [`Book::NeverEndsCounted`], but every page counts more entries than the walk reaches.
+    NeverEndsLying,
+    /// As [`Book::NeverEndsCounted`], but no page says a count at all.
+    NeverEndsBlind,
 }
 
 /// A contacts listing as two pages, answered as `book` plays out between them.
@@ -2681,8 +2726,11 @@ impl crate::http::HttpExchange for PagedContacts {
             .and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok()))
             .expect("every listing asks for an offset");
         let expected = if matches!(self.book, Book::OneEntry) { 1 } else { 2 };
+        // (A walk that never gets a last page steps on by two entries at a time, so its offsets
+        // keep growing — still always at the overlap.)
+        let walking = matches!(self.book, Book::NeverEndsCounted | Book::NeverEndsLying | Book::NeverEndsBlind);
         assert!(
-            offset == 0 || offset == expected,
+            offset == 0 || offset == expected || (walking && offset.is_multiple_of(2)),
             "the page after is asked for at the overlap offset {expected} — or at 0 where the walk starts — not at {offset}"
         );
         let item = |id: &str| match id {
@@ -2694,7 +2742,19 @@ impl crate::http::HttpExchange for PagedContacts {
             let items: String = ids.iter().map(|id| item(id)).collect();
             find_ok(&items, last)
         };
+        // (A listing that never says its last page: the page at `offset` leads with entry
+        // `offset + 1`, so it lines up with the page before it, and lists three. Two hundred
+        // pages walk entries one through four hundred and one.)
+        let never_page = |offset: u32, total: Option<u32>| {
+            let items: String = (1..=3u32).map(|k| item(&format!("c-{}", offset + k))).collect();
+            match total {
+                None => find_ok(&items, false),
+                Some(total) => find_ok_total(&items, false, total),
+            }
+        };
         let xml = match (offset, self.book) {
+            (0, Book::NeverEndsCounted) => never_page(0, Some(401)),
+            (0, Book::NeverEndsLying) => never_page(0, Some(900)),
             (0, Book::GroupAtEdge) => page(&["c-1", "c-2", "d-1"], false),
             (0, Book::IdlessTail) => page(&["c-1", "c-2", "g"], false),
             (0, Book::OneEntry) => page(&["c-1"], false),
@@ -2704,6 +2764,9 @@ impl crate::http::HttpExchange for PagedContacts {
                 "bad",
             ),
             (0, _) => page(&["c-1", "c-2", "c-3"], false),
+            (_, Book::NeverEndsBlind) => never_page(offset, None),
+            (_, Book::NeverEndsCounted) => never_page(offset, Some(401)),
+            (_, Book::NeverEndsLying) => never_page(offset, Some(900)),
             (_, Book::Steady) => page(&["c-3", "c-4"], true),
             (_, Book::Shifted) => page(&["c-4", "c-5"], true),
             (_, Book::GroupAtEdge) => page(&["d-1", "c-3"], true),

@@ -131,6 +131,10 @@ pub fn send_receive_stretch(s: &Session) -> (i64, i64) {
 pub(crate) struct BooksRead {
     /// Of each book, by whose it is and its id.
     read: std::collections::HashMap<(FolderOwner, String), u64>,
+    /// Of each book, the newest request number already given out when something was last taken
+    /// in for it: a read asked for before that number knows nothing of what that taking in
+    /// brought, and may not sweep it away (CodeRabbit on #3093).
+    said: std::collections::HashMap<(FolderOwner, String), u64>,
     /// Of the list of them, and that list.
     pub(super) listed: (u64, Vec<mailcraft_model::sync::JmapContactPlace>),
 }
@@ -148,10 +152,13 @@ impl BooksRead {
         self.listed.0 > turn || self.read.iter().any(|((owner, _), read)| *owner == FolderOwner::Own && *read > turn)
     }
 
-    /// A request read the book, or changed something in it.
-    fn note(&mut self, book: (FolderOwner, String), turn: u64) {
-        let last = self.read.entry(book).or_default();
+    /// A request read the book, or changed something in it, taken in once the requests up to
+    /// `applied_after` were given out: later reads of the book know what this one brought.
+    fn note(&mut self, book: (FolderOwner, String), turn: u64, applied_after: u64) {
+        let last = self.read.entry(book.clone()).or_default();
         *last = turn.max(*last);
+        let said = self.said.entry(book).or_default();
+        *said = applied_after.max(*said);
     }
 
     /// The list a request brought, with the books a later one read, which it may not know yet;
@@ -168,8 +175,10 @@ impl BooksRead {
                 }
             }
         }
-        // (Of a book that isn't there any more the list says so from now on.)
-        self.read.retain(|(owner, id), _| id.is_empty() || listed.iter().all(|place| place.owner != *owner || place.books.contains(id)));
+        // (A book a list leaves out is refused to an older read by the gone check on `listed`, so
+        // its read watermark stays: a later list that names it again without reading it must not
+        // let an even older read through. There are few books per account, and the whole map is
+        // dropped with the account, so the watermarks cost nothing.)
         self.listed = (turn, listed.clone());
         Some(listed)
     }
@@ -745,8 +754,16 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // the later one brought, so it neither removes one, nor settles its deletion, nor puts older
     // fields over newer ones, nor says which books are gone. Book by book: one the later run
     // never got to is taken in (CodeRabbit on #3093). (A number this session hasn't given is none.)
-    let turn = if result.turn <= s.ews_turn.load(std::sync::atomic::Ordering::Relaxed) { result.turn } else { 0 };
+    let now = s.ews_turn.load(std::sync::atomic::Ordering::Relaxed);
+    let turn = if result.turn <= now { result.turn } else { 0 };
+    // What is taken in now stands in the mailbox behind every request given out so far: a read
+    // asked for earlier may not sweep it away (CodeRabbit on #3093).
+    let applied_after = now.saturating_add(1);
     let mut taken = s.ews_books_read.remove(&account).unwrap_or_default();
+    // (What this very result takes in for the books it did as part of the run: its read came
+    // after the changes it sent, so the whole-list word of its own reads is held to what stood
+    // before this answer began to be taken in, not to what its own notes add.)
+    let said_before = taken.said.clone();
     // (A public book closed meanwhile is passed over, like its calendar. The pick has to be one
     // of an address book: the same folder id picked as a calendar after a refreshed listing
     // changed its kind is no word that its contacts are wanted (#1270 review).)
@@ -769,7 +786,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // take the contact made there away again, or bring back the one deleted.)
     let sent = result.contacts_uploaded.iter().filter(|_| contacts_sent && turn != 0).flat_map(|uploaded| &uploaded.outcomes);
     for outcome in sent.filter(|outcome| matches!(outcome.result, ContactResult::Done | ContactResult::Gone)) {
-        taken.note((outcome.op.owner.clone(), mailcraft_model::remote::clean_key(&outcome.op.folder)), turn);
+        taken.note((outcome.op.owner.clone(), mailcraft_model::remote::clean_key(&outcome.op.folder)), turn, applied_after);
     }
     for download in books.iter().copied() {
         // So with a folder found unchanged that isn't at the position the run asked from any
@@ -789,6 +806,21 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
             refused = refused.saturating_add(1);
             continue;
         }
+        // (A read asked for before another read's answer of the same book was taken in knows
+        // nothing of the card that answer brought: taken whole, it would sweep that card away and
+        // drop a deletion the owner queued for it. Without its whole-list word it merges what it
+        // did see and leaves the rest to the next read (CodeRabbit on #3093). The changes this
+        // very answer brought were part of its own run, and its read came after them, so it is
+        // held to what stood before this answer began to be taken in.)
+        let stale = turn != 0 && download.complete && said_before.get(&book_of(download)).copied().unwrap_or_default() > turn;
+        let withheld = if stale {
+            let mut held = download.clone();
+            held.complete = false;
+            Some(held)
+        } else {
+            None
+        };
+        let download: &mailcraft_model::remote::ContactsDownload = withheld.as_ref().unwrap_or(download);
         // (This book's confirmation cursor steps with this read alone — by what the read actually
         // put to the server one at a time: the by-id window's head stands where this book's
         // confirmations stopped working, so the days on screen and the other accounts' runs can't
@@ -809,7 +841,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         // (A book listed and left unread, as the run held all it may, says nothing of what is in it.)
         let said_something = download.complete || download.through || found_unchanged(download);
         if applied.is_ok() && turn != 0 && (said_something || !download.contacts.is_empty() || !download.gone.is_empty()) {
-            taken.note(book_of(download), turn);
+            taken.note(book_of(download), turn, applied_after);
         }
         match applied {
             Ok(_) if download.through => {

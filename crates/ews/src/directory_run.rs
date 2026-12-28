@@ -1516,7 +1516,9 @@ impl<E: HttpExchange> Run<'_, E> {
     /// whether contacts the server has may have gone unnamed though the walk wasn't at its limit:
     /// the listing broke off before its end, moved between two pages or contradicts itself, on any
     /// page (CodeRabbit on #3093). A row that couldn't be read is no such gap, nor is a book longer
-    /// than a run lists, in pages or in contacts: every read of it says the same.
+    /// than a run lists in contacts: every read of it says the same. A walk that spends its page
+    /// allowance without a last page is only free of a gap when the count says it reached the end;
+    /// entries counted past where it got to are one (CodeRabbit on #3093).
     pub(crate) async fn list_book_paged(
         &mut self,
         folder: &FolderInfo,
@@ -1534,6 +1536,13 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut capped = false;
         let mut listed = false;
         let mut gap = false;
+        // (Whether a page said it was the last, or the walk stepped past the end: without that
+        // the walk ended by spending its page allowance, and only the count can say whether it
+        // reached the book's end (CodeRabbit on #3093).)
+        let mut ended = false;
+        // (Rows the pages brought by the server's count, as of its last page: what that count is
+        // held to when the walk ends without a last page.)
+        let mut walked_all = 0u32;
         // (The entry a page ended with: each later page is asked for one entry back from where
         // the page before ended, so it must lead with exactly that entry. Leading with another
         // one - or with none - means the listing shifted between the two requests: a contact
@@ -1659,10 +1668,12 @@ impl<E: HttpExchange> Run<'_, E> {
             // (More rows than the count says there are, distribution lists included as the count has
             // them: the listing contradicts itself, wherever the walk ends (CodeRabbit on #3093).)
             let walked = offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX));
+            walked_all = walked;
             gap |= reported.is_some_and(|total| total < walked);
             // (By what the server listed, read or not: a contact that can't be read is neither
             // asked for twice nor the end of the listing.)
             if page.last || page.listed == 0 {
+                ended = true;
                 // (A walk whose pages promised entries past where it ended has entries no page
                 // brought, and a count under what the walk holds contradicts it the other way:
                 // entries were taken out of a listing that in fact brought more, so somebody
@@ -1695,6 +1706,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 blind = page.last_listed.is_none();
             }
             offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
+        }
+        if !ended {
+            // (The page allowance is spent and no page said it was the last, empty or past the
+            // end: nothing but the count can show that the walk reached the book's end. Entries
+            // counted past where the walk got to stand as a gap, and a server that never counted
+            // gives no evidence either way (CodeRabbit on #3093).)
+            gap |= reported != Some(walked_all);
         }
         Ok((ids, listed && !unchecked, pages, listed && unchecked, gap))
     }

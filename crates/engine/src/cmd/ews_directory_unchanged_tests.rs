@@ -1014,6 +1014,97 @@ fn an_older_read_of_a_public_address_book_says_nothing_after_a_newer_one() {
     assert_eq!(shown(&s), None);
 }
 
+/// A book one list left out and a later one named again without reading it: the read that came
+/// between them still keeps an older one out (CodeRabbit on #3093).
+#[test]
+fn a_book_left_out_of_a_list_and_named_again_keeps_the_read_that_came_between() {
+    let (mut s, account, _) = read_once();
+    let (first, reader, out, back) = (asks(&s, account), asks(&s, account), asks(&s, account), asks(&s, account));
+    // The second request reads the second book. (Everything else stands at S1: only the books'
+    // order is in question here.)
+    let mut read = of(&reader, answer(&reader, "S1", Vec::new()));
+    read.contacts.push(second(&read, vec![named("contact-9", "Di Fox-Lund")]));
+    apply_ews_directory(&mut s, &read).unwrap();
+    // The third doesn't have the book any more.
+    let mut gone = EwsDirectoryResult { contacts: Vec::new(), ..of(&out, answer(&out, "S1", Vec::new())) };
+    gone.contact_listed = list(&[]);
+    apply_ews_directory(&mut s, &gone).unwrap();
+    // The fourth names it again, without reading it.
+    let mut again = EwsDirectoryResult { contacts: Vec::new(), ..of(&back, answer(&back, "S1", Vec::new())) };
+    again.contact_listed = list(&["ab-2"]);
+    apply_ews_directory(&mut s, &again).unwrap();
+    // What the first request brought for it was on its way since before the read: it says nothing.
+    let mut late = of(&first, answer(&first, "S1", Vec::new()));
+    late.contacts = vec![second(&late, vec![named("contact-9", "Di Fox")])];
+    let applied = apply_ews_directory(&mut s, &late).unwrap();
+    assert_eq!(applied["refused"].as_u64(), Some(1), "the read between the list going and coming stands");
+    assert!(contact(&s, "contact-9").is_none(), "the older read of it is refused");
+}
+
+/// Two whole reads of the own book asked for before either was taken in: the first answer brings
+/// a card the mailbox didn't have, the second's listing doesn't know it. Taken in after the
+/// first, the second knows nothing of the card — it may not sweep it away, nor settle the
+/// deletion the owner queued for it, and what it did see still comes in (CodeRabbit on #3093).
+#[test]
+fn a_read_asked_before_another_answer_came_in_sweeps_no_card_that_answer_brought() {
+    for deleted in [false, true] {
+        let (mut s, account, _) = read_once();
+        let (first, later) = (asks(&s, account), asks(&s, account));
+        // The first answer brings a card the mailbox doesn't have yet.
+        let both = vec![named("contact-1", "Kit Lee-Moss"), named("contact-9", "Di Fox-Lund")];
+        apply_ews_directory(&mut s, &of(&first, answer(&first, "S2", both))).unwrap();
+        let fox = contact(&s, "contact-9").expect("the card came in with the first answer");
+        if deleted {
+            // The owner deletes it while the second answer is on its way: the deletion waits to
+            // go up.
+            s.run("people.delete", &json!({"id": fox})).unwrap();
+        }
+        let kept = (s.mailbox.contacts.clone(), s.mailbox.contact_changes.clone());
+        // The second was asked for before the first answer came in, and its listing doesn't know
+        // the card: taken whole, it would sweep the card away, or settle the queued deletion
+        // while the server still has the card.
+        let sweeping = of(&later, answer(&later, "S3", vec![named("contact-1", "Kit Lee-Moss")]));
+        let applied = apply_ews_directory(&mut s, &sweeping).unwrap();
+        assert_eq!(applied["refused"].as_u64(), Some(0), "taken in for what it does know, deleted: {deleted}");
+        assert_eq!(
+            (s.mailbox.contacts.clone(), s.mailbox.contact_changes.clone()),
+            kept,
+            "the card the first answer brought stands, deleted: {deleted}"
+        );
+        // A read asked for now knows the card: whole again, it says what became of it.
+        let asked = asks(&s, account);
+        apply_ews_directory(&mut s, &of(&asked, answer(&asked, "S4", vec![named("contact-1", "Kit Lee-Moss")]))).unwrap();
+        assert!(contact(&s, "contact-9").is_none(), "a read of the mailbox that holds it sweeps it, deleted: {deleted}");
+        assert!(s.mailbox.contact_changes.is_empty(), "and the queued deletion settles, deleted: {deleted}");
+    }
+}
+
+/// A run that sent a change and read the book after it, in one answer: the read knows its own
+/// upload, so its whole-list word stands — the card the server has lost is swept even though the
+/// run's own note came after the request was given out (local review on #3093).
+#[test]
+fn a_run_owns_the_sweep_of_the_read_it_made_after_its_own_upload() {
+    use mailcraft_model::contact_sync::{ContactOutcome, ContactResult, ContactsUploaded};
+    let (mut s, account, _) = read_once();
+    let first = asks(&s, account);
+    let both = vec![named("contact-1", "Kit Lee-Moss"), named("contact-9", "Di Fox-Lund")];
+    apply_ews_directory(&mut s, &of(&first, answer(&first, "S2", both))).unwrap();
+    let kit = contact(&s, "contact-1").unwrap();
+    s.run("people.edit", &json!({"id": kit, "company": "Moss & Co"})).unwrap();
+    // The next run sends the edit and reads the book after it came through. Meanwhile the server
+    // lost the other card: the listing doesn't have it, and that is the truth.
+    let asked = asks(&s, account);
+    let ops = asked.contact_changes.as_ref().expect("the edit goes up").ops.clone();
+    let outcomes =
+        ops.into_iter().map(|op| ContactOutcome { op, result: ContactResult::Done, change_key: "CK2".into(), ..Default::default() }).collect();
+    let mut sent = of(&asked, answer(&asked, "S3", vec![named("contact-1", "Kit Lee-Moss")]));
+    sent.contacts_uploaded = Some(ContactsUploaded { account, email: ME.into(), outcomes, ..Default::default() });
+    let applied = apply_ews_directory(&mut s, &sent).unwrap();
+    assert_eq!(applied["refused"].as_u64(), Some(0), "its own run's read keeps its whole-list word");
+    assert!(contact(&s, "contact-9").is_none(), "the read that came after its own upload sweeps the card the server lost");
+    assert!(s.mailbox.contact_changes.is_empty(), "nothing waits for the server any more");
+}
+
 fn named(id: &str, name: &str) -> RemoteContact {
     RemoteContact { id: id.into(), display_name: name.into(), ..Default::default() }
 }
