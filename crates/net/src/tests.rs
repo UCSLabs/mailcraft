@@ -2731,6 +2731,8 @@ fn a_mailbox_arrives_in_pieces_the_inbox_first() {
             "Inbox: 100 of 230",
             "Inbox: 150 of 230",
             "Inbox: 200 of 230",
+            // (The rest of it, before the server is asked about the others, #1119.)
+            "Checking Inbox (1 of 5)",
             "Checking Sent Items (2 of 5)",
             "Sent Items: 1 of 60",
             "Sent Items: 50 of 60",
@@ -3010,6 +3012,7 @@ fn what_was_sent_and_changed_here_is_said_before_anything_comes_down() {
             "Keeping a copy of what was sent",
             "Updated Inbox on the server",
             "Updated Projects on the server",
+            "Checking Inbox (1 of 5)",
             "Checking Inbox (1 of 5)",
             "Checking Sent Items (2 of 5)",
             "Checking Entwürfe (3 of 5)",

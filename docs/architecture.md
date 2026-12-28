@@ -260,7 +260,9 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   server was told, then mail folder by folder (the Inbox first, newest first, fifty at a time),
   each piece safe to apply by itself (`apply_sync_part`), so mail shows while the rest is on its
   way and a run that is cut short loses nothing: the UID bookkeeping only advances past what was
-  handed over.
+  handed over. After the Inbox comes the folder on screen (`SyncRequest::on_screen`), then the
+  rest; and during a long pass the run looks at the Inbox again once a minute, between two folders
+  and on the connection it has (`crates/net/src/sync_inbox_again.rs`).
 - **Microsoft Graph beside the mail protocols.** For an account that signs in with Microsoft, the
   host first asks Graph to send the Outbox and, every quarter of an hour, for the calendar and
   contacts (`crates/net/src/graph.rs`); the engine merges them as server-kept, read-only items

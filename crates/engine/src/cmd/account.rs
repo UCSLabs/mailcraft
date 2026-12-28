@@ -1919,11 +1919,14 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
     let keep_since = s.mailbox.keep_offline_of(account).since(s.now());
     let device = super::device_limits::room(s);
     let gmail_moves = gmail_moves(s, account);
+    // The folder the owner is looking at gets the first turn after the Inbox (#1119).
+    let on_screen = s.mailbox.folder(s.view.folder).filter(|f| f.account == account && f.kind != FolderKind::Inbox);
     Ok(SyncRequest {
         account: a.clone(),
         folders,
         outbox,
         max_per_folder: s.prefs.sync_limit,
+        on_screen: on_screen.map(|f| f.remote.clone()).unwrap_or_default(),
         ops,
         places,
         keep_since,

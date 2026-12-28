@@ -91,6 +91,10 @@ pub(crate) struct Limits {
     pub(crate) patience: Patience,
     /// Opt-in initial password authentication retry; never a replay of the run.
     pub(crate) password_retry_delay: Option<Duration>,
+    /// How long after the Inbox was read a run that is still at the other folders looks at it
+    /// again (#1119), and the clock that says so.
+    pub(crate) inbox_again: Duration,
+    pub(crate) clock: fn() -> Instant,
 }
 
 impl Limits {
@@ -106,6 +110,8 @@ impl Limits {
             batch_wait: BATCH_WAIT,
             patience: Patience::default(),
             password_retry_delay: None,
+            inbox_again: inbox_again::LOOK_AGAIN,
+            clock: Instant::now,
         }
     }
 
@@ -201,6 +207,7 @@ pub(crate) fn sync_as(request: &SyncRequest, limits: Limits, host: Host, cancel:
         body_batches: true,
         room: request.device,
         unread: 0,
+        inbox: None,
     };
     let sent = send_outbox(&mut run, host);
     let imap = exchange(&mut run, &sent, host);
@@ -258,6 +265,8 @@ pub(crate) struct Run<'a> {
     room: Option<DeviceRoom>,
     /// How many folders never read before, with mail in them, are still to come: they share it.
     unread: u64,
+    /// The Inbox, once it is read, for a run long over the other folders to look at again (#1119).
+    inbox: Option<inbox_again::Followed>,
 }
 
 /// Room for less than this isn't filled with older mail: every folder would be listed for it.
@@ -326,6 +335,9 @@ impl Run<'_> {
     }
 
     fn send(&mut self, mut piece: SyncResult) {
+        if let Some(inbox) = &mut self.inbox {
+            piece.folders.iter().for_each(|delta| inbox.handed_over(delta));
+        }
         // Whatever a server wrote back, the password or the token doesn't leave in an error line,
         // in English or in the texts the window says it with.
         let (password, token) = (&self.request.password, &self.request.access_token);
@@ -1408,6 +1420,8 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     if run.cancelled() {
         return Some(imap);
     }
+    // The folder the owner is looking at comes right after the Inbox (#1119).
+    let plan = on_screen_next(plan, &request.on_screen);
     let arrived = push(run, &mut imap, &mailboxes, made)?;
     // Moves between Gmail's categories made here (#911), through Gmail's API: before anything is
     // read, so that what the Inbox's reading says of them agrees.
@@ -1430,6 +1444,35 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         })
         .chain(request.places.iter().map(|place| place.to.as_str()))
         .collect();
+    // The Inbox, now that what was changed here has gone up: before the server is asked of every
+    // other folder, which takes a while where there are many (#1119). (On a device with limits in
+    // its turn below: what room it has is shared out once it is known what the others hold.)
+    let inbox_read = match plan.first() {
+        Some((mailbox, FolderKind::Inbox)) if !inbox_read && run.room.is_none() && !run.cancelled() && !mailbox.name.trim().is_empty() => {
+            let remote = kinds::remote_name(mailbox);
+            let folder = FolderSync {
+                mailbox,
+                kind: FolderKind::Inbox,
+                state: states.get(&remote, FolderKind::Inbox).filter(|state| claimed.insert(state.id)),
+                max_new: request.max_per_folder as usize,
+                arrived: arrived.get(&remote).map_or(&[][..], Vec::as_slice),
+                place: (1, count),
+                gmail: host.gmail,
+                labels: host.gmail,
+                status: None,
+                again: false,
+                remote,
+            };
+            if !folder.first_reading(&mut imap, run) {
+                return None;
+            }
+            true
+        }
+        _ => inbox_read,
+    };
+    if run.cancelled() {
+        return Some(imap);
+    }
     // What the server says of every folder but the Inbox, asked of all in a few round trips, so
     // that a folder that hasn't changed isn't opened (#276).
     let statuses = match folder_statuses(run, &mut imap, &plan) {
@@ -1459,6 +1502,10 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         // A folder without a name couldn't be told from one that only exists here.
         if remote.is_empty() || (inbox_read && kind == FolderKind::Inbox) {
             continue;
+        }
+        // Mail that came while the folders before this one were read doesn't wait for the rest.
+        if !inbox_again::look(&mut imap, run, host, (at + 1, count)) {
+            return None;
         }
         let state = states.get(&remote, kind).filter(|state| claimed.insert(state.id));
         let arrived = arrived.get(&remote).map_or(&[][..], Vec::as_slice);
@@ -1495,6 +1542,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
             gmail,
             labels: host.gmail,
             status,
+            again: false,
         };
         if !folder.run(&mut imap, run) {
             // The connection is gone: the other mailboxes wait for the next run.
@@ -1510,8 +1558,8 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
 /// that took its news, `Ok(None)` when it was left to the run's own turn, `Err` when the connection
 /// is gone (said in the run). Only for an account the mailbox has an Inbox of, and only when
 /// nothing is to be sent or pushed first: what the Inbox says is read after what was changed here
-/// has gone up, so that it shows it; a run that has such changes goes in its own order, and so
-/// does one called off or one that only tells the server what changed.
+/// has gone up, so that it shows it; a run that has such changes reads it right after them, and
+/// one called off or one that only tells the server what changed goes in its own order.
 fn inbox_first<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, states: &States<'_>, owed: &[Id], host: Host) -> Result<Option<Id>, ()> {
     let request = run.request;
     if !owed.is_empty() || !request.ops.is_empty() || !request.places.is_empty() || !request.gmail_moves.is_empty() || request.push_only {
@@ -1534,13 +1582,20 @@ fn inbox_first<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, states: &Stat
         gmail: host.gmail,
         labels: host.gmail,
         status: None,
+        again: false,
     };
-    if !folder.run(imap, run) {
-        return Err(());
+    if folder.first_reading(imap, run) { Ok(Some(state.id)) } else { Err(()) }
+}
+
+/// `plan` with the folder on screen (`remote`, empty for none) next after the Inbox: of a long
+/// pass over the folders, it is the one somebody waits for. Only one of those the run reads.
+fn on_screen_next<'a>(mut plan: Vec<(&'a Mailbox, FolderKind)>, remote: &str) -> Vec<(&'a Mailbox, FolderKind)> {
+    let after = usize::from(plan.first().is_some_and(|(_, kind)| *kind == FolderKind::Inbox));
+    let at = if remote.is_empty() { None } else { plan.iter().take(MAX_FOLDERS).position(|(mailbox, _)| kinds::remote_name(mailbox) == remote) };
+    if let Some(turns) = at.and_then(|at| plan.get_mut(after..=at)) {
+        turns.rotate_right(1);
     }
-    // Its mail goes to the window now, not with the listing that comes next.
-    run.hand_over_in(imap, SyncStep::new(SyncStage::Checking, &label("INBOX"), 1, 1));
-    Ok(Some(state.id))
+    plan
 }
 
 /// How often the new sign-in is tried again when the server hasn't let the old session go yet (#2160).
@@ -2089,6 +2144,9 @@ struct FolderSync<'a> {
     /// What the server said of the mailbox just before it is read, for what a reading in whole
     /// is kept with (#276).
     status: Option<FolderStatus>,
+    /// It is the Inbox, looked at again during a long run (#1119): a server that won't open it now
+    /// is let be, with nothing said.
+    again: bool,
 }
 
 fn gmail_delta(sorted: BTreeMap<u32, GmailCategory>, present: &BTreeMap<u32, &Fetched>) -> impl Iterator<Item = GmailSorted> {
@@ -2124,8 +2182,10 @@ impl FolderSync<'_> {
         let name = shown(&self.remote);
         let label = label(&self.remote);
         run.hand_over_in(imap, SyncStep::new(SyncStage::Checking, &label, self.place.0, self.place.1));
+        let let_be = |e: &ProtoError| self.again && matches!(e, ProtoError::Rejected(_)) && !crate::push::refused_with(e, &["LIMIT"]);
         let selected = match imap.select(&self.mailbox.raw, true) {
             Ok(selected) => selected,
+            Err(e) if let_be(&e) => return true,
             Err(e) => {
                 let refused = matches!(e, ProtoError::Rejected(_));
                 let e = NetError::from(e);
@@ -2162,6 +2222,7 @@ impl FolderSync<'_> {
             Ok(listed) => listed,
             // Some servers refuse `1:*` in an empty mailbox rather than answer with nothing.
             Err(ProtoError::Rejected(_)) if selected.exists == 0 => Vec::new(),
+            Err(e) if let_be(&e) => return true,
             Err(e) => return run.failed(said!("Couldn't read \"{name}\"", name), &e.into()),
         };
         if listed.is_empty() && selected.exists > 0 {
@@ -2245,7 +2306,8 @@ impl FolderSync<'_> {
         // What is said once, with the first piece: the flags of the messages already here, and
         // which of them are gone.
         let mut delta = FolderDelta {
-            id: self.state.map(|s| s.id),
+            // (None yet, looked at again in the run that brought it first.)
+            id: self.state.map(|s| s.id).filter(|id| *id != 0),
             remote: self.remote.clone(),
             kind: self.kind,
             uid_validity: selected.uid_validity,
@@ -2636,6 +2698,21 @@ impl FolderSync<'_> {
             run.out.folders.push(delta);
         }
         alive
+    }
+
+    /// [`FolderSync::run`] for the Inbox at the start of a run, before the other folders: its mail
+    /// goes to the window at once, not with what comes next, and a run that is long over the rest
+    /// looks at it again ([`inbox_again`]).
+    fn first_reading<'r>(&self, imap: &mut Imap<Stream<'r>>, run: &mut Run<'r>) -> bool {
+        run.inbox = Some(inbox_again::Followed::new(self.mailbox, &self.remote, self.state, self.arrived, (run.limits.clock)()));
+        if !self.run(imap, run) {
+            return false;
+        }
+        // (One called off says it with its last piece, which is next.)
+        if !run.cancelled() {
+            run.hand_over_in(imap, SyncStep::new(SyncStage::Checking, &label(&self.remote), self.place.0, self.place.1));
+        }
+        true
     }
 
     /// Whether the mailbox names the message as one that failed to download and is to be tried
@@ -3058,9 +3135,16 @@ mod status_batch_tests;
 #[path = "sync_bad_message_tests.rs"]
 mod bad_message_tests;
 
+#[path = "sync_inbox_again.rs"]
+mod inbox_again;
+
 #[cfg(test)]
 #[path = "sync_inbox_first_tests.rs"]
 mod inbox_first_tests;
+
+#[cfg(test)]
+#[path = "sync_inbox_again_tests.rs"]
+mod inbox_again_tests;
 
 #[cfg(test)]
 #[path = "sync_shared_namespace_tests.rs"]

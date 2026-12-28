@@ -197,6 +197,10 @@ pub struct SyncRequest {
     /// sign-in away lately (#2804).
     #[serde(skip_serializing_if = "is_false")]
     pub send_only: bool,
+    /// The path of the folder on screen, when it is one of the account's and not its Inbox: read
+    /// right after the Inbox (#1119). Empty for none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub on_screen: String,
     /// Changes made here since the server last heard, to push before anything is downloaded.
     /// A change is only ever made in a mailbox whose `UIDVALIDITY` is still the one `folders`
     /// has for it.
