@@ -705,6 +705,8 @@ fn a_restart_of_the_run_keeps_the_browse_asked() {
             let (tx, rx) = std::sync::mpsc::channel();
             a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
             a.sync_run = Some((account, None, restart, true));
+            // (As at a real start: the run signs in as the account's signer, so its verdict counts.)
+            a.sync_signer = a.signer(a.ews_credential_account(account));
             if piece {
                 tx.send(stopped_listing_piece(&a, account, 4)).unwrap();
             }
@@ -730,6 +732,8 @@ fn a_called_off_run_beside_the_first_keeps_the_browse_asked() {
             let (tx, rx) = std::sync::mpsc::channel();
             let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
             run.called_off = called_off;
+            // (As at a real start: the run signs in as the account's signer, so its verdict counts.)
+            run.signer = a.signer(a.ews_credential_account(account));
             a.ews_extra.push(run);
             if piece {
                 tx.send(stopped_listing_piece(&a, account, 4)).unwrap();
@@ -907,13 +911,17 @@ fn a_reload_after_a_refusal_doesnt_ask_the_browse_again() {
         let (mut a, account) = app_with_asked_browse(4);
         a.passwords.insert(account, "turned down".into());
         let (tx, rx) = std::sync::mpsc::channel();
+        // (As at a real start: the run signs in as the account's signer, so the refusal counts.)
+        let signer = a.signer(a.ews_credential_account(account));
         if beside {
             let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
             run.called_off = true;
+            run.signer = signer;
             a.ews_extra.push(run);
         } else {
             a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
             a.sync_run = Some((account, None, true, false));
+            a.sync_signer = signer;
         }
         let mut piece = stopped_listing_piece(&a, account, 4);
         if let Some(directory) = piece.directory.as_mut() {
