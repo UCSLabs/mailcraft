@@ -3295,6 +3295,7 @@ fn a_saved_copy_naming_a_going_account_under_zero_stands_for_its_own() {
     });
     mb.event_checks.push(EventCheck {
         account: 8,
+        kind: crate::remote::EventChangeKind::Delete,
         event: 778,
         base: Some(Box::new(Event {
             id: 778,
