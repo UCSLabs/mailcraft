@@ -1514,6 +1514,9 @@ pub struct UiState {
     /// Mailbox files whose accounts' servers the owner confirmed, with a fingerprint of the
     /// addresses and servers confirmed ([`unconfirmed`]).
     pub confirmed_mailboxes: Vec<ConfirmedMailbox>,
+    /// The messages seen held in an Outbox, each as its id and date: a desktop alert tells of a
+    /// held message once, also across restarts ([`alerts`]).
+    pub held_told: Vec<(u64, i64)>,
     /// Reminders the owner dismissed (`event@occurrence`), so they don't come back at the next start.
     pub dismissed_reminders: Vec<String>,
     /// Download the pictures mail refers to on the web without being asked. Off unless the owner
@@ -1663,6 +1666,7 @@ impl Default for UiState {
             sign_ins_bound: false,
             remembered_keys: Vec::new(),
             confirmed_mailboxes: Vec::new(),
+            held_told: Vec::new(),
             dismissed_reminders: Vec::new(),
             advanced_filters: Default::default(),
             download_pictures: false,
