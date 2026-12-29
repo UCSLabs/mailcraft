@@ -22,7 +22,7 @@ use std::sync::mpsc::Receiver;
 use mailcraft_engine::cmd::{ews_mail, graph_mail, imap_fetch, jmap_mail};
 use mailcraft_engine::sync_driver::fetch::apply_fetch as take_in_fetch;
 use mailcraft_engine::sync_driver::fetch_flow::{FirstNote, NowNext, NowNote, Waiting};
-use mailcraft_engine::sync_driver::{FETCH_BATCH, FetchProgress};
+use mailcraft_engine::sync_driver::{FETCH_BATCH, FetchProgress, SignInFor};
 use mailcraft_model::sync::{GraphFetchResult, ImapFetchRequest};
 use mailcraft_model::{AccountKind, Id};
 use serde_json::{Value, json};
@@ -56,7 +56,7 @@ pub struct ImapFetchJob {
     pub language: mailcraft_i18n::Lang,
     /// The password, or the access token of an account that signs in with OAuth: what its
     /// Send/Receive goes with. Never logged.
-    pub secret: String,
+    pub secret: mailcraft_model::secret::Secret,
     pub cancel: Arc<AtomicBool>,
 }
 
@@ -75,6 +75,9 @@ pub struct Fetching {
     /// What the background brought that isn't taken in yet, under which opening: taken in a few
     /// messages at a time over the next frames ([`MailApp::take_in_leftover`]).
     leftover: Option<(u64, GraphFetchResult)>,
+    /// The secret an IMAP or a Zimbra account's fetch under way signs in with: what its server
+    /// says is about that one.
+    pub(crate) with: std::collections::HashMap<SignInFor, mailcraft_model::secret::Secret>,
 }
 
 impl Fetching {
@@ -98,6 +101,7 @@ impl Fetching {
         }
         self.background = None;
         self.leftover = None;
+        self.with.clear();
         self.progress.clear();
     }
 }
@@ -118,7 +122,7 @@ fn next_part(rest: &mut GraphFetchResult, most: usize) -> GraphFetchResult {
 
 /// A Graph token of this session for `account` that is still good.
 fn access(app: &MailApp, account: Id) -> Option<String> {
-    app.graph_tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now())).map(|t| t.access.clone())
+    app.graph_tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now())).map(|t| t.access.to_string())
 }
 
 /// How messages of an account are fetched now, when they can be: by a host that fetches for its
@@ -127,25 +131,42 @@ enum Way {
     Graph(String),
     Jmap(String),
     Ews(String),
-    Zimbra(String, Option<(String, String)>),
+    Zimbra(mailcraft_model::secret::Secret, Option<(mailcraft_model::secret::Secret, String)>),
     Imap(String),
+}
+
+impl Way {
+    /// What a fetch of an IMAP or a Zimbra account signs in with (its password).
+    fn secret(&self) -> Option<mailcraft_model::secret::Secret> {
+        match self {
+            Way::Imap(secret) => Some(secret.as_str().into()),
+            Way::Zimbra(secret, _) => Some(secret.clone()),
+            _ => None,
+        }
+    }
 }
 
 /// The secret an IMAP account's fetch goes with (#653): a token of this session that is still
 /// good for a while, for an account that signs in with OAuth (none is asked for here: the next
 /// Send/Receive signs in), else the password typed this session or remembered.
-fn imap_secret(app: &MailApp, account: Id) -> Option<String> {
+fn imap_secret(app: &MailApp, account: Id, by: SignInFor) -> Option<String> {
     let a = app.session.mailbox.account(account)?;
     if a.oauth.is_some() {
-        return app.tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now() + 60)).map(|t| t.access.clone());
+        return app.tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now() + 60)).map(|t| t.access.to_string());
     }
-    app.passwords.get(&account).cloned().or_else(|| app.remembered("password", account))
+    app.mail_password(account, by).map(|p| p.to_string())
 }
 
-fn way(app: &MailApp, account: Id) -> Option<Way> {
+/// Who a look-up of an account signs in as ([`MailApp::signer`]) and with which secret: only while
+/// both are the account's does a refusal say something of it (#1556). Never logged.
+pub(crate) type SignedInWith = (Option<String>, String);
+
+fn way(app: &MailApp, account: Id, by: SignInFor) -> Option<Way> {
     match app.session.mailbox.account(account)?.kind {
         // (Not with a sign-in its server turned down: the next Send/Receive the owner asks for first.)
-        AccountKind::Imap if app.services.imap_fetch.is_some() && !app.jmap_refused.contains(&account) => imap_secret(app, account).map(Way::Imap),
+        AccountKind::Imap if app.services.imap_fetch.is_some() && !app.jmap_refused.contains(&account) => {
+            imap_secret(app, account, by).map(Way::Imap)
+        }
         AccountKind::Microsoft if app.services.graph_fetch.is_some() => access(app, account).map(Way::Graph),
         // (Not with a credential its server turned down: the next Send/Receive the owner asks for first.)
         AccountKind::Jmap if app.services.jmap_fetch.is_some() && !app.jmap_refused.contains(&account) => app.jmap_secret(account).map(Way::Jmap),
@@ -174,11 +195,24 @@ fn fetched(app: &MailApp, kind: AccountKind) -> bool {
 /// waits for them, [`mailcraft_engine::Session::fetch_now_answered`]). A rule's desktop alert for
 /// one of them comes once the download is over.
 fn take_in(app: &mut MailApp, result: GraphFetchResult) -> Result<Value, mailcraft_engine::CmdError> {
+    let account = result.account;
     let said = take_in_fetch(&mut app.session, result);
     if let Ok(said) = &said {
         crate::alerts::downloaded(app, said);
+        too_large(app, account, said);
     }
     said
+}
+
+/// Messages of `account` found too large to download (#3129): said in the status bar and among the
+/// account's Send/Receive problems, once, as the engine names each once.
+fn too_large(app: &mut MailApp, account: Id, said: &Value) {
+    let lines: Vec<String> =
+        said.get("tooLarge").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+    if let Some(first) = lines.first() {
+        app.status(first.clone());
+        app.keep_sync_problems(account, &lines);
+    }
 }
 
 impl MailApp {
@@ -257,12 +291,14 @@ impl MailApp {
         if messages.iter().all(|m| self.fetching.fetching(*m)) {
             return true;
         }
-        let Some(way) = way(self, account) else {
+        let Some(way) = way(self, account, SignInFor::Owner) else {
             self.session.driver.fetch.offline = true;
             return false;
         };
         let cancel = Arc::new(AtomicBool::new(false));
+        let with = way.secret();
         let Some(answer) = self.hand_over(account, way, messages, 1, cancel.clone()) else { return false };
+        self.fetch_begins(account, SignInFor::Owner, with);
         // What these take the place of is called off: nobody waits for it now. The message open
         // in the reading pane, if it was of it, is asked for again once these are here.
         if let Some((before, _, called_off, _)) = self.fetching.now.replace((messages.to_vec(), self.session.openings(), cancel, answer)) {
@@ -270,6 +306,15 @@ impl MailApp {
             self.session.fetch_replaced(&before, messages);
         }
         true
+    }
+
+    /// A fetch of `account` for `by` begins, that signs in `with` this if it is an IMAP account's.
+    fn fetch_begins(&mut self, account: Id, by: SignInFor, with: Option<mailcraft_model::secret::Secret>) {
+        self.session.sign_in_begins(account, by);
+        match with {
+            Some(with) => self.fetching.with.insert(by, with),
+            None => self.fetching.with.remove(&by),
+        };
     }
 
     /// Hand the host a fetch of `account`'s messages: `messages` alone, or, when there are none,
@@ -288,12 +333,12 @@ impl MailApp {
             Way::Jmap(secret) => {
                 let fetch = self.services.jmap_fetch.as_ref()?;
                 let request = asked(messages, |m| jmap_mail::jmap_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
-                Some(fetch(JmapFetchJob { request, secret, cancel }))
+                Some(fetch(JmapFetchJob { request, secret: secret.into(), cancel }))
             }
             Way::Ews(secret) => {
                 let fetch = self.services.ews_fetch.as_ref()?;
                 let request = asked(messages, |m| ews_mail::ews_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
-                Some(fetch(EwsFetchJob { request, secret, cancel }))
+                Some(fetch(EwsFetchJob { request, secret: secret.into(), cancel }))
             }
             Way::Zimbra(secret, trusted) => {
                 let fetch = self.services.zimbra_fetch.as_ref()?;
@@ -307,9 +352,14 @@ impl MailApp {
             Way::Imap(secret) => {
                 let fetch = self.services.imap_fetch.as_ref()?;
                 let request = asked(messages, |m| imap_fetch::imap_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
-                Some(fetch(ImapFetchJob { request, language: self.session.interface_language, secret, cancel }))
+                Some(fetch(ImapFetchJob { request, language: self.session.interface_language, secret: secret.into(), cancel }))
             }
         }
+    }
+
+    /// Whether a message of `account` that is only selected waits to be downloaded, because the sign-in does.
+    pub(crate) fn shown_waits_for_sign_in(&self, account: Id) -> bool {
+        self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Imap) && !self.session.may_sign_in(account, SignInFor::Opened)
     }
 
     /// Each frame: take in what came, fetch what the owner opened, and keep the background going.
@@ -323,9 +373,14 @@ impl MailApp {
         if self.session.fetch_accounts(host_fetches).is_empty() {
             return;
         }
-        // The message the reading pane shows, at once.
+        // The message the reading pane shows, at once. (Moving through the list isn't the owner asking
+        // for a sign-in: while that waits, the message says why it isn't here, and comes after.)
         if let Some((account, m)) = self.session.fetch_shown(self.fetching.now.is_some()) {
-            self.fetch_now(account, &[m]);
+            if self.shown_waits_for_sign_in(account) {
+                self.session.driver.fetch.opened = None;
+            } else {
+                self.fetch_now(account, &[m]);
+            }
         }
         // The background, a few at a time.
         let now = now_ms();
@@ -341,7 +396,7 @@ impl MailApp {
             return;
         }
         for account in self.session.fetch_background_accounts(|kind| self.fetched_kind(kind), now) {
-            let Some(way) = way(self, account) else { continue };
+            let Some(way) = way(self, account, SignInFor::Background) else { continue };
             let cancel = Arc::new(AtomicBool::new(false));
             // An IMAP request signs in once for all it brings: more at a time, so that a long
             // window isn't thousands of sign-ins (#653). What it brings is capped by size too.
@@ -352,7 +407,9 @@ impl MailApp {
             } else {
                 BATCH
             };
+            let with = way.secret();
             let Some(answer) = self.hand_over(account, way, &[], most, cancel.clone()) else { continue };
+            self.fetch_begins(account, SignInFor::Background, with);
             self.fetching.cancel = cancel;
             self.fetching.background = Some((account, self.session.openings(), answer));
             return;
@@ -374,8 +431,9 @@ impl MailApp {
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => GraphFetchResult { offline: true, ..Default::default() },
         };
+        let account = result.account;
         let messages = self.fetching.now.take().map(|(messages, ..)| messages).unwrap_or_default();
-        self.fetch_sign_in_refused(&result);
+        self.fetch_sign_in_refused(&result, SignInFor::Owner);
         // What came is taken in, and what the command that waits does next is the engine's to say.
         let answered = self.session.fetch_now_answered(&messages, opening, result);
         if let Some(said) = answered.refused {
@@ -384,6 +442,7 @@ impl MailApp {
         // A rule's desktop alert for one of them comes once the download is over.
         if let Some(said) = &answered.taken {
             crate::alerts::downloaded(self, said);
+            too_large(self, account, said);
         }
         match answered.next {
             NowNext::Nothing => {}
@@ -415,7 +474,7 @@ impl MailApp {
         if opening != self.session.openings() {
             return;
         }
-        self.fetch_sign_in_refused(&result);
+        self.fetch_sign_in_refused(&result, SignInFor::Background);
         // (Stopped by the owner, it is no server's doing: nothing to wait out.)
         let paused = self.session.sync_progress.full_paused;
         if let Some(stopped) = self.session.driver.fetch.background_came(account, paused, &result, now_ms()) {
@@ -490,25 +549,60 @@ impl MailApp {
     /// and what the system remembered of it too, and the next Send/Receive the owner asks for
     /// signs in anew. An account that signs in with OAuth is only left without its access token,
     /// which the next round renews through its refresh token.
-    fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult) {
+    pub(crate) fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult, by: SignInFor) {
+        let with = self.fetching.with.remove(&by);
         let account = result.account;
+        // A Zimbra fetch refused at sign-in: the account is marked so no fetch goes back by
+        // itself until Send/Receive — but the password and trusted device are kept: a code the
+        // server wants is not a wrong password, and the next run the owner asks for sorts it out.
+        // Only a refusal of the sign-in the fetch went with counts: one an older password's
+        // fetch brings back late costs the new one nothing.
+        if result.auth_refused && self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Zimbra) {
+            let current = with.as_ref().is_some_and(|with| self.zimbra_secret(account).is_none_or(|now| now == *with));
+            if current {
+                self.jmap_refused.insert(account);
+            }
+        }
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
+        let password = a.oauth.is_none();
+        // (After a no that doesn't call it wrong the password is kept, and shown again later.)
+        self.session.note_download(account, by, result);
         if !result.auth_refused {
+            // Something came down: the server took the sign-in, which is the account's still (#1556).
+            // (One that came to nothing, or was called off, may never have got that far.)
+            let current = if password {
+                self.session.still_so(account, by, false) && with.is_some_and(|with| self.passwords.get(&account).is_none_or(|now| **now == *with))
+            } else {
+                with.zip(self.tokens.get(&account)).is_some_and(|(with, tokens)| *with == *tokens.access)
+            };
+            if current && !result.fetched.is_empty() && !self.outgoing_password_wanting(account) {
+                self.note_sign_in_needed(account, false);
+            }
             return;
         }
-        if a.oauth.is_some() {
-            if let Some(tokens) = self.tokens.get_mut(&account) {
+        if !password {
+            // (Only the token it went with: one renewed meanwhile is another.)
+            if let Some(tokens) = self.tokens.get_mut(&account)
+                && with.is_some_and(|with| *with == *tokens.access)
+            {
                 tokens.access.clear();
             }
             return;
         }
-        let key = Self::secret_key("password", a);
-        self.jmap_refused.insert(account);
-        self.passwords.remove(&account);
-        if let Some(store) = &self.services.secrets {
-            store.delete(&key);
+        // (A refusal by a server the owner has named another in place of says nothing of this one.)
+        if !self.session.same_sign_in_server(account, by, false) {
+            return;
         }
-        self.secret_cache.remove(&key);
+        // (One to a password the owner has typed another in place of costs the new one nothing.)
+        if let Some(with) = with {
+            self.forget_wrong_password(account, false, &with);
+        }
+        if !self.passwords.contains_key(&account) {
+            // Said until a sign-in goes through, as when a run is turned down (#1556): with the
+            // password gone, no round by itself comes to say it.
+            self.note_sign_in_needed(account, true);
+            self.jmap_refused.insert(account);
+        }
     }
 
     /// Cancel: the background stops after the message in hand (at once where the host calls the
@@ -540,6 +634,9 @@ fn asked<R>(messages: &[Id], request: impl Fn(Option<Id>) -> Option<R>, ids: fn(
 
 #[cfg(test)]
 mod ews_round_tests;
+
+#[cfg(test)]
+mod ews_too_large_tests;
 
 #[cfg(test)]
 mod forward_several_tests;

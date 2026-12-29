@@ -15,7 +15,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::error::Error;
-use crate::http::{HttpRequest, HttpResponse, Secret};
+use crate::http::{HttpRequest, HttpResponse, Method, SOAP_LIMIT, Secret};
 use crate::json;
 use crate::soap;
 
@@ -95,6 +95,20 @@ pub fn second(base: &str, user: &str, first: &Secret, code: &Secret) -> Result<H
         "generateDeviceId": "1",
     });
     soap::request(base, "AuthRequest", soap::ACCOUNT, body, None)
+}
+
+/// The request that gives this computer's trust back (`RevokeTrustedDeviceRequest`): the
+/// sign-in token in the header's context as every request's, and the trusted-device token in
+/// the body's element and once more in the `ZM_TRUST_TOKEN` cookie — the one cookie a SOAP
+/// request of ours carries, as the server reads the trusted token from it or from the element.
+/// (The sign-in token is never a cookie: `soap`'s rule stands.)
+pub fn revoke(base: &str, token: &Secret, trusted: &Secret) -> Result<HttpRequest, Error> {
+    let url = format!("{}/service/soap/RevokeTrustedDeviceRequest", base.trim_end_matches('/'));
+    let body = json!({"trustedToken": {"_content": trusted.expose()}});
+    let cookie = Secret::new(&format!("ZM_TRUST_TOKEN={}", trusted.expose()));
+    let fields = [("Content-Type", "application/json; charset=utf-8"), ("Accept", "application/json"), ("Cookie", cookie.expose())];
+    Ok(HttpRequest::new(Method::Post, &url, &fields, soap::envelope("RevokeTrustedDeviceRequest", soap::ACCOUNT, body, Some(token)).into_bytes())?
+        .with_response_limit(SOAP_LIMIT))
 }
 
 /// A token of the server's, when it is one: not empty, not too long, nothing a token hasn't.

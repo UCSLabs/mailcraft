@@ -90,7 +90,7 @@ fn rename_folder_without_a_name_asks_for_the_folder_s_new_name() {
     // New Folder still asks for a folder in the one in view.
     a.dialog = None;
     assert_eq!(a.run("folder.new", json!({})).unwrap()["pending"], "folder");
-    assert!(matches!(a.dialog, Some(Dialog::Folder { mode: FolderMode::New { parent: Some(p) }, .. }) if p == reports));
+    assert!(matches!(a.dialog, Some(Dialog::Folder { mode: FolderMode::New { parent: Some(p), .. }, .. }) if p == reports));
 }
 
 #[test]
@@ -716,11 +716,15 @@ fn send_receive_signs_in_first_for_an_account_without_a_password() {
     let mut a = app();
     let (synced2, refuse2, error2) = (synced.clone(), refuse.clone(), error.clone());
     a.services.sync = Some(Box::new(move |req: SyncRequest| {
-        synced2.lock().unwrap().push((req.access_token.clone(), req.password.clone()));
-        let mut errors = if refuse2.load(Ordering::Relaxed) { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
-        errors.extend(error2.lock().unwrap().take());
+        synced2.lock().unwrap().push((req.access_token.to_string(), req.password.to_string()));
+        let refused = refuse2.load(Ordering::Relaxed);
+        let mut errors = if refused { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
+        // (The run says a refusal itself, as `mailcraft-net` does: a token let go of part-way too.)
+        let ended = error2.lock().unwrap().take();
+        let spent = ended.as_deref().is_some_and(|e| e.contains("AccessTokenExpired"));
+        errors.extend(ended);
         let (tx, rx) = mpsc::channel();
-        tx.send(SyncResult { account: req.account.id, errors, ..Default::default() }).unwrap();
+        tx.send(SyncResult { account: req.account.id, errors, auth_refused: Some(refused || spent), ..Default::default() }).unwrap();
         rx
     }));
     let (asked2, answer2, waiting2) = (asked.clone(), answer.clone(), waiting.clone());
@@ -874,10 +878,12 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
         a.autosave = false;
         let (synced, refuse) = (synced.clone(), refuse.clone());
         a.services.sync = Some(Box::new(move |req: SyncRequest| {
-            synced.lock().unwrap().push((req.password.clone(), req.access_token.clone()));
-            let errors = if refuse.load(Ordering::Relaxed) { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
+            synced.lock().unwrap().push((req.password.to_string(), req.access_token.to_string()));
+            let refused = refuse.load(Ordering::Relaxed);
+            let errors = if refused { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
             let (tx, rx) = mpsc::channel();
-            tx.send(SyncResult { account: req.account.id, errors, ..Default::default() }).unwrap();
+            // (The run says the refusal itself, as `mailcraft-net` does.)
+            tx.send(SyncResult { account: req.account.id, errors, auth_refused: Some(refused), ..Default::default() }).unwrap();
             rx
         }));
         let renewals = renewals.clone();
@@ -991,7 +997,7 @@ fn a_sign_in_as_somebody_else_is_never_taken_for_an_account_that_exists() {
     a.session.driver.set_auto_sync(false);
     let log = synced.clone();
     a.services.sync = Some(Box::new(move |req: SyncRequest| {
-        log.lock().unwrap().push(req.access_token.clone());
+        log.lock().unwrap().push(req.access_token.to_string());
         let (tx, rx) = mpsc::channel();
         tx.send(SyncResult { account: req.account.id, ..Default::default() }).unwrap();
         rx
@@ -1102,7 +1108,7 @@ fn a_store_that_cant_be_used_is_said_once_and_the_next_start_asks() {
         a.autosave = false;
         let synced = synced.clone();
         a.services.sync = Some(Box::new(move |req: SyncRequest| {
-            synced.lock().unwrap().push(req.password.clone());
+            synced.lock().unwrap().push(req.password.to_string());
             let (tx, rx) = mpsc::channel();
             tx.send(SyncResult { account: req.account.id, ..Default::default() }).unwrap();
             rx
@@ -2209,6 +2215,14 @@ fn opening_a_damaged_mailbox_file_says_what_was_left_out() {
     // Otherwise what the content folder lost, and nothing when nothing was.
     assert!(said(json!({"lostSaves": 0, "unfinished": 0, "unavailable": 2})).unwrap().starts_with("2 parts of messages"));
     assert_eq!(said(json!({"lostSaves": 0, "unfinished": 0, "unavailable": 0})), None);
+}
+
+#[test]
+fn a_copy_of_the_mailbox_that_is_not_whole_says_so() {
+    let said = |v: Value| crate::feedback("file.saveAs", &v);
+    assert_eq!(said(json!({"copy": true, "unavailable": 1})).as_deref(), Some("The copy is not complete: 1 file of the mailbox couldn't be read"));
+    assert_eq!(said(json!({"copy": true, "unavailable": 3})).as_deref(), Some("The copy is not complete: 3 files of the mailbox couldn't be read"));
+    assert_eq!(said(json!({"copy": true, "unavailable": 0, "held": 0})), None);
 }
 
 /// R3 spec S30: mail imported for a Microsoft account goes to a local folder, and the status bar

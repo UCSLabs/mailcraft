@@ -57,6 +57,7 @@ fn bounded_message(m: &mut GraphMessage) -> bool {
     m.from = person(&m.from).unwrap_or_default();
     m.to = people(&m.to);
     m.cc = people(&m.cc);
+    m.reply_to = m.reply_to.as_deref().map(people);
     true
 }
 
@@ -177,6 +178,7 @@ fn bounded_up(result: &mut ZimbraMailResult) {
             draft: None,
             draft_left: String::new(),
             blind_sent: Vec::new(),
+            filed_as: String::new(),
         };
     }
 }

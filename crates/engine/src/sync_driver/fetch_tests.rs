@@ -131,3 +131,39 @@ fn what_came_is_taken_in_by_the_kind_of_account_and_a_stranger_changes_nothing()
     let _ = apply_fetch(&mut s, result);
     assert!(s.mailbox.message(ids[0]).unwrap().unfetched);
 }
+
+#[test]
+fn a_zimbra_result_is_taken_in_as_a_zimbra_accounts() {
+    let mut mailbox = Mailbox::with_local_account("", "");
+    let account = mailbox.add_account(mailcraft_model::Account {
+        email: "ada@zimbra.example".into(),
+        kind: mailcraft_model::AccountKind::Zimbra,
+        zimbra: Some(mailcraft_model::ZimbraServer { url: "https://zimbra.example.org/".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    let inbox = mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let unfetched = |id: &str| Message {
+        account,
+        folder: inbox,
+        unfetched: true,
+        server: Some(ServerMessage { id: id.into(), folder: "in".into(), ..Default::default() }),
+        ..Default::default()
+    };
+    let gone = mailbox.add_message(unfetched("gone")).unwrap();
+    let big = mailbox.add_message(unfetched("big")).unwrap();
+    let mut s = Session::new(mailbox);
+    let result = GraphFetchResult {
+        account,
+        email: "ada@zimbra.example".into(),
+        missing: vec!["gone".into()],
+        too_large: vec!["big".into()],
+        ..Default::default()
+    };
+    let answer = apply_fetch(&mut s, result).unwrap();
+    // The one the server no longer has is not asked for again; the too-large one is marked so and
+    // its saying names it once.
+    assert!(s.graph_unfetchable.contains(&(account, "gone".to_string())));
+    assert!(s.mailbox.message(gone).unwrap().unfetched);
+    assert!(s.mailbox.message(big).unwrap().not_downloaded > 0);
+    assert_eq!(answer["tooLarge"].as_array().map(Vec::len), Some(1), "{answer}");
+}

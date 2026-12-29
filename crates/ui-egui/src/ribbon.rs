@@ -178,6 +178,8 @@ pub(crate) enum Menu {
     ArrangeBy,
     Theme,
     RibbonLayout,
+    /// Open in New Window (#287): which module.
+    NewWindow,
     TimeScale,
     ChangeView,
     Zoom,
@@ -212,12 +214,13 @@ impl Menu {
 pub(crate) fn usable(app: &MailApp, ctx: &egui::Context, item: &Item) -> bool {
     match (&item.command, item.menu) {
         (Some((command, params)), _) => {
-            let explicit_attachment =
-                matches!(*command, "mail.openAttachment" | "mail.removeAttachment" | "mail.saveAttachment" | "mail.saveAllAttachments")
-                    && params
-                        .get("id")
-                        .and_then(Value::as_u64)
-                        .is_some_and(|id| crate::attachment_preview::target(app, app.hit.window(), id).is_some());
+            let explicit_attachment = matches!(
+                *command,
+                "mail.openAttachment" | "mail.openAttachmentWith" | "mail.removeAttachment" | "mail.saveAttachment" | "mail.saveAllAttachments"
+            ) && params
+                .get("id")
+                .and_then(Value::as_u64)
+                .is_some_and(|id| crate::attachment_preview::target(app, app.hit.window(), id).is_some());
             explicit_attachment || crate::text_menu::compose_clipboard_enabled(app, ctx, command).unwrap_or_else(|| app.enabled(command))
         }
         (None, Some(menu)) => menu_usable(app, menu),
@@ -272,6 +275,7 @@ pub(crate) fn holds_a_field(menu: Menu) -> bool {
         | Menu::ArrangeBy
         | Menu::Theme
         | Menu::RibbonLayout
+        | Menu::NewWindow
         | Menu::TimeScale
         | Menu::ChangeView
         | Menu::Zoom
@@ -628,6 +632,7 @@ fn home_mail(app: &MailApp) -> Tab {
                 Item::small("open", "View Source", "", "mail.viewSource", no()).under("mail.forward"),
                 Item::small("meeting", "Meeting", "Reply with Meeting", "calendar.fromMessage", no()).at(5, 6),
                 Item::small("newContact", "Add Sender", "Add to Contacts", "people.fromMessage", no()).at(5, 7),
+                Item::small("print", "Print", "Print", "file.print", no()).at(5, 6),
             ],
         ),
         g(
@@ -744,9 +749,12 @@ fn home_calendar(app: &MailApp) -> Tab {
             ];
             // Another time can be proposed for a meeting that an account's server keeps, when
             // its organizer takes proposals (never from a calendar that can only be read here).
-            let kept = mailcraft_engine::cmd::remote::keeper(&app.session.mailbox, &event.origin).is_some()
-                && !mailcraft_engine::cmd::calendar::only_read(&app.session, event.calendar);
-            if kept && event.origin.guest && event.response_options.allow_proposals {
+            let kept = mailcraft_engine::cmd::remote::keeper(&app.session.mailbox, &event.origin).is_some();
+            if kept
+                && event.origin.guest
+                && event.response_options.allow_proposals
+                && mailcraft_engine::cmd::calendar::may_alter(&app.session, event).is_ok()
+            {
                 answers.push(Item::small("proposeTime", "Propose New Time", "Propose New Time", "calendar.propose", no()).at(4, 5));
             }
             answers.push(Item::small("reply", "Reply by Email", "Write to the organizer without answering", "calendar.respondEmail", no()).at(4, 6));
@@ -1399,14 +1407,19 @@ fn view(app: &MailApp) -> Tab {
 fn view_of_any(app: &MailApp) -> Tab {
     let v = &app.session.view;
     let (tight, shade) = (app.session.prefs.tight_spacing, app.session.prefs.shade_rows);
+    let (highlight_unread, compact) = (app.session.prefs.highlight_unread, app.session.prefs.compact_rows);
     let mut layout = vec![
-        Item::big("folderPane", "Folder\nPane", "view.folderPane", no()).checked(v.folder_pane).at(0, 1),
+        Item::big("folderPane", "Folder\nPane", "view.folderPane", no()).checked(v.folder_pane || v.folder_list).at(0, 1),
         Item::big_menu("readingPane", "readingPane", "Reading\nPane", "Reading Pane", Menu::ReadingPane).at(0, 2),
         Item::big_menu("navigationBar", "navigationBar", "Navigation\nBar", "Navigation Bar", Menu::NavigationBar).at(0, 3),
     ];
     // Gmail's categories as folders or as tabs (#911): only with a Gmail account that shows them.
     if mailcraft_engine::gmail::offered(&app.session).is_none() {
         layout.push(Item::big_menu("gmailCategories", "inbox", "Gmail\nCategories", "Gmail Categories", Menu::GmailCategories).at(0, 3));
+    }
+    // All Accounts (#625) at the top of the folder pane, with two mailboxes at least.
+    if mailcraft_engine::unified::offered(&app.session.mailbox) {
+        layout.push(Item::big("inbox", "All\nAccounts", "ui.showAllAccounts", no()).checked(app.ui.show_all_accounts).at(0, 3));
     }
     layout.push(Item::big_menu("ribbonLayout", "ribbon", "Ribbon\nLayout", "Ribbon Layout", Menu::RibbonLayout).at(3, 4));
     Tab::of(vec![
@@ -1419,6 +1432,7 @@ fn view_of_any(app: &MailApp) -> Tab {
                 Item::big_menu("preview", "previewLines", "Message\nPreview", "Message Preview", Menu::Preview).at(1, 3),
                 Item::big("density", "Tighter\nSpacing", "view.density", no()).checked(tight).at(1, 4),
                 Item::big("shadeRows", "Shade\nRows", "view.shadeRows", no()).checked(shade).at(1, 4),
+                Item::big("highlightUnread", "Highlight\nUnread", "view.highlightUnread", no()).checked(highlight_unread).at(1, 4),
             ],
         ),
         g(
@@ -1426,6 +1440,7 @@ fn view_of_any(app: &MailApp) -> Tab {
             vec![
                 Item::big_menu("arrangeBy", "sort", "Arrange\nBy", "Arrange By", Menu::ArrangeBy).at(2, 2),
                 Item::big("reverseSort", "Reverse\nSort", "view.reverseSort", no()).at(2, 3),
+                Item::big("compactRows", "Compact\nRows", "view.compactRows", no()).checked(compact).at(2, 4),
             ],
         ),
         g("Search", vec![Item::big_menu("recentSearches", "recentSearches", "Recent\nSearches", "Recent Searches", Menu::RecentSearches).at(2, 4)]),
@@ -1434,6 +1449,7 @@ fn view_of_any(app: &MailApp) -> Tab {
             vec![
                 Item::big_menu("theme", "theme", "Theme", "Interface Theme", Menu::Theme).at(3, 3),
                 Item::big_menu("zoom", "zoom", "Zoom", "Zoom the Message", Menu::Zoom).at(3, 4),
+                Item::big_menu("newWindow", "popOut", "New\nWindow", "Open in New Window", Menu::NewWindow).at(3, 4),
                 Item::big("bell", "Reminders\nWindow", "view.reminders", no()).at(3, 4),
                 Item::big("reset", "Reset\nView", "view.reset", no()).at(3, 5),
             ],
@@ -1482,6 +1498,7 @@ struct FolderSearch {
 
 /// A folder as Move to Folder, Copy to Folder and the Move Items and Copy Items dialogs list it.
 /// Built in one pass over the mailbox when the list opens, not on every frame (#1176).
+#[derive(Clone)]
 pub(crate) struct FolderRow {
     pub(crate) id: Id,
     /// Its name, shown indented under its account's heading.
@@ -1493,7 +1510,8 @@ pub(crate) struct FolderRow {
     pub(crate) fold: String,
     /// The account it is in, as a search's match names it (`Name (address)`).
     pub(crate) account: String,
-    /// The account's name, on the first of its folders: the heading above its tree.
+    /// The account's name, and its address when that differs (`Name (address)`), on the first of
+    /// its folders: the heading above its tree.
     pub(crate) heading: Option<String>,
 }
 
@@ -1597,7 +1615,7 @@ pub(crate) fn folder_rows(app: &MailApp, scope: FolderScope) -> (Vec<FolderRow>,
 fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (Vec<FolderRow>, bool) {
     let mb = &app.session.mailbox;
     let in_view = message.and_then(|id| mb.message(id).map(|m| m.account)).or_else(|| account_in_view(app));
-    let mut accounts: Vec<&Account> = match scope {
+    let accounts: Vec<&Account> = match scope {
         FolderScope::ThisAccount => in_view.and_then(|id| mb.account(id)).into_iter().collect(),
         FolderScope::RulesOwner(message) => {
             let whose = message.and_then(|id| mb.message(id)).or_else(|| app.session.focused_message()).map(|m| m.account).or(in_view);
@@ -1621,6 +1639,13 @@ fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (V
             all
         }
     };
+    account_folder_rows(mb, accounts)
+}
+
+/// The folders of `accounts`, in that order, each account's as a tree: as [`folder_rows`] lists
+/// them, for a list of accounts of its own (the accounts a rule's move may go to, #566). `bool`
+/// is whether more than one mailbox is listed.
+pub(crate) fn account_folder_rows(mb: &mailcraft_model::Mailbox, mut accounts: Vec<&Account>) -> (Vec<FolderRow>, bool) {
     let many = accounts.len() > 1;
     // (Each account's folders under their parent, sorted as `Mailbox::children` sorts them.)
     let rank = |f: &Folder| FolderKind::STANDARD.iter().position(|k| *k == f.kind).unwrap_or(usize::MAX);
@@ -1638,9 +1663,10 @@ fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (V
     for a in accounts.drain(..) {
         let first = out.len();
         walk_folders(&under, a, None, "", 0, &mut out);
-        // (The account's name above the first of its folders, none for an account that has none.)
+        // (The account's name above the first of its folders, none for an account that has none;
+        // with its address when that differs, since two accounts may share a name, #2376 review.)
         if many && let Some(row) = out.get_mut(first) {
-            row.heading = Some(crate::nav::account_label(a));
+            row.heading = Some(crate::nav::account_name(a));
         }
     }
     (out, many)
@@ -2207,6 +2233,11 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
             let mode = app.ui.ribbon_mode;
             for m in Mode::ALL {
                 mi_check(ui, app, m.label(), m == mode, "ui.ribbonMode", json!({"value": m.code()}));
+            }
+        }
+        Menu::NewWindow => {
+            for m in crate::module_window::MODULES {
+                mi(ui, app, m.label(), "view.newWindow", json!({"module": m}));
             }
         }
         Menu::TimeScale => crate::calendar_view::time_scale_menu(ui, app),
@@ -3000,7 +3031,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         return;
     }
     let tab = describe(app);
-    band(app, ui, &tab, egui::Id::unique("ribbon"), 0);
+    band(app, ui, &tab, egui::Id::unique("ribbon"));
 }
 
 pub(crate) fn show_attachment_window(app: &mut MailApp, ui: &mut Ui, window: u64, message: mailcraft_model::Id) -> bool {
@@ -3011,7 +3042,7 @@ pub(crate) fn show_attachment_window(app: &mut MailApp, ui: &mut Ui, window: u64
         let _ = app.run("ui.showAttachmentMessage", no());
         return true;
     }
-    band(app, ui, &attachments(message, index), egui::Id::unique(("attachment-ribbon", window)), 0);
+    band(app, ui, &attachments(message, index), egui::Id::unique(("attachment-ribbon", window)));
     true
 }
 
@@ -3037,7 +3068,38 @@ pub(crate) fn show_window(app: &mut MailApp, ui: &mut Ui, window: u64, tab: &mut
     }
     described.groups.retain(|group| !group.items.is_empty());
     // Leave the same gutter at both edges of the composer window.
-    band(app, ui, &described, egui::Id::unique(("ribbon", window)), 8);
+    band(app, ui, &described, egui::Id::unique(("ribbon", window)));
+}
+
+/// The ribbon of a window with a module of its own (#287), numbered `window`: its `tabs`, of which
+/// `tab` is in view, with what the main window's have for that module. Left out is what is about
+/// the main window alone: its message list, its reading pane, its switch between the modules.
+pub(crate) fn show_module(app: &mut MailApp, ui: &mut Ui, window: u64, module: Module, tabs: &[&'static str], tab: &mut &'static str) {
+    if let Some((chosen, _)) = strip(app, ui, tabs, tab, egui::Id::unique(("tabs", window))) {
+        *tab = chosen;
+    }
+    let described = module_tab(app, module, tab);
+    band(app, ui, &described, egui::Id::unique(("ribbon", window)));
+}
+
+/// What the tab `tab` of a window with `module` has ([`show_module`]).
+pub(crate) fn module_tab(app: &MailApp, module: Module, tab: &str) -> Tab {
+    let mut described = describe_tab(app, tab);
+    if tab == "View" {
+        described.groups.retain(|group| !matches!(group.title, "Current View" | "Messages" | "Search"));
+        for group in &mut described.groups {
+            group.items.retain(|item| match item.key {
+                "readingPane" => item.menu.is_none(),
+                "view.folderPane" => module == Module::Calendar,
+                // (The calendar has no order of its own: these would be the message list's.)
+                "arrangeBy" => module == Module::People,
+                "navigationBar" | "gmailCategories" | "zoom" | "view.reset" | "view.reverseSort" => false,
+                _ => true,
+            });
+        }
+        described.groups.retain(|group| !group.items.is_empty());
+    }
+    described
 }
 
 /// The row of tabs, `current` the one in view, with Search commands at its right end; `id` names
@@ -3122,7 +3184,7 @@ fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, i
 }
 
 /// The commands of `tab` under the row of tabs, in the layout chosen; `id` names its panel.
-fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8) {
+fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id) {
     let t = Tokens::get(ui.ctx());
     let mode = app.ui.ribbon_mode;
     let sizes = Sizes::of(&t);
@@ -3132,12 +3194,9 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8)
         Mode::Classic => (CONTENT_H + LABEL_H + 10.0, 4.0),
         Mode::Simplified => (sizes.band, (sizes.band - sizes.button) / 2.0),
     };
-    let margin = egui::Margin {
-        left: 8 + left_inset,
-        right: (16.0 + MODE_W) as i8,
-        top: (edge + sizes.top_gap) as i8,
-        bottom: (edge + sizes.sheet_gap) as i8,
-    };
+    // (The sheet keeps the same gap from the window's edge at the left as at the right: 8, in the
+    // main window as in a separate one.)
+    let margin = egui::Margin { left: 16, right: (16.0 + MODE_W) as i8, top: (edge + sizes.top_gap) as i8, bottom: (edge + sizes.sheet_gap) as i8 };
     egui::Panel::top(id)
         .exact_size(height + sizes.top_gap + sizes.sheet_gap)
         .show_separator_line(false)

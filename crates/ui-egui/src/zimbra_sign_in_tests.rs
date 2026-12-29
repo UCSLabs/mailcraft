@@ -1,0 +1,224 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A Zimbra account's sign-in in the window (part 3 review): the trusted-device token a run
+//! brings is kept only for the sign-in that started it, and a fetch refused at sign-in waits for
+//! the owner without costing the password or the trusted device.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, mpsc};
+
+use mailcraft_engine::Session;
+use mailcraft_engine::sync_driver::SignInFor;
+use mailcraft_model::secret::Secret;
+use mailcraft_model::sync::{GraphFetchResult, ZimbraMailResult};
+use mailcraft_model::{Account, AccountKind, Id, ZimbraServer};
+use serde_json::json;
+
+use crate::zimbra_mail::ZimbraJob;
+use crate::{MailApp, SecretStore, Services};
+
+const NOW: i64 = 1_791_993_600;
+
+/// The system's credential store, in memory.
+#[derive(Clone, Default)]
+struct Store(Arc<Mutex<HashMap<String, String>>>);
+
+impl SecretStore for Store {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.lock().unwrap().get(key).cloned()
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {
+        self.0.lock().unwrap().insert(key.to_string(), secret.to_string());
+        Ok(())
+    }
+    fn delete(&self, key: &str) {
+        self.0.lock().unwrap().remove(key);
+    }
+}
+
+fn app(store: &Store) -> (MailApp, Id) {
+    let session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
+    let mut a = MailApp::new(session, Services::default());
+    a.autosave = false;
+    a.session.zimbra = true;
+    a.ui.remember_sign_in = true;
+    a.services.secrets = Some(Arc::new(store.clone()));
+    let zimbra = Account {
+        email: "ada@zimbra.example".into(),
+        kind: AccountKind::Zimbra,
+        zimbra: Some(ZimbraServer { url: "https://zimbra.example.org/".into(), ..Default::default() }),
+        ..Default::default()
+    };
+    let id = a.session.mailbox.add_account(zimbra);
+    (a, id)
+}
+
+/// A host that signs in, says this computer is to be trusted, and answers one whole last piece.
+fn run() -> impl Fn(ZimbraJob) -> mpsc::Receiver<ZimbraMailResult> {
+    |job: ZimbraJob| {
+        *job.trust.lock().unwrap() = Some((Secret::new("tok"), "dev".to_string()));
+        let (tx, rx) = mpsc::channel();
+        let r = &job.request;
+        tx.send(ZimbraMailResult {
+            account: r.account,
+            email: r.email.clone(),
+            url: r.url.clone(),
+            username: r.username.clone(),
+            token: "9".into(),
+            resume: Some(Vec::new()),
+            whole: true,
+            ..Default::default()
+        })
+        .unwrap();
+        rx
+    }
+}
+
+#[test]
+fn a_trusted_device_token_is_kept_for_the_sign_in_the_run_started_with() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.services.zimbra = Some(Box::new(run()));
+    a.start_zimbra_mail(id, false, &json!({"password": "pw"})).unwrap();
+    a.poll_zimbra();
+    let key = MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap());
+    assert_eq!(store.get(&key).as_deref(), Some("tok\ndev"));
+}
+
+#[test]
+fn a_trusted_device_token_is_not_kept_for_a_server_named_since() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.services.zimbra = Some(Box::new(run()));
+    a.start_zimbra_mail(id, false, &json!({"password": "pw"})).unwrap();
+    // The account's Zimbra server is changed before the run's last piece: what its sign-in
+    // brought is another server's now, so nothing is stored — under the old name or the new.
+    a.session.mailbox.account_mut(id).unwrap().zimbra.as_mut().unwrap().url = "https://elsewhere.example.org/".into();
+    a.poll_zimbra();
+    let kept: Vec<String> = store.0.lock().unwrap().keys().filter(|key| key.starts_with("trust:")).cloned().collect();
+    assert!(kept.is_empty(), "a token the changed sign-in never asked for stayed: {kept:?}");
+}
+
+#[test]
+fn a_zimbra_fetch_refused_at_sign_in_waits_for_the_owner_and_keeps_the_sign_in() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.passwords.insert(id, "pw".into());
+    a.secret_cache.insert(MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap()), "tok\ndev".into());
+    // (What the fetch under way went with — recorded when it began.)
+    a.fetching.with.insert(SignInFor::Background, Secret::new("pw"));
+    let result = GraphFetchResult { account: id, auth_refused: true, ..Default::default() };
+    a.fetch_sign_in_refused(&result, SignInFor::Background);
+    // No fetch of its own goes back, but a wanted code is not a wrong password: what was typed
+    // and the trusted device stay, for the Send/Receive that sorts it out.
+    assert!(a.jmap_refused.contains(&id));
+    assert!(a.passwords.contains_key(&id), "the password is kept");
+    assert!(!a.secret_cache.is_empty(), "the trusted device is kept");
+    // A result that wasn't refused marks nothing.
+    let result = GraphFetchResult { account: id, ..Default::default() };
+    a.jmap_refused.clear();
+    a.fetch_sign_in_refused(&result, SignInFor::Background);
+    assert!(a.jmap_refused.is_empty());
+}
+
+/// A host whose run's last piece says the sign-in was turned down.
+fn refused() -> impl Fn(ZimbraJob) -> mpsc::Receiver<ZimbraMailResult> {
+    |job: ZimbraJob| {
+        let (tx, rx) = mpsc::channel();
+        let r = &job.request;
+        tx.send(ZimbraMailResult {
+            account: r.account,
+            email: r.email.clone(),
+            url: r.url.clone(),
+            username: r.username.clone(),
+            auth_refused: true,
+            errors: vec!["the Zimbra server turned the sign-in down".into()],
+            ..Default::default()
+        })
+        .unwrap();
+        rx
+    }
+}
+
+/// A host whose run's last piece says a code of the owner's authenticator app is wanted.
+fn wants_code() -> impl Fn(ZimbraJob) -> mpsc::Receiver<ZimbraMailResult> {
+    |job: ZimbraJob| {
+        let (tx, rx) = mpsc::channel();
+        let r = &job.request;
+        tx.send(ZimbraMailResult {
+            account: r.account,
+            email: r.email.clone(),
+            url: r.url.clone(),
+            username: r.username.clone(),
+            code_needed: true,
+            errors: vec!["this Zimbra account wants the code from your authenticator app".into()],
+            ..Default::default()
+        })
+        .unwrap();
+        rx
+    }
+}
+
+/// A refusal a run of the sign-in before this one brings costs the sign-in now there nothing:
+/// its typed password, its trusted device and its right to be asked for again all stay.
+#[test]
+fn a_refusal_for_a_server_named_since_costs_the_new_one_nothing() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.services.zimbra = Some(Box::new(refused()));
+    a.start_zimbra_mail(id, false, &json!({"password": "pw"})).unwrap();
+    // The account's Zimbra server is changed before the run's last piece; under the new
+    // sign-in's name the credential store holds its trusted device.
+    a.session.mailbox.account_mut(id).unwrap().zimbra.as_mut().unwrap().url = "https://elsewhere.example.org/".into();
+    let key = MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap());
+    store.0.lock().unwrap().insert(key.clone(), "tok\ndev".into());
+    a.secret_cache.insert(key.clone(), "tok\ndev".into());
+    a.poll_zimbra();
+    assert!(!a.sync_refused);
+    assert!(a.passwords.contains_key(&id), "the new sign-in's typed password stays");
+    assert_eq!(store.0.lock().unwrap().get(&key).map(|s| s.as_str()), Some("tok\ndev"), "its trusted device stays");
+    assert_eq!(a.secret_cache.get(&key).map(|s| s.as_str()), Some("tok\ndev"));
+    assert!(!a.jmap_refused.contains(&id), "no mark for a refusal that is nobody's here");
+}
+
+/// A refusal of the fetch that went with what the account still signs in with marks it; one a
+/// fetch of the password typed before brings back late costs the new one nothing.
+#[test]
+fn a_late_refusal_of_a_fetch_with_the_old_password_costs_the_new_one_nothing() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.fetching.with.insert(SignInFor::Background, Secret::new("old"));
+    a.passwords.insert(id, "new".into());
+    let result = GraphFetchResult { account: id, auth_refused: true, ..Default::default() };
+    a.fetch_sign_in_refused(&result, SignInFor::Background);
+    assert!(a.jmap_refused.is_empty(), "that refusal isn't the new password's");
+    a.fetching.with.insert(SignInFor::Background, Secret::new("new"));
+    a.fetch_sign_in_refused(&result, SignInFor::Background);
+    assert!(a.jmap_refused.contains(&id));
+}
+
+/// A run that wants a code marks the account the same whether the owner asked for it or a quiet
+/// round ran it — but only an asked-for one opens the dialog.
+#[test]
+fn a_quiet_run_that_wants_a_code_opens_no_dialog() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.services.zimbra = Some(Box::new(wants_code()));
+    let key = MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap());
+    store.0.lock().unwrap().insert(key.clone(), "tok\ndev".into());
+    a.secret_cache.insert(key.clone(), "tok\ndev".into());
+    // A quiet run: marked and the trusted device let go of, all the same, and no dialog — the
+    // code's question already reached the window with the run's problems.
+    a.start_zimbra_mail(id, true, &json!({"password": "pw"})).unwrap();
+    a.poll_zimbra();
+    assert!(a.jmap_refused.contains(&id));
+    assert!(!a.secret_cache.contains_key(&key) && !store.0.lock().unwrap().contains_key(&key));
+    assert!(a.dialog.is_none() && a.dialog_next.is_none());
+    // One the owner asked for opens it.
+    a.services.zimbra = Some(Box::new(wants_code()));
+    a.start_zimbra_mail(id, false, &json!({"password": "pw"})).unwrap();
+    a.poll_zimbra();
+    let asks = matches!(a.dialog, Some(crate::dialogs::Dialog::ZimbraCode { .. }))
+        || matches!(&a.dialog_next, Some(next) if matches!(next.dialog, crate::dialogs::Dialog::ZimbraCode { .. }));
+    assert!(asks, "the code is asked for");
+}

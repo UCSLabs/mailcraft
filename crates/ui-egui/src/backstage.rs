@@ -19,6 +19,9 @@ pub const PAGES: &[(&str, &str, &str)] = &[
     ("about", "About", "help"),
 ];
 
+/// The height of the Exit footer at the foot of the column.
+const EXIT_FOOT: f32 = 46.0;
+
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let top = if app.integrated_titlebar { crate::chrome::MAC_TITLE_BAR } else { 0.0 };
@@ -46,30 +49,87 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
             let _ = app.run("ui.backstage", json!({"value": false}));
         }
         ui.add_space(10.0);
-        for (code, label, icon) in PAGES {
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
-            let active = app.ui.backstage_page == *code;
-            if active {
-                ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.accent_soft);
-            } else if resp.hovered() {
-                ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.hover);
+        // The pages stand above the Exit footer, 36 points a row; when the column is too short for
+        // them (the smallest window at a large interface size) the rows come closer, and below
+        // that the list scrolls, so the footer is never covered (#3375). Exit is added after them,
+        // so Tab reaches Back and the pages before it.
+        let foot = if cfg!(target_arch = "wasm32") { 0.0 } else { EXIT_FOOT + 2.0 };
+        let pages_h = (ui.available_height() - foot).max(0.0);
+        let n = PAGES.len() as f32;
+        let row_h = ((pages_h - 2.0 * (n - 1.0)) / n).clamp(26.0, 36.0);
+        egui::ScrollArea::vertical().max_height(pages_h).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+            for (code, label, icon) in PAGES {
+                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), row_h), Sense::click());
+                if resp.gained_focus() {
+                    resp.scroll_to_me(None);
+                }
+                // Where the item is, for the window's own clicking and the tests (#3375): only the
+                // part the scroll viewport shows, so a row scrolled out of sight is not recorded
+                // with a centre that lands on the Exit footer and quits the app when clicked by name.
+                let visible = r.intersect(ui.clip_rect());
+                if visible.is_positive() {
+                    app.hit.add_key(format!("backstagePage_{code}"), visible);
+                }
+                let active = app.ui.backstage_page == *code;
+                if active {
+                    ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.accent_soft);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.hover);
+                }
+                let ink = if active { t.accent_soft_text } else { ink };
+                if active {
+                    let mark = if crate::rtl::is_rtl() { r.max.x - 11.0 } else { r.min.x + 8.0 };
+                    ui.painter().rect_filled(Rect::from_min_size(pos2(mark, r.center().y - 9.0), vec2(3.0, 18.0)), 1.5, t.backstage_mark);
+                }
+                icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 28.0), r.center().y), vec2(16.0, 16.0)), icon, ink, ink);
+                ui.painter().text(
+                    pos2(crate::rtl::x_at(r, 48.0), r.center().y),
+                    crate::rtl::anchor(),
+                    tl!(label),
+                    if active { semibold(13.0) } else { regular(13.0) },
+                    ink,
+                );
+                if resp.clicked() {
+                    let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
+                }
             }
-            let ink = if active { t.accent_soft_text } else { ink };
-            if active {
-                let mark = if crate::rtl::is_rtl() { r.max.x - 11.0 } else { r.min.x + 8.0 };
-                ui.painter().rect_filled(Rect::from_min_size(pos2(mark, r.center().y - 9.0), vec2(3.0, 18.0)), 1.5, t.backstage_mark);
-            }
-            icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 28.0), r.center().y), vec2(16.0, 16.0)), icon, ink, ink);
-            ui.painter().text(
-                pos2(crate::rtl::x_at(r, 48.0), r.center().y),
-                crate::rtl::anchor(),
-                tl!(label),
-                if active { semibold(13.0) } else { regular(13.0) },
-                ink,
+        });
+        // Exit at the foot of the column, as Outlook's File has it (#3375): it quits MailCraft,
+        // where the close button hides it to the system tray when that is on, so leaving no longer
+        // means finding the tray icon. A browser page has no app to quit, so the browser build
+        // has no Exit item.
+        if !cfg!(target_arch = "wasm32") {
+            egui::Panel::bottom("backstage_exit").exact_size(EXIT_FOOT).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(
+                ui,
+                |ui| {
+                    ui.add_space(8.0);
+                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+                    if resp.hovered() {
+                        ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 5.0, ink.linear_multiply(0.14));
+                    }
+                    if resp.has_focus() {
+                        ui.painter().rect_stroke(r.shrink2(vec2(8.0, 2.0)), 5.0, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Inside);
+                    }
+                    icons::paint(
+                        ui.painter(),
+                        Rect::from_center_size(pos2(crate::rtl::x_at(r, 28.0), r.center().y), vec2(16.0, 16.0)),
+                        "exit",
+                        ink,
+                        ink,
+                    );
+                    ui.painter().text(pos2(crate::rtl::x_at(r, 48.0), r.center().y), crate::rtl::anchor(), tl!("Exit"), semibold(13.0), ink);
+                    // For tests and the window's own clicking: where the item stands (#3375).
+                    app.hit.add("backstageExit", 0, r);
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Exit")));
+                    if resp.clicked() {
+                        // The app's own quit, as the tray icon's Quit and the control channel's
+                        // `app.quit` ask it: through the questions about what is being written,
+                        // and never a hide to the tray.
+                        app.quit_requested = true;
+                    }
+                },
             );
-            if resp.clicked() {
-                let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
-            }
         }
     });
     egui::CentralPanel::default()
@@ -188,20 +248,24 @@ pub(crate) fn jmap_line(a: &mailcraft_model::Account) -> String {
     }
 }
 
-/// A Zimbra account's line: the name of its server alone, and why it isn't kept in step, which is
-/// the switch while Zimbra accounts are being tested, and then that the part that does it is not
-/// built.
+/// A Zimbra account's line: the name of its server alone, and why it isn't kept in step, which
+/// while Zimbra accounts are being tested is the switch; a certificate the system doesn't trust
+/// is named — there is no page to decide about it yet.
 pub(crate) fn zimbra_line(app: &MailApp, a: &mailcraft_model::Account) -> String {
     let host = a.zimbra.as_ref().and_then(mailcraft_model::ZimbraServer::host);
     let Some(host) = host else { return tl!("Zimbra · no usable server address").to_string() };
-    if app.session.zimbra {
-        crate::i18n::fmt(tl!("Zimbra {host} · not kept in step yet: this part is not built"), &[("host", host)])
+    let mut line = if app.session.zimbra {
+        crate::i18n::fmt(tl!("Zimbra {host}"), &[("host", host)])
     } else {
         crate::i18n::fmt(
             tl!("Zimbra {host} · not kept in step: Zimbra accounts are switched off (start MailCraft with MAILCRAFT_ZIMBRA=1 to try them)"),
             &[("host", host)],
         )
+    };
+    if app.session.zimbra && app.ews_certificate.contains_key(&a.id) {
+        line = crate::i18n::fmt(tl!("{line} · the server's certificate isn't trusted by this computer"), &[("line", &line)]);
     }
+    line
 }
 
 /// An Exchange server account's line (#252): the name of its server alone. Where it connects, as
@@ -528,6 +592,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         };
         ui.label(egui::RichText::new(place).color(t.text_dim));
     }
+    crate::mailbox_encryption::section(app, ui, t);
     if app.enabled("ui.downloadStoredMailbox")
         && tile(ui, "export", tl!("Download the Stored Mailbox"), tl!("What is kept in this browser now, as it is"), t)
         && let Err(e) = app.run("ui.downloadStoredMailbox", json!({}))
@@ -1052,6 +1117,31 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
     });
+    row(ui, tl!("Dates in the message list"), |ui| {
+        use mailcraft_engine::ListDates;
+        let (cur, today) = (app.session.prefs.list_dates, app.session.local_now());
+        let example = |what: &str, shown: String| crate::i18n::fmt(what, &[("example", &shown)]);
+        let day = crate::dates::numeric(today.date);
+        let time = crate::dates::clock(today, app.session.prefs.twelve_hour);
+        let name = |d: ListDates| match d {
+            ListDates::Auto => tl!("Automatic (as short as possible)").to_string(),
+            ListDates::Date => example(tl!("Whole date ({example})"), day.clone()),
+            ListDates::DateTime => example(tl!("Whole date and time ({example})"), format!("{day} {time}")),
+        };
+        let combo = egui::ComboBox::from_id_salt("opt_list_dates").selected_text(name(cur)).show_ui(ui, |ui| {
+            for (d, code) in [(ListDates::Auto, "auto"), (ListDates::Date, "date"), (ListDates::DateTime, "dateTime")] {
+                if ui.selectable_label(d == cur, name(d)).clicked() {
+                    let _ = app.run("file.options", json!({"listDates": code}));
+                }
+            }
+        });
+        // (Its name for a screen reader, as in `choice_row`.)
+        combo.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Dates in the message list"));
+            info.current_text_value = Some(name(cur));
+            info
+        });
+    });
     row(ui, tl!("Interface theme"), |ui| {
         let cur = app.ui.theme;
         egui::ComboBox::from_id_salt("opt_theme").selected_text(tl!(cur.label())).show_ui(ui, |ui| {
@@ -1159,11 +1249,16 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let label = |w: AfterRemoval| match w {
             AfterRemoval::Below => tl!("Go to the message below"),
             AfterRemoval::Above => tl!("Go to the message above"),
+            AfterRemoval::Heading => tl!("Go on the way I was going"),
         };
         let current = prefs.after_removal;
         let combo = egui::ComboBox::from_id_salt("opt_after_removal").selected_text(label(current)).show_ui(ui, |ui| {
-            for (w, code) in [(AfterRemoval::Below, "below"), (AfterRemoval::Above, "above")] {
-                if ui.selectable_label(w == current, label(w)).clicked() {
+            for (w, code) in [(AfterRemoval::Heading, "heading"), (AfterRemoval::Below, "below"), (AfterRemoval::Above, "above")] {
+                let mut choice = ui.selectable_label(w == current, label(w));
+                if w == AfterRemoval::Heading {
+                    choice = choice.on_hover_text(tl!("The message above after Up, below after Down; below after a click"));
+                }
+                if choice.clicked() {
                     set(app, json!({"afterRemoval": code}));
                 }
             }
@@ -1202,6 +1297,10 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if ui.checkbox(&mut quote, tl!("Include the original message when replying")).changed() {
         set(app, json!({"quoteOnReply": quote}));
     }
+    let mut edit_original = prefs.edit_original;
+    if ui.checkbox(&mut edit_original, tl!("Edit the original message in replies and forwards as part of my text")).changed() {
+        set(app, json!({"editOriginal": edit_original}));
+    }
     let mut lists = prefs.auto_lists;
     if ui
         .checkbox(&mut lists, tl!("Automatic bulleted and numbered lists"))
@@ -1227,6 +1326,14 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     app.hit.add("optionRepliesInWindow", 0, switch.rect);
     if switch.changed() {
         let _ = app.run("ui.repliesInWindow", json!({"value": in_window}));
+    }
+    let mut tidy = app.ui.remove_tracking_codes;
+    let switch = ui.checkbox(&mut tidy, tl!("Remove tracking codes from links I open or copy")).on_hover_text(tl!(
+        "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+    ));
+    app.hit.add("optionRemoveTrackingCodes", 0, switch.rect);
+    if switch.changed() {
+        let _ = app.run("ui.removeTrackingCodes", json!({"value": tidy}));
     }
     row(ui, tl!("Preview lines in the message list"), |ui| {
         egui::ComboBox::from_id_salt("opt_preview").selected_text(prefs.preview_lines.to_string()).show_ui(ui, |ui| {
@@ -1272,6 +1379,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     });
     // (Whose Favorites the folder pane shows, for an account that signs in with Microsoft.)
     crate::favorites_sync::options(app, ui, t);
+    crate::organisation::options(app, ui, t);
     section(ui, tl!("Spelling"), t);
     spelling_options(app, ui, t);
     // Where the system can show them (not in the browser).
@@ -1298,6 +1406,17 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     // Said in the status bar once; kept in sight here for as long as the session lasts.
     if remember && let Some(trouble) = app.secrets_trouble {
         ui.label(egui::RichText::new(crate::store_trouble_notice(trouble)).color(t.text_dim));
+    } else if let Some(said) = app.kept_notice() {
+        ui.label(egui::RichText::new(said).color(t.text_dim));
+        ui.horizontal(|ui| {
+            if ui.button(tl!("Remove Sign-ins")).clicked() {
+                let _ = app.run("ui.rememberSignIn", json!({"value": false}));
+            }
+            // (For entries that aren't there any more, or in a store that is gone.)
+            if ui.button(tl!("Stop Tracking")).on_hover_text(crate::names_forgotten()).clicked() {
+                let _ = app.run("ui.rememberSignIn", json!({"forgetNames": true}));
+            }
+        });
     }
     row(ui, tl!("Microsoft application ID"), |ui| {
         // What Microsoft knows this installation by when an account signs in on its page; an

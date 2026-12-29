@@ -17,12 +17,12 @@
 
 use std::future::{Future, ready};
 use std::sync::Mutex;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, sync_channel};
 
 use mailcraft_model::sync::{GraphFetchResult, ZimbraMailResult};
 use mailcraft_net::{CertificateProblem, NetError};
-use mailcraft_ui_egui::zimbra_mail::{ZimbraFetchJob, ZimbraJob};
+use mailcraft_ui_egui::zimbra_mail::{ZimbraFetchJob, ZimbraJob, ZimbraRevokeJob};
 use mailcraft_zimbra::{Credentials, HttpExchange, HttpRequest, HttpResponse, Secret, TransportError};
 
 /// One HTTPS exchange after another with the server of one account.
@@ -61,6 +61,9 @@ impl Transport {
                 }
                 if let Some(wait) = &answer.retry_after {
                     response = response.with_field("Retry-After", wait);
+                }
+                if let Some(content_type) = &answer.content_type {
+                    response = response.with_field("Content-Type", content_type);
                 }
                 Ok(response)
             }
@@ -102,12 +105,17 @@ fn settled(mut piece: ZimbraMailResult, problem: Option<&CertificateProblem>) ->
     piece
 }
 
-/// What a job signs in with.
-fn credentials(secret: &str, code: Option<&str>, trusted: Option<&(String, String)>) -> Credentials {
+/// What a job signs in with. One copy of each text is made here, into the secrets the host's
+/// `Credentials` is built of (its `Secret` is another type than the window's).
+fn credentials(
+    secret: &mailcraft_model::secret::Secret,
+    code: Option<&mailcraft_model::secret::Secret>,
+    trusted: Option<&(mailcraft_model::secret::Secret, String)>,
+) -> Credentials {
     Credentials {
-        password: Secret::new(secret),
-        code: code.map(Secret::new),
-        trusted: trusted.map(|(token, device)| (Secret::new(token), device.clone())),
+        password: Secret::new(secret.as_str()),
+        code: code.map(|code| Secret::new(code.as_str())),
+        trusted: trusted.map(|(token, device)| (Secret::new(token.as_str()), device.clone())),
     }
 }
 
@@ -126,14 +134,14 @@ pub(crate) fn run_mail(job: ZimbraJob, wake: &egui::Context) -> Receiver<ZimbraM
             return;
         }
         let transport = Transport::new(&request.trusted);
-        let credentials = credentials(&secret, code.as_deref(), trusted.as_ref());
+        let credentials = credentials(&secret, code.as_ref(), trusted.as_ref());
         // The trust the sign-in brought is in the slot before any piece, so that the window finds it
         // with the last one.
         let mut keep = |brought: &mailcraft_zimbra::Trust| {
             if let Some(token) = &brought.token
                 && let Ok(mut slot) = trust.lock()
             {
-                *slot = Some((token.expose().to_string(), brought.device.clone()));
+                *slot = Some((mailcraft_model::secret::Secret::new(token.expose()), brought.device.clone()));
             }
         };
         crate::block_on::block_on(mailcraft_zimbra::sync_mail(&transport, &request, &credentials, &cancel, &mut keep, &mut |piece| {
@@ -148,6 +156,37 @@ pub(crate) fn run_mail(job: ZimbraJob, wake: &egui::Context) -> Receiver<ZimbraM
         log::error!("couldn't start Send/Receive for a Zimbra account: {e}");
     }
     rx
+}
+
+/// Gives a removed Zimbra account's trusted device back to its server on a thread of its own:
+/// one sign-in and `RevokeTrustedDeviceRequest`, fire and forget. Only whether it went through
+/// is said — no address, name or secret is ever written to a log.
+pub(crate) fn run_revoke(job: ZimbraRevokeJob) {
+    let spawned = std::thread::Builder::new().name("zimbra trusted device".into()).spawn(move || {
+        let ZimbraRevokeJob { url, email, username, trusted_certificate, secret, trusted } = job;
+        // The address is checked again before a password is sent to it: the mailbox file that
+        // carried it is hostile too.
+        if mailcraft_model::ZimbraServer::check_url(url.trim()).is_err() {
+            log::warn!("a removed Zimbra account's trusted device could not be given back");
+            return;
+        }
+        let transport = Transport::new(&trusted_certificate);
+        let credentials = Credentials {
+            password: Secret::new(secret.as_str()),
+            trusted: Some((Secret::new(trusted.0.as_str()), trusted.1)),
+            ..Credentials::default()
+        };
+        let done =
+            crate::block_on::block_on(mailcraft_zimbra::revoke_trust(&transport, &url, &username, &email, &credentials, &AtomicBool::new(false)));
+        match done {
+            Ok(()) => log::info!("a removed Zimbra account's trusted device was given back"),
+            // The error's own words are fixed texts: no address, name or secret is in them.
+            Err(e) => log::warn!("a removed Zimbra account's trusted device could not be given back: {e}"),
+        }
+    });
+    if let Err(e) = spawned {
+        log::error!("couldn't give a removed Zimbra account's trusted device back: {e}");
+    }
 }
 
 /// Fetches messages of a Zimbra account whole on a thread of its own.

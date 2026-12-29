@@ -88,10 +88,10 @@ fn named_account(s: &Session, v: &Value) -> Result<Id, CmdError> {
 fn zimbra_account(mb: &Mailbox, account: Id) -> Result<(&Account, &ZimbraServer), CmdError> {
     let a = mb.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if a.kind != AccountKind::Zimbra {
-        return Err(failed!("{name} isn't a Zimbra account", name = a.name));
+        return Err(failed!("{name} isn't a Zimbra account", name = a.shown_name(120)));
     }
     let server = a.zimbra.as_ref().filter(|server| server.problem().is_none());
-    let server = server.ok_or_else(|| failed!("{name} has no Zimbra server address that can be used", name = a.name))?;
+    let server = server.ok_or_else(|| failed!("{name} has no Zimbra server address that can be used", name = a.shown_name(120)))?;
     Ok((a, server))
 }
 
@@ -157,14 +157,14 @@ pub fn zimbra_fetch_request(s: &Session, account: Id, message: Option<Id>, most:
                 .mailbox
                 .message(id)
                 .filter(|m| m.account == account)
-                .ok_or_else(|| failed!("no message with id {id} in {name}", id, name = a.name))?;
+                .ok_or_else(|| failed!("no message with id {id} in {name}", id, name = a.shown_name(120)))?;
             m.server
                 .as_ref()
                 .filter(|server| graph_down::still_to_fetch(&s.mailbox, m) && mailcraft_model::sync::zimbra_id_ok(&server.id))
                 .map(|server| vec![server.id.clone()])
                 .unwrap_or_default()
         }
-        None => graph_down::fetch_queue_passing_over(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable)
+        None => graph_down::fetch_queue_passing_over(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable, None)
             .into_iter()
             .filter(|id| mailcraft_model::sync::zimbra_id_ok(id))
             .collect(),
@@ -230,10 +230,10 @@ fn receiving(mb: &Mailbox, account: Id, email: &str, url: Option<&str>, username
         || (!email.is_empty() && !a.email.trim().eq_ignore_ascii_case(email.trim()))
         || username.is_some_and(|name| name.trim().to_lowercase() != login.to_lowercase())
     {
-        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
+        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.shown_name(120)));
     }
     if url.is_some_and(|url| !server.same_server(url)) {
-        return Err(failed!("this Send/Receive was for the server {name} named before", name = a.name));
+        return Err(failed!("this Send/Receive was for the server {name} named before", name = a.shown_name(120)));
     }
     Ok(a.name.clone())
 }
@@ -440,14 +440,19 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
 
 /// Take in messages of a Zimbra account fetched whole, as a Microsoft account's are
 /// ([`graph_mail::apply_graph_fetch`]), once the result is held to sizes. Not an undo step. Only
-/// for the account they were fetched for.
+/// for the account they were fetched for. One larger than is taken is marked so and not asked for
+/// again, as an Exchange server account's is (#3129): the answer names it once (`tooLarge`).
 pub fn apply_zimbra_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     let account = result.account;
     receiving(&s.mailbox, account, &result.email, None, None)?;
     let result = super::ews_down::bounded_fetch(result);
     let missing: Vec<(Id, String)> = result.missing.iter().map(|id| (account, id.clone())).collect();
-    let answer = graph_mail::apply_graph_fetch(s, result)?;
+    let large = super::ews_mail::take_too_large(s, account, &result);
+    let mut answer = graph_mail::apply_graph_fetch(s, result)?;
     s.graph_unfetchable.extend(missing);
+    if let Some(answer) = answer.as_object_mut() {
+        answer.insert("tooLarge".into(), json!(large));
+    }
     Ok(answer)
 }
 

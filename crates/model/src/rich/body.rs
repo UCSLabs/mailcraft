@@ -92,9 +92,17 @@ pub struct RichBody {
     /// How many times a new undo step was stored. A step put back by redo is not one of these.
     #[serde(skip)]
     undo_pushes: u64,
+    /// The table cell the last undo step changed (place, row, cell), and the pushes it left:
+    /// more typing in that cell joins the step while nothing else was done.
+    #[serde(skip)]
+    cell_step: Option<((usize, usize, usize), u64)>,
     /// The look Format Painter copied, to be put on the next selection.
     #[serde(skip)]
     painter: Option<Style>,
+    /// Where the last paste put text with a look of its own (start, end), and the number of undo
+    /// steps just after it. The offer to take that look off stands while nothing else was edited.
+    #[serde(skip)]
+    pasted_look: Option<(usize, usize, u64)>,
 }
 
 /// A body as stored: plain text (what a message being written held before rich text), or the
@@ -154,13 +162,9 @@ impl RichBody {
     }
 
     /// The style the next typed character takes: what was chosen for it, or the style of the
-    /// character before the caret (a link doesn't grow by typing at its end).
+    /// character before the caret ([`RichText::typing_style_at`]).
     pub fn typing_style(&self) -> Style {
-        self.pending.clone().unwrap_or_else(|| {
-            let mut style = self.text.style_at(self.selection.start());
-            style.link = None;
-            style
-        })
+        self.pending.clone().unwrap_or_else(|| self.text.typing_style_at(self.selection.start()))
     }
 
     /// The look Format Painter copied and has yet to put down.
@@ -217,6 +221,10 @@ impl RichBody {
     /// Drop what Redo would put back. A new edit of another part of the message (the Subject)
     /// does this, as a new edit of the text itself does.
     pub fn clear_redo(&mut self) {
+        // A paste that was undone and is now gone for good leaves nothing to offer.
+        if !self.redo.is_empty() {
+            self.pasted_look = None;
+        }
         self.redo.clear();
     }
 
@@ -232,6 +240,9 @@ impl RichBody {
         }
         if text != self.text && !typing {
             self.push_undo();
+        }
+        if text != self.text {
+            self.pasted_look = None;
         }
         self.text = text;
         self.selection = selection;
@@ -256,6 +267,18 @@ impl RichBody {
         text.append(fragment)?;
         self.push_step(Some(mark));
         self.text = text;
+        self.pending = None;
+        self.typing = None;
+        self.pasted_look = None;
+        Ok(())
+    }
+
+    /// Put `fragment` after the text as paragraphs of its own ([`RichText::append`]), as the
+    /// text the message opened with: no undo step. The selection stays.
+    pub fn append_initial(&mut self, fragment: &RichText) -> Result<(), ModelError> {
+        let mut next = self.text.clone();
+        next.append(fragment)?;
+        self.text = next;
         self.pending = None;
         self.typing = None;
         Ok(())
@@ -427,7 +450,38 @@ impl RichBody {
         })?;
         self.pending = None;
         self.typing = None;
+        let end = self.selection.head;
+        // A paste that changed nothing (the same text over itself) made no undo step and left
+        // Redo as it was: a redo could then put other text where the offer points, so none is made.
+        self.pasted_look = (fragment.has_look() && end > sel.start() && self.redo.is_empty()).then_some((sel.start(), end, self.undo_pushes));
         Ok(())
+    }
+
+    /// The span the last paste filled with text that has a look of its own, while nothing was
+    /// edited since (an undo or a redo that leaves it so counts as nothing).
+    pub fn pasted_look(&self) -> Option<(usize, usize)> {
+        let (from, to, pushes) = self.pasted_look?;
+        (pushes == self.undo_pushes && self.redo.is_empty() && from < to && to <= self.text.len()).then_some((from, to))
+    }
+
+    /// Keep the look of what was pasted: the offer to take it off is dropped.
+    pub fn keep_pasted_look(&mut self) {
+        self.pasted_look = None;
+    }
+
+    /// Take the look off what the last paste put in, as one undo step: it is written as the rest
+    /// of the message is (no bold, italic, underline or highlight; the message's own colour, font
+    /// and size), and a link keeps its address. Lists, alignment and tables stay, and the cells
+    /// lose their backgrounds. Whether there was something to do.
+    pub fn drop_pasted_look(&mut self) -> Result<bool, ModelError> {
+        let Some((from, to)) = self.pasted_look() else { return Ok(false) };
+        self.edit(false, |t, _| {
+            t.format(from, to, &Format::Look(Style::default()))?;
+            t.plain_tables(from, to)
+        })?;
+        self.pasted_look = None;
+        self.typing = None;
+        Ok(true)
     }
 
     /// Remove `[from, to)`; the caret goes where it was.
@@ -557,6 +611,38 @@ impl RichBody {
             Ok(())
         })?;
         self.typing = None;
+        Ok(())
+    }
+
+    /// Make the text of one cell of the table at `at` be `text`, and select the table. With
+    /// `more`, part of the step the last change of that cell made, when nothing was done since.
+    pub fn set_table_cell(&mut self, at: usize, row: usize, cell: usize, text: &str, more: bool) -> Result<(), ModelError> {
+        let key = (at, row, cell);
+        let join = more && self.redo.is_empty() && self.cell_step == Some((key, self.undo_pushes));
+        let pushes = self.undo_pushes;
+        self.edit(join, |t, s| {
+            t.set_table_cell(at, row, cell, text)?;
+            *s = Selection { anchor: at, head: at.saturating_add(1) };
+            Ok(())
+        })?;
+        (self.typing, self.pending) = (None, None);
+        // Only a step this cell's change made is this cell's: an edit that changed nothing leaves
+        // the step before it (a paste, say) to itself.
+        if self.undo_pushes != pushes {
+            self.cell_step = Some((key, self.undo_pushes));
+        }
+        Ok(())
+    }
+
+    /// Put an empty row after the last one of the table at `at` (`column`: an empty column after
+    /// its last one), as one undo step, and select the table.
+    pub fn grow_table(&mut self, at: usize, column: bool) -> Result<(), ModelError> {
+        self.edit(false, |t, s| {
+            if column { t.add_table_column(at) } else { t.add_table_row(at) }?;
+            *s = Selection { anchor: at, head: at.saturating_add(1) };
+            Ok(())
+        })?;
+        (self.typing, self.pending) = (None, None);
         Ok(())
     }
 
@@ -782,6 +868,8 @@ impl RichBody {
         let mark = step.mark.map(swap);
         self.pending = None;
         self.typing = None;
+        // (A cell's next change after an undo or a redo is a step of its own.)
+        self.cell_step = None;
         Step { text: std::mem::replace(&mut self.text, step.text), selection: std::mem::replace(&mut self.selection, step.selection), mark }
     }
 }

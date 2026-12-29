@@ -45,7 +45,8 @@ impl Cards {
         self.store.drop_one(href);
         fits(etag)
             && self.store.bytes().saturating_add(doc.len() as u64) <= crate::dav_raw::MAX_ACCOUNT_RAW
-            && self.store.keep(href, &doc, 0, &std::collections::HashMap::new)
+            && doc.len() <= crate::dav_raw::MAX_RAW
+            && self.store.put(href, doc.into_bytes(), 0, &std::collections::HashMap::new)
     }
 
     pub fn drop_one(&mut self, href: &str) {

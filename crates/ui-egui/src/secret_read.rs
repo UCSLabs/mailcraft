@@ -95,29 +95,24 @@ impl MailApp {
                 // The outgoing server's own password is read only where the account has one
                 // (#1089): an account without it never asks the store for a name it can't have.
                 let kinds: &[&str] = if a.outgoing_own_sign_in { &["password", "refresh", "smtp"] } else { &["password", "refresh"] };
-                kinds.iter().map(|kind| {
-                    let kind = *kind;
-                    Ask {
-                        key: Self::secret_key(kind, a),
-                        // (An Exchange server account is newer than the old names: nothing moves to it;
-                        // nor to either of two accounts with one address: the old name doesn't say
-                        // whose it was, AU3-03.)
-                        old: (migrate && kind != "smtp" && !self.address_shared(&a.email))
-                            .then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a))
-                            .flatten(),
-                    }
-                })
+                kinds
+                    .iter()
+                    .map(|kind| {
+                        let kind = *kind;
+                        Ask {
+                            key: Self::secret_key(kind, a),
+                            // (An Exchange server account is newer than the old names: nothing moves to it;
+                            // nor to either of two accounts with one address: the old name doesn't say
+                            // whose it was, AU3-03.)
+                            old: (migrate && kind != "smtp" && !self.address_shared(&a.email))
+                                .then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a))
+                                .flatten(),
+                        }
+                    })
+                    // A Zimbra account's trusted device, kept as its password is.
+                    .chain((a.kind == mailcraft_model::AccountKind::Zimbra).then(|| Ask { key: Self::secret_key("trust", a), old: None }))
             })
             .collect();
-        // A Zimbra account's trusted device, kept as its password is.
-        asks.extend(
-            self.session
-                .mailbox
-                .accounts
-                .iter()
-                .filter(|a| a.kind == mailcraft_model::AccountKind::Zimbra)
-                .map(|a| Ask { key: Self::secret_key("trust", a), old: None }),
-        );
         // The client secret of an account that signs in with an own identity provider and has one.
         let clients = self
             .session
@@ -183,6 +178,7 @@ impl MailApp {
             Err(mpsc::TryRecvError::Disconnected) => None,
         };
         self.secret_read = None;
+        let forgotten = std::mem::take(&mut self.read_forgotten);
         // A mailbox took the place of the one it was started for: its accounts are not these.
         if opening == self.session.openings()
             && let Some(brought) = brought
@@ -191,13 +187,20 @@ impl MailApp {
             // brings anyway, started before its settings changed, is let go if no account's
             // settings give that name, as a password of the servers' own, any more.)
             let dav_now = self.dav_own_secret_keys();
+            let asked = !brought.answers.is_empty();
             for (key, secret) in brought.answers {
                 let stale = key.starts_with(mailcraft_host::secrets::DAV_PASSWORD) && !dav_now.contains(&key);
                 if let Some(secret) = secret.filter(|_| !stale) {
                     // Noted, as one written here is, so that Remove all data finds it whichever
                     // mailbox is open then (AU3-18).
-                    self.index_secret_key(key.clone());
-                    self.secret_cache.insert(key, secret);
+                    // (Forgotten since: gone, or kept by the store and then noted alone.)
+                    let overtaken = forgotten.get(&key);
+                    if matches!(overtaken, None | Some(crate::Overtaken::Stayed)) {
+                        self.index_secret_key(key.clone());
+                    }
+                    if overtaken.is_none() {
+                        self.secret_cache.insert(key, secret.into());
+                    }
                 }
             }
             for key in brought.moved {
@@ -208,6 +211,9 @@ impl MailApp {
             }
             if let Some(trouble) = brought.trouble {
                 self.note_secret_trouble(trouble);
+            } else if asked {
+                // (The store answers: what it said before is over.)
+                self.secrets_trouble = None;
             }
         }
         // The Send/Receive the owner pressed while it was out goes on, with the answer in.

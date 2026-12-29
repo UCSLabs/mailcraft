@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! People: contacts.
 
+use std::collections::HashMap;
+
 use mailcraft_model::{AccountChoice, Address, Contact, Id, Labeled, Mailbox, PostalAddress};
 use mailcraft_time::Date;
 use serde_json::{Value, json};
@@ -65,7 +67,7 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 const ONE: &str = r#"{"id"?: number} (default: the selected contact). An `id` that names nothing (null, text, 0, a fraction) is refused"#;
-const CONTACT: &str = r#"{"first"?: string, "last"?: string, "displayName"?: string, "company"?: string, "title"?: string, "department"?: string, "nickname"?: string, "email"?: string (primary) | "emails"?: [{"label", "value"}], "phone"?: string | "phones"?: [{"label", "value"}], "address"?: {"label", "street", "city", "region", "postalCode", "country"}, "website"?: string, "birthday"?: "YYYY-MM-DD" | null, "notes"?: string, "categories"?: [string], "favorite"?: bool, "keys"?: [{"keep": number (the card's key at that place, as people.get lists them)} | {"data": base64 (a Public key from a file: an X.509 certificate for mail or an OpenPGP Public key; a private key is refused)}] (the card's keys afterwards, in order; what isn't kept goes), "keepAddressList"?: bool (people.new only: true keeps an address list People shows in view, as Add to Contacts on its card does; by default People shows the contacts), "folder"?: number (people.new only: the contacts folder it goes in, 0 for On this computer; default: the folder the list shows alone (view.peopleFolder); else with one account that keeps contacts, its main folder; with more, the account the list shows, else the folder last used, else that of the first of them down the folder pane that has one to write to)} — in a folder an account's server keeps, it goes to the server too (people.get says "notSent" until it has, and "localOnly": {"emails", "phones", "addresses", "websites": [index]} for the entries its server has no place for, which stay on this computer; nothing is ever refused for that); the list moves to show it"#;
+const CONTACT: &str = r#"{"first"?: string, "last"?: string, "displayName"?: string, "company"?: string, "title"?: string, "department"?: string, "nickname"?: string, "email"?: string (primary) | "emails"?: [{"label", "value"}], "phone"?: string | "phones"?: [{"label", "value"}], "address"?: {"label", "street", "city", "region", "postalCode", "country", "key"?: string (which of the contact's addresses it is, as people.get gives it: kept, however its text changes, its server's entry is edited, with what MailCraft doesn't show of it, while that entry still says what it said when read; a key the contact hasn't, one two addresses give, or one given to what reads as another of its addresses, is kept by none; an address that says what its key's does is that one, unchanged; without one, an address its server has word for word, the only one of its kind, keeps that entry, any other is a new one)} (the first; the others stay) | "addresses"?: [{the same}] (all of them afterwards, in order), "website"?: string, "birthday"?: "YYYY-MM-DD" | null, "notes"?: string, "categories"?: [string], "favorite"?: bool, "keys"?: [{"keep": number (the card's key at that place, as people.get lists them)} | {"data": base64 (a Public key from a file: an X.509 certificate for mail or an OpenPGP Public key; a private key is refused)}] (the card's keys afterwards, in order; what isn't kept goes), "keepAddressList"?: bool (people.new only: true keeps an address list People shows in view, as Add to Contacts on its card does; by default People shows the contacts), "folder"?: number (people.new only: the contacts folder it goes in, 0 for On this computer; default: the folder the list shows alone (view.peopleFolder); else with one account that keeps contacts, its main folder; with more, the account the list shows, else the folder last used, else that of the first of them down the folder pane that has one to write to)} — in a folder an account's server keeps, it goes to the server too (people.get says "notSent" until it has, and "localOnly": {"emails", "phones", "addresses", "websites": [index]} for the entries its server has no place for, which stay on this computer; nothing is ever refused for that); the list moves to show it"#;
 
 fn needs_contact(s: &Session) -> Option<&'static str> {
     if s.sel.contact.is_none() { Some("select a contact first") } else { None }
@@ -78,16 +80,10 @@ fn needs_changeable_contact(s: &Session) -> Option<&'static str> {
     if read_only { Some("this contacts folder can only be read") } else { needs_contact(s) }
 }
 
-/// Whether the account's contacts are read from its server: a Microsoft account's, and a JMAP
-/// account's or one's on a contacts server (CardDAV) once that server has listed an address book
-/// (one that keeps none has nowhere to put a contact).
+/// Whether the account's contacts are read from its server, as its row says
+/// ([`mailcraft_model::AccountRow::can_sync_contacts`]).
 pub fn keeps_contacts(mailbox: &Mailbox, account: Id) -> bool {
-    mailbox.account(account).is_some_and(|a| kept(mailbox, a))
-}
-
-fn kept(mailbox: &Mailbox, a: &mailcraft_model::Account) -> bool {
-    a.keeps_contacts()
-        || ((a.kind == mailcraft_model::AccountKind::Jmap || a.contacts_in_dav()) && mailbox.contact_folders.iter().any(|f| f.account == a.id))
+    mailbox.account_row(account).is_some_and(|a| a.can_sync_contacts())
 }
 
 /// The Exchange server accounts whose organisation's address list can be searched (#1262), down
@@ -122,15 +118,20 @@ fn address_book(s: &mut Session, v: &Value) -> CmdResult {
 
 /// The accounts whose contacts are read from their servers, down the folder pane.
 pub fn contact_accounts(mailbox: &Mailbox) -> Vec<Id> {
-    mailbox.account_rows().into_iter().filter(|a| kept(mailbox, a)).map(|a| a.id).collect()
+    mailbox.account_rows().into_iter().filter(|a| a.can_sync_contacts()).map(|a| a.id).collect()
 }
 
-/// Whether any account's contacts are read from its server ([`contact_accounts`] isn't empty, as
-/// it leaves out an online archive), asked without putting the accounts in the folder pane's
-/// order, and in one pass over them: while On this computer is chosen, [`shows`] asks it of every
-/// contact the list counts.
-fn has_contact_accounts(mailbox: &Mailbox) -> bool {
-    mailbox.accounts.iter().any(|a| !a.is_archive() && kept(mailbox, a))
+/// Whether any account's contacts are read from its server: [`contact_accounts`] isn't empty, as
+/// it leaves out an online archive. Asked without putting the accounts in the folder pane's order,
+/// as it is asked often: of every contact the list counts while On this computer is chosen
+/// ([`shows`]), and by the window each time it draws People. A row ([`Mailbox::account_row`]) goes
+/// over the accounts again, so one is made only for an account
+/// [`mailcraft_model::AccountRow::can_sync_contacts`] may say yes of: one
+/// [`mailcraft_model::Account::keeps_contacts`] says yes of, or one whose JMAP server or contacts
+/// server (CardDAV) has listed an address book ([`Mailbox::has_address_book`]).
+pub fn has_contact_accounts(mailbox: &Mailbox) -> bool {
+    let may_keep = |a: &mailcraft_model::Account| a.keeps_contacts() || mailbox.has_address_book(a);
+    mailbox.accounts.iter().filter(|a| !a.is_archive() && may_keep(a)).any(|a| keeps_contacts(mailbox, a.id))
 }
 
 /// Whose contacts the list shows: what the owner chose, while it means something. With no account
@@ -219,6 +220,75 @@ fn labeled(v: &Value, k: &str) -> Option<Vec<Labeled>> {
     )
 }
 
+/// The postal address `a` says. A field sent back as one of the contact's addresses (`had`) has it
+/// stays as it was, also where it is longer than one typed here may be. Its `key` (which of its
+/// server's addresses it is, as people.get lists it) is kept only where one of `had` has it: a
+/// command can say an address is one the contact has, never make one up.
+fn postal(a: &Value, had: &[PostalAddress]) -> PostalAddress {
+    let field = |key: &str, of: fn(&PostalAddress) -> &String, typed: String| match p::str(a, key) {
+        Some(sent) if had.iter().any(|old| of(old) == sent) => sent.to_string(),
+        _ => typed,
+    };
+    let typed = |key: &str| line(a, key).unwrap_or_default();
+    // (What its entry said comes with the key from the contact, never from the command.)
+    let from = p::str(a, "key").filter(|k| !k.is_empty()).and_then(|k| had.iter().find(|o| o.key == k));
+    PostalAddress {
+        label: field("label", |o| &o.label, line(a, "label").unwrap_or_else(|| "work".into())),
+        street: field("street", |o| &o.street, p::str(a, "street").unwrap_or("").trim().chars().take(500).collect()),
+        city: field("city", |o| &o.city, typed("city")),
+        region: field("region", |o| &o.region, typed("region")),
+        postal_code: field("postalCode", |o| &o.postal_code, typed("postalCode")),
+        country: field("country", |o| &o.country, typed("country")),
+        key: from.map(|o| o.key.clone()).unwrap_or_default(),
+        read_as: from.map(|o| o.read_as.clone()).unwrap_or_default(),
+    }
+}
+
+/// How many of its parts (label, street, …) `a` has as `b` has them.
+fn alike(a: &PostalAddress, b: &PostalAddress) -> usize {
+    let parts = |a: &PostalAddress| [&a.label, &a.street, &a.city, &a.region, &a.postal_code, &a.country].map(String::clone);
+    parts(a).iter().zip(parts(b)).filter(|(a, b)| !a.is_empty() && *a == b).count()
+}
+
+/// Takes the key from each address of `list` that isn't plainly the one its key names, among those
+/// the contact `had`; it is matched by its text then, so the named entry's hidden parts don't follow
+/// it to the wrong address.
+///
+/// - Borrowed (keys paired by position): it says another of the contact's addresses.
+/// - Borrowed and edited in the same command (#3105), as another row with a borrowed key tells: that
+///   one says what this key's address said; or both are on another street than their key's, and
+///   each more like the other's. One row alone tells nothing: an address moved to another's town is
+///   still that address, also where one with no key is added at its old place.
+///   (Two addresses each edited, under their own keys, into more of the other than of themselves
+///   can't be told from a swap: both lose their keys, and with them what their entries hide, rather
+///   than it going to the wrong address.)
+/// - A key more than one of the rest claims says which of them is which no longer: none keeps it.
+fn one_key_each(list: &mut [PostalAddress], had: &[PostalAddress]) {
+    let named = |a: &PostalAddress| had.iter().find(|o| !a.key.is_empty() && o.key == a.key);
+    let borrowed = |a: &PostalAddress| {
+        let Some(own) = named(a).filter(|own| own.text() != a.text()) else { return false };
+        let swapped = |b: &PostalAddress| {
+            named(b).filter(|other| other.key != own.key).is_some_and(|other| {
+                let edited = a.street != own.street && b.street != other.street;
+                (b.text() == own.text() && other.text() != own.text())
+                    || (edited && alike(a, other) > alike(a, own) && alike(b, own) > alike(b, other))
+            })
+        };
+        had.iter().any(|o| o.key != own.key && o.text() == a.text()) || list.iter().any(swapped)
+    };
+    let lost: Vec<bool> = list.iter().map(borrowed).collect();
+    for (a, _) in list.iter_mut().zip(lost).filter(|(_, lost)| *lost) {
+        (a.key, a.read_as) = (String::new(), String::new());
+    }
+    let mut claims: HashMap<String, usize> = HashMap::new();
+    for a in list.iter().filter(|a| !a.key.is_empty()) {
+        *claims.entry(a.key.clone()).or_default() += 1;
+    }
+    for a in list.iter_mut().filter(|a| claims.get(&a.key).is_some_and(|n| *n > 1)) {
+        (a.key, a.read_as) = (String::new(), String::new());
+    }
+}
+
 fn apply(c: &mut Contact, v: &Value) -> Result<(), CmdError> {
     for (key, field) in [
         ("first", &mut c.first),
@@ -264,21 +334,22 @@ fn apply(c: &mut Contact, v: &Value) -> Result<(), CmdError> {
             (None, true) => {}
         }
     }
+    let had = c.addresses.clone();
+    if let Some(list) = v.get("addresses").and_then(Value::as_array) {
+        // (A contact that has more than a hundred, from its server, keeps them.)
+        let most = c.addresses.len().max(100);
+        c.addresses = list.iter().take(most).filter(|a| a.is_object()).map(|a| postal(a, &c.addresses)).filter(|a| !a.is_empty()).collect();
+    }
+    // `address` sets the first one and leaves the others.
     if let Some(a) = v.get("address").filter(|a| a.is_object()) {
-        let addr = PostalAddress {
-            label: line(a, "label").unwrap_or_else(|| "work".into()),
-            street: p::str(a, "street").unwrap_or("").trim().chars().take(500).collect(),
-            city: line(a, "city").unwrap_or_default(),
-            region: line(a, "region").unwrap_or_default(),
-            postal_code: line(a, "postalCode").unwrap_or_default(),
-            country: line(a, "country").unwrap_or_default(),
-        };
+        let addr = postal(a, &c.addresses);
         c.addresses = if addr.is_empty() {
             c.addresses.iter().skip(1).cloned().collect()
         } else {
             std::iter::once(addr).chain(c.addresses.iter().skip(1).cloned()).collect()
         };
     }
+    one_key_each(&mut c.addresses, &had);
     if let Some(w) = line(v, "website") {
         c.websites = if w.is_empty() {
             c.websites.iter().skip(1).cloned().collect()
@@ -368,11 +439,10 @@ pub fn sorted_of(s: &Session, query: &str, account: AccountChoice) -> Vec<Id> {
     let mut v: Vec<&Contact> =
         s.mailbox.contacts.values().map(|c| c.as_ref()).filter(|c| account.shows(&c.origin)).filter(|c| c.matches(query)).collect();
     let by_name = |a: &Contact, b: &Contact| a.file_as().to_lowercase().cmp(&b.file_as().to_lowercase()).then(a.id.cmp(&b.id));
-    // By first name: by the name as the row shows it ("Aisha Rahman", or a display name), #1702.
-    let by_first = |a: &Contact, b: &Contact| a.name().to_lowercase().cmp(&b.name().to_lowercase()).then(a.id.cmp(&b.id));
     match s.view.people_sort {
         PeopleSort::Name => v.sort_by(|a, b| b.favorite.cmp(&a.favorite).then_with(|| by_name(a, b))),
-        PeopleSort::FirstName => v.sort_by(|a, b| b.favorite.cmp(&a.favorite).then_with(|| by_first(a, b))),
+        // By first name: by the name as the row shows it ("Aisha Rahman", or a display name), #1702.
+        PeopleSort::FirstName => v.sort_by_cached_key(|c| (!c.favorite, c.shown_name(crate::columns::SHOWN_NAME).to_lowercase(), c.id)),
         PeopleSort::Categories => v.sort_by(|a, b| by_name(a, b)),
     }
     v.into_iter().map(|c| c.id).collect()
@@ -517,10 +587,12 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
         s.view.module = Module::People;
         return Ok(json!({"id": existing, "existing": true}));
     }
-    // "First Last" splits at the last space; a single word is a first name.
-    let (first, last) = match from.name.trim().rsplit_once(' ') {
+    // "First Last" splits at the last space; a single word is a first name. The name as one
+    // coming in (#454), as `item_from_message` has it.
+    let name = mailcraft_names::incoming(&from.name, 200).unwrap_or_default();
+    let (first, last) = match name.rsplit_once(' ') {
         Some((f, l)) => (f.trim().to_string(), l.trim().to_string()),
-        None => (from.name.trim().to_string(), String::new()),
+        None => (name, String::new()),
     };
     let id = s.mailbox.add_contact(Contact { first, last, emails: vec![Labeled::new("work", from.email)], ..Default::default() });
     s.sel.contact = Some(id);
