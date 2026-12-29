@@ -5621,11 +5621,11 @@ impl Session {
         // review).)
         let same_path = from.is_some() && from == self.path;
         let idents = |mb: &Mailbox| -> std::collections::HashMap<Id, (String, String)> {
-            mb.accounts
-                .iter()
+            mb.account_rows()
+                .into_iter()
                 .map(|a| {
-                    let server = crate::cmd::public_folders::server_of(a).map_or(String::new(), |(u, w)| format!("{u}\u{1}{w}"));
-                    let eligible = crate::cmd::public_folders::eligible(a);
+                    let server = crate::cmd::public_folders::server_of(&a).map_or(String::new(), |(u, w)| format!("{u}\u{1}{w}"));
+                    let eligible = crate::cmd::public_folders::eligible(&a);
                     (a.id, (a.email.clone(), format!("{:?}\u{1}{eligible}\u{1}{server}", a.kind)))
                 })
                 .collect()
