@@ -457,6 +457,7 @@ fn stop_is_offered_for_a_turn_in_line_behind_a_question() {
             browser: true,
             opening: a.session.openings(),
             client: String::new(),
+            refresh_refused: Default::default(),
             rx,
             cancel: Default::default(),
         });
@@ -1066,7 +1067,11 @@ fn a_reload_drops_a_refused_run_still_carrying_its_browse() {
         let listing = a.session.public_folders.get(&account).expect("the listing is kept");
         assert!(listing.failed && !listing.asked, "beside {beside}: the refused run's browse failed: {listing:?}");
         assert!(a.session.driver.round.round().is_empty(), "beside {beside}: nothing goes back in line: {:?}", a.session.driver.round.round());
-        assert_eq!(store.0.lock().unwrap().get(&key).as_deref(), Some("old"), "beside {beside}: a run that never ended says nothing of its password");
+        assert_eq!(
+            store.0.lock().unwrap().get(&key).map(|v| v.as_str()),
+            Some("old"),
+            "beside {beside}: a run that never ended says nothing of its password"
+        );
         drop(tx);
     }
 }

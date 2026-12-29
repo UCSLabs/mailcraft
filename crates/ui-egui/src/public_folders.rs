@@ -39,8 +39,14 @@ fn rows(list: Option<&Value>) -> Vec<Row> {
 pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut String, t: &Tokens) -> bool {
     // (Several Exchange server accounts can each have public folders: the dialog says whose it
     // lists.)
-    let eligible: Vec<(Id, String)> =
-        app.session.mailbox.accounts.iter().filter(|a| mailcraft_engine::cmd::public_folders::eligible(a)).map(|a| (a.id, a.email.clone())).collect();
+    let eligible: Vec<(Id, String)> = app
+        .session
+        .mailbox
+        .account_rows()
+        .into_iter()
+        .filter(|a| mailcraft_engine::cmd::public_folders::eligible(a))
+        .map(|a| (a.id, a.email.clone()))
+        .collect();
     // (The shown account can go while the dialog is open — `account.remove`: the choice moves to
     // a remaining one, and the dialog closes when no account can show public folders (#1365 review).)
     if !eligible.iter().any(|(id, _)| id == account) {
