@@ -39,7 +39,7 @@ fn button(pos: Pos2, pressed: bool) -> Event {
 fn dragging(a: &MailApp, ctx: &egui::Context, to: Pos2) {
     let id = a.session.mailbox.messages.values().find(|m| !m.draft && !m.subject.trim().is_empty()).map(|m| m.id).expect("sample mail");
     frame(ctx, vec![Event::PointerMoved(pos2(100.0, 100.0)), button(pos2(100.0, 100.0), true)], |ctx| {
-        egui::DragAndDrop::set_payload(ctx, MessageDrag(vec![id]));
+        egui::DragAndDrop::set_payload(ctx, MessageDrag(vec![id], Default::default()));
     });
     frame(ctx, vec![Event::PointerMoved(to)], |_| {});
 }
@@ -112,7 +112,7 @@ fn more_messages_than_the_most_are_left_out_and_the_status_bar_says_so() {
     let (mut a, ctx) = (app(), egui::Context::default());
     let id = a.session.mailbox.messages.values().find(|m| !m.draft && !m.subject.trim().is_empty()).map(|m| m.id).expect("sample mail");
     frame(&ctx, vec![Event::PointerMoved(pos2(100.0, 100.0)), button(pos2(100.0, 100.0), true)], |ctx| {
-        egui::DragAndDrop::set_payload(ctx, MessageDrag(vec![id; 21]));
+        egui::DragAndDrop::set_payload(ctx, MessageDrag(vec![id; 21], Default::default()));
     });
     frame(&ctx, vec![Event::PointerMoved(pos2(2000.0, 300.0))], |_| {});
     let mut taken = None;
@@ -137,7 +137,7 @@ fn exchange_message(a: &mut MailApp) -> mailcraft_model::Id {
 /// Drags `ids` out of the window and takes what is written.
 fn dragged_out(a: &mut MailApp, ctx: &egui::Context, ids: Vec<mailcraft_model::Id>) -> Option<super::drag_out::Outgoing> {
     frame(ctx, vec![Event::PointerMoved(pos2(100.0, 100.0)), button(pos2(100.0, 100.0), true)], |ctx| {
-        egui::DragAndDrop::set_payload(ctx, MessageDrag(ids));
+        egui::DragAndDrop::set_payload(ctx, MessageDrag(ids, Default::default()));
     });
     frame(ctx, vec![Event::PointerMoved(pos2(2000.0, 300.0))], |_| {});
     let mut taken = None;

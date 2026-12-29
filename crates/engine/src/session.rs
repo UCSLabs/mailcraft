@@ -5248,10 +5248,14 @@ impl Session {
         self.reading().and_then(|id| self.mailbox.message(id))
     }
 
-    /// The folders that hold deleted mail while a search looks in them too (#3393), else none.
+    /// The folders that hold deleted mail while the search in view looks in them with the rest of
+    /// the mailbox or of every one (#3393), else none: in Deleted Items itself nothing is left out.
     pub(crate) fn searched_bins(&self) -> HashSet<Id> {
         let mb = &self.mailbox;
-        let bins = mb.folders.iter().filter(|f| self.prefs.search_deleted && f.kind == mailcraft_model::FolderKind::Deleted);
+        let looks = self.prefs.search_deleted
+            && matches!(self.view.scope, Scope::Mailbox | Scope::Everywhere)
+            && !mailcraft_model::search::Query::parse(&self.view.search).is_empty();
+        let bins = mb.folders.iter().filter(|f| looks && f.kind == mailcraft_model::FolderKind::Deleted);
         bins.flat_map(|f| mb.subtree(f.id)).collect()
     }
 
@@ -5259,7 +5263,11 @@ impl Session {
     /// search lists deleted messages of it with the others (#3393), only the others. The deleted
     /// ones would be gone for good, or come back out of Deleted Items, with them.
     pub fn taken_of(&self, members: &[Id]) -> Vec<Id> {
-        let bins = self.searched_bins();
+        self.taken_beside(&self.searched_bins(), members)
+    }
+
+    /// [`Session::taken_of`], with the deleted mail's folders ([`Session::searched_bins`]).
+    fn taken_beside(&self, bins: &HashSet<Id>, members: &[Id]) -> Vec<Id> {
         let kept = |id: &&Id| self.mailbox.message(**id).is_some_and(|m| !bins.contains(&m.folder));
         let others: Vec<Id> = members.iter().filter(kept).copied().collect();
         if others.is_empty() { members.to_vec() } else { others }
@@ -5268,6 +5276,19 @@ impl Session {
     /// [`Session::acting_on`], with the list's `rows`: also for a caller that can't fill the list's
     /// cache, such as the question put to the owner about a Delete.
     pub fn acting_on_in(&self, rows: &[Row]) -> Vec<Id> {
+        self.selected_in(rows, &self.searched_bins())
+    }
+
+    /// Every message the selection stands for: [`Session::acting_on`], and the deleted messages of
+    /// a found conversation that it leaves alone (#3393).
+    pub fn selected_whole(&mut self) -> Vec<Id> {
+        let rows = self.rows();
+        self.selected_in(&rows, &HashSet::new())
+    }
+
+    /// The messages the selection stands for in `rows`, without those of a conversation that are in
+    /// `bins` when it has others.
+    fn selected_in(&self, rows: &[Row], bins: &HashSet<Id>) -> Vec<Id> {
         let whole: HashSet<Id> = self.sel.whole.iter().copied().collect();
         let hidden = self.hidden_in(rows);
         // The row each selected message is on top of, and the row of a message it was picked as
@@ -5292,7 +5313,7 @@ impl Session {
                 continue;
             }
             let members = rows_of.get(id).filter(|r| r.conversation() && (whole.contains(id) || (!r.open && r.id == *id)));
-            for x in members.map_or_else(|| vec![*id], |r| self.taken_of(&r.members)) {
+            for x in members.map_or_else(|| vec![*id], |r| self.taken_beside(bins, &r.members)) {
                 if seen.insert(x) {
                     out.push(x);
                 }

@@ -179,6 +179,29 @@ fn after_a_delete_the_selection_leaves_the_message_deleted() {
     assert!(s.mailbox.message(id(s, "report one")).is_some() && s.mailbox.message(id(s, "report two")).is_some());
 }
 
+/// #3393: in Deleted Items itself, with no search or with one of that folder alone, Delete goes on to
+/// the next message as before, whatever searches of the mailbox look in.
+#[test]
+fn in_deleted_items_itself_the_selection_goes_on_after_a_delete() {
+    let mut t = two();
+    let s = &mut t.s;
+    let account = s.mailbox.folder(t.inbox).unwrap().account;
+    let deleted = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    run(s, "file.options", json!({"searchDeleted": true}));
+    for n in 0..4 {
+        put(s, deleted, &format!("report {n}"));
+    }
+    run(s, "folder.select", json!({"id": deleted}));
+    for (query, scope) in [("", "mailbox"), ("report", "folder")] {
+        run(s, "view.search", json!({"query": query, "scope": scope}));
+        let first = s.rows()[0].id;
+        run(s, "mail.select", json!({"id": first}));
+        assert_eq!(run(s, "mail.delete", json!({}))["permanently"], 1);
+        let next = s.rows()[0].id;
+        assert_eq!(s.sel.messages, [next], "search {query:?}");
+    }
+}
+
 /// #3393: a conversation found with a deleted message in it: Delete takes the others to Deleted
 /// Items, and leaves the one there alone.
 #[test]

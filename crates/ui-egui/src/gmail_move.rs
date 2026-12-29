@@ -45,7 +45,7 @@ pub(crate) fn movable(app: &MailApp, dragged: &[Id], category: GmailCategory) ->
 /// let go. Nothing while moves are switched off.
 pub(crate) fn drop_target(app: &mut MailApp, ui: &Ui, resp: &egui::Response, rect: Rect, category: GmailCategory) {
     if let Some(drag) = resp.dnd_hover_payload::<crate::mail_view::MessageDrag>() {
-        let takes = !movable(app, &drag.0, category).is_empty();
+        let takes = !movable(app, &drag.moving(), category).is_empty();
         crate::drag_pointer::note_folder(ui.ctx(), takes);
         if takes {
             let t = Tokens::get(ui.ctx());
@@ -53,7 +53,8 @@ pub(crate) fn drop_target(app: &mut MailApp, ui: &Ui, resp: &egui::Response, rec
         }
     }
     if let Some(drag) = resp.dnd_release_payload::<crate::mail_view::MessageDrag>() {
-        let ids = movable(app, &drag.0, category);
+        let moving = drag.moving();
+        let ids = movable(app, &moving, category);
         if !ids.is_empty() {
             // The selection dragged goes unnamed, so that in conversation view its whole
             // conversation in that Inbox goes along; anything else dragged, as named.
@@ -61,7 +62,7 @@ pub(crate) fn drop_target(app: &mut MailApp, ui: &Ui, resp: &egui::Response, rec
                 ids.sort_unstable();
                 ids
             };
-            let selection = sorted(app.session.acting_on()) == sorted(drag.0.clone());
+            let selection = sorted(app.session.acting_on()) == sorted(moving);
             let params = if selection { json!({"category": category.code()}) } else { json!({"ids": ids, "category": category.code()}) };
             let _ = app.run(SET, params);
         }
