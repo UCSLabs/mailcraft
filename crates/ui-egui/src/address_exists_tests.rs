@@ -104,6 +104,7 @@ impl Rig {
     fn later(&mut self, ms: f64) {
         let existing = &mut self.app.address_lists[0].existing;
         existing.at_ms = existing.at_ms.map(|at| at - ms);
+        existing.until = existing.until.map(|until| until - ms);
         existing.answers.values_mut().for_each(|(_, at)| *at -= ms);
         self.poll();
     }
@@ -152,6 +153,10 @@ fn a_server_that_cant_say_leaves_it_to_the_list() {
     // What it had said by then counts.
     let mut half = rig(&[GONE, HIDDEN], |_| Some(EwsResolveResult { error: Some(String::new()), ..says(&[HIDDEN])? }));
     assert!(!half.offered(GONE) && half.offered(HIDDEN));
+    // That nobody has one is remembered too: only the other is asked about again.
+    let mut some = rig(&[GONE, HIDDEN], |_| Some(EwsResolveResult { nobodys: vec![GONE.into()], ..fails(false)? }));
+    some.later(HOUR);
+    assert_eq!(some.asked(), [vec![GONE, HIDDEN], vec![HIDDEN]]);
     // Working offline: nothing is asked, and nothing waited for.
     let mut offline = rig(&[], |_| says(&[]));
     offline.wrote_to(GONE);
@@ -159,6 +164,28 @@ fn a_server_that_cant_say_leaves_it_to_the_list() {
     assert!(offline.app.offline());
     offline.later(2.0 * HOUR);
     assert!(!offline.offered(GONE) && offline.asked().is_empty());
+}
+
+/// A window nothing goes on in is drawn again when the hour after a failure is over.
+#[test]
+fn a_question_that_failed_wakes_the_window_an_hour_later() {
+    let wakes = |rig: &Rig| {
+        let ctx = egui::Context::default();
+        let mut delay = std::time::Duration::ZERO;
+        for _ in 0..3 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| rig.app.wake_for_lists(ui.ctx()));
+            out.textures_delta.clear();
+            delay = out.viewport_output.values().map(|v| v.repaint_delay).min().unwrap();
+        }
+        delay.as_secs_f64()
+    };
+    let mut busy = rig(&[GONE], |_| fails(false));
+    busy.poll();
+    assert!((3000.0..3700.0).contains(&wakes(&busy)), "{}", wakes(&busy));
+    // Not where the password was turned down: another one typed draws it.
+    let mut refused = rig(&[GONE], |_| fails(true));
+    refused.poll();
+    assert!(wakes(&refused) > 7200.0, "{}", wakes(&refused));
 }
 
 /// A new list doesn't shorten the wait after a failure.
@@ -192,6 +219,14 @@ fn what_a_server_said_before_it_could_not_say_holds_for_two_days() {
     assert!(rig.offered(HIDDEN), "it said so yesterday");
     rig.later(24.0 * HOUR);
     assert_eq!(rig.asked().len(), 3);
+    assert!(!rig.offered(HIDDEN));
+    // Nor longer while the next question has no answer, or none can go.
+    let first = std::cell::Cell::new(true);
+    let mut rig = self::rig(&[HIDDEN], move |_| if first.replace(false) { says(&[HIDDEN]) } else { None });
+    rig.later(25.0 * HOUR);
+    assert!(rig.offered(HIDDEN) && rig.asked().len() == 2);
+    rig.app.execute("sync.offline", json!({"value": true})).unwrap();
+    rig.later(24.0 * HOUR);
     assert!(!rig.offered(HIDDEN));
 }
 

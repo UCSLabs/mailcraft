@@ -109,6 +109,12 @@ impl State {
             Check::is(recipient, TYPES, "Mailbox", &[])?;
             let email = address(recipient)?;
             let is = |other: &String| other.eq_ignore_ascii_case(&email);
+            if self.tips_silent.iter().any(is) {
+                messages.push_str(
+                    "<m:MailTipsResponseMessageType ResponseClass=\"Error\"><m:ResponseCode>ErrorInvalidRecipients</m:ResponseCode></m:MailTipsResponseMessageType>",
+                );
+                continue;
+            }
             let known = self.directory.iter().any(|p| is(&p.email) || p.aliases.iter().any(is))
                 || self.takes_all.iter().any(|domain| email.rsplit_once('@').is_some_and(|(_, at)| at.eq_ignore_ascii_case(domain)));
             messages.push_str(&format!(

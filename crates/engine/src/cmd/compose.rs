@@ -3307,13 +3307,12 @@ fn is_vouched_for(s: &Session, m: &Message) -> bool {
 }
 
 /// Whether mail came from the address `key` in the last 90 days that its server vouches for
-/// ([`is_vouched_for`]). Junk E-mail never counts.
+/// ([`is_vouched_for`]). Junk E-mail never counts. So it is said too of an address there was no room
+/// left to note the mail of: nobody is left out for what wasn't looked at.
 fn writes_still(s: &Session, counts: &SendCounts, key: &str) -> bool {
     let since = s.now().saturating_sub(IN_USE);
-    counts
-        .arrived
-        .get(key)
-        .is_some_and(|ids| ids.iter().rev().filter_map(|id| s.mailbox.message(*id)).any(|m| crate::list::when(m) >= since && is_vouched_for(s, m)))
+    let Some(ids) = counts.arrived.get(key) else { return counts.arrived_full };
+    ids.iter().rev().filter_map(|id| s.mailbox.message(*id)).any(|m| crate::list::when(m) >= since && is_vouched_for(s, m))
 }
 
 /// The people of the lists `typed` fits who are in neither the mail nor the contacts: the first
@@ -3330,11 +3329,13 @@ fn add_colleagues(
     for held in lists {
         // (A contact the list has under a name that fits, where the contact's own doesn't: they come
         // by what is known of them, not last, and so aren't cut off by name.)
-        let known: Vec<u32> = facts
+        let mut known: Vec<(u32, &String)> = facts
             .iter()
             .filter(|(key, fact)| !fact.fits && !people.contains_key(*key))
-            .filter_map(|(key, _)| held.list.whose(key).filter(|at| held.list.person(*at).is_some_and(|p| typed.fits(&p.name, &p.email))))
+            .filter_map(|(key, _)| Some((held.list.whose(key)?, key)))
+            .filter(|(at, _)| held.list.person(*at).is_some_and(|p| typed.fits(&p.name, &p.email)))
             .collect();
+        known.sort_unstable();
         let there: HashSet<u32> = people.keys().filter(|key| !unknown(key)).filter_map(|key| held.list.whose(key)).collect();
         // (By name is the order they are in.)
         let mut first: BTreeSet<u32> = BTreeSet::new();
@@ -3351,11 +3352,14 @@ fn add_colleagues(
                 before = first.last().copied().unwrap_or(u32::MAX);
             }
         });
-        first.extend(known.into_iter().filter(|at| !there.contains(at)));
-        for found in first.into_iter().filter_map(|at| held.list.person(at)) {
+        first.extend(known.iter().map(|(at, _)| *at).filter(|at| !there.contains(at)));
+        for (at, found) in first.into_iter().filter_map(|at| Some((at, held.list.person(at)?))) {
             let key = found.email.to_lowercase();
             let Some(person) = touch(people, &key, &found.email) else { continue };
-            if let Some(fact) = facts.get(&key) {
+            // (The contact may have them under another of their addresses.)
+            let from = known.partition_point(|(of, _)| *of < at);
+            let others = known.iter().skip(from).take_while(|(of, _)| *of == at).map(|(_, other)| *other).filter(|other| **other != key);
+            for fact in std::iter::once(&key).chain(others).filter_map(|address| facts.get(address)) {
                 person.contact = true;
                 person.favorite |= fact.favorite;
                 offer_name(person, &fact.name, NameFrom::Contact, false, 0);
@@ -3629,6 +3633,8 @@ pub(crate) struct SendCounts {
     /// The mail that came from each address in the last 90 days, by lower-cased address: at most
     /// the latest [`MAX_ARRIVED`] or so of each. Junk E-mail isn't in it.
     arrived: HashMap<String, Vec<Id>>,
+    /// `arrived` stopped taking new addresses at [`MAX_SUGGEST_TRACKED`].
+    arrived_full: bool,
     /// The one name each address that may be suggested is shown with, by lower-cased address.
     seen: HashMap<String, Seen>,
     /// `seen` stopped taking new addresses at [`MAX_SUGGEST_TRACKED`].
@@ -3751,7 +3757,7 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         if !outgoing.contains(&m.folder) {
             reports.note(m, at);
             if crate::list::when(m) >= at.saturating_sub(IN_USE) {
-                note_arrived(s, &mut counts.arrived, m);
+                note_arrived(s, &mut counts, m);
             }
             for a in std::iter::once(&m.from).chain(&m.to).chain(&m.cc) {
                 tally(&mut tallies, &mut counts.seen_full, a, m.date);
@@ -3785,19 +3791,23 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
     counts
 }
 
-/// Mail came from the address of `m` lately. Of the older half of many, one that is vouched for
-/// stays: later mail with its `From` forged doesn't push it out.
-fn note_arrived(s: &Session, arrived: &mut HashMap<String, Vec<Id>>, m: &Message) {
+/// Mail came from the address of `m` lately. Of the older half of many, the latest that is vouched
+/// for stays: later mail with its `From` forged doesn't push it out.
+fn note_arrived(s: &Session, counts: &mut SendCounts, m: &Message) {
+    let (arrived, was_full) = (&mut counts.arrived, &mut counts.arrived_full);
     let full = arrived.len() >= MAX_SUGGEST_TRACKED;
     with_lower(m.from.email.trim(), |key| {
         if let Some(ids) = arrived.get_mut(key) {
             if ids.len() >= MAX_ARRIVED.saturating_mul(2) {
-                let older: Vec<Id> = ids.drain(..MAX_ARRIVED).collect();
-                let kept = older.into_iter().rev().find(|id| s.mailbox.message(*id).is_some_and(|m| is_vouched_for(s, m)));
+                // (They are in the order they were added here, not in the one they came in.)
+                let older = ids.drain(..MAX_ARRIVED).filter_map(|id| s.mailbox.message(id)).filter(|m| is_vouched_for(s, m));
+                let kept = older.max_by_key(|m| crate::list::when(m)).map(|m| m.id);
                 ids.splice(..0, kept);
             }
             ids.push(m.id);
-        } else if !full {
+        } else if full {
+            *was_full = true;
+        } else {
             arrived.insert(key.to_string(), vec![m.id]);
         }
     });

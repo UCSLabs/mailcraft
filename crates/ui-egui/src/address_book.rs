@@ -129,6 +129,10 @@ struct Existing {
     failed: bool,
     /// It can be asked now.
     asks: bool,
+    /// It will be when the hour is over: the window is drawn again then.
+    waits: bool,
+    /// When the first of what it said somebody has is no longer taken for true ([`FRESH_MS`]).
+    until: Option<f64>,
     /// `answers` as recipient suggestions ask it, and one more each time they change.
     said: Arc<Asked>,
     version: u64,
@@ -137,6 +141,7 @@ struct Existing {
 impl Existing {
     /// The answer to a question that has ended; the password it was turned down with.
     fn take(&mut self, now: f64) -> Option<u64> {
+        self.expire(now);
         let (pending, about) = self.pending.as_ref()?;
         let result = match pending.rx.try_recv() {
             Ok(result) => result,
@@ -145,22 +150,30 @@ impl Existing {
         };
         self.failed = result.error.is_some();
         let refused = result.auth_refused.then(|| fingerprint(&pending.used.1));
-        let exist: HashSet<String> = result.exist.into_iter().collect();
+        let (exist, nobodys): (HashSet<String>, HashSet<String>) = (result.exist.into_iter().collect(), result.nobodys.into_iter().collect());
         for address in about {
             // (After a failure only what it had said by then is an answer.)
-            if exist.contains(address) || !self.failed {
+            if exist.contains(address) || nobodys.contains(address) || !self.failed {
                 self.answers.insert(address.clone(), (exist.contains(address), now));
             }
         }
         self.pending = None;
-        // (That somebody had an address before the server couldn't say holds for a while, not on.)
-        self.answers.retain(|_, (exists, at)| !*exists || now - *at < FRESH_MS);
         self.hand_over();
         refused
     }
 
+    /// That somebody had an address, before the server couldn't say or wasn't asked, holds for a
+    /// while, not on.
+    fn expire(&mut self, now: f64) {
+        if self.until.is_some_and(|until| now >= until) {
+            self.answers.retain(|_, (exists, at)| !*exists || now - *at < FRESH_MS);
+            self.hand_over();
+        }
+    }
+
     fn hand_over(&mut self) {
         let exist = self.answers.iter().filter(|(_, (exists, _))| *exists).map(|(a, _)| a.clone()).collect();
+        self.until = self.answers.values().filter(|(exists, _)| *exists).map(|(_, at)| at + FRESH_MS).min_by(f64::total_cmp);
         self.said = Arc::new(Asked { exist, asked: self.answers.keys().cloned().collect() });
         self.version = self.version.wrapping_add(1);
     }
@@ -706,7 +719,7 @@ impl MailApp {
     fn wake_for_lists(&self, ctx: &egui::Context) {
         let now = crate::now_ms();
         let lists = self.address_lists.iter().filter(|h| h.pending.is_none()).map(|h| h.at_ms + h.wait_ms());
-        let asks = self.address_lists.iter().filter(|h| h.existing.asks).filter_map(|h| h.existing.at_ms).map(|at| at + ASK_MS);
+        let asks = self.address_lists.iter().filter(|h| h.existing.waits).filter_map(|h| h.existing.at_ms).map(|at| at + ASK_MS);
         let left = lists.chain(asks).map(|at| at - now).filter(|left| *left > 0.0);
         if let Some(left) = left.min_by(f64::total_cmp) {
             ctx.request_repaint_after(std::time::Duration::from_millis(left.min(REFRESH_MS) as u64 + 1));
@@ -727,14 +740,15 @@ impl MailApp {
             let Some(h) = self.address_lists.get_mut(at) else { return };
             h.refused = h.existing.take(now).or(h.refused);
             h.existing.asks = may.contains(&h.account) && !h.existing.failed;
-            let due = h.existing.at_ms.is_none_or(|asked| now - asked >= ASK_MS);
-            if !due || !may.contains(&h.account) || h.existing.pending.is_some() || h.pending.is_some() {
-                continue;
-            }
             let (account, refused) = (h.account, h.refused);
             // (The list's download and this sign in alike: what either was turned down with, neither
             // sends again by itself.)
-            if refused.is_some_and(|refused| self.ews_secret(account).is_none_or(|secret| refused == fingerprint(&secret))) {
+            let waits = may.contains(&account)
+                && refused.is_none_or(|refused| self.ews_secret(account).is_some_and(|secret| refused != fingerprint(&secret)));
+            let Some(h) = self.address_lists.get_mut(at) else { return };
+            h.existing.waits = waits;
+            let due = h.existing.at_ms.is_none_or(|asked| now - asked >= ASK_MS);
+            if !waits || !due || h.existing.pending.is_some() || h.pending.is_some() {
                 continue;
             }
             let lists: Vec<(Id, Held)> = self.address_lists.iter().filter_map(|h| Some((h.account, h.held(now)?))).collect();
