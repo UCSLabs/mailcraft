@@ -21,8 +21,8 @@ use mailcraft_mime_model::WriteOptions;
 use mailcraft_model::device_limits::DeviceRoom;
 use mailcraft_model::gmail::tidy_labels;
 use mailcraft_model::sync::{
-    FolderDelta, FolderState, GmailLabels, GmailSorted, MAX_GMAIL_MOVES, MAX_TRIES, MessageKeywords, Placed, RemoteFlags, RemoteOp, SharedSent,
-    SignInNo, SignedFiling, SyncPhase, SyncRequest, SyncResult, SyncStage, SyncStep, is_shared_sent_copy,
+    FolderDelta, FolderState, GmailLabels, GmailSorted, MAX_GMAIL_MOVES, MAX_TRIES, MessageKeywords, Placed, RemoteFlags, RemoteOp, SharedDeletion,
+    SharedSent, SignInNo, SignedFiling, SyncPhase, SyncRequest, SyncResult, SyncStage, SyncStep, is_shared_sent_copy,
 };
 use mailcraft_model::{Account, Body, FlagStatus, FolderKind, GmailCategory, Id, Message, OAuthProvider, SaslChoice, Security, Server, keywords};
 use mailcraft_proto::ProtoError;
@@ -1127,6 +1127,32 @@ fn namespaces_said(namespaces: &mailcraft_proto::imap::Namespaces) -> Option<mai
     })
 }
 
+/// Which of `deletions`, deletions in a shared mailbox as the mailbox here knew it, the list of this
+/// run in `out` says are none (#1660), each by the path it leaves and the folder it goes into: the
+/// two are in one owner's mailbox no longer, or the folder isn't its Deleted Items, or isn't there.
+/// What the list doesn't say stays as it was known, as it does here.
+fn deletions_astray<'r>(deletions: &'r [SharedDeletion], request: &SyncRequest, out: &SyncResult) -> HashSet<(&'r str, Id)> {
+    if deletions.is_empty() {
+        return HashSet::new();
+    }
+    let listed: HashMap<&str, &mailcraft_model::sync::ListedFolder> = out.listed.iter().map(|f| (f.remote.as_str(), f)).collect();
+    // Whose mailbox the folder is in now, and what it is for there.
+    let now = |remote: &str, was: &'r str| -> (String, FolderKind) {
+        match listed.get(remote).map(|f| (f.theirs, &f.place)) {
+            Some((false, _)) => (String::new(), FolderKind::Custom),
+            Some((true, Some(p))) if out.namespaces.is_some() || !p.owner.trim().is_empty() => (p.owner.trim().to_ascii_lowercase(), p.job),
+            _ => (was.trim().to_ascii_lowercase(), FolderKind::Deleted),
+        }
+    };
+    let gone = |remote: &str| out.listed_all && listed.get(remote).is_none_or(|f| f.holds_only);
+    let stands = |d: &'r SharedDeletion| {
+        let Some(bin) = request.folders.iter().find(|f| f.id == d.to_folder).map(|f| f.remote.as_str()) else { return true };
+        let (owner, job) = now(bin, &d.owner);
+        !gone(bin) && job == FolderKind::Deleted && owner == now(&d.from, &d.owner).0
+    };
+    deletions.iter().filter(|d| !stands(d)).map(|d| (d.from.as_str(), d.to_folder)).collect()
+}
+
 /// The folders of mail a run will read, each with its leaf name and the path of its parent
 /// when the server gives a hierarchy delimiter. The parent may be missing from the list.
 ///
@@ -1417,16 +1443,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     // (Not when the list itself was cut at its caps, #2208: what it left out may be there.)
     let listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS && dropped == 0;
     run.out.listed_all = listed_all;
-    // Those that were a shared mailbox's Deleted Items when the run was asked for, and aren't now, or
-    // aren't there: the mailbox here says what becomes of the mail that waits to go into one.
-    let no_longer = |f: &&FolderState| {
-        request.shared_bins.contains(&f.id)
-            && match places.get(f.remote.as_str()) {
-                Some(p) => !p.owner.trim().is_empty() && p.job != FolderKind::Deleted,
-                None => listed_all && !run.out.listed.iter().any(|there| there.remote == f.remote && !there.holds_only),
-            }
-    };
-    let no_longer_bins: HashSet<Id> = request.folders.iter().filter(no_longer).map(|f| f.id).collect();
+    let astray = deletions_astray(&request.shared_deletions, request, &run.out);
     run.out.created.extend(made.created.iter().cloned());
     if !run.out.listed.is_empty() {
         let found = if run.out.listed.len() == 1 { 1 } else { plan.len().min(MAX_FOLDERS) };
@@ -1446,7 +1463,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     if run.cancelled() {
         return Some(imap);
     }
-    let arrived = push(run, &mut imap, &mailboxes, made, &no_longer_bins)?;
+    let arrived = push(run, &mut imap, &mailboxes, made, &astray)?;
     // Moves between Gmail's categories made here (#911), through Gmail's API: before anything is
     // read, so that what the Inbox's reading says of them agrees.
     gmail_moves(run, host);

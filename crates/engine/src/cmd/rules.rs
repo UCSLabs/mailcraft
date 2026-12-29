@@ -39,7 +39,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("rules.run", "Run Rules Now", "Folder › Clean Up", run)
             .params(r#"{"folder"?: number (default: the folder in view), "id"?: number (that rule alone), "everyAccount"?: bool (true: the rules for every account alone, as the Rules window's All accounts lists them; not with `id`)} — the enabled rules for the folder's account (an online archive's folder: its owner's), those its server keeps too, over the mail in it (not a shared mailbox's folder: the rules leave its mail alone); answers {"matched": how many messages the rules changed, "refused"?: [string] (a line for each rule that couldn't move or delete messages: how many, and why)}"#),
         CommandSpec::new("rules.fromMessage", "Always Move Messages From", "Home › Move", from_message)
-            .params(r#"{"folder": number, "id"?: number, "server"?: bool (as for `rules.add`)} — a rule moving this sender's mail to the folder, run at once over the mail in the message's folder (not for a shared mailbox's message: its rules are its own; for an online archive's, its owner's rule); the window opens the New rule builder filled in instead (`ui.dialog` "rules" with "folder")"#)
+            .params(r#"{"folder": number, "id"?: number, "server"?: bool (as for `rules.add`)} — a rule moving this sender's mail to the folder, run at once over the mail in the message's folder (not for a shared mailbox's message: its rules are its own; for an online archive's, its owner's rule); answers {"id", "matched": how many messages it changed, "refused"?: [string] (as `rules.run`)}; the window opens the New rule builder filled in instead (`ui.dialog` "rules" with "folder")"#)
             .selection(needs_message),
         CommandSpec::new("rules.move", "Move Rule", "Home › Move", move_rule).params(
             r#"{"id": number, "direction": "up"|"down"} — within its list: the rules its account's server keeps, those of this computer for its account, or those for every account (from before rules had accounts; they run after the server's rules and before the account's own of this computer); a rule the server doesn't let be changed moves too, and goes back to its place there if the server won't have it"#,
@@ -930,11 +930,15 @@ fn run(s: &mut Session, v: &Value) -> CmdResult {
         return Err(failed!("no rule with id {id}", id = rule));
     }
     let (matched, refused) = run_on(s, folder, running);
-    let mut answer = json!({"matched": matched});
+    Ok(with_refused(s, json!({"matched": matched}), refused))
+}
+
+/// `answer`, with a line for each rule that couldn't move or delete messages, if any.
+fn with_refused(s: &Session, mut answer: Value, refused: RefusedRules) -> Value {
     if !refused.is_empty() {
         answer["refused"] = json!(refused_rules_said(refused, s.interface_language));
     }
-    Ok(answer)
+    answer
 }
 
 /// The rule `rules.fromMessage` makes from `v`, with no id yet, and the folder the message is in
@@ -989,8 +993,8 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     let id = s.mailbox.alloc_id();
     rule.id = id;
     s.mailbox.rules.push(rule);
-    let (matched, _) = run_on(s, source, Running::One(id));
-    Ok(json!({"id": id, "matched": matched}))
+    let (matched, refused) = run_on(s, source, Running::One(id));
+    Ok(with_refused(s, json!({"id": id, "matched": matched}), refused))
 }
 
 /// Whether a rule is in the list of `account` (0: the rules for every account, from before rules

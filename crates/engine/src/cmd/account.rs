@@ -6,14 +6,14 @@
 //! `sync.apply` takes in what it brought back (`mailcraft_model::sync`). A host with sockets
 //! (`mailcraft-net`, in the desktop app and the CLI) does the part in between.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use mailcraft_model::gmail::MAX_GMAIL_REFUSALS;
 use mailcraft_model::provider::Via;
 use mailcraft_model::sync::{
     Deleted, FlagsPushed, FolderDelta, FolderState, GmailMove, ImapPlace, KeywordsPushed, MAX_FAILING, MAX_GMAIL_MOVES, MAX_PLACES, MAX_TRIES,
-    MessageKeywords, Moved, PLACE_BYTES, Placed, RemoteFlags, RemoteOp, SyncRequest, SyncResult, SyncStage, is_shared_sent_copy, own_sent_copy,
-    same_category, summary_line_in,
+    MessageKeywords, Moved, PLACE_BYTES, Placed, RemoteFlags, RemoteOp, SharedDeletion, SyncRequest, SyncResult, SyncStage, is_shared_sent_copy,
+    own_sent_copy, same_category, summary_line_in,
 };
 use mailcraft_model::{
     Account, AccountKind, ClientAuth, Directory, EwsServer, FlagStatus, Folder, FolderKind, GoaAccount, Id, JmapServer, MailIdentity, Mailbox,
@@ -1928,11 +1928,11 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
             Some(mailcraft_model::sync::SharedSent { message: m.id, to: folder.remote.clone(), to_folder: folder.id })
         })
         .collect();
-    let shared_bins = shared_bins(&s.mailbox, account).into_keys().collect();
+    let shared_deletions = shared_deletions(&s.mailbox, account).into_keys().collect();
     Ok(SyncRequest {
         account: a.clone(),
         folders,
-        shared_bins,
+        shared_deletions,
         outbox,
         max_per_folder: s.prefs.sync_limit,
         ops,
@@ -2824,16 +2824,16 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     on_server.expect(mb, account);
     adopt_listed(mb, account, &mut on_server, &result.listed, result.namespaces.as_ref());
     if !result.listed.is_empty() {
-        let bins = shared_bins(mb, account);
+        let deletions = shared_deletions(mb, account);
         mark_unlisted(mb, account, result);
         sent_copies_follow_shared_sent_items(mb, account);
-        // (Of those moved on here meanwhile too, whose own place stays.)
-        on_server.expect_sent_copies(mb, account);
-        told |= deletions_follow_shared_bins(mb, account, &bins, lang, &mut result.errors);
+        told |= deletions_follow_shared_bins(mb, account, deletions, lang, &mut result.errors, &mut counts);
     }
     if result.listed_all {
         nowhere_for_sent_copies(mb, account, lang, &mut result.errors);
     }
+    // (Of those moved on here meanwhile too, whose own place stays.)
+    on_server.expect_sent_copies(mb, account);
     // What comes whole, and what the rules copy of it, is counted once the rules have had it
     // (#2616): one they deleted for good counts as nothing.
     let last = super::last_message(mb);
@@ -3299,56 +3299,69 @@ fn sent_copies_follow_shared_sent_items(mb: &mut Mailbox, account: Id) {
     }
 }
 
-/// The folders that are the Deleted Items of a mailbox shared with `account`, each with whose: also
-/// one that went from the server's list since, for the mail that waits to go into it.
-fn shared_bins(mb: &Mailbox, account: Id) -> HashMap<Id, String> {
-    let bins = mb.folders.iter().filter(|f| f.account == account && f.is_bin());
-    bins.filter_map(|f| f.owner().map(|owner| (f.id, owner.to_string()))).collect()
+/// The deletions made here in the mailboxes shared with `account` whose server wasn't told yet, each
+/// with its messages: moved from a folder of a mailbox into its Deleted Items, one that went from
+/// the server's list since too. Mail put there from elsewhere is moved, not deleted.
+fn shared_deletions(mb: &Mailbox, account: Id) -> BTreeMap<SharedDeletion, Vec<Id>> {
+    let mut moves: BTreeMap<(&str, Id), Vec<Id>> = BTreeMap::new();
+    for p in &mb.pending {
+        if let Pending::Move { account: a, message, from, to, .. } = p
+            && *a == account
+            && mb.message(*message).is_some_and(|m| m.account == account && m.folder == *to && m.uid == 0)
+        {
+            moves.entry((from.as_str(), *to)).or_default().push(*message);
+        }
+    }
+    let deletion = |from: &str, to: Id| {
+        let owner = mb.folder(to).filter(|f| f.account == account && f.is_bin())?.owner()?;
+        let source = mb.folders.iter().find(|f| f.account == account && f.remote == from)?;
+        let same = source.owner().is_some_and(|o| o.eq_ignore_ascii_case(owner));
+        same.then(|| SharedDeletion { from: from.to_string(), to_folder: to, owner: owner.to_string() })
+    };
+    moves.into_iter().filter_map(|((from, to), ids)| Some((deletion(from, to)?, ids))).collect()
 }
 
-/// Mail deleted here in a shared mailbox, whose server wasn't told yet, goes where that mailbox's
-/// deleted mail goes now that the server's list was taken in (`bins`: what [`shared_bins`] said
-/// before): into the folder that is its Deleted Items since, or, when it has none any more, back
-/// where it was, and the owner is told, once for each mailbox (#1660). A folder that went from the
-/// list with no other in its place is waited for until as many listings left it out as take any
-/// folder for gone ([`GONE_AFTER`]). Mail put there from elsewhere stays there.
+/// Mail deleted here in a shared mailbox, whose server wasn't told yet (`deletions`: what
+/// [`shared_deletions`] said before), goes where what is deleted in the folder it was in goes now
+/// that the server's list was taken in ([`Mailbox::bin_for`]), or, when that is nowhere any more,
+/// back where it was, and the owner is told, once for each mailbox (#1660). A Deleted Items that
+/// went from the list with no other in its place is waited for until as many listings left it out
+/// as take any folder for gone ([`GONE_AFTER`]). A message that can't go back either, the folder it
+/// was in no longer one that holds mail, stays as one the server doesn't have, told once.
 /// Returns whether any went elsewhere.
 fn deletions_follow_shared_bins(
     mb: &mut Mailbox,
     account: Id,
-    bins: &HashMap<Id, String>,
+    deletions: BTreeMap<SharedDeletion, Vec<Id>>,
     lang: mailcraft_i18n::Lang,
     said: &mut Vec<String>,
+    counts: &mut Counts,
 ) -> bool {
-    let mut now = shared_bins(mb, account);
-    now.retain(|bin, _| mb.folder(*bin).is_some_and(|f| !f.unlisted));
-    if bins.keys().all(|bin| now.contains_key(bin)) {
-        return false;
-    }
-    let by_remote: HashMap<&str, &Folder> =
-        mb.folders.iter().filter(|f| f.account == account && !f.remote.is_empty()).map(|f| (f.remote.as_str(), f)).collect();
-    let astray: Vec<(Id, Id, Id)> = mb
-        .pending
-        .iter()
-        .filter_map(|p| match p {
-            Pending::Move { account: a, message, from, to, .. } if *a == account && !now.contains_key(to) => Some((*message, from, *to)),
-            _ => None,
-        })
-        .filter_map(|(id, from, to)| {
-            let owner = bins.get(&to)?;
-            let from = by_remote.get(from.as_str()).filter(|f| f.owner().is_some_and(|o| o.eq_ignore_ascii_case(owner)))?;
-            mb.message(id).filter(|m| m.account == account && m.folder == to && m.uid == 0)?;
-            Some((id, from.id, to))
-        })
-        .collect();
     let (mut told, mut any) = (HashSet::new(), false);
-    for (id, from, was) in astray {
-        let Some(owner) = bins.get(&was) else { continue };
-        let there = mb.shared_folder(account, owner, FolderKind::Deleted);
-        if there.is_none() && mb.folder(was).is_none_or(|f| f.unlisted && f.unlisted_runs < GONE_AFTER) {
+    for (SharedDeletion { from, to_folder, owner }, ids) in deletions {
+        let Some(source) = mb.folders.iter().find(|f| f.account == account && f.remote == from) else { continue };
+        let (from, owner) = (source.id, source.owner().unwrap_or(&owner).to_string());
+        let there = mb.bin_for(account, from).ok().flatten();
+        let may_come_back = |f: &Folder| f.unlisted && f.unlisted_runs < GONE_AFTER && f.owner().is_some_and(|o| o.eq_ignore_ascii_case(&owner));
+        if there == Some(to_folder) || (there.is_none() && mb.folder(to_folder).is_some_and(may_come_back)) {
             continue;
         }
-        any |= mb.move_message(id, there.unwrap_or(from)).is_ok();
+        let stay: HashSet<Id> = ids.iter().copied().filter(|id| mb.move_message(*id, there.unwrap_or(from)).is_err()).collect();
+        if !stay.is_empty() {
+            mb.pending.retain(|p| !matches!(p, Pending::Move { account: a, message, .. } if *a == account && stay.contains(message)));
+        }
+        for id in &ids {
+            if stay.contains(id)
+                && let Ok(m) = mb.message_mut(*id)
+            {
+                (m.synced, m.vanished) = (None, false);
+                counts.vanished.push(m.subject.clone());
+            }
+        }
+        if stay.len() == ids.len() {
+            continue;
+        }
+        any = true;
         if there.is_none() && told.insert(owner.to_ascii_lowercase()) {
             said.push(format!("{owner}: {}", lang.t(mailcraft_model::NO_SHARED_DELETED_ITEMS)));
         }

@@ -559,3 +559,25 @@ fn a_message_moved_on_finds_its_copy_in_a_renamed_shared_sent_items() {
         rig.at_rest(id, "Moved and renamed", "INBOX");
     }
 }
+
+/// The copy is up, its answer lost, and another program moved it into the sender's own Sent Items
+/// before the shared ones went from the list: it is known there in the run that says so.
+#[test]
+fn a_copy_moved_into_ones_own_sent_items_is_known_as_the_shared_ones_go() {
+    let mut rig = Rig::new();
+    let id = rig.send("Moved home");
+    rig.cut(true);
+    rig.sync();
+    rig.mend();
+    {
+        let mut world = rig.imap.world();
+        let copies = std::mem::take(&mut world.mailbox(TEAM_SENT).messages);
+        assert_eq!(copies.len(), 1);
+        world.mailbox(OWN_SENT).messages.extend(copies);
+        world.mailboxes.retain(|b| b.raw != TEAM_SENT);
+    }
+    rig.sync();
+    assert_eq!(rig.titled("Moved home"), id, "here once");
+    rig.sync();
+    rig.at_rest(id, "Moved home", OWN_SENT);
+}

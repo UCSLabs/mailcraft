@@ -197,3 +197,12 @@ fn an_owner_is_read_where_the_levels_say_one() {
     let found: Vec<(String, FolderKind)> = placed(&list, &ns).into_iter().map(|(_, owner, job)| (owner, job)).collect();
     assert_eq!(found, [("ann".to_string(), FolderKind::Deleted)]);
 }
+
+/// The account's own namespace inside the other users' decides for what is in it (#1660).
+#[test]
+fn ones_own_namespace_inside_the_other_users_is_nobody_elses() {
+    let ns = Namespaces { personal: vec![space("", '/'), space("Users/me/", '/')], other_users: vec![space("Users/", '/')], ..Default::default() };
+    let list = [mailbox("Users/me/Projects", &[]), mailbox("Users/me/Trash", &["\\Trash"]), mailbox("Users/ann/Trash", &[])];
+    let found: Vec<(String, FolderKind)> = placed(&list, &ns).into_iter().map(|(_, owner, job)| (owner, job)).collect();
+    assert_eq!(found, [(String::new(), FolderKind::Custom), (String::new(), FolderKind::Custom), ("ann".into(), FolderKind::Deleted)]);
+}

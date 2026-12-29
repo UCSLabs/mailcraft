@@ -531,3 +531,80 @@ fn two_rules_of_one_name_are_counted_apart() {
     let line = format!("The rule \"Away\" couldn't move 1 message: {NO_SHARED_DELETED_ITEMS}");
     assert_eq!(answer, json!({"matched": 0, "refused": [line, line]}));
 }
+
+/// A deletion waits while the server's namespaces change, and with them whose mailbox each folder is
+/// in: it never goes into the Deleted Items of somebody else, but where what is deleted there goes now.
+#[test]
+fn a_waiting_deletion_never_goes_into_somebody_elses_deleted_items() {
+    let (alpha, beta) = ("Shared Folders/region/alpha/INBOX", "Shared Folders/region/beta/Trash");
+    let alphas_bin = "Shared Folders/region/alpha/Deleted Items";
+    let longer = "((\"Shared Folders\" \"/\") (\"Shared Folders/region\" \"/\")) NIL";
+    let public = "((\"Shared Folders\" \"/\")) ((\"Shared Folders/region/alpha\" \"/\"))";
+    let refused = format!("alpha: {NO_SHARED_DELETED_ITEMS}");
+    let cases = [(longer, true, alphas_bin, None), (longer, false, alpha, Some(refused)), (public, false, OWN_BIN, None)];
+    for in_pieces in [false, true] {
+        for (now, has_bin, goes, says) in &cases {
+            let mut rig = Rig::with(|world| {
+                world.mailboxes.push(mailbox(alpha, "\\HasNoChildren", 51, &["Alpha"]));
+                world.mailboxes.push(mailbox(beta, "\\HasNoChildren \\Trash", 52, &[]));
+                if *has_bin {
+                    world.mailboxes.push(mailbox(alphas_bin, "\\HasNoChildren", 53, &[]));
+                }
+            });
+            rig.run("mail.delete", json!({"ids": [rig.id("Alpha")]})).unwrap();
+            assert_eq!(rig.here("Alpha").as_deref(), Some(beta), "one owner's, as the server said");
+            rig.imap.world().namespace_others = now.to_string();
+            let said = if in_pieces { rig.sync_in_pieces() } else { rig.sync() };
+            assert_eq!(said, says.iter().cloned().collect::<Vec<_>>(), "{goes}");
+            assert_eq!((rig.here("Alpha").as_deref(), rig.there("Alpha")), (Some(*goes), vec![alpha.to_string()]), "in pieces {in_pieces}");
+            assert_eq!(rig.sync(), Vec::<String>::new());
+            rig.at_rest("Alpha", goes);
+        }
+    }
+}
+
+/// The folder it was deleted from only holds others by the time the deletion is called off: it can't
+/// go back there, stays where it is on this computer, and the owner is told once.
+#[test]
+fn a_deletion_that_cant_go_back_is_kept_here_and_told_once() {
+    let mut rig = Rig::new();
+    rig.run("mail.delete", json!({"ids": [rig.id("Order")]})).unwrap();
+    {
+        let mut world = rig.imap.world();
+        world.mailboxes.retain(|b| b.raw != BIN && b.raw != ORDERS);
+        world.mailboxes.push(mailbox("Shared Folders/team@example.org/Orders/2026", "\\HasNoChildren", 61, &[]));
+    }
+    let said: Vec<String> = (0..4).flat_map(|_| rig.sync()).collect();
+    let kept = "'Order' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only.";
+    assert_eq!(said, [kept]);
+    assert!(rig.s.mailbox.folder(rig.folder(ORDERS)).unwrap().holds_only, "only holds the others");
+    assert_eq!((rig.here("Order").as_deref(), rig.s.mailbox.pending.len()), (Some(BIN), 0));
+}
+
+/// The account's own namespace inside the other users': what is deleted there goes into its own
+/// Deleted Items.
+#[test]
+fn mail_of_ones_own_namespace_inside_the_others_goes_into_ones_own_deleted_items() {
+    let own = "Shared Folders/grace/Projects";
+    let answer = "* NAMESPACE ((\"\" \"/\") (\"Shared Folders/grace/\" \"/\")) ((\"Shared Folders\" \"/\")) NIL\r\n{tag} OK done\r\n";
+    let mut rig = Rig::with(|world| {
+        world.answers = vec![("NAMESPACE".into(), answer.into())];
+        world.mailboxes.push(mailbox(own, "\\HasNoChildren", 71, &["Plan"]));
+    });
+    rig.run("mail.delete", json!({"ids": [rig.id("Plan"), rig.id("One")]})).unwrap();
+    assert_eq!(rig.sync(), Vec::<String>::new());
+    rig.at_rest("Plan", OWN_BIN);
+    rig.at_rest("One", BIN);
+}
+
+/// Always Move answers why its rule couldn't move the mail there is, and keeps the rule.
+#[test]
+fn a_rule_made_from_a_message_says_why_it_couldnt_delete() {
+    let mut rig = Rig::new();
+    let (ivan, own) = (rig.id("Ivan"), rig.folder(OWN_BIN));
+    let answer = rig.run("rules.fromMessage", json!({"id": ivan, "folder": own})).unwrap();
+    let rule = rig.s.mailbox.rules.last().unwrap();
+    let line = format!("The rule \"{}\" couldn't move 1 message: {NO_SHARED_DELETED_ITEMS}", rule.name);
+    assert_eq!(answer, json!({"id": rule.id, "matched": 0, "refused": [line]}));
+    rig.at_rest("Ivan", "Shared Folders/ivan@example.org/INBOX");
+}

@@ -16,20 +16,21 @@ use mailcraft_proto::imap::{Mailbox, Namespace, Namespaces};
 pub(crate) struct Others {
     /// Each namespace's prefix as the server spells it, with its hierarchy delimiter.
     prefixes: Vec<(String, Option<char>)>,
-    /// The same, each with its prefix as the folders' names here are spelt, and whose they are.
+    /// The same and the account's own, each with its prefix as the folders' names here are spelt,
+    /// and whose mailboxes it holds.
     holders: Vec<(String, Holds)>,
     /// Some of the server's answer was left out: a mailbox that is in none of these may be
     /// another user's all the same, and one that is in one may be in a longer one left out.
     in_part: bool,
 }
 
-/// Whose the mailboxes of a namespace of others are.
+/// Whose the mailboxes of a namespace are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Holds {
     /// Other users', each under its owner's name, a level of its own as this delimiter parts them.
     People(char),
-    /// Everyone's: nobody's own.
-    Everyone(Option<char>),
+    /// Nobody else's: everyone's, or the account's own.
+    Nobodys(Option<char>),
     /// Other users', but the owner can't be read from a name: there are no levels, or the
     /// server says that they are everyone's as well.
     Unsaid(Option<char>),
@@ -39,7 +40,7 @@ impl Holds {
     fn delimiter(self) -> Option<char> {
         match self {
             Holds::People(d) => Some(d),
-            Holds::Everyone(d) | Holds::Unsaid(d) => d,
+            Holds::Nobodys(d) | Holds::Unsaid(d) => d,
         }
     }
 }
@@ -49,7 +50,7 @@ enum Whose<'n> {
     /// This owner's, as the server spells it; with the folder's path there (empty for the top of
     /// it) and what parts its levels.
     Of(&'n str, &'n str, char),
-    /// Nobody's own: everyone's, or a level above others' folders.
+    /// Nobody else's: everyone's, the account's own, or a level above others' folders.
     Nobodys,
     /// Somebody's perhaps, and whose isn't known.
     Unknown,
@@ -71,7 +72,9 @@ impl Others {
         });
         let peoples = |ns: &Namespace| namespaces.other_users.iter().any(|one| one.prefix == ns.prefix);
         let shared = namespaces.shared.iter().filter(told_apart).filter(|ns| !peoples(ns));
-        let holders = people.chain(shared.map(|ns| (name(ns), Holds::Everyone(ns.delimiter)))).collect();
+        // (Its own may lie inside the others': `Users/me/` in `Users/`.)
+        let own = namespaces.personal.iter().filter(|ns| !ns.prefix.is_empty());
+        let holders = people.chain(shared.chain(own).map(|ns| (name(ns), Holds::Nobodys(ns.delimiter)))).collect();
         Others { prefixes, holders, in_part: namespaces.incomplete }
     }
 
@@ -99,7 +102,7 @@ impl Others {
         let (prefix, d) = match holder {
             Some((prefix, Holds::People(d))) => (prefix, *d),
             Some((_, Holds::Unsaid(_))) => return Whose::Unknown,
-            Some((_, Holds::Everyone(_))) | None => return Whose::Nobodys,
+            Some((_, Holds::Nobodys(_))) | None => return Whose::Nobodys,
         };
         let rest = name.strip_prefix(prefix.as_str()).unwrap_or_default();
         let rest = rest.strip_prefix(d).unwrap_or(rest);
@@ -147,7 +150,7 @@ impl Others {
     }
 
     /// Where the folder of the path `name`, one that isn't the account's own, belongs, when it is
-    /// none [`Others::places`] has: a level above others' folders; one everyone shares; or `None`,
+    /// none [`Others::places`] has: nobody else's ([`Whose::Nobodys`]); or `None`,
     /// not known ([`Others::whose`]).
     pub(crate) fn place_of(&self, name: &str) -> Option<SharedPlace> {
         match self.whose(name) {
