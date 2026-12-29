@@ -15619,8 +15619,8 @@ msgstr "სხვა შემთხვევაში ისინი კით
 msgid "Out of Office"
 msgstr "ოფისში არ ვარ"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "გასაგზავნები"

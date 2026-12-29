@@ -14868,8 +14868,8 @@ msgstr "Andernfalls werden diese zunächst im Lesebereich geöffnet. Mit „In n
 msgid "Out of Office"
 msgstr "Abwesend"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Postausgang"

@@ -15587,8 +15587,8 @@ msgstr "否则将在阅读窗格中打开，可使用“弹出”将其移到单
 msgid "Out of Office"
 msgstr "外出"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "发件箱"
