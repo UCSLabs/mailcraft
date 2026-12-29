@@ -488,6 +488,10 @@ pub struct Message {
     /// copy that comes down is matched to it by its Message-ID instead of being added.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub synced: Option<RemoteFlags>,
+    /// What the message's IMAP server last said of its categories and its forwarded mark, which
+    /// it keeps as keywords: what differs here was changed here ([`crate::keywords`]).
+    #[serde(skip_serializing_if = "crate::keywords::ServerKeywords::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub keywords: crate::keywords::ServerKeywords,
     /// For an IMAP message too large to download, of which only the header is here: its size on
     /// the server in bytes, as the server gave it (`RFC822.SIZE`); 0 for every other message. For
     /// an Exchange server account's, found too large when it was fetched (#3129): the size its
@@ -610,7 +614,8 @@ pub struct Message {
     #[serde(skip_serializing_if = "is_false")]
     pub vanished: bool,
     /// The server's copy was gone before it could be fetched: only the headers and preview it
-    /// had are here, kept as they are, and nothing will fetch the rest (R3 spec S19).
+    /// had are here, kept as they are, and nothing will fetch the rest (R3 spec S19). Also what lost
+    /// its text or a file in a copy of the mailbox (#3329): a draft, or one that was still to go.
     #[serde(skip_serializing_if = "is_false")]
     pub incomplete: bool,
     /// Some of its header fields, recipients (To, Cc) or categories were left out as it was read,
@@ -970,6 +975,11 @@ impl Message {
         // Kept as sent by the account it was sent from, it is not another account's (#2211 review):
         // that one's server files no copy of it to take it for, nor to delete when it goes.
         self.sent_clear &= account == self.account;
+        if account != self.account {
+            self.keywords.elsewhere();
+        } else if self.synced.is_some() {
+            self.keywords.there_anew();
+        }
         // (One an earlier build kept: it says so now, as any kept since does from the start.)
         if self.sent_kept && account != self.account {
             self.sent_kept_by.get_or_insert(self.account);

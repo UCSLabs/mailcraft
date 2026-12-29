@@ -99,9 +99,9 @@ impl State {
                     Some((
                         0x800F_101F,
                         Value::Texts(
-                            [format!("SMTP:{}", p.email), format!("X500:/o=Example/cn={}", p.name)]
-                                .into_iter()
-                                .chain(p.other_addresses.iter().map(|a| format!("smtp:{a}")))
+                            std::iter::once(format!("SMTP:{}", p.email))
+                                .chain(p.aliases.iter().map(|a| format!("smtp:{a}")))
+                                .chain(std::iter::once(format!("X500:/o=Example/cn={}", p.name)))
                                 .collect(),
                         ),
                     )),

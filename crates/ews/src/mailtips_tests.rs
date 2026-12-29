@@ -22,7 +22,7 @@ fn ask(standin: &StandIn, addresses: &[String]) -> (HashSet<String>, Option<Erro
 fn organisation() -> StandIn {
     let standin = StandIn::new();
     standin.state().directory = vec![
-        Person { other_addresses: vec!["a.byron@example.org".into()], ..Person::new("Ada Lovelace", "ada@example.org") },
+        Person { aliases: vec!["a.byron@example.org".into()], ..Person::new("Ada Lovelace", "ada@example.org") },
         Person { hidden: true, ..Person::new("Alerts", "alerts@example.org") },
     ];
     standin

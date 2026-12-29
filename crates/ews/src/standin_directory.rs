@@ -29,11 +29,13 @@ pub struct Person {
     pub office: String,
     /// Written into its `Contact` as a home phone number, which a client is not to keep.
     pub home: String,
-    /// The other addresses it receives mail at, in the Offline Address Book only.
-    pub other_addresses: Vec<String>,
     /// Its S/MIME certificates, in the Offline Address Book only: the first list goes into
     /// `PidTagUserX509Certificate`, the second into `PidTagAddressBookX509Certificate`.
     pub certificates: (Vec<Vec<u8>>, Vec<Vec<u8>>),
+    /// The other addresses its mailbox takes mail at: proxy addresses `smtp:` in the Offline
+    /// Address Book, and the first two after its own in its `Contact`'s `EmailAddresses` (the
+    /// schema's three entries).
+    pub aliases: Vec<String>,
     /// Takes mail and is in no address list: neither `ResolveNames` nor the Offline Address Book
     /// has it.
     pub hidden: bool,
@@ -107,7 +109,7 @@ impl State {
             Check::is(recipient, TYPES, "Mailbox", &[])?;
             let email = address(recipient)?;
             let is = |other: &String| other.eq_ignore_ascii_case(&email);
-            let known = self.directory.iter().any(|p| is(&p.email) || p.other_addresses.iter().any(is))
+            let known = self.directory.iter().any(|p| is(&p.email) || p.aliases.iter().any(is))
                 || self.takes_all.iter().any(|domain| email.rsplit_once('@').is_some_and(|(_, at)| at.eq_ignore_ascii_case(domain)));
             messages.push_str(&format!(
                 "<m:MailTipsResponseMessageType ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:MailTips><t:RecipientAddress>\
@@ -141,8 +143,9 @@ fn resolution(p: &Person, full: bool) -> String {
     let contact = if full {
         let field = |name: &str, value: &str| if value.is_empty() { String::new() } else { format!("<t:{name}>{}</t:{name}>", escape(value)) };
         format!(
-            "<t:Contact>{}{}{}{}{}{}</t:Contact>",
+            "<t:Contact>{}{}{}{}{}{}{}</t:Contact>",
             field("DisplayName", &p.name),
+            emails(p),
             field("CompanyName", &p.company),
             phones(p),
             field("Department", &p.department),
@@ -153,6 +156,18 @@ fn resolution(p: &Person, full: bool) -> String {
         String::new()
     };
     format!("<t:Resolution>{mailbox}{contact}</t:Resolution>")
+}
+
+/// Its `EmailAddresses`, as Exchange writes a directory entry's: its own address and then its
+/// other addresses, each with its routing type before it, the schema's three keys at most.
+fn emails(p: &Person) -> String {
+    let entries: String = std::iter::once(format!("SMTP:{}", p.email))
+        .chain(p.aliases.iter().map(|a| format!("smtp:{a}")))
+        .take(3)
+        .enumerate()
+        .map(|(i, address)| format!("<t:Entry Key=\"EmailAddress{}\">{}</t:Entry>", i + 1, escape(&address)))
+        .collect();
+    format!("<t:EmailAddresses>{entries}</t:EmailAddresses>")
 }
 
 /// Its `PhoneNumbers`, in the schema's form; none when it has no number.
