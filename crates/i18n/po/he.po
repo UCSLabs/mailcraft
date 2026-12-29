@@ -15680,8 +15680,8 @@ msgstr "אחרת הן נפתחות תחילה בחלונית הקריאה, וש�
 msgid "Out of Office"
 msgstr "מחוץ למשרד"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "דואר יוצא"

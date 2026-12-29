@@ -15666,8 +15666,8 @@ msgstr "De lo contrario, empiezan en el panel de lectura, donde Abrir en ventana
 msgid "Out of Office"
 msgstr "Fuera de la oficina"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Bandeja de salida"

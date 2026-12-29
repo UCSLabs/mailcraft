@@ -15658,8 +15658,8 @@ msgstr "Altrimenti si aprono nel riquadro di lettura, dove Apri in finestra li s
 msgid "Out of Office"
 msgstr "Fuori sede"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Posta in uscita"

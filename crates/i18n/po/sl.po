@@ -15737,8 +15737,8 @@ msgstr "Sicer se začnejo v podoknu za branje, kjer jih Odpri v oknu premakne v 
 msgid "Out of Office"
 msgstr "Zunaj pisarne"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Odpošlji"

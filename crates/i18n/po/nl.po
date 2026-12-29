@@ -15262,8 +15262,8 @@ msgstr "Anders beginnen ze in het leesvenster, waar Loskoppelen ze naar een eige
 msgid "Out of Office"
 msgstr "Niet aanwezig"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Postvak UIT"
