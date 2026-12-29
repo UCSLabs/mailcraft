@@ -308,16 +308,19 @@ impl MailApp {
         self.first_in_line(&self.browses_without_a_run(p), quiet);
     }
 
-    /// Put `accounts` first in line, in their order.
+    /// Put `accounts` first in line, in their order. One that already waits moves up with them; a turn
+    /// the owner asked for stays his.
     fn first_in_line(&mut self, accounts: &[Id], quiet: bool) {
         if self.data_removed {
             return;
         }
-        // (Each goes to the front, so the last put back is first: from the end. One named twice counts
+        // (Each goes to the front, so the last one there is first: from the end. One named twice counts
         // where it is named first.)
+        let line = &mut self.session.driver.round.queue;
         for (at, account) in accounts.iter().enumerate().rev() {
             if !accounts.iter().take(at).any(|earlier| earlier == account) {
-                self.session.driver.round.put_back(*account, quiet);
+                let waited = line.iter().position(|(there, _)| there == account).and_then(|there| line.remove(there));
+                line.push_front((*account, waited.is_none_or(|(_, unasked)| unasked) && quiet));
             }
         }
     }
