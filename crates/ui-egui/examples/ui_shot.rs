@@ -8,6 +8,9 @@
 //! The script is JSON lines: control-channel requests (`{"method": …, "params": …}`, see
 //! `docs/control-protocol.md`), `{"shot": "/abs/out.png"}` to save the window as PNG,
 //! `{"wheel": {"x": x, "y": y, "dx": dx, "dy": dy}}` to send a trackpad movement at a point,
+//! `{"pointer": {"label": "Move", "nth": 0, "dx": 0, "dy": 30, "down": true}}` to move the pointer
+//! to the centre of the `nth` thing with that label (or to `x`, `y`), plus `dx`, `dy`, and press
+//! (`"down": true`) or let go (`false`) the button there: `{"down": true}` then moves of it make a drag,
 //! `{"open": "/abs/file.ics"}` (or a `mailto:` link) as a later start would hand it over (#505),
 //! `{"trust": "/abs/ca.der"}` to trust a certification authority as the system's are (#30),
 //! `{"steps": n}` to run extra frames (a request with `"agent": {"allow": [...]}` comes as the MCP
@@ -57,7 +60,8 @@
 //! `{"host": {"tasksWork": true}}` has every Microsoft account's To Do work, so that the window
 //! asks whether the tasks that exist only here are to be sent to it (#248).
 //! `{"host": {"syncQuestion": "question"}}` puts the question of keeping a Microsoft account in step with
-//! Outlook (#1129) over the window (`"settings"`: its Account Settings). `{"host": {"autoReplies": "on"}}` gives every Microsoft account automatic replies that go out
+//! Outlook (#1129) over the window (`"settings"`: its Account Settings). `{"host": {"categoriesQuestion": "question"}}`
+//! puts the one of keeping an IMAP account's categories on its server (#3355), or its Account Settings. `{"host": {"autoReplies": "on"}}` gives every Microsoft account automatic replies that go out
 //! now, as a server has them; `"readOnly"`, the same read with a sign-in that may not change them.
 //! `{"host": {"categories": "allowed"}}` gives every Microsoft account the list of categories its
 //! server has (four made-up ones, the first time) and lets it be changed there (#661);
@@ -677,7 +681,9 @@ fn stand_in(host: &Arc<Mutex<Host>>) -> Services {
             let dir = tree.lock().map(|host| host.tree_dir.clone()).unwrap_or_default();
             if !dir.is_empty() {
                 // Answered at once from a folder on this computer (`treeDir`).
-                return answered(mailcraft_engine::import_tree::load_path(&dir, None, job.count_only, &job.progress).map_err(|e| e.to_string()));
+                return answered(
+                    mailcraft_engine::import_tree::load_path(&dir, None, job.count_only, &job.room, &job.progress).map_err(|e| e.to_string()),
+                );
             }
             let (tx, rx) = channel();
             if let Ok(mut host) = tree.lock() {
@@ -973,6 +979,10 @@ fn main() {
             if let Some(what) = said.get("syncQuestion").and_then(|v| v.as_str()) {
                 harness.state_mut().stand_in_sync_question(what == "settings");
             }
+            // Whether an IMAP account's categories go to its server, asked now.
+            if let Some(what) = said.get("categoriesQuestion").and_then(|v| v.as_str()) {
+                harness.state_mut().stand_in_categories_question(what == "settings");
+            }
             // Every Microsoft account's automatic replies as a server has them: on (`"on"`), or
             // on and only readable with the sign-in it has (`"readOnly"`).
             if let Some(how) = said.get("autoReplies").and_then(|v| v.as_str()) {
@@ -1063,7 +1073,29 @@ fn main() {
             harness.event(egui::Event::Text(text.to_owned()));
             step_n(&mut harness, 2);
         }
-        if let Some(wheel) = l.get("wheel") {
+        if let Some(pointer) = l.get("pointer") {
+            use egui_kittest::kittest::Queryable;
+            let n = |key: &str| pointer.get(key).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+            let base = match pointer.get("label").and_then(|v| v.as_str()) {
+                Some(label) => {
+                    let nth = pointer.get("nth").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                    harness.query_all_by_label(label).nth(nth).expect("something with that label").rect().center()
+                }
+                None => egui::pos2(n("x"), n("y")),
+            };
+            let at = base + egui::vec2(n("dx"), n("dy"));
+            harness.event(egui::Event::PointerMoved(at));
+            if let Some(pressed) = pointer.get("down").and_then(|v| v.as_bool()) {
+                harness.step();
+                harness.event(egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            step_n(&mut harness, 2);
+        } else if let Some(wheel) = l.get("wheel") {
             let n = |key: &str| wheel.get(key).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
             harness.event(egui::Event::PointerMoved(egui::pos2(n("x"), n("y"))));
             step_n(&mut harness, 1);
