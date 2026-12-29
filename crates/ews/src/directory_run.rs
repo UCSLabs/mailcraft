@@ -2546,6 +2546,10 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut out = Kept::default();
         let mut gone = Vec::new();
         let mut whole = true;
+        // (None of a batch's failed rows was answered when asked for by itself: this read asks for
+        // no more so, but for those asked about by name, which only such an answer says are gone.
+        // What the run may ask stands for the calendars after it.)
+        let mut refused_alone = false;
         let mut batches = ids.chunks(directory::GET_BATCH);
         for batch in batches.by_ref().take(MAX_GET_BATCHES) {
             if room.spent() {
@@ -2605,39 +2609,51 @@ impl<E: HttpExchange> Run<'_, E> {
                     // request. The rows the read depends on most, the ones asked about by
                     // name, are read again one at a time, where an answer can't be mispaired:
                     // the confirmation's own "not found" says the removal, as an out-of-order
-                    // answer once did through its whole batch; the rest stay unread and keep
-                    // the read from claiming to be whole (#1270 review, round 21).)
-                    // (Such an answer is newer than every row of the batch, so they are taken in after
-                    // it: were an id asked for twice in one batch, its other row would be the older
-                    // word, CodeRabbit on #3243.)
+                    // answer once did through its whole batch (#1270 review, round 21).)
+                    // (So are the others whose rows failed, while there is room for what they bring: a
+                    // row recovered so leaves the read whole, one that fails again or can't be asked
+                    // leaves it not whole (#3093).)
+                    // (Such an answer is newer than every row of the batch, also one of the same id
+                    // further down it, as a listing that shifted names an id twice: they are taken in
+                    // after it, CodeRabbit on #3243.)
                     let mut later: Vec<(String, directory::Got)> = Vec::new();
                     let mut settled: HashSet<usize> = HashSet::new();
-                    let mut asked_one = false;
+                    let (mut asked_one, mut any) = (false, false);
                     if get.ids().len() > 1 {
-                        for (at, (id, item)) in get.ids().iter().zip(items.iter()).enumerate() {
-                            if !matches!(item, directory::Got::Failed) || !by_name.contains(id) {
-                                continue;
+                        let mut failed: Vec<(usize, &String)> = get
+                            .ids()
+                            .iter()
+                            .zip(items.iter())
+                            .enumerate()
+                            .filter(|(_, (id, item))| matches!(item, directory::Got::Failed) && (!refused_alone || by_name.contains(id)))
+                            .map(|(at, (id, _))| (at, id))
+                            .collect();
+                        // (Those asked about by name first: they have the first claim to what may
+                        // be asked so in a run.)
+                        failed.sort_by_key(|(_, id)| !by_name.contains(id));
+                        for (at, id) in failed {
+                            if room.spent() && !by_name.contains(id) {
+                                break;
                             }
                             if !asked_one {
-                                log::info!("ews calendar: a batch settled nothing per row; its by-name items read one at a time");
+                                log::info!("ews calendar: a batch answered some rows as errors; those are read one at a time");
                                 asked_one = true;
                             }
-                            // (Past what is asked so in a run: the row stays unread. The held-apart
-                            // rows budget, so calendar retries can't starve the confirmations.)
+                            // (Past what is asked so in a run: the row stays unread.)
                             let Some(left) = self.rows_at_a_time.checked_sub(1) else { break };
                             self.rows_at_a_time = left;
                             let one = directory::GetCalendarItems::new(std::slice::from_ref(id));
                             match self.ask(&one.element(), &|reply| one.answer(reply)).await {
                                 Ok(single) => {
                                     if let Some(got) = single.into_iter().next() {
+                                        any |= !matches!(got, directory::Got::Failed);
                                         // (The same recording the batch answer's rows get above:
                                         // an id whose row becomes a wanted item only through its
                                         // own confirmation is just as settled to stand — a later
                                         // confirmation stopping the run must not leave this id's
                                         // older removal in force, and the stop still goes up
                                         // whole (#1270 review round 29).)
-                                        if expected.contains(id)
-                                            && let directory::Got::Item(event) = &got
+                                        if let directory::Got::Item(event) = &got
                                             && wanted(event)
                                         {
                                             answered.insert(id.clone());
@@ -2653,9 +2669,16 @@ impl<E: HttpExchange> Run<'_, E> {
                                         // them too (#1270 review round 36).)
                                         let mut kind_flip = false;
                                         if let directory::Got::Item(event) = &got {
-                                            kind_flip = expected.contains(id) && !wanted(event) && event.kind != RemoteEventKind::SeriesMaster;
+                                            kind_flip = (expected.contains(id) || answered.contains(id))
+                                                && !wanted(event)
+                                                && event.kind != RemoteEventKind::SeriesMaster;
                                         }
-                                        if matches!(got, directory::Got::Gone) || kind_flip {
+                                        // (A listed one that isn't there no longer stands by the listing's
+                                        // word: an older removal of it stays, #3243 review.)
+                                        if matches!(got, directory::Got::Gone) {
+                                            answered.remove(id);
+                                        }
+                                        if (matches!(got, directory::Got::Gone) && by_name.contains(id)) || kind_flip {
                                             // (The retirement supersedes every earlier answer
                                             // for this id — a wanted answer behind it here or in
                                             // a later batch puts it back (#1270 review
@@ -2671,6 +2694,9 @@ impl<E: HttpExchange> Run<'_, E> {
                                 Err(_) => {}
                             }
                         }
+                        // (This calendar asks no more so in this read. What the run may ask
+                        // stands for the calendars after it, CodeRabbit on #3243.)
+                        refused_alone |= asked_one && !any;
                     }
                     let rows = get.ids().iter().cloned().zip(items).enumerate().filter(|(at, _)| !settled.contains(at));
                     let batch: (Vec<String>, Vec<directory::Got>) = rows.map(|(_, row)| row).unzip();

@@ -4393,7 +4393,7 @@ fn a_by_name_negative_in_a_batch_that_names_nobody_is_confirmed_on_its_own() {
     let not_found =
         r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
     let has_it = r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="s-b" ChangeKey="k-2"/><t:UID>uid-b</t:UID><t:Start>2026-11-02T10:00:00Z</t:Start><t:End>2026-11-02T11:00:00Z</t:End></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#;
-    let server = Script::new(&[response("GetItem", &format!("{nameless}{not_found}")), response("GetItem", has_it)]);
+    let server = Script::new(&[response("GetItem", &format!("{nameless}{not_found}")), response("GetItem", has_it), response("GetItem", nameless)]);
     let mut run = directory_run(&client, &server);
     let mut room = EventsRoom::new();
     let (mut changed, mut answered) = (Vec::new(), BTreeSet::new());
@@ -4414,7 +4414,9 @@ fn a_by_name_negative_in_a_batch_that_names_nobody_is_confirmed_on_its_own() {
     assert!(gone.is_empty(), "the batch's not-found is nobody's word while a row names nothing: {gone:?}");
     assert!(events.iter().any(|e| e.id == "s-b"), "asked on its own the server has the appointment: {events:?}");
     assert!(!whole, "the row that named nothing stays unread");
-    assert_eq!(server.asked().len(), 2, "the negative was asked again one at a time");
+    let asked = server.asked();
+    assert_eq!(asked.len(), 3, "both rows were asked again one at a time");
+    assert!(asked[1].contains("s-b") && !asked[1].contains("s-a") && asked[2].contains("s-a"), "the one asked about by name first: {asked:?}");
 }
 
 /// A mail sign-in that's turned down skips the directory phase altogether: a public-folder
@@ -4573,4 +4575,56 @@ fn a_kind_flip_the_batch_answered_is_carried_over_a_stop_in_the_same_batch() {
     assert!(matches!(stop, Some(Err(Asked::Stop(Stop::Auth)))), "the by-name ask meets 401");
     assert!(changed.is_empty(), "the stop returns before `took` ever sees the batch");
     assert_eq!(said_gone, BTreeSet::from(["s-mix".to_owned()]), "the kind flip the batch answered rides the stop: {said_gone:?}");
+}
+
+/// Answers each item asked for by its id: `ok-…` is there, `gone-…` isn't any more, and anything else
+/// is refused. Keeps how many items each request asked for.
+struct ById(Mutex<Vec<usize>>);
+
+impl crate::http::HttpExchange for ById {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        let ids: Vec<&str> = body.split("<t:ItemId Id=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
+        self.0.lock().unwrap().push(ids.len());
+        let rows: String = ids
+            .iter()
+            .map(|id| match id.split('-').next() {
+                Some("ok") => format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-11-02T10:00:00Z</t:Start><t:End>2026-11-02T11:00:00Z</t:End></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#
+                ),
+                Some("gone") => crate::standin::error_message("GetItem", "ErrorItemNotFound"),
+                _ => crate::standin::error_message("GetItem", "ErrorMailboxStoreUnavailable"),
+            })
+            .collect();
+        Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &rows).into_bytes()))
+    }
+}
+
+/// An item refused in one calendar, also when asked for by itself, doesn't keep the removals of the
+/// next calendar from being confirmed; within one read no more is asked so once a batch's failed
+/// rows were all refused (CodeRabbit on #3243), but for those asked about by name (#3093 review).
+#[test]
+fn an_item_refused_in_one_calendar_leaves_the_next_its_confirmations() {
+    let client = calendar_client();
+    let server = ById(Mutex::default());
+    let mut run = directory_run(&client, &server);
+    let mut read = |ids: &[String], by_name: &[String]| {
+        let (mut changed, mut answered, mut said_gone) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
+        let mut room = EventsRoom::new();
+        let expected = by_name.iter().cloned().collect();
+        let read = run.read_whole(ids, &mut room, by_name, &expected, &mut changed, &|_| true, &mut answered, &mut said_gone);
+        let Some(Ok((events, whole, gone))) = crate::standin::block_on(read) else { panic!("the read didn't answer") };
+        (events.len(), whole, gone)
+    };
+    let refused = ["ok-1".to_owned(), "refused-1".to_owned()];
+    assert_eq!(read(&refused, &refused), (1, false, Vec::new()));
+    let removed = ["gone-1".to_owned(), "gone-2".to_owned()];
+    assert_eq!(read(&removed, &removed), (0, true, removed.to_vec()), "both are confirmed one by one");
+    // (More than one batch, the first with one refused, the second with a removal to confirm.)
+    let mut many: Vec<String> = (0..directory::GET_BATCH - 1).map(|n| format!("ok-{n}")).collect();
+    many.extend(["refused-1", "gone-1", "gone-2"].map(str::to_owned));
+    assert_eq!(read(&many, &removed), (directory::GET_BATCH - 1, false, removed.to_vec()), "asked about by name");
+    assert_eq!(read(&many, &[]), (directory::GET_BATCH - 1, false, Vec::new()), "listed");
+    let batch = directory::GET_BATCH;
+    assert_eq!(*server.0.lock().unwrap(), [2, 1, 2, 1, 1, batch, 1, 2, 1, 1, batch, 1, 2], "how many items each request asked for");
 }
