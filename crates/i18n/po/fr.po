@@ -4750,11 +4750,17 @@ msgstr "Copier les éléments"
 msgid "Copy Link"
 msgstr "Copier le lien"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Copier l'adresse du lien"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Copier le lien d’origine"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -14657,6 +14663,12 @@ msgstr "Ouvrir un fichier de boîte aux lettres"
 msgid "Open Microsoft's page"
 msgstr "Ouvrir la page de Microsoft"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Ouvrir le lien d’origine"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -16618,6 +16630,12 @@ msgstr "Les supprimer"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Retirer les codes de suivi des liens"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "Supprimer votre clé importée"
 
@@ -16755,6 +16773,12 @@ msgstr "Supprimer cette condition"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "Supprimer cette exception"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Retirer les codes de suivi des liens que j’ouvre ou copie"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -20625,6 +20649,12 @@ msgstr "Retirer de votre calendrier la réunion annulée. Personne n'est contact
 #, fuzzy
 msgid "Take this key off the card"
 msgstr "Retirer cette clé de la carte"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "Retire d’un lien les codes connus, comme utm_source, fbclid et gclid. Un lien de suivi qui passe par le serveur de l’expéditeur ou d’un service de sécurité les informe toujours de votre clic."
 
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -25634,6 +25664,12 @@ msgstr "Taille totale"
 #: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/ribbon.rs
 msgid "Tracking"
 msgstr "Suivi"
+
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "Codes de suivi retirés"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

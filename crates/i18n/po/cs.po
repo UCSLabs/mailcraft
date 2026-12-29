@@ -5101,11 +5101,17 @@ msgstr "Kopírovat položky"
 msgid "Copy Link"
 msgstr "Kopírovat odkaz"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Kopírovat adresu odkazu"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Kopírovat původní odkaz"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15188,6 +15194,12 @@ msgstr "Otevřít soubor poštovní schránky"
 msgid "Open Microsoft's page"
 msgstr "Otevřít stránku Microsoftu"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Otevřít původní odkaz"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17178,6 +17190,12 @@ msgstr "Odebrat je"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Odstraňovat sledovací kódy z odkazů"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "Odebrat váš importovaný klíč"
 
@@ -17316,6 +17334,12 @@ msgstr "Odebrat tuto podmínku"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "Odebrat tuto výjimku"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Odstraňovat sledovací kódy z odkazů, které otevírám nebo kopíruji"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -21251,6 +21275,12 @@ msgstr "Odebrat zrušenou schůzku z kalendáře. Nikomu se nic nenapíše."
 #, fuzzy
 msgid "Take this key off the card"
 msgstr "Odebrat tento klíč z karty"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "Odebere z odkazu známé kódy, například utm_source, fbclid a gclid. Sledovací odkaz, který vede přes server odesílatele nebo bezpečnostní služby, o vašem kliknutí jim stále dá vědět."
 
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -26305,6 +26335,12 @@ msgstr "Celková velikost"
 #, fuzzy
 msgid "Tracking"
 msgstr "Sledování"
+
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "Sledovací kódy odebrány"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

@@ -5091,11 +5091,17 @@ msgstr "Másolás"
 msgid "Copy Link"
 msgstr "Hivatkozás másolása"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Linkcím másolása"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Eredeti hivatkozás másolása"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15140,6 +15146,12 @@ msgstr "Postafiókfájl megnyitása"
 msgid "Open Microsoft's page"
 msgstr "A Microsoft oldalának megnyitása"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Eredeti hivatkozás megnyitása"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17125,6 +17137,12 @@ msgstr "Eltávolítás"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Nyomkövető kódok eltávolítása a hivatkozásokból"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "Az importált kulcs eltávolítása"
 
@@ -17263,6 +17281,12 @@ msgstr "Feltétel eltávolítása"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "A kivétel eltávolítása"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Nyomkövető kódok eltávolítása a megnyitott vagy másolt hivatkozásokból"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -21187,6 +21211,12 @@ msgstr "Vedd el a találkozót, amire kifújták a naptáradból."
 #, fuzzy
 msgid "Take this key off the card"
 msgstr "Kulcs eltávolítása a névjegykártyáról"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "Eltávolítja a hivatkozásból az ismert kódokat, például az utm_source, fbclid és gclid kódot. A feladó vagy egy biztonsági szolgáltatás kiszolgálóján átmenő nyomkövető hivatkozás továbbra is jelzi nekik a kattintását."
 
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -26211,6 +26241,12 @@ msgstr "Teljes méret"
 #, fuzzy
 msgid "Tracking"
 msgstr "Nyomon követés"
+
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "Nyomkövető kódok eltávolítva"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
