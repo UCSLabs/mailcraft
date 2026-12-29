@@ -277,6 +277,10 @@ fn a_days_hours_can_touch_three_days_here() {
     let work = work_hours_on(&s, sunday);
     assert_eq!([Sat, Sun, Mon, Tue].map(|day| work.spans(day)), [vec![(1425, 1440)], vec![(0, 1440)], vec![(0, 30)], vec![]]);
     assert_eq!(work.worked().len(), 3);
+    // Said day by day: "00:30" as the end of Saturday's would be Sunday's.
+    let said = s.run("view.workHours", &json!({})).unwrap()["hours"].clone();
+    let part = |day: &str, start: &str, end: &str| json!({"day": day, "start": start, "end": end});
+    assert_eq!(said, json!([part("Sat", "23:45", "24:00"), part("Sun", "00:00", "24:00"), part("Mon", "00:00", "00:30")]));
 }
 
 /// A Work Week shows the days worked in it, not those of the days around the date.

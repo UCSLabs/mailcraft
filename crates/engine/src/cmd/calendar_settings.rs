@@ -68,7 +68,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"calendar": number} — of the calendars that lie over one another, the one whose items are in front; it is also the one being worked in, when it can be changed"#),
         CommandSpec::new("view.workHours", "Working Hours", "File › Options", work_hours_command)
             .pure()
-            .params(r#"{"own"?: bool} — "own": true uses the working hours of the local options even when the account's mailbox has its own, false the mailbox's when it has (default: as it is). Answers the hours in effect: {"days": ["Mon", …], "start": "HH:MM", "end": "HH:MM" (the usual ones; an end past midnight is "24:00"), "hours": [{"day": "Mon", "start": "HH:MM", "end": "HH:MM"}, …] (each working day's; an end before the start is on the day after), "from": "mailbox" | "options", "own": bool}"#),
+            .params(r#"{"own"?: bool} — "own": true uses the working hours of the local options even when the account's mailbox has its own, false the mailbox's when it has (default: as it is). Answers the hours in effect: {"days": ["Mon", …], "start": "HH:MM", "end": "HH:MM" (the usual ones; an end past midnight is "24:00"), "hours": [{"day": "Mon", "start": "HH:MM", "end": "HH:MM"}, …] (each working day's; an end before the start is on the day after; hours that go on to the midnight after that are given day by day), "from": "mailbox" | "options", "own": bool}"#),
         CommandSpec::new("sync.applyMailboxSettings", "Apply Downloaded Mailbox Settings", "Send / Receive", apply_settings_command)
             .pure()
             .params(r#"{"account": number, "email"?: string, "workingHours": {"days": ["monday", …], "start": "HH:MM", "end": "HH:MM", "zone"?: string (what the mailbox calls the time zone they are in), "offset"?: minutes east of UTC of that zone now (without it the times are taken as this computer's)} | null (none: the local options are used)} — the working hours an account's mailbox has, as a host brought them from its server (`mailcraft-net`'s `graph::mailbox_settings`)"#),
@@ -582,8 +582,22 @@ fn clock(minutes: i64) -> String {
 
 fn work_hours_json(s: &Session) -> Value {
     let hours = work_hours(s);
-    let past = |end: i64| if end > DAY_MINUTES { end - DAY_MINUTES } else { end };
-    let each: Vec<Value> = hours.each.iter().map(|(day, start, end)| json!({"day": day, "start": clock(*start), "end": clock(past(*end))})).collect();
+    let said = |day: Weekday, start: i64, end: i64| json!({"day": day, "start": clock(start), "end": clock(end)});
+    let each: Vec<Value> = hours
+        .each
+        .iter()
+        .flat_map(|(day, start, end)| {
+            if *end < 2 * DAY_MINUTES {
+                return vec![said(*day, *start, if *end > DAY_MINUTES { end - DAY_MINUTES } else { *end })];
+            }
+            // Up to the second midnight or past it: each day's part, as an end alone can't say it.
+            let part = |n: i64| {
+                let (from, to) = ((start - n * DAY_MINUTES).max(0), (end - n * DAY_MINUTES).min(DAY_MINUTES));
+                (from < to).then(|| said(Weekday::from_index(i64::from(day.index()) + n), from, to))
+            };
+            (0..3).filter_map(part).collect()
+        })
+        .collect();
     json!({
         "days": hours.days, "start": clock(hours.start), "end": clock(hours.end), "hours": each,
         "from": if hours.from_mailbox { "mailbox" } else { "options" }, "own": s.prefs.own_work_hours,
