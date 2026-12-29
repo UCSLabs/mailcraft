@@ -1847,3 +1847,20 @@ fn a_close_that_waited_is_not_the_next_close() {
     assert!(!w.state().quit_requested && w.state().accounts_page.unsaved());
     assert!(w.state_mut().close_requested(), "the owner's next close leaves them");
 }
+
+/// Open… on General's Rules line opens the rules of the account on the page, whichever account's
+/// folder Mail has in view.
+#[test]
+fn rules_open_for_the_account_on_the_page() {
+    let mut w = window();
+    let work = work(&mut w);
+    let first = w.state().session.mailbox.accounts[0].id;
+    let inbox = w.state().session.mailbox.folder_of_kind(first, mailcraft_model::FolderKind::Inbox).unwrap();
+    w.state_mut().execute("folder.select", json!({"id": inbox})).unwrap();
+    accounts(&mut w, json!({"account": work, "tab": "general"})).unwrap();
+    let open = hit(&w, "accountsKept", crate::accounts_page::kept::What::Rules as u64).center();
+    testing::click(&mut w, open, egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+    let Some(crate::dialogs::Dialog::Form(crate::forms::Form::Rules(rules))) = &w.state().dialog else { panic!("the Rules window") };
+    assert_eq!(rules.shown_account(), work);
+}

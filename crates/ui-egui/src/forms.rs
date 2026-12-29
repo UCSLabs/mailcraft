@@ -6286,7 +6286,9 @@ pub(crate) mod rules {
         pub fn new(s: &Session, params: &Value) -> RulesForm {
             let first_category = s.mailbox.every_category().into_iter().next().map(|c| c.name).unwrap_or_default();
             let mut f = RulesForm { first_category, focus: true, ..Default::default() };
-            f.choose(&s.mailbox, account_in_view(s));
+            // The `account` asked for (File › Accounts, #798), while it has rules; else the one in view.
+            let asked = params.get("account").and_then(Value::as_u64).filter(|id| rule_accounts(&s.mailbox).iter().any(|(a, _)| a == id));
+            f.choose(&s.mailbox, asked.unwrap_or_else(|| account_in_view(s)));
             f.reset();
             // On an empty mailbox the builder is unfolded: there is nothing else to show.
             f.open = s.mailbox.rules.is_empty();
@@ -6299,6 +6301,12 @@ pub(crate) mod rules {
                 f.edit(&s.mailbox, edit_id);
             }
             f
+        }
+
+        /// The account whose rules are shown.
+        #[cfg(test)]
+        pub(crate) fn shown_account(&self) -> Id {
+            self.account
         }
 
         /// The page of rule `id`, filled in to be changed, in the lists' place (Edit Rule); nothing

@@ -166,11 +166,13 @@ way over an app password as over Google sign-in. Only Inbox mail is sorted; arch
 An account whose Inbox Gmail doesn't sort (every message in Primary) shows no categories. The
 browser build doesn't read them; a mailbox opened there keeps what was last read.
 
-In **Account Settings**, under **Gmail categories**:
+In **File › Accounts**, on the account's **General** tab:
 
-- **Show Gmail's categories under the Inbox** (on by default) hides the five when it is off.
-- **Desktop alerts only for mail in Primary** (off by default) keeps new mail that Gmail puts in
-  the other four categories from raising a desktop alert. A rule of yours with **Show a desktop
+- Under **Gmail**, **Show Gmail's categories under the Inbox** (on by default) hides the five when
+  it is off.
+- Under **Alerts and deleting**, **Only for mail in Primary** (off by default; shown while
+  **Desktop alert for new mail** is on) keeps new mail that Gmail puts in the other four
+  categories from raising a desktop alert. A rule of yours with **Show a desktop
   alert** still shows its alert for the mail it acts on, in any category.
 
 ### As tabs above the Inbox
