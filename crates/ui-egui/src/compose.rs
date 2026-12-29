@@ -576,8 +576,14 @@ fn attachment_chip(app: &mut MailApp, ui: &mut Ui, t: &Tokens, compose: u64, ind
     let can_open = app.enabled(command);
     let download = app.services.open_file.is_none();
     let label = format!("{name}  ({size})");
-    let w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(label.clone(), regular(12.0), t.text).size().x).min(260.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(w + 52.0, 26.0), Sense::hover());
+    // The size has room of its own beside the name: a long name is cut, never the size.
+    let (size_font, gap) = (regular(11.5), 8.0);
+    let width = |text: &str, font| ui.ctx().fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, t.text).size().x);
+    let size_w = width(size, size_font.clone());
+    // (Never wider than the pane it is in: the name gives way.)
+    let room = (ui.max_rect().width() - 52.0 - gap - size_w).clamp(40.0, 260.0);
+    let name_w = width(name, regular(12.0)).ceil().min(room);
+    let (rect, _) = ui.allocate_exact_size(vec2(name_w + gap + size_w + 52.0, 26.0), Sense::hover());
     let x = Rect::from_center_size(pos2(rect.max.x - 12.0, rect.center().y), vec2(18.0, 18.0));
     let main = Rect::from_min_max(rect.min, pos2(x.min.x, rect.max.y));
     let id = ui.scope_id().with(("draftAttachment", compose, index));
@@ -591,7 +597,8 @@ fn attachment_chip(app: &mut MailApp, ui: &mut Ui, t: &Tokens, compose: u64, ind
         crate::widgets::bg(ui, main.shrink(1.0), &file, file.has_focus(), t);
     }
     icons::paint(ui.painter(), Rect::from_center_size(pos2(rect.min.x + 13.0, rect.center().y), vec2(16.0, 16.0)), "attach", t.icon, t.accent);
-    paint_clipped(ui.painter(), pos2(rect.min.x + 26.0, rect.center().y), w, &label, regular(12.0), t.text);
+    paint_clipped(ui.painter(), pos2(rect.min.x + 26.0, rect.center().y), name_w, name, regular(12.0), t.text);
+    ui.painter().text(pos2(rect.min.x + 26.0 + name_w + gap, rect.center().y), egui::Align2::LEFT_CENTER, size, size_font, t.text_dim);
     crate::widgets::bg(ui, x, &remove, remove.has_focus(), t);
     icons::paint(ui.painter(), x.shrink(4.0), "close", t.text_dim, t.accent);
     remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Remove Attachment")));

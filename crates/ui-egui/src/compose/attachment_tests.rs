@@ -70,6 +70,44 @@ fn the_draft_chip_opens_by_double_click_menu_and_keyboard_and_removes_separately
     assert_eq!(opened.lock().unwrap().len(), 3);
 }
 
+/// The size stands whole beside the name, however long the name is, and a name with room for it is
+/// not cut.
+#[test]
+fn an_attachments_size_is_always_shown_whole() {
+    let mut h = window("view.mail");
+    let app = h.state_mut();
+    let compose = draft(app, "The entrance", "ZHJhZnQgY29weQ==");
+    let named = [
+        "East Entrance 2026-10-12 11.51.43 (small).mp4",
+        "The minutes of the meeting about the long corridor on the second floor, corrected twice.docx",
+    ];
+    for name in named {
+        app.execute("compose.attach", json!({"compose": compose, "name": name, "data": "ZHJhZnQgY29weQ=="})).unwrap();
+    }
+    app.execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    h.run_steps(5);
+    let chips: Vec<egui::Rect> = (0..3).map(|i| h.state().hit.rect_in(0, "draftAttachment", i).expect("its chip")).collect();
+    let texts: Vec<(egui::Rect, String, bool)> = h
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some((t.galley.rect.translate(t.pos.to_vec2()), t.galley.text().to_owned(), t.galley.elided)),
+            _ => None,
+        })
+        .collect();
+    for (chip, cut) in chips.iter().zip([false, false, true]) {
+        let inside: Vec<_> = texts.iter().filter(|(at, _, _)| chip.contains(at.center())).collect();
+        let [name, size] = inside.as_slice() else { panic!("{inside:?}") };
+        assert_eq!(name.2, cut, "{name:?}");
+        assert!(size.1.contains("10 B") && !size.2, "{size:?}");
+        assert!(name.0.max.x <= size.0.min.x && size.0.max.x <= chip.max.x + 0.5, "{name:?} {size:?} in {chip:?}");
+    }
+    if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+        h.render().unwrap().save(std::path::Path::new(&dir).join("draft-attachments.png")).unwrap();
+    }
+}
+
 #[test]
 fn a_pop_out_opens_its_own_copy_even_with_a_same_named_file_in_the_other_draft() {
     let mut h = window("view.mail");
