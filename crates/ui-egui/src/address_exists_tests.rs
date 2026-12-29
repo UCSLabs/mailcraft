@@ -201,7 +201,6 @@ fn a_new_list_does_not_bring_a_question_that_failed_back_early() {
     assert_ne!(rig.app.address_lists[0].version, version, "another list came");
     let begun = std::time::Instant::now();
     while rig.app.address_lists[0].laying.is_some() {
-        assert!(wakes(&rig) < 1.0, "the window looks again soon");
         assert!(begun.elapsed().as_secs() < 10, "it is laid out");
         std::thread::sleep(std::time::Duration::from_millis(2));
         rig.poll();
@@ -210,6 +209,28 @@ fn a_new_list_does_not_bring_a_question_that_failed_back_early() {
     assert_eq!(rig.asked().len(), 1);
     rig.later(HOUR);
     assert_eq!(rig.asked().len(), 2);
+}
+
+/// While a list is laid out the window looks again soon: nothing else draws it when that is done.
+#[test]
+fn a_list_being_laid_out_wakes_the_window_soon() {
+    let mut rig = rig(&[], |_| None);
+    assert!(wakes(&rig) > 1.0, "{}", wakes(&rig));
+    let (still, laying) = std::sync::mpsc::channel();
+    rig.app.address_lists[0].laying = Some(laying);
+    assert!(wakes(&rig) < 1.0, "{}", wakes(&rig));
+    drop(still);
+}
+
+/// More addresses than a day's questions hold: those never answered go before those answered yesterday.
+#[test]
+fn addresses_never_answered_are_asked_about_first() {
+    let missing: Vec<String> = (0..MAX_ASKED_EXISTING + 2).map(|n| format!("a{n}@example.org")).collect();
+    let answers = missing[..MAX_ASKED_EXISTING].iter().map(|a| (a.clone(), (false, 0.0))).collect();
+    let ask = to_ask(&missing, &answers, REFRESH_MS);
+    assert_eq!(ask.len(), MAX_ASKED_EXISTING);
+    assert_eq!((ask[..2].to_vec(), &ask[2]), (missing[MAX_ASKED_EXISTING..].to_vec(), &missing[0]));
+    assert_eq!(to_ask(&missing, &answers, REFRESH_MS - 1.0), missing[MAX_ASKED_EXISTING..], "today's answers hold");
 }
 
 /// That somebody has an address is remembered for two days of a server that can't say, no longer.
