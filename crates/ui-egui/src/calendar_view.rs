@@ -1720,6 +1720,27 @@ pub(crate) fn ready_once_searched(app: &MailApp, id: &str) -> bool {
     }
 }
 
+/// The guards of the Calendar's Copy, Cut and Paste, before anything is looked at: no parameters
+/// (an empty object, and nothing else: no caller names the items, a start or a calendar), the
+/// Calendar showing, and nothing open over it. `words` are the command's own for each of those
+/// three, in that order.
+fn clipboard_ready(app: &MailApp, p: &Value, words: [&'static str; 3]) -> Result<egui::Context, String> {
+    let [no_parameters, not_the_calendar, something_open] = words;
+    if p.as_object().is_none_or(|named| !named.is_empty()) {
+        return Err(no_parameters.to_string());
+    }
+    if app.session.view.module != mailcraft_engine::Module::Calendar {
+        return Err(not_the_calendar.to_string());
+    }
+    let Some(ctx) = app.ctx.clone() else {
+        return Err(tl!("The window isn't up yet.").to_string());
+    };
+    if !clear_of_the_window(app, &ctx) {
+        return Err(something_open.to_string());
+    }
+    Ok(ctx)
+}
+
 /// `ui.calendarCopy`: the Calendar's Copy as an owner/local-control command — the whole
 /// selected set onto the calendar's clipboard, exactly as the grid's Ctrl+C leaves it
 /// ([`take_for_paste`]), with the items left where they were. It takes no parameters, and answers
@@ -1727,19 +1748,12 @@ pub(crate) fn ready_once_searched(app: &MailApp, id: &str) -> bool {
 /// text or queued acknowledgement. Every guard is here, before anything is taken, so a refusal
 /// leaves the calendar's clipboard, the mailbox and the selection as they were.
 fn calendar_copy(app: &mut MailApp, p: &Value) -> Result<Value, String> {
-    // An empty object, and nothing else: no caller names the items, or asks for a cut.
-    if p.as_object().is_none_or(|named| !named.is_empty()) {
-        return Err(tl!("Copy takes no parameters: it copies what is selected").to_string());
-    }
-    if app.session.view.module != mailcraft_engine::Module::Calendar {
-        return Err(tl!("Open the Calendar first, then copy").to_string());
-    }
-    let Some(ctx) = app.ctx.clone() else {
-        return Err(tl!("The window isn't up yet.").to_string());
-    };
-    if !clear_of_the_window(app, &ctx) {
-        return Err(tl!("Close what is open first, then copy").to_string());
-    }
+    let words = [
+        tl!("Copy takes no parameters: it copies what is selected"),
+        tl!("Open the Calendar first, then copy"),
+        tl!("Close what is open first, then copy"),
+    ];
+    let ctx = clipboard_ready(app, p, words)?;
     let items = take_for_paste(app, &ctx, false)?;
     Ok(json!({"items": items, "cut": false}))
 }
@@ -1747,18 +1761,12 @@ fn calendar_copy(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 /// The Calendar's Cut uses the same clipboard as Ctrl+X. Nothing moves until Paste succeeds;
 /// refused parameters or context leave the existing clipboard, selection and mailbox unchanged.
 fn calendar_cut(app: &mut MailApp, p: &Value) -> Result<Value, String> {
-    if p.as_object().is_none_or(|named| !named.is_empty()) {
-        return Err(tl!("Cut takes no parameters: it cuts what is selected").to_string());
-    }
-    if app.session.view.module != mailcraft_engine::Module::Calendar {
-        return Err(tl!("Open the Calendar first, then cut").to_string());
-    }
-    let Some(ctx) = app.ctx.clone() else {
-        return Err(tl!("The window isn't up yet.").to_string());
-    };
-    if !clear_of_the_window(app, &ctx) {
-        return Err(tl!("Close what is open first, then cut").to_string());
-    }
+    let words = [
+        tl!("Cut takes no parameters: it cuts what is selected"),
+        tl!("Open the Calendar first, then cut"),
+        tl!("Close what is open first, then cut"),
+    ];
+    let ctx = clipboard_ready(app, p, words)?;
     let items = take_for_paste(app, &ctx, true)?;
     Ok(json!({"items": items, "cut": true}))
 }
@@ -1773,19 +1781,12 @@ fn calendar_cut(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 /// so that a refusal leaves the calendar's clipboard, the mailbox, the selection and the undo
 /// history as they were.
 fn calendar_paste(app: &mut MailApp, p: &Value, ask: Ask) -> Result<Value, String> {
-    // An empty object, and nothing else: no caller names the items, the start or the calendar.
-    if p.as_object().is_none_or(|named| !named.is_empty()) {
-        return Err(tl!("Paste takes no parameters: it puts what was copied or cut where a time is picked").to_string());
-    }
-    if app.session.view.module != mailcraft_engine::Module::Calendar {
-        return Err(tl!("Open the Calendar first, then paste").to_string());
-    }
-    let Some(ctx) = app.ctx.clone() else {
-        return Err(tl!("The window isn't up yet.").to_string());
-    };
-    if !clear_of_the_window(app, &ctx) {
-        return Err(tl!("Close what is open first, then paste").to_string());
-    }
+    let words = [
+        tl!("Paste takes no parameters: it puts what was copied or cut where a time is picked"),
+        tl!("Open the Calendar first, then paste"),
+        tl!("Close what is open first, then paste"),
+    ];
+    let ctx = clipboard_ready(app, p, words)?;
     match paste(app, &ctx, None, ask) {
         Pasted::Went { answer, cut } => Ok(json!({"items": pasted_count(&answer)?, "cut": cut})),
         // The owner's paste put up the question it needs and waits for the answer: the window's own
@@ -2082,15 +2083,33 @@ pub(crate) fn work_hours_option(app: &mut MailApp, ui: &mut Ui) {
 /// and nothing goes to it, and that must not look like a calendar that is merely quiet.
 fn connect_notice(app: &mut MailApp, ui: &mut Ui) {
     let Some(account) = app.session.mailbox.accounts.iter().take(50).map(|a| a.id).find(|id| app.graph_consent_needed(*id)) else { return };
+    let text = tl!(
+        "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
+    );
+    let (button, resp) = notice_strip(ui, text, tl!("Connect"), "calendar_connect", false);
+    app.hit.add("calendarConnect", account, button);
+    if resp.on_hover_text(tl!("Sign in once more, so that MailCraft may show and change your calendar")).clicked()
+        && let Err(e) = app.run("ui.connectMicrosoft", json!({"account": account}))
+    {
+        app.status(e);
+    }
+}
+
+/// A line under the header: `text`, and the button `action` (told apart by `salt`) at its end.
+/// With `marked` a mark in the colour of a warning, so the line isn't taken for a heading. Where
+/// the button is, and what was done to it.
+fn notice_strip(ui: &mut Ui, text: &str, action: &str, salt: &str, marked: bool) -> (Rect, egui::Response) {
     let t = Tokens::get(ui.ctx());
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
     let p = ui.painter().clone();
     p.rect_filled(r, 0.0, t.today);
     p.hline(r.x_range(), r.max.y - 0.5, Stroke::new(1.0, t.border));
-    let action = tl!("Connect");
+    if marked {
+        p.rect_filled(Rect::from_min_size(r.min, vec2(4.0, r.height())), 0.0, t.orange);
+    }
     let wide = text_w(ui, action, medium(12.0)) + 26.0;
     let button = Rect::from_min_size(pos2(r.max.x - 12.0 - wide, r.center().y - 11.0), vec2(wide, 22.0));
-    let resp = ui.interact(button, ui.scope_id().with("calendar_connect"), Sense::click());
+    let resp = ui.interact(button, ui.scope_id().with(salt), Sense::click());
     let fill = if resp.is_pointer_button_down_on() {
         t.pressed
     } else if resp.hovered() {
@@ -2100,16 +2119,9 @@ fn connect_notice(app: &mut MailApp, ui: &mut Ui) {
     };
     p.rect(button, 4.0, fill, Stroke::new(1.0, t.border_strong), StrokeKind::Inside);
     p.text(button.center(), Align2::CENTER_CENTER, action, medium(12.0), t.text);
-    let text = tl!(
-        "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
-    );
-    paint_clipped(&p, pos2(r.min.x + 12.0, r.center().y), button.min.x - r.min.x - 24.0, text, regular(12.0), t.text);
-    app.hit.add("calendarConnect", account, button);
-    if resp.on_hover_text(tl!("Sign in once more, so that MailCraft may show and change your calendar")).clicked()
-        && let Err(e) = app.run("ui.connectMicrosoft", json!({"account": account}))
-    {
-        app.status(e);
-    }
+    let left = if marked { 14.0 } else { 12.0 };
+    paint_clipped(&p, pos2(r.min.x + left, r.center().y), button.min.x - r.min.x - left - 12.0, text, regular(12.0), t.text);
+    (button, resp)
 }
 
 /// What a calendar that is kept on this computer says of itself, beside a calendar that the
@@ -2137,32 +2149,12 @@ fn local_notice(app: &mut MailApp, ui: &mut Ui) {
     if items == 0 {
         return;
     }
-    let t = Tokens::get(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
-    let p = ui.painter().clone();
-    p.rect_filled(r, 0.0, t.today);
-    p.hline(r.x_range(), r.max.y - 0.5, Stroke::new(1.0, t.border));
-    // A mark in the colour of a warning, so the line isn't taken for a heading.
-    p.rect_filled(Rect::from_min_size(r.min, vec2(4.0, r.height())), 0.0, t.orange);
-    let action = tl!("Move to My Account's Calendar");
-    let wide = text_w(ui, action, medium(12.0)) + 26.0;
-    let button = Rect::from_min_size(pos2(r.max.x - 12.0 - wide, r.center().y - 11.0), vec2(wide, 22.0));
-    let resp = ui.interact(button, ui.scope_id().with("calendar_local_only"), Sense::click());
-    let fill = if resp.is_pointer_button_down_on() {
-        t.pressed
-    } else if resp.hovered() {
-        t.hover
-    } else {
-        t.surface
-    };
-    p.rect(button, 4.0, fill, Stroke::new(1.0, t.border_strong), StrokeKind::Inside);
-    p.text(button.center(), Align2::CENTER_CENTER, action, medium(12.0), t.text);
     let text = tln!(
         items,
         "{n} item here is only on this computer: not in your Outlook calendar. A change to it stays here.",
         "{n} items here are only on this computer: not in your Outlook calendar. A change to one of them stays here."
     );
-    paint_clipped(&p, pos2(r.min.x + 14.0, r.center().y), button.min.x - r.min.x - 26.0, &text, regular(12.0), t.text);
+    let (button, resp) = notice_strip(ui, &text, tl!("Move to My Account's Calendar"), "calendar_local_only", true);
     app.hit.add("calendarLocalOnly", items as u64, button);
     let tip = tl!("Put them into the calendar of your account, where Outlook and your other devices have them too. You are asked first.");
     if resp.on_hover_text(tip).clicked()
