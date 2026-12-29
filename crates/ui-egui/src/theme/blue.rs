@@ -146,40 +146,33 @@ impl Tokens {
             hover,
             pressed: hex(0x364052),
             checked: soft,
-            input: surface,
             input_border,
-            group_label: dim,
             status_bar: window,
             selection: hex(0x1F2B40),
             flagged_row: hex(0x34262C),
             off_hours: hex(0x171C24),
             today: hex(0x1B2B45),
-            menu: ribbon,
             selection_unfocused: hex(0x1A2230),
             selection_edge_unfocused: hex(0x4A5872),
             selection_pill: soft,
             accent_soft: soft,
             pill_quiet: hex(0x262E3B),
-            hover_subtle: hover.linear_multiply(0.6),
-            hover_nav: panel.lerp_to_gamma(hover, 0.7),
-            surface_sunken: surface.linear_multiply(0.55),
             rule: hex(0x3A4353),
             border_faint: hex(0x222934),
             track: hex(0x364052),
             lane: panel,
             ribbon_edge: Stroke::new(1.0, hex(0x2A3240)),
-            field_edge: input_border,
-            backstage_column: panel,
             backstage_ink: text,
             ink_on_dark: text,
             ink_on_light: surface,
             ..t
         }
+        .derived()
     }
 
     /// The blue-tinted dark palette made stronger: the greys [`Tokens::high_contrast`] gives the
     /// neutral one, in the same cool ramp. Called on tokens that are already high contrast.
-    pub(super) fn high_contrast_blue(mut self) -> Tokens {
+    pub(crate) fn high_contrast_blue(mut self) -> Tokens {
         let window = hex(0x080A0E);
         let panel = hex(0x0C0F14);
         let surface = hex(0x10141A);
@@ -193,16 +186,12 @@ impl Tokens {
         self.panel = panel;
         self.lane = panel;
         self.surface = surface;
-        self.input = surface;
         self.ribbon = ribbon;
-        self.menu = ribbon;
         self.text_dim = hex(0xE0E6F0);
-        self.group_label = hex(0xE0E6F0);
         self.text_disabled = hex(0x9AA5B8);
         self.border = hex(0x9AA6BA);
         self.border_strong = hex(0xC8D0DE);
         self.input_border = hex(0xC0C9D8);
-        self.field_edge = self.input_border;
         self.rule = hex(0x667286);
         self.border_faint = hex(0x667286);
         self.ribbon_edge = Stroke::new(1.0, self.border);
@@ -214,11 +203,7 @@ impl Tokens {
         self.selection_edge_unfocused = hex(0xA0AEC6);
         self.flagged_row = hex(0x3E2830);
         self.off_hours = hex(0x0E1218);
-        self.backstage_column = panel;
         self.ink_on_light = surface;
-        self.hover_subtle = hover.linear_multiply(0.6);
-        self.hover_nav = panel.lerp_to_gamma(hover, 0.7);
-        self.surface_sunken = surface.linear_multiply(0.55);
-        self
+        self.derived()
     }
 }

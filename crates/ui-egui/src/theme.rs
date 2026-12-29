@@ -522,6 +522,21 @@ impl Tokens {
             row_bar: false,
         }
     }
+    /// These tokens with the colours that every table makes out of others in the same way: the end
+    /// of each table that starts from another one, so that none is left as it was there. (The first
+    /// two, [`Tokens::light`] and [`Tokens::dark`], write them out; a test holds them to the same.)
+    pub(crate) fn derived(mut self) -> Tokens {
+        self.menu = self.ribbon;
+        self.input = self.surface;
+        self.field_edge = self.input_border;
+        self.group_label = self.text_dim;
+        self.backstage_column = self.panel;
+        self.hover_subtle = self.hover.linear_multiply(0.6);
+        self.hover_nav = self.panel.lerp_to_gamma(self.hover, 0.7);
+        self.surface_sunken = self.surface.linear_multiply(0.55);
+        self
+    }
+
     /// The tokens in force: the palette last installed in `ctx` ([`apply`]), its dark half or its
     /// light half by the theme egui is on; the built-in palette before any is installed.
     pub fn get(ctx: &egui::Context) -> Tokens {

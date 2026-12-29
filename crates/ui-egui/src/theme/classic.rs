@@ -41,33 +41,25 @@ impl Tokens {
             lane: hex(0xF0F1F2),
             // The ribbon is part of the page, not a card on the frame.
             ribbon: surface,
-            menu: surface,
             panel,
             surface,
-            input: surface,
             border,
             border_strong: hex(0xA5A7AC),
             border_faint: hex(0xEAEBED),
             rule: hex(0xE2E3E6),
             text,
             text_dim: dim,
-            group_label: dim,
             text_disabled: hex(0x7E8085),
             icon: hex(0x3A3C41),
             hover,
             pressed: hex(0xD0D2D6),
             input_border,
-            field_edge: input_border,
             selection_unfocused: hex(0xEAEBED),
             selection_edge_unfocused: hex(0x80838A),
             off_hours: hex(0xF3F4F5),
             pill_quiet: hex(0xE7E8EA),
             track: hex(0xD0D2D6),
             ribbon_edge: Stroke::new(1.0, border),
-            hover_subtle: hover.linear_multiply(0.6),
-            hover_nav: panel.lerp_to_gamma(hover, 0.7),
-            surface_sunken: surface.linear_multiply(0.55),
-            backstage_column: panel,
             backstage_ink: text,
             ink_on_light: text,
             dense: true,
@@ -79,6 +71,7 @@ impl Tokens {
             row_bar: true,
             ..t
         }
+        .derived()
     }
 
     /// The tokens of Classic Light in `accent` (with `custom` as the colour when the accent is a
