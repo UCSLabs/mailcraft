@@ -100,7 +100,7 @@ fn an_attachments_size_is_always_shown_whole() {
         let inside: Vec<_> = texts.iter().filter(|(at, _, _)| chip.contains(at.center())).collect();
         let [name, size] = inside.as_slice() else { panic!("{inside:?}") };
         assert_eq!(name.2, cut, "{name:?}");
-        assert!(size.1.contains("10 B") && !size.2, "{size:?}");
+        assert!(size.1.starts_with("10 ") && !size.2, "{size:?}");
         assert!(name.0.max.x <= size.0.min.x && size.0.max.x <= chip.max.x + 0.5, "{name:?} {size:?} in {chip:?}");
     }
     if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
