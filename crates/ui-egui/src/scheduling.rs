@@ -21,7 +21,6 @@ use std::sync::mpsc::Receiver;
 
 use egui::{Align2, Color32, CursorIcon, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::sync_driver::free_busy::{FreeBusyCame, ToAsk};
-use mailcraft_model::sync::Tokens as SignIn;
 use mailcraft_model::{Address, Id, ShowAs};
 use mailcraft_time::{Date, DateTime};
 use serde_json::Value;
@@ -101,8 +100,7 @@ impl MailApp {
         let Some(ToAsk { account, key, ask }) = to_ask else { return look };
         let Some(oauth) = account.oauth.clone() else { return look };
         let access = self.graph_tokens.get(&account.id).filter(|t| t.fresh(mailcraft_time::now())).map(|t| t.access.clone()).unwrap_or_default();
-        let kept = self.tokens.get(&account.id).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-        let refresh = kept.or_else(|| self.remembered("refresh", account.id)).unwrap_or_default();
+        let refresh = self.refresh_for(account.id).unwrap_or_default();
         let failed = if access.is_empty() && refresh.is_empty() {
             Some(tl!("Sign in with Send/Receive to see when other people are busy.").to_string())
         } else {
@@ -165,14 +163,8 @@ impl MailApp {
             && !self.signed_in_as_other(account, &tokens)
         {
             // The newest refresh token is the account's, for mail and the calendar alike.
-            if !tokens.refresh.is_empty() {
-                self.remember("refresh", account, &tokens.refresh);
-                if let Some(mail) = self.tokens.get_mut(&account) {
-                    mail.refresh = tokens.refresh.clone();
-                }
-            }
-            let now = mailcraft_time::now();
-            self.graph_tokens.insert(account, SignIn { expires_at: tokens.expires_at.clamp(now, now.saturating_add(86_400)), ..tokens });
+            self.keep_newest_refresh(account, &tokens);
+            self.graph_tokens.insert(account, mailcraft_engine::sync_driver::kept_for_session(tokens, mailcraft_time::now()));
             // (Asked for as tokens always were: not known to be good for Outlook's Favorites.)
             self.favorites_token_is_plain(account);
         }
@@ -810,7 +802,12 @@ mod tests {
         answer(&mut app, &asked, says(Vec::new()));
         // A token that came with an answer is the account's from then on.
         let account = app.session.mailbox.calendars.iter().find(|c| c.id == calendar).map(|c| c.origin.account).unwrap();
-        let fresh = SignIn { access: "newer".into(), refresh: "ref-9".into(), expires_at: mailcraft_time::now() + 3600, ..Default::default() };
+        let fresh = mailcraft_model::sync::Tokens {
+            access: "newer".into(),
+            refresh: "ref-9".into(),
+            expires_at: mailcraft_time::now() + 3600,
+            ..Default::default()
+        };
         assert!(app.free_busy_at(calendar, &["priya@lumen.example".to_string()], day, t1 + 34_000.0).pending);
         answer(&mut app, &asked, FreeBusyResult { tokens: Some(fresh), ..says(Vec::new()) });
         assert_eq!((app.graph_tokens[&account].access.as_str(), app.tokens[&account].refresh.as_str()), ("newer", "ref-9"));

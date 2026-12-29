@@ -34,7 +34,7 @@ use mailcraft_model::{Account, AccountKind, FolderKind, Id};
 use serde_json::{Value, json};
 
 use crate::dialogs::Dialog;
-use crate::{GraphRequest, GraphResult, MailApp, Tokens};
+use crate::{GraphRequest, GraphResult, MailApp};
 
 /// Whether `a` is an account a shared mailbox may be opened under: a Microsoft account kept in
 /// step through Graph, of a work or school (not a personal Microsoft account, which has none),
@@ -80,8 +80,7 @@ impl MailApp {
         }
         let oauth = owner.oauth.clone().ok_or_else(|| tl!("This account has no sign-in with Microsoft").to_string())?;
         let address = owner.email.clone();
-        let kept = self.tokens.get(&owner.id).or(self.graph_tokens.get(&owner.id)).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-        let refresh = kept.or_else(|| self.remembered("refresh", owner.id)).unwrap_or_default();
+        let refresh = self.refresh_for_graph(owner.id).unwrap_or_default();
         if refresh.is_empty() {
             // Being added: the owner's own sign-in comes first, by itself.
             if self.shared_checking.contains(&account) {
@@ -167,14 +166,8 @@ impl MailApp {
         // (Only the owner's own sign-in: somebody else's is neither kept nor remembered, AU3-10.)
         let tokens = result.tokens.take().filter(|tokens| owner.as_ref().is_some_and(|(owner, _)| !self.signed_in_as_other(*owner, tokens)));
         if let (Some(tokens), Some((owner, _))) = (tokens, owner.as_ref()) {
-            if !tokens.refresh.is_empty() {
-                self.remember("refresh", *owner, &tokens.refresh);
-                if let Some(kept) = self.tokens.get_mut(owner) {
-                    kept.refresh = tokens.refresh.clone();
-                }
-            }
-            let now = mailcraft_time::now();
-            self.graph_tokens.insert(account, Tokens { expires_at: tokens.expires_at.clamp(now, now.saturating_add(86_400)), ..tokens });
+            self.keep_newest_refresh(*owner, &tokens);
+            self.graph_tokens.insert(account, mailcraft_engine::sync_driver::kept_for_session(tokens, mailcraft_time::now()));
         }
         if let Some(mail) = result.mail.take() {
             if let Some(why) = mail.refused {

@@ -208,8 +208,7 @@ impl MailApp {
 
     /// The refresh token a job for `account` is given.
     fn auto_replies_refresh(&self, account: &Account) -> String {
-        let kept = self.tokens.get(&account.id).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-        kept.or_else(|| self.remembered("refresh", account.id)).unwrap_or_default().to_string()
+        self.refresh_for(account.id).unwrap_or_default().to_string()
     }
 
     /// Read every account's automatic replies when they are due, and start a change the owner
@@ -388,10 +387,7 @@ impl MailApp {
             && !tokens.refresh.is_empty()
             && !self.signed_in_as_other(account, tokens)
         {
-            self.remember("refresh", account, &tokens.refresh);
-            if let Some(mail) = self.tokens.get_mut(&account) {
-                mail.refresh = tokens.refresh.clone();
-            }
+            self.keep_newest_refresh(account, tokens);
         }
         let came = RepliesCame {
             setting: result.setting.as_ref(),

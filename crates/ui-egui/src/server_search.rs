@@ -115,8 +115,7 @@ impl MailApp {
         if a.kind != AccountKind::Microsoft || a.is_shared() || a.oauth.is_none() {
             return None;
         }
-        let kept = self.tokens.get(&account).or(self.graph_tokens.get(&account)).map(|t| t.refresh.as_str());
-        let refresh = mailcraft_engine::sync_driver::refresh_token(kept, self.remembered("refresh", account).map(|r| r.to_string()));
+        let refresh = self.refresh_for_graph(account).unwrap_or_default().to_string();
         (!refresh.is_empty()).then_some(refresh)
     }
 

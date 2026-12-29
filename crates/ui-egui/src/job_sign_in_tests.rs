@@ -455,6 +455,7 @@ const KEEPS: &[&str] = &[
     ".adopt_refresh(",
     ".take_renewed(",
     "signin::keep_refresh(",
+    "self.keep_newest_refresh(",
 ];
 
 /// Why the phones' core and what it uses of the host compare no sign-ins: an account's client,
@@ -488,6 +489,7 @@ const KEEPERS: &[(&str, &str, &str)] = &[
     ("host/sync.rs", "take_renewed", "in place of the token the check began with alone"),
     ("inbox_pass.rs", "keep_inbox_tokens", "its callers: poll_graph (job_sign_in_held), take_in_given_way (sign_in_still)"),
     ("lib.rs", "adopt_tokens", "its callers, in account_setup.rs"),
+    ("lib.rs", "keep_newest_refresh", "its callers, all listed here"),
     ("lib.rs", "poll_graph", "job_sign_in_held"),
     ("lib.rs", "poll_sign_in", "its own snapshot, same_sign_in_identity"),
     ("lib.rs", "remember", "its callers, all listed here: it keeps in memory what the store wouldn't take"),
@@ -567,6 +569,7 @@ fn a_token_kept_is_seen_however_it_is_written() {
         "if let Some(kept) = self.tokens.get_mut(&account) {\n        kept.refresh = tokens.refresh;\n    }",
         "self.graph_tokens\n        .get_mut(&account)\n        .map(|kept| kept.refresh.clone_from(&refresh));",
         "self.secret_cache.insert(key, refresh);",
+        "self.keep_newest_refresh(account, &tokens);",
         "self.remember(\n        \"refresh\",\n        account,\n        &refresh,\n    );",
         "self.tokens\n        .insert(account, tokens);",
     ] {

@@ -81,9 +81,10 @@ impl MailApp {
     }
 
     fn start_tasks_job(&mut self, account: Id, now: f64) -> bool {
-        let Some(owner) = self.session.mailbox.account(account).filter(|a| a.oauth.is_some()).map(|a| a.id) else { return false };
-        let kept = self.tokens.get(&account).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-        let refresh = kept.or_else(|| self.remembered("refresh", owner)).map(|r| r.to_string());
+        if self.session.mailbox.account(account).is_none_or(|a| a.oauth.is_none()) {
+            return false;
+        }
+        let refresh = self.refresh_for(account).map(|r| r.to_string());
         let offline = self.offline();
         let ids = mailcraft_engine::sync_driver::ClientIds {
             microsoft_chosen: &self.ui.microsoft_client_id,
@@ -129,10 +130,7 @@ impl MailApp {
             && !tokens.refresh.is_empty()
             && !self.signed_in_as_other(account, tokens)
         {
-            self.remember("refresh", account, &tokens.refresh);
-            if let Some(mail) = self.tokens.get_mut(&account) {
-                mail.refresh = tokens.refresh.clone();
-            }
+            self.keep_newest_refresh(account, tokens);
         }
         self.note_problems_from("tasks", account, &errors, None, false);
     }

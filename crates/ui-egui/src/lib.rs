@@ -5163,6 +5163,33 @@ impl MailApp {
         self.secret_cache.get(&Self::secret_key(kind, a)).cloned()
     }
 
+    /// The refresh token a job for `account` starts with: the one in memory, else the one the
+    /// operating system remembers.
+    pub(crate) fn refresh_for(&self, account: Id) -> Option<mailcraft_model::secret::Secret> {
+        let kept = self.tokens.get(&account).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
+        kept.or_else(|| self.remembered("refresh", account))
+    }
+
+    /// [`MailApp::refresh_for`] a job at Graph for the account's mail: in an account that has no
+    /// mail server's tokens, the one in memory is the Graph tokens' own.
+    pub(crate) fn refresh_for_graph(&self, account: Id) -> Option<mailcraft_model::secret::Secret> {
+        let kept = self.tokens.get(&account).or(self.graph_tokens.get(&account)).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
+        kept.or_else(|| self.remembered("refresh", account))
+    }
+
+    /// Keep the refresh token a job brought back: it is the account's newest, for mail and Graph
+    /// alike. Whose the tokens are, and whether the sign-in is still the one the job began with, the
+    /// caller has made sure of.
+    pub(crate) fn keep_newest_refresh(&mut self, account: Id, tokens: &Tokens) {
+        if tokens.refresh.is_empty() {
+            return;
+        }
+        self.remember("refresh", account, &tokens.refresh);
+        if let Some(mail) = self.tokens.get_mut(&account) {
+            mail.refresh = tokens.refresh.clone();
+        }
+    }
+
     /// Have the operating system remember a secret for the account `account`, when the owner
     /// wants that: under that account's own name.
     fn remember(&mut self, kind: &str, account: Id, secret: &str) {
@@ -6001,8 +6028,7 @@ impl MailApp {
         } else if let Some(oauth) = request.account.oauth.clone() {
             // Signed in on the provider's page: a token that is still good goes along; without
             // one the host renews it or the owner signs in, and this runs again after.
-            let kept = self.tokens.get(&account).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-            let refresh = kept.or_else(|| self.remembered("refresh", account)).unwrap_or_default();
+            let refresh = self.refresh_for(account).unwrap_or_default();
             // Good for the whole run: Microsoft ends an IMAP session the moment its token runs
             // out, folders still to go. ponytail: ten minutes covers a run; a longer first
             // download still meets the end, and the next run renews.
@@ -6164,8 +6190,7 @@ impl MailApp {
             return self.start_shared_mail(account, quiet);
         }
         use mailcraft_engine::sync_driver::{MailRefusal, MailStart, plan_graph_mail};
-        let kept = self.tokens.get(&account).or(self.graph_tokens.get(&account)).map(|t| t.refresh.clone());
-        let refresh = mailcraft_engine::sync_driver::refresh_token(kept.as_deref(), self.remembered("refresh", account).map(|r| r.to_string()));
+        let refresh = self.refresh_for_graph(account).unwrap_or_default().to_string();
         let plan = match plan_graph_mail(&mut self.session, account, quiet, refresh) {
             Ok(MailStart::Run(plan)) => *plan,
             // Nobody asked for this run: no page is put in front of the owner.
@@ -6720,12 +6745,7 @@ impl MailApp {
         {
             self.note_directory(account, &tokens.tenant);
             // The newest refresh token is the account's, for mail and Graph alike.
-            if !tokens.refresh.is_empty() {
-                self.remember("refresh", account, &tokens.refresh);
-                if let Some(mail) = self.tokens.get_mut(&account) {
-                    mail.refresh = tokens.refresh.clone();
-                }
-            }
+            self.keep_newest_refresh(account, &tokens);
             self.graph_tokens.insert(account, mailcraft_engine::sync_driver::kept_for_session(tokens, mailcraft_time::now()));
         }
         let kept_in_step = self.session.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Microsoft);
@@ -7009,12 +7029,7 @@ impl MailApp {
             // "Connect calendar and contacts": the token is Graph's; the next run uses it.
             match answer {
                 Ok(tokens) => {
-                    if !tokens.refresh.is_empty() {
-                        self.remember("refresh", account, &tokens.refresh);
-                        if let Some(mail) = self.tokens.get_mut(&account) {
-                            mail.refresh = tokens.refresh.clone();
-                        }
-                    }
+                    self.keep_newest_refresh(account, &tokens);
                     self.graph_tokens.insert(account, tokens);
                     self.session.driver.calendar.consent_needed.remove(&account);
                     self.session.driver.calendar.checked.remove(&account);
@@ -7104,8 +7119,7 @@ impl MailApp {
         let Some(a) = self.session.mailbox.account(account) else { return };
         let Some(oauth) = a.oauth.clone() else { return };
         let address = a.email.clone();
-        let kept = self.tokens.get(&account).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-        let Some(refresh) = kept.or_else(|| self.remembered("refresh", account)) else { return };
+        let Some(refresh) = self.refresh_for(account) else { return };
         if self.sync_rx.is_some() || self.graph_rx.is_some() || self.offline() {
             return;
         }

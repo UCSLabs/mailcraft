@@ -76,14 +76,8 @@ impl MailApp {
     /// Keep the tokens a calendar job or the page brought back: the access token is the shared
     /// mailbox's calendars' own, the refresh token the owner's newest, for mail and Graph alike.
     pub(crate) fn keep_shared_calendar_tokens(&mut self, shared: Id, owner: Id, tokens: Tokens) {
-        if !tokens.refresh.is_empty() {
-            self.remember("refresh", owner, &tokens.refresh);
-            if let Some(kept) = self.tokens.get_mut(&owner) {
-                kept.refresh = tokens.refresh.clone();
-            }
-        }
-        let now = mailcraft_time::now();
-        self.shared_calendar_tokens.insert(shared, Tokens { expires_at: tokens.expires_at.clamp(now, now.saturating_add(86_400)), ..tokens });
+        self.keep_newest_refresh(owner, &tokens);
+        self.shared_calendar_tokens.insert(shared, mailcraft_engine::sync_driver::kept_for_session(tokens, mailcraft_time::now()));
     }
 
     /// The access token to hand a job for `shared`'s calendars: the one in memory when it is
