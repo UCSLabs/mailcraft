@@ -2577,6 +2577,9 @@ pub struct MailApp {
     /// The names a forget went over while [`Self::secret_read`] was under way: what the read brings
     /// of them is from before.
     read_forgotten: std::collections::HashMap<String, Overtaken>,
+    /// Secrets turned down that the store is still to remove while [`Self::secret_read`] was under
+    /// way: the read brings none of them back.
+    read_turned_down: Vec<(String, mailcraft_model::secret::Secret)>,
     /// Send/Receive the owner asked for, held until the store has answered.
     sync_after_secrets: Vec<Value>,
     /// The open mailbox came from a file whose servers nobody has confirmed: nothing of it
@@ -3146,6 +3149,7 @@ impl MailApp {
             settings_seal: Default::default(),
             secrets_noted: Vec::new(),
             read_forgotten: Default::default(),
+            read_turned_down: Vec::new(),
             sync_after_secrets: Vec::new(),
             unconfirmed: false,
             shared_address_judged: None,

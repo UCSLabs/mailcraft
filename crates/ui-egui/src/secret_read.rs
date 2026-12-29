@@ -181,6 +181,7 @@ impl MailApp {
         };
         self.secret_read = None;
         let forgotten = std::mem::take(&mut self.read_forgotten);
+        let turned_down = std::mem::take(&mut self.read_turned_down);
         // A mailbox took the place of the one it was started for: its accounts are not these.
         if opening == self.session.openings()
             && let Some(brought) = brought
@@ -200,7 +201,7 @@ impl MailApp {
                     if matches!(overtaken, None | Some(crate::Overtaken::Stayed)) {
                         self.index_secret_key(key.clone());
                     }
-                    if overtaken.is_none() {
+                    if overtaken.is_none() && !turned_down.iter().any(|(name, wrong)| *name == key && wrong.as_str() == secret) {
                         self.secret_cache.insert(key, secret.into());
                     }
                 }

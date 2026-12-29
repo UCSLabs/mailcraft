@@ -377,6 +377,29 @@ fn a_left_mailbox_is_claimed_by_its_link_as_the_same_one() {
     let _ = std::fs::remove_dir_all(a.parent().unwrap());
 }
 
+/// A mailbox not written yet is spelled as it will be once it is there: the lock taken for it
+/// stays the one held when its first save makes it a file, also below a linked folder.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_keeps_its_lock_when_its_first_save_writes_it() {
+    let real = temp_mailbox("first-save");
+    let dir = real.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(&dir).unwrap();
+    let linked = dir.with_file_name(format!("{}-by-link", dir.file_name().unwrap().to_string_lossy()));
+    let _ = std::fs::remove_file(&linked);
+    std::os::unix::fs::symlink(&dir, &linked).unwrap();
+    let mailbox = linked.join("mailbox.mailcraft");
+    let mine = first_of(start(&mailbox, &[]));
+    assert!(!mine.follow(Some(&mailbox), false));
+    std::fs::write(&mailbox, "saved").unwrap();
+    assert!(!mine.follow(Some(&mailbox), false));
+    assert!(mine.held().open.as_ref().is_some_and(|(_, lock)| lock.is_some()), "the lock is still held");
+    assert!(matches!(start_within(&mailbox, &[], Duration::from_millis(500)), Start::Handed));
+    drop(mine);
+    let _ = std::fs::remove_file(&linked);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A lock taken for a mailbox the window then didn't open (it couldn't be read, the owner changed
 /// their mind) is let go of; and one taken by a window that started on no file (the sample) is
 /// held without a listener, so a later start says the file is open elsewhere.

@@ -162,11 +162,17 @@ impl Claimer {
 }
 
 /// `path` whole and with every link along it read, as far as the file system lets: a link and the
-/// file it leads to are one mailbox, not two that two windows may open at once. Where there is
-/// nothing to canonicalise (a mailbox not written yet), the lock's own spelling is used.
+/// file it leads to are one mailbox, not two that two windows may open at once. A mailbox not
+/// written yet is spelled as it will be once it is there (its nearest folder that exists, made
+/// whole): a first save must not make it look like another file, whose lock would then be taken
+/// against the one this window holds.
 fn whole_path(path: &Path) -> PathBuf {
     let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    std::fs::canonicalize(&whole).unwrap_or_else(|_| mailcraft_engine::mailbox_lock::resolved(&whole))
+    std::fs::canonicalize(&whole).unwrap_or_else(|_| {
+        let target = mailcraft_engine::mailbox_lock::resolved(&whole);
+        let below = target.ancestors().skip(1).find_map(|dir| Some(std::fs::canonicalize(dir).ok()?.join(target.strip_prefix(dir).ok()?)));
+        below.unwrap_or(target)
+    })
 }
 
 impl Guard {

@@ -414,6 +414,39 @@ fn a_read_begun_while_a_write_waits_goes_by_what_is_to_be_written() {
     assert!(refused.recv().is_ok());
 }
 
+/// The same for the removal of a refused password, which goes only while the store still holds
+/// that one: a read under way, or begun while the removal waits at a prompt, doesn't bring it
+/// back.
+#[test]
+fn a_refused_password_is_not_read_back_while_the_store_is_asked_to_forget_it() {
+    for before in [true, false] {
+        let store = Store::default();
+        let (mut a, microsoft, imap, _, password) = window(&store);
+        store.change(|i| {
+            i.prompt = true;
+            i.kept.insert(password.clone(), "refused".into());
+        });
+        a.remember("refresh", microsoft, "renewed");
+        store.at_prompt();
+        let (tx, rx) = mpsc::channel();
+        if before {
+            a.secret_read = Some((a.session.openings(), rx));
+        }
+        a.forget_kept_secret(password.clone(), "refused");
+        if before {
+            let answers = vec![(password.clone(), Some("refused".to_string()))];
+            tx.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+            a.poll_secret_read();
+        } else {
+            a.start_secret_read(false);
+            crate::secret_read_tests::settle(&mut a);
+        }
+        assert_eq!(a.remembered("password", imap), None, "read begun before the removal: {before}");
+        store.answer(true);
+        settle(&mut a);
+    }
+}
+
 /// A server turned the remembered password down, and its removal waits behind a write at the store's
 /// prompt: a read of the store, begun before or after that, doesn't bring it back to be sent again.
 #[test]

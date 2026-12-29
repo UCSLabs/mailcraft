@@ -55,6 +55,8 @@ struct Busy {
     secret: Option<Secret>,
     /// The entry is to go: it is being removed, or a write that is undone once it is through.
     goes: bool,
+    /// The secret that was turned down, while the store is asked to remove just that.
+    turned_down: Option<Secret>,
 }
 
 /// How a write ended.
@@ -164,7 +166,8 @@ impl Shared {
             return None;
         };
         let secret = if let What::Keep(secret) = &job.what { Some(secret.clone()) } else { None };
-        state.busy = Some(Busy { key: job.key.clone(), number: job.number, secret, goes: matches!(job.what, What::Remove) });
+        let turned_down = if let What::RemoveIf(secret, _) = &job.what { Some(secret.clone()) } else { None };
+        state.busy = Some(Busy { key: job.key.clone(), number: job.number, secret, goes: matches!(job.what, What::Remove), turned_down });
         Some(job)
     }
 
@@ -329,6 +332,17 @@ impl SecretWrites {
         unwritten
     }
 
+    /// The secrets turned down that the store is still to remove, each with its entry's name.
+    fn turned_down(&self) -> Vec<(String, Secret)> {
+        let state = self.shared.state();
+        let busy = state.busy.iter().filter_map(|busy| Some((busy.key.clone(), busy.turned_down.clone()?)));
+        let waiting = state.waiting.iter().filter_map(|job| match &job.what {
+            What::RemoveIf(secret, _) => Some((job.key.clone(), secret.clone())),
+            What::Keep(_) | What::Remove => None,
+        });
+        busy.chain(waiting).collect()
+    }
+
     /// The entries still to be removed, and not written again after that.
     fn unremoved(&self) -> HashSet<String> {
         let state = self.shared.state();
@@ -399,6 +413,10 @@ impl MailApp {
             self.secret_cache.remove(&key);
         }
         let Some(store) = self.services.secrets.clone() else { return };
+        // (A read of the store under way may bring it all the same.)
+        if self.secret_read.is_some() {
+            self.read_turned_down.push((key.clone(), secret.into()));
+        }
         self.secret_writes.remove_if(store, key, secret.into());
     }
 
@@ -425,6 +443,9 @@ impl MailApp {
     /// as it is still to be written or removed ([`Self::take_unwritten`]). Asked before the read
     /// begins: what is done after that, the read may have missed.
     pub(crate) fn overtaken_before_read(&mut self, keys: &HashSet<String>) -> HashMap<String, Overtaken> {
+        // (A secret turned down goes by its value: the entry may hold another by now, which the
+        // read is to bring.)
+        self.read_turned_down = self.secret_writes.turned_down();
         let written = self.take_unwritten(keys).into_iter().map(|key| (key, Overtaken::Written));
         let gone = self.secret_writes.unremoved().into_iter().filter(|key| keys.contains(key)).map(|key| (key, Overtaken::Gone));
         gone.chain(written).collect()
