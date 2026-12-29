@@ -1313,6 +1313,9 @@ pub mod check_again;
 #[cfg(test)]
 #[path = "check_again_tests.rs"]
 mod check_again_tests;
+#[cfg(test)]
+#[path = "large_originals_tests.rs"]
+mod large_originals_tests;
 #[path = "mail_source.rs"]
 pub mod mail_source;
 #[path = "save_all.rs"]

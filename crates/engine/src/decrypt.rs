@@ -43,6 +43,16 @@ use crate::{Part, Session};
 pub const MAX_KEPT: usize = 16;
 /// How many bytes of plaintext are kept in all (a message larger than this is not opened).
 pub const MAX_KEPT_BYTES: usize = 256 << 20;
+/// How many bytes of text and HTML one message may open to. A few hundred kilobytes, compressed,
+/// open to all that the readers let through, and a text costs several times its size (read, checked,
+/// kept, and shown from a copy), where a file is held once. It is the most the reading pane reads of
+/// a message, HTML with the pictures written into it.
+pub const MAX_OPENED_TEXT: usize = 64 << 20;
+const _: () = {
+    assert!(MAX_OPENED_TEXT >= mailcraft_html::MAX_INPUT_WITH_PICTURES);
+    // (Neither reader can name the mailbox's limit: each reads every original kept, #30.)
+    assert!(mailcraft_openpgp::MAX_MESSAGE >= mailcraft_model::MAX_ORIGINAL && mailcraft_smime::MAX_CMS >= mailcraft_model::MAX_ORIGINAL);
+};
 /// The most messages whose kind is remembered.
 pub(crate) const MAX_KINDS: usize = 8_192;
 
@@ -501,8 +511,7 @@ impl Session {
                     self.list_due();
                     return;
                 }
-                Some(_) => Entry::Failed(format, Failure::TooLarge, basis),
-                None => Entry::Failed(format, Failure::Failed, basis),
+                _ => Entry::Failed(format, Failure::TooLarge, basis),
             },
         };
         self.decryptions.note(id, entry);
@@ -672,8 +681,12 @@ impl Session {
     }
 
     /// Read what the host opened `stored` to, check what is signed inside, and keep what is to be
-    /// read. What is beside what was encrypted is not kept, only said.
+    /// read. What is beside what was encrypted is not kept, only said. `None` when it opened to more
+    /// text than [`MAX_OPENED_TEXT`].
     fn open_plain(&mut self, stored: &Message, format: SignatureFormat, plain: &Plain) -> Option<Decrypted> {
+        if plain.inline && plain.data.len() > MAX_OPENED_TEXT {
+            return None;
+        }
         // (A message that is MIME is read from the bytes as they are: no second copy of them.)
         // (The character set the text part the block was in names in its own header.)
         let charset = plain.inline.then(|| {
@@ -689,7 +702,7 @@ impl Session {
             Zeroizing::new(entity)
         });
         let entity: &[u8] = inline_entity.as_ref().map_or(plain.data.as_slice(), |e| e.as_slice());
-        let read = mailcraft_mime_model::parse(entity);
+        let read = mailcraft_mime_model::parse_within(entity, MAX_OPENED_TEXT)?;
         // (What an inline text is shown as is made in a character set nobody signed.)
         let inline = charset.as_deref().map(|charset| (&read, charset));
         let outside_files = outside_files(stored, plain.inline);

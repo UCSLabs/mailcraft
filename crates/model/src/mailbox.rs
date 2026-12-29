@@ -3323,10 +3323,9 @@ impl Mailbox {
         Ok(id)
     }
 
-    /// Whether an original of `size` more bytes fits within [`crate::MAX_ORIGINALS`] (#30), by the
-    /// running total the messages keep ([`Messages::originals_size`]).
+    /// Whether an original of `size` more bytes can be kept (#30, [`Messages::room_for_original`]).
     pub fn room_for_original(&mut self, size: u64) -> bool {
-        self.messages.originals_size().saturating_add(size) <= crate::MAX_ORIGINALS
+        self.messages.room_for_original(size)
     }
 
     pub fn message(&self, id: Id) -> Option<&Message> {

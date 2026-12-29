@@ -22,16 +22,31 @@ pub fn parse(bytes: &[u8]) -> Message {
     to_model(mime::parse(bytes))
 }
 
+/// [`parse`], when the message has no more than `most_text` bytes of text and HTML
+/// ([`mailcraft_mime::parse_within`]).
+pub fn parse_within(bytes: &[u8], most_text: usize) -> Option<Message> {
+    mime::parse_within(bytes, most_text).map(to_model)
+}
+
 /// [`parse`] for a message as its server or a file gave it: a Digitally signed or Encrypted one
 /// keeps the bytes it came as ([`mailcraft_mime::parse_fetched`]).
 pub fn parse_fetched(bytes: &[u8]) -> Message {
-    to_model(mime::parse_fetched(bytes))
+    known_unprotected(to_model(mime::parse_fetched(bytes)), bytes)
+}
+
+/// `m`, just read from `bytes`: when it has a part like a Digitally signed or Encrypted message's
+/// and isn't one (a signature sent along as a file, or left by a mailing list that took the message
+/// apart), its server has no other bytes for it ([`Message::original_asked`]), and Check again never
+/// downloads them for nothing.
+fn known_unprotected(mut m: Message, bytes: &[u8]) -> Message {
+    m.original_asked = m.original.is_none() && bytes.len() <= mime::MAX_ORIGINAL && m.looks_protected();
+    m
 }
 
 /// [`parse_fetched`] with no part marked as drawn: for a message whose server says afterwards
 /// whether it is a draft, which marks it with [`mark_drawn`] once that is known.
 pub fn parse_fetched_unmarked(bytes: &[u8]) -> Message {
-    unmarked(mime::parse_fetched(bytes))
+    known_unprotected(unmarked(mime::parse_fetched(bytes)), bytes)
 }
 
 /// The messages of an mbox file ([`mailcraft_mime::mbox_messages`]).

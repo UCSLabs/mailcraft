@@ -9448,6 +9448,11 @@ msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/signature.rs
+msgid "MailCraft doesn't have the bytes this message came as."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "MailCraft doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
 msgstr ""
@@ -22654,6 +22659,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/updates.rs
 msgid "What's new and how to get it:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+msgid "What's shown here may not be what was signed."
 msgstr ""
 
 #. interface

@@ -11411,6 +11411,12 @@ msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks
 msgstr "MailCraft zatím nemá heslo k poště účtu: požádá o něj Odeslat/přijmout. Nebo zaškrtněte políčko výše a zadejte ho zde."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as."
+msgstr "MailCraft nemá bajty, ve kterých tato zpráva přišla."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "MailCraft doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
@@ -27384,6 +27390,12 @@ msgstr "Co je nového"
 #, fuzzy
 msgid "What's new and how to get it:"
 msgstr "Co je nového a jak to získat:"
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's shown here may not be what was signed."
+msgstr "To, co je zde zobrazeno, nemusí být to, co bylo podepsáno."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

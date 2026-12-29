@@ -101,7 +101,7 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     let Ok(m) = mb.message_mut(id) else { return };
     (m.refetch, m.refetched) = (false, true);
     let wanted = std::mem::take(&mut m.original_wanted);
-    m.original_asked |= wanted && !brought;
+    m.original_asked = !brought && (m.original_asked || wanted || read.original_asked);
     if wanted && no_room > 0 {
         m.original_no_room = no_room;
     }

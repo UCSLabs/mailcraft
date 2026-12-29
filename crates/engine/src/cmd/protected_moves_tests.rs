@@ -359,11 +359,12 @@ fn a_copy_too_large_to_take_holds_the_move() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// No room here for the bytes when they came: not asked for again until there is room for as
-/// much as they need, and said; asked again then.
+/// No room here for the bytes when they came (in a mailbox kept in memory alone): not asked for
+/// again until there is room for as much as they need, and said; asked again then.
 #[test]
 fn no_room_for_the_original_holds_the_move_until_there_is() {
     let (mut s, from, id, dir) = moved_here_asking("no-room");
+    s.mailbox.messages.limit_originals(true);
     let free = mailcraft_model::MAX_ORIGINALS.saturating_sub(s.mailbox.messages.originals_size());
     // As if they had come with no room: a byte more than there is room for now.
     let m = s.mailbox.message_mut(id).unwrap();

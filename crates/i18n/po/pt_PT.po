@@ -11388,6 +11388,12 @@ msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks
 msgstr "O MailCraft ainda não tem a palavra-passe de correio da conta: Enviar/Receber pede-a. Ou marque a caixa acima e escreva-a aqui."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as."
+msgstr "O MailCraft não tem os bytes com que esta mensagem chegou."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "MailCraft doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
@@ -27316,6 +27322,12 @@ msgstr "Novidades"
 #, fuzzy
 msgid "What's new and how to get it:"
 msgstr "Novidades e como obtê-las:"
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's shown here may not be what was signed."
+msgstr "O que é mostrado aqui pode não ser o que foi assinado."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

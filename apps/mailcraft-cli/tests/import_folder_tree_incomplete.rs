@@ -81,7 +81,7 @@ fn an_encrypted_message_with_no_room_is_left_out_and_is_an_error() {
     let line = format!("{}\n", "A".repeat(76));
     let sealed = format!(
         "From a@example.org Mon Oct 12 10:00:00 2026\nFrom: a@example.org\nSubject: Sealed\nMIME-Version: 1.0\nContent-Type: multipart/encrypted; protocol=\"application/pgp-encrypted\"; boundary=\"e\"\n\n--e\nContent-Type: application/pgp-encrypted\n\nVersion: 1\n--e\nContent-Type: application/octet-stream\n\n-----BEGIN PGP MESSAGE-----\n\n{}-----END PGP MESSAGE-----\n--e--\n\n",
-        line.repeat((64 << 20) / line.len() + 1)
+        line.repeat(mailcraft_model::MAX_ORIGINAL / line.len() + 1)
     );
     let mail = root.join("old.mbox");
     std::fs::write(&mail, format!("{MBOX}\n{sealed}")).unwrap();

@@ -11409,6 +11409,12 @@ msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks
 msgstr "MailCraft nu are încă parola de e-mail a contului: Trimitere/primire o cere. Sau bifați căsuța de mai sus și introduceți-o aici."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as."
+msgstr "MailCraft nu are octeții cu care a sosit acest mesaj."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "MailCraft doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
@@ -27380,6 +27386,12 @@ msgstr "Noutăți"
 #, fuzzy
 msgid "What's new and how to get it:"
 msgstr "Ce e nou și cum îl obțineți:"
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's shown here may not be what was signed."
+msgstr "Este posibil ca ce se afișează aici să nu fie ce a fost semnat."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

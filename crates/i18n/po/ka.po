@@ -11390,6 +11390,12 @@ msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks
 msgstr "MailCraft-ს ანგარიშის ფოსტის პაროლი ჯერ არ აქვს: მას „გაგზავნა/მიღება“ ითხოვს. ან მონიშნეთ ზემოთ არსებული ველი და აქ აკრიფეთ."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as."
+msgstr "MailCraft-ს არ აქვს ბაიტები, რომლებითაც ეს წერილი მოვიდა."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "MailCraft doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
@@ -27319,6 +27325,12 @@ msgstr "რა არის ახალი"
 #, fuzzy
 msgid "What's new and how to get it:"
 msgstr "რა არის ახალი და როგორ მიიღოთ:"
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's shown here may not be what was signed."
+msgstr "აქ ნაჩვენები შეიძლება არ იყოს ის, რასაც ხელი მოეწერა."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

@@ -749,7 +749,7 @@ pub(crate) fn import_read(s: &mut Session, read: crate::import_mbox::Read) -> Re
 }
 
 /// What a message read from a file loses with the bytes it came as, when there is no room to keep
-/// them (`mailcraft_model::MAX_ORIGINAL`, `MAX_ORIGINALS`).
+/// them (`mailcraft_model::MAX_ORIGINAL`, and `MAX_ORIGINALS` in a mailbox not kept in a file).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Sealed {
     /// Nothing: it is neither signed nor Encrypted.

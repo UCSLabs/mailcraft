@@ -10,7 +10,7 @@ use mailcraft_model::{Id, Mailbox};
 use serde_json::json;
 use zeroize::Zeroizing;
 
-use crate::decrypt::{Decryption, Failure, MAX_KEPT, Plain};
+use crate::decrypt::{Decryption, Failure, MAX_KEPT, MAX_OPENED_TEXT, Plain};
 use crate::{Part, Session};
 
 const CA: &[u8] = include_bytes!("../../smime/testdata/ca.rsa.der");
@@ -825,4 +825,24 @@ fn the_people_named_inside_count_toward_the_plaintext_kept() {
     for field in ["Cc", "Bcc", "Reply-To"] {
         assert!(kept(&format!("{field}: {people}\r\n")) >= bare + 2 * 300 * 21, "{field}");
     }
+}
+
+/// A few hundred kilobytes, compressed, open to a hundred megabytes of text, which is held several
+/// times over: more than the reading pane reads of a message isn't opened. A file has the whole allowance.
+#[test]
+fn a_message_that_opens_to_too_much_text_is_not_opened_and_a_large_file_is() {
+    let (mut s, ids) = session_with(&[&smime("alice@smime.example", "Vault")]);
+    let id = ids[0];
+    let words = "word ".repeat(MAX_OPENED_TEXT / 5 + 1);
+    let file = format!(
+        "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\n{SECRET}\r\n--b\r\nContent-Type: application/octet-stream; name=a.bin\r\n\r\n{words}\r\n--b--\r\n"
+    );
+    for plain in [plain(&words), inline_plain(words.as_bytes())] {
+        open(&mut s, id, plain);
+        assert_eq!(s.decryption(id), Decryption::Failed(SignatureFormat::Smime, Failure::TooLarge));
+        s.run("mail.decryptAgain", &json!({"id": id})).unwrap();
+    }
+    open(&mut s, id, Plain { data: Zeroizing::new(file.into_bytes()), ..plain("") });
+    assert_eq!(s.decryption(id), Decryption::Opened(SignatureFormat::Smime));
+    assert!(s.decrypted_message(id).unwrap().body.text.contains(SECRET));
 }

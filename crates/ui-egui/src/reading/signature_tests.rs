@@ -278,3 +278,33 @@ fn the_signer_is_named_as_names_are_shown() {
     let said = super::signature::signer_said(&signer);
     assert!(said.chars().count() == 60 && said.starts_with('…') && said.ends_with("aaa@evil.example"), "{said}");
 }
+
+/// Without the bytes it came as: signed or Encrypted, it says so, and that what is shown may not be
+/// what was signed; Check Again is there only where it downloads them, whichever message is selected.
+#[test]
+fn a_message_without_the_bytes_it_came_as_says_whether_they_can_be_downloaded() {
+    let html = String::from_utf8_lossy(DETACHED).replacen("Content-Type: text/plain", "Content-Type: text/html", 1).into_bytes();
+    let sealed =
+        b"From: a@example.org\r\nSubject: Sealed\r\nMIME-Version: 1.0\r\nContent-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m\r\nContent-Transfer-Encoding: base64\r\n\r\nMA8GCSqGSIb3DQEHA6ACMAA=\r\n"
+            .to_vec();
+    for (bytes, signed) in [(html, true), (sealed, false)] {
+        let (mut w, ids) = window(&[bytes], false);
+        let mailbox = &mut w.state_mut().session.mailbox;
+        mailbox.message_mut(ids[0]).unwrap().original = None;
+        open(&mut w, ids[0]);
+        assert!(says(&w, "MailCraft doesn't have the bytes this message came as."));
+        assert!(!says(&w, "Check Again"));
+        assert_eq!(says(&w, "What's shown here may not be what was signed."), signed);
+        // On a server it can be downloaded from.
+        let mailbox = &mut w.state_mut().session.mailbox;
+        mailbox.accounts[0].kind = mailcraft_model::AccountKind::Imap;
+        mailbox.message_mut(ids[0]).unwrap().uid = 7;
+        w.run_steps(4);
+        assert!(!says(&w, "MailCraft doesn't have the bytes"));
+        assert!(w.query_by_label("Check Again").is_some());
+        w.get_by_label("Check Again").click();
+        w.run_steps(4);
+        assert!(w.state().session.mailbox.message(ids[0]).unwrap().original_wanted);
+        assert!(w.query_by_label("Check Again").is_none(), "asked for already");
+    }
+}

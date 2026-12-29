@@ -1114,7 +1114,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     // since ([`Message::stale`], #566): what came is then taken whole, as any fetch's answer is,
     // and not left the old version with no fetch to come.
     if alone && std::mem::take(&mut m.original_wanted) {
-        m.original_asked |= !brought;
+        m.original_asked = !brought;
         if no_room > 0 {
             m.original_no_room = no_room;
         }
@@ -1196,6 +1196,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     if read.original.is_some() {
         m.original = read.original;
     }
+    m.original_asked = !brought && (m.original_asked || read.original_asked);
     m.parts_removed = false;
     (m.headers, m.header_block, m.fresh_stamps, m.hops_kept, m.results_ends_kept, m.results_asides_kept) =
         (read.headers, read.header_block, read.fresh_stamps, read.hops_kept, read.results_ends_kept, read.results_asides_kept);

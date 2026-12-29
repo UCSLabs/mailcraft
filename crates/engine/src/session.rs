@@ -2396,6 +2396,8 @@ impl Session {
             words_parked: None,
         };
         s.view.date = s.today();
+        // (Until a file is named for it: [`Session::run_here`].)
+        s.mailbox.messages.limit_originals(true);
         s.normalize();
         s.find_opaque_to_read_again();
         s
@@ -6636,12 +6638,13 @@ impl Session {
     /// ([`crate::cmd::mail::check_again::ask_source`]). Whether it was asked for.
     fn ask_original(&mut self, id: Id) -> bool {
         // No room here for them when they last came: asked again once there is room for them.
-        let kept = self.mailbox.messages.originals_size();
+        let no_room = self.mailbox.message(id).map_or(0, |m| m.original_no_room);
+        let room = self.mailbox.room_for_original(no_room);
         let Some(m) = self.mailbox.message(id) else { return false };
         let kind = self.mailbox.account(m.account).map(|a| a.kind);
         let source = crate::cmd::mail::check_again::source_copy(&self.mailbox, id);
         let mut copy = Message::clone(m);
-        if copy.original_no_room > 0 && kept.saturating_add(copy.original_no_room) <= mailcraft_model::MAX_ORIGINALS {
+        if room {
             copy.original_no_room = 0;
         }
         let asked = if source.is_some() {
@@ -6657,6 +6660,9 @@ impl Session {
 
     /// [`Session::run`] on the message being written that is current now.
     pub(crate) fn run_here(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
+        // (The bytes signed and Encrypted messages came as are stored beside the mailbox file, as
+        // attachments are; in the browser, and before there is a file, they stay in memory, #2936.)
+        self.mailbox.messages.limit_originals(cfg!(target_arch = "wasm32") || self.path.is_none());
         self.ask_for_lost_originals();
         // (Before the outermost command, as its own change: a command that only reads changes
         // nothing, and one run inside another would put them in its step, or let them go with

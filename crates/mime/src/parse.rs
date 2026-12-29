@@ -21,8 +21,9 @@ const MAX_PARTS: usize = 1000;
 /// signed data is a file, so that nesting can't make a message many times its size (each level
 /// would be kept as a file and opened again).
 const MAX_OPAQUE: usize = 1;
-/// The most bytes opened from opaque signed parts in one message: past it they stay files.
-const MAX_OPAQUE_BYTES: usize = 64 * 1024 * 1024;
+/// The most bytes opened from opaque signed parts in one message: past it they stay files. As many
+/// as are kept of a signed message, so that the text of one is read whatever its size.
+const MAX_OPAQUE_BYTES: usize = crate::MAX_ORIGINAL;
 
 /// How many TNEF streams (`winmail.dat`) of one message are opened: one. One inside another
 /// (an attached message) is never opened, and nor is a second beside the first.
@@ -79,14 +80,29 @@ pub fn parse(bytes: &[u8]) -> Message {
     parse_opening(bytes, MAX_OPAQUE_BYTES)
 }
 
+/// [`parse`] for a message that may be many times smaller where it came from than it is here (what
+/// an Encrypted message opened to, compressed): `None` when its text and HTML come to more than
+/// `most_text` bytes. That is found out before copies of such a text are made: a file is copied
+/// once, a text several times over. Files don't count.
+pub fn parse_within(bytes: &[u8], most_text: usize) -> Option<Message> {
+    read(bytes, Walk { opaque_limit: MAX_OPAQUE_BYTES, text_room: most_text, ..Walk::default() })
+}
+
 /// [`parse`], opening at most `opaque_limit` bytes of opaque signed parts (for the tests, which
-/// have no 64 MB to spare).
+/// have no 160 MB to spare).
 pub(crate) fn parse_opening(bytes: &[u8], opaque_limit: usize) -> Message {
+    read(bytes, Walk { opaque_limit, text_room: usize::MAX, ..Walk::default() }).unwrap_or_default()
+}
+
+/// The message `bytes` are, its parts read by `walk`; `None` when it has more text than that reads.
+fn read(bytes: &[u8], mut walk: Walk) -> Option<Message> {
     let (headers, body) = header::split(bytes, true);
     let mut message = Message::default();
     read_headers(&headers, &mut message);
-    let mut walk = Walk { opaque_limit, ..Walk::default() };
     walk.part(&headers, body, 0, Parent::None);
+    if walk.too_long || walk.tnef_text.as_ref().is_some_and(|t| t.len() > walk.text_room) {
+        return None;
+    }
     // The HTML is read once: its text (when there is no plain part to use) and the words it hides.
     let (html_text, hidden) = walk.html.as_deref().map(mailcraft_html::text_and_hidden).unzip();
     message.hidden_text = hidden.unwrap_or_default();
@@ -106,7 +122,7 @@ pub(crate) fn parse_opening(bytes: &[u8], opaque_limit: usize) -> Message {
     message.body.html = walk.html;
     message.attachments = walk.attachments;
     message.parts_cut = walk.cut;
-    message
+    Some(message)
 }
 
 fn read_headers(headers: &Headers, m: &mut Message) {
@@ -333,10 +349,22 @@ struct Walk {
     /// TNEF streams opened so far ([`MAX_TNEF`]), and the text of the first that had one.
     tnef: usize,
     tnef_text: Option<String>,
+    /// How many bytes of text and HTML may still be read, and whether there were more.
+    text_room: usize,
+    too_long: bool,
 }
 
 impl Walk {
+    /// Whether `size` bytes of text may still be read.
+    fn has_room(&mut self, size: usize) -> bool {
+        self.too_long |= size > self.text_room;
+        !self.too_long
+    }
+
     fn part(&mut self, headers: &Headers, body: &[u8], depth: usize, parent: Parent) {
+        if self.too_long {
+            return;
+        }
         if self.parts >= MAX_PARTS {
             self.cut = true;
             return;
@@ -353,6 +381,10 @@ impl Walk {
             }
             let Some(boundary) = content_type.get("boundary").filter(|b| !b.is_empty()) else {
                 // Nothing to split on: show what is there rather than nothing.
+                if !self.has_room(body.len()) {
+                    return;
+                }
+                self.text_room = self.text_room.saturating_sub(body.len());
                 self.add_text(charset::unix_lines(&charset::guess(body)), parent);
                 return;
             };
@@ -380,7 +412,21 @@ impl Walk {
         if !attached && (media_type == "text/plain" || media_type == "text/html") {
             // The line end that closes a message is not part of its text.
             let raw = if depth == 0 { body.strip_suffix(b"\r\n").or_else(|| body.strip_suffix(b"\n")).unwrap_or(body) } else { body };
-            let text = shown_text(&decode(raw, &encoding), &content_type);
+            // (Asked before each copy is made: what is encoded leaves a third of it at the least, and
+            // the character set may make a text longer.)
+            let least = if matches!(encoding.as_str(), "base64" | "quoted-printable") { raw.len() / 3 } else { raw.len() };
+            if !self.has_room(least) {
+                return;
+            }
+            let decoded = decode(raw, &encoding);
+            if !self.has_room(decoded.len()) {
+                return;
+            }
+            let text = shown_text(&decoded, &content_type);
+            if !self.has_room(text.len()) {
+                return;
+            }
+            self.text_room = self.text_room.saturating_sub(text.len());
             if media_type == "text/html" {
                 self.add_html(text, parent)
             } else {

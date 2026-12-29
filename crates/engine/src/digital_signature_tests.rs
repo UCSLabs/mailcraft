@@ -4,7 +4,7 @@
 //! hands in, kept for the session, given to an agent read only, and the signer's certificate
 //! kept for the sender's address. RFC 9216's example certificates, signed by OpenSSL.
 
-use mailcraft_model::digital_signature::{Verdict, Why};
+use mailcraft_model::digital_signature::{Coverage, Verdict, Why};
 use mailcraft_model::{Mailbox, Message};
 use serde_json::json;
 
@@ -703,4 +703,20 @@ fn a_signed_message_sent_from_here_is_kept_with_its_header() {
         assert!(file.ends_with(body.split_once("\r\n\r\n").unwrap().1), "{file}");
         assert!(!file.contains("hidden@example.org") && !file.contains("X-Status") && !file.contains("mailcraft-sent"), "{file}");
     }
+}
+
+/// Without the bytes it came as, a signed message with HTML says so too, never more than that it
+/// can't be checked (GHSA-xh67-66vf-wmp6: the HTML shown may not be what was signed).
+#[test]
+fn a_signed_html_message_without_its_bytes_says_it_cant_be_checked() {
+    let html = String::from_utf8_lossy(DETACHED).replacen("Content-Type: text/plain", "Content-Type: text/html", 1);
+    let mut mb = Mailbox::with_local_account("Bob", "bob@smime.example");
+    let folder = mb.inbox().unwrap();
+    let m = mailcraft_model::Message { folder, ..mailcraft_mime_model::parse(html.as_bytes()) };
+    assert!(m.body.html.is_some());
+    let id = mb.add_message(m).unwrap();
+    let mut s = Session::new(mb);
+    let d = s.digital_signature(id).unwrap();
+    assert_eq!((d.verdict, d.why, d.coverage), (Verdict::Unchecked, Some(Why::NoOriginal), Coverage::Part));
+    assert!(d.signer.is_none());
 }

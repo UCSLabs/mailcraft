@@ -15,8 +15,9 @@ use crate::header::{self, Headers, parse_params};
 use crate::{PLACE_HEADER, parse, transfer};
 
 /// The most bytes of the original a Digitally signed or Encrypted message keeps (#30): a
-/// larger one is read as any other message.
-pub const MAX_ORIGINAL: usize = 64 << 20;
+/// larger one is read as any other message. (The mailbox's own limit, which this crate can't name:
+/// a test of `mailcraft-mime-model` holds the two together.)
+pub const MAX_ORIGINAL: usize = 160 << 20;
 
 /// Most bytes of a text looked through for OpenPGP armour.
 pub const MAX_ARMOUR_SCAN: usize = 4 << 20;

@@ -33,8 +33,8 @@ pub fn has_armour_within(text: &[u8], most: usize) -> bool {
 
 /// Whether a part of media type `mime` named `name` carries a Digital signature or encrypted
 /// content: `application/pkcs7-signature`, `application/pkcs7-mime` (and their `x-` forms),
-/// `application/pgp-signature`, `application/pgp-encrypted`, or a file named `smime.p7s` or
-/// `smime.p7m`.
+/// `application/pgp-signature`, `application/pgp-encrypted`, or a file named `smime.p7s`,
+/// `smime.p7m` or `signature.asc`.
 pub fn is_protection_part(mime: &str, name: &str) -> bool {
     let mime = mime.trim().to_ascii_lowercase();
     let mime = mime.split(';').next().unwrap_or_default().trim();
@@ -47,6 +47,5 @@ pub fn is_protection_part(mime: &str, name: &str) -> bool {
             | "application/x-pkcs7-mime"
             | "application/pgp-signature"
             | "application/pgp-encrypted"
-    ) || name == "smime.p7s"
-        || name == "smime.p7m"
+    ) || ["smime.p7s", "smime.p7m", "signature.asc"].contains(&name.as_str())
 }

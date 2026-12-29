@@ -174,12 +174,15 @@ impl Attachment {
 }
 
 /// The most bytes of a Digitally signed or Encrypted message's original that are kept
-/// ([`Message::original`], #30): a larger one is read as any other message, without them.
-pub const MAX_ORIGINAL: usize = 64 << 20;
+/// ([`Message::original`], #30): a larger one is read as any other message, without them. As many
+/// as the largest message any account downloads has (a Microsoft account's, whose reader checks its
+/// own limit against this one), so that one that came down whole can be checked and opened.
+pub const MAX_ORIGINAL: usize = 160 << 20;
 
-/// The most bytes of originals a mailbox keeps in all (#30): past it, a message that comes in is
-/// kept without its original, as one read before they were kept, and Check again
-/// (`mail.checkAgain`) can fetch it once there is room.
+/// The most bytes of originals a mailbox keeps in all where they are only in memory (#30,
+/// [`crate::Messages::limit_originals`]): past it, a message that comes in is kept without its
+/// original, as one read before they were kept, and Check again (`mail.checkAgain`) can fetch it
+/// once there is room.
 pub const MAX_ORIGINALS: u64 = 1 << 30;
 
 /// The bytes a Digitally signed or Encrypted message came as (#30): its MIME as its server or
@@ -800,10 +803,13 @@ pub struct Message {
     /// and nothing else; its text, files, headers and marks stay as they are here.
     #[serde(skip_serializing_if = "is_false")]
     pub original_wanted: bool,
-    /// The bytes it came as were asked for again (#30), and what came didn't bring them: the
-    /// server's copy isn't protected either (one put there from its parts). Not asked again, and
-    /// a copy made of its parts may stand for it where it goes.
-    #[serde(skip_serializing_if = "is_false")]
+    /// What came of it from a server, the first time or when the bytes it came as were asked for
+    /// again (#30), didn't bring them: the server's copy isn't protected either (one put there from
+    /// its parts). Not asked again, and a copy made of its parts may stand for it where it goes.
+    /// (Written under a name of its own: a build that kept no original over 64 MB wrote
+    /// `originalAsked` of a message whose bytes had come and were too many, so what it says isn't
+    /// read, and such a message can be asked for once more.)
+    #[serde(rename = "originalNone", skip_serializing_if = "is_false")]
     pub original_asked: bool,
     /// How many times the server refused the bytes it came as when they were asked for again
     /// (#30), or [`ORIGINAL_TRIES`] once it is given up on (refused that often over at least

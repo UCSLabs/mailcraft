@@ -128,7 +128,8 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, t: 
     let mut toggle = false;
     let mut check_again = false;
     let mut verify = false;
-    let can_check_again = d.why == Some(Why::NoOriginal) && app.session.enabled("mail.checkAgain");
+    let no_original = d.why == Some(Why::NoOriginal);
+    let can_check_again = no_original && app.session.can_check_again(m.id);
     // An OpenPGP key not marked Verified, kept for the sender: its fingerprint can be compared
     // and marked, in the window only (#30 R6).
     let to_verify = verifiable(app, &d, m);
@@ -163,9 +164,14 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, t: 
         });
         // (A part signed is said whatever else is: what's outside it is nobody's word.)
         let partly = (d.coverage == Coverage::Part && d.why != Some(Why::PartlySigned) && d.signer.is_some()).then_some(Why::PartlySigned);
-        for why in d.why.into_iter().chain(partly) {
+        let said = d.why.into_iter().chain(partly).map(|why| match why {
+            Why::NoOriginal if !can_check_again => tl!("MailCraft doesn't have the bytes this message came as."),
+            why => why_said(why),
+        });
+        // (Nor which part of it was signed: HTML shown may stand beside a signed text, GHSA-xh67-66vf-wmp6.)
+        for line in said.chain(no_original.then(|| tl!("What's shown here may not be what was signed."))) {
             indented(ui, |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(why_said(why)).font(regular(11.5)).color(t.text_dim)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim)).wrap());
             });
         }
         if open {

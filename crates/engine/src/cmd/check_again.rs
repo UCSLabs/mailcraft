@@ -17,7 +17,8 @@ use super::{fail, needs_message};
 use crate::{CmdResult, Session, p};
 
 /// Why message `m` can't be checked again, or `None` when it can: it looks Digitally signed or
-/// Encrypted, hasn't the bytes it came as, and a server still has it whole; or its move waits
+/// Encrypted, hasn't the bytes it came as, and a server still has it whole and isn't known to have
+/// none of those bytes ([`Message::original_asked`]); or its move waits
 /// for them from the copy it came from, which is asked no more ([`held_move`]).
 pub(crate) fn why_not(mb: &Mailbox, m: &Message) -> Option<&'static str> {
     if held_move(mb, m) {
@@ -34,6 +35,9 @@ pub(crate) fn why_not(mb: &Mailbox, m: &Message) -> Option<&'static str> {
     }
     if (m.original_wanted || m.refetch) && !stale(mb, m) {
         return Some("the bytes it came as are asked for already");
+    }
+    if m.original_asked {
+        return Some("its server doesn't have it as a complete Digitally signed or Encrypted message");
     }
     // (Where it is first, and what it holds last: this is asked every frame a menu shows it.)
     if !on_server(mb.account(m.account).map(|a| a.kind), m) {
@@ -205,7 +209,7 @@ pub(crate) fn given_up(m: &Message) -> bool {
 /// for them no more (#30, [`given_up`]) or not before a while (refused, [`Message::original_retry`]):
 /// Check again asks it once more, now.
 pub(crate) fn held_move(mb: &Mailbox, m: &Message) -> bool {
-    (given_up(m) || m.original_retry != 0) && !m.draft && !m.parts_removed && source_copy(mb, m.id).is_some()
+    (given_up(m) || m.original_retry != 0) && !m.draft && !m.parts_removed && !m.original_asked && source_copy(mb, m.id).is_some()
 }
 
 /// Where the copy message `id` is being moved out of is, on a server that still has it (#451):
@@ -274,6 +278,13 @@ pub(crate) fn ask_source(source: Option<(Id, bool)>, m: &mut Message) -> bool {
     m.original_wanted = true;
     m.refetch = imap;
     true
+}
+
+impl Session {
+    /// Whether Check again downloads the bytes message `id` came as (#30).
+    pub fn can_check_again(&self, id: Id) -> bool {
+        self.mailbox.message(id).is_some_and(|m| why_not(&self.mailbox, m).is_none())
+    }
 }
 
 /// Enabled for a message selected that can be checked again ([`why_not`]).

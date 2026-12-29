@@ -60,8 +60,8 @@ send ([Problem reports](#problem-reports)).
   memory, never stores them, and never asks GNOME for any sign-in token. The Flatpak build is
   allowed to talk to GNOME Online Accounts for this.
 - **Digitally signed and encrypted messages** (S/MIME and OpenPGP) are also kept as they
-  arrived, beside the mailbox file with the rest of its content (up to 64 MB a message and 1 GB in
-  all), so that their signature can still be checked and a copy moved to another account or saved
+  arrived, beside the mailbox file with the rest of its content (up to 160 MB a message), so
+  that their signature can still be checked and a copy moved to another account or saved
   as a file carries the signed body as it came; that copy's header is written as any other
   message's is, so what the owner's own servers stamped on it stays behind. For an encrypted
   message these bytes are the encrypted message itself, as the server holds it. They go when the

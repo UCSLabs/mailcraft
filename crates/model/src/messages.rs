@@ -51,6 +51,8 @@ struct Originals {
     per_chunk: BTreeMap<Id, u64>,
     stale: std::collections::BTreeSet<Id>,
     total: u64,
+    /// Whether they are held to [`crate::MAX_ORIGINALS`] ([`Messages::limit_originals`]).
+    limited: bool,
 }
 
 impl PartialEq for Originals {
@@ -88,6 +90,17 @@ impl Messages {
             o.total = o.total.saturating_sub(was.unwrap_or(0)).saturating_add(share);
         }
         o.total
+    }
+
+    /// Hold the originals to [`crate::MAX_ORIGINALS`] in all, or not: only where they stay in
+    /// memory. The program says which before each command, by where the mailbox is kept.
+    pub fn limit_originals(&mut self, limited: bool) {
+        self.originals.limited = limited;
+    }
+
+    /// Whether an original of `size` more bytes can be kept beside those held.
+    pub fn room_for_original(&mut self, size: u64) -> bool {
+        !self.originals.limited || self.originals_size().saturating_add(size) <= crate::MAX_ORIGINALS
     }
 
     /// The chunks, in order: for an index of the messages that follows the map chunk by chunk

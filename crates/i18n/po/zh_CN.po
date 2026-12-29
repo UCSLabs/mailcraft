@@ -11364,6 +11364,12 @@ msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks
 msgstr "MailCraft 还没有该账户的邮件密码：“发送/接收”会要求输入。或者勾选上方的复选框，在此输入。"
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as."
+msgstr "MailCraft 没有此邮件送达时的原始字节。"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "MailCraft doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
@@ -27243,6 +27249,12 @@ msgstr "新功能"
 #, fuzzy
 msgid "What's new and how to get it:"
 msgstr "新功能及获取方式："
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's shown here may not be what was signed."
+msgstr "此处显示的内容可能不是当初签名的内容。"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
