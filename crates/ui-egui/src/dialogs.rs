@@ -759,7 +759,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             };
             // (Of a JMAP account, only what its server has: the rest is this computer's alone.)
             let jmap = |m: &mailcraft_model::Message| mb.account(m.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap);
-            let text = if going.iter().any(|m| on_server(m.account) && (m.server.is_some() || !jmap(m))) {
+            let mut text = if going.iter().any(|m| on_server(m.account) && (m.server.is_some() || !jmap(m))) {
                 let too = if n == 1 {
                     tl!("It is removed from the mail server too, and that can't be undone.")
                 } else {
@@ -769,6 +769,12 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             } else {
                 what
             };
+            // Picked with messages that aren't in Deleted Items yet, as a search lists them (#3393).
+            let others = ids.iter().filter(|id| mb.message(**id).is_some()).count().saturating_sub(n);
+            if others > 0 {
+                text.push(' ');
+                text.push_str(&tln!(others, "{n} other message goes to Deleted Items.", "{n} other messages go to Deleted Items."));
+            }
             // It goes ahead with what it counted, not with what the selection stands for when the
             // owner says yes: a message that came into the conversation meanwhile wasn't counted (#503).
             Some(Question::new(tl!("Delete Permanently"), text, tl!("Delete"), pinned(mb, &ids, "confirmed")).permanent().focus_action())

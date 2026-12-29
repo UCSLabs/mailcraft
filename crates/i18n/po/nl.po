@@ -34482,6 +34482,14 @@ msgstr[0] "{n} ander item wordt niet gelezen (een takenlijst, een gewoon bestand
 msgstr[1] "{n} andere items worden niet gelezen (takenlijsten, gewone bestanden)"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "{n} ander bericht gaat naar Verwijderde items."
+msgstr[1] "{n} andere berichten gaan naar Verwijderde items."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "{n} page"

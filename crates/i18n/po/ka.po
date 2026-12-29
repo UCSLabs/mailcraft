@@ -35150,6 +35150,14 @@ msgstr[0] "{n} სხვა ელემენტი არ იკითხე�
 msgstr[1] "{n} სხვა ელემენტი არ იკითხება (დავალებების სიები, უბრალო ფაილები)"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "სხვა წერილები ({n}) წაშლილებში გადავა."
+msgstr[1] "სხვა წერილები ({n}) წაშლილებში გადავა."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "{n} page"

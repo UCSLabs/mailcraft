@@ -35340,6 +35340,15 @@ msgstr[1] "{n} alte elemente nu sunt citite (liste de activități, fișiere sim
 msgstr[2] "{n} de alte elemente nu sunt citite (liste de activități, fișiere simple)"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "{n} alt mesaj ajunge în Elemente șterse."
+msgstr[1] "Alte {n} mesaje ajung în Elemente șterse."
+msgstr[2] "Alte {n} de mesaje ajung în Elemente șterse."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "{n} page"

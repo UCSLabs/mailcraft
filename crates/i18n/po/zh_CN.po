@@ -34943,6 +34943,13 @@ msgid_plural "{n} other items aren't read (task lists, plain files)"
 msgstr[0] "{n} 个其他项目未读取（任务列表、普通文件）"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "另外 {n} 封邮件将移至“已删除邮件”。"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "{n} page"

@@ -34948,6 +34948,13 @@ msgid_plural "{n} other items aren't read (task lists, plain files)"
 msgstr[0] "その他の項目 {n} 件は読み取られません (タスク一覧、通常のファイル)"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "ほかのメッセージ {n} 通を削除済みアイテムに移動します。"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "{n} page"

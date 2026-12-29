@@ -35150,6 +35150,14 @@ msgstr[0] "{n} פריט אחר לא נקרא (רשימת משימות, קובץ 
 msgstr[1] "{n} פריטים אחרים לא נקראו (רשימות משימות, קבצים רגילים)"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "{n} הודעה נוספת עוברת אל \"פריטים שנמחקו\"."
+msgstr[1] "{n} הודעות נוספות עוברות אל \"פריטים שנמחקו\"."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "{n} page"

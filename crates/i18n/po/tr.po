@@ -35152,6 +35152,14 @@ msgstr[0] "{n} başka öğe okunmadı (görev listesi, düz dosya)"
 msgstr[1] "{n} başka öğe okunmadı (görev listeleri, düz dosyalar)"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "Diğer {n} ileti Silinen Öğeler'e gider."
+msgstr[1] "Diğer {n} ileti Silinen Öğeler'e gider."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "{n} page"

@@ -35110,6 +35110,14 @@ msgstr[0] "{n} másik elemet nem olvasunk be (feladatlista, sima fájl)"
 msgstr[1] "{n} másik elemet nem olvasunk be (feladatlisták, sima fájlok)"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "{n} további üzenet a Törölt elemek mappába kerül."
+msgstr[1] "{n} további üzenet a Törölt elemek mappába kerül."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "{n} page"

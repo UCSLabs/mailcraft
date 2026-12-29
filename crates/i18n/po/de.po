@@ -33590,6 +33590,14 @@ msgstr[0] "{n} anderer Eintrag wird nicht gelesen (eine Aufgabenliste, eine einf
 msgstr[1] "{n} andere Einträge werden nicht gelesen (Aufgabenlisten, einfache Dateien)"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "{n} weitere Nachricht kommt in „Gelöschte Elemente“."
+msgstr[1] "{n} weitere Nachrichten kommen in „Gelöschte Elemente“."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "{n} page"

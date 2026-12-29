@@ -233,6 +233,24 @@ fn delete_of_a_conversation_found_with_a_deleted_message_asks_about_the_others()
     w.run_steps(3);
     assert_eq!(testing::dialog(&w), None);
     assert_eq!([kind(&w, newer), kind(&w, older)], [Some(FolderKind::Deleted); 2]);
+    // The deleted one picked with them: it goes for good, and the question says where the others go.
+    for (others, said) in [(1, "1 other message goes to Deleted Items."), (2, "2 other messages go to Deleted Items.")] {
+        let (mut w, row, newer, older, reply) = found();
+        click(&mut w, "conversationArrow", row);
+        w.state_mut().execute("mail.select", json!({"id": reply})).unwrap();
+        w.state_mut().execute("mail.select", json!({"id": older, "extend": true})).unwrap();
+        if others == 2 {
+            w.state_mut().execute("mail.select", json!({"id": newer, "copy": 1, "extend": true})).unwrap();
+        }
+        w.run_steps(3);
+        testing::key(&mut w, Key::Delete);
+        w.run_steps(3);
+        let text = question(&w);
+        assert!(text.starts_with("This message will be permanently deleted.") && text.ends_with(said), "{text}");
+        click(&mut w, "questionAction", 0);
+        let newer_at = if others == 2 { FolderKind::Deleted } else { FolderKind::Inbox };
+        assert_eq!([kind(&w, newer), kind(&w, older), kind(&w, reply)], [Some(newer_at), Some(FolderKind::Deleted), None]);
+    }
 }
 
 #[test]

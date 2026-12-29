@@ -35346,6 +35346,15 @@ msgstr[1] "{n} další položky se nečtou (seznamy úkolů, prosté soubory)"
 msgstr[2] "{n} dalších položek se nečte (seznamy úkolů, prosté soubory)"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "{n} další zpráva se přesune do Odstraněné pošty."
+msgstr[1] "{n} další zprávy se přesunou do Odstraněné pošty."
+msgstr[2] "{n} dalších zpráv se přesune do Odstraněné pošty."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "{n} page"

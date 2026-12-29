@@ -35545,6 +35545,16 @@ msgstr[2] "{n} drugi elementi niso prebrani (seznami opravil, navadne datoteke)"
 msgstr[3] "{n} drugih elementov ni prebranih (seznami opravil, navadne datoteke)"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "{n} drugo sporočilo gre v mapo Izbrisano."
+msgstr[1] "{n} drugi sporočili gresta v mapo Izbrisano."
+msgstr[2] "{n} druga sporočila gredo v mapo Izbrisano."
+msgstr[3] "{n} drugih sporočil gre v mapo Izbrisano."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "{n} page"

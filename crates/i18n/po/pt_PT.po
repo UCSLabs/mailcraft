@@ -35147,6 +35147,14 @@ msgstr[0] "{n} outro item não é lido (uma lista de tarefas, um ficheiro simple
 msgstr[1] "{n} outros itens não são lidos (listas de tarefas, ficheiros simples)"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "{n} outra mensagem vai para Itens Eliminados."
+msgstr[1] "Outras {n} mensagens vão para Itens Eliminados."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "{n} page"
