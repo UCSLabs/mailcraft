@@ -95,7 +95,7 @@ const SUGGESTED_NAME_WIDTH: f32 = 240.0;
 /// Most characters of a suggested person's name, as People shows a name.
 const SUGGESTED_NAME: usize = 200;
 
-/// A suggestion's row: the name, then the address at the far side. Both stay on one line. egui's
+/// A suggestion's row: the name, then the address right after it (#3450). Both stay on one line. egui's
 /// own `content(..).description(..)` lets the name be the part that shrinks, so a long address
 /// squeezed it to a letter per line (#2352). Here the address is the part that shrinks, and it is
 /// cut with an ellipsis; a finite maximum width is what makes egui truncate rather than wrap.
@@ -109,7 +109,7 @@ pub(crate) fn suggestion_row(insert: String, who: mailcraft_engine::cmd::compose
         return row.content(address);
     }
     let name = Atom::from(name).atom_max_size(vec2(SUGGESTED_NAME_WIDTH, f32::INFINITY));
-    row.content((name, Atom::grow(), address))
+    row.content((name, address, Atom::grow()))
 }
 
 pub(crate) fn completed(first: bool, who: &mailcraft_engine::cmd::compose::Suggestion) -> String {
