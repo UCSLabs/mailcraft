@@ -1323,6 +1323,14 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if switch.changed() {
         let _ = app.run("ui.repliesInWindow", json!({"value": in_window}));
     }
+    let mut tidy = app.ui.remove_tracking_codes;
+    let switch = ui.checkbox(&mut tidy, tl!("Remove tracking codes from links I open or copy")).on_hover_text(tl!(
+        "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+    ));
+    app.hit.add("optionRemoveTrackingCodes", 0, switch.rect);
+    if switch.changed() {
+        let _ = app.run("ui.removeTrackingCodes", json!({"value": tidy}));
+    }
     row(ui, tl!("Preview lines in the message list"), |ui| {
         egui::ComboBox::from_id_salt("opt_preview").selected_text(prefs.preview_lines.to_string()).show_ui(ui, |ui| {
             for n in 0u8..=3 {

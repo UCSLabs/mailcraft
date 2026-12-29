@@ -7199,3 +7199,21 @@ fn an_ordinary_calendar_decides_beside_a_mirror_of_its_own_account_in_either_ord
     s.mailbox.calendars.push(work("own-other"));
     assert!(!writable(&s), "two ordinary ones");
 }
+
+/// A damaged file can leave a public folder's calendar first under the number of a calendar on a
+/// calendar server: what waits to go to that server is counted all the same.
+#[test]
+fn what_waits_for_a_calendar_server_is_counted_beside_a_public_folder_under_its_number() {
+    use mailcraft_model::Event;
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public = listing();
+    let row = |id: &str| Calendar { id: 900, origin: Origin { account, id: id.into(), ..Default::default() }, ..Default::default() };
+    s.mailbox.calendars.insert(0, Calendar { group: mailcraft_model::PUBLIC_GROUP.into(), ..row("pf-holidays") });
+    s.mailbox.calendars.push(row("https://dav.example.org/calendars/ada/work/"));
+    let origin = Origin { account, ..Default::default() };
+    s.mailbox.events.insert(901, std::sync::Arc::new(Event { id: 901, calendar: 900, title: "Not sent".into(), origin, ..Default::default() }));
+    s.mailbox.event_changes.push(EventChange { account, kind: EventChangeKind::Create, event: 901, token: "t".into(), ..Default::default() });
+    assert_eq!(crate::cmd::dav_sync::waiting(&s, account, None).0, 1);
+    assert!(crate::cmd::dav_sync::waiting_events(&s.mailbox).contains(&901));
+}

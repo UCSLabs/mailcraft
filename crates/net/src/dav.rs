@@ -517,7 +517,8 @@ impl Run<'_> {
             match self.call(site, href, &build) {
                 Ok(response) => {
                     answer.outcome = match status::classify(&response, self.now) {
-                        Verdict::Done | Verdict::Gone => DavGone::Deleted,
+                        Verdict::Done => DavGone::Deleted,
+                        Verdict::Gone => DavGone::Missing,
                         Verdict::PreconditionFailed => DavGone::Changed,
                         Verdict::Forbidden | Verdict::PreconditionRequired => DavGone::Refused,
                         Verdict::Other(code) if refuses(code) => DavGone::Refused,

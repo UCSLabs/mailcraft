@@ -2110,8 +2110,9 @@ pub struct Session {
     /// window offers nothing. On, nothing is sent until the owner gives an account a server.
     /// Never saved.
     pub dav_enabled: bool,
-    /// Whether changes may go up to calendar and contacts servers (#209 D6, D9): off unless the desktop app is
-    /// started with `MAILCRAFT_DAV=1`. Ask [`Session::dav_writes_on`], not this. Never saved.
+    /// Whether this session may send changes to calendar and contacts servers at all (#209 D6, D9):
+    /// each account's own word comes on top. Ask [`Session::sends_calendar_changes`] and
+    /// [`Session::sends_contact_changes`], not this. Never saved.
     pub dav_writes: bool,
     /// When each account's calendar server was last asked which calendars it has (Unix seconds):
     /// the homes are listed again after an hour ([`crate::cmd::dav_sync`]). Never saved.
@@ -2451,20 +2452,33 @@ impl Session {
         s
     }
 
-    /// Calendar servers (#209) as the desktop app has them, from what `MAILCRAFT_DAV` says: read
-    /// unless it is `0`, and written to only when it is `1`.
+    /// Calendar servers (#209) as the desktop app has them, from what `MAILCRAFT_DAV` says: `0`
+    /// turns them off, `read` has them read only, whatever the accounts say. Not set (or `1`, which
+    /// earlier versions wanted for it), each account's own word decides what is sent. (Anything else is
+    /// taken for `read`: a misspelt one sends nothing.)
     pub fn switch_dav(&mut self, said: Option<&str>) {
-        let said = said.map(str::trim);
-        self.dav_enabled = said != Some("0");
-        self.dav_writes = said == Some("1");
+        let said = said.map(str::trim).unwrap_or_default();
+        self.dav_enabled = said != "0";
+        self.dav_writes = matches!(said, "" | "1");
     }
 
-    /// Whether a change made here may be sent to a calendar or contacts server (#209 D6, D9). The
-    /// one place this is decided: whatever lets a server's calendar or address book be changed, or
-    /// puts a change in a request, asks here and never `dav_enabled`, which only says that they
-    /// are read.
-    pub fn dav_writes_on(&self) -> bool {
+    /// Whether this session sends changes to calendar and contacts servers at all, for an account
+    /// whose owner lets it ([`Session::switch_dav`]).
+    pub fn dav_may_send(&self) -> bool {
         self.dav_enabled && self.dav_writes
+    }
+
+    /// Whether a change made here in a calendar of the account's calendar server is sent there
+    /// (#209 D6): the owner said so for this account. The one place this is decided, with
+    /// [`Session::sends_contact_changes`]: whatever lets a server's calendar be changed, or puts a change in
+    /// a request, asks here and never `dav_enabled`, which only says that they are read.
+    pub fn sends_calendar_changes(&self, account: Id) -> bool {
+        self.dav_may_send() && self.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| d.send_calendars == Some(true))
+    }
+
+    /// [`Session::sends_calendar_changes`] for the address books of the account's contacts server (D9).
+    pub fn sends_contact_changes(&self, account: Id) -> bool {
+        self.dav_may_send() && self.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| d.send_contacts == Some(true))
     }
 
     /// A session on an empty mailbox with one local account.

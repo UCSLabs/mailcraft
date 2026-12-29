@@ -273,6 +273,7 @@ fn message() -> impl Strategy<Value = Message> {
             sign: None,
             sign_with: None,
             unsigned_at_send: false,
+            signature: Some(Box::new(mailcraft_model::KeptSignature { html: "<p>not carried</p>".into(), at: 3 })),
             encrypt: None,
             encrypt_with: None,
             blind_copies: Vec::new(),

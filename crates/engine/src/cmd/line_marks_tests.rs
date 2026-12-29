@@ -39,6 +39,7 @@ fn desk(name: &str) -> Desk {
     let id = s.run("account.add", &account).unwrap()["id"].as_u64().unwrap();
     let homes = json!({"id": id, "contactHomes": ["https://dav.example.org/card/ada/"], "calendarHomes": ["https://dav.example.org/cal/ada/"]});
     s.run("account.davSet", &homes).unwrap();
+    crate::cmd::dav_account::answer_sending(&mut s, id, Some(true), Some(true)).unwrap();
     let mut d = Desk { s, id, dir };
     d.read(true, "\"1\"", CARD);
     d.read(false, "\"1\"", PLAN);
