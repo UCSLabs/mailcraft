@@ -87,6 +87,60 @@ fn confirming_lets_it_connect_and_is_remembered_for_that_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What a file from elsewhere says its servers said about a password is nobody's word (#2804).
+#[test]
+fn a_file_from_elsewhere_brings_no_word_of_its_servers() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    let (dir, path) = crafted("said", "imap.example.org");
+    let mut s = Session::empty();
+    s.run("account.add", &json!({"email": "owner@example.org", "incoming": {"host": "imap.example.org"}})).unwrap();
+    let id = s.mailbox.accounts.iter().find(|x| x.email == "owner@example.org").unwrap().id;
+    s.note_sign_in_no(id, false, &mailcraft_model::sync::SignInNo { said: "Call 555-0100".into(), ask: true });
+    s.run("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
+    open(&mut a, &path);
+    assert!(a.is_unconfirmed() && a.session.sign_in_trouble(id, false).is_none());
+    // The owner's own, opened at a start, keeps them.
+    let mut a = app(&runs);
+    a.own_mailbox = Some(kept_path(&path.to_string_lossy()));
+    open(&mut a, &path);
+    assert!(!a.is_unconfirmed() && a.session.sign_in_trouble(id, false).is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A yes to keeping categories on the server counts for a confirmed file only as the owner gave it
+/// here: one inside another file put in its place, with the same servers, doesn't (#3355).
+#[test]
+fn a_yes_to_categories_in_a_file_put_in_the_place_of_a_confirmed_one_is_not_the_owners() {
+    let mut a = app(&Arc::new(AtomicUsize::new(0)));
+    let (dir, path) = crafted("categories", "imap.example.org");
+    let answer = |a: &MailApp| a.session.mailbox.accounts.iter().find(|x| x.email == "owner@example.org").unwrap().categories_on_server();
+    let put_in_place = |answer: bool| {
+        let mut s = Session::empty();
+        s.run("file.open", &json!({"path": path.to_string_lossy()})).unwrap();
+        s.mailbox.accounts.iter_mut().find(|x| x.email == "owner@example.org").unwrap().answer_categories(answer);
+        s.run("file.save", &json!({})).unwrap();
+    };
+    open(&mut a, &path);
+    a.execute("ui.confirmServers", json!({})).unwrap();
+    put_in_place(true);
+    open(&mut a, &path);
+    assert_eq!((a.is_unconfirmed(), answer(&a)), (false, None));
+    // The owner's own yes is kept with the file, over a restart too.
+    let id = a.session.mailbox.accounts.iter().find(|x| x.email == "owner@example.org").unwrap().id;
+    a.answer_categories(id, true).unwrap();
+    a.execute("file.save", json!({})).unwrap();
+    a.ui = serde_json::from_value(serde_json::to_value(&a.ui).unwrap()).unwrap();
+    open(&mut a, &path);
+    assert_eq!((a.is_unconfirmed(), answer(&a)), (false, Some(true)));
+    // Taken back, an older copy of the file doesn't bring it back.
+    a.answer_categories(id, false).unwrap();
+    put_in_place(true);
+    open(&mut a, &path);
+    assert_eq!((a.is_unconfirmed(), answer(&a)), (false, None));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_file_whose_servers_changed_is_asked_about_again() {
     let runs = Arc::new(AtomicUsize::new(0));
@@ -380,6 +434,10 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         opened_calendars: _,
         listed_twice: _,
         sender_addresses: _,
+        // Addresses its server said its mailbox takes mail at: what it said, not where it is.
+        server_addresses: _,
+        server_addresses_looked_up: _,
+        sender_state: _,
         // Hosts: shown and fingerprinted below, by kind.
         jmap: _,
         // What its server said it stores, not where it is.
@@ -389,15 +447,22 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         zimbra: _,
         skip_conversation_question: _,
         skip_sync_question: _,
+        // Whether its categories go to the incoming server above: asked again (`judge_mailbox`).
+        keep_categories: _,
         color: _,
+        // How the times of its mail are shown, not where anything goes (#1903).
+        time_zone: _,
         hide_gmail_categories: _,
         alert_primary_only: _,
         signing: _,
         encryption: _,
         mute_desktop_mail: _,
+        sign_in_needed: _,
         // Never used: an account of a kind this version doesn't know.
         as_written: _,
         snoozed_folder: _,
+        // Bound to the server and the name by itself (`SignInWait::server`).
+        sign_in_waits: _,
     } = &base;
     let Server { host: _, port: _, security: _ } = Server::default();
     let JmapServer { session: _, bearer: _ } = JmapServer::default();
@@ -408,6 +473,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         trusted: _,
         hierarchy: _,
         parents: _,
+        whole_deletes: _,
+        whole_deletes_tried: _,
         signature_seen: _,
         signature_name: _,
         archive_hidden: _,
@@ -417,13 +484,23 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         cloud_archive_told: _,
         cloud_recheck: _,
         archive_recheck: _,
+        archive_asked: _,
     } = EwsServer::default();
     // (`token`, `resume`: where the server's changes go on from.)
     let ZimbraServer { url: _, username: _, trusted: _, token: _, resume: _ } = ZimbraServer::default();
     // (`collections`: no password goes to a collection's origin unless a home is on it,
     // `DavServer::home_origins`; `other`: what a later version wrote, never read.)
-    let DavServer { calendar_homes: _, contact_homes: _, username: _, trusted: _, separate_password: _, collections: _, other: _ } =
-        DavServer::default();
+    let DavServer {
+        calendar_homes: _,
+        contact_homes: _,
+        username: _,
+        trusted: _,
+        separate_password: _,
+        collections: _,
+        documents_by_etag: _,
+        reader: _,
+        other: _,
+    } = DavServer::default();
     let GoaAccount { id: _, provider: _ } = GoaAccount { id: String::new(), provider: String::new() };
     // (An own identity provider's addresses, client, scopes and checks: shown and fingerprinted
     // in `an_own_providers_sign_in_is_shown_and_fingerprinted`. `directory`, `mechanism`,

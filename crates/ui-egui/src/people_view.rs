@@ -10,7 +10,7 @@ use std::sync::Arc;
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::PeopleSort;
 use mailcraft_engine::cmd::people;
-use mailcraft_model::contact_sync::LocalOnly;
+use mailcraft_model::contact_sync::{ContactField, LocalOnly};
 use mailcraft_model::{AccountChoice, Address, Contact, Id, Mailbox};
 use mailcraft_time::Date;
 use serde_json::json;
@@ -40,13 +40,15 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let layout = list_layout(app, ui.ctx());
     keyboard(app, ui, &layout);
     keep_picked(app);
-    let frame = egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border));
-    let max = (ui.available_width() - 320.0).max(260.0);
-    egui::Panel::left("people_list").default_size(320.0f32.min(max)).size_range(240.0..=max).resizable(true).frame(frame).show(ui, |ui| {
-        crate::nav::module_foot(app, ui);
+    crate::nav::restore_side_width(app, ui);
+    let side = crate::nav::side_panel(app).show_separator_line(t.pane_rule).frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
+        let pane = crate::nav::left_sheet(app, ui, &t, t.surface);
         list(app, ui, &layout);
+        crate::nav::sheet_line(ui.painter(), pane, &t);
     });
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| card(app, ui, layout.total));
+    crate::nav::keep_side_width(app, ui, side.response.rect);
+    let shown = egui::CentralPanel::default().frame(crate::nav::right_frame(&t, true)).show(ui, |ui| card(app, ui, layout.total));
+    crate::nav::sheet_right(ui.painter(), shown.response.rect, &t, true);
 }
 
 /// The contacts picked together are those still there and in the list, and only while the
@@ -205,7 +207,7 @@ pub(crate) fn listed<G>(layout: &Layout<G>) -> usize {
 /// Which of the selected item's rows has the selection, for an item a list shows more than once:
 /// the row clicked or stepped to, kept for the list `slot`; the first otherwise.
 pub(crate) fn chosen_copy(ctx: &egui::Context, slot: &'static str, selected: Option<Id>) -> u16 {
-    match ctx.data(|d| d.get_temp::<(Id, u16)>(egui::Id::unique(slot))) {
+    match ctx.data(|d| d.get_temp::<(Id, u16)>(crate::module_window::id(slot))) {
         Some((id, copy)) if Some(id) == selected => copy,
         _ => 0,
     }
@@ -235,14 +237,14 @@ pub(crate) fn row_selected(ctx: &egui::Context, slot: &'static str, selected: Op
 
 /// Remembers which of an item's rows was chosen ([`chosen_copy`]).
 pub(crate) fn choose_copy(ctx: &egui::Context, slot: &'static str, id: Id, copy: u16) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(slot), (id, copy)));
+    ctx.data_mut(|d| d.insert_temp(crate::module_window::id(slot), (id, copy)));
 }
 
 /// Whether the selected row is not the one this list showed last frame: a selection that changed
 /// (the keyboard, a command, a new item) is scrolled into view. The row, not only the item: Down
 /// from an item's last row under one category may reach its row under the next.
 pub(crate) fn selection_changed(ui: &Ui, slot: &'static str, selected: Option<(Id, u16)>) -> bool {
-    let slot = egui::Id::unique(slot);
+    let slot = crate::module_window::id(slot);
     let changed = ui.data(|d| d.get_temp::<Option<(Id, u16)>>(slot)) != Some(selected);
     ui.data_mut(|d| d.insert_temp(slot, selected));
     changed
@@ -310,7 +312,7 @@ struct CachedLayout {
 /// The list for the account and the search in view. Sorting every contact is the slow part, so the
 /// result is kept until the mailbox, the account, the search or the arrangement changes.
 fn list_layout(app: &MailApp, ctx: &egui::Context) -> Arc<PeopleList> {
-    let slot = egui::Id::unique("people_list_layout");
+    let slot = crate::module_window::id("people_list_layout");
     let s = &app.session;
     let query = &s.view.people_search;
     let shown = people::shown_account(s);
@@ -324,7 +326,7 @@ fn list_layout(app: &MailApp, ctx: &egui::Context) -> Arc<PeopleList> {
     let layout = match s.view.people_sort {
         PeopleSort::Name => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.file_as())))),
         // By first name, each under the first letter of its name as the row shows it (#1702).
-        PeopleSort::FirstName => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.name())))),
+        PeopleSort::FirstName => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.shown_name(200))))),
         // As Outlook lists them: a contact under each of its categories, those with none first,
         // then the categories A to Z, the contacts by name under each (the order they come in).
         PeopleSort::Categories => {
@@ -361,17 +363,23 @@ pub(crate) fn clip_chars(s: &str, max: usize) -> String {
 }
 
 /// The name a row and the card show.
-fn shown_name(c: &Contact) -> String {
-    let name = one_line(&c.name(), 200);
+pub(crate) fn shown_name(c: &Contact) -> String {
+    let name = c.shown_name(200);
     if name.is_empty() { tl!("(no name)").to_string() } else { name }
+}
+
+/// Whether `text`, shown as the name is, says what the shown `name` already says (#454).
+fn says_the_name(text: &str, name: &str) -> bool {
+    one_line(text, 200).eq_ignore_ascii_case(name)
 }
 
 /// The second line of a row: company · e-mail, without repeating what the name already says.
 fn subtitle(c: &Contact) -> String {
-    let name = c.name();
+    // (The name as the row shows it above, #454.)
+    let name = c.shown_name(200);
     let company = c.company.trim();
     let email = c.primary_email().map(str::trim).unwrap_or("");
-    let parts: Vec<&str> = [company, email].into_iter().filter(|p| !p.is_empty() && !p.eq_ignore_ascii_case(name.trim())).collect();
+    let parts: Vec<&str> = [company, email].into_iter().filter(|p| !one_line(p, 200).is_empty() && !says_the_name(p, &name)).collect();
     one_line(&parts.join(" · "), 300)
 }
 
@@ -379,9 +387,8 @@ fn subtitle(c: &Contact) -> String {
 /// address, not from the address used as a name.
 fn avatar_address(c: &Contact) -> Address {
     let email = c.primary_email().unwrap_or("").trim();
-    let name = c.name();
-    let name = name.trim();
-    Address::new(if name.eq_ignore_ascii_case(email) { "" } else { name }, email)
+    let name = c.shown_name(200);
+    Address::new(if says_the_name(email, &name) { "" } else { &name }, email)
 }
 
 /// The recipient line for a message to one of the contact's addresses: `Name <address>`, or the
@@ -395,9 +402,11 @@ fn recipient(c: &Contact, email: &str) -> String {
 
 /// Title · company · department, skipping the empty ones and a company that is already the name.
 fn role_line(c: &Contact) -> String {
-    let name = c.name();
-    let company = Some(c.company.trim()).filter(|company| !company.eq_ignore_ascii_case(name.trim())).unwrap_or("");
-    let parts: Vec<&str> = [c.title.trim(), company, c.department.trim()].into_iter().filter(|p| !p.is_empty()).collect();
+    // (The name as the card shows it above, #454.)
+    let name = c.shown_name(200);
+    let company = Some(c.company.trim()).filter(|company| !says_the_name(company, &name)).unwrap_or("");
+    // (A part that shows nothing isn't one, #454.)
+    let parts: Vec<&str> = [c.title.trim(), company, c.department.trim()].into_iter().filter(|p| !one_line(p, 200).is_empty()).collect();
     one_line(&parts.join(" · "), 400)
 }
 
@@ -475,7 +484,7 @@ fn recent_mail(mailbox: &Mailbox, c: &Contact, limit: usize) -> Vec<Id> {
 /// [`recent_mail`] for the selected contact, kept until the mailbox changes.
 fn recent_for(app: &MailApp, ctx: &egui::Context, c: &Contact) -> Arc<Vec<Id>> {
     type Cached = ((u64, usize, Id), Arc<Vec<Id>>);
-    let slot = egui::Id::unique("people_recent_mail");
+    let slot = crate::module_window::id("people_recent_mail");
     let key = (app.session.rev(), app.session.mailbox.messages.len(), c.id);
     if let Some((_, list)) = ctx.data(|d| d.get_temp::<Cached>(slot)).filter(|(k, _)| *k == key) {
         return list;
@@ -494,7 +503,12 @@ fn text_width(ui: &Ui, text: &str, font: FontId) -> f32 {
 /// Up and Down move the selection and Enter opens the contact, unless a text field, a menu or a
 /// dialog has the keyboard.
 fn keyboard(app: &mut MailApp, ui: &Ui, layout: &Layout<Group>) {
-    if app.dialog.is_some() || ui.ctx().egui_wants_keyboard_input() || egui::Popup::is_any_open(ui.ctx()) || !ui.input(|i| i.modifiers.is_none()) {
+    if crate::keys::active(ui.ctx()) != crate::module_window::layer()
+        || app.dialog.is_some()
+        || ui.ctx().egui_wants_keyboard_input()
+        || egui::Popup::is_any_open(ui.ctx())
+        || !ui.input(|i| i.modifiers.is_none())
+    {
         return;
     }
     let none = egui::Modifiers::NONE;
@@ -570,7 +584,7 @@ fn list(app: &mut MailApp, ui: &mut Ui, layout: &PeopleList) {
 
 /// Whether each row says where its contact is: every account's contacts are in one list.
 fn labelled(app: &MailApp) -> bool {
-    people::shown_account(&app.session) == AccountChoice::All && !people::contact_accounts(&app.session.mailbox).is_empty()
+    people::shown_account(&app.session) == AccountChoice::All && people::has_contact_accounts(&app.session.mailbox)
 }
 
 fn empty_list(app: &mut MailApp, ui: &mut Ui, searching: bool) {
@@ -731,7 +745,7 @@ fn card(app: &mut MailApp, ui: &mut Ui, total: usize) {
     // One scroll state for the card, at the top again for another contact: not one in egui's
     // memory for every contact ever shown.
     let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("contact_card");
-    let shown = egui::Id::unique("mailcraft-contact-card-shown");
+    let shown = crate::module_window::id("mailcraft-contact-card-shown");
     if ui.ctx().data(|d| d.get_temp::<Id>(shown)) != Some(c.id) {
         ui.ctx().data_mut(|d| d.insert_temp(shown, c.id));
         area = area.vertical_scroll_offset(0.0);
@@ -740,6 +754,12 @@ fn card(app: &mut MailApp, ui: &mut Ui, total: usize) {
         egui::Frame::NONE.inner_margin(egui::Margin { left: 28, right: 28, top: 24, bottom: 28 }).show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(CARD_W));
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+            // Where a list has more than one entry, the first is marked by a star before its
+            // icon, and every row leaves that room (#3041).
+            let several = c.emails.iter().filter(|e| !e.value.trim().is_empty()).count() > 1
+                || c.phones.iter().filter(|p| !p.value.trim().is_empty()).count() > 1
+                || c.addresses.iter().filter(|a| !a.is_empty()).count() > 1;
+            ui.data_mut(|d| d.insert_temp(star_room_id(), if several { STAR_ROOM } else { 0.0 }));
             card_header(app, ui, &c);
             ui.add_space(12.0);
             card_actions(app, ui, &c);
@@ -767,6 +787,8 @@ fn card(app: &mut MailApp, ui: &mut Ui, total: usize) {
                 ui.add(egui::Label::new(RichText::new(note).font(regular(12.0)).color(t.text_dim)).wrap());
             }
             card_recent(app, ui, &c);
+            // Other views' lines (`field`) have no star.
+            ui.data_mut(|d| d.remove::<f32>(star_room_id()));
         });
     });
 }
@@ -830,7 +852,7 @@ fn card_actions(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
     let id = c.id;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
-        if c.address().is_some() && widgets::primary_button(ui, tl!("Email"), true).clicked() {
+        if c.address().is_some() && widgets::icon_text_button(ui, "mail", tl!("Email"), true).clicked() {
             let _ = app.run("people.email", json!({"id": id}));
         }
         // The card shows the selected contact, so Edit opens its form. Edit and Delete are off for
@@ -866,15 +888,41 @@ pub(crate) fn section(ui: &mut Ui, title: &str) {
 
 /// One line of a section: an icon, a value and its label. A `link` is a button.
 pub(crate) fn field(ui: &mut Ui, icon: &str, value: &str, label: &str, link: bool) -> egui::Response {
+    field_marked(ui, icon, value, label, link, false)
+}
+
+/// The width the card's rows leave before their icons for the Primary star.
+const STAR_ROOM: f32 = 20.0;
+
+fn star_room_id() -> egui::Id {
+    egui::Id::unique("contact card star room")
+}
+
+/// [`STAR_ROOM`] while a card with a list of several is being drawn, else nothing.
+fn star_room(ui: &Ui) -> f32 {
+    ui.data(|d| d.get_temp(star_room_id())).unwrap_or(0.0)
+}
+
+/// [`field`], with a small filled star before its icon, named Primary, where the line is the first
+/// of several (#3041): the one mail goes to.
+fn field_marked(ui: &mut Ui, icon: &str, value: &str, label: &str, link: bool, primary: bool) -> egui::Response {
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), if link { Sense::click() } else { Sense::hover() });
     if link && resp.hovered() {
         ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(16.0, 16.0)), icon, t.text_dim, t.accent);
+    let lead = star_room(ui);
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + lead + 12.0, r.center().y), vec2(16.0, 16.0)), icon, t.text_dim, t.accent);
     let label_w = if label.is_empty() { 0.0 } else { text_width(ui, label, regular(11.5)) + 12.0 };
-    let x = r.min.x + 30.0;
+    let x = r.min.x + lead + 30.0;
+    if primary {
+        let star = Rect::from_center_size(pos2(r.min.x + 9.0, r.center().y), vec2(14.0, 14.0));
+        icons::paint(ui.painter(), star, "starOn", t.icon, t.accent);
+        let said = ui.interact(star, ui.scope_id().with(("primary", r.min.y.to_bits())), Sense::hover());
+        said.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, tlc!("a contact's address or number", "Primary")));
+        said.on_hover_text(tlc!("a contact's address or number", "Primary"));
+    }
     let used = paint_clipped(
         ui.painter(),
         pos2(x, r.center().y),
@@ -896,7 +944,7 @@ fn kept_in(app: &MailApp, c: &Contact) -> Option<String> {
         Some(_) => folder_name(mailbox, c.folder),
         None => widgets::place_name(mailbox, c.origin.account),
     };
-    (c.origin.is_remote() || !people::contact_accounts(mailbox).is_empty()).then_some(place)
+    (c.origin.is_remote() || people::has_contact_accounts(mailbox)).then_some(place)
 }
 
 /// What a contacts folder is called where it is shown (#1917): "Contacts (ada@example.org)" for
@@ -915,6 +963,20 @@ pub(crate) fn folder_name(mailbox: &Mailbox, folder: Id) -> String {
         FolderOwner::Mailbox(address) | FolderOwner::Person(address) => who(mailbox, address),
     };
     crate::i18n::fmt(tl!("{folder} ({owner})"), &[("folder", &one_line(&f.name, 80)), ("owner", &whose)])
+}
+
+/// What a contacts folder is called under its account in the Folders view (#2727): as
+/// [`folder_name`] says it, but an account's own folders without the account, which the
+/// heading above them already names.
+pub(crate) fn folder_name_in_account(mailbox: &Mailbox, folder: Id) -> String {
+    use mailcraft_model::contact_sync::FolderOwner;
+    match mailcraft_engine::cmd::contacts_remote::home(mailbox, folder) {
+        Some(f) if matches!(f.owner, FolderOwner::Own) => match one_line(&f.name, 80) {
+            name if name.is_empty() || name == "Contacts" => tl!("Contacts").to_string(),
+            name => name,
+        },
+        _ => folder_name(mailbox, folder),
+    }
 }
 
 /// Who `address` is, for a folder's name: the account (a shared mailbox) or the contact of that
@@ -950,15 +1012,31 @@ fn card_kept_in(app: &MailApp, ui: &mut Ui, c: &Contact) {
         field(ui, "account", &line, "", false);
     }
     if let Some(change) = app.session.mailbox.contact_changes.iter().find(|change| change.contact == c.id && change.wanted(&app.session.mailbox)) {
-        field(ui, "sync", tl!("Not sent yet"), "", false)
-            .on_hover_text(tl!("This change is on this computer and goes to the server at the next Send/Receive."));
-        // What the server last said, when it said no for now (it is tried again): a line of its
-        // own, wrapped, so a long one never hides "Not sent yet".
+        if change.unconfirmed != 0 {
+            ui.horizontal_top(|ui| {
+                let t = Tokens::get(ui.ctx());
+                ui.add_space(star_room(ui));
+                let (icon, _) = ui.allocate_exact_size(vec2(24.0, 20.0), Sense::hover());
+                icons::paint(ui.painter(), Rect::from_center_size(icon.center(), vec2(16.0, 16.0)), "sync", t.text_dim, t.accent);
+                ui.add(egui::Label::new(RichText::new(tl!("Waiting for the server to confirm this contact")).font(regular(13.0))).wrap());
+            });
+            if change.base.as_deref().is_some_and(|sent| ContactField::ALL.into_iter().any(|f| f.differs(c, sent))) {
+                ui.horizontal_top(|ui| {
+                    ui.add_space(30.0 + star_room(ui));
+                    ui.add(egui::Label::new(RichText::new(tl!("Not sent yet")).font(regular(13.0))).wrap());
+                });
+            }
+        } else {
+            field(ui, "sync", tl!("Not sent yet"), "", false)
+                .on_hover_text(tl!("This change is on this computer and goes to the server at the next Send/Receive."));
+        }
+        // Keep the reason visible beside either status. An unconfirmed create can
+        // still need permission, even though it is held out of the upload queue.
         let why = one_line(&change.error, 300);
         if !why.is_empty() {
             let t = Tokens::get(ui.ctx());
             ui.horizontal(|ui| {
-                ui.add_space(30.0);
+                ui.add_space(30.0 + star_room(ui));
                 ui.add(egui::Label::new(RichText::new(why).font(regular(11.5)).color(t.text_dim)).wrap());
             });
         }
@@ -993,7 +1071,8 @@ fn card_contact(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
     }
     let local = local_only(app, c);
     section(ui, tl!("Contact"));
-    for (at, e) in emails {
+    let (several_emails, several_phones) = (emails.len() > 1, phones.len() > 1);
+    for (n, (at, e)) in emails.into_iter().enumerate() {
         let shown = one_line(&e.value, 300);
         let why = local
             .emails
@@ -1001,19 +1080,19 @@ fn card_contact(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
             .is_ok()
             .then(|| tl!("Microsoft keeps three email addresses for a contact; this one stays on this computer."));
         let (label, tip) = marked(&label_text(&e.label), &crate::i18n::fmt(tl!("Write to {address}"), &[("address", &shown)]), why);
-        if field(ui, "mail", &shown, &label, true).on_hover_text(tip).clicked() {
+        if field_marked(ui, "mail", &shown, &label, true, several_emails && n == 0).on_hover_text(tip).clicked() {
             // The address as it is stored, not as it is shown.
             let _ = app.run("mail.new", json!({"to": recipient(c, &e.value)}));
         }
     }
-    for (at, p) in phones {
+    for (n, (at, p)) in phones.into_iter().enumerate() {
         let why = local
             .phones
             .binary_search(&at)
             .is_ok()
             .then(|| tl!("Microsoft keeps one mobile, two home and two business numbers for a contact; this one stays on this computer."));
         let (label, tip) = marked(&label_text(&p.label), "", why);
-        let line = field(ui, "phone", &one_line(&p.value, 200), &label, false);
+        let line = field_marked(ui, "phone", &one_line(&p.value, 200), &label, false, several_phones && n == 0);
         if !tip.is_empty() {
             line.on_hover_text(tip);
         }
@@ -1026,7 +1105,8 @@ fn card_places(app: &MailApp, ui: &mut Ui, c: &Contact) {
     let addresses: Vec<_> = c.addresses.iter().enumerate().filter(|(_, a)| !a.is_empty()).take(100).collect();
     if !addresses.is_empty() {
         section(ui, tl!("Address"));
-        for (at, a) in addresses {
+        let several_addresses = addresses.len() > 1;
+        for (n, (at, a)) in addresses.into_iter().enumerate() {
             let line = one_line(&a.one_line(), 500);
             let why = local
                 .addresses
@@ -1034,7 +1114,7 @@ fn card_places(app: &MailApp, ui: &mut Ui, c: &Contact) {
                 .is_ok()
                 .then(|| tl!("Microsoft keeps one home, one business and one other address for a contact; this one stays on this computer."));
             let (label, tip) = marked(&label_text(&a.label), &line, why);
-            field(ui, "address", &line, &label, false).on_hover_text(tip);
+            field_marked(ui, "address", &line, &label, false, several_addresses && n == 0).on_hover_text(tip);
         }
     }
     let sites: Vec<(usize, &str)> = c.websites.iter().map(|w| w.trim()).enumerate().filter(|(_, w)| !w.is_empty()).take(100).collect();
@@ -1093,6 +1173,7 @@ fn card_recent(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
     section(ui, tl!("Recent mail"));
     for id in recent.iter() {
         let Some(m) = app.session.mailbox.messages.get(id).cloned() else { continue };
+        let lead = star_room(ui);
         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
         app.hit.add("recentMail", *id, r);
         if resp.hovered() {
@@ -1103,19 +1184,19 @@ fn card_recent(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
         let from_them = c.has_email(&m.from.email);
         icons::paint(
             p,
-            Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(16.0, 16.0)),
+            Rect::from_center_size(pos2(r.min.x + lead + 12.0, r.center().y), vec2(16.0, 16.0)),
             if from_them { "mail" } else { "sent" },
             t.text_dim,
             t.accent,
         );
-        let date = crate::dates::list_label(m.date, app.session.now(), app.session.offset_at(m.date), app.session.prefs.twelve_hour);
+        let date = crate::dates::mail_label(&app.session, m.account, m.date);
         let date_w = p.text(pos2(r.max.x - 8.0, r.center().y), Align2::RIGHT_CENTER, &date, regular(11.0), t.text_dim).width();
         let folder = app.session.mailbox.folder(m.folder).map(|f| one_line(crate::nav::folder_name(f), 60)).unwrap_or_default();
         let folder_w = text_width(ui, &folder, regular(11.0)).min(140.0);
         let folder_x = r.max.x - 8.0 - date_w.max(64.0) - 14.0 - folder_w;
         paint_clipped(p, pos2(folder_x, r.center().y), folder_w + 1.0, &folder, regular(11.0), t.text_dim);
         let subject = if m.subject.trim().is_empty() { tl!("(no subject)").to_string() } else { one_line(&m.subject, 300) };
-        let x = r.min.x + 30.0;
+        let x = r.min.x + lead + 30.0;
         paint_clipped(
             p,
             pos2(x, r.center().y),
@@ -1139,6 +1220,7 @@ pub(crate) mod testing {
     use mailcraft_engine::Session;
     use serde_json::json;
 
+    use crate::testing::TestWindow;
     use crate::{MailApp, Services};
 
     pub type Window = Harness<'static, MailApp>;
@@ -1156,22 +1238,9 @@ pub(crate) mod testing {
 
     /// The window on `mailbox`. Frames are 1/60 s apart, so a double click is one.
     pub fn window_on(mailbox: mailcraft_model::Mailbox, module: &str) -> Harness<'static, MailApp> {
-        let mut app = MailApp::new(Session::at(mailbox, now(), 0), Services::default());
-        app.autosave = false;
-        app.execute(module, json!({})).unwrap();
-        let mut window = Harness::builder()
-            .with_accessibility_check(false)
-            .allow_missing_glyphs()
-            .with_size(egui::vec2(1280.0, 800.0))
-            .with_step_dt(1.0 / 60.0)
-            .build_ui_state(
-                |ui, app: &mut MailApp| {
-                    let ctx = ui.ctx().clone();
-                    app.logic(&ctx);
-                    app.ui(ui);
-                },
-                app,
-            );
+        let mut window = TestWindow::new(1280.0, 800.0).frame_time(1.0 / 60.0).open(Session::at(mailbox, now(), 0), Services::default(), |app| {
+            app.execute(module, json!({})).unwrap();
+        });
         window.run_steps(5);
         window
     }

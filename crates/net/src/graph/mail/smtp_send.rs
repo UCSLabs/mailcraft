@@ -25,13 +25,23 @@ use mailcraft_proto::ProtoError;
 
 use super::super::Graph;
 use crate::NetError;
-use crate::send::{deliver_all, open_smtp_configured, refused_for_good};
+use crate::send::{LostInARow, connection_gone, deliver_all, may_have_gone, open_smtp_configured, refused_for_good};
 use crate::transport::Patience;
 
 /// Microsoft's SMTP server for personal accounts (Outlook.com, Hotmail, Live), and its port for
 /// STARTTLS.
 const OUTLOOK_SMTP: &str = "smtp-mail.outlook.com";
 const OUTLOOK_SMTP_PORT: u16 = 587;
+
+/// [`OUTLOOK_SMTP`], always. (Only a test may have a fake server on this machine answer in its
+/// place, on its own thread: `standin::route_smtp`.)
+fn outlook_server() -> Server {
+    #[cfg(any(test, feature = "stand-in"))]
+    if let Some(port) = super::super::standin::routed_smtp() {
+        return Server { host: "127.0.0.1".into(), port, security: Security::None };
+    }
+    Server { host: OUTLOOK_SMTP.into(), port: OUTLOOK_SMTP_PORT, security: Security::StartTls }
+}
 
 /// How a run sends a personal Microsoft account's Outbox over SMTP: the account (whose address
 /// the mail is from and whose name signs in) and a token for `SMTP.Send`. The token is never shown
@@ -51,7 +61,7 @@ impl std::fmt::Debug for SmtpRoute {
 impl SmtpRoute {
     /// Through Microsoft's own server for personal accounts, with `token` (for `SMTP.Send`).
     pub fn outlook(account: &Account, token: &str) -> SmtpRoute {
-        SmtpRoute::at(account, token, Server { host: OUTLOOK_SMTP.into(), port: OUTLOOK_SMTP_PORT, security: Security::StartTls })
+        SmtpRoute::at(account, token, outlook_server())
     }
 
     /// Through `server` (a test's own on this computer; a Microsoft sign-in's token goes nowhere
@@ -87,7 +97,7 @@ pub(super) fn sends(
         // the account, or the account may not send. Held with the server's words (or, for SMTP AUTH
         // turned off, in plain ones; the run's error keeps the server's), never tried through
         // Graph; Send Again puts it back once that is mended.
-        Err(e @ NetError::Proto(ProtoError::Auth(_))) => {
+        Err(e @ NetError::Proto(ProtoError::Auth(_) | ProtoError::Unsent(_))) => {
             let e = e.without(token);
             log::info!("graph sending over SMTP: the server refused the sign-in; what waits is held");
             let said = e.said().to_string();
@@ -104,8 +114,10 @@ pub(super) fn sends(
         }
     };
     let mut stopped: Option<NetError> = None;
+    let mut lost = LostInARow::default();
+    let mut gone = false;
     let mut no_receipt = false;
-    for send in &sends {
+    for (at, send) in sends.iter().enumerate() {
         // Only its own bytes go this way: one without them waits (never sent through Graph).
         let Some(message) = send.mime.as_deref() else {
             log::info!("graph sending over SMTP: a message came without its MIME; it waits");
@@ -130,6 +142,9 @@ pub(super) fn sends(
         let message = crate::send::dated(message);
         let mut went = Vec::new();
         let mut receipt = false;
+        // (`deliver_all` may have nobody left to send to: the Message-ID given to the message before
+        // is never taken for this one's, #2964 review.)
+        smtp.forget_queued_as();
         let result = deliver_all(&mut smtp, account, &message, &mut went, &mut receipt);
         // A delivery receipt the server can't give is said, and is not a failure of the send.
         if message.delivery_receipt && !receipt && (result.is_ok() || !went.is_empty()) {
@@ -140,7 +155,10 @@ pub(super) fn sends(
         done.blind_sent = went;
         match result {
             Ok(_) => {
+                lost.answered();
                 done.outcome = SendOutcome::Sent;
+                // The Message-ID Outlook.com gave it, which its copy in Sent Items has (#2952 review).
+                done.filed_as = smtp.queued_as().unwrap_or_default().to_string();
                 // The draft it was saved as goes now that the message has: one that can't be taken
                 // away is named, and goes with the next run as any other delete.
                 if !discard.is_empty() {
@@ -157,21 +175,41 @@ pub(super) fn sends(
             }
             Err(e) => {
                 let e = e.without(token);
-                let fatal = e.is_fatal();
+                gone = connection_gone(&smtp, &e);
+                // The connection is gone: the messages after this one get another, and wait for the
+                // next run when that fails too.
+                let again = (gone && lost.connect_again(&smtp, &e, sends.len().saturating_sub(at + 1)))
+                    .then(|| open_smtp_configured(account, token, &Patience::default(), None, false).ok())
+                    .flatten();
+                let ends_the_run = gone && again.is_none() && e.is_fatal();
                 done.outcome = outcome_of(&smtp, account, &e);
                 log::info!("graph sending over SMTP: a message didn't go ({})", kind_of(&done.outcome));
+                // "Later" (a 4xx, a sign-in wanted in the middle of a session): it waits for the
+                // next run, and the run says why, as an IMAP account's does (#2855). A connection
+                // that is gone for good is said once, by the run's own line.
+                if done.outcome == SendOutcome::Waits && !ends_the_run {
+                    let subject = crate::sync::subject_said(&message);
+                    let why = mailcraft_i18n::said!("Couldn't send \"{subject}\": {error}", subject, error = mailcraft_i18n::Arg::said(e.said()));
+                    errors.push(why.to_string());
+                }
                 if done.outcome != SendOutcome::Waits || !done.blind_sent.is_empty() {
                     out.push(done);
                 }
-                // The connection is gone: the rest waits for the next run.
-                if fatal {
-                    stopped = Some(e);
-                    break;
+                match again {
+                    Some(again) => {
+                        smtp = again;
+                        gone = false;
+                    }
+                    None if gone => {
+                        stopped = ends_the_run.then_some(e);
+                        break;
+                    }
+                    None => lost.answered(),
                 }
             }
         }
     }
-    if stopped.is_none() {
+    if !gone {
         smtp.get_mut().leave();
         let _ = smtp.quit();
     }
@@ -193,7 +231,7 @@ fn outcome_of(smtp: &mailcraft_proto::smtp::Smtp<crate::transport::Stream<'_>>, 
         _ if refused_for_good(smtp, account, e) => SendOutcome::Held { lost: false, why: e.said().to_string() },
         // Handed over and no answer that refused it (cut off, or an answer that makes no sense):
         // whether it went is not known (AU3-26). Never sent again by itself.
-        _ if smtp.may_have_gone() => SendOutcome::Held { lost: true, why: String::new() },
+        _ if may_have_gone(smtp, e) => SendOutcome::Held { lost: true, why: String::new() },
         // Nothing of it reached the server (cut off before DATA), "later" (4xx), or a sign-in
         // wanted in the middle of a session: tried again next run.
         _ => SendOutcome::Waits,
@@ -211,7 +249,7 @@ fn kind_of(outcome: &SendOutcome) -> &'static str {
 }
 
 fn done(message: mailcraft_model::Id, outcome: SendOutcome) -> SendDone {
-    SendDone { message, outcome, draft: None, draft_left: String::new(), blind_sent: Vec::new() }
+    SendDone { message, outcome, draft: None, draft_left: String::new(), blind_sent: Vec::new(), filed_as: String::new() }
 }
 
 /// Why `message` can't go as it is, when it can't: only part of it here, or to be Digitally signed

@@ -310,6 +310,166 @@ fn more_than_twenty_thousand_resources_are_capped_and_prove_nothing() {
     assert!(!work.complete && work.members.is_none(), "a listing cut short says nothing of what is gone");
     assert!(work.sync_token.is_empty(), "nothing is kept to go on from");
 }
+/// A calendar of `count` events, a week apart, on a server that names five at a time.
+fn a_large_calendar(quirks: Quirks, count: usize) -> StandIn {
+    let s = server();
+    for i in 0..count {
+        let start = mailcraft_time::DateTime::from_timestamp(NOW + i as i64 * 7 * 86_400, 0);
+        let start = format!("{:04}{:02}{:02}T090000Z", start.date.year, start.date.month, start.date.day);
+        s.put_directly("work", &format!("e{i:03}.ics"), &event(&format!("e{i:03}"), &start)).unwrap();
+        s.put_directly("people", &format!("p{i:03}.vcf"), &format!("BEGIN:VCARD\r\nVERSION:4.0\r\nUID:p{i}\r\nFN:P {i}\r\nEND:VCARD\r\n")).unwrap();
+    }
+    s.set_quirks(Quirks { listing_size: Some(5), page_size: Some(5), ..quirks });
+    s
+}
+
+fn asking(href: String) -> DavAskCollection {
+    DavAskCollection { href, ..Default::default() }
+}
+
+/// Everything of `read` that isn't gone, as it is known at the next run.
+fn known_of(read: &DavRead) -> Vec<(&str, &str)> {
+    read.changes.iter().filter(|c| !c.gone).map(|c| (c.href.as_str(), c.etag.as_str())).collect()
+}
+
+/// A listing the server cuts short (507): the rest comes by a first `sync-collection`, page by page,
+/// which is proof of what is gone, and the next run goes on from its token.
+#[test]
+fn a_listing_cut_short_is_had_whole_by_its_changes() {
+    let s = a_large_calendar(Quirks::default(), 23);
+    let mut first = asking(s.collection_url("work"));
+    let gone = format!("{}long-gone.ics", first.href);
+    first.known = vec![DavKnown { href: gone.clone(), etag: "\"1\"".into() }];
+    let out = read(&s, &ask(&s, false, vec![first]));
+    let work = &out.collections[0];
+    assert_eq!(names(work).len(), 23);
+    assert!(work.complete && out.problem == DavProblem::None);
+    let members = work.members.as_ref().unwrap();
+    assert!(members.len() == 23 && !members.contains(&gone));
+    assert_eq!(Some(&work.sync_token), s.token("work").as_ref());
+    // A new event and a deletion: by the token.
+    s.put_directly("work", "new.ics", &event("new", "20261020T090000Z")).unwrap();
+    s.remove_directly("work", "e003.ics");
+    let out = read(&s, &ask(&s, false, vec![next(work, &known_of(work))]));
+    assert_eq!(names(&out.collections[0]), ["new.ics"]);
+    assert_eq!(out.collections[0].changes.iter().filter(|c| c.gone).count(), 1);
+}
+
+/// So does an address book's.
+#[test]
+fn an_address_book_cut_short_is_had_whole_by_its_changes() {
+    let s = a_large_calendar(Quirks::default(), 23);
+    let out = read(&s, &DavAsk { contacts: true, ..ask(&s, false, vec![asking(s.collection_url("people"))]) });
+    assert_eq!(names(&out.collections[0]).len(), 23);
+    assert!(out.collections[0].complete && out.problem == DavProblem::None);
+}
+
+/// Without `sync-collection`, a calendar comes by stretches of time: all of it, though that is no
+/// proof that what isn't named is gone, which is asked for by name.
+#[test]
+fn a_calendar_cut_short_without_sync_collection_comes_by_stretches_of_time() {
+    let s = a_large_calendar(Quirks { no_sync_collection: true, ..Quirks::default() }, 40);
+    let mut first = asking(s.collection_url("work"));
+    let gone = format!("{}long-gone.ics", first.href);
+    first.known = vec![DavKnown { href: gone.clone(), etag: "\"1\"".into() }];
+    let out = read(&s, &ask(&s, false, vec![first]));
+    let work = &out.collections[0];
+    assert_eq!(names(work).len(), 40);
+    assert!(work.complete && work.members.is_none() && !work.ctag.is_empty() && out.problem == DavProblem::None);
+    assert_eq!(work.changes.iter().filter(|c| c.gone).map(|c| c.href.as_str()).collect::<Vec<_>>(), [gone]);
+    // Unchanged until the server says otherwise.
+    let out = read(&s, &ask(&s, false, vec![next(work, &known_of(work))]));
+    assert_eq!(out.collections[0].state, DavReadState::Unchanged);
+}
+
+/// The stand-in, but for the requests `instead` answers.
+struct Partly<'a> {
+    server: &'a StandIn,
+    instead: Box<dyn Fn(&HttpRequest) -> Option<HttpResponse> + 'a>,
+}
+
+impl HttpExchange for Partly<'_> {
+    fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        (self.instead)(request).map_or_else(|| self.server.exchange(request), Ok)
+    }
+}
+
+/// An event that is here and that no stretch of time named is asked for by name. Until the server
+/// says what became of it, the read isn't finished: nothing says "unchanged" at the next run.
+#[test]
+fn an_event_no_stretch_of_time_names_is_settled_before_the_read_is_done() {
+    let s = a_large_calendar(Quirks { no_sync_collection: true, ..Quirks::default() }, 12);
+    let gone = format!("{}long-gone.ics", s.collection_url("work"));
+    let mut asked = asking(s.collection_url("work"));
+    asked.known = vec![DavKnown { href: gone.clone(), etag: "\"1\"".into() }];
+    let by_name = |request: &HttpRequest, name: &str| {
+        let body = String::from_utf8_lossy(request.body()).to_string();
+        body.contains("multiget") && body.contains(name)
+    };
+    // (Refused, and answered without a word of it.)
+    for refusal in [HttpResponse::new(500, Vec::new()), multistatus("")] {
+        let x = Partly { server: &s, instead: Box::new(|request| by_name(request, "long-gone").then(|| refusal.clone())) };
+        let out = run(&ask(&s, false, vec![asked.clone()]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        let work = &out.collections[0];
+        assert_eq!((names(work).len(), out.problem), (12, DavProblem::CutShort));
+        assert!(!work.complete && work.ctag.is_empty() && work.changes.iter().all(|c| !c.gone));
+    }
+    // One that is still there, and changed, though the server names it in no stretch.
+    s.put_directly("work", "e011.ics", &event("e011", "20261020T090000Z")).unwrap();
+    asked.known = vec![DavKnown { href: format!("{}e011.ics", asked.href), etag: "\"old\"".into() }];
+    let hidden = |request: &HttpRequest| {
+        let body = String::from_utf8_lossy(request.body()).to_string();
+        (body.contains("calendar-query") || body.contains("resourcetype") && request.url().ends_with("work/")).then(|| {
+            let answer = s.exchange(request).unwrap();
+            let text = String::from_utf8_lossy(answer.body()).to_string();
+            let kept: String = text.split_inclusive("</d:response>").filter(|part| !part.contains("e011.ics")).collect();
+            HttpResponse::new(answer.status(), kept.into_bytes())
+        })
+    };
+    let x = Partly { server: &s, instead: Box::new(hidden) };
+    let out = run(&ask(&s, false, vec![asked]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    let work = &out.collections[0];
+    assert!(work.complete && names(work).iter().any(|n| n == "e011.ics"), "{:?}", names(work));
+}
+
+/// Events of any year there is are asked for, to the last second of the last one. When the server
+/// won't say what it has in some of them, the read isn't finished.
+#[test]
+fn no_year_is_left_out_when_a_calendar_comes_by_stretches_of_time() {
+    let s = a_large_calendar(Quirks { no_sync_collection: true, ..Quirks::default() }, 12);
+    for (name, start) in [("zz-far", "22500101T090000Z"), ("zz-last", "99991231T235959Z"), ("zz-old", "18500101T090000Z")] {
+        s.put_directly("work", &format!("{name}.ics"), &event(name, start)).unwrap();
+    }
+    let asked = ask(&s, false, vec![asking(s.collection_url("work"))]);
+    let out = read(&s, &asked);
+    assert!(names(&out.collections[0]).len() == 15 && out.collections[0].complete, "{:?}", names(&out.collections[0]));
+    for (missing, came) in [("<c:time-range end=", 14), ("<c:time-range start=\"22000101T000000Z\"/>", 13)] {
+        let refused = |request: &HttpRequest| String::from_utf8_lossy(request.body()).contains(missing).then(|| HttpResponse::new(403, Vec::new()));
+        let x = Partly { server: &s, instead: Box::new(refused) };
+        let out = run(&asked, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert!(names(&out.collections[0]).len() <= came && !out.collections[0].complete, "{missing}");
+        assert_eq!(out.problem, DavProblem::CutShort);
+    }
+}
+
+/// What can't be had whole is said, keeps nothing to go on from, and takes nothing away: an address
+/// book without `sync-collection`, and more events on one day than the server names.
+#[test]
+fn what_stays_cut_short_is_said_and_takes_nothing_away() {
+    let s = a_large_calendar(Quirks { no_sync_collection: true, ..Quirks::default() }, 9);
+    for i in 0..9 {
+        s.put_directly("shared", &format!("s{i}.ics"), &event(&format!("s{i}"), "20261020T090000Z")).unwrap();
+    }
+    for (contacts, collection) in [(true, "people"), (false, "shared")] {
+        let out = read(&s, &DavAsk { contacts, ..ask(&s, false, vec![asking(s.collection_url(collection))]) });
+        let read = &out.collections[0];
+        assert_eq!(out.problem, DavProblem::CutShort, "{collection}");
+        assert_eq!(names(read).len(), 5, "what came is taken in");
+        assert!(!read.complete && read.members.is_none() && read.sync_token.is_empty() && read.ctag.is_empty());
+        assert!(s.seen().len() < 100, "within bounds");
+    }
+}
+
 /// A server whose answers are written by the test.
 struct Scripted {
     answer: Box<dyn Fn(&HttpRequest) -> HttpResponse>,
@@ -702,6 +862,110 @@ fn a_home_that_was_left_out_makes_the_listing_incomplete() {
     assert!(out.skipped >= 1);
 }
 
+/// A home with one collection in it, as a server lists it that spells its own addresses its own way
+/// (#2956).
+fn spelled_home(own: &str, extra: &str) -> HttpResponse {
+    let entry = |href: &str, kind: &str| {
+        format!(
+            "<d:response><d:href>{href}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/>{kind}</d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+        )
+    };
+    let kind = if own.contains("card") { "<card:addressbook xmlns:card=\"urn:ietf:params:xml:ns:carddav\"/>" } else { "<c:calendar/>" };
+    multistatus(&format!("{}{}{extra}", entry(own, ""), entry(&format!("{own}one/"), kind)))
+}
+
+fn list_of(typed: &str, contacts: bool, answer: impl Fn(&HttpRequest) -> HttpResponse + 'static) -> mailcraft_model::DavListing {
+    let ask = DavAsk { homes: vec![format!("{ORIGIN}{typed}")], contacts, list_homes: true, collections: Vec::new(), ..collection_ask() };
+    let x = Scripted::new(move |request| if kind(request) == "state" { answer(request) } else { multistatus("") });
+    run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default()).listing.unwrap()
+}
+
+#[test]
+fn a_home_the_server_spells_otherwise_is_the_same_home() {
+    for (typed, own) in [
+        ("/owner@example.org/", "/owner%40example.org/"),
+        ("/owner%40example.org/", "/owner@example.org/"),
+        ("/owner@example.org", "/owner%40example.org/"),
+        ("/a+b@example.org/", "/a%2Bb%40example.org/"),
+        ("/owner@example.org/", "/owner@example.org/"),
+        ("/card/owner@example.org/", "/card/owner%40example.org/"),
+    ] {
+        let listing = list_of(typed, typed.contains("card"), move |_| spelled_home(own, ""));
+        let found: Vec<&str> = listing.calendars.iter().map(|c| c.href.as_str()).collect();
+        // (Kept as the server spells it, whichever way the home was typed.)
+        assert_eq!(found, vec![format!("{ORIGIN}{own}one/")], "{typed}");
+        assert!(listing.complete, "{typed}");
+    }
+}
+
+#[test]
+fn a_home_spelled_otherwise_still_lists_only_what_is_in_it() {
+    // Another person's home is another home, however either is spelled.
+    let listing = list_of("/owner@example.org/", false, |_| spelled_home("/other%40example.org/", ""));
+    assert!(listing.calendars.is_empty() && !listing.complete);
+    // A home that is itself a calendar lists itself.
+    let itself = "<d:response><d:href>/owner%40example.org/work/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>";
+    let listing = list_of("/owner@example.org/work/", false, move |_| multistatus(itself));
+    assert_eq!(listing.calendars.first().map(|c| c.href.clone()), Some(format!("{ORIGIN}/owner%40example.org/work/")));
+    assert!(listing.complete);
+    // And what lies beside the home is left out.
+    let beside = "<d:response><d:href>/other%40example.org/two/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>";
+    let listing = list_of("/owner@example.org/", false, move |_| spelled_home("/owner%40example.org/", beside));
+    assert_eq!(listing.calendars.len(), 1);
+    assert!(!listing.complete);
+}
+
+/// Addresses in an answer that are relative are so to the address that was asked, also where the
+/// server spells the home otherwise; each is kept in the server's spelling (#2956).
+#[test]
+fn a_relative_address_in_a_home_spelled_otherwise_is_read_from_the_one_asked() {
+    let listed = |home: &str, child: &str| {
+        let entry = |href: &str, kind: &str| {
+            format!(
+                "<d:response><d:href>{href}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/>{kind}</d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            )
+        };
+        multistatus(&format!("{}{}", entry(home, ""), entry(child, "<c:calendar/>")))
+    };
+    for (typed, child, found) in [
+        ("/owner@example.org", "owner%40example.org/one/", "/owner%40example.org/one/"),
+        ("/owner@example.org/", "one/", "/owner%40example.org/one/"),
+        ("/owner@example.org/", "/owner%40example.org/one/", "/owner%40example.org/one/"),
+        ("/owner@example.org/", "/owner@example.org/one/", "/owner%40example.org/one/"),
+    ] {
+        let listing = list_of(typed, false, move |_| listed("/owner%40example.org/", child));
+        assert_eq!(listing.calendars.iter().map(|c| c.href.clone()).collect::<Vec<_>>(), [format!("{ORIGIN}{found}")], "{typed} {child}");
+        assert!(listing.complete, "{typed} {child}");
+    }
+    // The home has a query, which is no part of the folder.
+    let listing = list_of("/owner@example.org/?view=1", false, move |_| listed("/owner%40example.org/?view=1", "one/"));
+    assert_eq!(listing.calendars.iter().map(|c| c.href.clone()).collect::<Vec<_>>(), [format!("{ORIGIN}/owner%40example.org/one/")]);
+    assert!(listing.complete);
+    // Cut short, the server says under its own spelling: no proof of what is gone.
+    let cut = "<d:response><d:href>/owner%40example.org/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response>";
+    let listing = list_of("/owner@example.org/", false, move |_| multistatus(cut));
+    assert!(!listing.complete);
+    let listing = list_of("/owner@example.org/", false, move |_| spelled_home("/owner%40example.org/", cut));
+    assert!(!listing.complete);
+}
+
+#[test]
+fn a_collection_whose_members_are_spelled_otherwise_is_no_proof_that_any_is_gone() {
+    let x = Scripted::new(|request| match kind(request) {
+        "members" => multistatus(&format!(
+            "<d:response><d:href>/a%40b/work/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>{}",
+            member("/a%40b/work/x.ics", "\"1\"", None)
+        )),
+        _ => multistatus(""),
+    });
+    let mut ask = collection_ask();
+    ask.collections[0].href = format!("{ORIGIN}/a@b/work/");
+    ask.collections[0].known = vec![DavKnown { href: format!("{ORIGIN}/a@b/work/x.ics"), etag: "\"1\"".into() }];
+    let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    let work = &out.collections[0];
+    assert!(work.members.is_none() && !work.complete && work.changes.is_empty());
+}
+
 #[test]
 fn an_address_off_the_origin_or_outside_the_collection_is_skipped_and_never_asked_for() {
     let evil = "https://evil.example.net/cal/work/x.ics";
@@ -742,6 +1006,39 @@ fn a_redirect_to_another_origin_goes_nowhere_and_takes_no_password() {
     assert_eq!(x.seen.borrow().len(), 1, "no request was made to the other origin");
     assert!(x.seen.borrow().iter().all(|(_, credential)| !credential));
     assert!(held.asked.borrow().is_empty(), "the password was not even looked up");
+}
+
+/// A change the server sends elsewhere on its own origin goes nowhere, is tried again, and that is said.
+#[test]
+fn a_change_that_is_redirected_is_said() {
+    let (collection, href, etag) =
+        ("https://dav.example.org/cal/work/".to_string(), "https://dav.example.org/cal/work/a.ics".to_string(), "\"1\"".to_string());
+    let body = "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n".to_string();
+    let asks = [
+        DavAsk {
+            creates: vec![mailcraft_model::DavCreate { event: 1, collection: collection.clone(), name: "n".into(), body: body.clone() }],
+            ..from_token(&[])
+        },
+        DavAsk {
+            deletes: vec![mailcraft_model::DavDelete { collection: collection.clone(), href: href.clone(), etag: etag.clone() }],
+            ..from_token(&[])
+        },
+        DavAsk { updates: vec![mailcraft_model::DavUpdate { collection, href, etag, body }], ..from_token(&[]) },
+    ];
+    for ask in asks {
+        let x = Scripted::new(|request| match kind(request) {
+            "sync" => multistatus("<d:sync-token>t2</d:sync-token>"),
+            "state" => multistatus(""),
+            _ => HttpResponse::new(307, Vec::new()).with_field("location", "/elsewhere/a.ics"),
+        });
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert_eq!(out.problem, DavProblem::ServerErrors);
+        assert!(x.seen.borrow().iter().all(|(url, _)| !url.contains("elsewhere")), "nothing goes there");
+        let not_now = out.created.iter().all(|c| c.outcome == mailcraft_model::DavPut::NotNow)
+            && out.deleted.iter().all(|c| c.outcome == mailcraft_model::DavGone::NotNow)
+            && out.updated.iter().all(|c| c.outcome == mailcraft_model::DavPutOver::NotNow);
+        assert!(not_now && out.created.len() + out.deleted.len() + out.updated.len() == 1);
+    }
 }
 
 #[test]
@@ -802,8 +1099,8 @@ fn no_password_is_asked_for_and_none_is_sent() {
 }
 
 #[test]
-fn a_challenge_that_isnt_basic_gets_no_password() {
-    let x = challenge("Digest realm=\"x\", nonce=\"y\"");
+fn a_challenge_that_is_neither_basic_nor_digest_gets_no_password() {
+    let x = challenge("Negotiate");
     let held = Held::new(Some(PASSWORD));
     let out = run(&collection_ask(), &held.lookup(), &x, NOW, &Limits::default());
     assert_eq!(out.problem, DavProblem::UnsupportedSignIn);
@@ -1485,6 +1782,274 @@ fn r6_the_generation_asked_under_comes_back_with_the_download() {
     assert_eq!(run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default()).generation, 3);
 }
 
+/// An event made here (#209 D6), to be put as `name` in `collection`.
+fn create(event: u64, collection: String, name: &str) -> mailcraft_model::DavCreate {
+    mailcraft_model::DavCreate { event, collection, name: name.into(), body: event_doc(name) }
+}
+
+fn event_doc(uid: &str) -> String {
+    event(uid, "20261202T090000Z")
+}
+
+#[test]
+fn a_new_event_is_put_before_the_read_and_comes_down_in_the_same_run() {
+    let s = server();
+    let work = s.collection_url("work");
+    let mut asked = ask(&s, true, Vec::new());
+    asked.creates = vec![create(41, work.clone(), "new-1")];
+    let out = read(&s, &asked);
+    assert_eq!(out.created.len(), 1);
+    let made = &out.created[0];
+    assert_eq!((made.event, made.outcome), (41, mailcraft_model::DavPut::Created));
+    assert_eq!(made.href, format!("{work}new-1.ics"));
+    assert_eq!(Some(made.etag.as_str()), s.etag_of("work", "new-1.ics").as_deref());
+    assert!(s.body_of("work", "new-1.ics").is_some_and(|b| b.contains("UID:new-1")));
+    // The read that followed brought it.
+    let read = out.collections.iter().find(|r| r.href == work).expect("the calendar was read");
+    assert!(names(read).contains(&"new-1.ics".to_string()), "{:?}", names(read));
+}
+
+#[test]
+fn a_name_the_server_has_already_is_never_overwritten_and_a_read_only_calendar_refuses() {
+    let s = server();
+    let (work, shared) = (s.collection_url("work"), s.collection_url("shared"));
+    s.put_directly("work", "taken.ics", &event("someone-else", "20261203T090000Z")).unwrap();
+    let mut asked = ask(&s, false, Vec::new());
+    asked.creates = vec![create(1, work.clone(), "taken"), create(2, shared, "nope")];
+    let out = read(&s, &asked);
+    let outcome = |id: u64| out.created.iter().find(|c| c.event == id).map(|c| c.outcome);
+    assert_eq!(outcome(1), Some(mailcraft_model::DavPut::Exists));
+    assert_eq!(outcome(2), Some(mailcraft_model::DavPut::Refused));
+    assert!(s.body_of("work", "taken.ics").is_some_and(|b| b.contains("UID:someone-else")), "what was there stays");
+    assert_eq!(s.count("shared"), 0);
+}
+
+#[test]
+fn a_new_event_for_an_address_off_the_homes_is_never_sent() {
+    let s = server();
+    let mut asked = ask(&s, false, Vec::new());
+    asked.creates = vec![create(5, "https://elsewhere.example.net/cal/".into(), "x")];
+    let out = read(&s, &asked);
+    assert_eq!(out.created.first().map(|c| c.outcome), Some(mailcraft_model::DavPut::NotNow));
+    assert!(s.seen().iter().all(|r| r.method != "PUT"));
+}
+
+#[test]
+fn a_deleted_event_goes_only_while_the_server_has_it_as_it_was_read() {
+    let s = server();
+    s.put_directly("work", "a.ics", &event("a", "20261204T090000Z")).unwrap();
+    s.put_directly("work", "b.ics", &event("b", "20261205T090000Z")).unwrap();
+    let work = s.collection_url("work");
+    let etag_a = s.etag_of("work", "a.ics").unwrap();
+    let mut asked = ask(&s, false, Vec::new());
+    asked.deletes = vec![
+        mailcraft_model::DavDelete { collection: work.clone(), href: format!("{work}a.ics"), etag: etag_a },
+        // Changed there since it was read: its ETag is another now.
+        mailcraft_model::DavDelete { collection: work.clone(), href: format!("{work}b.ics"), etag: "\"stale\"".into() },
+        // Gone already.
+        mailcraft_model::DavDelete { collection: work.clone(), href: format!("{work}c.ics"), etag: "\"1\"".into() },
+    ];
+    let out = read(&s, &asked);
+    let outcome = |name: &str| out.deleted.iter().find(|d| d.href.ends_with(name)).map(|d| d.outcome);
+    assert_eq!(outcome("a.ics"), Some(mailcraft_model::DavGone::Deleted));
+    assert_eq!(outcome("b.ics"), Some(mailcraft_model::DavGone::Changed));
+    assert_eq!(outcome("c.ics"), Some(mailcraft_model::DavGone::Deleted));
+    assert!(s.body_of("work", "a.ics").is_none());
+    assert!(s.body_of("work", "b.ics").is_some(), "what changed there stays");
+}
+
+#[test]
+fn a_changed_event_is_put_over_only_while_the_server_has_it_as_it_was_read() {
+    let s = server();
+    s.put_directly("work", "a.ics", &event("a", "20261204T090000Z")).unwrap();
+    s.put_directly("work", "b.ics", &event("b", "20261205T090000Z")).unwrap();
+    let work = s.collection_url("work");
+    let etag_a = s.etag_of("work", "a.ics").unwrap();
+    let changed = event("a", "20261204T100000Z").replace("SUMMARY:a", "SUMMARY:geändert");
+    let mut asked = ask(&s, false, Vec::new());
+    asked.updates = vec![
+        mailcraft_model::DavUpdate { collection: work.clone(), href: format!("{work}a.ics"), etag: etag_a.clone(), body: changed },
+        mailcraft_model::DavUpdate {
+            collection: work.clone(),
+            href: format!("{work}b.ics"),
+            etag: "\"stale\"".into(),
+            body: event("b", "20261206T090000Z"),
+        },
+    ];
+    let out = read(&s, &asked);
+    let outcome = |name: &str| out.updated.iter().find(|u| u.href.ends_with(name)).map(|u| u.outcome);
+    assert_eq!(outcome("a.ics"), Some(mailcraft_model::DavPutOver::Done));
+    assert_eq!(outcome("b.ics"), Some(mailcraft_model::DavPutOver::Conflict));
+    assert!(s.body_of("work", "a.ics").is_some_and(|b| b.contains("SUMMARY:geändert")));
+    assert_ne!(s.etag_of("work", "a.ics"), Some(etag_a));
+    assert!(s.body_of("work", "b.ics").is_some_and(|b| b.contains("20261205T090000Z")), "what changed there stays");
+}
+
+#[test]
+fn a_change_that_cannot_be_sent_to_one_origin_leaves_the_others_read_and_a_wrong_password_is_sent_once() {
+    // Two homes on two origins; the second challenges.
+    for password in [None, Some("wrong")] {
+        let x = Scripted::new(|request| {
+            if request.url().starts_with("https://cal.example.org") {
+                HttpResponse::new(401, Vec::new()).with_field("www-authenticate", "Basic realm=\"x\"")
+            } else {
+                multistatus("")
+            }
+        });
+        let mut ask = collection_ask();
+        ask.homes = vec![format!("{ORIGIN}/cal/"), "https://cal.example.org/cal/".into()];
+        // (The stopped origin's calendar comes first: the other is read all the same.)
+        ask.collections.insert(0, DavAskCollection { href: "https://cal.example.org/cal/home/".into(), ..Default::default() });
+        ask.creates = vec![create(1, "https://cal.example.org/cal/home/".into(), "a"), create(2, "https://cal.example.org/cal/home/".into(), "b")];
+        let held = Held::new(password);
+        let out = run(&ask, &held.lookup(), &x, NOW, &Limits::default());
+        let expected = if password.is_some() { DavProblem::WrongPassword } else { DavProblem::NeedsPassword };
+        assert_eq!(out.problem, expected, "{password:?}");
+        let seen = x.seen.borrow();
+        assert!(seen.iter().any(|(url, _)| url.starts_with(&format!("{ORIGIN}/cal/work/"))), "{password:?}: the healthy origin is read: {seen:?}");
+        assert!(seen.iter().filter(|(_, credential)| *credential).count() <= 1, "{password:?}: a password is sent once at most: {seen:?}");
+        assert_eq!(out.created.iter().map(|c| c.outcome).collect::<Vec<_>>(), vec![mailcraft_model::DavPut::NotNow; 2], "{password:?}");
+    }
+}
+
+/// A new event for a calendar that isn't on the server any more is refused, so that it is kept on
+/// this computer and the owner told, not tried for good (#209 D6).
+#[test]
+fn a_new_event_for_a_calendar_that_is_gone_is_refused() {
+    for status in [404u16, 410] {
+        let x = Scripted::new(move |r| if r.url().ends_with("new-1.ics") { HttpResponse::new(status, Vec::new()) } else { multistatus("") });
+        let mut ask = collection_ask();
+        ask.creates = vec![create(1, format!("{ORIGIN}/cal/work/"), "new-1")];
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert_eq!(out.created.iter().map(|c| c.outcome).collect::<Vec<_>>(), [mailcraft_model::DavPut::Refused], "{status}");
+    }
+}
+
+/// A change or a deletion no request can be made of (an ETag the server gave without its quotes, a
+/// document too large to send) is refused without a word to the server, not tried for good.
+#[test]
+fn a_change_no_request_can_be_made_of_is_refused_at_once() {
+    let x = Scripted::new(|_| multistatus(""));
+    let mut ask = collection_ask();
+    let work = format!("{ORIGIN}/cal/work/");
+    let update = |name: &str, etag: &str, body: String| mailcraft_model::DavUpdate {
+        collection: work.clone(),
+        href: format!("{work}{name}.ics"),
+        etag: etag.into(),
+        body,
+    };
+    ask.updates = vec![update("a", "abc", event_doc("a")), update("b", "\"1\"", "x".repeat(16 * 1024 * 1024))];
+    ask.deletes = vec![mailcraft_model::DavDelete { collection: work.clone(), href: format!("{work}c.ics"), etag: "abc".into() }];
+    let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    assert_eq!(out.updated.iter().map(|u| u.outcome).collect::<Vec<_>>(), [mailcraft_model::DavPutOver::Refused; 2]);
+    assert_eq!(out.deleted.iter().map(|d| d.outcome).collect::<Vec<_>>(), [mailcraft_model::DavGone::Refused]);
+    assert!(x.seen.borrow().iter().all(|(url, _)| !url.ends_with(".ics")), "{:?}", x.seen.borrow());
+}
+
+/// A change the server failed at (a plain 500) is tried again, and the owner told of the server's errors.
+#[test]
+fn a_change_the_server_fails_at_is_said() {
+    let work = format!("{ORIGIN}/cal/work/");
+    let href = format!("{work}a.ics");
+    for what in ["create", "update", "delete"] {
+        let x = Scripted::new(|r| if r.url().ends_with(".ics") { HttpResponse::new(500, Vec::new()) } else { multistatus("") });
+        let mut ask = collection_ask();
+        match what {
+            "create" => ask.creates = vec![create(1, work.clone(), "a")],
+            "update" => {
+                ask.updates =
+                    vec![mailcraft_model::DavUpdate { collection: work.clone(), href: href.clone(), etag: "\"1\"".into(), body: event_doc("a") }]
+            }
+            _ => ask.deletes = vec![mailcraft_model::DavDelete { collection: work.clone(), href: href.clone(), etag: "\"1\"".into() }],
+        }
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert_eq!(out.problem, DavProblem::ServerErrors, "{what}");
+        assert_eq!(out.collections.len(), 1, "{what}: read all the same");
+    }
+}
+
+/// A server that gave up waiting (408), an event locked just now (423), a request that came too
+/// early (425) or an answer from another origin refuses no change for good: it goes again, that is
+/// said, and what the server has is read all the same. Another 4xx does refuse it.
+#[test]
+fn a_change_the_server_takes_later_or_elsewhere_is_not_refused_and_stops_no_read() {
+    use mailcraft_model::{DavGone, DavPut, DavPutOver};
+    let work = format!("{ORIGIN}/cal/work/");
+    let href = format!("{work}a.ics");
+    for status in [408u16, 423, 425, 307, 303, 422] {
+        let x = Scripted::new(move |r| {
+            if r.url().ends_with(".ics") {
+                HttpResponse::new(status, Vec::new()).with_field("location", "https://evil.example.net/a.ics")
+            } else {
+                multistatus("")
+            }
+        });
+        let mut ask = collection_ask();
+        ask.creates = vec![create(1, work.clone(), "b")];
+        ask.updates = vec![mailcraft_model::DavUpdate { collection: work.clone(), href: href.clone(), etag: "\"1\"".into(), body: event_doc("a") }];
+        ask.deletes = vec![mailcraft_model::DavDelete { collection: work.clone(), href: format!("{work}c.ics"), etag: "\"1\"".into() }];
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        let came_of_it = (out.created[0].outcome, out.updated[0].outcome, out.deleted[0].outcome);
+        if status == 422 {
+            assert_eq!(came_of_it, (DavPut::Refused, DavPutOver::Refused, DavGone::Refused));
+            continue;
+        }
+        assert_eq!(came_of_it, (DavPut::NotNow, DavPutOver::NotNow, DavGone::NotNow), "{status}");
+        assert_eq!(out.problem, DavProblem::ServerErrors, "{status}");
+        assert_eq!(out.collections.len(), 1, "{status}: read all the same");
+        assert!(x.seen.borrow().iter().all(|(url, _)| url.starts_with(ORIGIN)), "{status}: nothing goes elsewhere");
+    }
+}
+
+/// A password one origin refused is said even when the read of another stops for something else
+/// (its limits, a server that is busy): unsaid, it would be sent again at every run.
+#[test]
+fn a_refused_password_is_said_whatever_stops_the_read_of_another_server() {
+    let refusing = "https://cal.example.org";
+    // (The last: no room for a change, which stops the run between two calendars.)
+    let limits = [Limits { raw_bytes: 10, ..Limits::default() }, Limits::default(), Limits::default(), Limits { changes: 0, ..Limits::default() }];
+    for (n, limits) in limits.iter().enumerate() {
+        for list_homes in [false, true] {
+            let x = Scripted::new(move |request| {
+                if request.url().starts_with(refusing) {
+                    HttpResponse::new(401, Vec::new()).with_field("www-authenticate", "Basic realm=\"x\"")
+                } else if n == 1 {
+                    HttpResponse::new(503, Vec::new()).with_field("retry-after", "60")
+                } else if n == 2 {
+                    HttpResponse::new(302, Vec::new()).with_field("location", "https://elsewhere.example.net/")
+                } else {
+                    multistatus(&format!(
+                        "<d:response><d:href>/cal/work/a.ics</d:href><d:propstat><d:prop><d:getetag>\"1\"</d:getetag><c:calendar-data>{}</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>",
+                        event_doc("a")
+                    ))
+                }
+            });
+            let mut ask = collection_ask();
+            ask.list_homes = list_homes;
+            ask.homes = vec![format!("{ORIGIN}/cal/"), format!("{refusing}/cal/")];
+            ask.creates = vec![create(1, format!("{refusing}/cal/home/"), "a")];
+            let out = run(&ask, &Held::new(Some("wrong")).lookup(), &x, NOW, limits);
+            assert_eq!(out.problem, DavProblem::WrongPassword, "case {n}, listing {list_homes}");
+            assert_eq!(out.refused, [refusing], "case {n}, listing {list_homes}: the other server refused nothing");
+            // Nor does another change hide it that stopped before.
+            ask.creates.insert(0, create(2, format!("{ORIGIN}/cal/work/"), "b"));
+            let out = run(&ask, &Held::new(Some("wrong")).lookup(), &x, NOW, limits);
+            assert_eq!(out.problem, DavProblem::WrongPassword, "case {n}, listing {list_homes}, two changes");
+        }
+    }
+    // The run's limits hide nothing a server said; of two other problems the first is said.
+    use DavProblem::{Busy, Limits as Spent, NeedsPassword, Unreachable, WrongPassword};
+    for (first, other, said) in [
+        (Spent, Busy, Busy),
+        (Busy, Spent, Busy),
+        (Busy, Unreachable, Busy),
+        (WrongPassword, Busy, WrongPassword),
+        (NeedsPassword, WrongPassword, WrongPassword),
+    ] {
+        assert_eq!(super::worse(first, other), said, "{first:?}, {other:?}");
+    }
+}
+
 #[test]
 fn a_document_read_by_get_keeps_a_character_a_fold_splits_whole() {
     // A writer that folds at 75 bytes can cut a character in two (RFC 5545 §3.1). A report that
@@ -1812,6 +2377,39 @@ fn a_card_read_back_keeps_a_character_a_fold_splits_whole() {
     }
 }
 
+/// A byte that is no UTF-8 is three as U+FFFD: a document that grows past the cap by it is one too
+/// large to read, by `GET` and read back alike.
+#[test]
+fn a_document_that_grows_past_the_cap_as_text_is_too_large() {
+    let cap = mailcraft_model::dav_down::MAX_READ;
+    let of = |bytes: usize| [b"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:n\r\nFN:Ng\r\nNOTE:", &vec![0xff; bytes][..], b"\r\nEND:VCARD\r\n"].concat();
+    let around = of(0).len();
+    for (bytes, fits) in [((cap - around) / 3, true), ((cap - around) / 3 + 1, false)] {
+        let doc = of(bytes);
+        assert!(doc.len() < cap);
+        let book = format!("{ORIGIN}/card/ada/people/");
+        let x = Scripted::new(move |request| match kind(request) {
+            "members" => multistatus(&format!("{}{}", base("/card/ada/people/", "200 OK"), member("/card/ada/people/n.vcf", "\"1\"", None))),
+            "get" => HttpResponse::new(200, doc.clone()).with_field("etag", "\"1\""),
+            _ => multistatus(""),
+        });
+        let homes = vec![format!("{ORIGIN}/card/ada/")];
+        let collection = DavAskCollection { href: book.clone(), ..Default::default() };
+        let look = DavWrite { contact: 3, kind: DavWriteKind::Look, href: format!("{book}n.vcf"), collection: book, ..Default::default() };
+        for ask in [
+            DavAsk { homes: homes.clone(), ..ask_contacts(false, vec![collection]) },
+            DavAsk { homes: homes.clone(), writes: vec![look], ..ask_contacts(false, Vec::new()) },
+        ] {
+            let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+            let read = out.collections.iter().flat_map(|c| &c.changes).chain(out.written.iter().filter_map(|w| w.card.as_ref()));
+            // (Said without its text, so that it isn't asked for at every run.)
+            let read: Vec<(bool, bool)> = read.map(|c| (c.raw.is_some(), c.gone)).collect();
+            assert_eq!(read, [(fits, false)], "{bytes}");
+            assert_eq!(out.written.iter().map(|w| w.result).next().unwrap_or(DavWriteResult::Looked), DavWriteResult::Looked);
+        }
+    }
+}
+
 /// The texts a contacts server's card `bytes` are kept as: read in an address book (by `GET`: a
 /// report can't carry bytes that aren't UTF-8), and read back after a look.
 fn kept_card(bytes: &'static [u8]) -> [String; 2] {
@@ -1873,5 +2471,75 @@ fn a_value_the_vcard_reader_reads_in_another_set_keeps_what_is_not_utf8() {
     ] {
         let came = String::from_utf8_lossy(bytes).into_owned();
         assert_eq!(kept_card(bytes), [came.clone(), came]);
+    }
+}
+
+/// Baïkal signs in with Digest alone (#3373).
+#[test]
+fn a_calendar_on_a_server_with_digest_alone_is_read() {
+    for uses in [100, 2, 1] {
+        let s = server();
+        s.put_directly("work", "a.ics", &event("a", "20261201T100000Z")).unwrap();
+        s.set_quirks(Quirks { digest: Some(uses), ..Quirks::default() });
+        let out = read(&s, &ask(&s, true, Vec::new()));
+        assert_eq!(out.problem, DavProblem::None, "{uses}");
+        assert!(out.collections.iter().any(|c| c.complete && !c.changes.is_empty()), "{uses}");
+        assert_eq!(out.signed_in, [ORIGIN]);
+        // And again, with a client nonce of its own.
+        assert_eq!(read(&s, &ask(&s, true, Vec::new())).problem, DavProblem::None, "{uses}");
+    }
+}
+
+#[test]
+fn a_digest_password_that_is_refused_is_sent_once_and_a_nonce_replaced_once() {
+    const FIRST: &str = "Digest realm=\"x\", qop=\"auth\", nonce=\"a\"";
+    let held = Held::new(Some("wrong"));
+    let x = challenge(FIRST);
+    let out = run(&collection_ask(), &held.lookup(), &x, NOW, &Limits::default());
+    assert_eq!((out.problem, x.seen.borrow().len()), (DavProblem::WrongPassword, 2));
+    assert_eq!(out.refused, [ORIGIN]);
+    // One that finds every nonce too old has nothing against the password.
+    // (Nor when what it gives instead can't be used.)
+    for (more, sent) in [("", 3), ("\u{fffd}", 2)] {
+        let nonces = std::cell::Cell::new(0);
+        let x = Scripted::new(move |_| {
+            let nonce = if nonces.get() == 0 { "0".to_string() } else { format!("{}{more}", nonces.get()) };
+            nonces.set(nonces.get() + 1);
+            HttpResponse::new(401, Vec::new())
+                .with_field("www-authenticate", &format!("{}, stale=true", FIRST.replace("\"a\"", &format!("\"{nonce}\""))))
+        });
+        let out = run(&collection_ask(), &held.lookup(), &x, NOW, &Limits::default());
+        assert_eq!((out.problem, x.seen.borrow().len()), (DavProblem::ServerErrors, sent));
+        assert!(out.refused.is_empty());
+    }
+}
+
+/// A nonce good for one request, and calendars that have moved: each step of the way may need a new one.
+#[test]
+fn a_nonce_is_replaced_again_after_a_redirect() {
+    let (nonce, read) = (std::cell::Cell::new(0), std::rc::Rc::new(RefCell::new(Vec::new())));
+    let took = read.clone();
+    let x = Scripted::new(move |request| {
+        let sent = request.field("authorization").unwrap_or("");
+        if !sent.contains(&format!("nonce=\"{}\"", nonce.get())) {
+            let now = format!("Digest realm=\"x\", qop=\"auth\", nonce=\"{}\", stale={}", nonce.get(), !sent.is_empty());
+            return HttpResponse::new(401, Vec::new()).with_field("www-authenticate", &now);
+        }
+        nonce.set(nonce.get() + 1);
+        match request.url().strip_prefix(&format!("{ORIGIN}/cal/")) {
+            Some(name) => HttpResponse::new(301, Vec::new()).with_field("location", &format!("/new/{name}")),
+            None => {
+                took.borrow_mut().push(request.url().to_string());
+                multistatus("")
+            }
+        }
+    });
+    let mut ask = collection_ask();
+    ask.collections.push(DavAskCollection { href: format!("{ORIGIN}/cal/home/"), ..Default::default() });
+    let held = Held::new(Some("pw"));
+    let out = run(&ask, &held.lookup(), &x, NOW, &Limits::default());
+    assert!(out.refused.is_empty());
+    for name in ["work", "home"] {
+        assert!(read.borrow().contains(&format!("{ORIGIN}/new/{name}/")), "{name}: {:?}", x.seen.borrow());
     }
 }
