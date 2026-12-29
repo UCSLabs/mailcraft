@@ -159,6 +159,7 @@ fn takeable(s: &Session, id: Id) -> Result<Message, CmdError> {
     if !waits_in_outbox(s, m) && !held_recoverable(s, m) {
         return Err(fail("that message isn't waiting in the Outbox"));
     }
+    super::compose::is_all_here(m)?;
     Ok(Message::clone(m))
 }
 

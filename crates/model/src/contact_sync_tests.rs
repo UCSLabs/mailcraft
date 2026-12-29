@@ -6,9 +6,9 @@ use proptest::prelude::*;
 
 use crate::contact_sync::{
     ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactResult, EWS_CONTACT_READER, EWS_CONTACTS_STAND, FolderOwner,
-    MAX_CONTACT_CHANGES, MAX_CONTACT_FOLDERS, wait_after,
+    MAX_CONTACT_CHANGES, MAX_CONTACT_FOLDERS, addresses_merged, in_their_order, same_value, wait_after,
 };
-use crate::{Account, Contact, Id, Labeled, Mailbox, Origin};
+use crate::{Account, Contact, Id, Labeled, Mailbox, Origin, PostalAddress};
 
 fn ada() -> Contact {
     Contact { first: "Ada".into(), last: "Lovelace".into(), emails: vec![Labeled::new("work", "ada@example.org")], ..Default::default() }
@@ -582,7 +582,34 @@ fn addresses_an_exchange_server_has_keep_their_keys_when_another_comes() {
     // So it is with one that was changed there, under a label of the owner's.
     let all_changed = [("business", "8 Mill Lane"), moved, ("other", "8 Mill Lane")];
     let relabelled = with_ews_addresses_that_came(&list(&[("home", "1 Navy Yard")]), &list(&[navy]), &list(&all_changed));
-    assert_eq!(relabelled, list(&[moved, ("other", "8 Mill Lane"), moved]));
+    assert_eq!(relabelled, list(&[&all_changed[..], &[("home", "1 Navy Yard")]].concat()));
+    // The owner moved one to another key while another device changed it: it is there under the key
+    // it was under, and the owner's goes up under the other (CodeRabbit on #3473).
+    let (annex, navy_home) = (("business", "9 Annex"), ("home", "1 Navy Yard"));
+    let both = with_ews_addresses_that_came(&list(&[navy_home]), &list(&[navy]), &list(&[annex]));
+    assert_eq!(keys(&both), [("Business", "9 Annex".into()), ("Home", "1 Navy Yard".into())]);
+    // Two of one label: the owner changes the first, and another device adds one. Each goes up
+    // under the key it had (benandez on #3473). So it is with the second, and with one that was
+    // moved: that can't stay where it was, and the one that is new here gives way to it.
+    let (loft, attic_too) = (("home", "2 Mill Lane, loft"), ("home", "6 Attic"));
+    for (mine, business, home, other) in [
+        ([loft, attic], navy, loft, attic),
+        ([attic, loft], navy, loft, attic),
+        ([mill, attic_too], navy, mill, attic_too),
+        ([attic_too, mill], navy, mill, attic_too),
+    ] {
+        let out = with_ews_addresses_that_came(&list(&mine), &list(&[mill, attic]), &list(&[navy, mill, ("other", "5 Attic")]));
+        let want = [("Business", business.1.into()), ("Home", home.1.into()), ("Other", other.1.into())];
+        assert_eq!((out.len(), keys(&out)), (3, want.into()), "{mine:?}");
+    }
+    let out = with_ews_addresses_that_came(&list(&[loft, navy_home]), &list(&[navy, mill]), &list(&[navy, mill, inn]));
+    assert_eq!(out, list(&[navy_home, inn, loft]));
+    // One that another device put under another key goes there with it.
+    let out = with_ews_addresses_that_came(&list(&[inn, ("home", "6 Attic")]), &list(&[inn]), &list(&[("business", "4 Inn"), ("other", "7 Quay")]));
+    assert_eq!(out, list(&[("business", "4 Inn"), ("home", "6 Attic"), ("other", "7 Quay")]));
+    // Where another device put one under the key its label goes by, it is the third.
+    let out = with_ews_addresses_that_came(&list(&[("business", "2 Mill Lane"), inn]), &list(&[mill]), &list(&[navy, mill]));
+    assert_eq!(out, list(&[navy, ("business", "2 Mill Lane"), inn]));
     // The owner's second copy of one the server has takes no key from one that came either.
     let came_too = with_ews_addresses_that_came(&list(&[navy, mill, ("other", "1 Navy Yard")]), &list(&[navy, mill]), &list(&[navy, mill, inn]));
     assert_eq!(came_too, list(&[navy, mill, inn, ("other", "1 Navy Yard")]));
@@ -598,6 +625,9 @@ fn addresses_an_exchange_server_has_keep_their_keys_when_another_comes() {
         assert!(came(&[mill, mill_too], &theirs).is_empty());
     }
     assert!(came(&[quay], &[mill_too]).is_empty());
+    // Of a server that may have left some out: what it was known to have under the other keys.
+    let left_out = crate::contact_sync::ews_addresses_with_known(list(&[quay]), &list(&[mill, ("office", "1 Navy Yard"), ("work", "9 Annex")]));
+    assert_eq!(left_out, list(&[quay, annex, ("other", "1 Navy Yard")]));
     // Nothing came.
     assert_eq!(with_ews_addresses_that_came(&list(&[inn, navy]), &list(&[navy, mill]), &list(&[navy, mill])), list(&[inn, navy]));
 }
@@ -902,6 +932,77 @@ fn a_refusal_stands_until_the_servers_copy_changes_and_goes_through_a_file() {
     assert!(!serde_json::to_string(&ada()).unwrap().contains("waiting"));
 }
 
+/// #3041: what another device put in another order is in that one here, unless the owner moved
+/// something too; an entry the server doesn't have stays where the owner has it.
+#[test]
+fn an_order_given_elsewhere_moves_only_what_the_server_has() {
+    for (known, mine, theirs, wanted) in [
+        ("a b", "a b", "b a", "b a"),
+        ("a b c", "b a c", "c a b", "b a c"),
+        ("a b", "n a b", "b a", "n b a"),
+        ("a b c", "a2 b c", "c a b", "a2 c b"),
+        ("a b c", "a c", "c b a", "c a"),
+        ("a b", "a2 b", "a new b", "a2 b"),
+        ("a b a", "a c a", "a b a", "a c a"),
+        ("a b a", "a b a", "b a a", "b a a"),
+        // One value twice: each has its own place there, and moved here, they stay as they are.
+        ("a a b", "a a b", "a b a", "a b a"),
+        // One of them deleted here, the first or the last, moves nothing.
+        ("a b a", "a b", "b a a", "b a"),
+        ("a b a", "b a", "a a b", "a b"),
+        ("w:a h:a b", "w:a h:a x:b", "h:a b w:a", "h:a x:b w:a"),
+        ("w:a h:a b", "h:a w:a b", "b w:a h:a", "h:a w:a b"),
+        ("w:a h:a b", "x:a h:a b", "b w:a h:a", "b x:a h:a"),
+        ("w:a h:a b", "w:a h:a x:b", "h:a w:a b", "h:a w:a x:b"),
+        ("w:a h:a b", "h:a h:a b", "b w:a h:a", "b h:a h:a"),
+        // One deleted and the other given a new label.
+        ("w:a b h:a", "b x:a", "h:a b", "x:a b"),
+        ("w:a b h:a", "x:a b", "h:a b", "x:a b"),
+        ("w:a b h:a", "h:a b", "b h:a", "h:a b"),
+        // The one left goes where the one it was went.
+        ("w:a b h:a c", "b x:a c", "w:a b c h:a", "b c x:a"),
+        ("", "a b", "b a", "a b"),
+        ("a b", "", "b a", ""),
+    ] {
+        // ("home:a" is `a` under the label home.)
+        let one = |v: &str| v.split_once(':').map_or_else(|| Labeled::new("", v), |(label, v)| Labeled::new(label, v));
+        let list = |text: &str| text.split_whitespace().map(one).collect::<Vec<_>>();
+        let mut got = list(mine);
+        in_their_order(&mut got, &list(known), &list(theirs), same_value);
+        assert_eq!(got, list(wanted), "{known} | {mine} | {theirs}");
+    }
+}
+
+/// #3041: so are postal addresses; one deleted there, or new here, stays where the owner has it.
+#[test]
+fn postal_addresses_go_in_the_servers_order_and_one_it_lacks_stays() {
+    let list = |text: &str| {
+        let one = |v: &str| {
+            let (key, street) = v.split_once(':').unwrap_or((v, v));
+            PostalAddress { key: key.into(), street: street.into(), ..Default::default() }
+        };
+        text.split_whitespace().map(one).collect::<Vec<_>>()
+    };
+    for (known, mine, theirs, wanted) in [
+        ("a1 a2 a3", "a1:new a2 a3", "a3 a2", "a1 a3 a2"),
+        ("a1 a2", ":new a1 a2", "a2 a1", " a2 a1"),
+        ("a1 a2 a3", "a2 a1 a3", "a3 a2 a1", "a2 a1 a3"),
+        // One added there stands where it was put.
+        ("a1 a2", "a1 a2:new", "n a1 a2", "n a1 a2"),
+    ] {
+        let got = addresses_merged(&list(mine), &list(known), &list(theirs));
+        assert_eq!(got.iter().map(|a| a.key.as_str()).collect::<Vec<_>>().join(" "), wanted, "{known} | {mine} | {theirs}");
+    }
+    // From a server that gives no keys: those that say the same are the same, one changed here stays.
+    for (known, mine, theirs, wanted) in [
+        (":a :b :c", ":a :new :c", ":c :b :a", ":c :new :a"),
+        (":a :b :c", ":b :a :c", ":c :b :a", ":b :a :c"),
+        (":a :b :a", ":a :b", ":b :a :a", ":b :a"),
+    ] {
+        assert_eq!(addresses_merged(&list(mine), &list(known), &list(theirs)), list(wanted), "{known} | {mine} | {theirs}");
+    }
+}
+
 /// What read an Exchange server's folder, and when, is kept in the mailbox file (#3027 review): a
 /// file from before it opens, and its folder doesn't stand as read; and a file with more in a
 /// folder than this version knows, as this one is to an older version, opens too.
@@ -920,4 +1021,116 @@ fn a_folder_from_an_older_or_a_newer_file_opens() {
     assert_eq!(serde_json::from_str::<ContactFolder>(&newer).unwrap(), read);
     // A folder that has neither (of every other kind of account) is written as before.
     assert!(!serde_json::to_string(&old).unwrap().contains("read"));
+}
+
+/// What an Exchange server gives back of `c` once it was sent: what it has a key for, by key, each
+/// labelled as its key is read.
+fn as_an_exchange_server_gives_it(c: &Contact) -> Contact {
+    use crate::contact_sync::{ews_address_label, ews_email_label, ews_phone_label, ews_places};
+    let mut places = ews_places(&c.emails, &c.phones, &c.addresses, &c.websites);
+    for list in [&mut places.emails, &mut places.phones, &mut places.addresses] {
+        list.sort_by_key(|(_, key)| *key);
+    }
+    Contact {
+        emails: places.emails.iter().map(|(at, key)| Labeled::new(ews_email_label(key), c.emails[*at].value.clone())).collect(),
+        phones: places.phones.iter().map(|(at, key)| Labeled::new(ews_phone_label(key), c.phones[*at].value.clone())).collect(),
+        addresses: places
+            .addresses
+            .iter()
+            .map(|(at, key)| PostalAddress { label: ews_address_label(key).into(), ..c.addresses[*at].clone() })
+            .collect(),
+        waiting: Default::default(),
+        ..c.clone()
+    }
+}
+
+/// #2302: whatever labels a contact's entries have here, they have them still, in the same order,
+/// after going to an Exchange server and coming back, and nothing is to be sent for it. (Before, a
+/// "work" number came back as "business", and the second of two "work" addresses as "home".)
+#[test]
+fn labels_stay_through_an_exchange_server() {
+    use crate::contact_sync::keep_ews_overflow;
+    let kinds = ["work", "home", "other", "business", "school", "Mobile", "fax", ""];
+    let mut lists: Vec<Vec<&str>> = vec![Vec::new()];
+    let mut from = 0;
+    for _ in 0..3 {
+        let to = lists.len();
+        let longer: Vec<Vec<&str>> = lists[from..to].iter().flat_map(|l| kinds.iter().map(|k| [l.as_slice(), &[*k]].concat())).collect();
+        lists.extend(longer);
+        from = to;
+    }
+    assert_eq!(lists.len(), 1 + 8 + 64 + 512);
+    for labels in lists {
+        let entries = |what: &str| labels.iter().enumerate().map(|(n, l)| Labeled::new(*l, format!("{n}{what}"))).collect::<Vec<_>>();
+        let addresses =
+            labels.iter().enumerate().map(|(n, l)| PostalAddress { label: (*l).into(), street: format!("{n} Mill Lane"), ..Default::default() });
+        let was = Contact { emails: entries("@example.org"), phones: entries("555"), addresses: addresses.collect(), ..ada() };
+        let mut now = was.clone();
+        // (Read again and again: what a read makes of them holds for the next one.)
+        for read in 1..=2 {
+            let mut fresh = as_an_exchange_server_gives_it(&now);
+            keep_ews_overflow(&mut fresh, &now, false);
+            assert!(fresh.waiting.is_empty(), "{labels:?}, read {read}");
+            now = fresh;
+        }
+        // What has no place there goes after what has one, as before.
+        let places = crate::contact_sync::ews_places(&was.emails, &was.phones, &was.addresses, &[]);
+        let order = |has: &dyn Fn(usize) -> bool| {
+            let (mut held, kept_here): (Vec<usize>, Vec<usize>) = (0..labels.len()).partition(|at| has(*at));
+            held.extend(kept_here);
+            held
+        };
+        let emails = order(&|at| places.emails.iter().any(|(a, _)| *a == at)).into_iter().map(|at| was.emails[at].clone());
+        assert_eq!(now.emails, emails.collect::<Vec<_>>(), "{labels:?}");
+        let phones = order(&|at| places.has_phone(at)).into_iter().map(|at| was.phones[at].clone());
+        assert_eq!(now.phones, phones.collect::<Vec<_>>(), "{labels:?}");
+        let addresses = order(&|at| places.has_address(at)).into_iter().map(|at| was.addresses[at].clone());
+        assert_eq!(now.addresses, addresses.collect::<Vec<_>>(), "{labels:?}");
+    }
+}
+
+/// #2302: what somebody changed on the Exchange server is taken as it is there: a number moved to
+/// another key, a new one, one that went, two that changed places.
+#[test]
+fn a_change_on_the_exchange_server_is_taken_over_the_labels_here() {
+    use crate::contact_sync::keep_ews_overflow;
+    let list = |entries: &[(&str, &str)]| entries.iter().map(|(label, value)| Labeled::new(*label, *value)).collect::<Vec<_>>();
+    let phones = |was: &[(&str, &str)], came: &[(&str, &str)]| {
+        let was = Contact { phones: list(was), ..ada() };
+        let mut fresh = Contact { phones: list(came), ..ada() };
+        keep_ews_overflow(&mut fresh, &was, false);
+        fresh.phones
+    };
+    let was = [("work", "1"), ("school", "2")];
+    assert_eq!(phones(&was, &[("business", "1"), ("business", "2")]), list(&was));
+    assert_eq!(phones(&was, &[("business", "1"), ("home", "2")]), list(&[("work", "1"), ("home", "2")]), "moved to another key");
+    assert_eq!(phones(&was, &[("business", "9"), ("business", "2")]), list(&[("business", "9"), ("school", "2")]), "another number");
+    assert_eq!(phones(&was, &[("business", "2"), ("business", "1")]), list(&[("school", "2"), ("work", "1")]), "changed places");
+    assert_eq!(phones(&was, &[("business", "2")]), list(&[("school", "2")]), "one went");
+    assert_eq!(phones(&was, &[]), []);
+    // (White space is sent as one space each: the same number still.)
+    assert_eq!(phones(&[("work", "+33\u{a0}1  23")], &[("business", "+33 1 23")]), list(&[("work", "+33 1 23")]));
+    assert_eq!(phones(&[("work", "+33 1 23")], &[("business", "+33 1 2")]), list(&[("business", "+33 1 2")]));
+    assert_eq!(
+        phones(&was, &[("mobile", "3"), ("business", "1"), ("home", "4"), ("business", "2")]),
+        list(&[("mobile", "3"), ("work", "1"), ("home", "4"), ("school", "2")]),
+        "new ones stand where they came"
+    );
+
+    let emails = |was: &[(&str, &str)], came: &[(&str, &str)]| {
+        let was = Contact { emails: list(was), ..ada() };
+        let mut fresh = Contact { emails: list(came), ..ada() };
+        keep_ews_overflow(&mut fresh, &was, false);
+        fresh.emails
+    };
+    // Two home addresses: the first is under the home key, the second under the free work one.
+    let was = [("home", "p"), ("home", "q")];
+    assert_eq!(emails(&was, &[("work", "q"), ("home", "p")]), list(&was));
+    assert_eq!(emails(&was, &[("work", "q"), ("home", "p2")]), list(&[("home", "p2"), ("home", "q")]), "the other keeps its label");
+    // The one under the home key went. By its label here the other would be under that key, which
+    // it isn't: it is labelled as the server has it, at once and not at some later read.
+    assert_eq!(emails(&was, &[("work", "q")]), list(&[("work", "q")]));
+    // The same address twice, each under its own label.
+    let twice = [("school", "p"), ("school", "p")];
+    assert_eq!(emails(&twice, &[("work", "p"), ("home", "p")]), list(&twice));
 }

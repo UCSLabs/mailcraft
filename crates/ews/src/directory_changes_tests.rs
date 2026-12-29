@@ -85,6 +85,12 @@ impl crate::http::HttpExchange for Versioned {
                 ),
             )
         });
+        // (A contact of another device's, whose address the last read left out.)
+        let answer = answer.or_else(|| {
+            let has = r#"<t:PhysicalAddresses><t:Entry Key="Home"><t:Street>2 Mill Lane</t:Street></t:Entry></t:PhysicalAddresses>"#;
+            let contact = format!(r#"<t:Contact><t:ItemId Id="left-out" ChangeKey="k-1"/>{has}</t:Contact>"#);
+            body.contains(r#"Id="left-out""#).then(|| super::rules_tests::ok("GetItem", &contact))
+        });
         let standin = &self.standin;
         async move {
             match answer {
@@ -163,6 +169,41 @@ fn an_unchanged_calendar_and_address_book_are_not_read_again() {
     assert!(server.asked("<m:FindItem") > 0);
     assert!(third.events.iter().all(|d| !d.unchanged) && third.calendar_states.iter().all(|c| c.state.starts_with("S2.")));
     assert!(third.contacts.iter().all(|d| d.complete && d.delta.starts_with("S2.")), "and each is at its new position");
+}
+
+/// #3464: a change that waits because the server has a postal address the last read left out waits
+/// for a read that brings it. The address book is read then, though nothing in it changed: nothing
+/// else would bring the address, and the change would wait until something did (CodeRabbit on #3473).
+#[test]
+fn an_address_book_with_a_change_that_waits_for_an_address_is_read_though_unchanged() {
+    use mailcraft_model::contact_sync::{ContactChangeKind, ContactField, ContactOp, ContactResult, ContactsUpload};
+    use mailcraft_model::{PostalAddress, remote::RemoteContact};
+
+    let server = Versioned::new();
+    let (calendars, contacts) = kept(&run(&server, &request(Vec::new(), Vec::new(), FROM, TO)));
+    server.asked("");
+    let street = |label: &str, street: &str| PostalAddress { label: label.into(), street: street.into(), ..Default::default() };
+    for (known, waits) in [(vec![], true), (vec![street("home", "2 Mill Lane")], false)] {
+        let op = ContactOp {
+            kind: ContactChangeKind::Change,
+            contact: 8,
+            remote: "left-out".into(),
+            known_addresses: Some(known),
+            fields: [ContactField::Addresses].into(),
+            values: RemoteContact { change_key: "k-1".into(), addresses: vec![street("work", "1 Navy Yard")], ..Default::default() },
+            ..Default::default()
+        };
+        let upload = ContactsUpload { account: 1, email: "ada@example.org".into(), ops: vec![op] };
+        let result = run(&server, &EwsDirectoryRequest { contact_changes: Some(upload), ..request(calendars.clone(), contacts.clone(), FROM, TO) });
+        let outcome = &result.contacts_uploaded.as_ref().unwrap().outcomes[0];
+        assert_eq!(outcome.result == ContactResult::Failed && outcome.error.is_empty(), waits, "{outcome:?}");
+        // The main address book, which the contact is in, is read whole; everything else is left.
+        let (main, others): (Vec<_>, Vec<_>) = result.contacts.iter().partition(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty()));
+        assert_eq!((main.len(), main[0].complete), (1, waits));
+        assert!(others.iter().all(|d| !d.complete && d.contacts.is_empty()) && result.events.iter().all(|d| d.unchanged));
+        assert_eq!(result.contacts_unchanged_since.iter().any(|since| since.folder.is_empty()), !waits);
+        assert_eq!(server.asked("<m:FindItem") > 0, waits);
+    }
 }
 
 #[test]

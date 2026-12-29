@@ -110,6 +110,26 @@ fn a_label_changes_where_the_card_says_it() {
     assert_eq!(came, ["item6.EMAIL;type=INTERNET:nadia@family.example.org", "item6.X-ABLabel:School"]);
 }
 
+/// A card whose server writes each line break as `\r\n` in characters: it is read without them, an
+/// edit of something else leaves its lines as they came, and one of the note writes none.
+#[test]
+fn a_windows_line_break_is_no_change_and_isnt_written_back() {
+    let note = r"NOTE:Rings twice\r\nAsk for Ada\r\n";
+    let place = r"ADR;TYPE=WORK:;;1 Mill Lane\r\nYard;Riverton;;;";
+    let raw = CARD.replace("UID:", &format!("{note}\r\n{place}\r\nTITLE:Head\\r\\nof stores\r\nUID:")).replace("NOTE:Met", "X-WAS:Met");
+    let read = of(&raw);
+    assert_eq!((read.notes.as_str(), read.title.as_str()), ("Rings twice\nAsk for Ada", "Head of stores"));
+    assert_eq!(read.addresses[1].street, "1 Mill Lane\nYard");
+    assert_eq!(edit_card(&raw, &read, &ContactField::ALL.into_iter().collect()).unwrap(), raw, "nothing changed");
+    let (out, went, _) = edit(&raw, |c| c.phones[0].value = "+1 555 010 0199".into());
+    assert!(out.contains(note) && out.contains(place) && went.len() == 1, "{out}");
+    let (out, went, came) = edit(&raw, |c| c.notes.push_str("\nBack door"));
+    assert!(out.contains(place), "{out}");
+    assert_eq!((went, came), (vec![note.to_string()], vec![r"NOTE:Rings twice\nAsk for Ada\nBack door".to_string()]));
+    let (_, _, came) = edit(&raw, |c| c.addresses[1].city = "Lakeside".into());
+    assert!(came.len() == 1 && came[0].contains(";Lakeside;"), "{came:?}");
+}
+
 #[test]
 fn notes_and_categories_on_several_lines_become_one() {
     let many = CARD.replace("UID:", "NOTE:Second.\r\nCATEGORIES:Speakers\r\nUID:");

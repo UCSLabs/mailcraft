@@ -374,6 +374,8 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     if s.file_is_current() {
         s.note_saved();
     }
+    // (A draft whose own text is there again takes no other, #3255.)
+    s.words_back(Some(account));
     let mut index = std::mem::take(&mut s.graph_index);
     let taken: Vec<Id> =
         result.fetched.iter().filter_map(|f| graph_down::take_fetched_as(&mut s.mailbox, &mut index, account, &f.id, &f.mime)).collect();
