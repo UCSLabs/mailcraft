@@ -72,6 +72,13 @@ fn turned_down(request: &EwsResolveRequest) -> Option<EwsResolveResult> {
     Some(EwsResolveResult { account: request.account, error, auth_refused: true, ..Default::default() })
 }
 
+fn fails(request: &EwsResolveRequest, lasting: bool) -> Option<EwsResolveResult> {
+    let error = Some("Couldn't download the organisation's address book: the server can't be reached".to_string());
+    Some(EwsResolveResult { account: request.account, error, address_list_lasting: lasting, ..Default::default() })
+}
+
+const HOUR: f64 = 3600.0 * 1000.0;
+
 fn poll(app: &mut MailApp) {
     let ctx = egui::Context::default();
     for _ in 0..3 {
@@ -239,14 +246,25 @@ fn the_address_book_opened_after_a_password_was_turned_down_asks_once_more() {
     assert_eq!(count(&asked), 2);
 }
 
+/// How soon the window is drawn again by itself, in milliseconds.
+fn wakes(app: &MailApp) -> f64 {
+    let ctx = egui::Context::default();
+    let mut delay = std::time::Duration::ZERO;
+    for _ in 0..3 {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.wake_for_lists(ui.ctx()));
+        out.textures_delta.clear();
+        delay = out.viewport_output.values().map(|v| v.repaint_delay).min().unwrap();
+    }
+    delay.as_secs_f64() * 1000.0
+}
+
+/// Nobody waits for it, and a server in trouble or a slow line isn't helped by a try a minute.
 #[test]
-fn another_failure_is_tried_again_a_minute_later_and_a_lasting_one_a_day_later() {
-    for (lasting, wait) in [(false, RETRY_MS), (true, REFRESH_MS)] {
-        let (mut app, account, asked, _) = window(move |request, _| {
-            let error = Some("Couldn't download the organisation's address book: the server can't be reached".to_string());
-            Some(EwsResolveResult { account: request.account, error, address_list_lasting: lasting, ..Default::default() })
-        });
+fn another_failure_is_tried_again_an_hour_later_and_a_lasting_one_a_day_later() {
+    for (lasting, wait) in [(false, HOUR), (true, REFRESH_MS)] {
+        let (mut app, account, asked, _) = window(move |request, _| fails(request, lasting));
         poll(&mut app);
+        assert!((wait - 60_000.0..wait + 1000.0).contains(&wakes(&app)), "{}", wakes(&app));
         later(&mut app, wait - 5000.0);
         poll(&mut app);
         assert_eq!(count(&asked), 1);
@@ -255,6 +273,46 @@ fn another_failure_is_tried_again_a_minute_later_and_a_lasting_one_a_day_later()
         assert_eq!(count(&asked), 2);
         quiet(&app, account);
     }
+}
+
+/// A list held that can't be refreshed: the same, and it stays.
+#[test]
+fn a_refresh_that_failed_is_tried_again_an_hour_later() {
+    let (mut app, account, asked, _) =
+        window(|request, _| if request.address_list_held.is_some() { fails(request, false) } else { publishes(3, request) });
+    poll(&mut app);
+    for (wait, tries) in [(REFRESH_MS + 1000.0, 2), (HOUR - 5000.0, 2), (6000.0, 3), (RETRY_MS + 1000.0, 3)] {
+        later(&mut app, wait);
+        poll(&mut app);
+        assert_eq!(count(&asked), tries);
+    }
+    assert!(app.address_list(account).is_some());
+}
+
+/// The Address Book opened is the owner asking: at once, then every minute while it is on screen.
+/// Not where the server's answer was that there is none: that is looked up in instead.
+#[test]
+fn the_address_book_opened_after_a_failure_tries_at_once() {
+    let (mut app, _, asked, _) = window(|request, _| fails(request, false));
+    poll(&mut app);
+    app.run("people.addressBook", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(count(&asked), 2, "at once, and once");
+    later(&mut app, RETRY_MS + 1000.0);
+    poll(&mut app);
+    assert_eq!(count(&asked), 3);
+    // Away from it again, the next one is nobody's, and an hour is waited after it.
+    app.run("view.mail", json!({})).unwrap();
+    for tries in [4, 4] {
+        later(&mut app, RETRY_MS + 1000.0);
+        poll(&mut app);
+        assert_eq!(count(&asked), tries);
+    }
+    let (mut app, _, asked, _) = window(|request, _| fails(request, true));
+    poll(&mut app);
+    app.run("people.addressBook", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(count(&asked), 1);
 }
 
 #[test]

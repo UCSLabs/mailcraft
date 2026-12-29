@@ -4,6 +4,7 @@
 //! who is there is offered though never written to, and a list that isn't whole and fresh leaves
 //! nobody out.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use mailcraft_model::auth_results::AUTH_AS;
@@ -40,15 +41,18 @@ fn list(people: Vec<DirectoryPerson>, more: bool) -> EwsAddressList {
     EwsAddressList { name: "Address list".into(), sequence: 1, people, more, own_addresses: None }
 }
 
+/// A list whose server says that nobody has an address of Alan's, Zoe's and the like.
 fn held(people: Vec<DirectoryPerson>) -> Vec<Held> {
-    vec![Held { list: Arc::new(Colleagues::new(&list(people, false))), fresh: true, asked: Arc::default(), asks: false }]
+    let names = ["alan", "alerts", "gone", "gone0", "gone1", "gone2", "gone3", "gone4", "zoe"];
+    let nobodys = ["example.org", "other.example", "second.example"].iter().flat_map(|at| names.map(|name| format!("{name}@{at}")));
+    let asked = Arc::new(Asked { exist: HashSet::new(), asked: nobodys.collect() });
+    vec![Held { list: Arc::new(Colleagues::new(&list(people, false))), fresh: true, asked }]
 }
 
-/// The staff's list, whose server was asked about `asked` and said that somebody has those of
-/// `exist`; it can be asked about the rest, or not.
-fn asked(asked: &[&str], exist: &[&str], asks: bool) -> Vec<Held> {
+/// The staff's list, whose server said of `asked` whether somebody has them: those of `exist`.
+fn asked(asked: &[&str], exist: &[&str]) -> Vec<Held> {
     let set = |all: &[&str]| all.iter().map(|a| (*a).to_string()).collect();
-    held(staff()).into_iter().map(|h| Held { asked: Arc::new(Asked { exist: set(exist), asked: set(asked) }), asks, ..h }).collect()
+    held(staff()).into_iter().map(|h| Held { asked: Arc::new(Asked { exist: set(exist), asked: set(asked) }), ..h }).collect()
 }
 
 /// Avery, Ada (who was `a.byron@` once) and the staff list; a partner's contact.
@@ -205,17 +209,16 @@ fn a_contact_the_list_names_otherwise_comes_before_the_rest_of_it() {
     assert_eq!((first.email.as_str(), first.name.as_str()), ("alice.zane@example.org", "Manager"));
 }
 
-/// A mailbox can be hidden from the list: the server is asked before an address is left out.
+/// A mailbox can be hidden from the list: an address is left out once the server has said that nobody
+/// has it, and not before.
 #[test]
-fn an_address_the_server_says_somebody_has_stays() {
+fn an_address_stays_until_the_server_says_that_nobody_has_it() {
     let mut s = session();
     sent(&mut s, "Alerts@example.org", 3);
     let alerts = "alerts@example.org";
-    assert_eq!(found(&s, "alerts", &asked(&[alerts], &[alerts], true)), ["Alerts@example.org"], "it exists");
-    assert_eq!(found(&s, "alerts", &asked(&[alerts], &[alerts], false)), ["Alerts@example.org"], "it said so before it couldn't be asked");
-    assert!(found(&s, "alerts", &asked(&[alerts], &[], true)).is_empty(), "it doesn't, or the server can't tell");
-    assert_eq!(found(&s, "alerts", &asked(&[], &[], true)), ["Alerts@example.org"], "still to be asked");
-    assert!(found(&s, "alerts", &asked(&[], &[], false)).is_empty(), "can't be asked");
+    assert_eq!(found(&s, "alerts", &asked(&[alerts], &[alerts])), ["Alerts@example.org"], "it exists");
+    assert!(found(&s, "alerts", &asked(&[alerts], &[])).is_empty(), "it doesn't");
+    assert_eq!(found(&s, "alerts", &asked(&[], &[])), ["Alerts@example.org"], "still to be asked, or it can't say");
 }
 
 /// The server is asked about the addresses that would be left out for the list, and no other.
@@ -234,7 +237,7 @@ fn only_addresses_about_to_be_left_out_are_asked_about() {
     let missing = |lists: &[Held]| missing_from(&s, &lists[0], lists);
     assert_eq!(missing(&held(staff())), ["alerts@example.org", "gone@example.org", "alan@example.org"], "written to most first");
     // What was said before changes nothing, and a list that says nothing of who is missing asks nothing.
-    assert_eq!(missing(&asked(&["gone@example.org"], &["alerts@example.org"], true)).len(), 3);
+    assert_eq!(missing(&asked(&["gone@example.org"], &["alerts@example.org"])).len(), 3);
     assert!(missing(&held(staff()).into_iter().map(|h| Held { fresh: false, ..h }).collect::<Vec<_>>()).is_empty());
     // Another list has one of them.
     let both = [held(staff()), held(vec![person("Gone", "gone@example.org")])].concat();
@@ -245,9 +248,8 @@ fn only_addresses_about_to_be_left_out_are_asked_about() {
 fn only_a_whole_fresh_list_with_somebody_in_it_leaves_anybody_out() {
     let mut s = session();
     sent(&mut s, "alan@example.org", 3);
-    let with = |list: EwsAddressList, fresh: bool| {
-        found(&s, "al", &[Held { list: Arc::new(Colleagues::new(&list)), fresh, asked: Arc::default(), asks: false }])
-    };
+    let with =
+        |list: EwsAddressList, fresh: bool| found(&s, "al", &[Held { list: Arc::new(Colleagues::new(&list)), fresh, ..held(staff()).remove(0) }]);
     assert_eq!(with(list(staff(), false), true), ["staff@example.org"]);
     for (what, given, fresh) in [("cut short", list(staff(), true), true), ("stale", list(staff(), false), false)] {
         assert_eq!(with(given, fresh), ["alan@example.org", "staff@example.org"], "{what}: it still says who is there");
@@ -376,7 +378,7 @@ fn who_is_in_it_is_not_in_its_debug_text() {
     let said = format!("{:?}", held(staff()));
     assert!(said.contains("people: 4"));
     assert!(!said.to_lowercase().contains("ada") && !said.contains("example.org"), "{said}");
-    let said = format!("{:?}", asked(&["gone@example.org"], &["gone@example.org"], true));
+    let said = format!("{:?}", asked(&["gone@example.org"], &["gone@example.org"]));
     assert!(said.contains("exist: 1") && !said.contains("gone"), "{said}");
     // Nor are the other addresses in what is given on of a person.
     let ada = staff().into_iter().find(|p| !p.other_addresses.is_empty()).unwrap();

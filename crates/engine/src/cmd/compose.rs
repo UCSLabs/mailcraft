@@ -3260,8 +3260,8 @@ pub fn suggest(s: &Session, query: &str, limit: usize) -> Vec<Suggestion> {
 /// - An address is left out when it is the organisation's ([`Session::organisation`]), a list
 ///   speaks for its domain ([`Held::speaks_for`]) and no list has it as anybody's: they have
 ///   left. Not the owner's own, and not one that mail came from in the last 90 days
-///   ([`writes_still`]): a working mailbox can be hidden from the list. Nor one the server says
-///   somebody has, or is still to be asked about ([`Held::may_exist`], [`missing_from`]).
+///   ([`writes_still`]): a working mailbox can be hidden from the list. Nor one the server hasn't
+///   said that nobody has ([`Held::may_exist`], [`missing_from`]).
 /// - An address a delivery report says doesn't exist doesn't come last when a list that is fresh
 ///   has it.
 ///
@@ -3465,8 +3465,8 @@ fn is_missing(s: &Session, counts: &SendCounts, organisation: &Facts, own: &Hash
 }
 
 /// The addresses of the mail and the contacts that [`suggest_beside`] would leave out for not being
-/// in the list `of` (one of `lists`), if its server doesn't say that somebody has them: in lower
-/// case, those written to most first.
+/// in the list `of` (one of `lists`), if its server says that nobody has them: in lower case, those
+/// written to most first.
 pub fn missing_from(s: &Session, of: &Held, lists: &[Held]) -> Vec<String> {
     let (junk, drafts, outgoing) = folder_sets(s);
     let counts = send_counts(s, &junk, &drafts, &outgoing);

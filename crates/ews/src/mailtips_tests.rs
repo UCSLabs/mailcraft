@@ -55,14 +55,17 @@ fn a_mailbox_hidden_from_the_list_is_said_to_exist_and_one_that_is_gone_not() {
     assert_eq!(asked.body.matches("<t:Mailbox>").count(), 4);
 }
 
-/// A server that takes mail for everybody (or can't tell) says every address exists.
+/// In a domain the organisation shares with another mail system the server says that every address
+/// exists, the made-up one too: nobody there is said to be gone, not even one it didn't get to.
 #[test]
-fn a_server_that_says_everybody_exists_says_nothing() {
+fn a_domain_where_everybody_exists_keeps_its_addresses() {
     let standin = organisation();
     standin.state().takes_all = vec!["example.org".into()];
-    standin.state().directory.push(Person { hidden: true, ..Person::new("Zoe", "zoe@example.net") });
-    let (exist, error) = ask(&standin, &addresses(&["alerts@example.org", "gone@example.org", "zoe@example.net", "no address"]));
-    assert_eq!((exist, error), (set(&["zoe@example.net"]), None), "the other domain is told apart");
+    standin.state().tips_pending = vec!["slow@example.org".into()];
+    let all = addresses(&["alerts@example.org", "Elsewhere@example.org", "slow@example.org", "gone@example.net", "no address"]);
+    let (known, error) = ask_all(&standin, &all);
+    assert_eq!((known.exist, error), (set(&["alerts@example.org", "elsewhere@example.org", "slow@example.org"]), None));
+    assert_eq!(known.nobodys, set(&["gone@example.net", "no address"]), "the other domain is told apart");
 }
 
 #[test]
@@ -96,8 +99,8 @@ fn a_server_that_is_busy_or_refuses_is_not_asked_again() {
     assert!(standin.state().requests.is_empty());
 }
 
-/// A server that didn't get to an address in time hasn't said that nobody has it, and one that didn't
-/// get to the made-up one hasn't shown that it can tell.
+/// A server that didn't get to an address in time hasn't said that nobody has it. What it says of the
+/// others counts, whether or not it got to the made-up one.
 #[test]
 fn an_address_the_server_did_not_get_to_is_not_said_to_be_nobodys() {
     let standin = organisation();
@@ -109,7 +112,8 @@ fn an_address_the_server_did_not_get_to_is_not_said_to_be_nobodys() {
     assert!(matches!(error, Some(Error::Busy { .. })), "{error:?}");
     standin.state().tips_pending = vec![format!("{NOBODY}@example.org")];
     let (known, error) = ask_all(&standin, &all);
-    assert!(known.exist.is_empty() && known.nobodys == set(&["gone@example.org"]) && error.is_some());
+    assert_eq!((known.exist, known.nobodys), (set(&["ada@example.org", "alerts@example.org"]), set(&["gone@example.org"])));
+    assert!(error.is_none(), "{error:?}");
 }
 
 /// Nor has one that it refuses a word about, leaves out, or answers with neither yes nor no.

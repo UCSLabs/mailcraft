@@ -88,11 +88,12 @@ impl AuthProblem {
     }
 }
 
-/// How long one message may take to come whole: as a Microsoft account's (#3129). Every other
-/// answer has 30 seconds.
+/// How long one message may take to come whole, as a Microsoft account's (#3129), and the file of an
+/// address book. Every other answer has 30 seconds.
 const WHOLE_PATIENCE: Duration = Duration::from_secs(300);
 
-/// How long `request` has: more when a message whole comes with it, however much room it has for one.
+/// How long `request` has: more when a message whole or an address book's file comes with it, however
+/// much room it has for one.
 fn patience_for(request: &HttpRequest) -> Duration {
     if request.carries_whole_message() { WHOLE_PATIENCE } else { mailcraft_net::https::PATIENCE }
 }
@@ -958,7 +959,7 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
             let why = said.split_once(": ").map_or(said.as_str(), |(_, why)| why);
             out.error = Some(format!("{LINE}: {why}"));
         }
-        // (The server's own answer: asked again a day later, not a minute later.)
+        // (The server's own answer: asked again a day later, no sooner.)
         Err(OabError::NotPublished) => {
             out.error = Some(format!("{LINE}: the server publishes none for this account"));
             out.address_list_lasting = true;

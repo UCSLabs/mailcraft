@@ -263,8 +263,7 @@ pub struct EwsResolveResult {
     /// `error`: those it had said so of by then.)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub exist: Vec<String>,
-    /// Those it doesn't say so of and has nothing more to say about, in lower case: with an `error`,
-    /// the rest are to be asked about again.
+    /// Those it says nobody has, in lower case: with an `error`, the rest are to be asked about again.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub nobodys: Vec<String>,
     /// What the account's own entry says its mailbox takes mail at besides its own address, for
