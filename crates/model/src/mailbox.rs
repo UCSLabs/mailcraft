@@ -4605,6 +4605,13 @@ impl Mailbox {
         self.rules_on(id, if now { Ruling::Now } else { Ruling::Arriving }, clock).0
     }
 
+    /// Run Rules Now on a message: whether a rule acted, and the rules that couldn't move or delete
+    /// it, each with why (#1660).
+    pub fn run_rules_told(&mut self, id: Id, clock: &crate::RuleClock) -> (bool, Vec<(String, String)>) {
+        let (ran, problems) = self.rules_on(id, Ruling::Now, clock);
+        (!ran.is_empty(), problems)
+    }
+
     /// File a message brought in by IMAP, returning the rules whose moves it couldn't make (#653).
     /// A first download, older mail, or a move from another device is already there; a mailbox
     /// numbered anew is treated as such. Only fresh mail runs as arriving, as in #566.
@@ -4960,18 +4967,25 @@ impl Mailbox {
     /// Run the one rule `rule` on a message now (a rule just made, run over the mail already in a
     /// folder, as Outlook offers): whether it acted. A rule for another account's mail doesn't.
     pub fn run_rule(&mut self, id: Id, rule: Id, clock: &crate::RuleClock) -> bool {
-        let Some(m) = self.message(id) else { return false };
+        self.run_rule_told(id, rule, clock).0
+    }
+
+    /// [`Mailbox::run_rule`], and why the rule, by its name, couldn't move or delete the message.
+    pub fn run_rule_told(&mut self, id: Id, rule: Id, clock: &crate::RuleClock) -> (bool, Vec<(String, String)>) {
+        let nothing = (false, Vec::new());
+        let Some(m) = self.message(id) else { return nothing };
         let account = m.account;
         if !self.rules_reach(account) {
-            return false;
+            return nothing;
         }
         // (Over an online archive's mail, one of its owner's rules: #2276.)
         let ruled = self.rules_owner(account);
-        let Some(rule) = self.rules.iter().find(|r| r.id == rule && r.is_for(ruled)).cloned() else { return false };
+        let Some(rule) = self.rules.iter().find(|r| r.id == rule && r.is_for(ruled)).cloned() else { return nothing };
         if !rule.matches_in(m, &self.rule_matching(&rule, account, clock.zone)) {
-            return false;
+            return nothing;
         }
-        self.act(id, &rule.actions, &mut Vec::new(), clock).0
+        let (did, problem) = self.act(id, &rule.actions, &mut Vec::new(), clock);
+        (did, problem.map(|why| (rule.name, why)).into_iter().collect())
     }
 
     /// Whether message `id` lies in Deleted Items (its account's, or a shared mailbox's), or a
@@ -4984,7 +4998,8 @@ impl Mailbox {
     /// ([`Action::stage`]). Whether the rule did anything: not when what it does was refused (a
     /// folder gone) or changes nothing (a mark the message has already, a move into the folder it
     /// is in, a delete of mail in Deleted Items), so that Run Rules Now doesn't count it.
-    /// Also returns why a move into a folder that exists failed, for the IMAP run to report.
+    /// Also returns why a move into a folder that exists failed, for the IMAP run and Run Rules Now
+    /// to report.
     ///
     /// A category it names goes on the list of the account the message ends up in, and of the one
     /// each copy is in ([`Mailbox::list_rule_categories`]). `categorized`: the names the rules that

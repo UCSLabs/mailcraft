@@ -4953,8 +4953,9 @@ msgstr "Kan niet worden vastgesteld of er een nieuwe versie beschikbaar is: {why
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "Er kon geen kopie van \"{subject}\" in \"{folder}\" worden bewaard, dus gaat die naar uw eigen Verzonden items: {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -4964,8 +4965,9 @@ msgstr "Er kon geen kopie van \"{subject}\" op de server worden bewaard: {error}
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "Er kon geen kopie van '{subject}' in de Verzonden items van {address} worden bewaard, dus gaat die naar uw eigen Verzonden items."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -10758,8 +10760,9 @@ msgstr "MailCraft kan zich nog niet op deze manier aanmelden bij deze server (de
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr ""
+msgstr "MailCraft kan nog niet bepalen in wiens gedeelde postvak deze e-mail staat, dus blijft die staan tot de volgende keer verzenden/ontvangen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -31580,8 +31583,9 @@ msgstr "deze reeks heeft te veel gewijzigde dagen"
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "dit gedeelde postvak heeft geen map Verwijderde items die u kunt openen, dus blijft de e-mail ervan staan waar die staat"
 
 #. what a command says
 #: crates/model/src/signature.rs

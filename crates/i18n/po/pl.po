@@ -5107,8 +5107,9 @@ msgstr "Nie udało się ustalić, czy jest nowa wersja: {why}."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "Nie udało się zachować kopii „{subject}” w folderze „{folder}”, więc trafi ona do Twojego własnego folderu Elementy wysłane: {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5118,8 +5119,9 @@ msgstr "Nie udało się zachować kopii „{subject}” na serwerze: {error}"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "Nie udało się zachować kopii wiadomości „{subject}” w folderze Elementy wysłane skrzynki {address}, więc trafi ona do Twojego własnego folderu Elementy wysłane."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11108,8 +11110,9 @@ msgstr "MailCraft nie potrafi jeszcze zalogować się do tego serwera w ten spos
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr ""
+msgstr "MailCraft nie może jeszcze ustalić, w czyjej udostępnionej skrzynce pocztowej jest ta poczta, więc zostaje ona na miejscu do następnego Wyślij/Odbierz"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -32313,8 +32316,9 @@ msgstr "ta seria ma zbyt wiele zmienionych dni"
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "ta udostępniona skrzynka pocztowa nie ma folderu Elementy usunięte, który możesz otworzyć, więc jej poczta zostaje na miejscu"
 
 #. what a command says
 #: crates/model/src/signature.rs

@@ -5094,8 +5094,9 @@ msgstr "新しいバージョンがあるかどうかを確認できませんで
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "「{subject}」のコピーを「{folder}」に保存できなかったため、自分の送信済みアイテムに保存します: {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5105,8 +5106,9 @@ msgstr "「{subject}」のコピーをサーバーに保存できませんでし
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "「{subject}」のコピーを {address} の送信済みアイテムに保存できなかったため、自分の送信済みアイテムに保存します。"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11063,8 +11065,9 @@ msgstr "MailCraft は、この方法ではこのサーバーにまだサイン�
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr ""
+msgstr "このメールが誰の共有メールボックスにあるのかまだ判断できないため、次の送受信まで元の場所に残ります"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -32167,8 +32170,9 @@ msgstr "この定期的なアイテムは、変更された日が多すぎます
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "この共有メールボックスには開くことのできる削除済みアイテム フォルダーがないため、メールは元の場所に残ります"
 
 #. what a command says
 #: crates/model/src/signature.rs

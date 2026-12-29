@@ -5103,8 +5103,9 @@ msgstr "Yeni bir sürümün çıkıp çıkmadığı öğrenilemedi: {why}."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "\"{subject}\" iletisinin bir kopyası \"{folder}\" klasöründe saklanamadı, bu nedenle kendi Gönderilen Öğeler klasörünüze gidiyor: {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5114,8 +5115,9 @@ msgstr "\"{subject}\" iletisinin bir kopyası sunucuda saklanamadı: {error}"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "'{subject}' iletisinin bir kopyası {address} posta kutusunun Gönderilen Öğeler klasöründe saklanamadı, bu nedenle kendi Gönderilen Öğeler klasörünüze gidiyor."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11088,8 +11090,9 @@ msgstr "MailCraft bu sunucuda henüz bu şekilde oturum açamıyor (Kerberos ist
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr ""
+msgstr "MailCraft bu postanın kimin paylaşılan posta kutusunda olduğunu henüz belirleyemiyor, bu nedenle posta bir sonraki Gönder/Al işlemine kadar olduğu yerde kalıyor"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -32243,8 +32246,9 @@ msgstr "bu seride çok fazla değiştirilen gün var"
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "bu paylaşılan posta kutusunun açabileceğiniz bir Silinen Öğeler klasörü yok, bu nedenle postaları olduğu yerde kalıyor"
 
 #. what a command says
 #: crates/model/src/signature.rs

@@ -5100,8 +5100,9 @@ msgstr "לא ניתן לבדוק אם זמינה גרסה חדשה: {why}."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "לא ניתן היה לשמור עותק של \"{subject}\" בתיקייה \"{folder}\", ולכן הוא יישמר ב'פריטים שנשלחו' שלך: {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5111,8 +5112,9 @@ msgstr "לא ניתן היה לשמור עותק של \"{subject}\" בשרת: {e
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "לא ניתן היה לשמור עותק של '{subject}' ב'פריטים שנשלחו' של {address}, ולכן הוא יישמר ב'פריטים שנשלחו' שלך."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11085,8 +11087,9 @@ msgstr "MailCraft עדיין אינו יכול להיכנס לשרת זה בשי
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr ""
+msgstr "MailCraft עדיין אינו יכול לקבוע למי שייכת תיבת הדואר המשותפת שבה נמצא דואר זה, ולכן הוא יישאר במקומו עד לשליחה/קבלה הבאה"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -32244,8 +32247,9 @@ msgstr "לסדרה זו יש יותר מדי ימים שעברו שינוי"
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "לתיבת דואר משותפת זו אין תיקיית 'פריטים שנמחקו' שבאפשרותך לפתוח, ולכן הדואר שלה נשאר במקומו"
 
 #. what a command says
 #: crates/model/src/signature.rs

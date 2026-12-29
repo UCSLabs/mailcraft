@@ -11,7 +11,7 @@ mod fake;
 
 use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_engine::Session;
-use mailcraft_engine::cmd::account::{apply_sync, sync_request};
+use mailcraft_engine::cmd::account::{SyncTotals, apply_sync, apply_sync_part, sync_request};
 use mailcraft_model::{FolderKind, Id, Mailbox, NO_SHARED_DELETED_ITEMS, Pending};
 use serde_json::{Value, json};
 
@@ -74,6 +74,19 @@ impl Rig {
 
     fn sync(&mut self) -> Vec<String> {
         sync(&mut self.s, self.account)
+    }
+
+    /// A run taken in piece by piece as it comes, as the window does: the list before anything is
+    /// told to the server.
+    fn sync_in_pieces(&mut self) -> Vec<String> {
+        let mut request = sync_request(&self.s, self.account).unwrap();
+        request.password = PASSWORD.into();
+        let (mut totals, mut said) = (SyncTotals::default(), Vec::new());
+        mailcraft_net::sync_with(&request, &std::sync::atomic::AtomicBool::new(false), &mut |piece| {
+            let taken = apply_sync_part(&mut self.s, &mut totals, piece).unwrap();
+            said.extend(taken["errors"].as_array().into_iter().flatten().filter_map(|e| e.as_str().map(str::to_string)));
+        });
+        said
     }
 
     fn id(&self, subject: &str) -> Id {
@@ -341,4 +354,96 @@ fn a_deleted_message_stays_out_of_its_conversation_and_of_a_search_of_the_mailbo
     assert!(rig.s.mailbox.conversation_skips(rig.account, rig.folder(INBOX)).contains(&bin));
     assert!(!rig.s.mailbox.conversation_skips(rig.account, bin).contains(&bin));
     assert_eq!(rig.s.mailbox.folder(bin).unwrap().kind, FolderKind::Custom);
+}
+
+/// After an answer that doesn't say whose folders are whose, what is deleted goes where it went
+/// before: never into the account's own Deleted Items.
+#[test]
+fn one_bad_answer_about_the_namespaces_sends_no_deleted_mail_elsewhere() {
+    let answers = [
+        "{tag} NO try again later\r\n",
+        "* NAMESPACE ((\"\" \"/\")) NOTHING NIL\r\n{tag} OK done\r\n",
+        "* NAMESPACE NIL NIL NIL\r\n{tag} OK done\r\n",
+    ];
+    for answer in answers {
+        let mut rig = Rig::new();
+        rig.imap.world().answers = vec![("NAMESPACE".into(), answer.into())];
+        assert_eq!(rig.sync(), Vec::<String>::new(), "{answer}");
+        rig.run("mail.delete", json!({"ids": [rig.id("One"), rig.id("Mine")]})).unwrap();
+        assert!(rig.run("mail.delete", json!({"ids": [rig.id("Ivan")]})).unwrap_err().contains(NO_SHARED_DELETED_ITEMS));
+        assert_eq!((rig.here("One").as_deref(), rig.here("Mine").as_deref()), (Some(BIN), Some(OWN_BIN)), "{answer}");
+        // (While the server still answers so.)
+        assert_eq!(rig.sync(), Vec::<String>::new());
+        rig.at_rest("One", BIN);
+        rig.imap.world().answers.clear();
+        assert_eq!(rig.sync(), Vec::<String>::new());
+        rig.at_rest("One", BIN);
+        rig.at_rest("Mine", OWN_BIN);
+    }
+}
+
+/// Another folder became that mailbox's Deleted Items while a deletion waited: nothing goes into
+/// the one that was, and the message goes into the one that is.
+#[test]
+fn a_waiting_deletion_goes_where_deleted_mail_goes_now() {
+    let flagged = "Shared Folders/team@example.org/Papierkorb";
+    for in_pieces in [false, true] {
+        for can_move in [true, false] {
+            let mut rig = Rig::with(|world| world.can_move = can_move);
+            rig.run("mail.delete", json!({"ids": [rig.id("One"), rig.id("Mine")]})).unwrap();
+            rig.imap.world().mailboxes.push(mailbox(flagged, "\\HasNoChildren \\Trash", 41, &[]));
+            let said = if in_pieces { rig.sync_in_pieces() } else { rig.sync() };
+            assert_eq!(said, Vec::<String>::new());
+            assert_eq!((rig.here("One").as_deref(), rig.there("One")), (Some(flagged), vec![INBOX.to_string()]), "in pieces {in_pieces}");
+            assert_eq!(rig.sync(), Vec::<String>::new());
+            rig.at_rest("One", flagged);
+            rig.at_rest("Mine", OWN_BIN);
+            rig.at_rest("Gone", BIN);
+        }
+    }
+}
+
+/// The folder is for something else now and no other is for deleted mail: the message is back
+/// where it was, as it can't be deleted there, and the owner is told once.
+#[test]
+fn a_waiting_deletion_is_called_off_when_the_mailbox_has_no_deleted_items_any_more() {
+    for in_pieces in [false, true] {
+        let mut rig = Rig::new();
+        rig.run("mail.delete", json!({"ids": [rig.id("One"), rig.id("Two")]})).unwrap();
+        rig.imap.world().mailbox(BIN).flags = "\\HasNoChildren \\Archive".into();
+        let said = if in_pieces { rig.sync_in_pieces() } else { rig.sync() };
+        assert_eq!(said, [format!("team@example.org: {NO_SHARED_DELETED_ITEMS}")], "in pieces {in_pieces}");
+        for subject in ["One", "Two"] {
+            rig.at_rest(subject, INBOX);
+        }
+    }
+}
+
+#[test]
+fn a_deletion_that_waited_goes_into_a_renamed_deleted_items() {
+    let renamed = "Shared Folders/team@example.org/Trash";
+    let mut rig = Rig::new();
+    rig.run("mail.delete", json!({"ids": [rig.id("One")]})).unwrap();
+    rig.imap.world().mailbox(BIN).raw = renamed.into();
+    rig.sync();
+    rig.sync();
+    rig.at_rest("One", renamed);
+}
+
+/// Run Rules Now says which rule couldn't delete what, and why.
+#[test]
+fn rules_run_now_say_why_they_couldnt_delete() {
+    let mut rig = Rig::new();
+    let from = json!([{"type": "from", "value": "kit@example.org"}]);
+    let rule = json!({"name": "Away", "account": rig.account, "conditions": from, "actions": [{"type": "delete"}]});
+    let id = rig.run("rules.add", rule).unwrap()["id"].clone();
+    let ivan = rig.folder("Shared Folders/ivan@example.org/INBOX");
+    for params in [json!({"folder": ivan}), json!({"folder": ivan, "id": id})] {
+        let answer = rig.run("rules.run", params).unwrap();
+        let line = format!("The rule \"Away\" couldn't move 1 message: {NO_SHARED_DELETED_ITEMS}");
+        assert_eq!(answer, json!({"matched": 0, "refused": [line]}));
+    }
+    // Where it can, nothing more is said.
+    let inbox = rig.folder(INBOX);
+    assert_eq!(rig.run("rules.run", json!({"folder": inbox})).unwrap(), json!({"matched": 3}));
 }

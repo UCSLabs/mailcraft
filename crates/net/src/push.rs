@@ -24,8 +24,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use mailcraft_mime::PLACE_HEADER;
 use mailcraft_mime_model::WriteOptions;
 use mailcraft_model::sync::{
-    Created, Deleted, FlagsPushed, FolderState, ImapPlace, MAX_PLACES, Moved, Placed, RemoteFlags, RemoteOp, SyncRequest, SyncResult, SyncStage,
-    SyncStep,
+    Created, Deleted, FlagsPushed, ImapPlace, MAX_PLACES, Moved, Placed, RemoteFlags, RemoteOp, SyncRequest, SyncResult, SyncStage, SyncStep,
 };
 use mailcraft_model::{FolderKind, Id};
 use mailcraft_proto::ProtoError;
@@ -48,21 +47,6 @@ const MAX_LEVELS: usize = 32;
 const MAX_LOOKED_AT: usize = 3;
 /// Longest marker a copy carries (the engine's are far shorter).
 const MAX_MARKER: usize = 200;
-/// Most messages of a mailbox not known here whose headers are read to find a copy its server's
-/// search doesn't find ([`Push::unlisted_copy`]).
-const MAX_UNLISTED: usize = 50;
-
-/// Each message's UID, flags and header; `None` when they are too many.
-type UnlistedHeaders = Option<Vec<(u32, RemoteFlags, Vec<u8>)>>;
-
-/// What a look for a copy among the messages not known here finds ([`Push::unlisted_copy`]).
-enum Unlisted {
-    /// Its UID, and the flags it has.
-    Copy(u32, RemoteFlags),
-    None,
-    /// More of them than are looked at.
-    TooMany,
-}
 
 /// Messages that moves of this run put into mailboxes, by the mailbox's name here: the
 /// `UIDVALIDITY` the server gave with their new UIDs, and those UIDs. The download takes them
@@ -76,9 +60,19 @@ pub(crate) type Arrived = HashMap<String, Vec<(u32, u32)>>;
 ///
 /// A mailbox's changes are made together: a run that is called off stops between two mailboxes,
 /// never between a copy and the removal of its original.
-pub(crate) fn push<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, mailboxes: &[Mailbox], made: AlreadyMade) -> Option<Arrived> {
+pub(crate) fn push<'r>(
+    run: &mut Run<'r>,
+    imap: &mut Imap<Stream<'r>>,
+    mailboxes: &[Mailbox],
+    made: AlreadyMade,
+    no_longer_bins: &HashSet<Id>,
+) -> Option<Arrived> {
     let request = run.request;
-    let ops: Vec<&RemoteOp> = request.ops.iter().take(MAX_OPS).collect();
+    // Mail isn't deleted into a folder that this run's list says is a shared mailbox's Deleted
+    // Items no longer: the mailbox here heard so with the list, and the next run puts it where it
+    // goes now (#1660).
+    let astray = |op: &&RemoteOp| matches!(op, RemoteOp::Move { to_folder, .. } if no_longer_bins.contains(to_folder));
+    let ops: Vec<&RemoteOp> = request.ops.iter().filter(|op| !astray(op)).take(MAX_OPS).collect();
     let mut push = Push {
         // What the list's piece said already (#2036): neither worked out nor said again.
         destinations: made.destinations.into_iter().map(|(folder, there)| (folder, Some(there))).collect(),
@@ -378,11 +372,6 @@ struct Push<'a> {
     /// The destination open to be looked in for copies put there before ([`Push::copies`]): its
     /// name as the server writes it, and the `UIDVALIDITY` it was opened with.
     searching: Option<(String, u32)>,
-    /// How many messages it had then.
-    exists: u32,
-    /// By the mailbox's raw name, those of its messages the mailbox here doesn't know
-    /// ([`Push::unlisted_headers`]).
-    unlisted: Option<(String, UnlistedHeaders)>,
     /// The connection went while the copy of a sent message was on its way (#2657 review).
     sent_copy_broke: bool,
     /// Folders waiting for a mailbox the server didn't list, noted by [`Push::adopt`] once for
@@ -417,8 +406,6 @@ impl<'a> Push<'a> {
             standard: HashSet::new(),
             arrived: Arrived::new(),
             searching: None,
-            exists: 0,
-            unlisted: None,
             sent_copy_broke: false,
             not_listed: Vec::new(),
         }
@@ -985,22 +972,7 @@ impl<'a> Push<'a> {
             // copy that comes down is known (#2657 review).
             let same_id = key.as_ref().filter(|(field, _)| sent_copy && *field == "Message-ID").map(|(_, id)| id.as_str());
             if let (Some((uid_validity, uids)), Some(marker)) = (&before, marker) {
-                let mut found = self.carrying(imap, uids, marker, same_id, sent_copy);
-                if matches!(found, Ok(None)) {
-                    found = match self.unlisted_copy(imap, &destination, *to_folder, *uid_validity, marker, same_id) {
-                        Ok(Unlisted::Copy(uid, flags)) => Ok(Some((uid, flags))),
-                        // This run brings them down after this, and the copy with them if it is
-                        // there: it is put there by the next, if it isn't.
-                        Ok(Unlisted::TooMany) if sent_copy => {
-                            result.deferred.push(message.id);
-                            continue;
-                        }
-                        Ok(Unlisted::None | Unlisted::TooMany) => Ok(None),
-                        Err(e) if !sent_copy && !e.is_fatal() => Ok(None),
-                        Err(e) => Err(e),
-                    };
-                }
-                match found {
+                match self.carrying(imap, uids, marker, same_id, sent_copy) {
                     Ok(Some((uid, flags))) => {
                         // Put there before: it is the message's copy, with the flags it has there
                         // (what changed here since goes up next).
@@ -1183,7 +1155,6 @@ impl<'a> Push<'a> {
                 match imap.select(&destination.raw, true) {
                     Ok(selected) => {
                         self.searching = Some((destination.raw.clone(), selected.uid_validity));
-                        self.exists = selected.exists;
                         selected.uid_validity
                     }
                     Err(e) => return fatal(e).map(|()| None),
@@ -1198,81 +1169,10 @@ impl<'a> Push<'a> {
             Ok(found) => found,
             Err(e) => return fatal(e).map(|()| None),
         };
-        Ok(Some((uid_validity, self.unknown(destination, to_folder, uid_validity, found))))
-    }
-
-    /// Those of `uids` in the destination's mailbox that the mailbox here doesn't know (no message
-    /// of the folder has that UID), and this run hasn't put there.
-    fn unknown(&self, destination: &Destination, to_folder: Id, uid_validity: u32, uids: Vec<u32>) -> Vec<u32> {
-        let known = self.request.folders.iter().find(|f| f.id == to_folder).map_or(&[][..], |f| f.known_uids.as_slice());
+        let known = folder.map_or(&[][..], |f| f.known_uids.as_slice());
         let put = self.arrived.get(&destination.remote).map_or(&[][..], Vec::as_slice);
-        uids.into_iter().filter(|uid| !known.contains(uid) && !put.contains(&(uid_validity, *uid))).collect()
-    }
-
-    /// The copy that carries `marker` among the messages of the destination's mailbox, open since
-    /// [`Push::copies`], that the mailbox here doesn't know, when a search didn't find it: some
-    /// servers' searches don't look at every header field (a Stalwart server's finds nothing by a
-    /// `Message-ID`, #1660), and say no more of it than that nothing was found. A copy
-    /// an earlier run put there is one of them, or it would have come down and be known here.
-    /// They are listed, and their headers read, once a run. Given `same_id`, the newest that has
-    /// that Message-ID is taken when none carries the marker, as [`Push::carrying`] takes it.
-    /// `Err`: the server wouldn't say, or the connection went.
-    fn unlisted_copy(
-        &mut self,
-        imap: &mut Imap<Stream<'_>>,
-        destination: &Destination,
-        to_folder: Id,
-        uid_validity: u32,
-        marker: &str,
-        same_id: Option<&str>,
-    ) -> Result<Unlisted, NetError> {
-        if self.unlisted.as_ref().is_none_or(|(raw, _)| *raw != destination.raw) {
-            self.unlisted = None;
-            let headers = self.unlisted_headers(imap, destination, to_folder, uid_validity)?;
-            self.unlisted = Some((destination.raw.clone(), headers));
-        }
-        let Some((_, Some(headers))) = &self.unlisted else { return Ok(Unlisted::TooMany) };
-        let put = self.arrived.get(&destination.remote).map_or(&[][..], Vec::as_slice);
-        let mut left = headers.iter().rev().filter(|(uid, ..)| !put.contains(&(uid_validity, *uid)));
-        let marked = left.clone().find(|(.., header)| mailcraft_mime::carries_place(header, marker));
-        let found = marked.or_else(|| left.find(|(.., header)| same_id.is_some_and(|id| mailcraft_mime::carries_field(header, "Message-ID", id))));
-        Ok(found.map_or(Unlisted::None, |(uid, flags, _)| Unlisted::Copy(*uid, *flags)))
-    }
-
-    /// The messages [`Push::unlisted_copy`] looks at, each with its flags and its header, oldest
-    /// first. `None`: more than [`MAX_UNLISTED`].
-    fn unlisted_headers(
-        &mut self,
-        imap: &mut Imap<Stream<'_>>,
-        destination: &Destination,
-        to_folder: Id,
-        uid_validity: u32,
-    ) -> Result<UnlistedHeaders, NetError> {
-        if self.exists == 0 {
-            return Ok(Some(Vec::new()));
-        }
-        // After the last one known here: what came since the mailbox here last heard of the folder.
-        let last = |f: &FolderState| f.known_uids.iter().max().copied().unwrap_or(0).max(f.uid_seen);
-        let known = self.request.folders.iter().find(|f| f.id == to_folder).map_or(0, last);
-        if known == 0 && usize::try_from(self.exists).unwrap_or(usize::MAX) > MAX_UNLISTED {
-            return Ok(None);
-        }
-        let from = known.saturating_add(1);
-        let listed = imap.uid_fetch_flags(&format!("{from}:*"))?;
-        // (`<from>:*` names the last message too, when it is before `from`, RFC 3501.)
-        let there = listed.iter().filter(|m| m.uid >= from && !has(&m.flags, "\\Deleted")).map(|m| m.uid).collect();
-        let unknown = self.unknown(destination, to_folder, uid_validity, there);
-        if unknown.len() > MAX_UNLISTED {
-            return Ok(None);
-        }
-        let mut headers = Vec::with_capacity(unknown.len());
-        for uid in unknown {
-            if let Some(fetched) = imap.uid_fetch_header(uid)? {
-                let flags = crate::sync::remote_flags(&fetched).at(uid);
-                headers.push((uid, flags, fetched.body.unwrap_or_default()));
-            }
-        }
-        Ok(Some(headers))
+        let unknown = found.into_iter().filter(|uid| !known.contains(uid) && !put.contains(&(uid_validity, *uid))).collect();
+        Ok(Some((uid_validity, unknown)))
     }
 
     /// Which of `uids`, messages of the open destination, is the copy that carries `marker`: the

@@ -344,9 +344,6 @@ pub struct ImapWorld {
     pub offer_starttls: bool,
     /// How many STARTTLS commands are agreed to; after that each is answered NO.
     pub starttls_good_for: Option<usize>,
-    /// Find nothing by a header field, and say so as if there were none: a Stalwart server's
-    /// searches don't look at `Message-ID`, nor at a field of our own.
-    pub finds_no_header: bool,
     /// Know UID MOVE (RFC 6851), and say so.
     pub can_move: bool,
     /// Keep the original in the source mailbox after a MOVE, as some servers do.
@@ -1186,7 +1183,6 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     },
                     _ if said.len() != 5 || !asked(1, "UNDELETED") || !asked(2, "HEADER") => reply.extend(format!("{tag} BAD what\r\n").bytes()),
                     None => reply.extend(format!("{tag} NO nothing is open\r\n").bytes()),
-                    Some(_) if world.finds_no_header => reply.extend(format!("* SEARCH\r\n{tag} OK found\r\n").bytes()),
                     Some(mailbox) => {
                         let found: String = mailbox
                             .messages

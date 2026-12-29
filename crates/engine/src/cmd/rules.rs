@@ -17,6 +17,7 @@ use mailcraft_model::{
 };
 use serde_json::{Value, json};
 
+use super::account::{RefusedRules, refused_rules_said, rule_refused};
 use super::{bad, fail, needs_message};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
@@ -36,7 +37,7 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{"account"?: number} — the rules (of that account, an online archive's owner's for the archive, and those for every account, in the order they run); each says where it is kept: "server", "waiting" (to go to the server), "here" (with why when it can't go there) or "everyAccount""#,
         ),
         CommandSpec::new("rules.run", "Run Rules Now", "Folder › Clean Up", run)
-            .params(r#"{"folder"?: number (default: the folder in view), "id"?: number (that rule alone)} — the enabled rules for the folder's account (an online archive's folder: its owner's), those its server keeps too, over the mail in it (not a shared mailbox's folder: the rules leave its mail alone); answers {"matched": how many messages the rules changed}"#),
+            .params(r#"{"folder"?: number (default: the folder in view), "id"?: number (that rule alone)} — the enabled rules for the folder's account (an online archive's folder: its owner's), those its server keeps too, over the mail in it (not a shared mailbox's folder: the rules leave its mail alone); answers {"matched": how many messages the rules changed, "refused"?: [string] (a line for each rule that couldn't move or delete messages: how many, and why)}"#),
         CommandSpec::new("rules.fromMessage", "Always Move Messages From", "Home › Move", from_message)
             .params(r#"{"folder": number, "id"?: number, "server"?: bool (as for `rules.add`)} — a rule moving this sender's mail to the folder, run at once over the mail in the message's folder (not for a shared mailbox's message: its rules are its own; for an online archive's, its owner's rule); the window opens the New rule builder filled in instead (`ui.dialog` "rules" with "folder")"#)
             .selection(needs_message),
@@ -787,8 +788,9 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// Run every enabled rule for the folder's account on the messages of `folder`, those its server
-/// has among them, or the rule `only` alone; answers how many messages a rule acted on.
-fn run_on(s: &mut Session, folder: Id, only: Option<Id>) -> usize {
+/// has among them, or the rule `only` alone; answers how many messages a rule acted on, and which
+/// rules couldn't move or delete theirs.
+fn run_on(s: &mut Session, folder: Id, only: Option<Id>) -> (usize, RefusedRules) {
     let ids: Vec<Id> = s.mailbox.messages_in(folder).map(|m| m.id).collect();
     // (An online archive's folder: its owner's rules, #2276.)
     let account = s.mailbox.folder(folder).map_or(0, |f| s.mailbox.rules_owner(f.account));
@@ -802,22 +804,28 @@ fn run_on(s: &mut Session, folder: Id, only: Option<Id>) -> usize {
     // have run.
     let reads_headers = s.mailbox.rules.iter().filter(running).any(Rule::reads_header);
     let clock = s.rule_clock();
-    ids.into_iter()
+    let mut refused = RefusedRules::new();
+    let matched = ids
+        .into_iter()
         .filter(|id| {
             if reads_bodies {
                 let _ = s.load_where(*id, crate::session::is_readable_calendar_part);
             }
             let brought = if reads_headers { bring_in_header(s, *id) } else { None };
-            let ran = match only {
-                Some(rule) => s.mailbox.run_rule(*id, rule, &clock),
-                None => !s.mailbox.run_rules(*id, true, &clock).is_empty(),
+            let (ran, problems) = match only {
+                Some(rule) => s.mailbox.run_rule_told(*id, rule, &clock),
+                None => s.mailbox.run_rules_told(*id, &clock),
             };
+            for (rule, why) in problems {
+                rule_refused(&mut refused, rule, why);
+            }
             if let Some(brought) = brought {
                 let_go_of_header(s, *id, brought);
             }
             ran
         })
-        .count()
+        .count();
+    (matched, refused)
 }
 
 /// A message as it was and as it is with its header block in memory ([`bring_in_header`]).
@@ -863,8 +871,12 @@ fn run(s: &mut Session, v: &Value) -> CmdResult {
     {
         return Err(failed!("no rule with id {id}", id = rule));
     }
-    let matched = run_on(s, folder, only);
-    Ok(json!({"matched": matched}))
+    let (matched, refused) = run_on(s, folder, only);
+    let mut answer = json!({"matched": matched});
+    if !refused.is_empty() {
+        answer["refused"] = json!(refused_rules_said(refused, s.interface_language));
+    }
+    Ok(answer)
 }
 
 /// The rule `rules.fromMessage` makes from `v`, with no id yet, and the folder the message is in
@@ -919,7 +931,7 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     let id = s.mailbox.alloc_id();
     rule.id = id;
     s.mailbox.rules.push(rule);
-    let matched = run_on(s, source, Some(id));
+    let (matched, _) = run_on(s, source, Some(id));
     Ok(json!({"id": id, "matched": matched}))
 }
 

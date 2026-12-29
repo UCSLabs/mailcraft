@@ -1398,6 +1398,12 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     for f in run.out.listed.iter_mut().filter(|f| f.theirs) {
         f.place = places.get(f.remote.as_str()).cloned().or_else(|| others.place_of(&f.remote));
     }
+    // Those that were a shared mailbox's Deleted Items when the run was asked for, and aren't now.
+    let no_longer = |f: &&FolderState| {
+        request.shared_bins.contains(&f.id)
+            && places.get(f.remote.as_str()).is_some_and(|p| !p.owner.trim().is_empty() && p.job != FolderKind::Deleted)
+    };
+    let no_longer_bins: HashSet<Id> = request.folders.iter().filter(no_longer).map(|f| f.id).collect();
     // (Not when the list itself was cut at its caps, #2208: what it left out may be there.)
     run.out.listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS && dropped == 0;
     run.out.created.extend(made.created.iter().cloned());
@@ -1419,7 +1425,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     if run.cancelled() {
         return Some(imap);
     }
-    let arrived = push(run, &mut imap, &mailboxes, made)?;
+    let arrived = push(run, &mut imap, &mailboxes, made, &no_longer_bins)?;
     // Moves between Gmail's categories made here (#911), through Gmail's API: before anything is
     // read, so that what the Inbox's reading says of them agrees.
     gmail_moves(run, host);

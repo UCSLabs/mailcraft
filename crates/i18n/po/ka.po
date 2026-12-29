@@ -5100,8 +5100,9 @@ msgstr "ვერ გავარკვიეთ, გამოვიდა თ�
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "წერილის „{subject}“ ასლი საქაღალდეში „{folder}“ ვერ შეინახა, ამიტომ ის თქვენს საკუთარ გაგზავნილებში მოხვდება: {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5111,8 +5112,9 @@ msgstr "წერილის „{subject}“ ასლი სერვერზ
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "წერილის „{subject}“ ასლი {address}-ის გაგზავნილებში ვერ შეინახა, ამიტომ ის თქვენს საკუთარ გაგზავნილებში მოხვდება."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11085,8 +11087,9 @@ msgstr "MailCraft ამ სერვერზე ამ გზით შეს�
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr ""
+msgstr "MailCraft-ს ჯერ არ შეუძლია დაადგინოს, ვის საერთო საფოსტო ყუთშია ეს ფოსტა, ამიტომ ის ადგილზე რჩება მომდევნო გაგზავნა/მიღებამდე"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -32242,8 +32245,9 @@ msgstr "ამ სერიას ზედმეტად ბევრი შ�
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "ამ საერთო საფოსტო ყუთს არ აქვს წაშლილების საქაღალდე, რომლის გახსნაც შეგიძლიათ, ამიტომ მისი ფოსტა ადგილზე რჩება"
 
 #. what a command says
 #: crates/model/src/signature.rs

@@ -271,3 +271,34 @@ fn the_snoozed_folder_stays_the_same_one_when_it_is_renamed_or_the_language_chan
     assert_eq!(folder_of(&w.s, w.b), snoozed);
     assert_eq!(w.s.mailbox.folders.iter().filter(|f| f.account == w.account && f.parent.is_none() && f.kind == FolderKind::Custom).count(), 1);
 }
+
+/// #1660: an answer sent as a shared mailbox's address, back from the server in that mailbox's Sent
+/// Items, is no reply that came in; one in its Inbox is.
+#[test]
+fn an_answer_sent_as_a_shared_mailbox_doesnt_bring_the_message_back() {
+    let mut w = world();
+    let team = mailcraft_model::SenderAddress { email: "team@example.org".into(), kind: mailcraft_model::SenderKind::SendAs, ..Default::default() };
+    w.s.mailbox.account_mut(w.account).unwrap().sender_addresses = vec![team];
+    let mut shared = |name: &str, job: FolderKind| {
+        let id = w.s.mailbox.add_folder(w.account, None, name).unwrap();
+        let f = w.s.mailbox.folder_mut(id).unwrap();
+        (f.remote, f.theirs) = (format!("Shared/team/{name}"), Some(true));
+        f.shared_place = Some(mailcraft_model::SharedPlace { owner: "team@example.org".into(), job });
+        id
+    };
+    let (sent, inbox) = (shared("Team sent", FolderKind::Sent), shared("Team inbox", FolderKind::Inbox));
+    w.s.run("mail.snooze", &json!({"ids": [w.a], "until": NOON + 3_600})).unwrap();
+    let snoozed = folder_of(&w.s, w.a);
+    for (folder, back) in [(sent, false), (inbox, true)] {
+        let answer = Message {
+            account: w.account,
+            folder,
+            from: mailcraft_model::Address::new("Team", "team@example.org"),
+            in_reply_to: "a@example.org".into(),
+            ..Default::default()
+        };
+        w.s.mailbox.add_message(answer).unwrap();
+        w.s.run("mail.returnDue", &json!({})).unwrap();
+        assert_eq!(folder_of(&w.s, w.a) != snoozed, back);
+    }
+}

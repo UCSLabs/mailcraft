@@ -5105,8 +5105,9 @@ msgstr "Nu s-a putut afla dacă a apărut o versiune nouă: {why}."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "Nu s-a putut păstra o copie a „{subject}” în „{folder}”, așa că va ajunge în propriile dvs. Elemente trimise: {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5116,8 +5117,9 @@ msgstr "Nu s-a putut păstra pe server o copie a „{subject}”: {error}"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "Nu s-a putut păstra o copie a „{subject}” în Elemente trimise din {address}, așa că va ajunge în propriile dvs. Elemente trimise."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11104,8 +11106,9 @@ msgstr "MailCraft nu se poate conecta încă la acest server în acest fel (cere
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr ""
+msgstr "MailCraft nu poate stabili încă în cutia poștală partajată a cui se află acest e-mail, așa că rămâne unde este până la următoarea Trimitere/primire"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -32305,8 +32308,9 @@ msgstr "această serie are prea multe zile modificate"
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "această cutie poștală partajată nu are un dosar Elemente șterse pe care să îl puteți deschide, așa că e-mailurile ei rămân unde sunt"
 
 #. what a command says
 #: crates/model/src/signature.rs

@@ -101,6 +101,18 @@ impl Rig {
         sync(&mut self.s, self.account)
     }
 
+    /// The next copy doesn't go up: the connection ends before the APPEND, or once it was made.
+    fn cut(&mut self, went_up: bool) {
+        let mut world = self.imap.world();
+        let at = Some("APPEND".to_string());
+        if went_up { world.hang_up_after = at } else { world.hang_up_on = at }
+    }
+
+    fn mend(&mut self) {
+        let mut world = self.imap.world();
+        (world.hang_up_after, world.hang_up_on) = (None, None);
+    }
+
     /// A run whose pieces are taken in until `last` is, and no further.
     fn sync_cut_after(&mut self, last: impl Fn(&SyncResult) -> bool) {
         let mut request = sync_request(&self.s, self.account).unwrap();
@@ -304,58 +316,6 @@ fn a_connection_cut_after_the_copy_went_up_makes_no_second_one() {
     }
 }
 
-/// A Stalwart server's searches find nothing by a `Message-ID`, however long it has had the copy.
-#[test]
-fn a_copy_the_servers_searches_dont_find_isnt_put_there_twice() {
-    for (from, folder) in [("team@example.org", TEAM_SENT), ("grace@example.org", OWN_SENT)] {
-        // How many of a colleague's came into it meanwhile: few enough to look at each, and not.
-        for more in [0, 5, 70] {
-            let mut rig = Rig::with(|world| world.finds_no_header = true);
-            let id = rig.send_from(from, "Unfound");
-            rig.imap.world().hang_up_after = Some("APPEND".into());
-            rig.sync();
-            for n in 1..=more {
-                let body = format!("From: ivan@example.org\r\nMessage-ID: <later{n}@example.org>\r\nSubject: Later {n}\r\n\r\nHi.\r\n");
-                let other = fake::FakeMessage {
-                    uid: 1 + n,
-                    flags: "\\Seen".into(),
-                    internal_date: "23-Dec-2026 10:00:00 +0000".into(),
-                    body: body.into_bytes(),
-                    claimed_size: None,
-                };
-                rig.imap.world().mailbox(folder).messages.push(other);
-            }
-            assert_eq!(rig.sync(), Vec::<String>::new());
-            rig.at_rest(id, "Unfound", folder);
-        }
-    }
-}
-
-/// It waits a run when it can't tell, and then goes up.
-#[test]
-fn a_copy_that_isnt_there_goes_up_once_the_folders_new_mail_is_down() {
-    let mut rig = Rig::with(|world| world.finds_no_header = true);
-    let id = rig.send("Waits");
-    rig.imap.world().hang_up_on = Some("APPEND".into());
-    rig.sync();
-    rig.imap.world().hang_up_on = None;
-    for n in 1..=70 {
-        let body = format!("From: ivan@example.org\r\nMessage-ID: <later{n}@example.org>\r\nSubject: Later {n}\r\n\r\nHi.\r\n");
-        let other = fake::FakeMessage {
-            uid: n,
-            flags: String::new(),
-            internal_date: "23-Dec-2026 10:00:00 +0000".into(),
-            body: body.into_bytes(),
-            claimed_size: None,
-        };
-        rig.imap.world().mailbox(TEAM_SENT).messages.push(other);
-    }
-    assert_eq!(rig.sync(), Vec::<String>::new());
-    assert_eq!(rig.copies("Waits"), Vec::<String>::new());
-    assert_eq!(rig.sync(), Vec::<String>::new());
-    rig.at_rest(id, "Waits", TEAM_SENT);
-}
-
 #[test]
 fn a_run_that_ends_once_the_message_went_leaves_the_copy_to_the_next() {
     let mut rig = Rig::new();
@@ -510,4 +470,65 @@ fn a_reply_to_ones_own_copy_in_the_shared_sent_items_goes_to_whom_it_went() {
     let open = rig.s.compose.as_ref().unwrap();
     assert_eq!((open.to.trim_end_matches([';', ' ']), open.from.as_str()), ("kit@example.org", "team@example.org"));
     rig.s.run("mail.resend", &json!({"id": id})).unwrap();
+}
+
+/// The server says that another folder is for sent mail now: a copy that waits stays with the one
+/// it was put into, or may have been, and the next goes into the new one.
+#[test]
+fn a_waiting_copy_stays_with_the_folder_it_was_for_when_another_becomes_the_sent_items() {
+    let flagged = "Shared Folders/team@example.org/Gesendet";
+    for went_up in [false, true] {
+        let mut rig = Rig::new();
+        let id = rig.send("Before");
+        // The run that hears of it is the one whose answer about the copy is lost.
+        rig.imap.world().mailboxes.push(mailbox(flagged, "\\HasNoChildren \\Sent", 41));
+        rig.cut(went_up);
+        rig.sync();
+        rig.mend();
+        assert_eq!(rig.sync(), Vec::<String>::new(), "went up {went_up}");
+        rig.sync();
+        rig.at_rest(id, "Before", TEAM_SENT);
+        let id = rig.send("After");
+        rig.sync();
+        rig.at_rest(id, "After", flagged);
+    }
+}
+
+#[test]
+fn a_waiting_copy_follows_a_shared_sent_items_renamed_on_the_server() {
+    let renamed = "Shared Folders/team@example.org/Sent Mail";
+    for went_up in [false, true] {
+        let mut rig = Rig::new();
+        let id = rig.send("Renamed");
+        rig.cut(went_up);
+        rig.sync();
+        rig.mend();
+        rig.imap.world().mailbox(TEAM_SENT).raw = renamed.into();
+        rig.sync();
+        rig.sync();
+        rig.at_rest(id, "Renamed", renamed);
+    }
+}
+
+/// An answer that doesn't say whose folders are whose, once, changes nothing of a copy that waits.
+#[test]
+fn a_waiting_copy_isnt_put_elsewhere_for_one_bad_answer_about_the_namespaces() {
+    let answers = [
+        "{tag} NO try again later\r\n",
+        "* NAMESPACE ((\"\" \"/\")) NOTHING NIL\r\n{tag} OK done\r\n",
+        "* NAMESPACE NIL NIL NIL\r\n{tag} OK done\r\n",
+    ];
+    for answer in answers {
+        for went_up in [false, true] {
+            let mut rig = Rig::new();
+            let id = rig.send("Unsaid");
+            rig.cut(went_up);
+            rig.imap.world().answers = vec![("NAMESPACE".into(), answer.into())];
+            rig.sync();
+            rig.mend();
+            rig.imap.world().answers.clear();
+            assert_eq!(rig.sync(), Vec::<String>::new(), "{answer}");
+            rig.at_rest(id, "Unsaid", TEAM_SENT);
+        }
+    }
 }

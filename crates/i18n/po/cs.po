@@ -5105,8 +5105,9 @@ msgstr "Nepodařilo se zjistit, zda vyšla nová verze: {why}."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "Kopii „{subject}“ se nepodařilo uchovat ve složce „{folder}“, takže se uloží do vaší vlastní Odeslané pošty: {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5116,8 +5117,9 @@ msgstr "Kopii „{subject}“ se nepodařilo uchovat na serveru: {error}"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "Kopii ‚{subject}‘ se nepodařilo uchovat v Odeslané poště schránky {address}, takže se uloží do vaší vlastní Odeslané pošty."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11106,8 +11108,9 @@ msgstr "MailCraft se k tomuto serveru zatím takto přihlásit neumí (vyžaduje
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr ""
+msgstr "MailCraft zatím nedokáže určit, ve čí sdílené poštovní schránce tato pošta je, takže zůstane na svém místě do příštího Odeslat/přijmout"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -32311,8 +32314,9 @@ msgstr "tato řada má příliš mnoho změněných dnů"
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "tato sdílená poštovní schránka nemá složku Odstraněná pošta, kterou byste mohli otevřít, takže její pošta zůstává na svém místě"
 
 #. what a command says
 #: crates/model/src/signature.rs

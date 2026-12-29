@@ -5101,8 +5101,9 @@ msgstr "Não foi possível saber se há uma nova versão: {why}."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "Não foi possível manter uma cópia de \"{subject}\" em \"{folder}\", pelo que vai para os seus próprios Itens Enviados: {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5112,8 +5113,9 @@ msgstr "Não foi possível manter uma cópia de \"{subject}\" no servidor: {erro
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "Não foi possível manter uma cópia de '{subject}' nos Itens Enviados de {address}, pelo que vai para os seus próprios Itens Enviados."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11084,8 +11086,9 @@ msgstr "O MailCraft ainda não pode entrar neste servidor assim (ele quer Kerber
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr ""
+msgstr "O MailCraft ainda não consegue saber de quem é a caixa partilhada em que este e-mail está, pelo que fica onde está até ao próximo Enviar/Receber"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -32239,8 +32242,9 @@ msgstr "esta série tem dias alterados demais"
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "esta caixa partilhada não tem uma pasta Itens Eliminados que possa abrir, pelo que o e-mail dela fica onde está"
 
 #. what a command says
 #: crates/model/src/signature.rs

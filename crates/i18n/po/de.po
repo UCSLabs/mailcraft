@@ -4888,8 +4888,9 @@ msgstr "Es konnte nicht festgestellt werden, ob eine neue Version verfügbar ist
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "Eine Kopie von „{subject}“ konnte nicht in „{folder}“ behalten werden, daher kommt sie in Ihre eigenen „Gesendeten Elemente“: {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -4899,8 +4900,9 @@ msgstr "Eine Kopie von „{subject}“ konnte nicht auf dem Server behalten werd
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "Eine Kopie von „{subject}“ konnte nicht in „Gesendete Elemente“ von {address} behalten werden, daher kommt sie in Ihre eigenen „Gesendeten Elemente“."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -10541,8 +10543,9 @@ msgstr "MailCraft kann sich derzeit auf diesem Weg noch nicht bei diesem Server 
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr ""
+msgstr "MailCraft kann noch nicht feststellen, in wessen freigegebenem Postfach sich diese E-Mail befindet, daher bleibt sie bis zum nächsten Senden/Empfangen, wo sie ist"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -30776,8 +30779,9 @@ msgstr "diese Serie hat zu viele geänderte Tage"
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "dieses freigegebene Postfach hat keinen Ordner „Gelöschte Elemente“, den Sie öffnen können, daher bleiben seine E-Mails, wo sie sind"
 
 #. what a command says
 #: crates/model/src/signature.rs

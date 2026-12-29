@@ -5095,8 +5095,9 @@ msgstr "Nem tudtam kideríteni, hogy kijött-e egy új verzió: {why}."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "Nem sikerült megőrizni a(z) „{subject}” másolatát a(z) „{folder}” mappában, ezért az Ön saját Elküldött elemek mappájába kerül: {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5106,8 +5107,9 @@ msgstr "Nem sikerült másolatot menteni a kiszolgálón erről az üzenetről: 
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "Nem sikerült megőrizni a(z) „{subject}” másolatát a(z) {address} Elküldött elemek mappájában, ezért az Ön saját Elküldött elemek mappájába kerül."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11066,8 +11068,9 @@ msgstr "A MailCraft még nem tud bejelentkezni erre a szerverre (a Kerberos-t ak
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr ""
+msgstr "A MailCraft még nem tudja megállapítani, kinek a megosztott postafiókjában van ez a levél, ezért a következő küldés/fogadásig a helyén marad"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -32202,8 +32205,9 @@ msgstr "Ez a sorozat túl sok változás nap"
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "ennek a megosztott postafióknak nincs olyan Törölt elemek mappája, amelyet Ön megnyithat, ezért a levelei a helyükön maradnak"
 
 #. what a command says
 #: crates/model/src/signature.rs

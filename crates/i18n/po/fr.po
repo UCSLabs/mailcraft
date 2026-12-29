@@ -4747,8 +4747,9 @@ msgstr "Impossible de savoir si une nouvelle version est disponible : {why}."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "Impossible de conserver une copie de « {subject} » dans « {folder} » ; elle va donc dans vos propres Éléments envoyés : {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -4758,8 +4759,9 @@ msgstr "Impossible de conserver une copie de « {subject} » sur le serveur : {e
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "Impossible de conserver une copie de « {subject} » dans les Éléments envoyés de {address} ; elle va donc dans vos propres Éléments envoyés."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -10623,8 +10625,9 @@ msgstr "MailCraft ne peut pas encore se connecter à ce serveur de cette façon 
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr ""
+msgstr "MailCraft ne peut pas encore déterminer à qui appartient la boîte aux lettres partagée où se trouve ce courrier ; il reste donc où il est jusqu'au prochain Envoyer/Recevoir"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -31568,8 +31571,9 @@ msgstr "cette série a trop de jours modifiés"
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "cette boîte aux lettres partagée n'a pas de dossier Éléments supprimés que vous puissiez ouvrir ; son courrier reste donc où il est"
 
 #. what a command says
 #: crates/model/src/signature.rs

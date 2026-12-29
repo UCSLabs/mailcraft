@@ -2252,6 +2252,15 @@ fn mail_put_into_a_microsoft_account_says_its_headers_stay_behind() {
     assert!(mail.ends_with("move it into the account to put it on Microsoft's server"), "{mail}");
 }
 
+/// Run Rules Now over mail a rule couldn't delete: the status bar says why (#1660).
+#[test]
+fn rules_run_now_say_in_the_status_bar_what_they_couldnt_move() {
+    let said = |v: Value| crate::feedback("rules.run", &v).unwrap();
+    assert_eq!(said(json!({"matched": 2})), "2 messages changed");
+    assert_eq!(said(json!({"matched": 0, "refused": ["Why not.", "Nor this."]})), "0 messages changed. Why not. Nor this.");
+    assert_eq!(crate::feedback("mail.markAllRead", &json!({"changed": 1})).as_deref(), Some("1 message changed"));
+}
+
 /// A search says so over the list: how many it found and where; ✕ or Esc ends it (#115).
 #[test]
 fn a_search_is_said_over_the_list_and_ended_by_its_cross_or_esc() {

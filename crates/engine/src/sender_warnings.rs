@@ -98,8 +98,10 @@ impl Known {
             self.of_contacts = self.contact_names.iter().map(|(address, _)| address.clone()).collect();
             self.changed();
         }
+        // (Not a shared mailbox's Sent Items, #1660: what colleagues wrote lies there under the same
+        // address, and nothing in a message there says which of them sent it.)
         let outgoing: HashSet<Id> =
-            mailbox.folders.iter().filter(|f| f.kind == FolderKind::Outbox || mailbox.files_sent_mail(f)).map(|f| f.id).collect();
+            mailbox.folders.iter().filter(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox)).map(|f| f.id).collect();
         // Other folders the mail went out from: every chunk read again.
         if outgoing != self.outgoing {
             self.outgoing = outgoing;
@@ -369,7 +371,9 @@ impl Session {
             return warnings;
         }
         let facts = checks.facts();
-        let kind = self.mailbox.folder(m.folder).map(|f| if self.mailbox.files_sent_mail(f) { FolderKind::Sent } else { f.kind });
+        // (A shared mailbox's Sent Items is as any folder here, #1660: others can put mail into it, so
+        // lying there says nothing of who wrote it.)
+        let kind = self.mailbox.folder(m.folder).map(|f| f.kind);
         let body = links.then(|| m.body.html.as_deref().map(links_in_every_look)).flatten();
         let pairs = body.as_ref().map(|(pairs, _)| pairs.iter().map(|(text, href)| (text.as_str(), href.as_str())));
         let mut warnings = sender_warnings::check(m, account, kind, &facts, pairs);
@@ -395,6 +399,10 @@ impl Session {
 #[cfg(test)]
 #[path = "sender_warnings_follow_tests.rs"]
 mod follow_tests;
+
+#[cfg(test)]
+#[path = "sender_warnings_shared_tests.rs"]
+mod shared_tests;
 
 #[cfg(test)]
 #[path = "sender_warnings_known_tests.rs"]

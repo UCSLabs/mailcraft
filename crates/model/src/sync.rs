@@ -243,6 +243,11 @@ pub struct SyncRequest {
     /// of each goes into that mailbox's Sent Items instead of the account's own (#1660).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shared_sent: Vec<SharedSent>,
+    /// Of `folders`, those that are the Deleted Items of a mailbox shared with the account, as far
+    /// as is known here: a move into one is a deletion, which isn't made when the run's list says
+    /// that the folder is that no longer (#1660).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared_bins: Vec<Id>,
     /// The account's mail to keep offline (#653): the earliest time a message arrived
     /// (`INTERNALDATE`) for it to come down whole. Of an older one only its header and the start
     /// of its text come, for a preview ([`Message::unfetched`]); it is fetched whole when it is

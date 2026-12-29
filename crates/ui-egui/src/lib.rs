@@ -8617,7 +8617,13 @@ fn feedback(id: &str, v: &Value) -> Option<String> {
         }
         "compose.send" => Some(tl!("Sent").to_string()),
         "compose.saveDraft" => Some(tl!("Draft saved").to_string()),
-        "mail.markAllRead" | "rules.run" => n("changed").or(n("matched")).map(|c| tln!(c, "{n} message changed", "{n} messages changed")),
+        "mail.markAllRead" => n("changed").map(|c| tln!(c, "{n} message changed", "{n} messages changed")),
+        // And why a rule couldn't move or delete mail, as the engine says it: the first few rules.
+        "rules.run" => n("matched").map(|c| {
+            let changed = tln!(c, "{n} message changed", "{n} messages changed");
+            let refused: Vec<&str> = v.get("refused").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).take(3).collect();
+            if refused.is_empty() { changed } else { format!("{changed}. {}", refused.join(" ")) }
+        }),
         // (A batch handed over by the import's window, `staged`, says nothing: the window does.)
         "file.importPst" if v.get("staged").is_none() => {
             let what = tln!(n("added")?, "{n} message", "{n} messages");
