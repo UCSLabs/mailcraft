@@ -97,6 +97,23 @@ pub(super) fn show(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account
             });
         });
     }
+    // (Of an IMAP account, as Account Settings has it, #3355.)
+    if account.kind == AccountKind::Imap && account.incoming.is_some() {
+        card(ui, t, tl!("Categories"), "", |ui| {
+            let mut keep = account.categories_on_server() == Some(true);
+            let label = tl!("Keep categories on the mail server");
+            let about = tl!("They then show on your other computers, and to anyone else who opens this mailbox.");
+            row(ui, t, label, about, |ui, _| {
+                // (The owner's click only: never input the control channel injected.)
+                if switch(ui, &mut keep, label).changed()
+                    && crate::mailbox_encryption::by_owner(app)
+                    && let Err(e) = app.answer_categories(account.id, keep)
+                {
+                    app.status(e);
+                }
+            });
+        });
+    }
     if facts.signs {
         advanced(app, ui, t, account);
     }

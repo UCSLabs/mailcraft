@@ -279,6 +279,10 @@ fn mail(app: &MailApp, row: &AccountRow<'_>) -> Line {
     if app.ews_certificate.contains_key(&row.id) {
         return Line::new(What::Mail, State::Attention, tl!("Waiting for your decision on the server's certificate"), Some(Act::Connection));
     }
+    // Its sign-in was turned down or ran out (#1556): no mail arrives until the owner signs in.
+    if row.needs_sign_in() {
+        return Line::new(What::Mail, State::Attention, tl!("The account has to be signed in again."), None);
+    }
     if let Some(line) = app.left_out_line(row.id) {
         return Line::new(What::Mail, State::Attention, line, Some(Act::TryAgain));
     }
@@ -389,7 +393,12 @@ fn categories(app: &MailApp, row: &AccountRow<'_>) -> Line {
             Line::new(What::Categories, State::ReadOnly, tl!("Read only for now"), Some(Act::Categories)).with_mark(tl!(READ_FROM_MICROSOFT))
         };
     }
-    Line::new(What::Categories, State::OnlyHere, tl!("One list for the accounts without a list of their own"), Some(Act::Categories))
+    let shared = tl!("One list for the accounts without a list of their own");
+    // (Those given to its mail go to its IMAP server once the owner said yes, #3355.)
+    if row.categories_on_server() == Some(true) {
+        return Line::new(What::Categories, State::WithServer, shared, Some(Act::Categories)).with_mark(mail_keeper(row));
+    }
+    Line::new(What::Categories, State::OnlyHere, shared, Some(Act::Categories))
 }
 
 fn replies(app: &MailApp, row: &AccountRow<'_>) -> Line {

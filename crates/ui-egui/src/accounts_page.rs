@@ -33,7 +33,7 @@ use crate::{MailApp, icons};
 mod categories;
 mod connection;
 mod general;
-mod kept;
+pub(crate) mod kept;
 #[cfg(test)]
 mod kept_tests;
 mod replies;
@@ -286,6 +286,11 @@ pub(crate) fn hold_quit(app: &mut MailApp) -> bool {
     if std::mem::replace(&mut app.accounts_page.quit_held, true) {
         return false;
     }
+    // A close that waited for a save would come by itself, and be taken for the next one; nor may
+    // an Open that waited bring another mailbox under what isn't saved (as File › Signatures).
+    app.closing_after_save = None;
+    app.quit_requested = false;
+    app.drop_for_close();
     app.ui.backstage = true;
     app.ui.backstage_page = "accounts".into();
     app.status(tl!("The settings on File › Accounts have changes that aren't saved: save or cancel them, or close again to leave them unsaved."));

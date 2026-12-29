@@ -1777,3 +1777,73 @@ fn an_accounts_name_is_shown_clean() {
         assert_eq!(crate::accounts_page::title(&row), shown);
     }
 }
+
+/// Whether an IMAP account's categories go to its mail server (#3355) is on its General tab, at
+/// once and by the owner's click alone; Local / Server says where they are.
+#[test]
+fn keeping_categories_on_the_server_is_on_the_general_tab() {
+    let mut w = window();
+    let label = "Keep categories on the mail server";
+    let local = w.state().session.mailbox.accounts[0].id;
+    accounts(&mut w, json!({"account": local, "tab": "general"})).unwrap();
+    assert!(w.query_by_label(label).is_none(), "an account of this computer's has no mail server");
+    let work = work(&mut w);
+    accounts(&mut w, json!({"account": work, "tab": "general"})).unwrap();
+    let said = |w: &Window| w.state().session.mailbox.account(work).unwrap().categories_on_server();
+    let mark = |w: &Window| {
+        let row = w.state().session.mailbox.account_row(work).unwrap();
+        let lines = crate::accounts_page::kept::lines(w.state(), &row);
+        lines.into_iter().find(|line| line.what == crate::accounts_page::kept::What::Categories).unwrap().mark
+    };
+    assert_eq!((said(&w), mark(&w)), (None, "Local".to_string()));
+    w.get_by_role_and_label(egui::accesskit::Role::Switch, label).scroll_to_me();
+    w.run_steps(30);
+    // Injected by the control channel: nothing changes.
+    w.get_by_role_and_label(egui::accesskit::Role::Switch, label).click();
+    for _ in 0..4 {
+        w.state_mut().touch_control();
+        w.step();
+    }
+    w.run_steps(6);
+    assert_eq!(said(&w), None);
+    w.get_by_role_and_label(egui::accesskit::Role::Switch, label).click();
+    w.run_steps(3);
+    assert_eq!((said(&w), mark(&w)), (Some(true), host_of(&w, work)));
+    // Nothing of it waits for Save on the Connection tab.
+    accounts(&mut w, json!({"tab": "connection"})).unwrap();
+    assert!(!w.state().accounts_page.unsaved() && w.query_by_label(label).is_none());
+}
+
+/// An account that has to be signed in again (#1556) needs attention here too, not only in the
+/// folder pane and at the top of the window.
+#[test]
+fn an_account_to_sign_in_again_needs_attention() {
+    let mut w = window();
+    let work = work(&mut w);
+    let waits = |w: &Window| {
+        let row = w.state().session.mailbox.account_row(work).unwrap();
+        crate::accounts_page::kept::needs_attention(w.state(), &row)
+    };
+    assert!(!waits(&w));
+    w.state_mut().note_sign_in_needed(work, true);
+    assert!(waits(&w));
+    accounts(&mut w, json!({"account": work, "tab": "connection"})).unwrap();
+    assert!(w.query_by_label("The account has to be signed in again.").is_some(), "the Connection tab doesn't say Working");
+    w.state_mut().note_sign_in_needed(work, false);
+    assert!(!waits(&w));
+}
+
+/// Exit, or a close that waited for a save, is held once over settings that aren't saved, and
+/// doesn't come again by itself.
+#[test]
+fn a_close_that_waited_is_not_the_next_close() {
+    let mut w = window();
+    changed_settings(&mut w);
+    w.state_mut().quit_requested = true;
+    w.state_mut().closing_after_save = Some(0);
+    assert!(!w.state_mut().close_requested());
+    assert!(!w.state().quit_requested && w.state().closing_after_save.is_none());
+    w.run_steps(3);
+    assert!(!w.state().quit_requested && w.state().accounts_page.unsaved());
+    assert!(w.state_mut().close_requested(), "the owner's next close leaves them");
+}
