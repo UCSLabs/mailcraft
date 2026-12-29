@@ -104,12 +104,11 @@ impl RoundDriver {
             if accounts.iter().take(at).any(|earlier| earlier == account) {
                 continue;
             }
-            let mut unasked = quiet;
-            if let Some(waiting) = self.queue.iter().position(|(a, _)| a == account) {
-                if let Some((_, was)) = self.queue.remove(waiting) {
-                    unasked = was && quiet;
-                }
-            }
+            let waiting = self.queue.iter().position(|(a, _)| a == account);
+            let unasked = match waiting.and_then(|at| self.queue.remove(at)) {
+                Some((_, was)) => was && quiet,
+                None => quiet,
+            };
             self.queue.push_front((*account, unasked));
         }
     }
