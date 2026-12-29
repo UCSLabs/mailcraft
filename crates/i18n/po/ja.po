@@ -5095,11 +5095,17 @@ msgstr "アイテムのコピー"
 msgid "Copy Link"
 msgstr "リンクのコピー"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "リンク アドレスのコピー"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "元のリンクをコピー"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15154,6 +15160,12 @@ msgstr "メールボックス ファイルを開く"
 msgid "Open Microsoft's page"
 msgstr "Microsoft のページを開く"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "元のリンクを開く"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15610,8 +15622,8 @@ msgstr "それ以外の場合は閲覧ウィンドウで開き、「別ウィン
 msgid "Out of Office"
 msgstr "外出中"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "送信トレイ"
@@ -17142,6 +17154,12 @@ msgstr "削除する"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "リンクからトラッキングコードを削除"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "インポートした自分の鍵の削除"
 
@@ -17280,6 +17298,12 @@ msgstr "この条件を削除"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "この例外を削除"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "開くリンクやコピーするリンクからトラッキングコードを削除する"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -21205,6 +21229,12 @@ msgstr "キャンセルされた会議を予定表から削除します。誰に
 #, fuzzy
 msgid "Take this key off the card"
 msgstr "この鍵をカードから外す"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "utm_source、fbclid、gclid などの既知のコードをリンクから取り除きます。送信者やセキュリティサービスのサーバーを経由するトラッキングリンクでは、クリックしたことは引き続き相手に伝わります。"
 
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -26250,6 +26280,12 @@ msgstr "合計サイズ"
 #, fuzzy
 msgid "Tracking"
 msgstr "追跡"
+
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "トラッキングコードを削除しました"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

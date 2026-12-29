@@ -3275,7 +3275,7 @@ mod event {
 
         /// The fields of the Appointment page. What was asked for beyond them: `recurrence`
         /// (the dialog), `invite` (attendees, or none after all).
-        fn page_fields(&mut self, ui: &mut Ui, pass: &mut Pass, s: &Session) -> Option<&'static str> {
+        fn page_fields(&mut self, ui: &mut Ui, pass: &mut Pass, s: &Session, tidy: bool) -> Option<&'static str> {
             let windowed = kit::windowed();
             let (t, twelve) = (pass.t, pass.twelve);
             let mut asked = None;
@@ -3384,10 +3384,15 @@ mod event {
             if !links.is_empty() {
                 row(ui, tl!("Links"), |ui| {
                     ui.vertical(|ui| {
+                        // The meeting's own link to join by is opened as its server gave it.
+                        let rules = crate::links::Rules { keep: vec![self.join_url.clone()], ..crate::links::Rules::new(tidy) };
                         for link in links {
-                            let shown = link.strip_prefix("https://").or_else(|| link.strip_prefix("http://")).unwrap_or(link);
-                            if ui.add(egui::Link::new(kit::shown(shown, 80))).on_hover_text(crate::reading::link_tip(link)).clicked() {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab(link.clone()));
+                            let target = rules.clean(link).unwrap_or_else(|| link.clone());
+                            let shown = target.strip_prefix("https://").or_else(|| target.strip_prefix("http://")).unwrap_or(&target);
+                            let response = ui.add(egui::Link::new(kit::shown(shown, 80))).on_hover_text(rules.tip(link));
+                            crate::links::menu(&response, link, &rules);
+                            if response.clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(target.clone()));
                             }
                         }
                     });
@@ -3606,7 +3611,7 @@ mod event {
                     self.scheduling_page(app, ui, &mut pass, refused);
                 } else {
                     body_sized(ui, refused, !windowed, |ui| {
-                        if let Some(more) = self.page_fields(ui, &mut pass, &app.session) {
+                        if let Some(more) = self.page_fields(ui, &mut pass, &app.session, app.ui.remove_tracking_codes) {
                             asked = Some(more);
                         }
                     });

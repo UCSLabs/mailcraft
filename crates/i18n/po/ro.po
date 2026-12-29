@@ -5107,11 +5107,17 @@ msgstr "Copiere elemente"
 msgid "Copy Link"
 msgstr "Copiere link"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Copiere adresă link"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Copiază linkul original"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15204,6 +15210,12 @@ msgstr "Deschidere fișier cutie poștală"
 msgid "Open Microsoft's page"
 msgstr "Deschide pagina Microsoft"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Deschide linkul original"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15660,8 +15672,8 @@ msgstr "Altfel, pornesc în panoul de citire, de unde Fereastră separată le mu
 msgid "Out of Office"
 msgstr "Absent de la birou"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Mesaje de trimis"
@@ -17194,6 +17206,12 @@ msgstr "Elimină"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Elimină codurile de urmărire din linkuri"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "Eliminare cheie importată"
 
@@ -17332,6 +17350,12 @@ msgstr "Eliminați această condiție"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "Eliminați această excepție"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Elimină codurile de urmărire din linkurile pe care le deschid sau le copiez"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -21267,6 +21291,12 @@ msgstr "Scoateți din calendar întâlnirea anulată. Nu i se scrie nimănui."
 #, fuzzy
 msgid "Take this key off the card"
 msgstr "Scoateți această cheie de pe card"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "Scoate dintr-un link codurile cunoscute, precum utm_source, fbclid și gclid. Un link de urmărire care trece prin serverul expeditorului sau al unui serviciu de securitate tot îi anunță despre clicul dvs."
 
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -26368,6 +26398,12 @@ msgstr "Dimensiune totală"
 #, fuzzy
 msgid "Tracking"
 msgstr "Urmărire"
+
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "Codurile de urmărire au fost eliminate"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

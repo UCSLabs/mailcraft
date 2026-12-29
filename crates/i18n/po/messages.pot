@@ -4235,9 +4235,14 @@ msgstr ""
 msgid "Copy Link"
 msgstr ""
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 msgid "Copy Link Address"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+msgid "Copy Original Link"
 msgstr ""
 
 #. command label
@@ -12587,6 +12592,11 @@ msgstr ""
 msgid "Open Microsoft's page"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+msgid "Open Original Link"
+msgstr ""
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 msgid "Open Picture"
@@ -12967,8 +12977,8 @@ msgstr ""
 msgid "Out of Office"
 msgstr ""
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 msgid "Outbox"
 msgstr ""
 
@@ -14235,6 +14245,11 @@ msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+msgid "Remove Tracking Codes from Links"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
 msgid "Remove Your Imported Key"
 msgstr ""
 
@@ -14348,6 +14363,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Remove this exception"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Remove tracking codes from links I open or copy"
 msgstr ""
 
 #. interface
@@ -17598,6 +17618,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Take this key off the card"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
 msgstr ""
 
 #. android, interface, ribbon location
@@ -21815,6 +21840,11 @@ msgstr ""
 #. command label, interface, name, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/ribbon.rs
 msgid "Tracking"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/links.rs
+msgid "Tracking codes removed"
 msgstr ""
 
 #. ribbon

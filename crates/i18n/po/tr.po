@@ -5105,11 +5105,17 @@ msgstr "Öğeleri Kopyala"
 msgid "Copy Link"
 msgstr "Bağlantıyı Kopyala"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Bağlantı Adresini Kopyala"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Özgün Bağlantıyı Kopyala"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15184,6 +15190,12 @@ msgstr "Posta Kutusu Dosyasını Aç"
 msgid "Open Microsoft's page"
 msgstr "Microsoft'un sayfasını aç"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Özgün Bağlantıyı Aç"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15640,8 +15652,8 @@ msgstr "Aksi hâlde okuma bölmesinde açılırlar; burada Yeni Pencerede Aç se
 msgid "Out of Office"
 msgstr "İş Yeri Dışında"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Giden Kutusu"
@@ -17173,6 +17185,12 @@ msgstr "Kaldır"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Bağlantılardan İzleme Kodlarını Kaldır"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "İçe Aktarılan Anahtarınızı Kaldır"
 
@@ -17311,6 +17329,12 @@ msgstr "Bu koşulu kaldır"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "Bu istisnayı kaldır"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Açtığım veya kopyaladığım bağlantılardan izleme kodlarını kaldır"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -21241,6 +21265,12 @@ msgstr "İptal edilen toplantıyı takviminizden kaldırın. Kimseye ileti gönd
 #, fuzzy
 msgid "Take this key off the card"
 msgstr "Bu anahtarı karttan kaldır"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "utm_source, fbclid ve gclid gibi bilinen kodları bağlantıdan çıkarır. Gönderenin ya da bir güvenlik hizmetinin sunucusundan geçen izleme bağlantısı tıklamanızı onlara yine bildirir."
 
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -26314,6 +26344,12 @@ msgstr "Toplam boyut"
 #, fuzzy
 msgid "Tracking"
 msgstr "İzleme"
+
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "İzleme kodları kaldırıldı"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

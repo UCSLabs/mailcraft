@@ -248,6 +248,9 @@ folder and counts, what it brought, its problems, and for a Microsoft account ho
 With the window, `ui.skipSync {"account"}` (allowed) leaves an account that waits its turn out of the run.
 It opens nothing. The problems may name a message by its subject, which is message content: they
 are framed as untrusted, like the text above.
+`held` says what waits for the owner in an Outbox, run or no run (#3140): for each account its `account` id,
+`name`, `count` and `messages` (`id` and `why`, at most 60), so that an agent can tell the owner; the
+`why` is framed as untrusted too.
 
 **Search suggestions.** `view.searchSuggestions {"query", "cursor"?}` (class `safe`, through
 `execute`) answers what the search box offers for the word being typed (#308): keywords, categories,
