@@ -363,6 +363,12 @@ pub fn primary_button(ui: &mut Ui, label: &str, enabled: bool) -> Response {
     resp
 }
 
+/// An ordinary button at the foot of a dialog (Cancel, Close), beside the filled one: every one of
+/// them at least this big.
+pub(crate) fn dialog_button<'a>(ui: &mut Ui, label: impl egui::IntoAtoms<'a>, enabled: bool) -> Response {
+    ui.add_enabled(enabled, egui::Button::new(label).min_size(vec2(72.0, 26.0)))
+}
+
 /// A button of a question whose yes deletes for good: red, to stress that it can't be undone.
 /// As big as the ordinary button (`min_size`, as `egui::Button` takes it), named as one, and with a
 /// ring in the text's colour round it while it has the keyboard.

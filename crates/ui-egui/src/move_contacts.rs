@@ -144,7 +144,7 @@ impl MoveContacts {
         let (mut open, mut anyway) = (false, false);
         ui.add_space(4.0);
         crate::dialogs::button_row(ui, |ui| {
-            open = ui.add(egui::Button::new(tl!("Open that one")).min_size(egui::vec2(72.0, 26.0))).clicked();
+            open = crate::widgets::dialog_button(ui, tl!("Open that one"), true).clicked();
             anyway = crate::widgets::primary_button(ui, tl!("Move anyway"), true).clicked();
         });
         if open {

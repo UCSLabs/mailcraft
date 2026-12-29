@@ -2767,7 +2767,7 @@ pub(crate) fn buttons(ui: &mut Ui, ok_label: &str, ok_enabled: bool) -> (bool, b
     let mut result = (false, false);
     ui.add_space(4.0);
     button_row(ui, |ui| {
-        result.1 = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked();
+        result.1 = crate::widgets::dialog_button(ui, tl!("Cancel"), true).clicked();
         result.0 = primary_button(ui, ok_label, ok_enabled).clicked();
     });
     result
@@ -3381,10 +3381,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 // One button high: a right-to-left layout of its own would take all the height
                 // that is left and leave a gap above the buttons.
                 button_row(ui, |ui| {
-                    if ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0))).clicked() {
+                    if crate::widgets::dialog_button(ui, tl!("Close"), true).clicked() {
                         close = true;
                     }
-                    if ui.add(egui::Button::new(tl!("Copy")).min_size(vec2(72.0, 26.0))).on_hover_text(tl!("Copy all of it")).clicked() {
+                    if crate::widgets::dialog_button(ui, tl!("Copy"), true).on_hover_text(tl!("Copy all of it")).clicked() {
                         ui.ctx().copy_text(lines.join("\n"));
                     }
                 });
@@ -3498,14 +3498,14 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                             close = true;
                         }
                         for (label, with) in ask.more.iter().rev() {
-                            if ui.add(egui::Button::new(label.as_str()).min_size(vec2(72.0, 26.0))).clicked() {
+                            if crate::widgets::dialog_button(ui, label.as_str(), true).clicked() {
                                 picked = Some(with.clone());
                             }
                         }
                         let action = if ask.permanent {
                             crate::widgets::danger_button(ui, ask.action.as_str(), vec2(72.0, 26.0))
                         } else {
-                            ui.add(egui::Button::new(ask.action.as_str()).min_size(vec2(72.0, 26.0)))
+                            crate::widgets::dialog_button(ui, ask.action.as_str(), true)
                         };
                         app.hit.add("questionAction", 0, action.rect);
                         if std::mem::take(&mut ask.focus_action) {
@@ -3589,7 +3589,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     if ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked() {
                         answer = Some("cancel");
                     }
-                    if ui.add(egui::Button::new(tl!("Discard")).min_size(vec2(72.0, 26.0))).clicked() {
+                    if crate::widgets::dialog_button(ui, tl!("Discard"), true).clicked() {
                         answer = Some("discard");
                     }
                     if primary_button(ui, tl!("Save Draft"), true).clicked() {

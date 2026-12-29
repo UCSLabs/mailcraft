@@ -313,10 +313,10 @@ pub(crate) fn show(ui: &mut Ui, source: &Source, t: &Tokens, opening: u64) -> bo
     }
     ui.add_space(OVER_BUTTONS);
     crate::dialogs::button_row(ui, |ui| {
-        if ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0))).clicked() {
+        if crate::widgets::dialog_button(ui, tl!("Close"), true).clicked() {
             close = true;
         }
-        if ui.add(egui::Button::new(tl!("Copy")).min_size(vec2(72.0, 26.0))).on_hover_text(tl!("Copy all of it")).clicked() {
+        if crate::widgets::dialog_button(ui, tl!("Copy"), true).on_hover_text(tl!("Copy all of it")).clicked() {
             ui.ctx().copy_text(source.text.clone());
         }
     });

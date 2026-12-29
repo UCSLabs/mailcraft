@@ -624,7 +624,7 @@ pub(crate) fn show_dialog(app: &mut MailApp, ctx: &egui::Context, dialog: &mut S
                 }
                 ui.add_space(4.0);
                 button_row(ui, |ui| {
-                    close |= ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked();
+                    close |= crate::widgets::dialog_button(ui, tl!("Cancel"), true).clicked();
                     go |= primary_button(ui, tl!("Import"), !d.busy).clicked();
                 });
             });
@@ -662,7 +662,7 @@ pub(crate) fn show_dialog(app: &mut MailApp, ctx: &egui::Context, dialog: &mut S
                 }
                 ui.add_space(4.0);
                 button_row(ui, |ui| {
-                    close |= ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked();
+                    close |= crate::widgets::dialog_button(ui, tl!("Cancel"), true).clicked();
                     let not = ui.add(egui::Button::new(tl!("Not verified")).min_size(vec2(96.0, 26.0)));
                     app.hit.add("keyNotVerified", 0, not.rect);
                     let not = not.on_hover_text(if v.verified { tl!("Take back that you verified it") } else { tl!("Leave it not verified") });

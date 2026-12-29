@@ -186,10 +186,10 @@ impl Senders {
         let mut then = None;
         ui.add_space(4.0);
         button_row(ui, |ui| {
-            if ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0))).clicked() {
+            if crate::widgets::dialog_button(ui, tl!("Close"), true).clicked() {
                 then = Some(Vec::new());
             }
-            if ui.add_enabled(any, egui::Button::new(tl!("Move All…")).min_size(vec2(72.0, 26.0))).clicked() {
+            if crate::widgets::dialog_button(ui, tl!("Move All…"), any).clicked() {
                 match self.their_messages(app) {
                     Ok(ids) => {
                         self.moving = Some(ids.clone());
@@ -198,7 +198,7 @@ impl Senders {
                     Err(why) => self.refused = Some(why),
                 }
             }
-            if ui.add_enabled(any, egui::Button::new(tl!("Delete All")).min_size(vec2(72.0, 26.0))).clicked() {
+            if crate::widgets::dialog_button(ui, tl!("Delete All"), any).clicked() {
                 match self.their_messages(app) {
                     Ok(ids) => then = Some(vec![("mail.delete".to_string(), json!({"ids": ids}))]),
                     Err(why) => self.refused = Some(why),

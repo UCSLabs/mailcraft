@@ -74,7 +74,7 @@ impl Symbol {
         ui.add_space(4.0);
         let typed = self.params();
         button_row(ui, |ui| {
-            let b = ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0)));
+            let b = crate::widgets::dialog_button(ui, tl!("Close"), true);
             app.hit.add("symbolClose", 0, b.rect);
             done |= b.clicked();
             let b = primary_button(ui, tl!("Insert"), typed.is_some());

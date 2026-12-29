@@ -5,7 +5,7 @@
 //! runs `edit.find`, Replace and Replace All `edit.replace`, and the text scrolls to what they
 //! select, with the dialog off it (#3376). Replace All is one step of the message's undo.
 
-use egui::{Context, Pos2, Rect, RichText, Ui, Vec2, vec2};
+use egui::{Context, Pos2, Rect, RichText, Ui, Vec2};
 use mailcraft_model::rich::MAX_FIND;
 use serde_json::{Value, json};
 
@@ -100,14 +100,14 @@ impl FindReplace {
         let (mut next, mut one, mut all) = (enter && can, false, false);
         ui.add_space(4.0);
         button_row(ui, |ui| {
-            let b = ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0)));
+            let b = crate::widgets::dialog_button(ui, tl!("Close"), true);
             app.hit.add("findClose", 0, b.rect);
             done |= b.clicked();
             if self.replace {
-                let b = ui.add_enabled(can, egui::Button::new(tl!("Replace All")).min_size(vec2(72.0, 26.0)));
+                let b = crate::widgets::dialog_button(ui, tl!("Replace All"), can);
                 app.hit.add("replaceAll", 0, b.rect);
                 all = b.clicked();
-                let b = ui.add_enabled(can, egui::Button::new(tl!("Replace")).min_size(vec2(72.0, 26.0)));
+                let b = crate::widgets::dialog_button(ui, tl!("Replace"), can);
                 app.hit.add("replaceOne", 0, b.rect);
                 one = b.clicked();
             }

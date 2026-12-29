@@ -229,14 +229,14 @@ impl ImportTree {
             }
             let mut cancel = false;
             ui.add_space(4.0);
-            button_row(ui, |ui| cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked());
+            button_row(ui, |ui| cancel = crate::widgets::dialog_button(ui, tl!("Cancel"), true).clicked());
             return cancel;
         }
         if let Phase::Done(v) = &self.phase {
             done_page(ui, v, &t);
             let mut close = enter;
             ui.add_space(4.0);
-            button_row(ui, |ui| close |= ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0))).clicked());
+            button_row(ui, |ui| close |= crate::widgets::dialog_button(ui, tl!("Close"), true).clicked());
             return close;
         }
         let Phase::Preview(preview) = &self.phase else { return false };

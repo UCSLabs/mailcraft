@@ -21,7 +21,6 @@
 //!   written changes nothing, and the account stays on IMAP. Elsewhere `account.graphSwitch`
 //!   writes it itself.
 
-use egui::vec2;
 use mailcraft_model::{GraphSwitch, Id};
 use serde_json::{Value, json};
 
@@ -138,7 +137,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool 
             if switch.clicked() {
                 answer = Some("switch");
             }
-            if ui.add(egui::Button::new(tl!("Later")).min_size(vec2(72.0, 26.0))).clicked() {
+            if crate::widgets::dialog_button(ui, tl!("Later"), true).clicked() {
                 answer = Some("later");
             }
         });
@@ -198,7 +197,7 @@ fn show_waiting(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool {
             if wait.clicked() {
                 answer = Some("wait");
             }
-            if ui.add(egui::Button::new(tl!("Switch without Them")).min_size(vec2(72.0, 26.0))).clicked() {
+            if crate::widgets::dialog_button(ui, tl!("Switch without Them"), true).clicked() {
                 answer = Some("switchWithout");
             }
         });

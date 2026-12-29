@@ -926,7 +926,7 @@ pub(crate) mod kit {
             out.ok = primary_button(ui, ok_label, ok_enabled).clicked();
             if delete {
                 ui.with_layout(crate::rtl::leading_layout(egui::Align::Center), |ui| {
-                    out.delete = ui.add(egui::Button::new(egui::RichText::new(tl!("Delete")).color(t.red)).min_size(vec2(72.0, 26.0))).clicked();
+                    out.delete = crate::widgets::dialog_button(ui, egui::RichText::new(tl!("Delete")).color(t.red), true).clicked();
                 });
             }
         });
@@ -6749,7 +6749,7 @@ pub(crate) mod rules {
                 ui.label(said);
                 ui.add_space(6.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
+                    let cancel = crate::widgets::dialog_button(ui, tl!("Cancel"), true);
                     // (Red as the maintainer asked, though Undo brings the rule back.)
                     let delete = crate::widgets::danger_button(ui, tl!("Delete"), vec2(72.0, 26.0));
                     app.hit.add("questionCancel", 0, cancel.rect);

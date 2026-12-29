@@ -588,7 +588,7 @@ impl PrintDialog {
         ui.add_space(4.0);
         button_row(ui, |ui| {
             // Not while a job is on its way: the dialog stays to hear how it went.
-            let b = ui.add_enabled(!sending, egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
+            let b = crate::widgets::dialog_button(ui, tl!("Cancel"), !sending);
             app.hit.add("printCancel", 0, b.rect);
             done |= b.clicked();
             let b = primary_button(ui, tl!("Print"), range_ok && ready);

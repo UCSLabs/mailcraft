@@ -343,11 +343,11 @@ impl MergeContacts {
         let at = self.at;
         button_row(ui, |ui| {
             ui.push_id(("merge_group", at), |ui| {
-                close = ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0))).clicked();
+                close = crate::widgets::dialog_button(ui, tl!("Close"), true).clicked();
                 if self.groups.len() > 1 || self.more > 0 {
-                    skip = Some(ui.add(egui::Button::new(tl!("Skip")).min_size(vec2(72.0, 26.0))));
+                    skip = Some(crate::widgets::dialog_button(ui, tl!("Skip"), true));
                 }
-                merge = Some(ui.add_enabled(can, egui::Button::new(tl!("Merge")).min_size(vec2(72.0, 26.0))));
+                merge = Some(crate::widgets::dialog_button(ui, tl!("Merge"), can));
             });
         });
         if close {

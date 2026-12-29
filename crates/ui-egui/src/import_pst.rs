@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
-use egui::{RichText, Ui, vec2};
+use egui::{RichText, Ui};
 use mailcraft_engine::import_pst::{Event, Job, Progress, Staged};
 use serde_json::{Value, json};
 
@@ -293,7 +293,7 @@ impl ImportPst {
                 }
                 let mut close = enter;
                 ui.add_space(4.0);
-                button_row(ui, |ui| close |= ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0))).clicked());
+                button_row(ui, |ui| close |= crate::widgets::dialog_button(ui, tl!("Close"), true).clicked());
                 close
             }
         }
@@ -420,7 +420,7 @@ impl ImportPst {
         );
         ui.add_space(4.0);
         button_row(ui, |ui| {
-            if ui.add_enabled(!stopping, egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked() {
+            if crate::widgets::dialog_button(ui, tl!("Cancel"), !stopping).clicked() {
                 p.cancel();
             }
         });

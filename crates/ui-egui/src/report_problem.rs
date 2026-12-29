@@ -29,7 +29,7 @@
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use egui::{Ui, vec2};
+use egui::Ui;
 use mailcraft_model::report::{Field, NotSent, ProblemReport, fit_diagnostics};
 use serde_json::{Value, json};
 
@@ -530,14 +530,14 @@ impl Draft {
         ui.add_space(4.0);
         crate::dialogs::button_row(ui, |ui| {
             // (Not while the report is on its way: its answer is waited for, and said.)
-            cancel = ui.add_enabled(!sending, egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked();
+            cancel = crate::widgets::dialog_button(ui, tl!("Cancel"), !sending).clicked();
             let github_tip = tl!("Opens GitHub's page in your browser, filled in: you check it and submit it there.");
             if can_send {
                 let label = if self.not_sent.is_some() { tl!("Try again") } else { tl!("Send report") };
                 let pressed = primary_button(ui, label, ready).on_hover_text(tl!("Sends the report to the MailCraft team, as this window shows it."));
                 // Only the owner's own click sends: never a click a script or an agent made.
                 send = pressed.clicked() && ready && !app.driven;
-                let open = ui.add_enabled(ready, egui::Button::new(tl!("Open on GitHub")).min_size(vec2(72.0, 26.0))).on_hover_text(github_tip);
+                let open = crate::widgets::dialog_button(ui, tl!("Open on GitHub"), ready).on_hover_text(github_tip);
                 github = open.clicked() && ready;
             } else {
                 github = primary_button(ui, tl!("Open on GitHub"), ready).on_hover_text(github_tip).clicked() && ready;
