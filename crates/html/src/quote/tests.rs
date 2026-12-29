@@ -437,6 +437,46 @@ fn a_signature_without_a_body_keeps_what_its_sheet_says_of_one() {
     assert_eq!(signed("<style>body{color:red}</style><body><p>Priya</p>"), "<div style=\"color:red\"><p>Priya</p></div>");
 }
 
+/// The body made for one goes inside the `<html>` it has: what its sheet hides from the root down
+/// stays hidden, and isn't sent.
+#[test]
+fn a_signatures_made_up_body_leaves_its_html_the_root() {
+    let sheet = "<style>:root .private{display:none} html > body{color:navy}</style>";
+    let text = "<p>Regards</p><p class=\"private\">Internal note</p>";
+    let sent = "<div style=\"color:navy\"><p>Regards</p></div>";
+    for html in [
+        format!("<html>{sheet}{text}</html>"),
+        format!("<!DOCTYPE html>\n<html lang=en><head><title>Mine</title>{sheet}</head>\n{text}</html>"),
+        format!("<html><head><noscript><p>x</p></noscript>{sheet}</head>{text}"),
+        format!("<html><head>{sheet}{text}"),
+    ] {
+        assert_eq!(signed(&html).trim(), sent, "{html}");
+    }
+    // Text that begins one, before its sheet.
+    assert_eq!(signed("<html>Regards<style>body{color:navy}</style></html>"), "<div style=\"color:navy\">Regards</div>");
+}
+
+/// What the reading pane shows is sent, and sent to be seen, however much the sheet says beside it
+/// that MailCraft draws nothing for.
+#[test]
+fn a_signatures_unknown_declarations_push_out_none_that_shows_it() {
+    let many: String = (0..80).map(|n| format!("x{n}:0!important;")).collect();
+    let out = signed(&format!("<style>p{{display:block!important;{many}}}</style><p style=\"display:none\">Priya</p>"));
+    assert!(out.contains(">Priya</p>") && out.contains("display:none;display:block;x"), "{out}");
+}
+
+/// A value that only its escapes make an address is no value: the one before it stands.
+#[test]
+fn a_signatures_escaped_address_leaves_the_colour_before_it() {
+    for (sheet, look) in [
+        ("p{color:red} p{color:u\\72l(https://t.example/x)}", "color:red"),
+        ("p{color:red} p{color:\\62lue}", "color:\\62lue"),
+        ("p{background:red} p{background:navy url(https://t.example/x)}", "background:navy"),
+    ] {
+        assert_eq!(signed(&format!("<style>{sheet}</style><p>Priya</p>")), format!("<p style=\"{look}\">Priya</p>"));
+    }
+}
+
 /// The colours a `<body>` gives in its attributes go with those it gives in CSS, which count for
 /// more: white text isn't left without the black it was to be read on.
 #[test]
@@ -473,4 +513,8 @@ fn a_signatures_styles_are_bounded() {
             + out.matches("x&quot;;color:red\">a</b>").count(),
         2_000
     );
+    // The attribute itself counts too, on many elements that say little.
+    let text = "<b>a</b>".repeat(10_000);
+    let out = signed(&format!("<style>b{{color:red}}</style>{text}"));
+    assert!(out.contains("color:red") && out.len() <= MAX_SIGNATURE_STYLES + text.len(), "{}", out.len());
 }

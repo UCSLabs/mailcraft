@@ -935,7 +935,7 @@ impl Bloom {
 }
 
 /// Whether a property is one the whitelist ([`crate::style`]) can use.
-fn kept(property: &str) -> bool {
+pub(crate) fn kept(property: &str) -> bool {
     let sided = |base: &str| {
         property
             .strip_prefix(base)
@@ -1109,6 +1109,9 @@ fn read_declaration(text: &str, every: bool, out: &mut Vec<Decl>) {
         || lower.contains("expression(")
         || lower.contains("image-set(")
         || value.contains(['{', '}', '\0'])
+        // (Written with escapes, `u\72l(`, it is no colour to a browser either: the one before it
+        // stands. A `background` picture goes later, and leaves its colour.)
+        || every && if background { crate::quote::risky_style(&crate::bg::without_urls(value)) } else { crate::quote::risky_style(value) }
     {
         return;
     }
@@ -1876,25 +1879,29 @@ impl Sheet {
 
 /// Declarations given last-first, as `property:value;` in cascade order, each property once, at
 /// most [`MAX_DECLARATIONS`] of them and [`MAX_APPLIED`] bytes: the last, which count the most,
-/// are the ones kept, and none is cut through.
+/// are the ones kept, and none is cut through. Those the whitelist has no use for
+/// ([`Sheet::read_whole_in`]) only take the room the others leave, so that an element is hidden or
+/// shown as it is without them.
 fn flatten(last_first: &[&Decl]) -> String {
     let mut seen: Vec<&str> = Vec::new();
-    let mut parts: Vec<String> = Vec::new();
+    let mut parts: Vec<(usize, String)> = Vec::new();
     let mut bytes = 0usize;
-    for decl in last_first {
-        if seen.contains(&decl.property.as_str()) {
-            continue;
+    for drawn in [true, false] {
+        for (at, decl) in last_first.iter().enumerate() {
+            if kept(&decl.property) != drawn || seen.contains(&decl.property.as_str()) {
+                continue;
+            }
+            let part = format!("{}:{}", decl.property, decl.value);
+            if bytes + part.len() + 1 > MAX_APPLIED || parts.len() >= MAX_DECLARATIONS {
+                break;
+            }
+            seen.push(&decl.property);
+            bytes += part.len() + 1;
+            parts.push((at, part));
         }
-        let part = format!("{}:{}", decl.property, decl.value);
-        if bytes + part.len() + 1 > MAX_APPLIED || parts.len() >= MAX_DECLARATIONS {
-            break;
-        }
-        seen.push(&decl.property);
-        bytes += part.len() + 1;
-        parts.push(part);
     }
-    parts.reverse();
-    parts.join(";")
+    parts.sort_unstable_by_key(|(at, _)| std::cmp::Reverse(*at));
+    parts.into_iter().map(|(_, part)| part).collect::<Vec<_>>().join(";")
 }
 
 /// Whether `<style` (in any letter case) is in the text at all.

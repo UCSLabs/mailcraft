@@ -198,6 +198,12 @@ const ATTRIBUTES: [&str; 34] = [
 /// something; a style holding one of these is left out whole.
 const RISKY_STYLE: [&str; 9] = ["url(", "image(", "image-set(", "expression(", "@import", "behavior", "-moz-binding", "javascript:", "vbscript:"];
 
+/// What a page has before its `<body>`, which none of begins one ([`in_a_body`]).
+const IN_A_HEAD: [&str; 8] = ["html", "head", "style", "title", "meta", "link", "base", "script"];
+
+/// What a `style` attribute takes beside its value, which counts against [`MAX_SIGNATURE_STYLES`].
+const STYLE_ATTRIBUTE: usize = " style=\"\"".len();
+
 /// Most bytes of `style` attributes that a signature's sheet gives it; the elements after keep their
 /// own. As much as a signature's own HTML may hold (`mailcraft_model::signature::MAX_HTML`), so that
 /// a sheet makes no more of a message than the same look written on the elements could: a draft is
@@ -311,12 +317,35 @@ pub fn signature_file_picture(html: &str) -> Option<String> {
     quote(&in_a_body(html), None, &[Env::default()], None, None, For::FilePicture).file_picture
 }
 
-/// A signature with a style sheet and no `<body>` of its own (a piece pasted out of a page), in one:
-/// a browser makes one around it, and the sheet may say something of it (`body{font-family:Arial}`).
+/// A signature with a style sheet and no `<body>` of its own (a piece pasted out of a page), with
+/// one: a browser makes it where the first thing to show is, inside the `<html>` and after the
+/// `<head>` when there are any, and the sheet may say something of it (`body{font-family:Arial}`).
 fn in_a_body(html: &str) -> Cow<'_, str> {
-    let bodiless = has_style(html.as_bytes())
-        && !Tokenizer::new(truncate(html, MAX_INPUT_WITH_PICTURES)).any(|token| matches!(token, Token::Open(tag) if tag.name == "body"));
-    if bodiless { Cow::Owned(format!("<body>{html}")) } else { Cow::Borrowed(html) }
+    if !has_style(html.as_bytes()) {
+        return Cow::Borrowed(html);
+    }
+    let mut first = None;
+    let mut tokens = Tokenizer::new(truncate(html, MAX_INPUT_WITH_PICTURES));
+    while let Some(token) = tokens.next() {
+        let shows = match &token {
+            Token::Open(tag) if tag.name == "body" => return Cow::Borrowed(html),
+            Token::Open(tag) => !IN_A_HEAD.contains(&tag.name.as_str()),
+            // (What stood in the head is none of the body's.)
+            Token::Close(name) if name == "head" => {
+                first = None;
+                false
+            }
+            Token::Close(_) => false,
+            Token::Text(text) => !text.trim().is_empty(),
+        };
+        if shows && first.is_none() {
+            first = Some(tokens.start());
+        }
+    }
+    match first.and_then(|at| html.split_at_checked(at)) {
+        Some((head, body)) => Cow::Owned(format!("{head}<body>{body}")),
+        None => Cow::Borrowed(html),
+    }
 }
 
 /// What [`quote`] is asked for.
@@ -640,35 +669,42 @@ impl Quoter<'_, '_> {
     /// The safe declarations of `cascade` that are `wanted`, at their original priority, as the
     /// value of a `style` attribute.
     fn look(&mut self, cascade: &str, wanted: fn(&str) -> bool) -> Option<String> {
-        let mut declarations: Vec<_> = crate::style::declarations(cascade).filter(|(property, _)| wanted(property)).collect();
+        let declarations: Vec<_> = crate::style::declarations(cascade).filter(|(property, _)| wanted(property)).collect();
         let mut kept = Vec::new();
         let mut left = crate::style::MAX_STYLE;
-        // With too many declarations, keep the end of the cascade as the sheet reader does.
-        while let Some((property, value)) = declarations.pop() {
-            // (A picture behind it is not carried; the colour beside it is.)
-            let plain = property.eq_ignore_ascii_case("background").then(|| crate::bg::without_urls(value));
-            let value = plain.as_deref().unwrap_or(value).trim();
-            if value.is_empty() || risky_style(property) || risky_style(value) {
-                continue;
+        // With too many declarations, keep the end of the cascade as the sheet reader does, and
+        // first those the reading pane goes by, so that what it shows is not sent hidden.
+        for drawn in [true, false] {
+            for (at, (property, value)) in declarations.iter().enumerate().rev() {
+                if crate::sheet::kept(&property.to_ascii_lowercase()) != drawn {
+                    continue;
+                }
+                // (A picture behind it is not carried; the colour beside it is.)
+                let plain = property.eq_ignore_ascii_case("background").then(|| crate::bg::without_urls(value));
+                let value = plain.as_deref().unwrap_or(value).trim();
+                if value.is_empty() || risky_style(property) || risky_style(value) {
+                    continue;
+                }
+                let len = property.len() + value.len() + 2;
+                if len > left || kept.len() == crate::style::MAX_DECLARATIONS {
+                    break;
+                }
+                left -= len;
+                kept.push((at, format!("{property}:{value}")));
             }
-            let len = property.len() + value.len() + 2;
-            if len > left || kept.len() == crate::style::MAX_DECLARATIONS {
-                break;
-            }
-            left -= len;
-            kept.push(format!("{property}:{value}"));
         }
-        kept.reverse();
+        kept.sort_unstable_by_key(|(at, _)| *at);
+        let kept: Vec<_> = kept.into_iter().map(|(_, declaration)| declaration).collect();
         let style = kept.join(";");
         // (Nor may two of them make together what neither is.)
         if risky_style(&style) {
             return None;
         }
         let style = escape(&style);
-        if style.is_empty() || style.len() > self.style_left {
+        if style.is_empty() {
             return None;
         }
-        self.style_left -= style.len();
+        self.style_left = self.style_left.checked_sub(style.len() + STYLE_ATTRIBUTE)?;
         Some(style)
     }
 
@@ -818,7 +854,7 @@ fn attribute_kept(element: &str, attr: &str, value: &str) -> bool {
 
 /// Whether a `style` attribute could fetch or run something, read the way a CSS reader would:
 /// with its escapes (`\75 rl(`) decoded and its comments and white space gone.
-fn risky_style(style: &str) -> bool {
+pub(crate) fn risky_style(style: &str) -> bool {
     let mut plain = String::with_capacity(style.len());
     let mut chars = style.chars().peekable();
     while let Some(c) = chars.next() {
