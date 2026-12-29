@@ -3841,6 +3841,9 @@ impl MailApp {
         match &r {
             Err(e) => self.say_refused(id, e),
             Ok(v) => {
+                if id == "rules.run" {
+                    self.keep_refused_rules(v);
+                }
                 if let Some(msg) = feedback(id, v).or_else(|| self.stays_here_note(id, v)) {
                     self.status(msg);
                 }
@@ -4041,6 +4044,7 @@ impl MailApp {
                 // opened again keeps what was said, which nothing else will say again.
                 if id == "file.new" || self.session.mailbox_place() != was_open {
                     self.forget_refused_documents();
+                    self.sync_problems.retain(|(a, ..)| *a != REFUSED_RULES);
                 }
                 // Draft ids belong to the mailbox they were saved in. Two mailboxes with no
                 // path both have none, so this cannot wait on the path (#1584).
@@ -7693,6 +7697,21 @@ impl MailApp {
         Noted { busy, added }
     }
 
+    /// The rules the last Run Rules Now (`v`, its answer) couldn't run for some message, each with
+    /// why: all of them, in Send/Receive Progress, when they are more than the status bar says
+    /// (#1660). They stay until the next run.
+    fn keep_refused_rules(&mut self, v: &Value) {
+        self.sync_problems.retain(|(a, ..)| *a != REFUSED_RULES);
+        let refused: Vec<String> = refused_rules(v).into_iter().map(str::to_string).collect();
+        if refused.len() <= REFUSED_RULES_SAID {
+            return;
+        }
+        self.keep_sync_problems(REFUSED_RULES, &refused);
+        if let Some((_, name, ..)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == REFUSED_RULES) {
+            *name = tl!("Run Rules Now").to_string();
+        }
+    }
+
     /// A mailbox opened afresh starts with none of the last one's refusals.
     fn forget_refused_documents(&mut self) {
         self.refused_docs = RefusedReport::default();
@@ -8883,6 +8902,17 @@ fn bounded_problem(said: mailcraft_i18n::Text) -> mailcraft_i18n::Text {
 /// the mailbox that the computer refused to remove (#2816). No account has the id 0.
 const REFUSED_DOCUMENTS: Id = 0;
 
+/// The same for the rules Run Rules Now couldn't run (#1660). No account has this id either.
+const REFUSED_RULES: Id = Id::MAX;
+
+/// How many of those rules the status bar says.
+const REFUSED_RULES_SAID: usize = 3;
+
+/// The rules the answer `v` of `rules.run` says couldn't move or delete mail, a line for each.
+fn refused_rules(v: &Value) -> Vec<&str> {
+    v.get("refused").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect()
+}
+
 /// The most folders of refused documents the window names; the rest are counted.
 const MAX_REFUSED_SHOWN: usize = 32;
 
@@ -9015,9 +9045,9 @@ fn feedback(id: &str, v: &Value) -> Option<String> {
         // And why a rule couldn't move or delete mail, as the engine says it: the first few rules.
         "rules.run" => n("matched").map(|c| {
             let changed = tln!(c, "{n} message changed", "{n} messages changed");
-            let refused: Vec<&str> = v.get("refused").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
-            let shown = refused.iter().take(3).copied().collect::<Vec<_>>().join(" ");
-            let more = u64::try_from(refused.len().saturating_sub(3)).unwrap_or(u64::MAX);
+            let refused = refused_rules(v);
+            let shown = refused.iter().take(REFUSED_RULES_SAID).copied().collect::<Vec<_>>().join(" ");
+            let more = u64::try_from(refused.len().saturating_sub(REFUSED_RULES_SAID)).unwrap_or(u64::MAX);
             match (refused.is_empty(), more) {
                 (true, _) => changed,
                 (_, 0) => format!("{changed}. {shown}"),

@@ -2279,6 +2279,25 @@ fn rules_run_now_say_in_the_status_bar_what_they_couldnt_move() {
     assert_eq!(crate::feedback("mail.markAllRead", &json!({"changed": 1})).as_deref(), Some("1 message changed"));
 }
 
+/// When Run Rules Now was refused by more rules than the status bar says, each is in Send/Receive
+/// Progress with its reason, until the next run (#1660 review).
+#[test]
+fn every_rule_run_now_couldnt_run_is_in_send_receive_progress() {
+    let mut a = app();
+    let refused = |n: usize| json!({"matched": 0, "refused": (1..=n).map(|i| format!("Rule {i}: no.")).collect::<Vec<_>>()});
+    a.keep_refused_rules(&refused(3));
+    assert!(!a.has_sync_problems(), "the status bar says them all");
+    a.keep_refused_rules(&refused(5));
+    let lines = a.sync_problem_lines();
+    assert!(lines[0].starts_with("Run Rules Now"), "{lines:?}");
+    assert_eq!(lines[1..].iter().map(|l| l.trim()).collect::<Vec<_>>(), ["Rule 1: no.", "Rule 2: no.", "Rule 3: no.", "Rule 4: no.", "Rule 5: no."]);
+    let rows = crate::sync_panel::rows(&a);
+    assert!(rows.iter().any(|r| r.name == "Run Rules Now" && r.problems.len() == 5));
+    // The next run says anew.
+    a.run("rules.run", json!({})).unwrap();
+    assert!(!a.has_sync_problems());
+}
+
 /// A search says so over the list: how many it found and where; ✕ or Esc ends it (#115).
 #[test]
 fn a_search_is_said_over_the_list_and_ended_by_its_cross_or_esc() {
