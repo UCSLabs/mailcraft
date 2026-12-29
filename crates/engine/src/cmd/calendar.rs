@@ -501,7 +501,7 @@ pub(crate) fn next_color(mailbox: &mailcraft_model::Mailbox) -> Rgb {
 
 /// The rule `v` says. How the rule that was there (`before`) counts its days, which most callers
 /// know nothing of and don't say, stays as it was while the event repeats as often.
-fn parse_recurrence(v: &Value, before: Option<&Recurrence>) -> Result<Recurrence, CmdError> {
+pub(super) fn parse_recurrence(v: &Value, before: Option<&Recurrence>) -> Result<Recurrence, CmdError> {
     let freq = Freq::parse(p::req_str(v, "freq")?).ok_or_else(|| bad("`freq` is daily, weekly, monthly or yearly"))?;
     let mut by_day = Vec::new();
     for d in p::strings(v, "byDay").unwrap_or_default() {

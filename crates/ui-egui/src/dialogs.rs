@@ -2396,6 +2396,7 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "people.moveToFolder" if !has("folder") => Some("moveContacts"),
         "tasks.new" if !has("title") => Some("task"),
         "tasks.edit" if empty => Some("editTask"),
+        "tasks.recurrence" if !params.as_object().is_some_and(|m| m.contains_key("recurrence")) => Some("taskRecurrence"),
         "view.goToDate" if !has("date") => Some("goToDate"),
         // The printer and how to print are asked first; with a path it writes the PDF.
         "file.print" if !has("path") => Some("print"),
