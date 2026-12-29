@@ -53,6 +53,16 @@ pub(super) static SETTINGS: &[Setting] = &[
         below: Some(kept),
         ..SIGN_IN
     },
+    Setting {
+        group: tl_later!("Your organisation"),
+        label: tl_later!("Domains of your organisation"),
+        words: tl_later!("internal, external, colleagues, warning"),
+        tip: tl_later!("Mail from these domains is not marked External"),
+        on_heading: true,
+        kind: Kind::Own(crate::organisation::read_from_server),
+        below: Some(crate::organisation::domains_list),
+        ..PAGE
+    },
     // What Microsoft knows this installation by when an account signs in on its page; an
     // identifier from an app registration, not a secret.
     Setting {

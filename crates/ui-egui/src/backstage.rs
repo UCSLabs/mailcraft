@@ -28,6 +28,8 @@ const FOOT_W: f32 = 164.0;
 /// Under this much room for the column and the page together, the column is the narrow one.
 const NARROW: f32 = 720.0;
 const ROW_H: f32 = 32.0;
+/// Exit at the foot of the column, with the line over it (#3375).
+const EXIT_FOOT: f32 = ROW_H + 9.0;
 /// The widest the other pages than Options get.
 const PAGE_W: f32 = 760.0;
 
@@ -106,34 +108,56 @@ pub(crate) fn command(app: &mut MailApp, p: &serde_json::Value) -> Result<serde_
 /// The column: Find a setting, the pages of Options, then File's others.
 fn pages(app: &mut MailApp, ui: &mut Ui, t: &Tokens, narrow: bool) {
     let icons_only = ui.available_width() < 100.0;
-    egui::ScrollArea::vertical().id_salt("file_pages").auto_shrink([false, false]).show(ui, |ui| {
+    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    // The pages scroll above Exit, which is always in sight (#3375). A browser page has no program
+    // to quit, and so no Exit.
+    let foot = if cfg!(target_arch = "wasm32") { 0.0 } else { EXIT_FOOT };
+    let pages_h = (ui.available_height() - foot).max(0.0);
+    let mut rows = Rows { ids: Vec::new(), icons_only };
+    egui::ScrollArea::vertical().id_salt("file_pages").max_height(pages_h).auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
         ui.add_space(10.0);
         if !narrow {
             egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 0)).show(ui, |ui| crate::options::find_field(app, ui, t));
         }
-        let mut rows = Rows { ids: Vec::new(), icons_only };
         caption(ui, tl!("Options"), icons_only, t);
         let on_options = app.ui.backstage_page == "options";
         let searching = on_options && crate::options::searching(app);
         for section in crate::options::sections(app) {
             let hits = crate::options::hits(app, section).filter(|_| searching);
-            let look =
-                Look { icon: section.icon(), name: tl!(section.label()), on: on_options && !searching && app.options.section == section, hits };
+            let look = Look {
+                key: section.code(),
+                icon: section.icon(),
+                name: tl!(section.label()),
+                on: on_options && !searching && app.options.section == section,
+                hits,
+            };
             if rows.show(app, ui, &look, t) {
                 let _ = app.run("ui.backstage", json!({"value": true, "page": "options", "section": section.code()}));
             }
         }
         caption(ui, tl!("File"), icons_only, t);
         for (code, label, icon) in PAGES.iter().filter(|(code, ..)| *code != "options") {
-            let look = Look { icon, name: tl!(label), on: app.ui.backstage_page == *code, hits: None };
+            let look = Look { key: code, icon, name: tl!(label), on: app.ui.backstage_page == *code, hits: None };
             if rows.show(app, ui, &look, t) {
                 let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
             }
         }
-        rows.arrows(ui);
         ui.add_space(8.0);
     });
+    // Exit quits MailCraft, where the close button hides it when Close to system tray is on. After
+    // the pages, so that Tab comes to them first.
+    if foot > 0.0 {
+        let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 5.0), Sense::hover());
+        ui.painter().hline(line.shrink2(vec2(10.0, 0.0)).x_range(), line.min.y, Stroke::new(1.0, t.border));
+        let look = Look { key: "exit", icon: "exit", name: tl!("Exit"), on: false, hits: None };
+        if rows.show(app, ui, &look, t) {
+            // The app's own quit, as the tray icon's Quit and the control channel's `app.quit` ask
+            // it: through the questions about what is being written, and never a hide to the tray.
+            app.quit_requested = true;
+        }
+    }
+    rows.arrows(ui);
 }
 
 /// The name over a part of the column; a line in its place where only icons fit.
@@ -159,6 +183,8 @@ fn caption(ui: &mut Ui, text: &str, icons_only: bool, t: &Tokens) {
 
 /// How a page's row in the column looks.
 struct Look<'a> {
+    /// What it is called in the hit map, after `filePage_`.
+    key: &'a str,
     icon: &'a str,
     name: &'a str,
     /// It is the page in view.
@@ -177,7 +203,14 @@ impl Rows {
     /// One row; whether it was chosen.
     fn show(&mut self, app: &mut MailApp, ui: &mut Ui, look: &Look<'_>, t: &Tokens) -> bool {
         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
-        app.hit.add("filePage", self.ids.len() as u64, r);
+        // Only the part in sight: one scrolled away must not be clicked where Exit is (#3375).
+        let seen = r.intersect(ui.clip_rect());
+        if seen.is_positive() {
+            app.hit.add_key(format!("filePage_{}", look.key), seen);
+        }
+        if resp.gained_focus() {
+            resp.scroll_to_me(None);
+        }
         self.ids.push(resp.id);
         let row = r.shrink2(vec2(6.0, 0.0));
         if look.on {

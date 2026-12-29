@@ -296,7 +296,7 @@ fn file_is_a_place_in_the_window_that_a_tab_or_a_module_leaves() {
     // The tabs and the modules stay where they were, and the page stands under the tabs.
     assert_eq!(tab(&w, "Home"), Some(home));
     assert_eq!(w.state().hit.rect("module", 1), Some(module));
-    let first = w.state().hit.rect("filePage", 0).expect("the column of pages");
+    let first = w.state().hit.rect("filePage_general", 0).expect("the column of pages");
     assert!(first.min.y > home.max.y && first.min.x > module.max.x);
     testing::click(&mut w, home.center(), PointerButton::Primary, 1);
     assert!(!w.state().ui.backstage && w.state().ui.tab == "Home");
@@ -352,7 +352,7 @@ fn a_page_is_one_column_however_wide_the_window_is() {
     for width in [1280.0, 2560.0] {
         w.set_size(vec2(width, 1400.0));
         open(&mut w, Section::Reading);
-        let left = w.state().hit.rect("filePage", 0).unwrap().max.x;
+        let left = w.state().hit.rect("filePage_general", 0).unwrap().max.x;
         for role in [Role::CheckBox, Role::ComboBox] {
             for node in w.query_all_by_role(role) {
                 assert!(node.rect().max.x <= left + PAGE_W + 60.0, "{:?} at {:?}", node.accesskit_node().label(), node.rect());
@@ -391,6 +391,10 @@ fn labels_and_controls_line_up() {
                     let beside = |r: &&egui::Rect| d.row.contains(r.center()) && !d.text.contains(r.center());
                     let controls: Vec<egui::Rect> = nodes.iter().filter(beside).copied().collect();
                     if all().any(|s| s.label == d.label && matches!(s.kind, Kind::Said)) {
+                        continue;
+                    }
+                    // (A heading with nothing to press beside it, as Your organisation without an Exchange account.)
+                    if controls.is_empty() && all().any(|s| s.label == d.label && s.on_heading) {
                         continue;
                     }
                     assert!(!controls.is_empty(), "{what}");
@@ -480,7 +484,7 @@ fn a_click_on_a_switchs_label_turns_it() {
     open(&mut w, Section::Appearance);
     let was = w.state().ui.high_contrast;
     let switch = w.get_by_role_and_label(Role::CheckBox, "High contrast").rect();
-    let page = w.state().hit.rect("filePage", 0).unwrap().max.x;
+    let page = w.state().hit.rect("filePage_general", 0).unwrap().max.x;
     testing::click(&mut w, egui::pos2(page + 70.0, switch.center().y), PointerButton::Primary, 1);
     assert_ne!(w.state().ui.high_contrast, was);
 }

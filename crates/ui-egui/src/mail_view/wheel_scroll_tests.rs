@@ -84,3 +84,58 @@ fn a_touchpad_scrolls_exactly_its_points() {
     let step = moved(egui::MouseWheelUnit::Point, -30.0);
     assert!((step - 30.0).abs() < 0.5, "30 points moved the list {step}");
 }
+
+#[test]
+fn a_finger_dragging_a_message_row_scrolls_the_list() {
+    use egui::{Event, Modifiers, PointerButton, TouchDeviceId, TouchId, TouchPhase};
+
+    let mut harness = window();
+    let row = harness.state_mut().session.rows().get(3).unwrap().id;
+    let before = harness.state().hit.rect("message", row).unwrap();
+    let mut pos = before.center();
+    let touch = |pos, phase| Event::Touch { device_id: TouchDeviceId(1), id: TouchId(1), phase, pos, force: None };
+    harness.event(touch(pos, TouchPhase::Start));
+    harness.event(touch(pos, TouchPhase::Cancel));
+    harness.step();
+    harness.event(Event::PointerMoved(pos));
+    harness.step();
+    harness.event(touch(pos, TouchPhase::Start));
+    harness.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    harness.step();
+    for _ in 0..3 {
+        pos.y -= 25.0;
+        harness.event(touch(pos, TouchPhase::Move));
+        harness.event(Event::PointerMoved(pos));
+        harness.step();
+    }
+    let after = harness.state().hit.rect("message", row).unwrap();
+    assert!(before.min.y - after.min.y > 30.0, "touch moved the list by {} points", before.min.y - after.min.y);
+}
+
+#[test]
+fn a_mouse_still_drags_a_message_to_a_folder_on_a_touch_screen() {
+    use egui::{Event, Modifiers, PointerButton, TouchDeviceId, TouchId, TouchPhase};
+    use mailcraft_model::FolderKind;
+
+    let mut harness = window();
+    let row = harness.state_mut().session.rows().get(3).unwrap().id;
+    let mailbox = &harness.state().session.mailbox;
+    let account = mailbox.message(row).unwrap().account;
+    let archive = mailbox.folder_of_kind(account, FolderKind::Archive).unwrap();
+    let start = harness.state().hit.rect("message", row).unwrap().center();
+    let end = harness.state().hit.rect("folder", archive).unwrap().center();
+    for phase in [TouchPhase::Start, TouchPhase::Cancel] {
+        harness.event(Event::Touch { device_id: TouchDeviceId(1), id: TouchId(1), phase, pos: start, force: None });
+    }
+    harness.event(Event::PointerMoved(start));
+    harness.step();
+    harness.event(Event::PointerButton { pos: start, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    harness.step();
+    harness.event(Event::PointerMoved(start + vec2(-25.0, 0.0)));
+    harness.step();
+    harness.event(Event::PointerMoved(end));
+    harness.step();
+    harness.event(Event::PointerButton { pos: end, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    harness.run_steps(3);
+    assert_eq!(harness.state().session.mailbox.message(row).unwrap().folder, archive);
+}

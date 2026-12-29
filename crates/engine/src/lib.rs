@@ -44,6 +44,8 @@ mod digital_signature;
 #[cfg(test)]
 mod digital_signature_tests;
 pub mod gmail;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod import_mbox;
 pub mod import_pst;
 pub mod import_tree;
 pub mod io;
@@ -93,6 +95,7 @@ mod signed_by_gnupg_tests;
 #[cfg(test)]
 mod signed_whole_tests;
 pub mod spelling;
+pub(crate) mod spill;
 #[cfg(test)]
 mod steps_aside_tests;
 #[cfg(not(target_arch = "wasm32"))]
@@ -117,14 +120,16 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+pub use digital_signature::background::{SignatureChecked, SignatureJob};
 pub use mailcraft_html as html;
 pub use mailcraft_mime_model as mime;
 pub use mailcraft_model as model;
 pub use mailcraft_time as time;
 pub use session::{
-    AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, MAX_SELECTED_EVENTS,
-    MAX_THEN_BY, Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, RefusedDocument, RefusedDocuments, Scope,
-    SelectedEvent, Selection, Session, SignatureEdit, SortBy, SortKey, Stays, TaskFilter, TaskSort, ViewState, WordIndex, clean_then_by,
+    AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, ListDates,
+    MAX_SELECTED_EVENTS, MAX_THEN_BY, Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, RefusedDocument,
+    RefusedDocuments, Scope, SelectedEvent, Selection, Session, SignatureEdit, SortBy, SortKey, Stays, TaskFilter, TaskSort, ViewState, WordIndex,
+    clean_then_by,
 };
 
 /// What a message says instead of text that couldn't be read back from where the mailbox keeps
@@ -498,6 +503,10 @@ mod imap_status_tests;
 #[cfg(test)]
 mod import_fold_tests;
 #[cfg(test)]
+mod import_mbox_tests;
+#[cfg(test)]
+mod import_originals_tests;
+#[cfg(test)]
 mod import_pst_calendar_tests;
 #[cfg(test)]
 mod import_pst_memory_tests;
@@ -507,6 +516,8 @@ mod import_pst_review_tests;
 mod import_pst_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod import_tree_large_tests;
 #[cfg(test)]
 mod import_tree_progress_tests;
 #[cfg(test)]

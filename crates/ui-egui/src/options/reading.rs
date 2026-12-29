@@ -3,7 +3,7 @@
 //! File › Options › Reading: the message list, the folder pane, opening a message, pictures and
 //! attachments.
 
-use mailcraft_engine::AfterRemoval;
+use mailcraft_engine::{AfterRemoval, ListDates};
 use serde_json::json;
 
 use super::{BASE, Choice, Kind, Section, Setting, choice, numbers, run};
@@ -17,6 +17,19 @@ const PICTURES: Setting = Setting { group: tl_later!("Pictures"), ..PAGE };
 const ATTACHMENTS: Setting = Setting { group: tl_later!("Attachments"), ..PAGE };
 
 const SWIPE_TIP: &str = tl_later!("On Windows, a horizontal mouse wheel does it too");
+
+/// How a message's date is written in the list, each with today's as its example (#2868).
+fn list_dates(app: &crate::MailApp) -> Vec<Choice> {
+    let (now, today) = (app.session.prefs.list_dates, app.session.local_now());
+    let day = crate::dates::numeric(today.date);
+    let time = crate::dates::clock(today, app.session.prefs.twelve_hour);
+    let example = |what: &str, shown: &str| crate::i18n::fmt(what, &[("example", shown)]);
+    vec![
+        choice(tl!("Automatic (as short as possible)"), "auto", now == ListDates::Auto),
+        choice(example(tl!("Whole date ({example})"), &day), "date", now == ListDates::Date),
+        choice(example(tl!("Whole date and time ({example})"), &format!("{day} {time}")), "dateTime", now == ListDates::DateTime),
+    ]
+}
 
 fn swipes(now: crate::swipe::Action) -> Vec<Choice> {
     crate::swipe::Action::ALL.into_iter().map(|a| choice(a.label(), a.code(), a == now)).collect()
@@ -34,6 +47,12 @@ pub(super) static SETTINGS: &[Setting] = &[
             set: |app, value| run(app, "file.options", json!({"previewLines": value})),
             few: true,
         },
+        ..LIST
+    },
+    Setting {
+        label: tl_later!("Dates in the message list"),
+        words: tl_later!("time, year, format, received"),
+        kind: Kind::Pick { choices: list_dates, set: |app, value| run(app, "file.options", json!({"listDates": value})), few: false },
         ..LIST
     },
     Setting {

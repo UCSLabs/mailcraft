@@ -146,14 +146,14 @@ fn save_keeps_the_typed_name() {
 /// of File) keeps the typed name.
 #[test]
 fn leaving_the_page_keeps_the_typed_name() {
-    for (kind, id) in [("ribbonTab", crate::ribbon::hit_id("Home")), ("module", 0), ("filePage", 0)] {
+    for (kind, id) in [("ribbonTab", crate::ribbon::hit_id("Home")), ("module", 0), ("filePage_general", 0)] {
         let mut w = signatures();
         type_new_name(&mut w, "Renamed");
         let at = w.state().hit.rect(kind, id).expect("on screen").center();
         testing::click(&mut w, at, egui::PointerButton::Primary, 1);
         w.run_steps(3);
-        assert_eq!(w.state().ui.backstage, kind == "filePage", "{kind}: File is left");
-        assert_ne!(w.state().ui.backstage_page.as_str() == "signatures", kind == "filePage", "{kind}");
+        assert_eq!(w.state().ui.backstage, kind == "filePage_general", "{kind}: File is left");
+        assert_ne!(w.state().ui.backstage_page.as_str() == "signatures", kind == "filePage_general", "{kind}");
         assert_eq!(names(&w), vec!["Renamed".to_string()], "{kind}");
     }
 }
