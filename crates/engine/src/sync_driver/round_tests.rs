@@ -58,6 +58,22 @@ fn what_waits_starts_a_run_when_it_changed_or_has_waited_long_and_not_for_a_refu
     assert!(!r.push_seen.contains_key(&5), "nothing waits, nothing noted");
 }
 
+/// Not what the run left undone, but what could only go after it: asked for at the next look, once.
+#[test]
+fn what_a_run_made_way_for_goes_without_the_wait() {
+    let mut r = RoundDriver::default();
+    let waits = [Waiting { account: 1, count: 1 }];
+    r.more_to_go(1);
+    r.note_pushed(1, 1, 10.0);
+    assert_eq!(r.pushes_due(&waits, 11.0), [1]);
+    r.note_pushed(1, 1, 20.0);
+    assert!(r.pushes_due(&waits, 21.0).is_empty());
+    r.more_to_go(1);
+    r.forget_accounts(&[1].into_iter().collect());
+    r.note_pushed(1, 1, 30.0);
+    assert!(r.pushes_due(&waits, 31.0).is_empty());
+}
+
 #[test]
 fn queued_pushes_make_a_round_and_only_tell_the_server() {
     let mut r = RoundDriver::default();

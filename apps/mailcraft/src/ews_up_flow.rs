@@ -601,6 +601,42 @@ fn a_folder_deleted_for_good_while_it_is_listed_stays_gone_and_goes_on_the_serve
     assert!(app.session.mailbox.folder_by_server(account, &clients).is_none());
 }
 
+/// Mail taken out of a folder that is then deleted for good, before the server heard of either: the
+/// folder goes there too, once the mail is out of it (#3545).
+#[test]
+fn mail_moved_out_of_a_folder_deleted_for_good_stays_and_the_folder_goes() {
+    let server = serve(Mode::Basic);
+    let old = {
+        let mut state = server.standin.state();
+        let old = state.add_folder("Old");
+        state.deliver(&old, "Kickoff", false);
+        state.deliver(&old, "Rest", false);
+        old
+    };
+    let (mut app, account) = window(&server);
+    first_run(&mut app, account);
+    let old_here = app.session.mailbox.folder_by_server(account, &old).unwrap();
+    let inbox = app.session.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
+    let kickoff = here(&app, account, "Kickoff").unwrap();
+    app.run("mail.move", json!({"ids": [kickoff], "folder": inbox})).unwrap();
+    // (Into Deleted Items, and then for good.)
+    for _ in 0..2 {
+        app.execute("folder.delete", json!({"id": old_here})).unwrap();
+    }
+    for _ in 0..3 {
+        send_receive(&mut app, json!({"account": account}));
+        assert!(app.session.sync_status.starts_with("Up to date"), "{}", app.session.sync_status);
+        assert!(app.session.mailbox.folder_by_server(account, &old).is_none(), "it came back");
+        let id = here(&app, account, "Kickoff").unwrap();
+        assert_eq!(app.session.mailbox.message(id).unwrap().folder, inbox);
+    }
+    assert!(!has_folder(&server, &old));
+    let state = server.standin.state();
+    let inbox_there = state.folder_id("inbox").unwrap();
+    let there: Vec<_> = state.items.iter().filter(|i| i.folder == inbox_there || i.folder == old).map(|i| i.subject.as_str()).collect();
+    assert_eq!(there, ["Kickoff"]);
+}
+
 /// A mailbox saved with two folders in each other (#3304), opened again: the next run moves nothing
 /// on the server.
 #[test]

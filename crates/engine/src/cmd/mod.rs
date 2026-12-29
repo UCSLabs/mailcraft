@@ -127,6 +127,8 @@ mod folder_order_tests;
 mod folder_properties_tests;
 #[cfg(test)]
 mod folder_sync_tests;
+#[cfg(test)]
+mod folder_taken_out_tests;
 pub mod followup;
 #[cfg(test)]
 mod followup_tests;

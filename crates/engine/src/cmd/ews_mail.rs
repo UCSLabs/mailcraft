@@ -33,8 +33,8 @@
 
 use mailcraft_model::sync::{
     ArchiveSeen, ChangeOutcome, EwsFetchRequest, EwsFolderState, EwsMailRequest, EwsMailResult, EwsResolveRequest, EwsScope, FolderChange,
-    FolderChangeDone, GraphFetchResult, MAX_DRAFTS, MAX_EWS_STATE_BYTES, MAX_EWS_STATES, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_RESOLVE_TEXT,
-    MAX_RESOLVE_TEXTS, MessageOutcome, SendOutcome, SyncPhase, one_line,
+    FolderChangeDone, GraphFetchResult, MAX_DRAFTS, MAX_EWS_STATE_BYTES, MAX_EWS_STATES, MAX_MESSAGE_CHANGES, MAX_RESOLVE_TEXT, MAX_RESOLVE_TEXTS,
+    MessageOutcome, SendOutcome, SyncPhase, one_line,
 };
 use mailcraft_model::{Account, AccountKind, EwsServer, FolderKind, Id, Mailbox};
 use serde_json::{Value, json};
@@ -218,7 +218,7 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
         request.on_screen = on_screen.unwrap_or_default();
         EwsScope::All
     };
-    request.changes = graph_mail::folder_changes(mb, account, MAX_FOLDER_CHANGES).0;
+    request.changes = graph_mail::changes_to_ask(s, account);
     request.messages = graph_up::message_changes(s, account, MAX_MESSAGE_CHANGES).0;
     request.drafts = super::graph_drafts::draft_changes(s, account, MAX_DRAFTS).0;
     request.sends = super::graph_send::sends(s, account);
@@ -610,6 +610,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         // passes (#3296) is told while the changes go up, and the read after it may go well.
         s.graph_said.entry(account).or_default().extend(result.errors.iter().cloned());
     }
+    let held = graph_mail::held_deletions(s, account, &result.changes, &result.messages);
     let folders = graph_mail::changes_done(&mut s.mailbox, account, &result.changes, s.interface_language, &mut taken);
     // (Said at the run's end too, as what else was refused is: the status line would say "Up to
     // date" over a folder that came back, #3303.)
@@ -645,6 +646,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
             s.graph_index = Default::default();
         }
     }
+    graph_mail::deletions_follow(s, account, &held, &result.changes, &result.messages);
     let mut refused = refusals.lines();
     for done in &result.drafts {
         if super::graph_drafts::draft_done(&mut s.mailbox, account, done, s.interface_language, &mut refused) {

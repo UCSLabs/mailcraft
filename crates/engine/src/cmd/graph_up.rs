@@ -24,7 +24,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use mailcraft_model::messages::Chunk;
-use mailcraft_model::sync::{CategoriesUp, FlagUp, GraphMessage, MessageChange, MessageChangeDone, MessageOutcome, ServerMessage, same_category};
+use mailcraft_model::sync::{
+    CategoriesUp, FlagUp, GraphMessage, MessageChange, MessageChangeDone, MessageOutcome, ServerMessage, Shown, same_category,
+};
 use mailcraft_model::{AccountKind, FlagStatus, Folder, FolderKind, Id, Mailbox, Message, Queued};
 use mailcraft_time::{DateTime, Timestamp};
 
@@ -268,6 +270,87 @@ pub(super) fn destination(mb: &Mailbox, account: Id, folder: Id) -> Option<(Stri
         None if made_on_server(mb, f) => Some((String::new(), Some(f.id))),
         None => None,
     }
+}
+
+/// What the owner took out of an account's folders and its server is still to be told of. The server
+/// would delete that mail with its folder, or keep the folder for it (#3545). By [`Shown::key`].
+#[derive(Default)]
+pub(crate) struct TakenOut {
+    /// The server's folders that mail is to be moved out of.
+    folders: HashSet<u64>,
+    /// The messages that a copy is to be made of.
+    messages: HashSet<u64>,
+    /// Those whose copy goes into a folder that the server won't make.
+    uncopied: HashSet<u64>,
+}
+
+impl TakenOut {
+    /// What is still to go of `account`: mail moved into another of its folders, between a mailbox and
+    /// its online archive, or out of a Microsoft account, mail copied, and mail deleted for good after
+    /// it was moved. Not what nothing takes out of there as things are: mail whose move isn't asked
+    /// for, that couldn't be fetched whole this session, or that goes into a folder the server won't
+    /// make (beside the old one of the same name, say: each would wait for the other).
+    pub(super) fn of(s: &Session, account: Id) -> TakenOut {
+        let mb = &s.mailbox;
+        let archive = mb.archive_of(account).or_else(|| mb.archive_owner(account)).map(|a| a.id);
+        let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
+        let mut to: HashMap<Id, Option<String>> = HashMap::new();
+        let mut from: HashSet<&str> = HashSet::new();
+        for m in mb.messages.values() {
+            let out = m.moving_out.as_ref().filter(|out| out.account == account && !out.left && !out.folder.is_empty());
+            if let Some(out) = out.filter(|out| !s.graph_unfetchable.contains(&(account, out.id.clone()))) {
+                from.insert(&out.folder);
+            }
+            let Some(server) = m.server.as_ref().filter(|server| !server.gone && !server.id.is_empty()) else { continue };
+            let here = m.account == account || Some(m.account) == archive;
+            if !here || Some(m.folder) == outbox || server.refused_move == Some(m.folder) {
+                continue;
+            }
+            let there = || destination(mb, m.account, m.folder).filter(|_| !not_made(s, m.folder)).map(|(id, _)| id);
+            if to.entry(m.folder).or_insert_with(there).as_ref().is_some_and(|to| *to != server.folder) {
+                from.insert(&server.folder);
+            }
+        }
+        let mut out = TakenOut::default();
+        for queued in &mb.queued {
+            match queued {
+                Queued::CopyMessage { account: a, id, copy, .. } if *a == account => {
+                    let Some(copy) = mb.message(*copy).filter(|m| m.account == account) else { continue };
+                    let copies = if not_made(s, copy.folder) { &mut out.uncopied } else { &mut out.messages };
+                    copies.insert(Shown::key(id));
+                }
+                // (One deleted in the folder itself is among what was shown of it.)
+                Queued::DeleteMessage { account: a, kept: Some(kept), .. } if *a == account && mb.folder(kept.folder).is_some() => {
+                    from.extend(kept.server.as_ref().map(|server| server.folder.as_str()));
+                }
+                _ => {}
+            }
+        }
+        out.folders = from.into_iter().map(Shown::key).collect();
+        out
+    }
+
+    /// Whether the deletion of the folder that `shown` is of waits for any of it.
+    pub(super) fn holds(&self, shown: &Shown) -> bool {
+        let any = |of: &HashSet<u64>, keys: &[u64]| !of.is_empty() && keys.iter().any(|key| of.contains(key));
+        any(&self.folders, &shown.folders) || any(&self.messages, &shown.messages)
+    }
+
+    /// Takes out of `shown` the messages whose copy the server can't make yet: the check before the
+    /// deletion keeps the folder for them, as for mail that was moved.
+    pub(super) fn keep_uncopied(&self, shown: &mut Shown) {
+        if !self.uncopied.is_empty() {
+            shown.messages.retain(|key| !self.uncopied.contains(key));
+        }
+    }
+}
+
+/// Whether `folder`, or one above it, is still to be made on its server, which refused twice to make
+/// it by the name it has: once may be for a reason that passes, and the owner may give it another.
+fn not_made(s: &Session, folder: Id) -> bool {
+    let unmade = |id: Id| s.mailbox.folder(id).filter(|f| f.server.is_none());
+    let refused = |f: &Folder| s.not_made.get(&f.id).is_some_and(|(name, times)| *times > 1 && *name == f.name);
+    !s.not_made.is_empty() && std::iter::successors(unmade(folder), |f| f.parent.and_then(unmade)).take(64).any(refused)
 }
 
 /// Whether `f`, which has no server id, is a special folder of an Exchange server account that

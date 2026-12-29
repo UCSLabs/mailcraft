@@ -1805,6 +1805,10 @@ pub struct Session {
     /// JMAP, said it no longer has), by account and server id: the background passes them over
     /// (opening one still asks). Never saved.
     pub(crate) graph_unfetchable: std::collections::HashSet<(Id, String)>,
+    /// The folders made here that their server wouldn't make, each with the name it was asked for by
+    /// and how many times: a folder deleted here isn't kept waiting for mail that goes into one
+    /// refused twice ([`crate::cmd::graph_up::TakenOut`], #3545).
+    pub(crate) not_made: std::collections::HashMap<Id, (String, u8)>,
     /// Messages fetched whole this session although they are outside their account's mail to
     /// keep offline (the owner opened, answered or saved one, #143): kept in full until the
     /// mailbox is opened again, then back to their headers and preview. Never saved.
@@ -2293,6 +2297,7 @@ impl Session {
             ews_run_read: Default::default(),
             run_had: Default::default(),
             graph_unfetchable: Default::default(),
+            not_made: Default::default(),
             kept_for_now: Default::default(),
             openings: 0,
             restored: 0,
@@ -5614,6 +5619,7 @@ impl Session {
         self.jmap_read.clear();
         self.jmap_calendars_read.clear();
         self.auto_replies.clear();
+        self.not_made.clear();
         // When a calendar server was asked, and what of it was read, is of the old mailbox's accounts.
         self.dav_listed.clear();
         self.dav_asked.clear();

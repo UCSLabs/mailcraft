@@ -54,6 +54,9 @@ pub struct RoundDriver {
     pub light_next: HashSet<Id>,
     /// Per account: how much was still waiting after its last run, and when that was.
     pub push_seen: HashMap<Id, (usize, f64)>,
+    /// Accounts whose run under way made way for a change that is still to go
+    /// ([`RoundDriver::more_to_go`]).
+    pub more: HashSet<Id>,
 }
 
 impl RoundDriver {
@@ -70,6 +73,7 @@ impl RoundDriver {
         self.push_only_next.retain(|a| !gone.contains(a));
         self.light_next.retain(|a| !gone.contains(a));
         self.push_seen.retain(|a, _| !gone.contains(a));
+        self.more.retain(|a| !gone.contains(a));
     }
 
     /// Everything that waits its turn is let go of (a run stopped, a mailbox replaced).
@@ -177,7 +181,15 @@ impl RoundDriver {
 
     /// A run of `account` is over: `count` still waits to go to its server, seen at `now`.
     pub fn note_pushed(&mut self, account: Id, count: usize, now: f64) {
+        // (Something of it could only go after what this run did: the next look starts one for it.)
+        let count = if self.more.remove(&account) { 0 } else { count };
         self.push_seen.insert(account, (count, now));
+    }
+
+    /// The run of `account` under way did what a change that still waits had to wait for: once it
+    /// is over, that goes without the wait a refusal is given.
+    pub fn more_to_go(&mut self, account: Id) {
+        self.more.insert(account);
     }
 
     /// What waits to go from `account` is not what its last run left undone: the next look starts

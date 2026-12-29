@@ -22,13 +22,14 @@ use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::sync::{
     ChangeOutcome, FolderChange, FolderChangeDone, FolderListing, GraphFetchRequest, GraphFetchResult, GraphFolder, GraphLink, GraphMailRequest,
-    GraphMailResult, MAX_DRAFTS, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_PLACES, MessageOutcome, SendOutcome, Shown, SyncPhase,
+    GraphMailResult, MAX_DRAFTS, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_PLACES, MessageChange, MessageChangeDone, MessageOutcome, SendOutcome,
+    Shown, SyncPhase,
 };
 use mailcraft_model::{AccountKind, Folder, FolderKind, Id, Mailbox, Queued, ServerFolder, listed_folder_name};
 use serde_json::{Value, json};
 
 use super::graph_down::{self, Down};
-use super::graph_up::{self, Refusals};
+use super::graph_up::{self, Refusals, TakenOut};
 use super::sync_progress::{self, Piece};
 use super::{bad, fail};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
@@ -72,7 +73,7 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
     // with its own ids (#70: the host asks `/users/{address}/…`, never `/me`): its drafts in its
     // own Drafts, what is sent from it through its own address, the copy in its Sent Items.
     let (drafts, sends) = (super::graph_drafts::draft_changes(s, account, MAX_DRAFTS).0, super::graph_send::sends(s, account));
-    let changes = folder_changes(&s.mailbox, account, MAX_FOLDER_CHANGES).0;
+    let changes = changes_to_ask(s, account);
     let makes = changes.iter().any(|c| matches!(c, FolderChange::Create { .. }));
     Ok(GraphMailRequest {
         account,
@@ -320,6 +321,89 @@ pub(super) fn folder_changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<Fo
     (changes, count)
 }
 
+/// The [`folder_changes`] a run of `account` asks its server for: a folder that mail is still to be
+/// taken out of there is deleted once that has gone up (#3545).
+pub(super) fn changes_to_ask(s: &Session, account: Id) -> Vec<FolderChange> {
+    let mut changes = folder_changes(&s.mailbox, account, MAX_FOLDER_CHANGES).0;
+    if changes.iter().any(|c| matches!(c, FolderChange::Delete { .. })) {
+        let taken_out = TakenOut::of(s, account);
+        changes.retain(|c| !matches!(c, FolderChange::Delete { shown, .. } if taken_out.holds(shown)));
+        for change in &mut changes {
+            if let FolderChange::Delete { shown, .. } = change {
+                taken_out.keep_uncopied(shown);
+            }
+        }
+    }
+    changes
+}
+
+/// Before `changes` and `messages`, the answers of `account`'s run, are taken in: how many deletions
+/// of folders wait for mail to be taken out of them, for each account in which any does. Of the
+/// account, and of the mailbox its server moves mail to and from (its online archive, or that one's
+/// owner).
+pub(super) fn held_deletions(s: &Session, account: Id, changes: &[FolderChangeDone], messages: &[MessageChangeDone]) -> Vec<(Id, usize)> {
+    if changes.is_empty() && messages.is_empty() {
+        return Vec::new();
+    }
+    let mb = &s.mailbox;
+    let other = mb.archive_of(account).or_else(|| mb.archive_owner(account)).map(|a| a.id);
+    std::iter::once(account).chain(other).map(|account| (account, held_of(s, account))).filter(|(_, held)| *held > 0).collect()
+}
+
+fn held_of(s: &Session, account: Id) -> usize {
+    let mut deletions = s.mailbox.queued.iter().filter_map(|q| match q {
+        Queued::DeleteFolder { account: a, shown, .. } if *a == account => Some(shown),
+        _ => None,
+    });
+    let Some(first) = deletions.next() else { return 0 };
+    let taken_out = TakenOut::of(s, account);
+    std::iter::once(first).chain(deletions).filter(|shown| taken_out.holds(shown)).count()
+}
+
+/// The answers of `account`'s run, `changes` and `messages`, were taken in: a deletion of `held`
+/// ([`held_deletions`]) that waits for nothing any more isn't what a run left undone, and goes with
+/// one of its own, without the wait a refusal is given (#3545).
+pub(super) fn deletions_follow(s: &mut Session, account: Id, held: &[(Id, usize)], changes: &[FolderChangeDone], messages: &[MessageChangeDone]) {
+    for done in changes {
+        let FolderChange::Create { folder, name, .. } = &done.change else { continue };
+        if matches!(done.outcome, ChangeOutcome::Done { .. }) {
+            s.not_made.remove(folder);
+            continue;
+        }
+        let (refused, times) = s.not_made.entry(*folder).or_default();
+        if refused != name {
+            (*refused, *times) = (name.clone(), 0);
+        }
+        *times = times.saturating_add(1);
+    }
+    // A copy the server refused is gone here too: the message it was to be made of is all there is,
+    // and keeps the folder it is in.
+    let not_copied: HashSet<u64> = messages
+        .iter()
+        .filter(|done| matches!(done.outcome, MessageOutcome::Refused { .. }))
+        .filter_map(|done| if let MessageChange::Copy { id, .. } = &done.change { Some(Shown::key(id)) } else { None })
+        .collect();
+    if !not_copied.is_empty() {
+        for queued in &mut s.mailbox.queued {
+            if let Queued::DeleteFolder { account: a, shown, .. } = queued
+                && *a == account
+            {
+                shown.messages.retain(|key| !not_copied.contains(key));
+            }
+        }
+    }
+    for (of, was) in held {
+        if held_of(s, *of) >= *was {
+            continue;
+        }
+        if *of == account {
+            s.driver.round.more_to_go(account);
+        } else {
+            s.driver.round.push_again_soon(*of, 1, 0.0);
+        }
+    }
+}
+
 fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = p::id(v, "account")
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind == AccountKind::Microsoft).map(|a| a.id))
@@ -501,6 +585,7 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
     }
     let mut taken = Taken::default();
     let mut errors = result.errors.clone();
+    let held = held_deletions(s, account, &result.changes, &result.messages);
     errors.extend(changes_done(&mut s.mailbox, account, &result.changes, s.interface_language, &mut taken));
     // The changes of messages (R3.3): a refusal is said once per kind of change and reason, and
     // the status says it at the end of the run.
@@ -516,6 +601,7 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
             s.graph_index = Default::default();
         }
     }
+    deletions_follow(s, account, &held, &result.changes, &result.messages);
     // What was made here from another mailbox of the same owner's (#70).
     for done in &result.placed {
         if super::graph_place::place_done(&mut s.mailbox, account, done, &mut refusals) {
