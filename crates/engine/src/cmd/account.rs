@@ -1768,6 +1768,7 @@ pub fn sign_in_identity(a: &Account) -> String {
         keep_offline: _,
         graph_switch: _,
         opened_calendars: _,
+        opened_public: _,
         listed_twice: _,
         sender_addresses: _,
         sender_state: _,

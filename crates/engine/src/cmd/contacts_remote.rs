@@ -296,14 +296,15 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
     // nobody's change to lose, and its contacts keep their link to the server through the table
     // below (#1270 review).)
     let reopened: Vec<(Id, String)> = mailbox
-        .accounts
-        .iter()
+        .account_rows()
+        .into_iter()
         .flat_map(|a| {
             let shown_now = now.account(a.id);
             a.opened_public
                 .iter()
-                .filter(move |o| shown_now.is_none_or(|n| !n.opened_public.iter().any(|p| p.id == o.id)))
-                .map(move |o| (a.id, o.id.clone()))
+                .filter(|o| shown_now.is_none_or(|n| !n.opened_public.iter().any(|p| p.id == o.id)))
+                .map(|o| (a.id, o.id.clone()))
+                .collect::<Vec<_>>()
         })
         .collect();
     let books: Vec<ContactFolder> = if reopened.is_empty() {
