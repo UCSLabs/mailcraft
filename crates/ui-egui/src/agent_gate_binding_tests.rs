@@ -275,6 +275,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.dockBadge", r#"{"value": false}"#, Setup::None),
     ("ui.repliesInWindow", "{}", Setup::None),
     ("ui.attachmentPictures", "{}", Setup::None),
+    ("ui.removeTrackingCodes", "{}", Setup::None),
     ("ui.swipeAction", r#"{"direction": "left", "action": "archive"}"#, Setup::None),
     ("ui.updateCheck", "{}", Setup::None),
     ("ui.updateInstall", "{}", Setup::None),

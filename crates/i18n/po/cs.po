@@ -722,6 +722,12 @@ msgid "A condition, or the exceptions of one kind together, can look for at most
 msgstr "Podmínka nebo výjimky jednoho druhu dohromady mohou hledat nejvýše 20 slov nebo adres."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr "Kontakt, který agent vytvořil nebo mu přidal adresu, se započítá až po vaší úpravě."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
@@ -1164,6 +1170,12 @@ msgstr "Textový soubor podpisu může mít nejvýše 10 000 znaků."
 #, fuzzy
 msgid "A time zone of its own"
 msgstr "Vlastní časové pásmo"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "Sledovací odkaz, který vede přes server odesílatele nebo bezpečnostní služby, o vašem kliknutí jim stále dá vědět."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -5149,11 +5161,17 @@ msgstr "Kopírovat položky"
 msgid "Copy Link"
 msgstr "Kopírovat odkaz"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Kopírovat adresu odkazu"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Kopírovat původní odkaz"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15362,6 +15380,12 @@ msgstr "Otevřít soubor poštovní schránky"
 msgid "Open Microsoft's page"
 msgstr "Otevřít stránku Microsoftu"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Otevřít původní odkaz"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17352,6 +17376,12 @@ msgstr "Odebrat je"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Odstraňovat sledovací kódy z odkazů"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "Odebrat váš importovaný klíč"
 
@@ -17490,6 +17520,12 @@ msgstr "Odebrat tuto podmínku"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "Odebrat tuto výjimku"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Odstraňovat sledovací kódy z odkazů, které otevírám nebo kopíruji"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26510,6 +26546,12 @@ msgstr "Celková velikost"
 msgid "Tracking"
 msgstr "Sledování"
 
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "Sledovací kódy odebrány"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -26603,8 +26645,8 @@ msgstr "Vypnuto vaší organizací"
 #. interface
 #: crates/ui-egui/src/options/reading.rs
 #, fuzzy
-msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
-msgstr "Po vypnutí se nové nikdy nezapisují na disk. Již uložené zůstanou, dokud je nevymažete."
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
+msgstr "Po vypnutí se nové obrázky nikdy nezapisují na disk, takže servery mohou vidět více otevření. Uložené zůstanou, dokud je nevymažete."
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
@@ -30265,6 +30307,12 @@ msgstr "poslední"
 #, fuzzy
 msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "propojit účet GNOME pomocí importu účtů z GNOME"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
+msgstr "odkazy, webové adresy, soukromí, utm, fbclid, gclid"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -36616,6 +36664,14 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+#~ msgstr "Odebere z odkazu známé kódy, například utm_source, fbclid a gclid. Sledovací odkaz, který vede přes server odesílatele nebo bezpečnostní služby, o vašem kliknutí jim stále dá vědět."
+
+#, fuzzy
+#~ msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+#~ msgstr "Po vypnutí se nové nikdy nezapisují na disk. Již uložené zůstanou, dokud je nevymažete."
 
 #, fuzzy
 #~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."

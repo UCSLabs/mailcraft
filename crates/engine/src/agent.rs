@@ -714,6 +714,7 @@ const SETTINGS: &[&str] = &[
     "ui.dockBadge",
     "ui.repliesInWindow",
     "ui.attachmentPictures",
+    "ui.removeTrackingCodes",
     "ui.swipeAction",
     "ui.updateCheck",
     "ui.updateInstall",

@@ -718,6 +718,12 @@ msgid "A condition, or the exceptions of one kind together, can look for at most
 msgstr "1 つの条件、または同じ種類の例外では、最大 20 個の単語またはアドレスを検索できます。"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr "エージェントが作成した連絡先や、エージェントがアドレスを追加した連絡先は、編集するまで対象になりません。"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
@@ -1160,6 +1166,12 @@ msgstr "テキストの署名ファイルは 10,000 文字までです。"
 #, fuzzy
 msgid "A time zone of its own"
 msgstr "独自のタイム ゾーン"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "送信者やセキュリティサービスのサーバーを経由するトラッキングリンクでは、クリックしたことは引き続き相手に伝わります。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -5137,11 +5149,17 @@ msgstr "アイテムのコピー"
 msgid "Copy Link"
 msgstr "リンクのコピー"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "リンク アドレスのコピー"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "元のリンクをコピー"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15310,6 +15328,12 @@ msgstr "メールボックス ファイルを開く"
 msgid "Open Microsoft's page"
 msgstr "Microsoft のページを開く"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "元のリンクを開く"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17298,6 +17322,12 @@ msgstr "削除する"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "リンクからトラッキングコードを削除"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "インポートした自分の鍵の削除"
 
@@ -17436,6 +17466,12 @@ msgstr "この条件を削除"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "この例外を削除"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "開くリンクやコピーするリンクからトラッキングコードを削除する"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26390,6 +26426,12 @@ msgstr "合計サイズ"
 msgid "Tracking"
 msgstr "追跡"
 
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "トラッキングコードを削除しました"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -26483,8 +26525,8 @@ msgstr "組織によって無効にされています"
 #. interface
 #: crates/ui-egui/src/options/reading.rs
 #, fuzzy
-msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
-msgstr "オフにすると、新しい画像はディスクに一切書き込まれません。すでに保存された画像は、消去するまで残ります。"
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
+msgstr "オフにすると、新しい画像はディスクに書き込まれないため、サーバーにはより多くの開封が見える場合があります。保存済みの画像は消去するまで残ります。"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
@@ -30119,6 +30161,12 @@ msgstr "最終"
 #, fuzzy
 msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "GNOME からアカウントをインポートして GNOME アカウントをリンクする"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
+msgstr "リンク, ウェブアドレス, プライバシー, 追跡, utm, fbclid, gclid"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -36146,6 +36194,14 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+#~ msgstr "utm_source、fbclid、gclid などの既知のコードをリンクから取り除きます。送信者やセキュリティサービスのサーバーを経由するトラッキングリンクでは、クリックしたことは引き続き相手に伝わります。"
+
+#, fuzzy
+#~ msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+#~ msgstr "オフにすると、新しい画像はディスクに一切書き込まれません。すでに保存された画像は、消去するまで残ります。"
 
 #, fuzzy
 #~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."

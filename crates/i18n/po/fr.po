@@ -636,6 +636,12 @@ msgid "A condition, or the exceptions of one kind together, can look for at most
 msgstr "Une condition, ou les exceptions d'un même type ensemble, peut rechercher au plus 20 mots ou adresses."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr "Un contact créé par un agent, ou auquel un agent a ajouté une adresse, est pris en compte seulement après votre modification."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "A contact's card keeps at most 32 certificates and keys"
 msgstr "La fiche d'un contact conserve au plus 32 certificats et clés"
@@ -1023,6 +1029,12 @@ msgstr "Un fichier de signature texte contient au plus 10 000 caractères."
 #, fuzzy
 msgid "A time zone of its own"
 msgstr "Un fuseau horaire propre"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "Un lien de suivi qui passe par le serveur de l’expéditeur ou d’un service de sécurité les informe toujours de votre clic."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -4799,11 +4811,17 @@ msgstr "Copier les éléments"
 msgid "Copy Link"
 msgstr "Copier le lien"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Copier l'adresse du lien"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Copier le lien d’origine"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -14832,6 +14850,12 @@ msgstr "Ouvrir un fichier de boîte aux lettres"
 msgid "Open Microsoft's page"
 msgstr "Ouvrir la page de Microsoft"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Ouvrir le lien d’origine"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -16793,6 +16817,12 @@ msgstr "Les supprimer"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Retirer les codes de suivi des liens"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "Supprimer votre clé importée"
 
@@ -16930,6 +16960,12 @@ msgstr "Supprimer cette condition"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "Supprimer cette exception"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Retirer les codes de suivi des liens que j’ouvre ou copie"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -25840,6 +25876,12 @@ msgstr "Taille totale"
 msgid "Tracking"
 msgstr "Suivi"
 
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "Codes de suivi retirés"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid "Translate"
@@ -25932,8 +25974,8 @@ msgstr "Désactivé par votre organisation"
 #. interface
 #: crates/ui-egui/src/options/reading.rs
 #, fuzzy
-msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
-msgstr "Si cette option est désactivée, les nouvelles ne sont jamais écrites sur le disque. Celles déjà conservées restent jusqu'à ce que vous les effaciez."
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
+msgstr "Si cette option est désactivée, les nouvelles ne sont jamais écrites sur le disque et les serveurs peuvent voir davantage d'ouvertures. Celles conservées restent jusqu'à ce que vous les effaciez."
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
@@ -29534,6 +29576,12 @@ msgstr "dernier"
 #, fuzzy
 msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "lier un compte GNOME via Importer des comptes depuis GNOME"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
+msgstr "liens, adresses web, confidentialité, vie privée, nettoyer, utm, fbclid, gclid"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -35710,6 +35758,14 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+#~ msgstr "Retire d’un lien les codes connus, comme utm_source, fbclid et gclid. Un lien de suivi qui passe par le serveur de l’expéditeur ou d’un service de sécurité les informe toujours de votre clic."
+
+#, fuzzy
+#~ msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+#~ msgstr "Si cette option est désactivée, les nouvelles ne sont jamais écrites sur le disque. Celles déjà conservées restent jusqu'à ce que vous les effaciez."
 
 #, fuzzy
 #~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."

@@ -105,12 +105,12 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
             // One colour: the icons of the bar are line drawings, lit when theirs is the module in view.
             let ink = if active { t.accent_text } else { t.icon };
             icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(24.0, 24.0)), icon, ink, ink);
-            let sc = crate::widgets::shortcut_text(app, id);
+            let tip = switch_tip(app, m, id);
             if takes && let Some(drag) = resp.dnd_release_payload::<crate::mail_view::MessageDrag>() {
                 drop_on_module(app, m, &drag.0);
             }
             window_menu(app, &resp, m);
-            if crate::widgets::tip(resp, format!("{} ({sc})", tl!(switch_label(m, id)))).clicked() {
+            if crate::widgets::tip(resp, tip).clicked() {
                 let _ = app.run(id, json!({}));
                 crate::backstage::leave(app);
             }
@@ -123,6 +123,13 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
             resp.on_hover_text(format!("{name}: {}", tl!("Pending development")));
         }
     });
+}
+
+/// The tooltip of the button for the module `m`: its name, and its shortcut where that does it (not
+/// over File, which keeps the keys to itself).
+pub(crate) fn switch_tip(app: &MailApp, m: Module, id: &'static str) -> String {
+    let name = tl!(switch_label(m, id));
+    if crate::keys::file_is_open(app) { name.to_owned() } else { format!("{name} ({})", crate::widgets::shortcut_text(app, id)) }
 }
 
 /// A right-click on the module `m` in the bar or the row: Open in New Window (#287), for those that
@@ -311,9 +318,9 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
                 // chosen (AccessKit's `selected`), not switched on, as the Gmail tabs are.
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                 ui.ctx().accesskit_node_builder(resp.id, |node| node.set_selected(active));
-                let sc = crate::widgets::shortcut_text(app, id);
+                let tip = switch_tip(app, m, id);
                 window_menu(app, &resp, m);
-                if crate::widgets::tip(resp, format!("{name} ({sc})")).clicked() {
+                if crate::widgets::tip(resp, tip).clicked() {
                     let _ = app.run(id, json!({}));
                     crate::backstage::leave(app);
                 }

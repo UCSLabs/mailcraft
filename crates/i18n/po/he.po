@@ -718,6 +718,12 @@ msgid "A condition, or the exceptions of one kind together, can look for at most
 msgstr "תנאי, או כל החריגות מסוג אחד יחד, יכולים לחפש עד 20 מילים או כתובות."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr "איש קשר שסוכן יצר או נתן לו כתובת אינו נחשב עד לעריכתו."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
@@ -1160,6 +1166,12 @@ msgstr "קובץ חתימה טקסטואלי מוגבל לעד 10,000 תווים
 #, fuzzy
 msgid "A time zone of its own"
 msgstr "אזור זמן משלו"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "קישור מעקב שעובר דרך השרת של השולח או של שירות אבטחה עדיין מודיע להם על הלחיצה שלך."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -5143,11 +5155,17 @@ msgstr "העתקת פריטים"
 msgid "Copy Link"
 msgstr "העתקת קישור"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "העתקת כתובת קישור"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "העתקת הקישור המקורי"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15336,6 +15354,12 @@ msgstr "פתיחת קובץ תיבת דואר"
 msgid "Open Microsoft's page"
 msgstr "פתיחת הדף של Microsoft"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "פתיחת הקישור המקורי"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17325,6 +17349,12 @@ msgstr "הסרה"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "הסרת קודי מעקב מקישורים"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "הסרת המפתח המיובא"
 
@@ -17463,6 +17493,12 @@ msgstr "הסרת תנאי זה"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "הסרת חריגה זו"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "להסיר קודי מעקב מקישורים שאני פותח או מעתיק"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26450,6 +26486,12 @@ msgstr "גודל כולל"
 msgid "Tracking"
 msgstr "מעקב"
 
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "קודי המעקב הוסרו"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -26543,8 +26585,8 @@ msgstr "כובה על ידי הארגון"
 #. interface
 #: crates/ui-egui/src/options/reading.rs
 #, fuzzy
-msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
-msgstr "כשהאפשרות כבויה, תמונות חדשות לעולם אינן נכתבות לדיסק. אלה שכבר נשמרו נשארות עד לניקוין."
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
+msgstr "כשהאפשרות כבויה, תמונות חדשות אינן נכתבות לדיסק, ולכן שרתים עשויים לראות יותר פתיחות. אלה שנשמרו נשארות עד לניקוין."
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
@@ -30195,6 +30237,12 @@ msgstr "האחרון"
 #, fuzzy
 msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "קישור חשבון GNOME דרך ייבוא חשבונות מ-GNOME"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
+msgstr "קישורים, כתובות אינטרנט, פרטיות, ניקוי, utm, fbclid, gclid"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -36384,6 +36432,14 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+#~ msgstr "מסיר מקישור את הקודים המוכרים, כגון utm_source, ‏fbclid ו־gclid. קישור מעקב שעובר דרך השרת של השולח או של שירות אבטחה עדיין מודיע להם על הלחיצה שלך."
+
+#, fuzzy
+#~ msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+#~ msgstr "כשהאפשרות כבויה, תמונות חדשות לעולם אינן נכתבות לדיסק. אלה שכבר נשמרו נשארות עד לניקוין."
 
 #, fuzzy
 #~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."

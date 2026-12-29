@@ -722,6 +722,12 @@ msgid "A condition, or the exceptions of one kind together, can look for at most
 msgstr "Egy feltétel, illetve az azonos fajtájú kivételek együtt legfeljebb 20 szót vagy címet kereshetnek."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr "Az ügynök által létrehozott vagy címmel kiegészített névjegy csak az Ön módosítása után számít."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
@@ -1164,6 +1170,12 @@ msgstr "A szöveges aláírásfájl legfeljebb 10 000 karakter lehet."
 #, fuzzy
 msgid "A time zone of its own"
 msgstr "Saját időzóna"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "A feladó vagy egy biztonsági szolgáltatás kiszolgálóján átmenő nyomkövető hivatkozás továbbra is jelzi nekik a kattintását."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -5139,11 +5151,17 @@ msgstr "Másolás"
 msgid "Copy Link"
 msgstr "Hivatkozás másolása"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Linkcím másolása"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Eredeti hivatkozás másolása"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15314,6 +15332,12 @@ msgstr "Postafiókfájl megnyitása"
 msgid "Open Microsoft's page"
 msgstr "A Microsoft oldalának megnyitása"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Eredeti hivatkozás megnyitása"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17299,6 +17323,12 @@ msgstr "Eltávolítás"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Nyomkövető kódok eltávolítása a hivatkozásokból"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "Az importált kulcs eltávolítása"
 
@@ -17437,6 +17467,12 @@ msgstr "Feltétel eltávolítása"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "A kivétel eltávolítása"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Nyomkövető kódok eltávolítása a megnyitott vagy másolt hivatkozásokból"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26416,6 +26452,12 @@ msgstr "Teljes méret"
 msgid "Tracking"
 msgstr "Nyomon követés"
 
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "Nyomkövető kódok eltávolítva"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -26509,8 +26551,8 @@ msgstr "A szervezeted kikapcsolta."
 #. interface
 #: crates/ui-egui/src/options/reading.rs
 #, fuzzy
-msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
-msgstr "Kikapcsolva az újak soha nem kerülnek lemezre. A már elmentettek megmaradnak, amíg nem törli őket."
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
+msgstr "Kikapcsolva az újak soha nem kerülnek lemezre, így a kiszolgálók több megnyitást láthatnak. A már elmentettek megmaradnak, amíg nem törli őket."
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
@@ -30155,6 +30197,12 @@ msgstr "utolsó"
 #, fuzzy
 msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "kapcsoljon össze egy GNOME-fiókot a Fiókok importálása GNOME-ból funkcióval"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
+msgstr "hivatkozások, webcímek, adatvédelem, tisztítás, utm, fbclid, gclid"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -36344,6 +36392,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+#~ msgstr "Eltávolítja a hivatkozásból az ismert kódokat, például az utm_source, fbclid és gclid kódot. A feladó vagy egy biztonsági szolgáltatás kiszolgálóján átmenő nyomkövető hivatkozás továbbra is jelzi nekik a kattintását."
+
+#, fuzzy
+#~ msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+#~ msgstr "Kikapcsolva az újak soha nem kerülnek lemezre. A már elmentettek megmaradnak, amíg nem törli őket."
 
 #, fuzzy
 #~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."

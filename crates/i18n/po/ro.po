@@ -722,6 +722,12 @@ msgid "A condition, or the exceptions of one kind together, can look for at most
 msgstr "O condiție, sau excepțiile de un singur tip luate împreună, pot căuta cel mult 20 de cuvinte sau adrese."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr "Un contact creat de un agent sau căruia agentul i-a adăugat o adresă este luat în considerare doar după ce îl editați."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
@@ -1164,6 +1170,12 @@ msgstr "Un fișier de semnătură text are cel mult 10.000 de caractere."
 #, fuzzy
 msgid "A time zone of its own"
 msgstr "Un fus orar propriu"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "Un link de urmărire care trece prin serverul expeditorului sau al unui serviciu de securitate tot îi anunță despre clicul dvs."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -5149,11 +5161,17 @@ msgstr "Copiere elemente"
 msgid "Copy Link"
 msgstr "Copiere link"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Copiere adresă link"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Copiază linkul original"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15360,6 +15378,12 @@ msgstr "Deschidere fișier cutie poștală"
 msgid "Open Microsoft's page"
 msgstr "Deschide pagina Microsoft"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Deschide linkul original"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17350,6 +17374,12 @@ msgstr "Elimină"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Elimină codurile de urmărire din linkuri"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "Eliminare cheie importată"
 
@@ -17488,6 +17518,12 @@ msgstr "Eliminați această condiție"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "Eliminați această excepție"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Elimină codurile de urmărire din linkurile pe care le deschid sau le copiez"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26508,6 +26544,12 @@ msgstr "Dimensiune totală"
 msgid "Tracking"
 msgstr "Urmărire"
 
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "Codurile de urmărire au fost eliminate"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -26601,8 +26643,8 @@ msgstr "Dezactivat de organizația dvs."
 #. interface
 #: crates/ui-egui/src/options/reading.rs
 #, fuzzy
-msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
-msgstr "Dacă opțiunea e dezactivată, cele noi nu se scriu niciodată pe disc. Cele deja păstrate rămân până le ștergeți."
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
+msgstr "Când este dezactivat, cele noi nu se scriu niciodată pe disc, deci serverele pot vedea mai multe deschideri. Cele păstrate rămân până le ștergeți."
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
@@ -30260,6 +30302,12 @@ msgstr "ultima"
 #, fuzzy
 msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "conectați un cont GNOME prin Import conturi din GNOME"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
+msgstr "linkuri, adrese web, confidențialitate, curățare, utm, fbclid, gclid"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -36610,6 +36658,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+#~ msgstr "Scoate dintr-un link codurile cunoscute, precum utm_source, fbclid și gclid. Un link de urmărire care trece prin serverul expeditorului sau al unui serviciu de securitate tot îi anunță despre clicul dvs."
+
+#, fuzzy
+#~ msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+#~ msgstr "Dacă opțiunea e dezactivată, cele noi nu se scriu niciodată pe disc. Cele deja păstrate rămân până le ștergeți."
 
 #, fuzzy
 #~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."

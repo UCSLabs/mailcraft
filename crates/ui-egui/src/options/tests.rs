@@ -541,7 +541,8 @@ fn what_leaves_the_computer_is_in_the_tooltips() {
     assert!(tip(app, "Download pictures in mail automatically").contains("tells its sender that you opened the message, and when"));
     let contacts = tip(app, "Download pictures in mail from people in my contacts");
     assert!(contacts.contains("Tells them that you opened the message, and when") && contacts.contains("never in Junk E-mail"), "{contacts}");
-    assert!(tip(app, "Keep downloaded pictures on this computer").contains("never written to disk"));
+    assert!(tip(app, "Keep downloaded pictures on this computer").contains("never written to disk, so servers may see more openings"));
+    assert!(tip(app, "Remove tracking codes from links I open or copy").contains("still tells them of your click"));
     assert!(tip(app, "Preview attachments").contains("with your permissions"));
     assert!(tip(app, "Remember passwords and sign-ins on this computer").contains("never in the mailbox or its settings"));
 }
@@ -584,6 +585,38 @@ fn what_the_owner_must_know_first_is_in_sight() {
     assert!(in_sight(&w, "GnuPG isn't installed") && in_sight(&w, "no place MailCraft knows for S/MIME certificates"));
     open(&mut w, Section::General);
     assert_eq!(in_sight(&w, "On Wayland, this needs XWayland"), cfg!(any(target_os = "linux", target_os = "freebsd")));
+}
+
+/// Undo and Redo in the title bar change what File covers, so they do nothing there, as their keys.
+#[test]
+fn undo_in_the_title_bar_does_nothing_over_file() {
+    let mut w = full();
+    let deleted = |w: &Window| w.state().session.can_undo();
+    let id = w.state().session.sel.messages.last().copied().expect("a message is selected");
+    let folder = |w: &Window| w.state().session.mailbox.message(id).map(|m| m.folder);
+    let before = folder(&w);
+    w.state_mut().execute("mail.delete", json!({"id": id})).unwrap();
+    w.run_steps(3);
+    let gone = folder(&w);
+    assert!(gone != before && deleted(&w));
+    open(&mut w, Section::General);
+    let undo = w.state().hit.rect("qat", crate::ribbon::hit_id("edit.undo")).expect("Undo in the title bar").center();
+    testing::click(&mut w, undo, PointerButton::Primary, 1);
+    assert_eq!(folder(&w), gone, "over File");
+    crate::backstage::leave(w.state_mut());
+    w.run_steps(3);
+    testing::click(&mut w, undo, PointerButton::Primary, 1);
+    assert_eq!(folder(&w), before, "with File left");
+}
+
+/// A module's tooltip names its shortcut only where the shortcut does something.
+#[test]
+fn a_modules_tooltip_over_file_names_no_shortcut() {
+    let mut w = full();
+    let tip = |w: &Window| crate::nav::switch_tip(w.state(), mailcraft_engine::Module::Calendar, "view.calendar");
+    assert!(tip(&w).contains('('), "{}", tip(&w));
+    open(&mut w, Section::General);
+    assert!(!tip(&w).contains('('), "{}", tip(&w));
 }
 
 /// A command chosen in Search commands acts on what File covers, so File isn't left over it.
@@ -651,6 +684,7 @@ fn every_setting_is_there_and_runs_its_command() {
         ("Mark as read in the reading pane", "file.options"),
         ("Mark it as read", "file.options"),
         ("After moving or deleting", "file.options"),
+        ("Remove tracking codes from links I open or copy", "ui.removeTrackingCodes"),
         ("Download pictures in mail automatically", "ui.downloadPicturesAutomatically"),
         ("Download pictures in mail from people in my contacts", "ui.downloadPicturesFromContacts"),
         ("Show picture attachments as pictures", "ui.attachmentPictures"),

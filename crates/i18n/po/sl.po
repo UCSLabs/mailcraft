@@ -725,6 +725,12 @@ msgid "A condition, or the exceptions of one kind together, can look for at most
 msgstr "Pogoj ali izjeme iste vrste skupaj lahko iščejo največ 20 besed ali naslovov."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr "Stik, ki ga je ustvaril ali mu dodal naslov agent, ne šteje, dokler ga ne uredite."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
@@ -1167,6 +1173,12 @@ msgstr "Datoteka z besedilnim podpisom ima lahko največ 10.000 znakov."
 #, fuzzy
 msgid "A time zone of its own"
 msgstr "Lasten časovni pas"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "Sledilna povezava, ki gre prek strežnika pošiljatelja ali varnostne storitve, jim še vedno sporoči vaš klik."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -5158,11 +5170,17 @@ msgstr "Kopiraj elemente"
 msgid "Copy Link"
 msgstr "Kopiraj povezavo"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Kopiraj naslov povezave"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Kopiraj izvirno povezavo"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15391,6 +15409,12 @@ msgstr "Odpri datoteko nabiralnika"
 msgid "Open Microsoft's page"
 msgstr "Odpri Microsoftovo stran"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Odpri izvirno povezavo"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17382,6 +17406,12 @@ msgstr "Odstrani"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Odstranjuj sledilne kode iz povezav"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "Odstrani svoj uvoženi ključ"
 
@@ -17520,6 +17550,12 @@ msgstr "Odstrani ta pogoj"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "Odstrani to izjemo"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Odstranjuj sledilne kode iz povezav, ki jih odpiram ali kopiram"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26573,6 +26609,12 @@ msgstr "Skupna velikost"
 msgid "Tracking"
 msgstr "Sledenje"
 
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "Sledilne kode odstranjene"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -26666,8 +26708,8 @@ msgstr "Izklopila vaša organizacija"
 #. interface
 #: crates/ui-egui/src/options/reading.rs
 #, fuzzy
-msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
-msgstr "Če je izklopljeno, se nove nikoli ne zapišejo na disk. Že shranjene ostanejo, dokler jih ne počistite."
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
+msgstr "Ko je izklopljeno, se nove nikoli ne zapišejo na disk, zato lahko strežniki vidijo več odprtij. Shranjene ostanejo, dokler jih ne počistite."
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
@@ -30338,6 +30380,12 @@ msgstr "zadnji"
 #, fuzzy
 msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "povežite račun GNOME prek Uvozi račune iz GNOME"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
+msgstr "povezave, spletni naslovi, zasebnost, čiščenje, utm, fbclid, gclid"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -36851,6 +36899,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+#~ msgstr "Iz povezave odstrani znane kode, kot so utm_source, fbclid in gclid. Sledilna povezava, ki gre prek strežnika pošiljatelja ali varnostne storitve, jim še vedno sporoči vaš klik."
+
+#, fuzzy
+#~ msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+#~ msgstr "Če je izklopljeno, se nove nikoli ne zapišejo na disk. Že shranjene ostanejo, dokler jih ne počistite."
 
 #, fuzzy
 #~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."

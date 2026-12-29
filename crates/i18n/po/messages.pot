@@ -600,6 +600,11 @@ msgid "A condition, or the exceptions of one kind together, can look for at most
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "A contact's card keeps at most 32 certificates and keys"
 msgstr ""
@@ -967,6 +972,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "A time zone of its own"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
 msgstr ""
 
 #. interface
@@ -4270,9 +4280,14 @@ msgstr ""
 msgid "Copy Link"
 msgstr ""
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 msgid "Copy Link Address"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+msgid "Copy Original Link"
 msgstr ""
 
 #. command label
@@ -12717,6 +12732,11 @@ msgstr ""
 msgid "Open Microsoft's page"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+msgid "Open Original Link"
+msgstr ""
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 msgid "Open Picture"
@@ -14365,6 +14385,11 @@ msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+msgid "Remove Tracking Codes from Links"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
 msgid "Remove Your Imported Key"
 msgstr ""
 
@@ -14478,6 +14503,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Remove this exception"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Remove tracking codes from links I open or copy"
 msgstr ""
 
 #. interface
@@ -21932,6 +21962,11 @@ msgstr ""
 msgid "Tracking"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/links.rs
+msgid "Tracking codes removed"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid "Translate"
@@ -22009,7 +22044,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
-msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
 msgstr ""
 
 #. interface
@@ -25051,6 +25086,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 msgid "link a GNOME account through Import accounts from GNOME"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
 msgstr ""
 
 #. interface

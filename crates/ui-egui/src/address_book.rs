@@ -63,7 +63,7 @@ pub(crate) struct HeldList {
     pub(crate) error: Option<String>,
     /// Why the last download came back without what the account's own entry says its mailbox
     /// takes mail at (its organisation, [`mailcraft_model::organisation`]), when it failed: said
-    /// in File > Options > Mail whatever was read before.
+    /// in File > Options > Accounts and sync whatever was read before.
     pub(crate) organisation_error: Option<String>,
     /// What kept it from asking, said in `error`: once that has gone, it asks again at once.
     blocked: Option<Blocked>,

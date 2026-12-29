@@ -132,6 +132,14 @@ pub(super) static SETTINGS: &[Setting] = &[
         ..OPENING
     },
     Setting {
+        label: tl_later!("Remove tracking codes from links I open or copy"),
+        words: tl_later!("links, web addresses, privacy, utm, fbclid, gclid, clean"),
+        tip: tl_later!("A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."),
+        hit: "optionRemoveTrackingCodes",
+        kind: Kind::Switch { on: |app| app.ui.remove_tracking_codes, set: |app, on| run(app, "ui.removeTrackingCodes", json!({"value": on})) },
+        ..OPENING
+    },
+    Setting {
         label: tl_later!("Download pictures in mail automatically"),
         words: tl_later!("images, remote, tracking, privacy, external content"),
         tip: tl_later!("A picture on the web tells its sender that you opened the message, and when."),
@@ -179,7 +187,7 @@ pub(super) static SETTINGS: &[Setting] = &[
     Setting {
         label: tl_later!("Keep downloaded pictures on this computer"),
         words: tl_later!("cache, disk, images, privacy, offline"),
-        tip: tl_later!("Turned off, new ones are never written to disk. Those already kept stay until you clear them."),
+        tip: tl_later!("Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."),
         shown: |app| app.services.picture_cache.is_some(),
         kind: Kind::Switch { on: |app| app.ui.keep_pictures, set: |app, on| run(app, "ui.keepPictures", json!({"value": on})) },
         ..PICTURES

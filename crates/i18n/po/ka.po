@@ -719,6 +719,12 @@ msgid "A condition, or the exceptions of one kind together, can look for at most
 msgstr "პირობას, ან ერთი სახის გამონაკლისებს ერთად, შეუძლიათ მოძებნონ არაუმეტეს 20 სიტყვისა ან მისამართისა."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr "თუ კონტაქტი აგენტმა შექმნა ან მისამართი დაუმატა, ის არ გაითვალისწინება, სანამ კონტაქტს არ ჩაასწორებთ."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
@@ -1161,6 +1167,12 @@ msgstr "ტექსტური ხელმოწერის ფაილი 
 #, fuzzy
 msgid "A time zone of its own"
 msgstr "საკუთარი სასაათო სარტყელი"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "სათვალთვალო ბმული, რომელიც გამგზავნის ან უსაფრთხოების სერვისის სერვერზე გადის, თქვენი დაწკაპუნების შესახებ მათ მაინც ატყობინებს."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -5144,11 +5156,17 @@ msgstr "ელემენტების კოპირება"
 msgid "Copy Link"
 msgstr "ბმულის კოპირება"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "ბმულის მისამართის კოპირება"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "თავდაპირველი ბმულის კოპირება"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15337,6 +15355,12 @@ msgstr "საფოსტო ყუთის ფაილის გახსნ
 msgid "Open Microsoft's page"
 msgstr "Microsoft-ის გვერდის გახსნა"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "თავდაპირველი ბმულის გახსნა"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17326,6 +17350,12 @@ msgstr "წაშლა"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "სათვალთვალო კოდების მოცილება ბმულებიდან"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "თქვენი იმპორტირებული გასაღების წაშლა"
 
@@ -17464,6 +17494,12 @@ msgstr "ამ პირობის წაშლა"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "ამ გამონაკლისის წაშლა"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "სათვალთვალო კოდების მოცილება ბმულებიდან, რომლებსაც ვხსნი ან ვაკოპირებ"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26450,6 +26486,12 @@ msgstr "სულ ზომა"
 msgid "Tracking"
 msgstr "თვალის დევნება"
 
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "სათვალთვალო კოდები მოცილებულია"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -26543,8 +26585,8 @@ msgstr "გამორთულია თქვენი ორგანიზ�
 #. interface
 #: crates/ui-egui/src/options/reading.rs
 #, fuzzy
-msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
-msgstr "გამორთვისას ახალი სურათები დისკზე არასოდეს იწერება. უკვე შენახულები რჩება, სანამ არ გაასუფთავებთ."
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
+msgstr "გამორთვისას ახალი სურათები დისკზე არასოდეს ჩაიწერება, ამიტომ სერვერებმა შეიძლება მეტი გახსნა დაინახონ. შენახულები რჩება, სანამ არ გაასუფთავებთ."
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
@@ -30195,6 +30237,12 @@ msgstr "ბოლო"
 #, fuzzy
 msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "მიაბით GNOME ანგარიში „ანგარიშების იმპორტი GNOME-დან“-ის მეშვეობით"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
+msgstr "ბმულები, ვებმისამართები, კონფიდენციალურობა, გასუფთავება, utm, fbclid, gclid"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -36384,6 +36432,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+#~ msgstr "ბმულს აცილებს ცნობილ კოდებს, როგორებიცაა utm_source, fbclid და gclid. სათვალთვალო ბმული, რომელიც გამგზავნის ან უსაფრთხოების სერვისის სერვერზე გადის, თქვენი დაწკაპუნების შესახებ მათ მაინც ატყობინებს."
+
+#, fuzzy
+#~ msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+#~ msgstr "გამორთვისას ახალი სურათები დისკზე არასოდეს იწერება. უკვე შენახულები რჩება, სანამ არ გაასუფთავებთ."
 
 #, fuzzy
 #~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."

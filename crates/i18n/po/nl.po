@@ -716,6 +716,12 @@ msgid "A condition, or the exceptions of one kind together, can look for at most
 msgstr "Een voorwaarde, of de uitzonderingen van één soort samen, kan naar hoogstens 20 woorden of adressen zoeken."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr "Een contact dat een agent heeft gemaakt of waaraan die een adres heeft toegevoegd, telt pas mee nadat u het hebt bewerkt."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
@@ -1158,6 +1164,12 @@ msgstr "Een tekstbestand voor een handtekening mag maximaal 10.000 tekens bevatt
 #, fuzzy
 msgid "A time zone of its own"
 msgstr "Een eigen tijdzone"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "Een trackingkoppeling die via de server van de afzender of van een beveiligingsdienst loopt, meldt hun uw klik nog steeds."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -5002,10 +5014,16 @@ msgstr "Items kopiëren"
 msgid "Copy Link"
 msgstr "Koppeling kopiëren"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 msgid "Copy Link Address"
 msgstr "Koppelingsadres kopiëren"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Oorspronkelijke koppeling kopiëren"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -14926,6 +14944,12 @@ msgstr "Postvakbestand openen"
 msgid "Open Microsoft's page"
 msgstr "Pagina van Microsoft openen"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Oorspronkelijke koppeling openen"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -16861,6 +16885,12 @@ msgstr "Verwijderen"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Trackingcodes uit koppelingen verwijderen"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "Uw geïmporteerde sleutel verwijderen"
 
@@ -16996,6 +17026,12 @@ msgstr "Deze voorwaarde verwijderen"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "Deze uitzondering verwijderen"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Trackingcodes verwijderen uit koppelingen die ik open of kopieer"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -25837,6 +25873,12 @@ msgstr "Totale grootte"
 msgid "Tracking"
 msgstr "Bijhouden"
 
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "Trackingcodes verwijderd"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid "Translate"
@@ -25927,8 +25969,8 @@ msgstr "Uitgeschakeld door uw organisatie"
 #. interface
 #: crates/ui-egui/src/options/reading.rs
 #, fuzzy
-msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
-msgstr "Als dit is uitgeschakeld, worden nieuwe nooit naar de schijf geschreven. Al bewaarde afbeeldingen blijven staan tot u ze wist."
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
+msgstr "Uitgeschakeld worden nieuwe nooit naar schijf geschreven, dus servers zien mogelijk meer openingen. Bewaarde blijven staan tot u ze wist."
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
@@ -29542,6 +29584,12 @@ msgstr "laatste"
 #, fuzzy
 msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "koppel een GNOME-account via Importeer accounts uit GNOME"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
+msgstr "koppelingen, links, webadressen, privacy, opschonen, utm, fbclid, gclid"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -35719,6 +35767,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+#~ msgstr "Haalt bekende codes, zoals utm_source, fbclid en gclid, uit een koppeling. Een trackingkoppeling die via de server van de afzender of van een beveiligingsdienst loopt, meldt hun uw klik nog steeds."
+
+#, fuzzy
+#~ msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+#~ msgstr "Als dit is uitgeschakeld, worden nieuwe nooit naar de schijf geschreven. Al bewaarde afbeeldingen blijven staan tot u ze wist."
 
 #, fuzzy
 #~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."

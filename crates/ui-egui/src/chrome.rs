@@ -14,8 +14,10 @@ use crate::{MailApp, icons};
 
 fn qat_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) -> egui::Response {
     let t = Tokens::get(ui.ctx());
-    let enabled = app.enabled(id);
+    // (File covers what Undo and Redo change: they are off there, as their keys are.)
+    let enabled = app.enabled(id) && (id == "ui.sync" || !crate::keys::file_is_open(app));
     let (r, resp) = ui.allocate_exact_size(vec2(QAT_BUTTON, QAT_BUTTON.min(ui.available_height())), Sense::click());
+    app.hit.add("qat", crate::ribbon::hit_id(id), r);
     if resp.hovered() && enabled {
         ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
     }

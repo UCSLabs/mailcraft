@@ -699,10 +699,11 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             if !app.ui.download_pictures_from_contacts && params.get("value").and_then(Value::as_bool) != Some(false) =>
         {
             let text = format!(
-                "{} {}",
+                "{} {} {}",
                 tl!(
                     "Pictures on the web will be downloaded in mail from the people in your contacts. Their servers then learn when you opened the message and from which internet address."
                 ),
+                tl!("A contact an agent made or gave an address to doesn't count until you edit it."),
                 tl!("Mail in Junk E-mail still asks first. File › Options turns this off again.")
             );
             question(tl!("Download Pictures from Contacts"), text, tl!("Download from contacts"))

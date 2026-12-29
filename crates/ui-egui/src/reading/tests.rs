@@ -4410,6 +4410,7 @@ mod found_links;
 mod gif;
 mod inline_blocks;
 mod invitation;
+mod link_codes;
 mod picture_lines;
 mod plain_http;
 mod primary;
