@@ -3668,6 +3668,7 @@ dependencies = [
  "mailcraft-names",
  "mailcraft-time",
  "mailcraft-vcard",
+ "md-5 0.11.0",
  "proptest",
  "quick-xml 0.42.0",
 ]
@@ -3739,6 +3740,7 @@ dependencies = [
  "mailcraft-i18n",
  "mailcraft-model",
  "mailcraft-net",
+ "mailcraft-proto",
  "mailcraft-time",
  "serde_json",
  "zeroize",

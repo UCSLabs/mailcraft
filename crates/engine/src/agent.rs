@@ -321,6 +321,7 @@ const SAFE: &[&str] = &[
     // View.
     "view.favorites",
     "view.reminders",
+    "view.newWindow",
     "view.mail",
     "view.calendar",
     "view.people",
@@ -378,6 +379,7 @@ const SAFE: &[&str] = &[
     "view.density",
     "view.shadeRows",
     "view.highlightUnread",
+    "view.compactRows",
     "view.zoom",
     "view.zoomIn",
     "view.zoomOut",
@@ -469,6 +471,10 @@ const SAFE: &[&str] = &[
     "category.list",
     "account.list",
     "account.senderAddresses",
+    // What counts as the owner's organisation: read, never changed; and its Exchange server asked
+    // again what else the mailbox takes mail at (a read of its own server's address book).
+    "mail.organisation",
+    "ui.readOrganisation",
     "account.offlineSize",
     "account.preset",
     // The values built in for a provider's sign-in: read only, never a secret.
@@ -507,6 +513,8 @@ const SAFE: &[&str] = &[
     "ui.lightCompose",
     "ui.showBcc",
     "ui.showCc",
+    "ui.showAllAccounts",
+    "ui.pinFavorites",
     "ui.language",
     "ui.interfaceSize",
     "ui.focusSearch",
@@ -521,8 +529,6 @@ const SAFE: &[&str] = &[
     "ui.copyAdminConsentLink",
     "ui.approvalHelp",
     "ui.copyAdminMessage",
-    "ui.dismissReminder",
-    "ui.snoozeReminders",
     "ui.toggleFolder",
     "ui.openWindow",
     "ui.eventWindow",
@@ -656,6 +662,9 @@ const SETTINGS: &[&str] = &[
     // Hides the sender-warning banner of a message (#508): an agent must not be able to quiet
     // the owner's phishing warning.
     "mail.dismissWarnings",
+    // The domains counted as inside the organisation: an agent must not be able to quiet the
+    // External tag or the send warnings on its own.
+    "mail.setOrganisationDomains",
     "file.options",
     // Work Offline: turned off, what waits in the Outbox goes out.
     "sync.offline",
@@ -735,11 +744,19 @@ const NEVER: &[&str] = &[
     // for the owner.
     "mail.dismissReminder",
     "mail.postponeReminder",
+    // Nor of an event's reminder (#2860): the window's Dismiss and Snooze, and telling the
+    // server that keeps the event, which Outlook on the owner's other devices follows.
+    "ui.dismissReminder",
+    "ui.snoozeReminders",
+    "calendar.dismissReminder",
+    "calendar.snoozeReminder",
     // The host's side of a synchronisation: what came from a server is the host's to say.
     "sync.request",
     "sync.apply",
     "sync.graphRequest",
     "sync.applyGraph",
+    // What an account's server said its mailbox takes mail at: the host's to say.
+    "account.setServerAddresses",
     "sync.graphFetchRequest",
     "sync.applyGraphFetch",
     "sync.jmapRequest",
@@ -763,6 +780,7 @@ const NEVER: &[&str] = &[
     "sync.zimbraRequest",
     "sync.applyZimbra",
     "sync.zimbraFetchRequest",
+    "sync.applyZimbraFetch",
     // A search of the server goes only on the owner's own click (R6.2).
     "sync.graphSearchRequest",
     "sync.applyGraphSearch",
@@ -798,9 +816,13 @@ const NEVER: &[&str] = &[
     "ui.open",
     "ui.import",
     "ui.attach",
-    // A message file the owner opened, kept or written out: the owner's own doing (#515).
+    // A message file the owner opened, kept or written out: the owner's own doing (#515), and its
+    // files opened or saved (#3112).
     "ui.moveWindowMessage",
     "ui.saveWindowMessage",
+    "ui.openWindowAttachment",
+    "ui.saveWindowAttachment",
+    "ui.saveAllWindowAttachments",
     // Anything an agent chooses onto the owner's clipboard.
     "ui.copyLinkAddress",
     "ui.copySelection",
@@ -824,6 +846,9 @@ const NEVER: &[&str] = &[
     // The owner's own answer to sending the tasks that exist only here to an account's To Do
     // (#632): an agent never gives it, asked or not.
     "tasks.sendLocal",
+    // The owner's own answer to whether the categories of an IMAP account go to its mail server
+    // (#3355): an agent never gives it, asked or not.
+    "ui.categoriesOnServer",
     // Everything MailCraft keeps on this computer, gone (#177): only the owner's own click.
     "ui.removeAllData",
     // Another program (the file manager) started on the owner's screen, as for an attachment
@@ -3469,8 +3494,17 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         "folder.empty" => {
             let f = p::id_strict(params, "id").map(|f| f.unwrap_or(s.view.folder)).unwrap_or_default();
             let name = s.mailbox.folder(f).map(|f| quoted(&f.name)).unwrap_or_else(|| "a folder".to_string());
-            let n = crate::cmd::folder::emptied(s, f).len();
-            format!("permanently empty {name} and the {} in it", plural(n, "{n} message", "{n} messages"))
+            // Every message that goes, those in the folders that go with it too.
+            let messages = plural(crate::cmd::folder::emptied(s, f).len(), "{n} message", "{n} messages");
+            let folders = match crate::cmd::folder::emptied_with(s, f).len() {
+                0 => String::new(),
+                n => format!(" and {}", plural(n, "{n} folder", "{n} folders")),
+            };
+            if crate::cmd::folder::empties_for_good(s, f) {
+                format!("permanently empty {name} and the {messages}{folders} in it")
+            } else {
+                format!("move the {messages} in {name} to Deleted Items")
+            }
         }
         "folder.delete" => {
             let f = p::id_strict(params, "id").map(|f| f.unwrap_or(s.view.folder)).unwrap_or_default();
@@ -4593,6 +4627,8 @@ mod tests {
             ("rules.add", Access::Owner(Class::Settings)),
             ("rules.list", Access::Owner(Class::Settings)),
             ("sync.apply", Access::Never),
+            ("calendar.dismissReminder", Access::Never),
+            ("ui.snoozeReminders", Access::Never),
             ("mail.flag", Access::Safe),
             ("nope.nothing", Access::Never),
         ] {

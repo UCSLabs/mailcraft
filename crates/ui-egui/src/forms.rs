@@ -1438,8 +1438,10 @@ mod event {
         }
 
         /// The start moved from one day to another: a weekly rule on the old day alone, and a
-        /// rule that counts weekdays of the month, follow it.
-        fn follow(&mut self, before: Option<Date>, now: Date) {
+        /// rule that counts weekdays of the month, follow it. So does the end of a series that is
+        /// there already (`ends`): its last occurrence stays the last.
+        fn follow(&mut self, before: Option<Date>, now: Date, ends: bool) {
+            let was = before.and_then(|b| Some((b, self.rule(b)?)));
             if self.freq == Some(Freq::Weekly)
                 && let Some(b) = before
                 && self.days == [b.weekday()]
@@ -1449,6 +1451,12 @@ mod event {
             // (A weekday of its own isn't counted by the start.)
             if self.days.is_empty() {
                 self.nth = self.nth.map(|n| fit_nth(now, n));
+            }
+            // (Another time on the same day ends it no sooner.)
+            if let (true, Some((b, was)), Some(is)) = (ends && before != Some(now), was, self.rule(now))
+                && let Some(until) = was.until_moved(b, &is, now)
+            {
+                self.until = until.iso();
             }
         }
     }
@@ -2568,7 +2576,7 @@ mod event {
             (self.end_date, self.end_time) = (end.date.iso(), end.time_short(twelve));
             self.minutes = minutes;
             if self.apart == 0 {
-                self.repeat.follow(self.last_start, start.date);
+                self.repeat.follow(self.last_start, start.date, self.repeated());
             }
             self.last_start = Some(start.date);
         }
@@ -2624,6 +2632,11 @@ mod event {
             DateTime::new(date, h, m, 0)
         }
 
+        /// Whether the event repeated when the form opened.
+        fn repeated(&self) -> bool {
+            self.id.is_some() && self.baseline.get("recurrence").is_some_and(|rule| !rule.is_null())
+        }
+
         /// The start changed: the end follows, keeping the length, and so does a rule tied to
         /// the start's day.
         fn start_moved(&mut self, twelve: bool) {
@@ -2658,7 +2671,7 @@ mod event {
             if let Some(start) = self.start()
                 && self.apart == 0
             {
-                rule.follow(self.last_start, start.date);
+                rule.follow(self.last_start, start.date, self.repeated());
             }
             rule
         }
@@ -3696,15 +3709,18 @@ mod contact {
     use std::fmt::Debug;
     use std::hash::Hash;
 
-    use egui::Ui;
+    use egui::{Key, Modifiers, Rect, Sense, Stroke, Ui, pos2, vec2};
     use mailcraft_engine::Session;
     use mailcraft_model::{ContactKey, Id, Labeled, PostalAddress};
     use mailcraft_time::Date;
     use serde_json::{Map, Value, json};
 
-    use super::kit::{Pass, body, category_chips, changes, date_hint, date_ok, date_value, error, footer, multiline, object, row, shown, tall_row};
+    use super::kit::{
+        Pass, body, category_chips, changes, date_hint, date_ok, date_value, error, field_id, footer, multiline, object, row, shown, tall_row,
+    };
     use crate::MailApp;
     use crate::files::base64_lite::encode;
+    use crate::theme::Tokens;
     use crate::widgets::icon_button;
 
     const EMAIL_LABELS: [&str; 3] = ["work", "home", "other"];
@@ -3792,22 +3808,158 @@ mod contact {
         );
     }
 
-    /// The rows of e-mail addresses or phone numbers, with a button that adds one more.
+    /// The room the star and the button that adds a row take after a row of a list; every row leaves
+    /// it, so the fields line up.
+    fn buttons_room(ui: &Ui) -> f32 {
+        30.0 + STAR_W + ui.spacing().item_spacing.x
+    }
+
+    /// The width of the handle and of the star, each with the space after it.
+    const HANDLE_W: f32 = 20.0;
+    const STAR_W: f32 = 20.0;
+
+    /// A row of a list being dragged by its handle: which list, and the place the row was.
+    #[derive(Clone, Copy)]
+    struct RowDrag {
+        key: &'static str,
+        from: usize,
+    }
+
+    /// Row `from` of a list put at place `to`: what a drag, the arrow keys or a star ask.
+    type Move = (usize, usize);
+
+    /// The handle at the left of row `i` of the `count` rows of the list `key`: two short lines,
+    /// dragged, or moved with the Up and Down arrow keys, `moved` says where. A list of one row
+    /// has none, but leaves its room.
+    fn handle(ui: &mut Ui, key: &'static str, i: usize, count: usize, moved: &mut Option<Move>) {
+        if count < 2 {
+            ui.add_space(HANDLE_W + ui.spacing().item_spacing.x);
+            return;
+        }
+        let t = Tokens::get(ui.ctx());
+        let tip = tl!("Move: drag, or press Up or Down");
+        let (r, resp) = ui.allocate_exact_size(vec2(HANDLE_W, 20.0), Sense::click_and_drag());
+        let resp = resp.on_hover_text(tip);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+        resp.dnd_set_drag_payload(RowDrag { key, from: i });
+        let follow = field_id("contact row moved");
+        if ui.data(|d| d.get_temp::<(&'static str, usize)>(follow)) == Some((key, i)) {
+            // The keyboard follows the row moved, so pressing again moves it on.
+            ui.data_mut(|d| d.remove::<(&'static str, usize)>(follow));
+            resp.request_focus();
+            resp.scroll_to_me(None);
+        }
+        if resp.has_focus() {
+            ui.memory_mut(|m| m.set_focus_lock_filter(resp.id, egui::EventFilter { vertical_arrows: true, ..Default::default() }));
+            let (up, down) = ui.input_mut(|i| (i.consume_key(Modifiers::NONE, Key::ArrowUp), i.consume_key(Modifiers::NONE, Key::ArrowDown)));
+            let to = if up {
+                i.checked_sub(1)
+            } else if down {
+                Some(i + 1).filter(|to| *to < count)
+            } else {
+                None
+            };
+            if let Some(to) = to {
+                *moved = Some((i, to));
+                ui.data_mut(|d| d.insert_temp(follow, (key, to)));
+            }
+        }
+        if resp.hovered() || resp.dragged() {
+            ui.painter().rect_filled(r, 4.0, if resp.dragged() { t.pressed } else { t.hover });
+            ui.ctx().set_cursor_icon(if resp.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+        }
+        if resp.has_focus() {
+            ui.painter().rect_stroke(r, 4.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+        }
+        crate::icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(14.0, 14.0)), "grip", t.icon, t.accent);
+    }
+
+    /// The star after row `i` of the `count` rows of the list `key`: filled on the first, the
+    /// primary one; on another it makes that row the first. A list of one row has none.
+    fn star(ui: &mut Ui, key: &'static str, i: usize, count: usize, moved: &mut Option<Move>) {
+        if count < 2 {
+            ui.add_space(STAR_W + ui.spacing().item_spacing.x);
+            return;
+        }
+        let tip = if i == 0 { tlc!("a contact's address or number", "Primary") } else { tl!("Make primary") };
+        let resp = icon_button(ui, if i == 0 { "starOn" } else { "star" }, tip, 12.0, true);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+        // (The first is the primary: nothing to turn off.)
+        if i > 0 && resp.clicked() {
+            *moved = Some((i, 0));
+            if resp.has_focus() {
+                ui.data_mut(|d| d.insert_temp(field_id("contact row moved"), (key, 0usize)));
+            }
+        }
+    }
+
+    /// While a row of the list `key` is dragged: a line where it would land, among the rows
+    /// whose top and bottom are `spans`, and on letting go there, `moved`. Letting go outside the
+    /// list, or where it is, changes nothing; so does Escape (egui ends the drag).
+    fn drop_line(ui: &Ui, key: &'static str, spans: &[(f32, f32)], moved: &mut Option<Move>) {
+        let Some(drag) = egui::DragAndDrop::payload::<RowDrag>(ui.ctx()).filter(|d| d.key == key) else { return };
+        let (Some(first), Some(last), Some(pos)) = (spans.first(), spans.last(), ui.ctx().pointer_interact_pos()) else { return };
+        let area = ui.max_rect().intersect(ui.clip_rect());
+        if drag.from >= spans.len() || !Rect::from_x_y_ranges(area.x_range(), (first.0 - 8.0)..=(last.1 + 8.0)).contains(pos) {
+            return;
+        }
+        let gap = spans.iter().take_while(|s| (s.0 + s.1) / 2.0 < pos.y).count();
+        let to = if gap > drag.from { gap - 1 } else { gap };
+        if to == drag.from {
+            return;
+        }
+        let half = ui.spacing().item_spacing.y / 2.0;
+        let y = match (gap.checked_sub(1).and_then(|g| spans.get(g)), spans.get(gap)) {
+            (Some(above), Some(below)) => (above.1 + below.0) / 2.0,
+            (Some(above), None) => above.1 + half,
+            (None, _) => first.0 - half,
+        };
+        ui.painter().line_segment([pos2(area.min.x, y), pos2(area.max.x, y)], Stroke::new(2.0, Tokens::get(ui.ctx()).accent));
+        if ui.input(|i| i.pointer.any_released()) {
+            *moved = Some((drag.from, to));
+        }
+    }
+
+    /// Put row `a` of `rows` at place `b`, as `moved` says. Undo in the text fields (`fields` of each
+    /// row) of the rows it passes doesn't bring back what another one said.
+    fn move_row<T>(ui: &Ui, rows: &mut [T], moved: Option<Move>, fields: &[&'static str]) {
+        let Some((a, b)) = moved.filter(|(a, b)| a != b && a.max(b) < &rows.len()) else { return };
+        let (lo, hi) = (a.min(b), a.max(b));
+        match a < b {
+            true => rows[lo..=hi].rotate_left(1),
+            false => rows[lo..=hi].rotate_right(1),
+        }
+        for id in fields.iter().flat_map(|key| (lo..=hi).map(move |row| field_id((*key, row)))) {
+            if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), id) {
+                state.clear_undoer();
+                state.store(ui.ctx(), id);
+            }
+        }
+    }
+
+    /// The rows of e-mail addresses or phone numbers, each with a handle to drag it by and a star
+    /// that makes it the first, and one button that adds one more.
     fn labeled_rows(ui: &mut Ui, pass: &mut Pass, title: &str, key: &'static str, rows: &mut Vec<Labeled>, labels: &[&str], more: &str) {
         let count = rows.len();
-        let mut add = false;
+        let (mut add, mut moved, mut spans) = (false, None, Vec::with_capacity(count));
         for (i, entry) in rows.iter_mut().enumerate() {
+            let top = ui.cursor().min.y;
             row(ui, if i == 0 { title } else { "" }, |ui| {
+                handle(ui, key, i, count, &mut moved);
                 label_combo(ui, (key, "label", i), &mut entry.label, labels);
                 let last = i + 1 == count && count < MAX_ROWS;
-                // Every row leaves the room the button takes, so the fields line up.
-                let width = ui.available_width() - 30.0;
+                // Every row leaves the room the buttons take, so the fields line up.
+                let width = ui.available_width() - buttons_room(ui);
                 pass.text(ui, (key, i), &mut entry.value, width, "");
-                if last && icon_button(ui, "plus", more, 12.0, true).clicked() {
+                star(ui, key, i, count, &mut moved);
+                if last && icon_button(ui, "plusBold", more, 12.0, true).clicked() {
                     add = true;
                 }
             });
+            spans.push((top, ui.cursor().min.y - ui.spacing().item_spacing.y));
         }
+        drop_line(ui, key, &spans, &mut moved);
+        move_row(ui, rows, moved, &[key]);
         if add {
             let label = free_label(labels, rows.iter().map(|r| r.label.as_str()));
             rows.push(Labeled::new(label, ""));
@@ -3824,17 +3976,21 @@ mod contact {
         PostalAddress { label: label.into(), ..Default::default() }
     }
 
-    /// The postal addresses, each with its label and its fields, with a button that adds one more.
+    /// The postal addresses, each with its label and its fields, a handle to drag it by (as a
+    /// whole) and a star that makes it the first, and one button that adds one more.
     fn address_rows(ui: &mut Ui, pass: &mut Pass, list: &mut Vec<PostalAddress>) {
         let count = list.len();
-        let mut add = false;
+        let (mut add, mut moved, mut spans) = (false, None, Vec::with_capacity(count));
         for (i, a) in list.iter_mut().enumerate() {
+            let top = ui.cursor().min.y;
             row(ui, tl!("Address"), |ui| {
+                handle(ui, "address", i, count, &mut moved);
                 label_combo(ui, ("address", "label", i), &mut a.label, &ADDRESS_LABELS);
+                // Under the buttons of the rows above.
+                ui.add_space(ui.available_width() - buttons_room(ui) + ui.spacing().item_spacing.x);
+                star(ui, "address", i, count, &mut moved);
                 if i + 1 == count && count < MAX_ROWS {
-                    // Under the buttons of the rows above.
-                    ui.add_space(ui.available_width() - 30.0 + ui.spacing().item_spacing.x);
-                    add = icon_button(ui, "plus", tl!("Add another address"), 12.0, true).clicked();
+                    add = icon_button(ui, "plusBold", tl!("Add another address"), 12.0, true).clicked();
                 }
             });
             tall_row(ui, tl!("Street"), |ui| {
@@ -3852,7 +4008,10 @@ mod contact {
             row(ui, tl!("Country"), |ui| {
                 pass.text(ui, ("country", i), &mut a.country, f32::INFINITY, "");
             });
+            spans.push((top, ui.cursor().min.y - ui.spacing().item_spacing.y));
         }
+        drop_line(ui, "address", &spans, &mut moved);
+        move_row(ui, list, moved, &["street", "city", "region", "postal", "country"]);
         if add {
             let label = free_label(&ADDRESS_LABELS, list.iter().map(|a| a.label.as_str()));
             list.push(no_address(label));
@@ -4158,7 +4317,7 @@ mod contact {
             let categories = app.session.mailbox.categories_of(account).to_vec();
             body(ui, |ui| {
                 // Where a new contact goes, where there is more than one place (#1917).
-                if self.id.is_none() && !mailcraft_engine::cmd::people::contact_accounts(&app.session.mailbox).is_empty() {
+                if self.id.is_none() && mailcraft_engine::cmd::people::has_contact_accounts(&app.session.mailbox) {
                     row(ui, tl!("Kept in"), |ui| folder_combo(ui, app, &mut self.folder));
                 }
                 row(ui, tl!("First name"), |ui| {
@@ -6415,9 +6574,8 @@ pub(crate) mod rules {
 
         /// Delete Rule's question, over the lists, about rule `id`: `Some(true)` for Delete,
         /// `Some(false)` for Cancel or Escape, and for a rule gone meanwhile, so that what goes
-        /// is the rule it named or nothing. Delete is a deliberate click, as in the main
-        /// window's questions about a delete that isn't for good: no key presses it, a held
-        /// one that opened it included.
+        /// is the rule it named or nothing. Delete is a deliberate click: no key presses it, a
+        /// held one that opened it included.
         fn delete_question(app: &mut MailApp, ctx: &egui::Context, id: Id) -> Option<bool> {
             let Some(said) = Self::delete_said(app, id) else { return Some(false) };
             let t = Tokens::get(ctx);
@@ -6434,7 +6592,8 @@ pub(crate) mod rules {
                 ui.add_space(6.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
-                    let delete = ui.add(egui::Button::new(tl!("Delete")).min_size(vec2(72.0, 26.0)));
+                    // (Red as the maintainer asked, though Undo brings the rule back.)
+                    let delete = crate::widgets::danger_button(ui, tl!("Delete"), vec2(72.0, 26.0));
                     app.hit.add("questionCancel", 0, cancel.rect);
                     app.hit.add("questionAction", 0, delete.rect);
                     if cancel.clicked() {

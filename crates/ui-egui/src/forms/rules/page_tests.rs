@@ -143,6 +143,29 @@ fn delete_rule_asks_first() {
     assert_eq!(names(&h), ["Beta"]);
 }
 
+/// The question's Delete is red (#3440's button), and Cancel stays plain.
+#[test]
+fn delete_rules_question_has_the_red_button() {
+    fn fills(shape: &egui::epaint::Shape, out: &mut Vec<(egui::Rect, egui::Color32)>) {
+        match shape {
+            egui::epaint::Shape::Rect(r) => out.push((r.rect, r.fill)),
+            egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| fills(s, out)),
+            _ => {}
+        }
+    }
+    let mut h = window(&["Alpha"]);
+    h.get_by_label("More for the rule Alpha").click();
+    h.run_steps(3);
+    h.get_by_label("Delete Rule").click();
+    h.run_steps(3);
+    let danger = crate::theme::Tokens::get(&h.ctx).danger;
+    let mut drawn = Vec::new();
+    h.output().shapes.iter().for_each(|c| fills(&c.shape, &mut drawn));
+    let red = |at: egui::Pos2| drawn.iter().any(|(r, fill)| *fill == danger && r.contains(at));
+    assert!(red(h.get_by_label("Delete").rect().center()));
+    assert!(!red(h.get_by_label("Cancel").rect().center()));
+}
+
 /// A rule deleted elsewhere while its question is up (an agent, the server's answer): the
 /// question goes, and its Delete can't reach another rule (#786).
 #[test]
@@ -364,6 +387,11 @@ fn the_rules_dialog_opens_at_the_size_it_was_left_at() {
     assert_eq!((h.state().ui.rules_width, h.state().ui.rules_height), (900.0, 700.0));
     // Its corner dragged 100 points right and 50 down: that is the size kept.
     let rect = h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap();
+    // (No slanted lines are drawn there.)
+    let near = egui::Rect::from_min_max(rect.max - egui::vec2(24.0, 24.0), rect.max);
+    let line =
+        |s: &egui::epaint::ClippedShape| matches!(&s.shape, egui::Shape::LineSegment { points, .. } if points.iter().all(|p| near.contains(*p)));
+    assert!(!h.output().shapes.iter().any(line), "a resize handle is drawn");
     let corner = rect.max - egui::vec2(3.0, 3.0);
     h.input_mut().events.push(egui::Event::PointerMoved(corner));
     h.run_steps(2);
