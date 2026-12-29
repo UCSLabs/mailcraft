@@ -382,23 +382,37 @@ fn command_f_is_finds_while_writing_and_forwards_otherwise() {
 }
 
 /// The keys of the items are those of the key set in force (#2833), and so are the ones two items
-/// have in turn: in this set ⌘F is Find's while a message is being written and Search's otherwise,
-/// and Forward has a key of its own.
+/// have in turn: in the Mac's set ⌘F is Find's while a message is being written and Search's
+/// otherwise, and Forward has a key of its own.
 #[test]
 fn the_items_have_the_keys_of_the_set() {
-    use mailcraft_engine::keys::KeySet;
+    use mailcraft_engine::keys::KeyChoice;
     use serde_json::json;
-    const OTHER: KeySet =
-        KeySet::new(&[("mail.forward", "Mod+Shift+F"), ("view.search", "F3 / Mod+F"), ("mail.archive", "Mod+Ctrl+A"), ("mail.reply", "")]);
     let (mut app, _) = sample();
-    app.session.use_key_set(OTHER);
+    app.session.prefs.keys = KeyChoice::Mac;
     let key = |app: &MailApp, id: &str| {
         let bar = menus(app);
         bar.iter().flat_map(items).find(|i| matches!(&i.action, Action::Command { id: i, .. } if *i == id)).and_then(|i| i.chord.clone())
     };
     let f = Chord::new(false, false, "F");
-    assert_eq!((key(&app, "mail.forward"), key(&app, "view.search")), (Some(Chord::new(true, false, "F")), Some(f.clone())));
-    assert_eq!((key(&app, "edit.find"), key(&app, "mail.archive"), key(&app, "mail.reply")), (None, None, None));
+    let shift = |key: &str| Some(Chord::new(true, false, key));
+    for (id, chord) in [
+        ("mail.forward", shift("F")),
+        ("compose.send", shift("D")),
+        ("mail.junk", shift("J")),
+        ("sync.request", shift("N")),
+        ("view.search", Some(f.clone())),
+        // Find's, while a message is being written.
+        ("edit.find", None),
+        // ⌫ and ⌦ are a text field's as well, and ⌃ with ⌘ is no key the bar shows.
+        ("mail.delete", Some(Chord::new(false, false, "D"))),
+        ("mail.archive", None),
+        // One of the set's that is a text field's: the window handles it.
+        ("compose.attach", None),
+        ("mail.reply", Some(Chord::new(false, false, "R"))),
+    ] {
+        assert_eq!(key(&app, id), chord, "{id}");
+    }
     let shared = |app: &MailApp| {
         let ctx = egui::Context::default();
         ctx.set_embed_viewports(false);

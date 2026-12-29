@@ -5934,7 +5934,7 @@ msgid "Decrypt Again"
 msgstr "פענוח חוזר"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "ברירת מחדל"
@@ -10783,6 +10783,12 @@ msgid "Key made:"
 msgstr "המפתח נוצר:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keyboard shortcuts"
+msgstr "קיצורי מקלדת"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Keychain"
@@ -11285,6 +11291,12 @@ msgstr "חשיבות נמוכה"
 #, fuzzy
 msgid "Low on top"
 msgstr "חשיבות נמוכה בראש הרשימה"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mac style"
+msgstr "סגנון Mac"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28019,6 +28031,12 @@ msgstr "מאגר התעודות של Windows"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "מערכת Windows שומרת את התעודה ואת המפתח הפרטי שלה במאגר התעודות, ומבקשת אישור לפני ש־MailCraft משתמש בה."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With Mac style, these keys change: ⇧⌘D sends, ⇧⌘A attaches a file, ⇧⌘F forwards, ⌘F searches, ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the delete key deletes and ⌃⌘A archives. The other shortcuts stay as they are."
+msgstr "בבחירה „סגנון Mac” המקשים האלה משתנים: ⇧⌘D שולח, ⇧⌘A מצרף קובץ, ⇧⌘F מעביר הלאה, ⌘F מחפש, ⇧⌘U מסמן כנקרא או כלא נקרא, ⇧⌘J מעביר לדואר זבל, ⇧⌘N שולח ומקבל, מקש המחיקה מוחק ו-⌃⌘A מעביר לארכיון. שאר הקיצורים נשארים כפי שהם."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

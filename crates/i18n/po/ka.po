@@ -5935,7 +5935,7 @@ msgid "Decrypt Again"
 msgstr "ხელახლა გაშიფვრა"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "ნაგულისხმევი"
@@ -10784,6 +10784,12 @@ msgid "Key made:"
 msgstr "გასაღები შეიქმნა:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keyboard shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Keychain"
@@ -11286,6 +11292,12 @@ msgstr "დაბალი პრიორიტეტი"
 #, fuzzy
 msgid "Low on top"
 msgstr "ჯერ დაბალი"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mac style"
+msgstr "Mac-ის სტილი"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28019,6 +28031,12 @@ msgstr "Windows-ის სერტიფიკატების საცა�
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows სერტიფიკატს და მის პირად გასაღებს თქვენს სერტიფიკატების საცავში ინახავს და MailCraft-ის მიერ გამოყენებამდე გეკითხებათ."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With Mac style, these keys change: ⇧⌘D sends, ⇧⌘A attaches a file, ⇧⌘F forwards, ⌘F searches, ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the delete key deletes and ⌃⌘A archives. The other shortcuts stay as they are."
+msgstr "„Mac-ის სტილი“ არჩევისას ეს კლავიშები იცვლება: ⇧⌘D აგზავნის, ⇧⌘A ფაილს ურთავს, ⇧⌘F გადააგზავნის, ⌘F ეძებს, ⇧⌘U წაკითხულად ან წაუკითხავად მონიშნავს, ⇧⌘J არასასურველ ფოსტაში გადააქვს, ⇧⌘N აგზავნის და იღებს, წაშლის კლავიში შლის და ⌃⌘A აარქივებს. სხვა მალსახმობები უცვლელი რჩება."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

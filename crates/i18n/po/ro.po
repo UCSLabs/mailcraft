@@ -5940,7 +5940,7 @@ msgid "Decrypt Again"
 msgstr "Decriptare din nou"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "Implicit"
@@ -10803,6 +10803,12 @@ msgid "Key made:"
 msgstr "Cheie creată:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keyboard shortcuts"
+msgstr "Comenzi rapide de la tastatură"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Keychain"
@@ -11305,6 +11311,12 @@ msgstr "Importanță scăzută"
 #, fuzzy
 msgid "Low on top"
 msgstr "Scăzută deasupra"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mac style"
+msgstr "Stil Mac"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28079,6 +28091,12 @@ msgstr "Depozitul de certificate Windows"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows păstrează certificatul și cheia lui privată în depozitul dvs. de certificate și vă întreabă înainte ca MailCraft să le folosească."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With Mac style, these keys change: ⇧⌘D sends, ⇧⌘A attaches a file, ⇧⌘F forwards, ⌘F searches, ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the delete key deletes and ⌃⌘A archives. The other shortcuts stay as they are."
+msgstr "Cu „Stil Mac” se schimbă aceste taste: ⇧⌘D trimite, ⇧⌘A atașează un fișier, ⇧⌘F redirecționează, ⌘F caută, ⇧⌘U marchează ca citit sau necitit, ⇧⌘J mută în E-mail nedorit, ⇧⌘N trimite și primește, tasta de ștergere șterge, iar ⌃⌘A arhivează. Celelalte comenzi rapide rămân cum sunt."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

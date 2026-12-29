@@ -5926,7 +5926,7 @@ msgid "Decrypt Again"
 msgstr "再次解密"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "默认"
@@ -10758,6 +10758,12 @@ msgid "Key made:"
 msgstr "密钥已创建："
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keyboard shortcuts"
+msgstr "键盘快捷键"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Keychain"
@@ -11260,6 +11266,12 @@ msgstr "重要性低"
 #, fuzzy
 msgid "Low on top"
 msgstr "低重要性在上"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mac style"
+msgstr "Mac 风格"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -27944,6 +27956,12 @@ msgstr "Windows 证书存储"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows 将证书及其私钥保存在您的证书存储中，并在 MailCraft 使用前征求您的同意。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With Mac style, these keys change: ⇧⌘D sends, ⇧⌘A attaches a file, ⇧⌘F forwards, ⌘F searches, ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the delete key deletes and ⌃⌘A archives. The other shortcuts stay as they are."
+msgstr "选择“Mac 风格”时，以下按键会改变：⇧⌘D 发送，⇧⌘A 附加文件，⇧⌘F 转发，⌘F 搜索，⇧⌘U 标记为已读或未读，⇧⌘J 移至垃圾邮件，⇧⌘N 发送和接收，删除键删除，⌃⌘A 归档。其他快捷键保持不变。"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

@@ -5938,7 +5938,7 @@ msgid "Decrypt Again"
 msgstr "Şifreyi Yeniden Çöz"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "Varsayılan"
@@ -10787,6 +10787,12 @@ msgid "Key made:"
 msgstr "Anahtar oluşturuldu:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keyboard shortcuts"
+msgstr "Klavye kısayolları"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Keychain"
@@ -11289,6 +11295,12 @@ msgstr "Düşük önem"
 #, fuzzy
 msgid "Low on top"
 msgstr "Düşük en üstte"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mac style"
+msgstr "Mac stili"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28021,6 +28033,12 @@ msgstr "Windows sertifika deposu"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows, sertifikayı ve özel anahtarını sertifika deponuzda saklar; MailCraft kullanmadan önce size sorar."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With Mac style, these keys change: ⇧⌘D sends, ⇧⌘A attaches a file, ⇧⌘F forwards, ⌘F searches, ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the delete key deletes and ⌃⌘A archives. The other shortcuts stay as they are."
+msgstr "“Mac stili” seçildiğinde şu tuşlar değişir: ⇧⌘D gönderir, ⇧⌘A dosya ekler, ⇧⌘F iletir, ⌘F arar, ⇧⌘U okundu veya okunmadı olarak işaretler, ⇧⌘J Gereksiz E-posta'ya taşır, ⇧⌘N gönderir ve alır, silme tuşu siler ve ⌃⌘A arşivler. Diğer kısayollar olduğu gibi kalır."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

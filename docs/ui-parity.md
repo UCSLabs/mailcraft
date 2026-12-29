@@ -88,6 +88,12 @@ stops 10 from the row's right end and the subject 24, or before the row's marks,
   Ctrl+Shift+R, Ctrl+F, Ctrl+Q/U, Ctrl+1–4, Ctrl+E, Ctrl+Shift+A/Q/C/K, F7, F9, Delete, arrows).
   Ctrl+F is Forward while reading and Find while a message is being written, in the reading pane or in a window of its own, and the macOS menu bar's ⌘F follows (#3376).
   On macOS, Command+T marks the selected messages as read and Command+Q quits MailCraft (#2720).
+  On macOS, File › Options › General › Keyboard shortcuts chooses between these keys (Default) and
+  those of the Mac's own mail program where the two differ (Mac style, #2833): ⇧⌘D sends (⌘Enter still does), ⇧⌘A
+  attaches a file while a message is being written, ⇧⌘F forwards, ⌘F searches (Find while a message
+  is being written), ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the
+  delete key (⌫) deletes, in Calendar, People and Tasks too, and ⌃⌘A archives. The tooltips and the
+  menu bar show the keys chosen.
   While the body of a message or a signature has the keyboard, Ctrl+B/I/U/K/L/E/R/Z/Y are its
   formatting keys, as in the target's message window: there Ctrl+R aligns right and Ctrl+E centres.
   Missing: keytips, Customize Keyboard, full keyboard access to every control, screen-reader

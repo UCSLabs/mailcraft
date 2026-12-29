@@ -5926,7 +5926,7 @@ msgid "Decrypt Again"
 msgstr "Decifra di nuovo"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "Predefinito"
@@ -10765,6 +10765,12 @@ msgid "Key made:"
 msgstr "Chiave creata:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keyboard shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Keychain"
@@ -11267,6 +11273,12 @@ msgstr "Priorità bassa"
 #, fuzzy
 msgid "Low on top"
 msgstr "Bassa in alto"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mac style"
+msgstr "Stile Mac"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -27961,6 +27973,12 @@ msgstr "Archivio certificati di Windows"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows conserva il certificato e la sua chiave privata nell'archivio certificati e ti chiede conferma prima che MailCraft lo usi."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With Mac style, these keys change: ⇧⌘D sends, ⇧⌘A attaches a file, ⇧⌘F forwards, ⌘F searches, ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the delete key deletes and ⌃⌘A archives. The other shortcuts stay as they are."
+msgstr "Con «Stile Mac» cambiano questi tasti: ⇧⌘D invia, ⇧⌘A allega un file, ⇧⌘F inoltra, ⌘F cerca, ⇧⌘U segna come già letto o da leggere, ⇧⌘J sposta in Posta indesiderata, ⇧⌘N invia e riceve, il tasto Canc elimina e ⌃⌘A archivia. Le altre scorciatoie restano come sono."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

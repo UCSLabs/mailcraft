@@ -5928,7 +5928,7 @@ msgid "Decrypt Again"
 msgstr "Visszafejtés újra"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "Alapértelmezett"
@@ -10765,6 +10765,12 @@ msgid "Key made:"
 msgstr "Kulcs:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keyboard shortcuts"
+msgstr "Billentyűparancsok"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Keychain"
@@ -11267,6 +11273,12 @@ msgstr "Alacsony fontosságú"
 #, fuzzy
 msgid "Low on top"
 msgstr "A legkevésbé fontos elöl"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mac style"
+msgstr "Mac-stílus"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -27983,6 +27995,12 @@ msgstr "Ablakok tanúsítványboltja"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "A Windows a tanúsítvány-boltban tartja a tanúsítványt és a privát kulcsát, és még a MailCraft használata előtt kéri Önt."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With Mac style, these keys change: ⇧⌘D sends, ⇧⌘A attaches a file, ⇧⌘F forwards, ⌘F searches, ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the delete key deletes and ⌃⌘A archives. The other shortcuts stay as they are."
+msgstr "A „Mac-stílus” választásával ezek a billentyűk változnak: ⇧⌘D küld, ⇧⌘A fájlt csatol, ⇧⌘F továbbít, ⌘F keres, ⇧⌘U olvasottnak vagy olvasatlannak jelöl, ⇧⌘J a Levélszemét mappába helyez, ⇧⌘N küld és fogad, a törlés billentyű töröl, ⌃⌘A pedig archivál. A többi billentyűparancs változatlan marad."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

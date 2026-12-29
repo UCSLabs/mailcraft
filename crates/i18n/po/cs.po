@@ -5940,7 +5940,7 @@ msgid "Decrypt Again"
 msgstr "Znovu dešifrovat"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "Výchozí"
@@ -10805,6 +10805,12 @@ msgid "Key made:"
 msgstr "Klíč vytvořen:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keyboard shortcuts"
+msgstr "Klávesové zkratky"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Keychain"
@@ -11307,6 +11313,12 @@ msgstr "Nízká důležitost"
 #, fuzzy
 msgid "Low on top"
 msgstr "Nízká nahoře"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mac style"
+msgstr "Styl Macu"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28083,6 +28095,12 @@ msgstr "Úložiště certifikátů Windows"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows uchovává certifikát a jeho soukromý klíč ve vašem úložišti certifikátů a před jeho použitím MailCraftem se vás zeptá."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With Mac style, these keys change: ⇧⌘D sends, ⇧⌘A attaches a file, ⇧⌘F forwards, ⌘F searches, ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the delete key deletes and ⌃⌘A archives. The other shortcuts stay as they are."
+msgstr "Při volbě „Styl Macu“ se změní tyto klávesy: ⇧⌘D odešle, ⇧⌘A přiloží soubor, ⇧⌘F přepošle, ⌘F hledá, ⇧⌘U označí jako přečtené nebo nepřečtené, ⇧⌘J přesune do nevyžádané pošty, ⇧⌘N odešle a přijme, klávesa Delete odstraní a ⌃⌘A archivuje. Ostatní zkratky zůstávají stejné."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

@@ -1179,6 +1179,37 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             let _ = app.run("ui.dockBadge", json!({"value": on}));
         }
     }
+    // The keys of the Mac's own mail program instead of Outlook's, where they differ (#2833).
+    #[cfg(target_os = "macos")]
+    {
+        use mailcraft_engine::keys::KeyChoice;
+        let (label, chosen) = (tl!("Keyboard shortcuts"), app.session.prefs.keys);
+        let name = |c: KeyChoice| match c {
+            KeyChoice::Outlook => tl!("Default"),
+            KeyChoice::Mac => tl!("Mac style"),
+        };
+        let mut rect = egui::Rect::NOTHING;
+        row(ui, label, |ui| {
+            let combo = egui::ComboBox::from_id_salt("opt_keys").selected_text(name(chosen)).show_ui(ui, |ui| {
+                for c in KeyChoice::ALL {
+                    if ui.selectable_label(c == chosen, name(c)).clicked() {
+                        let _ = app.run("file.options", json!({"keys": c.code()}));
+                    }
+                }
+            });
+            // (Its name for a screen reader, as in `choice_row`.)
+            combo.response.widget_info(|| {
+                let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label);
+                info.current_text_value = Some(name(chosen).to_string());
+                info
+            });
+            rect = combo.response.rect;
+            combo.response.on_hover_text(tl!(
+                "With Mac style, these keys change: ⇧⌘D sends, ⇧⌘A attaches a file, ⇧⌘F forwards, ⌘F searches, ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the delete key deletes and ⌃⌘A archives. The other shortcuts stay as they are."
+            ));
+        });
+        app.hit.add("optionKeys", 0, rect);
+    }
     // Mail, or what was open when MailCraft was closed (#1400).
     let pick = Choice {
         id: "opt_start_view",

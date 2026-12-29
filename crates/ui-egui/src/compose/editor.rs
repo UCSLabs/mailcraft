@@ -178,6 +178,10 @@ pub fn owns_chord(app: &MailApp, ctx: &egui::Context, key: Key, modifiers: Modif
 
 /// [`owns_chord`] in the browser (`browser`) or out of it.
 pub(crate) fn owns_chord_in(app: &MailApp, ctx: &egui::Context, key: Key, modifiers: Modifiers, browser: bool) -> bool {
+    // (One that the owner's key set gives to a command on the message is that command's, #2833.)
+    if crate::keys::given_to_writing(app, key, modifiers) {
+        return false;
+    }
     match key {
         Key::B | Key::I | Key::U | Key::K | Key::Z | Key::Y | Key::A => true,
         Key::L | Key::E | Key::R => !modifiers.shift && !modifiers.alt && (browser || focused_can_align(app, ctx)),

@@ -1272,6 +1272,8 @@ pub struct Prefs {
     pub mark_read_on_open: bool,
     /// Which message is selected after the selected one is archived, deleted or moved (#1604).
     pub after_removal: AfterRemoval,
+    /// The keyboard shortcuts the commands have (#2833).
+    pub keys: crate::keys::KeyChoice,
     /// How many seconds a message stays in the reading pane before it is marked read (#1757,
     /// at most [`READ_DELAY_MAX`]); 0 marks it at once. A message opened in a window of its own is
     /// marked at once whatever this says.
@@ -1417,6 +1419,7 @@ impl Default for Prefs {
             work_end: 17,
             mark_read_on_open: true,
             after_removal: AfterRemoval::Heading,
+            keys: crate::keys::KeyChoice::Outlook,
             read_delay: 0,
             default_reminder: Some(15),
             quote_on_reply: true,
@@ -1801,8 +1804,6 @@ pub struct Session {
     pub signature_edit: Option<SignatureEdit>,
     pub prefs: Prefs,
     pub registry: Arc<Registry>,
-    /// The keys the commands have ([`Session::key_set`]).
-    key_set: crate::keys::KeySet,
     /// The mailbox file, once opened from or saved to one.
     pub path: Option<PathBuf>,
     /// The path above and its one spelling ([`crate::dav_raw::place`]), worked out once for each
@@ -2338,7 +2339,6 @@ impl Session {
             signature_edit: None,
             prefs: Prefs::default(),
             registry: Arc::new(crate::cmd::registry()),
-            key_set: crate::keys::KeySet::OUTLOOK,
             path: None,
             place: None,
             dirty: false,
@@ -6650,15 +6650,10 @@ impl Session {
         self.swaps.is_some()
     }
 
-    /// The keys the commands have now: what shows a key or acts on one asks it (#2833).
+    /// The keys the commands have now, those of the set the owner chose: what shows a key or acts
+    /// on one asks it (#2833).
     pub fn key_set(&self) -> crate::keys::KeySet {
-        self.key_set
-    }
-
-    /// Give the commands the keys of `set`. Nothing in MailCraft asks for another set than
-    /// Outlook's yet.
-    pub fn use_key_set(&mut self, set: crate::keys::KeySet) {
-        self.key_set = set;
+        self.prefs.keys.set()
     }
 
     /// Whether a command exists and is enabled now.

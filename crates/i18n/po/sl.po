@@ -5949,7 +5949,7 @@ msgid "Decrypt Again"
 msgstr "Znova dešifriraj"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "Privzeto"
@@ -10830,6 +10830,12 @@ msgid "Key made:"
 msgstr "Ključ ustvarjen:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keyboard shortcuts"
+msgstr "Bližnjice na tipkovnici"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Keychain"
@@ -11332,6 +11338,12 @@ msgstr "Nizka pomembnost"
 #, fuzzy
 msgid "Low on top"
 msgstr "Nizka na vrhu"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mac style"
+msgstr "Slog Mac"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28150,6 +28162,12 @@ msgstr "Shramba potrdil sistema Windows"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows hrani potrdilo in njegov zasebni ključ v vaši shrambi potrdil in vas vpraša, preden ga MailCraft uporabi."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With Mac style, these keys change: ⇧⌘D sends, ⇧⌘A attaches a file, ⇧⌘F forwards, ⌘F searches, ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the delete key deletes and ⌃⌘A archives. The other shortcuts stay as they are."
+msgstr "Z izbiro »Slog Mac« se spremenijo te tipke: ⇧⌘D pošlje, ⇧⌘A priloži datoteko, ⇧⌘F posreduje, ⌘F išče, ⇧⌘U označi kot prebrano ali neprebrano, ⇧⌘J premakne v neželeno pošto, ⇧⌘N pošlje in prejme, brisalka izbriše, ⌃⌘A pa arhivira. Druge bližnjice ostanejo, kot so."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

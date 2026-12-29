@@ -781,15 +781,28 @@ pub fn resolve(app: &MailApp, key: &str) -> Option<&'static str> {
     hits.into_iter().find(|c| (c.enabled)(&app.session).is_none()).map(|c| c.id)
 }
 
-/// The same key in the other modules: Delete on a selected event (or a set of them), contact or
-/// task.
-fn module_delete(app: &MailApp) -> Option<&'static str> {
-    match app.session.view.module {
-        Module::Calendar if app.session.sel.event.is_some() || !app.session.sel.events.is_empty() => Some("calendar.delete"),
-        Module::People if app.session.sel.contact.is_some() => Some("people.delete"),
-        Module::Tasks if app.session.sel.task.is_some() => Some("tasks.delete"),
-        _ => None,
-    }
+/// The same key in the other modules: Delete, or a key the key set in force has for it there
+/// (#2833), on a selected event (or a set of them), contact or task.
+fn module_delete(app: &MailApp, key: &str) -> Option<&'static str> {
+    let id = match app.session.view.module {
+        Module::Calendar if app.session.sel.event.is_some() || !app.session.sel.events.is_empty() => "calendar.delete",
+        Module::People if app.session.sel.contact.is_some() => "people.delete",
+        Module::Tasks if app.session.sel.task.is_some() => "tasks.delete",
+        _ => return None,
+    };
+    let keys = app.session.key_set();
+    (key == "Delete" || app.session.registry.get(id).is_some_and(|spec| keys.has(spec, key))).then_some(id)
+}
+
+/// Whether the key set in force gives this chord to a command on the message being written, over
+/// that command's own keys (#2833). It is that command's wherever the keyboard is in the message,
+/// from a field too, although the text would take the key for its own: ⇧⌘A attaches a file, and
+/// doesn't select all as ⌘A does.
+pub(crate) fn given_to_writing(app: &MailApp, key: Key, modifiers: Modifiers) -> bool {
+    let Some(name) = key_name(key) else { return false };
+    let (keys, pressed) = (app.session.key_set(), combo(modifiers, name));
+    let commands = keys.changes().iter().filter_map(|(id, _)| app.session.registry.get(id));
+    commands.into_iter().any(|spec| spec.writing && keys.has(spec, &pressed))
 }
 
 /// Command shortcuts when no text field has the keyboard and no dialog is open. Keys with Mod (or
@@ -886,6 +899,11 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
         }
         let Some(name) = key_name(key) else { continue };
         let function = name.len() > 1 && name.starts_with('F') && name[1..].chars().all(|c| c.is_ascii_digit());
+        // (Of the message being written in the reading pane: with none there the key is the text
+        // field's, as ever.)
+        let given = typing
+            && given_to_writing(app, key, modifiers)
+            && resolve(app, &combo(modifiers, name)).and_then(|id| app.session.registry.get(id)).is_some_and(|spec| spec.writing);
         if typing {
             // The text field keeps plain keys and the editing chords.
             let editing = matches!(
@@ -912,16 +930,20 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
             if in_body && modifiers.command && crate::compose::editor::owns_chord(app, ctx, key, modifiers) {
                 continue;
             }
-            if !(function || chord && !editing) {
+            if !(function || chord && (given || !editing)) {
                 continue;
             }
+        }
+        // Not the text's as well.
+        if given {
+            ctx.input_mut(|i| {
+                i.events.retain(|e| !matches!(e, egui::Event::Key { key: k, pressed: true, modifiers: m, .. } if *k == key && *m == modifiers))
+            });
         }
         // A `+` typed with Shift is the same key as one without.
         let modifiers = if name == "Plus" { Modifiers { shift: false, ..modifiers } } else { modifiers };
         let k = combo(modifiers, name);
-        if k == "Delete"
-            && let Some(id) = module_delete(app)
-        {
+        if let Some(id) = module_delete(app, &k) {
             // A typed set of more than one is deleted as that set, never as the one series its
             // focus might name: the occurrence scope keeps its one accurate question.
             let params = if id == "calendar.delete" && app.session.sel.events.len() > 1 { json!({ "scope": "occurrence" }) } else { json!({}) };

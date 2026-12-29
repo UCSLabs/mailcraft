@@ -127,21 +127,23 @@ fn closing_move_menu_leaves_message_and_window_untouched() {
 }
 
 /// The keys of a message's window, when it is one of the system's and has the keyboard to itself,
-/// are those of the key set in force (#2833).
+/// are those of the key set in force (#2833): the Mac's has other keys to forward and to delete,
+/// and one key for Mark as Read and Unread.
 #[test]
 fn a_message_windows_keys_are_those_of_the_set() {
     use egui::{Event, Key, Modifiers};
-    use mailcraft_engine::keys::KeySet;
+    use mailcraft_engine::keys::KeyChoice;
 
     use crate::windows::{What, contents};
 
     const MESSAGE: Id = 13;
-    const OTHER: KeySet = KeySet::new(&[("mail.reply", "Mod+J")]);
-    for (set, replies, doesnt) in [(KeySet::OUTLOOK, Key::R, Key::J), (OTHER, Key::J, Key::R)] {
+    const COMMAND: Modifiers = Modifiers::COMMAND;
+    const SHIFT_COMMAND: Modifiers = Modifiers::COMMAND.plus(Modifiers::SHIFT);
+    for (set, forwards, doesnt) in [(KeyChoice::Outlook, COMMAND, SHIFT_COMMAND), (KeyChoice::Mac, SHIFT_COMMAND, COMMAND)] {
         let mailbox = mailcraft_engine::sample::mailbox(NOW, 0);
         let what = What::Message { message: MESSAGE, seen: mailbox.messages.get(&MESSAGE).unwrap().clone() };
         let mut app = MailApp::new(Session::at(mailbox, NOW, 0), Services::default());
-        app.session.use_key_set(set);
+        app.session.prefs.keys = set;
         let mut h = Harness::builder().with_size(vec2(1000.0, 700.0)).allow_missing_glyphs().build_ui_state(
             |ui, (app, what)| {
                 app.hit.clear();
@@ -150,10 +152,21 @@ fn a_message_windows_keys_are_those_of_the_set() {
             (app, what),
         );
         h.run_steps(5);
-        for (key, written) in [(doesnt, 0), (replies, 1)] {
-            h.event(Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+        let press = |h: &mut Harness<'static, (MailApp, What)>, key, modifiers| {
+            h.event(Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers });
             h.run_steps(2);
-            assert_eq!(h.state().0.session.all_composing().count(), written, "{set:?}: {key:?}");
+        };
+        let message = |h: &Harness<'static, (MailApp, What)>| h.state().0.session.mailbox.messages.get(&MESSAGE).unwrap().clone();
+        let read = message(&h).read;
+        press(&mut h, Key::U, SHIFT_COMMAND);
+        assert_eq!(message(&h).read != read, set == KeyChoice::Mac, "{set:?}: \u{21e7}\u{2318}U");
+        for (held, written) in [(doesnt, 0), (forwards, 1)] {
+            press(&mut h, Key::F, held);
+            assert_eq!(h.state().0.session.all_composing().count(), written, "{set:?}: {held:?}");
         }
+        let folder = |h: &Harness<'static, (MailApp, What)>| h.state().0.session.mailbox.folder(message(h).folder).unwrap().kind;
+        press(&mut h, Key::Backspace, Modifiers::NONE);
+        let went = if set == KeyChoice::Mac { FolderKind::Deleted } else { FolderKind::Archive };
+        assert_eq!(folder(&h), went, "{set:?}: \u{232b}");
     }
 }

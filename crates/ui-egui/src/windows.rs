@@ -2136,9 +2136,11 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
             });
             keys.take(8).collect()
         });
+        let keys = app.session.key_set();
+        let hit = |command: &str| app.session.registry.get(command).is_some_and(|spec| pressed.iter().any(|p| keys.has(spec, p)));
         for (.., command, action, _) in &row {
-            let keys = app.session.key_set();
-            if app.session.registry.get(command).is_some_and(|spec| pressed.iter().any(|p| keys.has(spec, p))) {
+            // (A key set can have one key for Mark as Read and Unread, #2833.)
+            if hit(command) || (*action == Action::Read && hit("mail.toggleRead")) {
                 asked = Some(*action);
             }
         }
