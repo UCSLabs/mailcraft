@@ -184,7 +184,7 @@ pub fn picture(app: &mut MailApp, ctx: &egui::Context, m: &Message, who: &Addres
     // The say-so for a message's pictures is its sender's: whoever it goes to must be known.
     let sender = key(&m.from).is_some_and(|from| from == address);
     // Who it went to is the owner's word (it is theirs); who sent it, only the server's.
-    if sender && !crate::reading::remote::vouched(app.session.mailbox.account(m.account), m) {
+    if sender && !crate::reading::remote::vouched(app.session.mailbox.receiver(m.account), m) {
         return None;
     }
     if !is_known(app, &address) && !(sender && crate::reading::remote::access(app, m) == crate::reading::Access::Allowed) {

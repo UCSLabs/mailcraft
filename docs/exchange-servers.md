@@ -69,12 +69,45 @@ Exchange Server. Notes or people that MailCraft keeps only in part (notes longer
 somebody with no address it can write back) are never written back; that was tried only against
 made-up answers.
 
+### Address books (own books, #1270)
+
+An Exchange server account's own address books are read from the server's contacts folders. A
+listing of several pages can step over a contact that is still there, so a contact the listing
+leaves out is not taken for deleted: it is asked for under its own id first, and only the
+server's own "not found" for that id removes the copy. An answer that speaks of other ids, or in
+another order, settles nothing and the rows are asked again one at a time. A run makes a capped
+number of these lookups, shared by the account's books and going round them from one refresh to
+the next; a book whose lookups are all refused stops asking for the rest of the run.
+A book's window moves on by the number of contacts it asked about: contacts removed from the book
+meanwhile can make the next window pass over as many, which a later turn of the window reaches.
+A new contact whose answer was lost waits for a whole read of its book to say whether the server
+made it; when no read of the book stands whole for a day (a book whose listing leaves out more
+contacts than a refresh can ask about), it is sent again, as for a JMAP account, and may then be
+made twice. That takes a run that has read this very book since: after one that was stopped in it,
+could read none of its contacts, got a list that broke off or moved, or never got to it, the contact
+goes on waiting, for as long as every run ends that way (a book that can never be listed, whose
+number of contacts the server never gives readably, or that the run never has room left for). A book
+counts as read though some of its contacts were not (the server refused them, answered with others,
+or the run had asked for as many one by one as it may), and so does one longer than a run lists: the
+contact may be among those, and is then made twice.
+
+**Not tried:** all of this ran only against made-up answers of an in-process stand-in server,
+never against an Exchange Server; a run against the owner's Exchange Server 2019 is still to
+come.
+
 A new contact is sent with what it has and nothing empty. Its full name (`DisplayName`) is the
 name to show it was given, else its first, middle and last names together, and follows them when
 one is changed ([MS-OXOCNTC] 2.2.1.1.8 and 3.1.5.1: the client makes it). A contact the server
 said it made is looked for in the next whole list of its folder: when it isn't there, it is kept
 on this computer and the owner told, as the server may never have kept it. Tried only against
 made-up answers, never an Exchange Server.
+
+An Exchange server keeps no labels of a contact's e-mail addresses, phone numbers and postal
+addresses, only fixed places: a "work" number is under `BusinessPhone`, the second of two home
+addresses under `EmailAddress1`. An entry that comes back from the place it was sent to keeps the
+label and the order it has here. One that another program moved, changed or added has the label of
+its place, and so has an e-mail or postal address whose place its label here no longer explains,
+once another program took the one before it away.
 
 ## Exchange Server 2019
 

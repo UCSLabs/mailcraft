@@ -308,7 +308,8 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
             // passwords are kept in memory only (a JMAP account's always, any other's while
             // Remember sign-in is off), so they wait until the owner signs in.
             let remembers = app.ui.remember_sign_in;
-            let waiting = app.session.mailbox.accounts.iter().any(|a| {
+            let waiting = app.session.mailbox.account_rows().into_iter().any(|row| {
+                let a = row.account();
                 // (A desktop's own account signs in with the desktop.)
                 !a.is_shared()
                     && a.goa.is_none()
