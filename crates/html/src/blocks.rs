@@ -249,27 +249,44 @@ pub(crate) fn seen_everywhere(html: &str, envs: &[Env], decode: bool) -> Option<
     let mut looks = envs.iter().enumerate().map(|(n, env)| seen(html, env, decode && n == 0));
     let Some(mut out) = looks.next() else { return Some(Seen::default()) };
     for other in looks {
-        let (short, long) = if other.shown.len() < out.shown.len() { (other, out) } else { (out, other) };
-        let cut = match (short.cut, long.cut) {
-            (Some(a), Some(b)) if short.shown.len() == long.shown.len() => Some(a.min(b)),
-            (a, b) if short.shown.len() == long.shown.len() => a.or(b),
-            (a, _) => a,
-        };
-        let mut shown = short.shown;
-        for (s, l) in shown.iter_mut().zip(&long.shown) {
-            *s &= *l;
-        }
-        let mut put = short.put;
-        for (s, l) in put.iter_mut().zip(&long.put) {
-            *s &= *l;
-        }
-        let after = both(short.after, &long.after);
-        let drawn = drawn_in_both(short.drawn, &long.drawn);
-        let stopped = short.stopped || long.stopped;
-        // (Only the composer's table read compares them.)
-        out = Seen { shown, cut, after, drawn, put, stopped, ..Seen::default() };
+        out = in_both(out, other);
     }
     Some(out)
+}
+
+/// What both `a` and `b`, two looks of the same tokens, show.
+fn in_both(a: Seen, b: Seen) -> Seen {
+    let (short, long) = if b.shown.len() < a.shown.len() { (b, a) } else { (a, b) };
+    let cut = match (short.cut, long.cut) {
+        (Some(a), Some(b)) if short.shown.len() == long.shown.len() => Some(a.min(b)),
+        (a, b) if short.shown.len() == long.shown.len() => a.or(b),
+        (a, _) => a,
+    };
+    let mut shown = short.shown;
+    for (s, l) in shown.iter_mut().zip(&long.shown) {
+        *s &= *l;
+    }
+    let mut put = short.put;
+    for (s, l) in put.iter_mut().zip(&long.put) {
+        *s &= *l;
+    }
+    let after = both(short.after, &long.after);
+    let drawn = drawn_in_both(short.drawn, &long.drawn);
+    let stopped = short.stopped || long.stopped;
+    // (Only the composer's table read compares them.)
+    Seen { shown, cut, after, drawn, put, stopped, ..Seen::default() }
+}
+
+/// What the pane shows of `html` both as it is and as `original`: without its token `made`, a tag
+/// that was put into it. So nothing that is hidden where it stood comes to light where it stands.
+pub(crate) fn seen_with_and_without(html: &str, original: &str, made: usize, env: &Env, decode: bool) -> Seen {
+    let mut without = seen(original, env, false);
+    for tokens in [&mut without.shown, &mut without.put] {
+        tokens.insert(made.min(tokens.len()), true);
+    }
+    let places = without.after.iter_mut().map(|(at, _)| at).chain(without.drawn.iter_mut().map(|(at, _)| at));
+    places.filter(|at| **at >= made).for_each(|at| *at += 1);
+    in_both(seen(html, env, decode), without)
 }
 
 /// The pictures drawn in both `a` and `b`, in token order, walked side by side once: taken when
@@ -4117,6 +4134,17 @@ fn is_speck(tag: &Tag<'_>, css: &Css) -> bool {
     tiny(px("width")) || tiny(px("height")) || tiny(css.width) || tiny(css.height)
 }
 
+/// Native table cells can grow to fit their content even with a zero maximum width.
+fn wide_anyway(css: &Css, name: &str) -> bool {
+    css.zero_max_width_only && matches!(name, "td" | "th")
+}
+
+/// Whether `style`, as all that is said of an element `name`, hides it.
+pub(crate) fn style_hides(name: &str, style: &str) -> bool {
+    let css = Css::parse(style);
+    css.hidden && !wide_anyway(&css, name)
+}
+
 /// What an element's style sheet rules and its `style` attribute say, in the order of the
 /// cascade (`sheet::css_with`).
 pub(crate) fn css_of(tag: &Tag<'_>) -> Css {
@@ -4124,8 +4152,7 @@ pub(crate) fn css_of(tag: &Tag<'_>) -> Css {
         None => tag.attr("style").map(|s| Css::parse(&s)).unwrap_or_default(),
         Some(applied) => sheet::css_with(applied, tag.attr("style").as_deref()),
     };
-    // Native table cells can grow to fit their content even with a zero maximum width.
-    if css.zero_max_width_only && matches!(tag.name.as_str(), "td" | "th") {
+    if wide_anyway(&css, &tag.name) {
         css.hidden = false;
         css.max_width = None;
     }

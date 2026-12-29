@@ -248,13 +248,13 @@ const BODY_LOOK: [&str; 15] = [
 /// reading pane reads (at most [`MAX_INPUT`](crate::MAX_INPUT) bytes besides the pictures written
 /// into the message) and is linear in it.
 pub fn quotable(html: &str) -> String {
-    quote(html, None, &[Env::default()], None, None, For::Mail).html
+    quote(html, None, &[Env::default()], None, None, For::Mail, None).html
 }
 
 /// [`quotable`], read as the panes `envs` read it, as [`quotable_with_pictures`] reads them,
 /// without the pictures written into the message (nothing of them is decoded).
 pub fn quotable_in(html: &str, envs: &[Env]) -> String {
-    quote(html, None, envs, None, None, For::Mail).html
+    quote(html, None, envs, None, None, For::Mail, None).html
 }
 
 /// Split a draft at the quote's opening tag, using its whole-document visibility rules.
@@ -263,10 +263,10 @@ pub fn quotable_in(html: &str, envs: &[Env]) -> String {
 /// always uses the received-mail rules. Returns `None` if the pass cannot reach the split
 /// or if the rewritten prefix would be cut short when read back into the editor.
 pub fn split_draft_quote(html: &str, split_at: usize, draft_link: DraftLink) -> Option<(String, String)> {
-    let Quoted { before, html: quoted, .. } = quote(html, None, &[], Some(split_at), Some(draft_link), For::Mail);
+    let Quoted { before, html: quoted, .. } = quote(html, None, &[], Some(split_at), Some(draft_link), For::Mail, None);
     let visible_prefix = before?;
     let raw_prefix = html.get(..split_at)?;
-    let stand_alone = quote(raw_prefix, None, &[Env::default()], None, Some(draft_link), For::Mail).html;
+    let stand_alone = quote(raw_prefix, None, &[Env::default()], None, Some(draft_link), For::Mail, None).html;
     if stand_alone == visible_prefix {
         return Some((raw_prefix.to_string(), quoted));
     }
@@ -292,7 +292,7 @@ pub fn split_draft_quote(html: &str, split_at: usize, draft_link: DraftLink) -> 
 /// shows is carried, and nothing of it when it has more looks than are told apart
 /// ([`crate::MAX_MEDIA_ENVS`]).
 pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs: &[Env]) -> String {
-    quote(html, Some(written), envs, None, None, For::Mail).html
+    quote(html, Some(written), envs, None, None, For::Mail, None).html
 }
 
 /// Clean the owner's signature with the same bounds as quoted mail, keeping picture
@@ -306,7 +306,8 @@ pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs
 /// its place, also when the sheet speaks of a `<body>` that a pasted piece doesn't have.
 /// Supplying `written` carries embedded pictures as parts; `None` cleans existing CID HTML.
 pub fn signature_html(html: &str, written: Option<&mut WrittenPicture<'_>>) -> String {
-    quote(&in_a_body(html), written, &[Env::default()], None, None, For::Signature).html
+    let (whole, made) = in_a_body(html);
+    quote(&whole, written, &[Env::default()], None, None, For::Signature, made.map(|at| (html, at))).html
 }
 
 /// The first picture that [`signature_html`] leaves out of the owner's signature because its
@@ -314,21 +315,24 @@ pub fn signature_html(html: &str, written: Option<&mut WrittenPicture<'_>>) -> S
 /// relative to where the HTML was): that address, as it is written. Not one that is hidden or too small
 /// to see, which would not go out from the web either.
 pub fn signature_file_picture(html: &str) -> Option<String> {
-    quote(&in_a_body(html), None, &[Env::default()], None, None, For::FilePicture).file_picture
+    let (whole, made) = in_a_body(html);
+    quote(&whole, None, &[Env::default()], None, None, For::FilePicture, made.map(|at| (html, at))).file_picture
 }
 
 /// A signature with a style sheet and no `<body>` of its own (a piece pasted out of a page), with
 /// one: a browser makes it where the first thing to show is, inside the `<html>` and after the
 /// `<head>` when there are any, and the sheet may say something of it (`body{font-family:Arial}`).
-fn in_a_body(html: &str) -> Cow<'_, str> {
+/// With the token it is, when one was made.
+fn in_a_body(html: &str) -> (Cow<'_, str>, Option<usize>) {
     if !has_style(html.as_bytes()) {
-        return Cow::Borrowed(html);
+        return (Cow::Borrowed(html), None);
     }
     let mut first = None;
+    let mut read = 0usize;
     let mut tokens = Tokenizer::new(truncate(html, MAX_INPUT_WITH_PICTURES));
     while let Some(token) = tokens.next() {
         let shows = match &token {
-            Token::Open(tag) if tag.name == "body" => return Cow::Borrowed(html),
+            Token::Open(tag) if tag.name == "body" => return (Cow::Borrowed(html), None),
             Token::Open(tag) => !IN_A_HEAD.contains(&tag.name.as_str()),
             // (What stood in the head is none of the body's.)
             Token::Close(name) if name == "head" => {
@@ -339,12 +343,13 @@ fn in_a_body(html: &str) -> Cow<'_, str> {
             Token::Text(text) => !text.trim().is_empty(),
         };
         if shows && first.is_none() {
-            first = Some(tokens.start());
+            first = Some((tokens.start(), read));
         }
+        read += 1;
     }
-    match first.and_then(|at| html.split_at_checked(at)) {
-        Some((head, body)) => Cow::Owned(format!("{head}<body>{body}")),
-        None => Cow::Borrowed(html),
+    match first.and_then(|(at, token)| Some((html.split_at_checked(at)?, token))) {
+        Some(((head, body), token)) => (Cow::Owned(format!("{head}<body>{body}")), Some(token)),
+        None => (Cow::Borrowed(html), None),
     }
 }
 
@@ -379,14 +384,17 @@ fn quote(
     split_at: Option<usize>,
     draft_link: Option<DraftLink>,
     purpose: For,
+    // The HTML before a `<body>` was put into it, and which token that is ([`in_a_body`]).
+    made: Option<(&str, usize)>,
 ) -> Quoted {
     let html = truncate(html, MAX_INPUT_WITH_PICTURES);
     // What the reading pane shows, token by token: nothing it leaves out is carried, and it is
     // read as far as the pane reads it.
     // (Decoded once, in one look, and only when the pictures written into it go somewhere.)
     let decode = written.is_some();
-    let seen = match envs {
-        [env] => blocks::seen(html, env, decode),
+    let seen = match (envs, made) {
+        ([env], Some((original, made))) => blocks::seen_with_and_without(html, truncate(original, MAX_INPUT_WITH_PICTURES), made, env, decode),
+        ([env], None) => blocks::seen(html, env, decode),
         // lean: a message whose looks can't all be told is not quoted at all.
         _ => match blocks::seen_everywhere(html, envs, decode) {
             Some(seen) => seen,
@@ -569,7 +577,9 @@ impl Quoter<'_, '_> {
         }
         let void = VOID.contains(&name);
         let kept = KEPT.iter().copied().find(|k| *k == name);
-        if hidden(tag) {
+        // (What the pane shows of a signature is known by its own reading, which goes less far into
+        // a sheet than this one: `Quoter::style` sends none of it hidden.)
+        if hidden(tag) && (void || self.purpose != For::Signature) {
             if !void {
                 self.skip = Some(Skip { name: name.to_string(), nested: 0 });
             }
@@ -596,9 +606,9 @@ impl Quoter<'_, '_> {
         self.out.push('<');
         self.out.push_str(kept);
         let style = self.style(tag);
-        if let Some(style) = &style {
+        if let Some(style) = style.as_ref().filter(|style| !style.is_empty()) {
             self.out.push_str(" style=\"");
-            self.out.push_str(style);
+            self.out.push_str(&escape(style));
             self.out.push('"');
         }
         let mut seen: Vec<String> = Vec::new();
@@ -649,7 +659,7 @@ impl Quoter<'_, '_> {
         cascade.push_str(&body.sheet.as_ref().map_or_else(|| own.clone().unwrap_or_default(), |applied| applied.cascade(own.as_deref())));
         if let Some(style) = self.look(&cascade, |property| BODY_LOOK.iter().any(|kept| property.eq_ignore_ascii_case(kept))) {
             self.out.push_str("<div style=\"");
-            self.out.push_str(&style);
+            self.out.push_str(&escape(&style));
             self.out.push_str("\">");
             self.open.push("div");
         }
@@ -657,17 +667,20 @@ impl Quoter<'_, '_> {
 
     /// What an element's sheet and its own `style` say of it, for one that goes where its sheet
     /// doesn't: into the draft editor, so that the visible text keeps the look it had in the whole
-    /// document, or out with the owner's signature. `None` leaves its own `style` as it is.
+    /// document, or out with the owner's signature. `None` leaves its own `style` as it is; an empty one leaves it
+    /// out, where all that could be carried of the look would hide what the reading pane shows.
     fn style(&mut self, tag: &Tag<'_>) -> Option<String> {
         if self.draft_link.is_none() && self.purpose != For::Signature {
             return None;
         }
-        let applied = tag.sheet.as_ref()?;
-        self.look(&applied.cascade(tag.attr("style").as_deref()), |_| true)
+        let own = tag.attr("style");
+        let style = tag.sheet.as_ref().and_then(|applied| self.look(&applied.cascade(own.as_deref()), |_| true));
+        let hides = self.purpose == For::Signature && style.as_ref().or(own.as_ref()).is_some_and(|style| blocks::style_hides(&tag.name, style));
+        if hides { Some(String::new()) } else { style }
     }
 
     /// The safe declarations of `cascade` that are `wanted`, at their original priority, as the
-    /// value of a `style` attribute.
+    /// value of a `style` attribute (not escaped yet).
     fn look(&mut self, cascade: &str, wanted: fn(&str) -> bool) -> Option<String> {
         let declarations: Vec<_> = crate::style::declarations(cascade).filter(|(property, _)| wanted(property)).collect();
         let mut kept = Vec::new();
@@ -700,11 +713,10 @@ impl Quoter<'_, '_> {
         if risky_style(&style) {
             return None;
         }
-        let style = escape(&style);
         if style.is_empty() {
             return None;
         }
-        self.style_left = self.style_left.checked_sub(style.len() + STYLE_ATTRIBUTE)?;
+        self.style_left = self.style_left.checked_sub(escape(&style).len() + STYLE_ATTRIBUTE)?;
         Some(style)
     }
 

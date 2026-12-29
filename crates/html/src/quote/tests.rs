@@ -452,6 +452,11 @@ fn a_signatures_made_up_body_leaves_its_html_the_root() {
     ] {
         assert_eq!(signed(&html).trim(), sent, "{html}");
     }
+    // Also what it hides only where it stood without that body, and never what it hides only in it.
+    for hides in ["html > .private", "body > .private", "html > p + .private"] {
+        let html = format!("<html><style>{hides}{{display:none}}</style>{text}<img src=\"https://example.org/a.png\"></html>");
+        assert_eq!(signed(&html), "<p>Regards</p><img src=\"https://example.org/a.png\">", "{hides}");
+    }
     // Text that begins one, before its sheet.
     assert_eq!(signed("<html>Regards<style>body{color:navy}</style></html>"), "<div style=\"color:navy\">Regards</div>");
 }
@@ -463,6 +468,20 @@ fn a_signatures_unknown_declarations_push_out_none_that_shows_it() {
     let many: String = (0..80).map(|n| format!("x{n}:0!important;")).collect();
     let out = signed(&format!("<style>p{{display:block!important;{many}}}</style><p style=\"display:none\">Priya</p>"));
     assert!(out.contains(">Priya</p>") && out.contains("display:none;display:block;x"), "{out}");
+}
+
+/// Nor where the sheet is read less far than what it says to show it: past what an element takes of
+/// it, or past what a signature's styles may add. Its look is left out then, not its words.
+#[test]
+fn a_signature_is_never_sent_hidden_where_it_was_shown() {
+    let many: String = (0..700).map(|n| format!("x{n}:0!important;")).collect();
+    let shown = "<p style=\"display:none\">Priya</p>";
+    assert_eq!(signed(&format!("<style>p{{display:block!important;{many}}}</style>{shown}")), "<p>Priya</p>");
+    let full = "<b style=\"color:red\">a</b>".repeat(4_000);
+    let out = signed(&format!("<style>b{{font-weight:bold}} p{{display:block!important}}</style>{full}{shown}"));
+    assert!(out.ends_with("<b style=\"color:red\">a</b><p>Priya</p>"), "{}", out.get(out.len() - 90..).unwrap_or(&out));
+    // One that nothing shows stays out.
+    assert_eq!(signed(&format!("<style>p{{color:red}}</style>{shown}<hr hidden><p>Raman</p>")), "<p style=\"color:red\">Raman</p>");
 }
 
 /// A value that only its escapes make an address is no value: the one before it stands.
