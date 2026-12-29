@@ -52,6 +52,9 @@ fn what_is_no_emphasis_stays_as_it_was_written() {
         "*open",
         "*first paragraph\n\nsecond*",
         "/usr/_lib_/x",
+        "_report_.pdf",
+        "copy *report*.txt here",
+        "*mail*.example.org",
         "a=*b*",
         "https://example.org/_a_/*b*",
         "* * *",
@@ -60,6 +63,24 @@ fn what_is_no_emphasis_stays_as_it_was_written() {
     }
     let long = format!("*{}*", "word ".repeat(100).trim_end());
     assert_eq!(mail_text_blocks(&long), text_blocks(&long), "a page isn't one emphasis");
+}
+
+#[test]
+fn the_length_of_one_emphasis_is_counted_in_characters() {
+    let of = |letters: usize| mail_text_blocks(&format!("*{}*", "\u{431}".repeat(letters))).remove(0).spans;
+    assert!(of(399)[0].bold && !of(399)[0].text.contains('*'));
+    assert!(!of(400)[0].bold && of(400)[0].text.starts_with('*'));
+}
+
+/// The pieces a message is cut into are what a phone counts: a text full of marks stays as it is
+/// written, whole, and a paragraph after it that has a few is still read.
+#[test]
+fn a_text_full_of_marks_is_not_cut_into_pieces() {
+    let text = format!("{}\n\n*Now*.", "*a* ".repeat(30_000));
+    let (was, is) = (text_blocks(&text), mail_text_blocks(&text));
+    assert_eq!(was[0], is[0]);
+    assert!(is.iter().flat_map(|b| &b.spans).any(|s| s.bold && s.text == "Now"));
+    assert!(is.iter().map(|b| b.spans.len()).sum::<usize>() < 100);
 }
 
 /// Nothing but the marks goes, and a text of nothing but marks is read in one pass.
