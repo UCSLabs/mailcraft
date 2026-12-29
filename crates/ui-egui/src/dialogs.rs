@@ -873,6 +873,8 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             let ask = if mb.folder_delete_destination(f.id).is_none() { ask.permanent() } else { ask };
             Some(held_to_shown(app, id, f.id, ask))
         }
+        // Changes that still wait for the servers the owner stops using.
+        "account.davOff" => crate::dav_settings::stop_question(app, mb.account(params.get("id").and_then(Value::as_u64)?)?),
         // (The placeholder of an empty mailbox isn't removed, and the command says so.)
         "account.remove" => {
             let a = mb.account(params.get("id").and_then(Value::as_u64)?).filter(|a| mb.placeholder() != Some(a.id))?;
@@ -919,6 +921,19 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
                 format!("{text} {}", tl!("MailCraft will have no account afterwards: File › Add Account sets one up again."))
             } else {
                 text
+            };
+            // (Changes its calendar and contacts servers still wait for, #209.)
+            let (events, contacts) = mailcraft_engine::cmd::dav_sync::waiting(&app.session, a.id, None);
+            let text = match events.saturating_add(contacts) {
+                0 => text,
+                n => format!(
+                    "{text} {}",
+                    tln!(
+                        n,
+                        "{n} change made here hasn't reached the server and will be lost.",
+                        "{n} changes made here haven't reached the server and will be lost."
+                    )
+                ),
             };
             question(tl!("Remove Account"), text, tl!("Remove"))
         }

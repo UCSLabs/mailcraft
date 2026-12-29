@@ -838,6 +838,9 @@ fn routing(out: &mut Digest, account: &mailcraft_model::Account) -> Option<()> {
         written(out, &dav.username)?;
         written(out, &dav.trusted)?;
         written(out, &dav.separate_password)?;
+        // (Whether the change goes there at all.)
+        written(out, &dav.send_calendars)?;
+        written(out, &dav.send_contacts)?;
     }
     Some(())
 }
@@ -883,6 +886,8 @@ fn dav_identity(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u6
                 out.write_u8(0xff);
             }
             out.write_u8(u8::from(dav.separate_password));
+            out.write_u8(u8::from(dav.send_calendars == Some(true)));
+            out.write_u8(u8::from(dav.send_contacts == Some(true)));
         }
     }
     out.finish()
