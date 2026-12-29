@@ -336,7 +336,8 @@ impl MailApp {
             let signer = self.signer(self.ews_credential_account(account));
             let rx = run(EwsCalendarJob { request, secret: secret.clone(), cancel: cancel.clone() });
             let caches = self.ews_calendar_caches(account);
-            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, picks, caches, selection, cancel, rx, secret, signer });
+            self.ews_calendar.job =
+                Some(Job { account, opening: self.session.openings(), stretch, picks, caches, selection, cancel, rx, secret, signer });
             return true;
         }
         false

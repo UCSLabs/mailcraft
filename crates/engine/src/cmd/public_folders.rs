@@ -133,7 +133,7 @@ pub(crate) fn listed_with(account: &Account) -> Option<((String, String), String
 }
 
 fn has_account(s: &Session) -> Option<&'static str> {
-    if s.mailbox.accounts.iter().any(eligible) { None } else { Some("public folders open under an Exchange server account") }
+    if s.mailbox.account_rows().iter().any(|a| eligible(a)) { None } else { Some("public folders open under an Exchange server account") }
 }
 
 fn has_opened(s: &Session) -> Option<&'static str> {
@@ -153,8 +153,8 @@ pub(crate) fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
             .ok_or_else(|| fail("Public folders can be shown under an Exchange server account")),
         None => s
             .mailbox
-            .accounts
-            .iter()
+            .account_rows()
+            .into_iter()
             .find(|a| eligible(a))
             .map(|a| a.id)
             .ok_or_else(|| fail("Public folders can be shown under an Exchange server account")),
@@ -783,7 +783,7 @@ pub fn browse_again(s: &mut Session, account: Id, token: u64) -> bool {
 /// redoing a step across such a change must leave no listing of the other one behind, and nothing
 /// here of a folder the account doesn't show (#1365 review).
 pub(crate) fn server_changed(before: &Mailbox, after: &Mailbox) -> Vec<Id> {
-    after.accounts.iter().filter(|a| before.account(a.id).is_some_and(|b| listed_with(a) != listed_with(b))).map(|a| a.id).collect()
+    after.account_rows().into_iter().filter(|a| before.account(a.id).is_some_and(|b| listed_with(a) != listed_with(&b))).map(|a| a.id).collect()
 }
 
 /// Forget what a swap of mailboxes leaves of an account whose Exchange server changed: the

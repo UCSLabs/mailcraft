@@ -53,10 +53,10 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
     let eligible: Vec<(Id, String)> = app
         .session
         .mailbox
-        .accounts
-        .iter()
+        .account_rows()
+        .into_iter()
         .filter(|a| mailcraft_engine::cmd::public_folders::eligible(a))
-        .map(|a| (a.id, mailcraft_engine::cmd::public_folders::named(&app.session.mailbox, a)))
+        .map(|a| (a.id, mailcraft_engine::cmd::public_folders::named(&app.session.mailbox, &a)))
         .collect();
     // (The shown account can go while the dialog is open — `account.remove`: the choice moves to
     // a remaining one, and the dialog closes when no account can show public folders (#1365 review).)

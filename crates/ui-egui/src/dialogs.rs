@@ -546,11 +546,11 @@ impl Dialog {
                 // named badly - null, zero, text - names nothing the dialog could open under:
                 // it is refused here as the command itself refuses it, and the default is
                 // taken only when no account is named at all (#1270 review round 40).
-                let can = |a: &&mailcraft_model::Account| mailcraft_engine::cmd::public_folders::eligible(a);
+                let can = |a: &mailcraft_model::Account| mailcraft_engine::cmd::public_folders::eligible(a);
                 let mailbox = &app.session.mailbox;
                 let account = match mailcraft_engine::p::id_strict(params, "account").ok()? {
-                    Some(id) => mailbox.account(id).filter(can)?.id,
-                    None => mailbox.accounts.iter().find(can)?.id,
+                    Some(id) => mailbox.account(id).filter(|a| can(a))?.id,
+                    None => mailbox.account_rows().into_iter().find(|a| can(&a))?.id,
                 };
                 Dialog::PublicFolders { account, error: String::new() }
             }
