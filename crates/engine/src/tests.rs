@@ -499,6 +499,7 @@ fn categories_that_differ_only_in_case_are_one_heading() {
 #[test]
 fn contacts_arrange_by_categories() {
     let mut s = session();
+    run(&mut s, "people.arrange", json!({"by": "name"}));
     let by_name = crate::cmd::people::sorted(&s, "");
     let (a, b) = (by_name[0], by_name[1]);
     s.mailbox.contact_mut(a).unwrap().categories = vec!["Red category".into()];
