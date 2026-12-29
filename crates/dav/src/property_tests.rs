@@ -47,7 +47,7 @@ proptest! {
 
     #[test]
     fn builders_never_panic_and_never_leave_the_origin(url in junk_text(), a in junk_text(), b in junk_text()) {
-        let e = Endpoint::new(crate::href::TrustedOrigin::from_account_settings("https://dav.example.org").unwrap(), Some(Secret::basic("u", "p").unwrap()));
+        let e = Endpoint::new(crate::href::TrustedOrigin::from_account_settings("https://dav.example.org").unwrap(), Some(Secret::basic("u", "p").unwrap().into()));
         let coll = "https://dav.example.org/cal/c/";
         let stamp = Stamp::parse("20260101T000000Z").unwrap();
         let end = Stamp::parse("20270101T000000Z").unwrap();

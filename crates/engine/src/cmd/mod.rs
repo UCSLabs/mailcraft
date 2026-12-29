@@ -10,6 +10,8 @@ mod account_name_tests;
 #[cfg(test)]
 mod account_order_tests;
 #[cfg(test)]
+mod account_sign_in_tests;
+#[cfg(test)]
 mod account_zone_tests;
 #[cfg(test)]
 mod after_removal_read_tests;
@@ -31,6 +33,7 @@ mod auto_replies_tests;
 pub mod calendar;
 pub mod calendar_extra;
 pub mod calendar_opened;
+pub mod calendar_reminders;
 pub mod calendar_settings;
 pub mod calendar_subscribed;
 pub mod categories_remote;
@@ -109,6 +112,8 @@ pub mod folder;
 #[cfg(test)]
 mod folder_empty_tests;
 #[cfg(test)]
+mod folder_kept_tests;
+#[cfg(test)]
 mod folder_kind_tests;
 #[cfg(test)]
 mod folder_new_tests;
@@ -185,6 +190,9 @@ pub mod keys;
 mod keys_tests;
 #[cfg(test)]
 mod leave_compose_tests;
+mod line_marks;
+#[cfg(test)]
+mod list_dates_tests;
 pub mod mail;
 #[cfg(test)]
 mod message_summary_tests;
@@ -202,6 +210,7 @@ mod offline_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod opened_file_tests;
+pub mod organisation;
 #[cfg(test)]
 mod outgoing_own_sign_in_tests;
 #[cfg(test)]
@@ -326,6 +335,7 @@ pub mod writing_tools;
 mod writing_tools_tests;
 #[cfg(test)]
 mod written_quote_tests;
+mod zimbra_down;
 pub mod zimbra_mail;
 #[cfg(test)]
 mod zone_tests;
@@ -359,6 +369,7 @@ pub fn registry() -> Registry {
     v.extend(calendar::specs());
     v.extend(calendar_extra::specs());
     v.extend(calendar_opened::specs());
+    v.extend(calendar_reminders::specs());
     v.extend(calendar_subscribed::specs());
     v.extend(calendar_settings::specs());
     v.extend(zones::specs());
@@ -387,6 +398,7 @@ pub fn registry() -> Registry {
     v.extend(signing::specs());
     v.extend(encrypting::specs());
     v.extend(senders::specs());
+    v.extend(organisation::specs());
     v.extend(graph_mail::specs());
     v.extend(imap_fetch::specs());
     v.extend(jmap_mail::specs());

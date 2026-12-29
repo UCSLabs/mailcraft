@@ -108,6 +108,39 @@ fn a_file_from_elsewhere_brings_no_word_of_its_servers() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A yes to keeping categories on the server counts for a confirmed file only as the owner gave it
+/// here: one inside another file put in its place, with the same servers, doesn't (#3355).
+#[test]
+fn a_yes_to_categories_in_a_file_put_in_the_place_of_a_confirmed_one_is_not_the_owners() {
+    let mut a = app(&Arc::new(AtomicUsize::new(0)));
+    let (dir, path) = crafted("categories", "imap.example.org");
+    let answer = |a: &MailApp| a.session.mailbox.accounts.iter().find(|x| x.email == "owner@example.org").unwrap().categories_on_server();
+    let put_in_place = |answer: bool| {
+        let mut s = Session::empty();
+        s.run("file.open", &json!({"path": path.to_string_lossy()})).unwrap();
+        s.mailbox.accounts.iter_mut().find(|x| x.email == "owner@example.org").unwrap().answer_categories(answer);
+        s.run("file.save", &json!({})).unwrap();
+    };
+    open(&mut a, &path);
+    a.execute("ui.confirmServers", json!({})).unwrap();
+    put_in_place(true);
+    open(&mut a, &path);
+    assert_eq!((a.is_unconfirmed(), answer(&a)), (false, None));
+    // The owner's own yes is kept with the file, over a restart too.
+    let id = a.session.mailbox.accounts.iter().find(|x| x.email == "owner@example.org").unwrap().id;
+    a.answer_categories(id, true).unwrap();
+    a.execute("file.save", json!({})).unwrap();
+    a.ui = serde_json::from_value(serde_json::to_value(&a.ui).unwrap()).unwrap();
+    open(&mut a, &path);
+    assert_eq!((a.is_unconfirmed(), answer(&a)), (false, Some(true)));
+    // Taken back, an older copy of the file doesn't bring it back.
+    a.answer_categories(id, false).unwrap();
+    put_in_place(true);
+    open(&mut a, &path);
+    assert_eq!((a.is_unconfirmed(), answer(&a)), (false, None));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_file_whose_servers_changed_is_asked_about_again() {
     let runs = Arc::new(AtomicUsize::new(0));
@@ -401,6 +434,9 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         opened_calendars: _,
         listed_twice: _,
         sender_addresses: _,
+        // Addresses its server said its mailbox takes mail at: what it said, not where it is.
+        server_addresses: _,
+        server_addresses_looked_up: _,
         sender_state: _,
         // Hosts: shown and fingerprinted below, by kind.
         jmap: _,
@@ -411,6 +447,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         zimbra: _,
         skip_conversation_question: _,
         skip_sync_question: _,
+        // Whether its categories go to the incoming server above: asked again (`judge_mailbox`).
+        keep_categories: _,
         color: _,
         // How the times of its mail are shown, not where anything goes (#1903).
         time_zone: _,
@@ -419,6 +457,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         signing: _,
         encryption: _,
         mute_desktop_mail: _,
+        sign_in_needed: _,
         // Never used: an account of a kind this version doesn't know.
         as_written: _,
         snoozed_folder: _,
