@@ -2825,7 +2825,7 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     if !result.listed.is_empty() {
         let bins = shared_bins(mb, account);
         mark_unlisted(mb, account, result);
-        sent_copies_follow_shared_sent_items(mb, account);
+        sent_copies_follow_shared_sent_items(mb, account, &mut on_server);
         told |= deletions_follow_shared_bins(mb, account, &bins, lang, &mut result.errors);
     }
     if result.listed_all {
@@ -3270,8 +3270,9 @@ fn awaited_shared_sent_items(mb: &Mailbox, account: Id) -> HashMap<String, Strin
 
 /// The sent messages whose copy waits to go into a shared mailbox's Sent Items lie in the folder
 /// that is that now, when the one they lie in went from the server's list: renamed there, it took
-/// a copy an earlier run may have put there along. They are otherwise as they were.
-fn sent_copies_follow_shared_sent_items(mb: &mut Mailbox, account: Id) {
+/// a copy an earlier run may have put there along, which is looked for among what comes down there.
+/// They are otherwise as they were.
+fn sent_copies_follow_shared_sent_items(mb: &mut Mailbox, account: Id, on_server: &mut OnServer) {
     for id in waiting_sent_copies(mb, account) {
         if !shared_copy_waits(mb, account, id) {
             continue;
@@ -3285,6 +3286,10 @@ fn sent_copies_follow_shared_sent_items(mb: &mut Mailbox, account: Id) {
         let _ = mb.move_message(id, now);
         if let Ok(m) = mb.message_mut(id) {
             (m.placed, m.synced) = (placed, synced);
+        }
+        let expected = on_server.expected.entry(now).or_default();
+        if !expected.contains(&id) {
+            expected.push(id);
         }
     }
 }

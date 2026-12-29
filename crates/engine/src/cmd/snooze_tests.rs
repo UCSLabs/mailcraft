@@ -278,7 +278,8 @@ fn the_snoozed_folder_stays_the_same_one_when_it_is_renamed_or_the_language_chan
 fn an_answer_sent_as_a_shared_mailbox_doesnt_bring_the_message_back() {
     let mut w = world();
     let team = mailcraft_model::SenderAddress { email: "team@example.org".into(), kind: mailcraft_model::SenderKind::SendAs, ..Default::default() };
-    w.s.mailbox.account_mut(w.account).unwrap().sender_addresses = vec![team];
+    let account = w.s.mailbox.account_mut(w.account).unwrap();
+    (account.kind, account.sender_addresses) = (mailcraft_model::AccountKind::Imap, vec![team]);
     let mut shared = |name: &str, job: FolderKind| {
         let id = w.s.mailbox.add_folder(w.account, None, name).unwrap();
         let f = w.s.mailbox.folder_mut(id).unwrap();
@@ -298,7 +299,7 @@ fn an_answer_sent_as_a_shared_mailbox_doesnt_bring_the_message_back() {
             ..Default::default()
         };
         w.s.mailbox.add_message(answer).unwrap();
-        w.s.run("mail.returnDue", &json!({})).unwrap();
+        snooze::after(&mut w.s);
         assert_eq!(folder_of(&w.s, w.a) != snoozed, back);
     }
 }
