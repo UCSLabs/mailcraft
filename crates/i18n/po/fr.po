@@ -15122,8 +15122,8 @@ msgstr "Sinon, ils s'ouvrent dans le volet de lecture, d'où Détacher les dépl
 msgid "Out of Office"
 msgstr "Absent du bureau"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Boîte d'envoi"

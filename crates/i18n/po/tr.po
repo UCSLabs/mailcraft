@@ -15632,8 +15632,8 @@ msgstr "Aksi hâlde okuma bölmesinde açılırlar; burada Yeni Pencerede Aç se
 msgid "Out of Office"
 msgstr "İş Yeri Dışında"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Giden Kutusu"

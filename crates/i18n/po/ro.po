@@ -15652,8 +15652,8 @@ msgstr "Altfel, pornesc în panoul de citire, de unde Fereastră separată le mu
 msgid "Out of Office"
 msgstr "Absent de la birou"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Mesaje de trimis"
