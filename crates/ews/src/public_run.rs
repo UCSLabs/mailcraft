@@ -561,11 +561,11 @@ impl<E: HttpExchange> Run<'_, E> {
                         }
                     }
                 }
-                if page.ended || moved == 0 {
+                if page.last || moved == 0 {
                     // (A page that listed nothing while the server doesn't report the end: the
                     // walk can't move past it, and what waits beyond stays unseen — the listing
                     // isn't the whole tree (#1270 review).)
-                    if moved == 0 && !page.ended {
+                    if moved == 0 && !page.last {
                         cut = true;
                     }
                     break;
