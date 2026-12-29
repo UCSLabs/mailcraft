@@ -336,3 +336,77 @@ fn a_draft_quoted_in_any_shipped_language_reopens_with_its_quote() {
         assert_eq!(compose(&s).quote.clone().unwrap().text, was.text, "{lang:?}");
     }
 }
+
+/// #454: the header lines over the quoted original, in plain text and in HTML, name each person as
+/// names are shown: one line, without what shows nothing, and by the address alone when the name
+/// shows nothing. The people are made up.
+#[test]
+fn the_quoted_header_names_people_as_names_are_shown() {
+    let mut s = session();
+    let inbox = s.mailbox.inbox().unwrap();
+    let account = s.mailbox.accounts[0].id;
+    let who = |name: &str, email: &str| Address { name: name.into(), email: email.into() };
+    for html in [None, Some("<p>Hello</p>".to_string())] {
+        let m = Message {
+            account,
+            folder: inbox,
+            from: who("Dana\nLevi\u{200b}", "dana@example.org"),
+            to: vec![who("\u{200b}\u{202e}", "bo@example.org"), who("Ann\r\nLee", "ann@example.org")],
+            subject: "Plans".into(),
+            body: mailcraft_model::Body { text: "Hello".into(), html },
+            ..Default::default()
+        };
+        let id = s.mailbox.add_message(m).unwrap();
+        run(&mut s, "mail.reply", json!({"id": id}));
+        let c = compose(&s).clone();
+        let quoted = c.quote.as_ref().map_or_else(|| c.body.plain(), |q| format!("{}\n{}", q.text, q.html.replace("&lt;", "<").replace("&gt;", ">")));
+        assert!(quoted.contains("Dana Levi <dana@example.org>"), "{quoted}");
+        assert!(quoted.contains("bo@example.org; Ann Lee <ann@example.org>"), "{quoted}");
+        assert!(!quoted.contains('\u{200b}') && !quoted.contains('\u{202e}') && !quoted.contains("Ann\r"), "{quoted}");
+        run(&mut s, "compose.close", json!({}));
+    }
+}
+
+/// A quote keeps whether its original is an Encrypted message: its pictures are decrypted, and
+/// opening one is asked about first, also once the original is deleted (#288). Any other
+/// original's quote says it isn't.
+#[test]
+fn a_quote_keeps_whether_its_original_was_encrypted() {
+    let mut s = session();
+    let plain = newsletter(&mut s);
+    run(&mut s, "mail.reply", json!({"id": plain}));
+    assert!(!compose(&s).quote.as_ref().unwrap().encrypted);
+    run(&mut s, "compose.close", json!({"discard": true}));
+    let sealed = newsletter(&mut s);
+    s.mailbox.message_mut(sealed).unwrap().attachments.push(Attachment::new("encrypted.asc", "application/pgp-encrypted", b"Version: 1".to_vec()));
+    run(&mut s, "mail.reply", json!({"id": sealed}));
+    assert!(compose(&s).quote.as_ref().unwrap().encrypted);
+}
+
+/// A draft keeps what its quote's original was: one of an Encrypted original, saved and opened
+/// again once that original is gone, still counts as Encrypted, and so does one whose original
+/// isn't known; one of a plain original still here doesn't (#288).
+#[test]
+fn a_reopened_draft_keeps_whether_its_quoted_original_was_encrypted() {
+    let mut s = session();
+    let reopened = |s: &mut Session, id: Id, gone: bool| {
+        run(s, "mail.reply", json!({"id": id}));
+        let d = run(s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+        run(s, "compose.close", json!({}));
+        if gone {
+            s.mailbox.remove_message(id).unwrap();
+        }
+        run(s, "mail.editDraft", json!({"id": d}));
+        let encrypted = compose(s).quote.as_ref().unwrap().encrypted;
+        run(s, "compose.close", json!({}));
+        encrypted
+    };
+    let plain = newsletter(&mut s);
+    assert!(!reopened(&mut s, plain, false));
+    let sealed = newsletter(&mut s);
+    s.mailbox.message_mut(sealed).unwrap().attachments.push(Attachment::new("encrypted.asc", "application/pgp-encrypted", b"Version: 1".to_vec()));
+    assert!(reopened(&mut s, sealed, true));
+    // A plain original gone too: nothing says what it was.
+    let plain = newsletter(&mut s);
+    assert!(reopened(&mut s, plain, true));
+}

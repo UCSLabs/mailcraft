@@ -253,7 +253,7 @@ pub(crate) fn parse_params(s: &str) -> Params {
         let mut bytes = Vec::new();
         for (i, p) in extended.iter().enumerate() {
             if !p.encoded {
-                bytes.extend_from_slice(p.value.as_bytes());
+                charset::append(&mut bytes, p.value.as_bytes(), &charset);
                 continue;
             }
             // The first piece starts with `charset'language'`.
@@ -265,7 +265,7 @@ pub(crate) fn parse_params(s: &str) -> Params {
                     text = rest;
                 }
             }
-            bytes.extend(percent_decode(text));
+            charset::append(&mut bytes, &percent_decode(text), &charset);
         }
         params.push(Param { name: piece.name.clone(), value: charset::decode(&bytes, &charset), extended: true });
     }

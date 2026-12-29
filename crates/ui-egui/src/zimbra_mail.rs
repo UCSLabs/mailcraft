@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex};
 
 use mailcraft_engine::cmd::zimbra_mail::apply_zimbra_mail;
 use mailcraft_model::Id;
+use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::{SyncPhase, ZimbraFetchRequest, ZimbraMailRequest};
 use serde_json::{Value, json};
 
@@ -38,7 +39,7 @@ pub type TrustSlot = Arc<Mutex<Option<(String, String)>>>;
 pub struct ZimbraJob {
     pub request: ZimbraMailRequest,
     /// The account's password. Never logged.
-    pub secret: String,
+    pub secret: Secret,
     /// The code of the owner's authenticator app, when they typed one for this run.
     pub code: Option<String>,
     /// The trusted-device token and device id an earlier sign-in brought, when one is kept.
@@ -52,7 +53,7 @@ pub struct ZimbraJob {
 /// What the host is asked to fetch ([`crate::Services::zimbra_fetch`]).
 pub struct ZimbraFetchJob {
     pub request: ZimbraFetchRequest,
-    pub secret: String,
+    pub secret: Secret,
     pub trusted: Option<(String, String)>,
     pub cancel: Arc<AtomicBool>,
 }
@@ -72,9 +73,9 @@ impl MailApp {
     /// typed this session, or else the one the operating system was asked to remember.
     pub(crate) fn zimbra_secret(&self, account: Id) -> Option<String> {
         if let Some(typed) = self.passwords.get(&account) {
-            return Some(typed.clone());
+            return Some(typed.to_string());
         }
-        self.remembered("password", account)
+        self.remembered("password", account).map(|p| p.to_string())
     }
 
     /// The trusted-device token kept for `account`, when one is.
@@ -86,7 +87,7 @@ impl MailApp {
     /// just typed, or the code of a second step. Asks for the password the first time.
     pub(crate) fn start_zimbra_mail(&mut self, account: Id, quiet: bool, p: &Value) -> Result<Value, String> {
         if let Some(typed) = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty()) {
-            self.passwords.insert(account, typed.to_string());
+            self.passwords.insert(account, typed.into());
         }
         let code = p.get("code").and_then(Value::as_str).map(str::trim).filter(|code| !code.is_empty()).map(str::to_string);
         // The owner asked: a password turned down before is tried again.
@@ -104,12 +105,12 @@ impl MailApp {
             request.trusted.clear();
         }
         let Some(run) = self.services.zimbra.as_ref() else { return Err(tl!("This build can't connect to mail servers").to_string()) };
-        self.services.sync_cancel.store(false, Ordering::Relaxed);
         let trust: TrustSlot = Arc::default();
         let trusted = if code.is_some() { None } else { self.zimbra_trusted(account) };
-        let job = ZimbraJob { request, secret: secret.clone(), code, trusted, trust: trust.clone(), cancel: self.services.sync_cancel.clone() };
+        let job =
+            ZimbraJob { request, secret: secret.clone().into(), code, trusted, trust: trust.clone(), cancel: self.services.sync_cancel.begin() };
         let pieces = run(job);
-        (self.sync_refused, self.sync_password) = (false, Some(secret));
+        (self.sync_refused, self.sync_password) = (false, Some(secret.into()));
         self.zimbra_trust = Some((account, trust));
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
         self.sync_rx = Some(MailRun::Zimbra { account, opening: self.session.openings(), pieces });

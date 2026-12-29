@@ -25,7 +25,7 @@ use mailcraft_time::{Date, DateTime, Weekday};
 use serde_json::{Value, json};
 
 use crate::theme::{Tokens, c32, medium, paint_clipped, regular, semibold};
-use crate::{MailApp, icons};
+use crate::{MailApp, icons, module_window};
 
 mod daily_tasks;
 #[cfg(test)]
@@ -118,7 +118,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     if app.session.view.folder_pane {
         side_pane(app, ui);
     }
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| {
+    let main = egui::CentralPanel::default().frame(crate::nav::right_frame(&t, true)).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         let mut frame = Frame::begin(ui);
         header(app, ui);
@@ -156,10 +156,11 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         // For the next frame: where everything was, and whether the keyboard was the calendar's.
         let free = has_keyboard(app, ui.ctx());
         ui.ctx().data_mut(|d| {
-            d.insert_temp(egui::Id::unique(ZONES_ID), frame.zones);
-            d.insert_temp(egui::Id::unique(KEYS_ID), free);
+            d.insert_temp(module_window::id(ZONES_ID), frame.zones);
+            d.insert_temp(module_window::id(KEYS_ID), free);
         });
     });
+    crate::nav::sheet_right(ui.painter(), main.response.rect, &t, true);
 }
 
 // ---- pure parts ----
@@ -387,11 +388,11 @@ pub(crate) fn aimed(app: &MailApp, mut params: Value) -> Value {
 }
 
 fn load_slot(ctx: &egui::Context) -> Option<Slot> {
-    ctx.data(|d| d.get_temp(egui::Id::unique(SLOT_ID)))
+    ctx.data(|d| d.get_temp(module_window::id(SLOT_ID)))
 }
 
 fn store_slot(ctx: &egui::Context, slot: Option<Slot>) {
-    let id = egui::Id::unique(SLOT_ID);
+    let id = module_window::id(SLOT_ID);
     ctx.data_mut(|d| match slot {
         Some(slot) => {
             d.insert_temp(id, slot);
@@ -426,8 +427,8 @@ fn keep_slot(ctx: &egui::Context, was: &Option<Slot>, mut now: Option<Slot>, min
 /// File, a menu, a window that lies over the calendar).
 fn has_keyboard(app: &MailApp, ctx: &egui::Context) -> bool {
     app.dialog.is_none()
-        && !app.ui.backstage
-        && crate::keys::active(ctx) == crate::keys::main_layer()
+        && !crate::keys::file_is_open(app)
+        && crate::keys::active(ctx) == module_window::layer()
         && ctx.memory(|m| m.focused().is_none())
         && !egui::Popup::is_any_open(ctx)
 }
@@ -456,7 +457,7 @@ fn slot_entry(app: &mut MailApp, ui: &mut Ui, rect: Rect, slot: &mut Slot, mark:
         p.rect_filled(rect, 2.0, t.selection);
         p.rect_stroke(rect, 2.0, Stroke::new(1.5, t.accent), StrokeKind::Inside);
     }
-    let entry = egui::Id::unique(SLOT_ENTRY_ID);
+    let entry = module_window::id(SLOT_ENTRY_ID);
     // Only when they are the main window's, and a new press (#406): not the repeats of a key that
     // closed a dialog over the calendar.
     let (enter, escape) = (crate::keys::enter(ui.ctx(), ui.layer_id()), crate::keys::escape(ui.ctx(), ui.layer_id()));
@@ -788,10 +789,7 @@ fn pane_views(app: &MailApp) -> Vec<PaneView> {
     let panes = calendar_settings::panes(&app.session);
     // A tab says its calendar's name, and whose calendar it is only where two of those in view
     // are called the same (two accounts' "Calendar").
-    let plain = |calendar: &mailcraft_model::Calendar| {
-        let name = calendar.name.trim();
-        if name.is_empty() { tl!("Calendar").to_string() } else { tl!(clip_text(name, 200)).to_string() }
-    };
+    let plain = calendar_name;
     let names: Vec<String> = panes.iter().flat_map(|pane| &pane.calendars).filter_map(|id| mailbox.calendar(*id)).take(400).map(plain).collect();
     let mut views: Vec<PaneView> = Vec::new();
     for (n, pane) in panes.into_iter().take(MAX_PANES).enumerate() {
@@ -825,12 +823,37 @@ fn pane_of(panes: &[PaneView], calendar: Id) -> usize {
     panes.iter().position(|pane| pane.tabs.iter().any(|tab| tab.id == calendar)).unwrap_or(0)
 }
 
-/// Whether a calendar is one the account may read and not change.
+/// What a calendar is called where it is shown: its name on one line and not too long, or
+/// "Calendar" for one with no name.
+pub(crate) fn calendar_name(calendar: &mailcraft_model::Calendar) -> String {
+    let name = calendar.name.trim();
+    if name.is_empty() { tl!("Calendar").to_string() } else { tl!(clip_text(name, 200)).to_string() }
+}
+
+/// A click on a calendar's name, in Calendar or in the Folders view (#2727): it becomes the one
+/// new items go to, and comes in front of the calendars it lies over. One that can only be read
+/// says so instead.
+pub(crate) fn pick(app: &mut MailApp, calendar: Id) {
+    if read_only(app, calendar) {
+        app.status(tl!("This calendar can only be read: new items can't go to it"));
+        return;
+    }
+    let _ = app.run("calendar.setCurrent", json!({"id": calendar}));
+    let visible = app.session.mailbox.calendar(calendar).is_some_and(|c| c.visible);
+    if visible && calendar_settings::overlaid(&app.session) && app.session.view.overlay.contains(&calendar) {
+        let _ = app.execute("view.frontCalendar", json!({"calendar": calendar}));
+    }
+}
+
+/// Whether a calendar is one the account may read and not change. (A calendar server's calendar
+/// that takes new events is written to from here while changes go up, although it is kept as read: #209 D6.)
 pub(crate) fn read_only(app: &MailApp, calendar: Id) -> bool {
+    use mailcraft_engine::cmd::remote::{dav_addable, keeper};
     let mailbox = &app.session.mailbox;
-    mailbox
-        .calendar(calendar)
-        .is_some_and(|c| c.is_subscribed() || (!c.can_edit() && mailcraft_engine::cmd::remote::keeper(mailbox, &c.origin).is_some()))
+    mailbox.calendar(calendar).is_some_and(|c| {
+        c.is_subscribed()
+            || (!c.can_edit() && keeper(mailbox, &c.origin).is_some() && !(app.session.dav_writes_on() && dav_addable(mailbox, calendar)))
+    })
 }
 
 /// Working in a block makes its calendar the one being worked in (where the ribbon's New
@@ -1141,14 +1164,10 @@ impl Blocks {
 
 fn side_pane(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    let width = if app.ui.folder_pane_width.is_finite() { app.ui.folder_pane_width.clamp(200.0, 360.0) } else { 230.0 };
-    let panel = egui::Panel::left("calendar_side")
-        .default_size(width)
-        .size_range(200.0..=360.0)
-        .resizable(true)
-        .frame(egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border)));
-    panel.show(ui, |ui| {
-        crate::nav::module_foot(app, ui);
+    crate::nav::restore_side_width(app, ui);
+    let panel = crate::nav::side_panel(app).show_separator_line(t.pane_rule).frame(egui::Frame::NONE.fill(t.canvas));
+    let shown = panel.show(ui, |ui| {
+        crate::nav::left_sheet(app, ui, &t, t.panel);
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         // As many months as the pane has room for over the list of calendars; one at the least.
         let groups = calendar_groups(app);
@@ -1171,6 +1190,7 @@ fn side_pane(app: &mut MailApp, ui: &mut Ui) {
             ui.add_space(8.0);
         });
     });
+    crate::nav::keep_side_width(app, ui, shown.response.rect);
 }
 
 /// Days being dragged over in the date navigator: from the one the drag began on to the one
@@ -1237,7 +1257,7 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
     let span = i32::try_from(months).unwrap_or(1) - 1;
     // The months shown follow the calendar when it goes to a day they don't show, and until
     // then stay where the arrows put them.
-    let memory = egui::Id::unique(MINI_MONTH_ID);
+    let memory = module_window::id(MINI_MONTH_ID);
     let kept: Option<(Date, Date)> = ui.ctx().data(|d| d.get_temp(memory));
     let shows = |first: Date, day: Date| (first..=first.add_months(span).end_of_month()).contains(&day);
     let mut first_month = match kept {
@@ -1265,7 +1285,7 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
     }
     let is_busy = |day: Date| busy.get(to_index(first_day.days_until(day))).copied().unwrap_or(false) && day >= first_day;
 
-    let drag_id = egui::Id::unique(NAV_DRAG_ID);
+    let drag_id = module_window::id(NAV_DRAG_ID);
     let mut drag: Option<NavDrag> = ui.ctx().data(|d| d.get_temp(drag_id));
     let (mut held, mut let_go) = (false, false);
     // Where each day was drawn, for the day under the pointer while days are dragged over.
@@ -1448,8 +1468,8 @@ pub(crate) fn calendar_label(session: &mailcraft_engine::Session, calendar: &mai
     let name = if calendar.name.trim().is_empty() { tl!("Calendar") } else { tl!(clip_text(calendar.name.trim(), 200)) };
     match mailcraft_engine::cmd::remote::keeper(&session.mailbox, &calendar.origin) {
         Some(account) => {
-            let whose = if account.name.trim().is_empty() { account.email.trim() } else { account.name.trim() };
-            format!("{name} ({})", clip_text(whose, 100))
+            // (Its name as names are shown, #454.)
+            format!("{name} ({})", account.shown_name(100))
         }
         None => name.to_string(),
     }
@@ -1554,15 +1574,16 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
 /// The root Calendar is the active layer, with no question or form over it, no question an agent
 /// is waiting on, no File page, no menu, and no window of the system reported as the one with the
 /// keyboard. Unlike the grid's keyboard routing, an explicit Calendar command does not require
-/// that no text field has focus.
+/// that no text field has focus. (In a window of the Calendar's own (#287) what it runs is that
+/// window's, which has the keyboard.)
 fn clear_of_the_window(app: &MailApp, ctx: &egui::Context) -> bool {
-    ctx.viewport_id() == egui::ViewportId::ROOT
-        && crate::keys::active(ctx) == crate::keys::main_layer()
+    (module_window::here() != 0 || ctx.viewport_id() == egui::ViewportId::ROOT)
+        && crate::keys::active(ctx) == module_window::layer()
         && app.dialog.is_none()
         && app.asking.is_empty()
-        && !app.ui.backstage
+        && !crate::keys::file_is_open(app)
         && !egui::Popup::is_any_open(ctx)
-        && !a_window_of_the_system_has_the_keyboard(app, ctx)
+        && (module_window::here() != 0 || !a_window_of_the_system_has_the_keyboard(app, ctx))
 }
 
 /// Whether a window of the system that MailCraft has open now is the one the backend says has the
@@ -1681,7 +1702,7 @@ pub(crate) fn ready_once_searched(app: &MailApp, id: &str) -> bool {
     if !searching || !waits_for_the_calendar(id) {
         return app.enabled(id);
     }
-    if app.session.view.module != mailcraft_engine::Module::Calendar || !app.asking.is_empty() || app.ui.backstage {
+    if app.session.view.module != mailcraft_engine::Module::Calendar || !app.asking.is_empty() || crate::keys::file_is_open(app) {
         return false;
     }
     match id {
@@ -2011,15 +2032,7 @@ fn calendar_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, row: &CalendarRow, c
         let cant = tl!("This calendar can only be read: new items can't go to it");
         let tip = if row.read_only { cant } else { tl!("New items go to the calendar that is picked here") };
         if named.on_hover_text(tip).clicked() {
-            if row.read_only {
-                app.status(cant);
-            } else {
-                let _ = app.run("calendar.setCurrent", json!({"id": id}));
-                // Of the calendars that lie over one another, it comes to the front.
-                if row.overlaid {
-                    let _ = app.execute("view.frontCalendar", json!({"calendar": id}));
-                }
-            }
+            pick(app, id);
         }
     }
 }
@@ -2507,7 +2520,7 @@ fn tooltip(ui: &mut Ui, item: &Item, twelve: bool, own: Option<&str>) {
         let count = ev.attendees.len();
         let people = tln!(count, "{n} attendee", "{n} attendees");
         match &ev.organizer {
-            Some(who) => line(ui, &format!("{} · {people}", crate::i18n::fmt(tl!("Organizer: {name}"), &[("name", clip_text(who.display(), 100))]))),
+            Some(who) => line(ui, &format!("{} · {people}", crate::i18n::fmt(tl!("Organizer: {name}"), &[("name", &who.shown_name(100))]))),
             None => line(ui, &people),
         };
     }
@@ -2548,14 +2561,16 @@ fn opens(resp: &Response) -> bool {
 
 /// Whether an event is a meeting somebody else organizes, to which the mailbox's owner is
 /// invited (its server says so, or its organizer is none of the owner's accounts); and what the
-/// owner has answered so far, when the owner is among the people invited.
+/// owner has answered so far, when the owner is among the people invited: for a meeting an
+/// account's server keeps, that account's answer, as an answer from here writes it (CodeRabbit on
+/// #2809).
 pub(crate) fn invitation(app: &MailApp, ev: &Event) -> (bool, Option<Reply>) {
     let own = |address: &mailcraft_model::Address| {
         let email = address.email.trim();
         !email.is_empty() && app.session.mailbox.accounts.iter().take(50).any(|account| account.email.trim().eq_ignore_ascii_case(email))
     };
     let invited = ev.is_meeting() && (ev.origin.guest || ev.organizer.as_ref().is_some_and(|who| !own(who)));
-    (invited, ev.attendees.iter().take(500).find(|a| own(&a.address)).map(|a| a.response))
+    (invited, mailcraft_engine::cmd::calendar::owners_answer(&app.session, ev))
 }
 
 /// Clicks on a drawn event: select (an ordinary click replaces the set, Command toggles one item,
@@ -2607,8 +2622,9 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
         calendars.filter(fits).map(|c| (c.id, calendar_label(&app.session, c))).collect()
     };
     let importance = item.ev.importance;
-    let takes = item.ev.response_options.allow_proposals && !mailcraft_engine::cmd::calendar::only_read(&app.session, item.ev.calendar);
-    let proposable = !own && item.ev.origin.guest && takes;
+    // (`may_alter` last: for an appointment it may read a file, and this is drawn at every frame.)
+    let takes = !own && item.ev.origin.guest && item.ev.response_options.allow_proposals;
+    let proposable = takes && mailcraft_engine::cmd::calendar::may_alter(&app.session, &item.ev).is_ok();
     // The link to join an online meeting by, when its server gave one that is one.
     let join = item.ev.join_link().and_then(mailcraft_model::OnlineMeeting::clean_link);
     let online = item.ev.online.as_ref().map(|online| online.provider.label());
@@ -3073,8 +3089,8 @@ impl Frame {
     fn begin(ui: &Ui) -> Frame {
         Frame {
             zones: Zones::default(),
-            before: ui.ctx().data(|d| d.get_temp(egui::Id::unique(ZONES_ID))).unwrap_or_default(),
-            drag: ui.ctx().data(|d| d.get_temp(egui::Id::unique(DRAG_ID))),
+            before: ui.ctx().data(|d| d.get_temp(module_window::id(ZONES_ID))).unwrap_or_default(),
+            drag: ui.ctx().data(|d| d.get_temp(module_window::id(DRAG_ID))),
             alive: false,
             dropped: false,
             pointer: ui.input(|i| i.pointer.interact_pos()),
@@ -3139,7 +3155,7 @@ impl Frame {
     /// The drag at the end of the frame, when every part has been drawn: where the event would
     /// land now, its ghost there, and the drop when the button was let go.
     fn finish(&mut self, app: &mut MailApp, ui: &Ui, items: &[Item]) {
-        let id = egui::Id::unique(DRAG_ID);
+        let id = module_window::id(DRAG_ID);
         let Some(mut drag) = self.drag.take() else { return };
         if !self.alive {
             // The dragged event went away (deleted, hidden, another view).
@@ -3168,8 +3184,8 @@ impl Frame {
                 Some(span) if drag.menu => {
                     if span != drag.here() || drag.into != 0 {
                         let ask = DropMenu { drag, span, pos: self.pointer.unwrap_or_default() };
-                        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(DROP_MENU_ID), ask));
-                        egui::Popup::open_id(ui.ctx(), egui::Id::unique(DROP_MENU_ID));
+                        ui.ctx().data_mut(|d| d.insert_temp(module_window::id(DROP_MENU_ID), ask));
+                        egui::Popup::open_id(ui.ctx(), module_window::id(DROP_MENU_ID));
                     }
                 }
                 Some(span) => drop_event(app, &drag, span, drag.copy),
@@ -3322,8 +3338,11 @@ fn keyboard(app: &mut MailApp, ui: &Ui, frame: &mut Frame, items: &[Item]) -> bo
     let free = has_keyboard(app, &ctx);
     // Tab is egui's key for going from field to field, and by now it has given the keyboard to
     // one: what counts is whether the calendar had it before.
-    let had = ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(KEYS_ID))).unwrap_or(false);
-    let open = app.dialog.is_none() && !app.ui.backstage && crate::keys::active(&ctx) == crate::keys::main_layer() && !egui::Popup::is_any_open(&ctx);
+    let had = ctx.data(|d| d.get_temp::<bool>(module_window::id(KEYS_ID))).unwrap_or(false);
+    let open = app.dialog.is_none()
+        && !crate::keys::file_is_open(app)
+        && crate::keys::active(&ctx) == module_window::layer()
+        && !egui::Popup::is_any_open(&ctx);
     let mut moved = false;
     for event in events {
         match event {
@@ -4543,7 +4562,7 @@ fn hour_grid(app: &mut MailApp, ui: &mut Ui, g: &Grid, frame: &mut Frame, segs: 
     // The first time, and when the view or the time scale changes, the working day starts near
     // the top.
     let view = (app.session.view.calendar, scale.slot);
-    let memory = egui::Id::unique(GRID_VIEW_ID);
+    let memory = module_window::id(GRID_VIEW_ID);
     let shown: Option<(CalView, i64)> = ui.ctx().data(|d| d.get_temp(memory));
     ui.ctx().data_mut(|d| d.insert_temp(memory, view));
     let mut area = egui::ScrollArea::vertical().id_salt("calendar_hours").auto_shrink([false, false]);
@@ -4992,7 +5011,7 @@ struct DropMenu {
 /// the arrow keys and Enter choose, as in a menu. Until it is answered the event's ghost stays
 /// where it would go.
 fn drop_menu(app: &mut MailApp, ui: &Ui, zones: &Zones, items: &[Item]) {
-    let id = egui::Id::unique(DROP_MENU_ID);
+    let id = module_window::id(DROP_MENU_ID);
     let Some(ask) = ui.ctx().data(|d| d.get_temp::<DropMenu>(id)) else { return };
     let ctx = ui.ctx().clone();
     let t = Tokens::get(&ctx);
@@ -5045,7 +5064,7 @@ fn drop_menu(app: &mut MailApp, ui: &Ui, zones: &Zones, items: &[Item]) {
 fn month_grid(app: &mut MailApp, ui: &mut Ui, frame: &mut Frame, from: Date, to: Date, items: &[Item], panes: &[PaneView]) {
     let t = Tokens::get(ui.ctx());
     // Coming back to a time grid scrolls it to the working day again.
-    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(GRID_VIEW_ID), (CalView::Month, 0i64)));
+    ui.ctx().data_mut(|d| d.insert_temp(module_window::id(GRID_VIEW_ID), (CalView::Month, 0i64)));
     let days = days_of(from, to, 42);
     let weeks = days.len().div_ceil(7).clamp(1, 6);
     let today = app.session.today();

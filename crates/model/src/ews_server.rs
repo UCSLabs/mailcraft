@@ -40,6 +40,18 @@ pub struct EwsServer {
     /// list that goes on from where it was would never bring them.) Not a setting.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub parents: bool,
+    /// The folder list has been read whole since a folder deleted for good is deleted on the server
+    /// wherever it lies there (#3343): until it has, as for [`Self::parents`], the next run reads the
+    /// list afresh, once. (A version before could leave such a folder on the server, unseen here,
+    /// and a list that goes on from where it was would never name it.) Not a setting.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub whole_deletes: bool,
+    /// When a read afresh for [`Self::whole_deletes`] last passed over a folder it couldn't read,
+    /// which may be the one it looks for: the list goes on from there, and is read afresh again only
+    /// a day later. (In every run, what is deleted on the server would never come as a deletion.)
+    /// Not a setting.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub whole_deletes_tried: mailcraft_time::Timestamp,
     /// A fingerprint ([`crate::sync::fingerprint`]) of the HTML and the text of the signature the
     /// server last gave and MailCraft took in (#484), 0 for none yet: the server's signature is
     /// taken in again only when its words are not these, so that what the owner changed here stays
@@ -84,6 +96,10 @@ pub struct EwsServer {
     /// the server has answered. Not a setting.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub archive_recheck: bool,
+    /// How often the owner asked to show the online archive: a run says it back with its answer, so
+    /// that one that started before the last time counts for nothing (#2683). Not a setting.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub archive_asked: u32,
 }
 
 fn is_zero<T: Default + PartialEq>(n: &T) -> bool {
@@ -99,6 +115,8 @@ impl std::fmt::Debug for EwsServer {
             .field("trusted", &!self.trusted.is_empty())
             .field("hierarchy", &!self.hierarchy.is_empty())
             .field("parents", &self.parents)
+            .field("whole_deletes", &self.whole_deletes)
+            .field("whole_deletes_tried", &self.whole_deletes_tried)
             .field("signature_seen", &(self.signature_seen != 0))
             .field("signature_name", &!self.signature_name.is_empty())
             .field("archive_hidden", &self.archive_hidden)
@@ -107,6 +125,7 @@ impl std::fmt::Debug for EwsServer {
             .field("cloud_archive", &self.cloud_archive)
             .field("cloud_recheck", &self.cloud_recheck)
             .field("archive_recheck", &self.archive_recheck)
+            .field("archive_asked", &self.archive_asked)
             .finish()
     }
 }
