@@ -208,7 +208,7 @@ fn an_appointments_link_is_cleaned_and_the_meeting_is_joined_as_its_server_gave_
         .as_u64()
         .unwrap();
     app.session.mailbox.event_mut(event).unwrap().online =
-        Some(mailcraft_model::OnlineMeeting { provider: mailcraft_model::OnlineProvider::Other, join_url: join.into(), ..Default::default() });
+        Some(mailcraft_model::OnlineMeeting { provider: mailcraft_model::OnlineProvider::Other, join_url: join.into() });
     app.execute("ui.dialog", json!({"name": "editEvent", "id": event})).unwrap();
     let mut harness = window(app, (1280.0, 1100.0));
     let at = harness.get_by_label("shop.example/offer?id=7").rect().center();
