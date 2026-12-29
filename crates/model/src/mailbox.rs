@@ -5467,13 +5467,14 @@ impl Mailbox {
             // that a damaged file gave one stays, here and below: the deletion of a moved
             // appointment's original waits on it, CodeRabbit on #3184.)
             self.event_checks.retain(|check| {
-                check.kind != crate::remote::EventChangeKind::Delete || !check.base.as_deref().is_some_and(|b| {
-                    let owner = if b.origin.account == 0 { check.account } else { b.origin.account };
-                    (b.origin.account == 0 || b.origin.account == check.account)
-                        && removed.contains(&b.calendar)
-                        && !survives_for(b.calendar, owner)
-                        && lives_in_removed(b.calendar, owner)
-                })
+                check.kind != crate::remote::EventChangeKind::Delete
+                    || !check.base.as_deref().is_some_and(|b| {
+                        let owner = if b.origin.account == 0 { check.account } else { b.origin.account };
+                        (b.origin.account == 0 || b.origin.account == check.account)
+                            && removed.contains(&b.calendar)
+                            && !survives_for(b.calendar, owner)
+                            && lives_in_removed(b.calendar, owner)
+                    })
             });
             let dropped = before - self.event_changes.len();
             // (An appointment its account's server never named is no copy of anything there: it
