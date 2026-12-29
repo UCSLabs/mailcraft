@@ -6307,7 +6307,7 @@ msgid "Doesn't repeat"
 msgstr "Nu se repetă"
 
 #. interface
-#: crates/ui-egui/src/options/accounts.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Domains of your organisation"
 msgstr "Domeniile organizației dvs."
@@ -8849,8 +8849,8 @@ msgstr "Diverse"
 msgid "Graphite"
 msgstr "Grafit"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 #, fuzzy
 msgid "Gravatar is asked for the sender's picture and told a hash of their address; else favicon.im, then Google, are asked for their website's icon and told the sender's domain. This tells those services whose pictures you look at. Only for the people you know (your contacts, and whoever you have written to) and the mail whose pictures you download, never for Junk E-mail, and a sender's picture only when your mail server confirms the mail is from them."
 msgstr "Gravatar este întrebat de imaginea expeditorului și primește un hash al adresei lui; altfel, favicon.im și apoi Google sunt întrebate de pictograma site-ului său și primesc domeniul expeditorului. Astfel aceste servicii află ale cui imagini vă uitați. Doar pentru persoanele pe care le cunoașteți (contactele dvs. și cei cărora le-ați scris) și pentru e-mailurile ale căror imagini le descărcați, niciodată pentru E-mail nedorit, iar imaginea unui expeditor doar când serverul de e-mail confirmă că mesajul e de la el."
@@ -21567,12 +21567,6 @@ msgstr "Întâlnire Teams"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "Spuneți-le autorilor MailCraft ce nu a mers, pe GitHub sau prin e-mail. Verificați raportul și îl trimiteți chiar dvs."
-
-#. interface
-#: crates/ui-egui/src/sender_images.rs
-#, fuzzy
-msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
-msgstr "Transmite la Gravatar un hash al adresei expeditorului, iar la favicon.im și Google, domeniul lui. Niciodată pentru E-mail nedorit."
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
@@ -36616,6 +36610,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
+#~ msgstr "Transmite la Gravatar un hash al adresei expeditorului, iar la favicon.im și Google, domeniul lui. Niciodată pentru E-mail nedorit."
 
 #, fuzzy
 #~ msgid "Domain, such as example.org"

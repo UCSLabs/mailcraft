@@ -128,6 +128,16 @@ fn controls(w: &Window) -> Vec<String> {
         .collect()
 }
 
+thread_local! {
+    /// The commands the settings have run in this test.
+    pub(crate) static RAN: std::cell::RefCell<Vec<(String, Value)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Whether the page in view says `text` in sight, not in a tooltip.
+fn in_sight(w: &Window, text: &str) -> bool {
+    w.query_all_by_role(Role::Label).any(|n| n.accesskit_node().value().is_some_and(|said| said.contains(text)))
+}
+
 fn count(w: &Window, role: Role) -> usize {
     w.query_all_by_role(role).count()
 }
@@ -280,6 +290,9 @@ fn what_is_looked_for_is_marked_in_the_label() {
     let part = |text: &str, find: &str| marks(text, &wanted(find)).into_iter().map(|r| text[r].to_string()).collect::<Vec<_>>();
     assert_eq!(part("High contrast", "contr"), ["contr"]);
     assert_eq!(part("Réglages généraux", "regl gene"), ["Régl", "géné"]);
+    // Characters that stand without spaces are marked as they were typed, together.
+    assert_eq!(part("画像の表示設定", "表示"), ["表示"]);
+    assert!(part("示された表", "表示").is_empty());
     // Two parts of one word that meet are one mark, and nothing looked for marks nothing.
     assert_eq!(part("Pictures", "pict ture"), ["Picture"]);
     assert!(part("Pictures", "").is_empty());
@@ -525,10 +538,6 @@ fn a_click_on_a_switchs_label_turns_it() {
 fn what_leaves_the_computer_is_in_the_tooltips() {
     let w = full();
     let app = w.state();
-    let images = tip(app, "Show sender images from Gravatar, favicon.im and Google");
-    for told in ["Gravatar a hash of the sender's address", "favicon.im and Google their domain", "Never for Junk E-mail"] {
-        assert!(images.contains(told), "{images}");
-    }
     assert!(tip(app, "Download pictures in mail automatically").contains("tells its sender that you opened the message, and when"));
     let contacts = tip(app, "Download pictures in mail from people in my contacts");
     assert!(contacts.contains("Tells them that you opened the message, and when") && contacts.contains("never in Junk E-mail"), "{contacts}");
@@ -543,4 +552,184 @@ fn tooltips_are_short() {
     for setting in all() {
         assert!(setting.tip.chars().count() <= 120, "{}: {}", setting.label, setting.tip);
     }
+}
+
+/// Who is asked for a sender's image and what each is told, and what doesn't work on this computer,
+/// is read without pointing at anything.
+#[test]
+fn what_the_owner_must_know_first_is_in_sight() {
+    let mut w = full();
+    w.set_size(vec2(1280.0, 2600.0));
+    open(&mut w, Section::Reading);
+    for told in [
+        "Gravatar is asked for the sender's picture and told a hash of their address",
+        "favicon.im, then Google, are asked for their website's icon and told the sender's domain",
+        "Only for the people you know",
+        "never for Junk E-mail",
+        "only when your mail server confirms the mail is from them",
+    ] {
+        assert!(in_sight(&w, told), "{told}");
+    }
+    // It is found by its words too.
+    look_for(&mut w, "website's icon");
+    assert!(in_sight(&w, "Gravatar is asked"));
+    w.state_mut().services.pictures = None;
+    w.state_mut().services.jmap_pictures = None;
+    open(&mut w, Section::Reading);
+    assert!(in_sight(&w, "This build can't download pictures"));
+    w.state_mut().services.own_keys = Some(Box::new(|_| channel().1));
+    let missing = crate::own_keys::Listing { gnupg: crate::own_keys::Gnupg::Missing, smime: crate::own_keys::SmimePlace::None, ..Default::default() };
+    w.state_mut().security.listing = Some(missing);
+    open(&mut w, Section::Security);
+    assert!(in_sight(&w, "GnuPG isn't installed") && in_sight(&w, "no place MailCraft knows for S/MIME certificates"));
+    open(&mut w, Section::General);
+    assert_eq!(in_sight(&w, "On Wayland, this needs XWayland"), cfg!(any(target_os = "linux", target_os = "freebsd")));
+}
+
+/// A command chosen in Search commands acts on what File covers, so File isn't left over it.
+#[test]
+fn search_commands_leaves_file_first() {
+    let mut w = full();
+    open(&mut w, Section::General);
+    let button = w.state().hit.rect("ribbonSearch", 0).expect("Search commands").center();
+    testing::click(&mut w, button, PointerButton::Primary, 1);
+    assert_eq!(testing::dialog(&w), Some("commands"));
+    assert!(!w.state().ui.backstage);
+}
+
+/// The command opens the page it names, whether File is open or not.
+#[test]
+fn a_page_named_alone_is_opened() {
+    let mut w = full();
+    for _ in 0..2 {
+        let said = w.state_mut().execute("ui.backstage", json!({"section": "calendar"})).unwrap();
+        assert_eq!(said, json!({"value": true, "page": "options", "section": "calendar"}));
+    }
+    w.state_mut().execute("ui.backstage", json!({})).unwrap();
+    assert!(!w.state().ui.backstage, "with nothing named it is a toggle");
+}
+
+/// Tab goes on down a page that is longer than the window, and what has the keyboard is seen.
+#[test]
+fn the_keyboard_scrolls_the_page() {
+    let mut w = full();
+    w.set_size(vec2(1000.0, 420.0));
+    open(&mut w, Section::Reading);
+    w.get_by_role_and_label(Role::ComboBox, "Dates in the message list").focus();
+    w.run_steps(3);
+    for _ in 0..12 {
+        testing::key(&mut w, Key::Tab);
+        w.run_steps(20);
+        let id = w.ctx.memory(|m| m.focused()).expect("something has the keyboard");
+        let control = w.ctx.read_response(id).expect("it is drawn").rect;
+        let page = egui::Rect::from_min_max(w.state().hit.rect("filePage_general", 0).unwrap().right_top(), w.ctx.content_rect().max);
+        assert!(control.min.x < page.min.x || page.y_range().contains(control.center().y), "{control:?} in {page:?}");
+    }
+}
+
+/// Every switch and list there is, and the command it runs: written down here, so that a page that
+/// loses one, or one that does nothing any more, is noticed. Each is used once as the owner does.
+#[test]
+fn every_setting_is_there_and_runs_its_command() {
+    let mut expected = vec![
+        ("When MailCraft starts, show", "ui.startView"),
+        ("Close to system tray", "ui.closeToTray"),
+        ("Language", "ui.language"),
+        ("Clock", "file.options"),
+        ("Interface theme", "ui.theme"),
+        ("Dark theme", "ui.darkStyle"),
+        ("High contrast", "ui.highContrast"),
+        ("Show messages on a light background", "ui.lightMessages"),
+        ("Write messages on a light background", "ui.lightCompose"),
+        ("Interface size", "ui.interfaceSize"),
+        ("Animations", "ui.animations"),
+        ("Preview lines", "file.options"),
+        ("Dates in the message list", "file.options"),
+        ("Swipe to the left", "ui.swipeAction"),
+        ("Swipe to the right", "ui.swipeAction"),
+        ("Show the Favorites from Outlook in the folder pane", "view.favorites"),
+        ("Mark as read in the reading pane", "file.options"),
+        ("Mark it as read", "file.options"),
+        ("After moving or deleting", "file.options"),
+        ("Download pictures in mail automatically", "ui.downloadPicturesAutomatically"),
+        ("Download pictures in mail from people in my contacts", "ui.downloadPicturesFromContacts"),
+        ("Show picture attachments as pictures", "ui.attachmentPictures"),
+        ("Show sender images from Gravatar, favicon.im and Google", "ui.senderImages"),
+        ("Keep downloaded pictures on this computer", "ui.keepPictures"),
+        // (Set by hand only: there is no command that could.)
+        ("Preview attachments", ""),
+        ("Open in a new window", "ui.repliesInWindow"),
+        ("Include the original message when replying", "file.options"),
+        ("Edit the original as part of my text", "file.options"),
+        ("Wait before sending", "sync.waitBeforeSending"),
+        ("Automatic bulleted and numbered lists", "file.options"),
+        ("Capitalize the first word of sentences", "file.options"),
+        ("Check spelling as you type", "ui.spelling"),
+        ("Default spelling language", "ui.spelling"),
+        ("Ignore words in UPPERCASE", "ui.spelling"),
+        ("Ignore words that contain numbers", "ui.spelling"),
+        ("When new mail arrives", "ui.desktopAlerts"),
+        ("For reminders", "ui.desktopAlerts"),
+        ("Hide names and subjects in desktop alerts and window titles", "ui.privateTitles"),
+        ("Week starts on", "file.options"),
+        ("Use my own working hours", "view.workHours"),
+        ("Time scale", "view.timeScale"),
+        ("Show week numbers in the Month view and the date navigator", "view.weekNumbers"),
+        ("Reminder for new appointments", "file.options"),
+        (crate::reading::DELETE_ANSWERED, "calendar.deleteAnsweredRequests"),
+        ("Follow this computer's time zone", "view.timeZone"),
+        ("Second time zone in the time bar", "view.timeZone"),
+        ("Send and receive automatically", "file.options"),
+        ("Messages to download per folder", "file.options"),
+        ("Remember passwords and sign-ins on this computer", "ui.rememberSignIn"),
+    ];
+    if cfg!(target_os = "macos") {
+        expected.push(("Show the unread count on the Dock icon", "ui.dockBadge"));
+    }
+    let mut w = full();
+    w.set_size(vec2(1280.0, 2600.0));
+    let mut ran = Vec::new();
+    let set_by_hand: Vec<&Setting> = all().filter(|s| matches!(s.kind, Kind::Switch { .. } | Kind::Pick { .. }) && (s.shown)(w.state())).collect();
+    for s in set_by_hand {
+        open(&mut w, s.page);
+        RAN.take();
+        let label = s.label(w.state());
+        match &s.kind {
+            Kind::Switch { on, set } => {
+                let was = on(w.state());
+                w.get_by_role_and_label(Role::CheckBox, &label).click();
+                w.run_steps(3);
+                let commands = RAN.take();
+                if commands.is_empty() {
+                    assert_ne!(on(w.state()), was, "{label}");
+                }
+                ran.push((s.label, commands));
+                set(w.state_mut(), was);
+            }
+            Kind::Pick { choices, set, .. } => {
+                let list = choices(w.state());
+                let was = list.iter().find(|c| c.on).unwrap_or_else(|| panic!("{label}: none is in use")).value.clone();
+                // (No other language than the tests' own: it is the whole program's.)
+                let other = list
+                    .iter()
+                    .find(|c| if s.label == "Language" { c.value == "en" } else { !c.on })
+                    .unwrap_or_else(|| panic!("{label}: one choice"));
+                if let Some(drop_down) = w.query_by_role_and_label(Role::ComboBox, &label) {
+                    drop_down.click();
+                    w.run_steps(4);
+                }
+                w.query_all_by_label(&other.name).last().unwrap_or_else(|| panic!("{label}: no {:?}", other.name)).click();
+                w.run_steps(3);
+                ran.push((s.label, RAN.take()));
+                set(w.state_mut(), &was);
+            }
+            _ => {}
+        }
+        let app = w.state_mut();
+        app.dialog = None;
+        app.asking = Default::default();
+        w.run_steps(2);
+    }
+    let ran: Vec<(&str, &str)> = ran.iter().map(|(label, commands)| (*label, commands.first().map_or("", |(id, _)| id.as_str()))).collect();
+    assert_eq!(ran, expected);
 }

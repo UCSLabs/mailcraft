@@ -6307,7 +6307,7 @@ msgid "Doesn't repeat"
 msgstr "Neopakuje se"
 
 #. interface
-#: crates/ui-egui/src/options/accounts.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Domains of your organisation"
 msgstr "Domény vaší organizace"
@@ -8851,8 +8851,8 @@ msgstr "Všehochuť"
 msgid "Graphite"
 msgstr "Grafitová"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 #, fuzzy
 msgid "Gravatar is asked for the sender's picture and told a hash of their address; else favicon.im, then Google, are asked for their website's icon and told the sender's domain. This tells those services whose pictures you look at. Only for the people you know (your contacts, and whoever you have written to) and the mail whose pictures you download, never for Junk E-mail, and a sender's picture only when your mail server confirms the mail is from them."
 msgstr "Gravataru se zasílá dotaz na obrázek odesílatele spolu s hashem jeho adresy; jinak se na ikonu jeho webu ptá favicon.im a pak Google, kterým se sdělí doména odesílatele. Tyto služby se tak dozvědí, čí obrázky si prohlížíte. Jen u lidí, které znáte (vaše kontakty a ti, kterým jste psali), a u pošty, jejíž obrázky stahujete, nikdy u Nevyžádané pošty, a obrázek odesílatele jen tehdy, když váš poštovní server potvrdí, že pošta je od něj."
@@ -21569,12 +21569,6 @@ msgstr "Schůzka v Teams"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "Řekněte tvůrcům MailCraftu, co nefungovalo, na GitHubu nebo e-mailem. Hlášení zkontrolujete a odešlete sami."
-
-#. interface
-#: crates/ui-egui/src/sender_images.rs
-#, fuzzy
-msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
-msgstr "Gravatar se dozví hash adresy odesílatele, favicon.im a Google jeho doménu. Nikdy u Nevyžádané pošty."
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
@@ -36622,6 +36616,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
+#~ msgstr "Gravatar se dozví hash adresy odesílatele, favicon.im a Google jeho doménu. Nikdy u Nevyžádané pošty."
 
 #, fuzzy
 #~ msgid "Domain, such as example.org"

@@ -32,7 +32,7 @@ pub(super) static SETTINGS: &[Setting] = &[
         label: tl_later!("Close to system tray"),
         words: tl_later!("background, keep running, quit, exit, minimise, minimize, notification area"),
         tip: tl_later!("Mail and reminders keep coming after you close the window. To quit, use the icon's menu."),
-        tip_now: Some(|_| {
+        note: Some(|_| {
             cfg!(any(target_os = "linux", target_os = "freebsd"))
                 .then(|| tl!("On Wayland, this needs XWayland, a system tray and a restart of MailCraft.").to_string())
         }),

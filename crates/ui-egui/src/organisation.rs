@@ -138,6 +138,7 @@ pub(crate) fn domains_list(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let mut draft = ui.ctx().data(|data| data.get_temp::<String>(draft_id)).unwrap_or_default();
     crate::rtl::line(ui, |ui| {
         let edit = ui.add(egui::TextEdit::singleline(&mut draft).hint_text(tl!("example.org")).desired_width(240.0));
+        ui.ctx().accesskit_node_builder(edit.id, |node| node.set_label(tl!("Domains of your organisation")));
         let enter = edit.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id());
         let add = ui
             .add_enabled(!draft.trim().is_empty(), egui::Button::new(tl!("Add")))

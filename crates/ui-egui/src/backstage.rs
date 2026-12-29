@@ -81,7 +81,7 @@ pub(crate) fn command(app: &mut MailApp, p: &serde_json::Value) -> Result<serde_
         }
     }
     let was_open = app.ui.backstage;
-    app.ui.backstage = p.get("value").and_then(serde_json::Value::as_bool).unwrap_or(!app.ui.backstage);
+    app.ui.backstage = p.get("value").and_then(serde_json::Value::as_bool).unwrap_or(section.is_some() || !app.ui.backstage);
     // As in Outlook, File opens on Info, and Options on its first page; where one was is kept only
     // while File stays open.
     if app.ui.backstage && !was_open {
@@ -316,8 +316,27 @@ fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens, narrow: bool) {
                 _ => info(app, ui, t),
             });
             ui.add_space(24.0);
+            follow_the_keyboard(ui);
         });
     });
+}
+
+/// Bring the control that has just got the keyboard into view: Tab goes down a page further than the
+/// window shows of it. What the mouse is on is in view, and stays where it is under it.
+fn follow_the_keyboard(ui: &Ui) {
+    let key = egui::Id::unique("file_page_keyboard");
+    let now = ui.memory(|m| m.focused());
+    if ui.data(|d| d.get_temp::<Option<egui::Id>>(key)).flatten() == now {
+        return;
+    }
+    ui.data_mut(|d| d.insert_temp(key, now));
+    if ui.input(|i| i.pointer.any_down() || i.pointer.any_released()) {
+        return;
+    }
+    let of_the_page = |r: &egui::Response| r.layer_id == ui.layer_id() && ui.max_rect().x_range().contains(r.rect.center().x);
+    if let Some(control) = now.and_then(|id| ui.ctx().read_response(id)).filter(of_the_page) {
+        ui.scroll_to_rect(control.rect.expand(8.0), None);
+    }
 }
 
 fn heading(ui: &mut Ui, text: &str, t: &Tokens) {

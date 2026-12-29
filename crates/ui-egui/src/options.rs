@@ -153,6 +153,9 @@ pub(crate) struct Setting {
     pub tip: &'static str,
     /// What its tooltip says on top of that, as things are now.
     pub tip_now: Option<fn(&MailApp) -> Option<String>>,
+    /// What stands under it in sight, not in its tooltip: what the owner is to know before they
+    /// turn it on, or why it doesn't do all it says here.
+    pub note: Option<fn(&MailApp) -> Option<String>>,
     /// Whether there is such a setting on this computer, in this build, with these accounts.
     pub shown: fn(&MailApp) -> bool,
     /// Whether it does anything as the others are set: greyed otherwise.
@@ -229,6 +232,7 @@ const BASE: Setting = Setting {
     words: "",
     tip: "",
     tip_now: None,
+    note: None,
     shown: |_| true,
     enabled: |_| true,
     on_heading: false,
@@ -269,29 +273,55 @@ impl Setting {
         }
     }
 
+    /// What stands under it, as things are now.
+    pub(crate) fn note(&self, app: &MailApp) -> Option<String> {
+        self.note.and_then(|now| now(app))
+    }
+
     /// Whether every word of `find` ([`wanted`]) is in one of its words: its label, what its
-    /// tooltip says, its group, its page, the words it is also looked for by, or a value it can have.
+    /// tooltip and the line under it say, its group, its page, the words it is also looked for by, or a value it can have.
     fn found(&self, app: &MailApp, find: &[String]) -> bool {
         if find.is_empty() {
             return true;
         }
-        let mut has = words::words(&self.label(app));
-        has.extend(words::words(&self.tip(app)));
+        let mut has = wanted(&self.label(app));
+        has.extend(wanted(&self.tip(app)));
+        has.extend(self.note(app).iter().flat_map(|text| wanted(text)));
         for text in [self.group, self.page.label(), self.words] {
             if !text.is_empty() {
-                has.extend(words::words(tl!(text)));
+                has.extend(wanted(tl!(text)));
             }
         }
         if let Kind::Pick { choices, .. } = self.kind {
-            has.extend(choices(app).iter().flat_map(|c| words::words(&c.name)));
+            has.extend(choices(app).iter().flat_map(|c| wanted(&c.name)));
         }
         find.iter().all(|word| has.iter().any(|h| h.contains(word.as_str())))
     }
 }
 
-/// The words looked for, as mail search reads them: case and accents don't count.
-fn wanted(find: &str) -> Vec<String> {
-    words::words(find)
+/// The words of `text`, looked for or looked in, as mail search reads them: case and accents don't
+/// count.
+fn wanted(text: &str) -> Vec<String> {
+    pieces(text).into_iter().map(|(word, _)| word).collect()
+}
+
+/// [`wanted`], with where each stands in `text`. Characters written without spaces between words
+/// (Chinese, Japanese), each a word by itself to mail search, are one piece as far as they follow
+/// each other: what is typed in them is found as it stands, not each character anywhere.
+fn pieces(text: &str) -> Vec<(String, Range<usize>)> {
+    let mut out: Vec<(String, Range<usize>)> = Vec::new();
+    let unspaced = |word: &str| word.chars().all(words::stands_alone);
+    words::each_at(text, |word, at| {
+        match out.last_mut() {
+            Some((last, r)) if r.end == at.start && unspaced(word) && unspaced(last) => {
+                last.push_str(word);
+                r.end = at.end;
+            }
+            _ => out.push((word.to_string(), at)),
+        }
+        false
+    });
+    out
 }
 
 /// Whether something is looked for: the hits are shown in place of a page.
@@ -326,7 +356,7 @@ fn marks(text: &str, find: &[String]) -> Vec<Range<usize>> {
     if find.is_empty() {
         return found;
     }
-    words::each_at(text, |word, at| {
+    for (word, at) in pieces(text) {
         for wanted in find {
             let Some(from) = word.find(wanted.as_str()) else { continue };
             let shown = text.get(at.clone()).unwrap_or_default();
@@ -337,8 +367,10 @@ fn marks(text: &str, find: &[String]) -> Vec<Range<usize>> {
             });
             found.push(part.unwrap_or_else(|| at.clone()));
         }
-        found.len() >= words::MAX_FOUND
-    });
+        if found.len() >= words::MAX_FOUND {
+            break;
+        }
+    }
     found.sort_by_key(|r| (r.start, r.end));
     // (Two words typed can be in one: "pict" and "ture".)
     let mut out: Vec<Range<usize>> = Vec::with_capacity(found.len());
@@ -530,6 +562,18 @@ fn row(app: &mut MailApp, ui: &mut Ui, s: &Setting, first: bool, find: &[String]
         drawn.push(tests::Drawn { label: s.label, text: Rect::from_min_size(min, size), row: whole, under });
     });
     ui.allocate_rect(whole, Sense::hover());
+    if let Some(said) = s.note(app) {
+        let mut area = ui.available_rect_before_wrap();
+        // (As wide as its label's line, and right under it.)
+        area.min.y -= if s.on_heading { 0.0 } else { 5.0 };
+        if crate::rtl::is_rtl() {
+            area.max.x -= inset;
+        } else {
+            area.min.x += inset;
+        }
+        ui.scope_builder(egui::UiBuilder::new().id_salt(key.with("note")).max_rect(area), |ui| crate::rtl::body(ui, |ui| note(ui, &said, t)));
+        ui.add_space(9.0);
+    }
     if let Some(below) = s.below {
         if s.on_heading {
             ui.add_space(5.0);
@@ -664,6 +708,8 @@ pub(crate) fn as_label(text: &str) -> &str {
 
 /// Run a setting's command: by hand, as the owner does.
 fn run(app: &mut MailApp, id: &str, params: Value) {
+    #[cfg(test)]
+    tests::RAN.with_borrow_mut(|ran| ran.push((id.to_string(), params.clone())));
     let _ = app.run(id, params);
 }
 

@@ -6292,7 +6292,7 @@ msgid "Doesn't repeat"
 msgstr "不重复"
 
 #. interface
-#: crates/ui-egui/src/options/accounts.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Domains of your organisation"
 msgstr "您组织的域名"
@@ -8808,8 +8808,8 @@ msgstr "名称云"
 msgid "Graphite"
 msgstr "石墨"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 #, fuzzy
 msgid "Gravatar is asked for the sender's picture and told a hash of their address; else favicon.im, then Google, are asked for their website's icon and told the sender's domain. This tells those services whose pictures you look at. Only for the people you know (your contacts, and whoever you have written to) and the mail whose pictures you download, never for Junk E-mail, and a sender's picture only when your mail server confirms the mail is from them."
 msgstr "程序会向 Gravatar 请求发件人的头像，并向其提供发件人地址的哈希值；否则会依次向 favicon.im 和 Google 请求其网站图标，并向这些服务提供发件人的域名。这会让这些服务知道您正在查看哪些人的图片。仅对您认识的人（联系人和您曾写信给的人）以及您允许下载图片的邮件执行此操作，垃圾邮件除外；只有邮件服务器确认邮件确实来自该发件人时，才请求其头像。"
@@ -21494,12 +21494,6 @@ msgstr "Teams 会议"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "通过 GitHub 或电子邮件向 MailCraft 开发者反馈问题。由您检查并亲自发送报告。"
-
-#. interface
-#: crates/ui-egui/src/sender_images.rs
-#, fuzzy
-msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
-msgstr "向 Gravatar 提供发件人地址的哈希值，向 favicon.im 和 Google 提供其域名。垃圾邮件始终除外。"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
@@ -36147,6 +36141,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
+#~ msgstr "向 Gravatar 提供发件人地址的哈希值，向 favicon.im 和 Google 提供其域名。垃圾邮件始终除外。"
 
 #, fuzzy
 #~ msgid "Domain, such as example.org"

@@ -6043,7 +6043,7 @@ msgid "Doesn't repeat"
 msgstr "Wiederholt sich nicht"
 
 #. interface
-#: crates/ui-egui/src/options/accounts.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Domains of your organisation"
 msgstr "Domains Ihrer Organisation"
@@ -8431,8 +8431,8 @@ msgstr "Sammelsurium"
 msgid "Graphite"
 msgstr "Graphit"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 msgid "Gravatar is asked for the sender's picture and told a hash of their address; else favicon.im, then Google, are asked for their website's icon and told the sender's domain. This tells those services whose pictures you look at. Only for the people you know (your contacts, and whoever you have written to) and the mail whose pictures you download, never for Junk E-mail, and a sender's picture only when your mail server confirms the mail is from them."
 msgstr "Gravatar wird nach dem Bild des Absenders gefragt und erhält dabei einen Hash seiner Adresse. Andernfalls werden zuerst favicon.im und dann Google nach dem Symbol der Website gefragt und erhalten dabei die Domain des Absenders. Dadurch erfahren diese Dienste, wessen Bilder Sie ansehen. Dies gilt nur für Personen, die Sie kennen (Ihre Kontakte und Personen, denen Sie geschrieben haben), sowie für E-Mails, deren Bilder Sie herunterladen, niemals für Junk-E-Mails. Das Bild eines Absenders wird nur abgerufen, wenn Ihr Mailserver bestätigt, dass die E-Mail tatsächlich von ihm stammt."
 
@@ -20544,12 +20544,6 @@ msgstr "Teams-Besprechung"
 #: crates/ui-egui/src/chrome.rs
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "Teilen Sie den Entwicklern von MailCraft auf GitHub oder per E-Mail mit, was schiefgelaufen ist. Sie können den Bericht überprüfen und selbst versenden."
-
-#. interface
-#: crates/ui-egui/src/sender_images.rs
-#, fuzzy
-msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
-msgstr "Gravatar erhält einen Hash der Absenderadresse, favicon.im und Google erhalten die Domain des Absenders. Nie bei Junk-E-Mails."
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
@@ -34822,6 +34816,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
+#~ msgstr "Gravatar erhält einen Hash der Absenderadresse, favicon.im und Google erhalten die Domain des Absenders. Nie bei Junk-E-Mails."
 
 #, fuzzy
 #~ msgid "Domain, such as example.org"

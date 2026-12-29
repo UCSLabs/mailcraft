@@ -6293,7 +6293,7 @@ msgid "Doesn't repeat"
 msgstr "繰り返さない"
 
 #. interface
-#: crates/ui-egui/src/options/accounts.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Domains of your organisation"
 msgstr "組織のドメイン"
@@ -8811,8 +8811,8 @@ msgstr "その他"
 msgid "Graphite"
 msgstr "グラファイト"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 #, fuzzy
 msgid "Gravatar is asked for the sender's picture and told a hash of their address; else favicon.im, then Google, are asked for their website's icon and told the sender's domain. This tells those services whose pictures you look at. Only for the people you know (your contacts, and whoever you have written to) and the mail whose pictures you download, never for Junk E-mail, and a sender's picture only when your mail server confirms the mail is from them."
 msgstr "差出人の画像は Gravatar に問い合わせ、そのアドレスのハッシュが通知されます。見つからない場合は favicon.im、次に Google に Web サイトのアイコンを問い合わせ、差出人のドメインが通知されます。これにより、これらのサービスは、どの画像を見ているかを知ることになります。対象は、知っている人 (連絡先、およびメールを送ったことのある人) と、画像をダウンロードするメールのみです。迷惑メールには使用せず、差出人の画像は、メール サーバーがその人からのメールであると確認できた場合にのみ取得します。"
@@ -21505,12 +21505,6 @@ msgstr "Teams 会議"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "MailCraft の開発者に、GitHub またはメールで問題を知らせます。レポートは確認してからご自身で送信します。"
-
-#. interface
-#: crates/ui-egui/src/sender_images.rs
-#, fuzzy
-msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
-msgstr "Gravatar には差出人のアドレスのハッシュが、favicon.im と Google には差出人のドメインが通知されます。迷惑メールでは使用しません。"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
@@ -36152,6 +36146,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
+#~ msgstr "Gravatar には差出人のアドレスのハッシュが、favicon.im と Google には差出人のドメインが通知されます。迷惑メールでは使用しません。"
 
 #, fuzzy
 #~ msgid "Domain, such as example.org"

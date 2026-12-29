@@ -271,10 +271,13 @@ fn paint(ui: &Ui, center: egui::Pos2, radius: f32, texture: Option<egui::Texture
         .paint_at(ui, Rect::from_center_size(center, vec2(radius * 2.0, radius * 2.0)));
 }
 
-/// Who is asked for a sender's image, and what each is told: the tooltip of its switch in
-/// File › Options.
-pub(crate) const TOLD: &str =
-    tl_later!("Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail.");
+/// Who is asked for a sender's image, and what each is told: said in full under its switch in
+/// File › Options, never in a tooltip alone, as turning it on asks nothing more.
+pub(crate) fn told() -> &'static str {
+    tl!(
+        "Gravatar is asked for the sender's picture and told a hash of their address; else favicon.im, then Google, are asked for their website's icon and told the sender's domain. This tells those services whose pictures you look at. Only for the people you know (your contacts, and whoever you have written to) and the mail whose pictures you download, never for Junk E-mail, and a sender's picture only when your mail server confirms the mail is from them."
+    )
+}
 
 /// `ui.senderImages`; forgetting what is in memory when it is turned off.
 pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Result<Value, String>> {

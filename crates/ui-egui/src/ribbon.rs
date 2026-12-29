@@ -3021,7 +3021,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     }
     let current = if app.ui.backstage { "File".to_string() } else { app.ui.tab.clone() };
     // The tabs and the ribbon start beside the module bar, in line with the panes under them.
-    if let Some((tab, double)) = strip(app, ui, &tabs, &current, egui::Id::unique("tabs")) {
+    if let Some((tab, double)) = strip(app, ui, &tabs, &current, egui::Id::unique("tabs"), true) {
         let _ = app.run("ui.tab", json!({"tab": tab}));
         if double && tab != "File" {
             let _ = app.run("ui.collapseRibbon", json!({}));
@@ -3037,7 +3037,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
 
 pub(crate) fn show_attachment_window(app: &mut MailApp, ui: &mut Ui, window: u64, message: mailcraft_model::Id) -> bool {
     let Some(index) = crate::attachment_preview::target(app, window, message) else { return false };
-    if strip(app, ui, &["Message", "Attachments"], "Attachments", egui::Id::unique(("attachment-tabs", window)))
+    if strip(app, ui, &["Message", "Attachments"], "Attachments", egui::Id::unique(("attachment-tabs", window)), false)
         .is_some_and(|(tab, _)| tab == "Message")
     {
         let _ = app.run("ui.showAttachmentMessage", no());
@@ -3056,7 +3056,7 @@ pub(crate) fn show_window(app: &mut MailApp, ui: &mut Ui, window: u64, tab: &mut
     if !tabs.contains(tab) {
         *tab = "Message";
     }
-    if let Some((chosen, _)) = strip(app, ui, &tabs, tab, egui::Id::unique(("tabs", window)))
+    if let Some((chosen, _)) = strip(app, ui, &tabs, tab, egui::Id::unique(("tabs", window)), false)
         && let Some(chosen) = tabs.iter().find(|t| **t == chosen)
     {
         *tab = chosen;
@@ -3076,7 +3076,7 @@ pub(crate) fn show_window(app: &mut MailApp, ui: &mut Ui, window: u64, tab: &mut
 /// `tab` is in view, with what the main window's have for that module. Left out is what is about
 /// the main window alone: its message list, its reading pane, its switch between the modules.
 pub(crate) fn show_module(app: &mut MailApp, ui: &mut Ui, window: u64, module: Module, tabs: &[&'static str], tab: &mut &'static str) {
-    if let Some((chosen, _)) = strip(app, ui, tabs, tab, egui::Id::unique(("tabs", window))) {
+    if let Some((chosen, _)) = strip(app, ui, tabs, tab, egui::Id::unique(("tabs", window)), false) {
         *tab = chosen;
     }
     let described = module_tab(app, module, tab);
@@ -3105,7 +3105,7 @@ pub(crate) fn module_tab(app: &MailApp, module: Module, tab: &str) -> Tab {
 
 /// The row of tabs, `current` the one in view, with Search commands at its right end; `id` names
 /// its panel. The tab clicked, and whether it was a double click.
-fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, id: egui::Id) -> Option<(&'static str, bool)> {
+fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, id: egui::Id, main: bool) -> Option<(&'static str, bool)> {
     let t = Tokens::get(ui.ctx());
     let mut clicked = None;
     egui::Panel::top(id)
@@ -3175,6 +3175,11 @@ fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, i
                         };
                         app.hit.add("ribbonSearch", 0, resp.rect);
                         if resp.clicked() {
+                            // What is chosen there acts on what File covers, so File goes first.
+                            // (A message's own window has nothing of File over it.)
+                            if main {
+                                crate::backstage::leave(app);
+                            }
                             let _ = app.run("ui.dialog", json!({"name": "commands"}));
                         }
                     });

@@ -6300,7 +6300,7 @@ msgid "Doesn't repeat"
 msgstr "ללא חזרה"
 
 #. interface
-#: crates/ui-egui/src/options/accounts.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Domains of your organisation"
 msgstr "שמות התחום של הארגון"
@@ -8831,8 +8831,8 @@ msgstr "שונות"
 msgid "Graphite"
 msgstr "גרפיט"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 #, fuzzy
 msgid "Gravatar is asked for the sender's picture and told a hash of their address; else favicon.im, then Google, are asked for their website's icon and told the sender's domain. This tells those services whose pictures you look at. Only for the people you know (your contacts, and whoever you have written to) and the mail whose pictures you download, never for Junk E-mail, and a sender's picture only when your mail server confirms the mail is from them."
 msgstr "התוכנה פונה אל Gravatar לקבלת תמונת השולח ומוסרת לו גיבוב (hash) של כתובתו; לחלופין היא פונה אל favicon.im ולאחר מכן אל Google לקבלת סמל האתר ומוסרת להן את הדומיין שלו. כך נודע לשירותים האלה של מי התמונות המוצגות. הדבר נעשה רק עבור אנשים מוכרים (אנשי הקשר ומי שנשלח אליהם דואר) ובהודעות שתמונותיהן מורדות, לעולם לא בדואר זבל, ותמונת השולח נשלפת רק כששרת הדואר מאמת שההודעה אכן הגיעה ממנו."
@@ -21537,12 +21537,6 @@ msgstr "פגישת Teams"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "ניתן לדווח למפתחי MailCraft על התקלה ב־GitHub או בדוא״ל, לעיין בדוח ולשלוח אותו ישירות."
-
-#. interface
-#: crates/ui-egui/src/sender_images.rs
-#, fuzzy
-msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
-msgstr "מוסר ל־Gravatar גיבוב (hash) של כתובת השולח, ול־favicon.im ול־Google את הדומיין שלו. לעולם לא בדואר זבל."
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
@@ -36390,6 +36384,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
+#~ msgstr "מוסר ל־Gravatar גיבוב (hash) של כתובת השולח, ול־favicon.im ול־Google את הדומיין שלו. לעולם לא בדואר זבל."
 
 #, fuzzy
 #~ msgid "Domain, such as example.org"

@@ -870,8 +870,15 @@ fn size_label(bytes: u64) -> String {
     mailcraft_model::size_label_in(crate::i18n::current(), bytes.max(1024))
 }
 
-/// Why pictures on the web can't be downloaded here, for the tooltips of File › Options.
-pub(crate) fn cant_download(app: &MailApp) -> Option<String> {
+/// Says why pictures on the web can't be downloaded here, under those settings of File › Options.
+pub(crate) fn cant_download_said(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::Tokens) {
+    if let Some(said) = cant_download(app) {
+        crate::options::note(ui, &said, t);
+    }
+}
+
+/// Why pictures on the web can't be downloaded here.
+fn cant_download(app: &MailApp) -> Option<String> {
     if app.services.pictures.is_some() {
         return None;
     }

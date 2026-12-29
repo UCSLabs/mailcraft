@@ -162,7 +162,8 @@ fn check_spelling_and_custom_dictionary_are_on_the_menu() {
     assert_eq!(h.state().ui.backstage_page, "options");
     assert_eq!(h.state().options.section, crate::options::Section::Writing);
     assert!(crate::options::unfolded_in(&h.ctx, crate::options::DICTIONARY), "its words are there at once");
-    assert!(h.query_all_by_role(egui::Role::TextInput).any(|n| h.ctx.content_rect().contains_rect(n.rect()) && n.rect().width() > 270.0));
+    let field = h.get_by_role_and_label(egui::Role::TextInput, "Custom dictionary").rect();
+    assert!(h.ctx.content_rect().contains_rect(field) && field.width() > 270.0, "{field:?}");
     h.state_mut().ui.backstage = false;
     h.run_steps(2);
     open_spelling_menu(&mut h);

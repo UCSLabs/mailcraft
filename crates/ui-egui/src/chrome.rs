@@ -251,8 +251,10 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
         resp.request_focus();
     }
     if resp.changed() {
-        // What it finds is in the module's list, not in File.
-        crate::backstage::leave(app);
+        // What it finds is in the module's list, not in File (which is over the main window alone).
+        if main {
+            crate::backstage::leave(app);
+        }
         let text = app.search_text.clone();
         if mail_search {
             let _ = app.execute("view.search", json!({"query": text}));
@@ -264,7 +266,7 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     // either (#406), so nothing drawn after it does something with the same key (a selection in
     // the message being read stays). Only a press clears the search: the repeats of one that
     // closed a dialog leave it.
-    let file = app.ui.backstage && app.dialog.is_none() && app.asking.is_empty() && app.data_removal.is_none();
+    let file = crate::keys::file_is_open(app) && app.dialog.is_none() && app.asking.is_empty() && app.data_removal.is_none();
     let pressed = focused && (free || file) && crate::keys::take_escape_in(ui.ctx(), ui.layer_id(), id);
     if pressed && file {
         // In File there is no search to end: it is File that it leaves.

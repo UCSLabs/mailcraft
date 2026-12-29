@@ -512,8 +512,8 @@ fn options_says_which_pictures_this_build_can_show() {
             "This build shows pictures only in an account whose server downloads them: in others they stay placeholders.",
             "This build can't download pictures: they stay placeholders.",
         ] {
-            let tip = crate::options::tests::tip(harness.state(), "Download pictures in mail automatically");
-            assert_eq!(tip.contains(line), says_so == Some(line), "{direct} {by_server}: {line}");
+            let said = harness.query_all_by_value(line).next().is_some();
+            assert_eq!(said, says_so == Some(line), "{direct} {by_server}: {line}");
         }
     }
 }

@@ -234,7 +234,7 @@ or more people outside the owner's organisation, at 2 or more domains, who would
 To and Cc (`outsidersSeeEachOther`; never for an owner with personal accounts only, unless they added a domain of their organisation), and ask about a message to more different recipients than they check (`tooManyRecipients`) ([control protocol](control-protocol.md#commands-worth-knowing)).
 Which domains count as the organisation's, `mail.organisation` says: those of every address the
 owner takes mail at (an Exchange server's own word on the mailbox's other addresses included) and
-those the owner added in File > Options > Mail, which an agent can't change.
+those the owner added in File > Options > Accounts and sync, which an agent can't change.
 Connected to the window (`--connect`), the owner is asked every time, whatever `--allow send` says:
 the question lists the warnings and offers Send Anyway, Move to Bcc for the outsiders, or not
 sending, and an agent's own `confirmed` or `moveToBcc` is dropped, since only the owner answers.

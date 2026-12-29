@@ -6301,7 +6301,7 @@ msgid "Doesn't repeat"
 msgstr "არ მეორდება"
 
 #. interface
-#: crates/ui-egui/src/options/accounts.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Domains of your organisation"
 msgstr "თქვენი ორგანიზაციის დომენები"
@@ -8832,8 +8832,8 @@ msgstr "შერეული"
 msgid "Graphite"
 msgstr "გრაფიტი"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 #, fuzzy
 msgid "Gravatar is asked for the sender's picture and told a hash of their address; else favicon.im, then Google, are asked for their website's icon and told the sender's domain. This tells those services whose pictures you look at. Only for the people you know (your contacts, and whoever you have written to) and the mail whose pictures you download, never for Junk E-mail, and a sender's picture only when your mail server confirms the mail is from them."
 msgstr "Gravatar-ს ეკითხება გამგზავნის სურათს და ეუწყება მისი მისამართის ჰეში; თუ არა, favicon.im-ს, შემდეგ კი Google-ს ეკითხება მისი ვებსაიტის ხატულას და ეუწყება გამგზავნის დომენი. ეს იმ სერვისებს ატყობინებს, ვისი სურათების ნახვაც გსურთ. მხოლოდ თქვენთვის ნაცნობ ადამიანებზე (თქვენი კონტაქტები და ისინი, ვისაც მიგიწერიათ) და იმ ფოსტაზე, რომლის სურათებსაც ჩამოტვირთავთ, არასოდეს არასასურველ ფოსტაზე; გამგზავნის სურათი კი მხოლოდ მაშინ, როცა თქვენი საფოსტო სერვერი ადასტურებს, რომ წერილი მართლაც მისგანაა."
@@ -21538,12 +21538,6 @@ msgstr "Teams-ის შეხვედრა"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "აცნობეთ MailCraft-ის შემქმნელებს, რა მოხდა არასწორად, GitHub-ზე ან ელფოსტით. მოხსენებას თავად ამოწმებთ და აგზავნით."
-
-#. interface
-#: crates/ui-egui/src/sender_images.rs
-#, fuzzy
-msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
-msgstr "Gravatar-ს ეუწყება გამგზავნის მისამართის ჰეში, favicon.im-სა და Google-ს კი — მისი დომენი. არასოდეს არასასურველ ფოსტაზე."
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
@@ -36390,6 +36384,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
+#~ msgstr "Gravatar-ს ეუწყება გამგზავნის მისამართის ჰეში, favicon.im-სა და Google-ს კი — მისი დომენი. არასოდეს არასასურველ ფოსტაზე."
 
 #, fuzzy
 #~ msgid "Domain, such as example.org"

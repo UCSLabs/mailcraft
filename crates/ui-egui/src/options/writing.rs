@@ -141,6 +141,7 @@ fn dictionary(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     crate::rtl::line(ui, |ui| {
         let edit = egui::TextEdit::singleline(&mut draft).hint_text(tl!("Words, separated by commas or spaces")).desired_width(280.0);
         let edit = ui.add(edit);
+        ui.ctx().accesskit_node_builder(edit.id, |node| node.set_label(tl!("Custom dictionary")));
         let add = ui.button(tl!("Add"));
         if add.clicked() || (edit.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id())) {
             let pending: Vec<String> = crate::spelling::split_words(&draft).iter().map(|word| (*word).to_string()).collect();

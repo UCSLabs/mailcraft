@@ -2719,8 +2719,7 @@ fn a_build_that_cannot_download_says_so_and_offers_nothing() {
     assert_eq!(harness.state().remote_pictures.flying(), 0);
     harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "reading"})).unwrap();
     harness.run_steps(3);
-    let tip = crate::options::tests::tip(harness.state(), "Download pictures in mail automatically");
-    assert!(tip.contains("This build can't download pictures"), "{tip}");
+    assert!(harness.query_all_by_value("This build can't download pictures: they stay placeholders.").next().is_some());
 }
 
 #[test]

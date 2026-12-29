@@ -135,7 +135,7 @@ pub(super) static SETTINGS: &[Setting] = &[
         label: tl_later!("Download pictures in mail automatically"),
         words: tl_later!("images, remote, tracking, privacy, external content"),
         tip: tl_later!("A picture on the web tells its sender that you opened the message, and when."),
-        tip_now: Some(remote::cant_download),
+        foot: Some(remote::cant_download_said),
         kind: Kind::Switch { on: |app| app.ui.download_pictures, set: |app, on| run(app, "ui.downloadPicturesAutomatically", json!({"value": on})) },
         ..PICTURES
     },
@@ -143,7 +143,7 @@ pub(super) static SETTINGS: &[Setting] = &[
         label: tl_later!("Download pictures in mail from people in my contacts"),
         words: tl_later!("images, remote, tracking, privacy"),
         tip: tl_later!("Tells them that you opened the message, and when. Only if your server confirms their domain, never in Junk E-mail."),
-        tip_now: Some(remote::cant_download),
+        foot: Some(remote::cant_download_said),
         enabled: |app| !app.ui.download_pictures,
         kind: Kind::Switch {
             on: |app| app.ui.download_pictures_from_contacts,
@@ -167,11 +167,11 @@ pub(super) static SETTINGS: &[Setting] = &[
         kind: Kind::Switch { on: |app| app.ui.attachment_pictures, set: |app, on| run(app, "ui.attachmentPictures", json!({"value": on})) },
         ..PICTURES
     },
-    // Who is asked and what each is told is in its tooltip.
+    // Who is asked and what each is told stands under it: the owner has read it before turning it on.
     Setting {
         label: tl_later!("Show sender images from Gravatar, favicon.im and Google"),
         words: tl_later!("avatar, photo, icon, logo, privacy"),
-        tip: crate::sender_images::TOLD,
+        note: Some(|_| Some(crate::sender_images::told().to_string())),
         kind: Kind::Switch { on: |app| app.ui.sender_images, set: |app, on| run(app, "ui.senderImages", json!({"value": on})) },
         ..PICTURES
     },

@@ -60,7 +60,7 @@ pub(crate) fn is_mark(c: char) -> bool {
 }
 
 /// Whether `c` is written without spaces around its words: each is a word by itself.
-fn stands_alone(c: char) -> bool {
+pub fn stands_alone(c: char) -> bool {
     matches!(c,
         '\u{3040}'..='\u{30FF}'   // Hiragana, Katakana
         | '\u{3400}'..='\u{4DBF}' // CJK Extension A

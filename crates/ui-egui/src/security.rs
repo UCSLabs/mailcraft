@@ -699,7 +699,7 @@ pub(crate) fn place_name(place: &KeyPlace) -> String {
 }
 
 /// When the keys GnuPG trusts were last read, in words.
-fn gnupg_read(app: &MailApp) -> Option<String> {
+pub(crate) fn gnupg_read(app: &MailApp) -> Option<String> {
     let listing = app.security.listing.as_ref()?;
     let at = app.security.gnupg_read.filter(|_| listing.gnupg == Gnupg::Found)?;
     let when = crate::dates::list_label(at, app.session.now(), app.session.offset_at(at), app.session.prefs.twelve_hour);
@@ -709,7 +709,7 @@ fn gnupg_read(app: &MailApp) -> Option<String> {
     ))
 }
 
-/// What the tooltip of the owner's certificates and keys says as things are: what this computer
+/// What the owner's certificates and keys can't do here, under their heading: what this computer
 /// has no place for, and what signing works with.
 pub(crate) fn own_keys_said(app: &MailApp) -> Option<String> {
     if app.services.own_keys.is_none() {
@@ -720,11 +720,10 @@ pub(crate) fn own_keys_said(app: &MailApp) -> Option<String> {
     if listing.gnupg == Gnupg::Missing {
         said.push(tl!("GnuPG isn't installed: OpenPGP signing will work only with a key imported here.").to_string());
     }
-    said.extend(gnupg_read(app));
     if listing.smime == SmimePlace::None {
         said.push(tl!("This system has no place MailCraft knows for S/MIME certificates with a private key.").to_string());
     }
-    (!said.is_empty()).then(|| said.join("\n\n"))
+    (!said.is_empty()).then(|| said.join("\n"))
 }
 
 /// Import… (a certificate or an OpenPGP key) and Refresh, at the end of their row.
