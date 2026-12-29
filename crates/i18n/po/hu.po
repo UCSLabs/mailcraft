@@ -11454,6 +11454,12 @@ msgstr "A MailCraft még nem nevezi át vagy mozgatja át a JMAP fiók mappáit:
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft még nem támogatja a POP-t. Használja a szolgáltató IMAP szerverét helyette (általában az imap. < domain>, port 993)."
 
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "MailCraft downloads the list when it starts, offers the people in it and stops offering those who have left."
+msgstr "A MailCraft induláskor letölti a listát, ajánlja a rajta szereplőket, és nem ajánlja többé azokat, akik távoztak."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
@@ -21141,6 +21147,12 @@ msgstr "fiókbeállítások"
 #, fuzzy
 msgid "Suggest Recipients"
 msgstr "Ajánlás címzetteknek"
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "Suggest people from my organisation's address list"
+msgstr "Személyek ajánlása a szervezetem címlistájáról"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs

@@ -576,7 +576,12 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   that lies in its list, or a sender who gets such a stamp, can so change who is offered, and
   nothing else: what is typed is never changed, and contacts and the search don't go by it.
   `compose.suggest` doesn't either, and what the control channel types in the window is offered
-  nobody of the list, so an agent isn't shown who is in the organisation.
+  nobody of the list, so an agent isn't shown who is in the organisation. File > Options > Mail
+  turns it off (`suggestFromAddressList` of `file.options`, on by default, asked about when an agent
+  changes it as every option is): the list isn't downloaded for the suggestions, one held for them
+  alone is let go of at once, no address is asked about, and one held because the owner opened the
+  Address Book or pressed Read from server, or read once for a new account, adds nobody and leaves
+  nobody out.
 - A compromised server can still read and change the mail it holds. That is the server's job, not
   something a client can prevent; end-to-end encryption would be (see Known limits).
 

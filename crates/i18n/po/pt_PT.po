@@ -11471,6 +11471,12 @@ msgstr "O MailCraft ainda não renomeia ou move pastas de conta JMAP: o servidor
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "O MailCraft ainda não oferece POP. Use o servidor IMAP do seu provedor (geralmente imap.<seu domínio>, porta 993)."
 
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "MailCraft downloads the list when it starts, offers the people in it and stops offering those who have left."
+msgstr "O MailCraft transfere a lista ao iniciar, sugere as pessoas que nela constam e deixa de sugerir quem saiu."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
@@ -21172,6 +21178,12 @@ msgstr "Sugerir Definições da Conta"
 #, fuzzy
 msgid "Suggest Recipients"
 msgstr "Sugerir Destinatários"
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "Suggest people from my organisation's address list"
+msgstr "Sugerir pessoas da lista de endereços da minha organização"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs

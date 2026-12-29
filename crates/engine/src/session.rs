@@ -1245,6 +1245,10 @@ pub struct Prefs {
     pub auto_lists: bool,
     /// Capitalize the first word of a sentence in the message editor.
     pub auto_capitalize: bool,
+    /// The people suggested as a message is addressed go by the organisation's address list of an
+    /// Exchange server account, which the window downloads by itself for them (#3181). Off: it isn't
+    /// downloaded for them, and one held for the Address Book adds nobody and leaves nobody out.
+    pub suggest_from_address_list: bool,
     /// Lines of body text under each message in the list (0–3).
     pub preview_lines: u8,
     /// The list has group headings (Today, Yesterday…; `view.groups`). Off: one continuous list.
@@ -1379,6 +1383,7 @@ impl Default for Prefs {
             edit_original: false,
             auto_lists: true,
             auto_capitalize: true,
+            suggest_from_address_list: true,
             preview_lines: 1,
             show_groups: true,
             one_line: false,

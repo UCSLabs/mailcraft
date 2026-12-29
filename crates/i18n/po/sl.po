@@ -11519,6 +11519,12 @@ msgstr "MailCraft map računa JMAP še ne preimenuje in ne premika: njegov stre�
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft še ne podpira POP. Namesto tega uporabite ponudnikov strežnik IMAP (običajno imap.<vaša domena>, vrata 993)."
 
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "MailCraft downloads the list when it starts, offers the people in it and stops offering those who have left."
+msgstr "MailCraft ob zagonu prenese seznam, predlaga osebe na njem in ne predlaga več tistih, ki so odšle."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
@@ -21242,6 +21248,12 @@ msgstr "Predlagaj nastavitve računa"
 #, fuzzy
 msgid "Suggest Recipients"
 msgstr "Predlagaj prejemnike"
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "Suggest people from my organisation's address list"
+msgstr "Predlagaj osebe s seznama naslovov moje organizacije"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs

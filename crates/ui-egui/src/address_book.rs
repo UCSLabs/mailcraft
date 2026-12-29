@@ -25,7 +25,10 @@
 //! A mailbox can be hidden from the list, so before an address is left out for not being in it the
 //! server is asked whether anybody has it ([`MailApp::ask_who_exists`]): by itself once the list
 //! has come and as new ones turn up, each at most once a day; the address stays until the server
-//! has said that nobody has it, and so where it can't say.
+//! has said that nobody has it, and so where it can't say. Suggest people from my organisation's
+//! address list, in File > Options > Mail, turns this off ([`MailApp::suggests_from_lists`]): nothing is
+//! downloaded or asked for it, and a list that is held for the Address Book or the organisation
+//! doesn't reach the suggestions.
 //!
 //! Who is listed or found is shown here and in those suggestions, and kept nowhere else: not in
 //! the mailbox, not in a file, not in a log; a contact is made of somebody only when the owner presses Add to Contacts.
@@ -104,6 +107,9 @@ pub(crate) struct HeldList {
     /// password: by itself it is not tried again soon ([`QUIET_RETRY_MS`]), but the Address Book opened
     /// is the owner asking, so that it is tried once more at once.
     failed_quietly: bool,
+    /// It was asked for by itself for the suggestions alone, and neither the Address Book nor Read from
+    /// server has used it since: it is let go of once they don't go by it.
+    for_suggestions: bool,
     /// The password a download by itself, or a question about who exists, was turned down with, told
     /// apart from another without being kept: by itself nothing more is asked but with another one,
     /// however long the window stays open, so that it never locks the account.
@@ -142,6 +148,13 @@ struct Existing {
 }
 
 impl Existing {
+    /// Lets go of what was said and of the question under way.
+    fn forget(&mut self) {
+        if self.pending.is_some() || self.at_ms.is_some() || !self.answers.is_empty() {
+            *self = Existing { version: self.version.wrapping_add(1), ..Default::default() };
+        }
+    }
+
     /// The answer to a question that has ended; the password it was turned down with.
     fn take(&mut self, now: f64) -> Option<u64> {
         let (pending, about) = self.pending.as_ref()?;
@@ -415,12 +428,22 @@ impl MailApp {
         self.address_lists.iter().any(|h| h.pending.is_some())
     }
 
+    /// Whether recipient suggestions go by the lists (File > Options > Mail, #3181).
+    fn suggests_from_lists(&self) -> bool {
+        self.session.prefs.suggest_from_address_list
+    }
+
     /// The accounts whose list is downloaded by itself (#3181), each with its password at hand:
     /// the Exchange server accounts, but no online archive or shared mailbox, whose list is their
-    /// owner's. None while the mailbox's servers wait to be confirmed, where nothing starts by
-    /// itself, or before the account's own mail has signed in.
+    /// owner's. None while the suggestions don't go by it or the mailbox's servers wait to be
+    /// confirmed, where nothing starts by itself, or before the account's own mail has signed in.
     fn wanted_by_itself(&self, now: f64) -> Vec<Id> {
-        if self.unconfirmed || self.data_removed || !self.session.driver.auto_sync() || self.services.ews_resolve.is_none() {
+        if !self.suggests_from_lists()
+            || self.unconfirmed
+            || self.data_removed
+            || !self.session.driver.auto_sync()
+            || self.services.ews_resolve.is_none()
+        {
             return Vec::new();
         }
         let mailbox = &self.session.mailbox;
@@ -497,6 +520,7 @@ impl MailApp {
         let now = crate::now_ms();
         // A removed account's list goes with it, and so does one whose server or sign-in changed;
         // a download of it is let go of, and what the Address Book shows of it too.
+        let suggests = self.suggests_from_lists();
         let session = &self.session;
         let mut gone = Vec::new();
         self.address_lists.retain(|h| {
@@ -509,6 +533,11 @@ impl MailApp {
         if self.address_book.as_ref().is_some_and(|book| gone.contains(&book.account)) {
             self.address_book = None;
         }
+        // Turned off for the suggestions, a list held or on its way for them alone goes at once.
+        for held in self.address_lists.iter_mut().filter(|h| shown == Some(h.account)) {
+            held.for_suggestions = false;
+        }
+        self.address_lists.retain(|h| suggests || !h.for_suggestions);
         // (A read asked for an account that has gone since, or that has become another mailbox, is
         // nobody's.)
         let mailbox = &self.session.mailbox;
@@ -657,6 +686,9 @@ impl MailApp {
             self.organisation_asked.retain(|a| a.account != account);
         }
         if !self.address_lists.iter().any(|h| h.account == account) {
+            // (One that also says what a new account's mailbox takes mail at is read whatever the
+            // suggestions go by.)
+            let for_suggestions = self.session.mailbox.account(account).is_some_and(|a| a.server_addresses.is_some());
             let server = server_of(&self.session, account);
             self.address_lists.push(HeldList {
                 account,
@@ -669,6 +701,7 @@ impl MailApp {
                 blocked: None,
                 lasting: false,
                 failed_quietly: false,
+                for_suggestions,
                 refused: None,
                 pending: None,
                 at_ms: now,
@@ -684,6 +717,7 @@ impl MailApp {
         held.blocked = None;
         // (Used up by this try: the Address Book staying on screen doesn't repeat it.)
         held.failed_quietly = quiet && matches!(started, Err((_, None)));
+        held.for_suggestions &= quiet;
         if quiet {
             held.refused = None;
         }
@@ -742,6 +776,10 @@ impl MailApp {
     /// downloaded by itself ([`MailApp::wanted_by_itself`]), at most [`MAX_ASKED_EXISTING`] at a time.
     fn ask_who_exists(&mut self) {
         let now = crate::now_ms();
+        if !self.suggests_from_lists() {
+            self.address_lists.iter_mut().for_each(|h| h.existing.forget());
+            return;
+        }
         if self.address_lists.is_empty() {
             return;
         }
@@ -787,6 +825,7 @@ impl MailApp {
         use std::hash::{Hash as _, Hasher as _};
         let now = crate::now_ms();
         let owner = !self.driven && !self.control_recent();
+        let suggests = self.suggests_from_lists();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         let mut all = Vec::new();
         for h in &mut self.address_lists {
@@ -795,7 +834,7 @@ impl MailApp {
                 Some(Err(TryRecvError::Disconnected)) => h.laying = None,
                 Some(Err(TryRecvError::Empty)) | None => {}
             }
-            if let Some(held) = h.held(now) {
+            if let Some(held) = h.held(now).filter(|_| suggests) {
                 (h.account, h.opening, h.version, h.laying.is_some(), held.fresh, h.existing.version).hash(&mut hasher);
                 all.push(held);
             }

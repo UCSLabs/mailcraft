@@ -11473,6 +11473,12 @@ msgstr "MailCraft ჯერ ვერ შეუცვლის სახელ�
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft ჯერ არ უჭერს მხარს POP-ს. სანაცვლოდ გამოიყენეთ თქვენი პროვაიდერის IMAP სერვერი (ჩვეულებრივ imap.<your domain>, პორტი 993)."
 
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "MailCraft downloads the list when it starts, offers the people in it and stops offering those who have left."
+msgstr "MailCraft გაშვებისას ჩამოტვირთავს სიას, შემოგთავაზებთ მასში მყოფ ხალხს და აღარ შემოგთავაზებთ მათ, ვინც წავიდა."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
@@ -21174,6 +21180,12 @@ msgstr "ანგარიშის პარამეტრების შე�
 #, fuzzy
 msgid "Suggest Recipients"
 msgstr "მიმღებთა შემოთავაზება"
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "Suggest people from my organisation's address list"
+msgstr "ხალხის შეთავაზება ჩემი ორგანიზაციის მისამართების სიიდან"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs

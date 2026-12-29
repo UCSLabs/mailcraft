@@ -11494,6 +11494,12 @@ msgstr "MailCraft zatím nepřejmenovává ani nepřesouvá složky účtu JMAP:
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft zatím nepodporuje POP. Použijte místo toho IMAP server svého poskytovatele (obvykle imap.<vaše doména>, port 993)."
 
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "MailCraft downloads the list when it starts, offers the people in it and stops offering those who have left."
+msgstr "MailCraft adresář po spuštění stáhne, nabízí lidi, kteří v něm jsou, a přestane nabízet ty, kteří odešli."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
@@ -21206,6 +21212,12 @@ msgstr "Navrhnout nastavení účtu"
 #, fuzzy
 msgid "Suggest Recipients"
 msgstr "Navrhovat příjemce"
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "Suggest people from my organisation's address list"
+msgstr "Navrhovat lidi z adresáře mé organizace"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs

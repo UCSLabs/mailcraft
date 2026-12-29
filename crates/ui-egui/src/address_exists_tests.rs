@@ -245,6 +245,33 @@ fn what_a_server_said_before_it_could_not_say_still_holds() {
     }
 }
 
+/// The suggestions turned off from going by the list: nobody is left out and nothing is asked, also
+/// with the list held because the Address Book was opened; what a question under way still brings is
+/// dropped. Turned on again, it is asked anew.
+#[test]
+fn turned_off_nobody_is_left_out_and_nothing_is_asked() {
+    let suggests = |rig: &mut Rig, on: bool| {
+        rig.app.execute("file.options", json!({"suggestFromAddressList": on})).unwrap();
+        rig.poll();
+    };
+    let mut rig = rig(&[GONE], |_| None);
+    rig.app.run("people.addressBook", json!({})).unwrap();
+    rig.poll();
+    rig.app.run("view.mail", json!({})).unwrap();
+    suggests(&mut rig, false);
+    assert!(rig.app.address_list(rig.account).is_some(), "the Address Book's stays");
+    let late = rig.kept.lock().unwrap().remove(0);
+    assert!(late.send(says(&[]).unwrap()).is_err(), "nobody waits for it");
+    assert!(rig.offered(GONE) && !rig.offered("ada@example.org"));
+    rig.later(25.0 * HOUR);
+    assert_eq!(rig.asked().len(), 1);
+    suggests(&mut rig, true);
+    assert_eq!(rig.asked().len(), 2);
+    let answer = rig.kept.lock().unwrap().remove(0);
+    answer.send(says(&[]).unwrap()).unwrap();
+    assert!(!rig.offered(GONE) && rig.offered("ada@example.org"));
+}
+
 /// An address that is in the next list and gone from the one after isn't asked about twice in a day.
 #[test]
 fn an_address_that_was_in_a_list_meanwhile_is_not_asked_about_again() {

@@ -328,6 +328,102 @@ fn each_account_has_its_own_list_and_its_own_failure() {
     assert!(app.address_list(first).is_none() && app.address_list(second).is_some());
 }
 
+fn suggests(app: &mut MailApp, on: bool) {
+    app.execute("file.options", json!({"suggestFromAddressList": on})).unwrap();
+    poll(app);
+}
+
+/// [`window`], whose server has said what else the account's mailbox takes mail at: the list is wanted
+/// for the suggestions alone.
+fn said_window(answer: impl Fn(&EwsResolveRequest, &str) -> Option<EwsResolveResult> + 'static) -> (MailApp, Id, Asked, Kept) {
+    let mut all = window(answer);
+    all.0.session.mailbox.account_mut(all.1).unwrap().server_addresses = Some(Vec::new());
+    all
+}
+
+/// File > Options > Mail: suggestions that don't go by the list have none downloaded.
+#[test]
+fn turned_off_for_the_suggestions_nothing_is_downloaded_for_them() {
+    let (mut app, account, asked, _) = said_window(|request, _| publishes(3, request));
+    suggests(&mut app, false);
+    later(&mut app, REFRESH_MS * 2.0);
+    poll(&mut app);
+    assert_eq!(count(&asked), 0);
+    // Turned on, it is read as at a start; off again, what is held goes at once.
+    suggests(&mut app, true);
+    assert_eq!(count(&asked), 1);
+    assert!(app.address_list(account).is_some());
+    suggests(&mut app, false);
+    assert!(app.address_lists.is_empty());
+    suggests(&mut app, true);
+    assert_eq!(asked.lock().unwrap().iter().map(|a| a.1).collect::<Vec<_>>(), [None, None], "nothing of it was left");
+    quiet(&app, account);
+}
+
+/// Turned off during a download: it is called off, and what still comes of it is nobody's.
+#[test]
+fn an_answer_that_comes_after_it_was_turned_off_is_dropped() {
+    let (mut app, _, asked, kept) = said_window(|_, _| None);
+    poll(&mut app);
+    assert!(app.downloading_address_list());
+    suggests(&mut app, false);
+    assert!(asked.lock().unwrap()[0].3.load(Ordering::Relaxed), "the job is called off");
+    let list = EwsAddressList { name: "Address list".into(), sequence: 3, people: Vec::new(), more: false, own_addresses: None };
+    let _ = kept.lock().unwrap()[0].send(EwsResolveResult { address_list: Some(list), ..Default::default() });
+    poll(&mut app);
+    assert!(app.address_lists.is_empty() && count(&asked) == 1);
+}
+
+/// The Address Book, Read from server and the one read for a new account's organisation are no
+/// suggestions: they download it as they did.
+#[test]
+fn turned_off_the_owners_own_asks_still_download() {
+    let (mut app, account, asked, _) = said_window(|request, _| publishes(3, request));
+    suggests(&mut app, false);
+    app.run("people.addressBook", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!((count(&asked), app.address_book_found().len()), (1, 1));
+    app.run("view.mail", json!({})).unwrap();
+    later(&mut app, REFRESH_MS * 2.0);
+    poll(&mut app);
+    assert!(count(&asked) == 1 && app.address_list(account).is_some(), "it stays, and isn't refreshed by itself");
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(count(&asked), 2);
+    // A list that came by itself and is on screen since is the Address Book's.
+    let (mut app, account, asked, _) = said_window(|request, _| publishes(3, request));
+    poll(&mut app);
+    app.run("people.addressBook", json!({})).unwrap();
+    poll(&mut app);
+    suggests(&mut app, false);
+    assert!(count(&asked) == 1 && app.address_list(account).is_some());
+    // A new account's.
+    let (mut app, account, asked, _) = window(|request, _| publishes(3, request));
+    suggests(&mut app, false);
+    later(&mut app, HOUR);
+    poll(&mut app);
+    assert!(count(&asked) == 1 && app.address_list(account).is_some());
+}
+
+/// The owner's choice is one of the settings the host saves and gives back.
+#[test]
+fn the_choice_is_kept_over_a_restart() {
+    let (mut app, _, _, _) = said_window(|request, _| publishes(3, request));
+    let kept = |app: &MailApp| serde_json::to_string(&app.prefs()).unwrap();
+    assert!(app.session.prefs.suggest_from_address_list, "on unless turned off");
+    suggests(&mut app, false);
+    let saved = kept(&app);
+    let (mut again, _, asked, _) = said_window(|request, _| publishes(3, request));
+    again.apply_prefs(serde_json::from_str(&saved).unwrap());
+    poll(&mut again);
+    assert!(!again.session.prefs.suggest_from_address_list && count(&asked) == 0);
+    // Settings saved before there was a choice: on.
+    let mut before: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    assert!(before["options"].as_object_mut().unwrap().remove("suggestFromAddressList").is_some());
+    again.apply_prefs(serde_json::from_value(before).unwrap());
+    assert!(again.session.prefs.suggest_from_address_list);
+}
+
 /// A shared mailbox and an online archive are read with their owner's sign-in, from the owner's
 /// server: the owner's list is theirs.
 #[test]

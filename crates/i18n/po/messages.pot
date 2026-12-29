@@ -9517,6 +9517,11 @@ msgstr ""
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "MailCraft downloads the list when it starts, offers the people in it and stops offering those who have left."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 msgid "MailCraft found no mail servers for this address and guessed the usual names. Check them with your provider before you sign in."
@@ -17545,6 +17550,11 @@ msgstr ""
 #. command label
 #: crates/engine/src/cmd/compose.rs
 msgid "Suggest Recipients"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "Suggest people from my organisation's address list"
 msgstr ""
 
 #. interface
