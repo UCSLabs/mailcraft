@@ -33,7 +33,7 @@ use crate::{MailApp, MailRun, dialogs};
 
 /// What a sign-in of a Zimbra account brought to be kept: a trusted-device token and its device
 /// id. Filled by the host, read once by the window when the run ends. Never shown.
-pub type TrustSlot = Arc<Mutex<Option<(String, String)>>>;
+pub type TrustSlot = Arc<Mutex<Option<(Secret, String)>>>;
 
 /// What the host is asked to run ([`crate::Services::zimbra`]).
 pub struct ZimbraJob {
@@ -41,9 +41,9 @@ pub struct ZimbraJob {
     /// The account's password. Never logged.
     pub secret: Secret,
     /// The code of the owner's authenticator app, when they typed one for this run.
-    pub code: Option<String>,
+    pub code: Option<Secret>,
     /// The trusted-device token and device id an earlier sign-in brought, when one is kept.
-    pub trusted: Option<(String, String)>,
+    pub trusted: Option<(Secret, String)>,
     /// Where the host puts what this sign-in brought to keep.
     pub trust: TrustSlot,
     /// Set when the owner stops the run (Cancel): it stops before its next request.
@@ -54,18 +54,33 @@ pub struct ZimbraJob {
 pub struct ZimbraFetchJob {
     pub request: ZimbraFetchRequest,
     pub secret: Secret,
-    pub trusted: Option<(String, String)>,
+    pub trusted: Option<(Secret, String)>,
     pub cancel: Arc<AtomicBool>,
 }
 
-/// A trusted-device token and its device id, as they are kept: one line each.
-pub(crate) fn trust_text(token: &str, device: &str) -> String {
-    format!("{token}\n{device}")
+/// What the host is asked to give back ([`crate::Services::zimbra_revoke`]): a removed account's
+/// trusted device, ended at its server.
+pub struct ZimbraRevokeJob {
+    pub url: String,
+    pub email: String,
+    pub username: String,
+    /// The fingerprint of the certificate the account trusts besides the system's; empty for none.
+    pub trusted_certificate: String,
+    /// The account's password. Never logged.
+    pub secret: Secret,
+    /// The trusted-device token and device id an earlier sign-in brought.
+    pub trusted: (Secret, String),
 }
 
-fn trust_of(kept: &str) -> Option<(String, String)> {
+/// A trusted-device token and its device id, as they are kept: one line each. The joined text
+/// lives only for the call that keeps it.
+pub(crate) fn trust_text(token: &Secret, device: &str) -> Secret {
+    Secret::new(format!("{}\n{device}", token.as_str()))
+}
+
+pub(crate) fn trust_of(kept: &str) -> Option<(Secret, String)> {
     let (token, device) = kept.split_once('\n')?;
-    (!token.is_empty()).then(|| (token.to_string(), device.to_string()))
+    (!token.is_empty()).then(|| (Secret::new(token), device.to_string()))
 }
 
 /// Whether a trusted-device token the sign-in of `before` brought is kept for the account as
@@ -79,15 +94,15 @@ fn trust_is_its_own(before: &mailcraft_model::Account, after: &mailcraft_model::
 impl MailApp {
     /// The password a job of the Zimbra account `account` goes with, when one is at hand: the one
     /// typed this session, or else the one the operating system was asked to remember.
-    pub(crate) fn zimbra_secret(&self, account: Id) -> Option<String> {
+    pub(crate) fn zimbra_secret(&self, account: Id) -> Option<Secret> {
         if let Some(typed) = self.passwords.get(&account) {
-            return Some(typed.to_string());
+            return Some(typed.clone());
         }
-        self.remembered("password", account).map(|p| p.to_string())
+        self.remembered("password", account)
     }
 
     /// The trusted-device token kept for `account`, when one is.
-    pub(crate) fn zimbra_trusted(&self, account: Id) -> Option<(String, String)> {
+    pub(crate) fn zimbra_trusted(&self, account: Id) -> Option<(Secret, String)> {
         self.remembered("trust", account).as_deref().and_then(trust_of)
     }
 
@@ -97,7 +112,7 @@ impl MailApp {
         if let Some(typed) = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty()) {
             self.passwords.insert(account, typed.into());
         }
-        let code = p.get("code").and_then(Value::as_str).map(str::trim).filter(|code| !code.is_empty()).map(str::to_string);
+        let code = p.get("code").and_then(Value::as_str).map(str::trim).filter(|code| !code.is_empty()).map(Secret::new);
         // The owner asked: a password turned down before is tried again.
         if !quiet {
             self.jmap_refused.remove(&account);
@@ -114,10 +129,9 @@ impl MailApp {
         let Some(run) = self.services.zimbra.as_ref() else { return Err(tl!("This build can't connect to mail servers").to_string()) };
         let trust: TrustSlot = Arc::default();
         let trusted = if code.is_some() { None } else { self.zimbra_trusted(account) };
-        let job =
-            ZimbraJob { request, secret: secret.clone().into(), code, trusted, trust: trust.clone(), cancel: self.services.sync_cancel.begin() };
+        let job = ZimbraJob { request, secret: secret.clone(), code, trusted, trust: trust.clone(), cancel: self.services.sync_cancel.begin() };
         let pieces = run(job);
-        (self.sync_refused, self.sync_password, self.sync_password_kept) = (false, Some(secret.into()), false);
+        (self.sync_refused, self.sync_password, self.sync_password_kept) = (false, Some(secret), false);
         // The account as the sign-in that starts the run knows it: what it brings to keep is
         // stored only for that sign-in still (the trusted-device token goes with it, never to a
         // server or sign-in the account is changed to meanwhile).
@@ -188,43 +202,55 @@ impl MailApp {
             // The run is over.
             self.logged_problems.end_run(account, "mail");
             self.sync_rx = None;
+            // Whether the owner asked for this run (a quiet one is a round's): read before
+            // `sync_run` goes — a quiet run opens no dialog (#1540 review).
+            let asked = self.sync_run.as_ref().is_some_and(|s| !s.3);
             if let Some((whose, _, true, quiet)) = self.sync_run.take() {
                 self.session.driver.round.queue.push_front((whose, quiet));
             }
             // What the sign-in brought to be kept: this computer is trusted from now on — the
             // sign-in that started the run's is, never another the account is changed to
             // meanwhile: a token brought for one server is not kept for the next (#1540 review).
-            let brought = self
-                .zimbra_trust
-                .take()
-                .filter(|(whose, _, _)| *whose == account)
-                .and_then(|(_, slot, before)| slot.lock().ok().and_then(|mut t| t.take()).map(|brought| (before, brought)));
-            if let Some((before, (token, device))) = brought
-                && self.session.mailbox.account(account).is_some_and(|after| trust_is_its_own(&before, after))
-            {
-                self.remember("trust", account, &trust_text(&token, &device));
+            // `before` is that sign-in's account, kept a step more: only while it is still the
+            // account's may what the run says — a refusal, a code wanted — touch that sign-in's
+            // secrets or open a dialog; a refusal for a server named since is nobody's.
+            let (before, brought) = match self.zimbra_trust.take().filter(|(whose, _, _)| *whose == account) {
+                Some((_, slot, before)) => (Some(before), slot.lock().ok().and_then(|mut t| t.take())),
+                None => (None, None),
+            };
+            let its_own =
+                before.as_ref().is_some_and(|before| self.session.mailbox.account(account).is_some_and(|after| trust_is_its_own(before, after)));
+            if its_own && let Some((token, device)) = brought {
+                let kept = trust_text(&token, &device);
+                self.remember("trust", account, kept.as_str());
             }
             if std::mem::take(&mut self.sync_refused) {
-                // Turned down: the next Send/Receive asks for it again, and no round by itself goes
-                // back until then. What the system remembered is no good either.
-                self.passwords.remove(&account);
-                self.jmap_refused.insert(account);
-                if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
-                    for kind in ["password", "trust"] {
-                        let key = Self::secret_key(kind, a);
-                        store.delete(&key);
-                        self.secret_cache.remove(&key);
+                if its_own {
+                    // Turned down: the next Send/Receive asks for it again, and no round by itself goes
+                    // back until then. What the system remembered is no good either.
+                    self.passwords.remove(&account);
+                    self.jmap_refused.insert(account);
+                    if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
+                        for kind in ["password", "trust"] {
+                            let key = Self::secret_key(kind, a);
+                            store.delete(&key);
+                            self.secret_cache.remove(&key);
+                        }
                     }
                 }
-            } else if code_needed {
-                // A second step: the code is asked for, once; no round by itself tries again.
+            } else if code_needed && its_own {
+                // A second step: the code is asked for, once, and only after a run the owner asked
+                // for (a quiet one's `code_needed` already reached the window with the problems);
+                // no round by itself tries again.
                 self.jmap_refused.insert(account);
                 if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
                     let key = Self::secret_key("trust", a);
                     store.delete(&key);
                     self.secret_cache.remove(&key);
                 }
-                self.set_dialog(dialogs::Dialog::open("zimbraCode", self, &json!({"account": account})));
+                if asked {
+                    self.set_dialog(dialogs::Dialog::open("zimbraCode", self, &json!({"account": account})));
+                }
             } else if untrusted {
                 self.jmap_refused.insert(account);
             } else if whole {

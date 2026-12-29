@@ -82,6 +82,8 @@ pub mod dav_sync;
 #[cfg(test)]
 mod dav_sync_tests;
 #[cfg(test)]
+mod dav_two_way_tests;
+#[cfg(test)]
 mod default_account_tests;
 #[cfg(test)]
 mod delivery_receipt_tests;
@@ -92,6 +94,8 @@ mod device_limits_relist_tests;
 mod device_limits_tests;
 #[cfg(test)]
 mod draft_line_tests;
+#[cfg(test)]
+mod draft_signature_tests;
 pub mod edit;
 pub mod encrypting;
 #[cfg(test)]

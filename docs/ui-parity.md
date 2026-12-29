@@ -43,6 +43,9 @@ contain only the signature's text.
 Reopening a draft retains an unchanged signature with embedded pictures, its layout and explicit image dimensions,
 including all 32 supported embedded pictures. A plain-text draft retains the signature for a
 later switch to HTML; a plain-text send omits its image parts.
+So does a message taken back from the Outbox (Undo Send, Cancel Send), and a draft whose server or
+another program changed its HTML, while the element round the signature is still there with nothing
+written in it since: words put in it elsewhere open as text, and stay.
 An HTML signature shown below the editor follows the message's text without a reserved
 eight-line typing area; the editor grows with the text in new messages, replies and forwards.
 

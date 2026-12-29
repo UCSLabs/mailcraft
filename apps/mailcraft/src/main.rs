@@ -1510,6 +1510,7 @@ fn services(
         ews_fetch: Some(Box::new(move |job| ews_runner::run_fetch(job, &ews_fetch_ctx))),
         zimbra: Some(Box::new(move |job| zimbra_runner::run_mail(job, &zimbra_ctx))),
         zimbra_fetch: Some(Box::new(move |job| zimbra_runner::run_fetch(job, &zimbra_fetch_ctx))),
+        zimbra_revoke: Some(Box::new(zimbra_runner::run_revoke)),
         // Its calendar alone, for the days the owner went to (#1274).
         ews_calendar: Some(Box::new(move |job| ews_runner::run_calendar(job, &ews_calendar_ctx))),
         ews_setup: Some(Box::new(move |job| ews_setup::run_setup(job, &ews_setup_ctx))),
@@ -2169,8 +2170,9 @@ fn main() -> eframe::Result {
                 session.mailbox_keys = mailbox_keys().map(|keys| std::sync::Arc::new(keys) as _);
                 // A draft that is to be Encrypted is kept Encrypted to the owner's own key (#30).
                 session.sealer = Some(std::sync::Arc::new(encrypting::DraftSealer::new()));
-                // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; changes go up
-                // only with `MAILCRAFT_DAV=1`, while that is being built.
+                // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; what is
+                // changed goes up for the accounts the owner said yes for, and never with
+                // `MAILCRAFT_DAV=read`.
                 session.switch_dav(std::env::var("MAILCRAFT_DAV").ok().as_deref());
                 // A run that keeps its mailbox and its settings keeps downloaded pictures too.
                 let kept_pictures = if kept && !sample && prefs_enabled() { keep_pictures() } else { None };
