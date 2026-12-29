@@ -770,9 +770,17 @@ fn a_whole_day_that_names_no_series_is_told_by_its_day() {
         let hours = RemoteEvent { original: Some(at(15, 14)), ..remote };
         assert_eq!(crate::cmd::remote::event_from_remote(&hours, "", &|_| 0).origin.original, Some(at(15, 14)));
         let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
-        // Named by its date, or by the time that is midnight where the meeting is (CodeRabbit on
-        // #3243).
-        for named in ["RECURRENCE-ID;VALUE=DATE:20261015", "RECURRENCE-ID:20261014T220000Z"] {
+        // Named by its date, or by the time that is midnight where the meeting is: in UTC, by
+        // its own zone's clock or by another's. A time up to noon is of the date it says, and
+        // of no other day (CodeRabbit on #3243).
+        for named in [
+            "RECURRENCE-ID;VALUE=DATE:20261015",
+            "RECURRENCE-ID:20261014T220000Z",
+            "RECURRENCE-ID;TZID=Europe/Berlin:20261015T000000",
+            "RECURRENCE-ID;TZID=America/New_York:20261014T180000",
+            "RECURRENCE-ID;TZID=America/New_York:20261015T060000",
+            "RECURRENCE-ID:20261015T120000",
+        ] {
             let ics = format!(
                 "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1\r\nSUMMARY:Fair\r\n\
                  {named}\r\nDTSTART;VALUE=DATE:20261016\r\nDTEND;VALUE=DATE:20261017\r\n\

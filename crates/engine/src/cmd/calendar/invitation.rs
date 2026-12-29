@@ -865,13 +865,15 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     let detached = |other: &Event| match (&invitation.instance, other.origin.original) {
         (Some((written, day)), Some(at)) => {
             let named = recurrence_instant(written, event, &remote::offset_of(s));
-            // (A time in UTC doesn't say which day it is where the meeting is. A whole day is kept
-            // as midnight UTC of its day there ([`remote::original_instant`]), so a midnight of a
-            // zone from -10 to +13 hours names it, CodeRabbit on #3243. -11 and +13 name different days by
-            // the same time: the zones of +13 are taken.)
+            // (A whole day is kept as midnight UTC of its day where the meeting is
+            // ([`remote::original_instant`]). A date says the day, and so does a time up to noon.
+            // A time in UTC, or an afternoon or evening by a zone's clock, is that day when it is
+            // its midnight in a zone from -10 to +13 hours, CodeRabbit on #3243. -11 and +13
+            // name different days by the same time: the zones of +13 are taken.)
             let kept = DateTime::from_timestamp(at, 0);
-            let utc = written.trim_end().ends_with(['Z', 'z']);
-            let same_day = match named.filter(|_| utc && kept.seconds_of_day() == 0) {
+            let written = written.trim();
+            let may_be_a_later_day = written.ends_with(['Z', 'z']) || written.get(9..15).is_some_and(|time| time > "120000");
+            let same_day = match named.filter(|_| may_be_a_later_day && kept.seconds_of_day() == 0) {
                 Some(named) => (-13 * 3600..11 * 3600).contains(&named.saturating_sub(at)),
                 None => kept.date == *day,
             };

@@ -2646,7 +2646,10 @@ fn an_undo_that_overfills_the_table_first_drops_what_the_server_removed() {
 fn an_undo_that_takes_a_removed_calendars_place_keeps_what_was_not_sent_from_it() {
     use mailcraft_model::Event;
     use mailcraft_model::remote::{EventChange, EventChangeKind};
-    for (subscribed, here) in [(true, 1), (false, 1), (true, 0), (false, 0), (true, 2), (false, 2)] {
+    // (`refused`: the server wouldn't make it and there was no calendar to keep it in, so nothing
+    // waits for it any more (CodeRabbit on #3243).)
+    let cases = [(true, 1), (false, 1), (true, 0), (false, 0), (true, 2), (false, 2)];
+    for ((subscribed, here), refused) in cases.into_iter().flat_map(|case| [(case, false), (case, true)]) {
         // (The rows under the number of the one calendar here: with a second, a public folder's.)
         let home = here == 1;
         let (mut s, account) = session();
@@ -2675,6 +2678,9 @@ fn an_undo_that_takes_a_removed_calendars_place_keeps_what_was_not_sent_from_it(
         then.events.insert(900, std::sync::Arc::new(Event { id: 900, calendar: 4_000, title: "Not sent".into(), origin, ..Default::default() }));
         then.event_changes.push(EventChange { account, kind: EventChangeKind::Create, event: 900, token: "t-900".into(), ..Default::default() });
         then.event_changes.push(EventChange { account, kind: EventChangeKind::Delete, event: 900, remote: "original".into(), ..Default::default() });
+        if refused {
+            then.event_changes.clear();
+        }
         // (Now: a download removed the calendar, and something else came in its place.)
         let mut now = then.clone();
         now.zone = "America/New_York".into();
@@ -2691,13 +2697,13 @@ fn an_undo_that_takes_a_removed_calendars_place_keeps_what_was_not_sent_from_it(
             Calendar { group: mailcraft_model::PUBLIC_GROUP.into(), ..remote(6_000, "pf-holidays") }
         });
         let (back, _) = crate::undo::keep_in_step(then, &crate::undo::Touched::default(), &now, mailcraft_i18n::Lang::English);
-        let case = format!("subscribed {subscribed}, {here} under the number");
+        let case = format!("subscribed {subscribed}, {here} under the number, refused {refused}");
         let kept = back.event(900).unwrap_or_else(|| panic!("the appointment is gone: {case}"));
         assert_eq!(kept.calendar, if home { 4_001 } else { 4_000 }, "{case}");
         assert!(back.calendars.iter().any(|c| c.id == kept.calendar), "it is in a calendar that is here: {case}");
         let waits = |kind: EventChangeKind| back.event_changes.iter().any(|c| c.kind == kind);
-        assert_eq!(waits(EventChangeKind::Create), !home, "one kept here waits for no server: {case}");
-        assert!(waits(EventChangeKind::Delete), "the original still goes: {case}");
+        assert_eq!(waits(EventChangeKind::Create), !home && !refused, "one kept here waits for no server: {case}");
+        assert_eq!(waits(EventChangeKind::Delete), !refused, "the original still goes: {case}");
         assert_eq!(kept.origin.is_local(), home, "{case}");
         assert_eq!(back.calendars.iter().any(|c| c.id == 6_000), subscribed || home, "what came since has the place where one was made: {case}");
     }

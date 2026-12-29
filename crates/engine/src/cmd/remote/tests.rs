@@ -3050,6 +3050,40 @@ fn an_appointment_no_server_named_is_kept_from_a_calendar_that_gives_up_its_plac
     assert!(s.mailbox.calendars.iter().any(|c| c.id == home && c.is_own()), "{home}");
 }
 
+/// A creation the server refused where there was no room for a calendar of the mailbox's own
+/// stays in the server's calendar with nothing waiting: the calendar a sync then removes makes
+/// the room, and the appointment is kept (CodeRabbit on #3243).
+#[test]
+fn a_refused_appointment_with_no_place_is_kept_when_its_calendar_goes() {
+    use mailcraft_model::remote::{CalendarsDownload, RemoteCalendar};
+    let (mut s, account, _, _, _) = served();
+    let entry = |id: &str, main: bool| RemoteCalendar { id: id.into(), name: id.into(), main, ..Default::default() };
+    let list = |calendars: Vec<RemoteCalendar>| CalendarsDownload {
+        account,
+        email: "ada@example.org".into(),
+        complete: true,
+        calendars,
+        ..Default::default()
+    };
+    super::apply_calendars(&mut s, &list(vec![entry("cal-main", true), entry("cal-team", false)])).unwrap();
+    let team = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "cal-team").map(|c| c.id).unwrap();
+    let made = run(&mut s, "calendar.new", json!({"title": "Retro", "start": "2026-10-21T10:00", "calendar": team}))["id"].as_u64().unwrap();
+    let other = s.mailbox.accounts.iter().map(|a| a.id).find(|id| *id != account).unwrap();
+    s.mailbox.calendars.retain(|c| !c.origin.is_local());
+    while s.mailbox.calendars.len() < super::MAX_CALENDARS {
+        let id = s.mailbox.alloc_id();
+        let origin = Origin { account: other, id: format!("y-{id}"), ..Default::default() };
+        s.mailbox.calendars.push(mailcraft_model::Calendar { id, name: format!("Other {id}"), origin, ..Default::default() });
+    }
+    push_said(&mut s, account, EventResult::Refused, "no");
+    let left = s.mailbox.event(made).expect("the refusal keeps it");
+    assert_eq!((left.calendar, left.origin.id.as_str()), (team, ""));
+    assert!(s.mailbox.event_changes.iter().all(|c| c.event != made), "nothing waits for it");
+    super::apply_calendars(&mut s, &list(vec![entry("cal-main", true)])).unwrap();
+    let kept = s.mailbox.event(made).expect("the appointment is kept");
+    assert!(s.mailbox.calendar(kept.calendar).is_some_and(mailcraft_model::Calendar::is_own), "{}", kept.calendar);
+}
+
 /// A damaged file can leave calendars of the mailbox's own under the number of the server's: what
 /// is moved to the account is still sent to its server (CodeRabbit on #3243).
 #[test]
