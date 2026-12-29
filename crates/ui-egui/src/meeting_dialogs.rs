@@ -19,12 +19,13 @@
 //! Everything shown of a meeting that came from outside (its title, the organizer's name, a
 //! proposal's sender) is data: cut to size, shown as text, never followed.
 
-use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_model::{Address, Event, Id, ShowAs};
 use mailcraft_time::{Date, DateTime};
 use serde_json::{Value, json};
 
 use crate::MailApp;
+use crate::day_strip::{DayStrip, minutes_from};
 use crate::forms::kit::{self, Pass};
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::widgets::primary_button;
@@ -331,59 +332,36 @@ impl ProposeTime {
 /// otherwise stand in its own way.
 #[allow(clippy::too_many_arguments)]
 fn day_strip(app: &MailApp, ui: &Ui, rect: Rect, day: Date, span: Option<(DateTime, DateTime)>, skip: Option<Id>, t: &Tokens, twelve: bool) {
-    let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-    p.rect(rect, 4.0, t.surface, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-    let head = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.min.y + 20.0));
     let label = crate::i18n::fmt(tl!("Your calendar: {day}"), &[("day", &crate::dates::long(day))]);
-    paint_clipped(&p, pos2(head.min.x + 8.0, head.center().y), head.width() - 16.0, &label, semibold(11.0), t.text_dim);
-    p.line_segment([pos2(rect.min.x, head.max.y), pos2(rect.max.x, head.max.y)], Stroke::new(1.0, t.border));
-    let grid = Rect::from_min_max(pos2(rect.min.x, head.max.y), rect.max);
-    let minutes = |at: DateTime| day.days_until(at.date).clamp(-1, 2) * 24 * 60 + i64::from(at.minutes_of_day());
+    let minutes = |at: DateTime| minutes_from(day, at);
     let (starts, ends) = match span {
         Some((start, end)) => (minutes(start), minutes(end).max(minutes(start) + 1)),
         None => (9 * 60, 10 * 60),
     };
-    let first = (starts.div_euclid(60) - 1).clamp(0, 24 - STRIP_HOURS);
-    let last = ((ends + 59).div_euclid(60) + 1).clamp(first + 3, first + STRIP_HOURS).min(24);
-    let per_minute = grid.height() / ((last - first) * 60) as f32;
-    let y_of = |minute: i64| grid.min.y + (minute - first * 60).clamp(0, (last - first) * 60) as f32 * per_minute;
-    const HOURS_W: f32 = 52.0;
-    for hour in first..last {
-        let y = y_of(hour * 60);
-        if hour > first {
-            p.line_segment([pos2(grid.min.x, y), pos2(grid.max.x, y)], Stroke::new(1.0, t.border));
-        }
-        let label = crate::dates::time(u8::try_from(hour).unwrap_or(0), 0, twelve);
-        p.text(pos2(grid.min.x + HOURS_W - 6.0, y + 2.0), Align2::RIGHT_TOP, label, regular(10.0), t.text_dim);
-    }
-    p.line_segment([pos2(grid.min.x + HOURS_W, grid.min.y), pos2(grid.min.x + HOURS_W, grid.max.y)], Stroke::new(1.0, t.border));
-    let lane = Rect::from_min_max(pos2(grid.min.x + HOURS_W + 2.0, grid.min.y), pos2(grid.max.x - 3.0, grid.max.y));
+    let strip = DayStrip::paint(ui, rect, &label, (starts, ends), STRIP_HOURS, 52.0, t, twelve);
+    let (p, lane) = (&strip.painter, strip.lane);
     let half = lane.center().x;
-    let block = |from: i64, to: i64, left: f32, right: f32| {
-        let (top, bottom) = (y_of(from), y_of(to));
-        Rect::from_min_max(pos2(left, top + 1.0), pos2(right, bottom.max(top + 12.0) - 1.0))
-    };
     // What else is on, to the right; the proposal to the left.
     let others = mailcraft_engine::cmd::calendar::occurrences(&app.session, day, day);
     for occurrence in others.iter().filter(|o| Some(o.event) != skip).take(40) {
         let Some(event) = app.session.mailbox.event(occurrence.event).filter(|event| !event.all_day) else { continue };
         let (from, to) = (minutes(occurrence.start), minutes(occurrence.end));
-        if to <= first * 60 || from >= last * 60 || to <= from {
+        if !strip.shows(from, to) {
             continue;
         }
-        let r = block(from, to, half + 1.0, lane.max.x);
+        let r = strip.block(from, to, half + 1.0, lane.max.x);
         let clash = span.is_some() && from < ends && to > starts && event.show_as != ShowAs::Free;
         p.rect(r, 2.0, if event.show_as == ShowAs::Free { t.surface } else { t.hover }, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
         p.rect_filled(Rect::from_min_max(r.min, pos2(r.min.x + 3.0, r.max.y)), 1.0, if clash { t.orange } else { t.border_strong });
         if r.height() >= 13.0 {
-            paint_clipped(&p, pos2(r.min.x + 7.0, r.min.y + 7.0), r.width() - 10.0, &kit::shown(&event.title, 80), regular(10.5), t.text);
+            paint_clipped(p, pos2(r.min.x + 7.0, r.min.y + 7.0), r.width() - 10.0, &kit::shown(&event.title, 80), regular(10.5), t.text);
         }
     }
     if span.is_some() {
-        let r = block(starts, ends, lane.min.x, half - 1.0);
+        let r = strip.block(starts, ends, lane.min.x, half - 1.0);
         p.rect(r, 2.0, t.band_chosen, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
         if r.height() >= 13.0 {
-            paint_clipped(&p, pos2(r.min.x + 6.0, r.min.y + 7.0), r.width() - 9.0, tl!("Proposed time"), semibold(10.5), t.text);
+            paint_clipped(p, pos2(r.min.x + 6.0, r.min.y + 7.0), r.width() - 9.0, tl!("Proposed time"), semibold(10.5), t.text);
         }
     }
 }

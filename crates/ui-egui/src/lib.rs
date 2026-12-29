@@ -144,6 +144,7 @@ mod dav_send_question_tests;
 mod dav_settings;
 #[cfg(test)]
 mod dav_settings_tests;
+mod day_strip;
 pub mod decrypting;
 #[cfg(test)]
 mod dialog_focus_tests;

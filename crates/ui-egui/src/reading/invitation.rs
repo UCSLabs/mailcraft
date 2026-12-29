@@ -29,6 +29,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::Place;
+use crate::day_strip::{DayStrip, minutes_from};
 use crate::dialogs::Question;
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::{MailApp, icons};
@@ -813,47 +814,25 @@ fn proposal_buttons(app: &mut MailApp, ui: &mut Ui, t: &Tokens, message: Id, inf
 /// A look at the stretch of the day the meeting falls in: the hours, what is on, and the
 /// meeting itself.
 fn day_strip(ui: &Ui, rect: Rect, info: &Info, when: &When, t: &Tokens, twelve_hour: bool) {
-    let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-    p.rect(rect, 4.0, t.surface, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     // The day, and under it the hours from the one before the meeting.
-    let head = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.min.y + 20.0));
     let day = crate::dates::weekday_month_day_long(when.start.date);
-    paint_clipped(&p, pos2(head.min.x + 8.0, head.center().y), head.width() - 16.0, &day, semibold(11.0), t.text_dim);
-    p.line_segment([pos2(rect.min.x, head.max.y), pos2(rect.max.x, head.max.y)], Stroke::new(1.0, t.border));
-    let grid = Rect::from_min_max(pos2(rect.min.x, head.max.y), rect.max);
-    let minutes = |at: DateTime| when.start.date.days_until(at.date).clamp(-1, 2) * 24 * 60 + i64::from(at.minutes_of_day());
+    let minutes = |at: DateTime| minutes_from(when.start.date, at);
     let (starts, ends) = (minutes(when.start), minutes(when.end).max(minutes(when.start)));
-    let first = (starts.div_euclid(60) - 1).clamp(0, 24 - STRIP_HOURS);
-    let last = ((ends + 59).div_euclid(60) + 1).clamp(first + 3, first + STRIP_HOURS).min(24);
-    let per_minute = grid.height() / ((last - first) * 60) as f32;
-    let y_of = |minute: i64| grid.min.y + (minute - first * 60).clamp(0, (last - first) * 60) as f32 * per_minute;
     // (Wide enough for `10:00 AM`, as in Propose New Time.)
     let hours_w = if twelve_hour { 52.0 } else { 44.0 };
-    for hour in first..last {
-        let y = y_of(hour * 60);
-        if hour > first {
-            p.line_segment([pos2(grid.min.x, y), pos2(grid.max.x, y)], Stroke::new(1.0, t.border));
-        }
-        let label = crate::dates::time(u8::try_from(hour).unwrap_or(0), 0, twelve_hour);
-        p.text(pos2(grid.min.x + hours_w - 6.0, y + 2.0), Align2::RIGHT_TOP, label, regular(10.0), t.text_dim);
-    }
-    p.line_segment([pos2(grid.min.x + hours_w, grid.min.y), pos2(grid.min.x + hours_w, grid.max.y)], Stroke::new(1.0, t.border));
+    let strip = DayStrip::paint(ui, rect, &day, (starts, ends), STRIP_HOURS, hours_w, t, twelve_hour);
+    let (p, lane) = (&strip.painter, strip.lane);
     // What else is on in those hours, beside the meeting when they are at the same time.
-    let lane = Rect::from_min_max(pos2(grid.min.x + hours_w + 2.0, grid.min.y), pos2(grid.max.x - 3.0, grid.max.y));
     let others: Vec<(i64, i64, &Slot)> = info
         .day
         .iter()
         .filter(|slot| !slot.itself && !slot.all_day)
         .filter_map(|slot| Some((minutes(time_of(&slot.start)?), minutes(time_of(&slot.end)?), slot)))
-        .filter(|(from, to, _)| *to > first * 60 && *from < last * 60 && to > from)
+        .filter(|(from, to, _)| strip.shows(*from, *to))
         .take(12)
         .collect();
     let clash = others.iter().any(|(from, to, _)| *from < ends && *to > starts);
     let half = lane.center().x;
-    let block = |from: i64, to: i64, left: f32, right: f32| {
-        let (top, bottom) = (y_of(from), y_of(to));
-        Rect::from_min_max(pos2(left, top + 1.0), pos2(right, bottom.max(top + 12.0) - 1.0))
-    };
     // Side by side, those of them that are at the same time as each other (three abreast at most).
     let mut free_at: Vec<i64> = Vec::new();
     let placed: Vec<usize> = others
@@ -871,20 +850,20 @@ fn day_strip(ui: &Ui, rect: Rect, info: &Info, when: &When, t: &Tokens, twelve_h
     let column_w = (lane.max.x - left) / free_at.len().max(1) as f32;
     for ((from, to, slot), column) in others.iter().zip(&placed) {
         let x = left + *column as f32 * column_w;
-        let r = block(*from, *to, x, x + column_w - 1.0);
+        let r = strip.block(*from, *to, x, x + column_w - 1.0);
         let overlaps = *from < ends && *to > starts && slot.show_as != ShowAs::Free;
         let fill = if slot.show_as == ShowAs::Free { t.surface } else { t.hover };
         p.rect(r, 2.0, fill, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
         p.rect_filled(Rect::from_min_max(r.min, pos2(r.min.x + 3.0, r.max.y)), 1.0, if overlaps { t.orange } else { t.border_strong });
         if r.height() >= 13.0 {
-            paint_clipped(&p, pos2(r.min.x + 7.0, r.min.y + 7.0), r.width() - 10.0, &slot.title, regular(10.5), t.text);
+            paint_clipped(p, pos2(r.min.x + 7.0, r.min.y + 7.0), r.width() - 10.0, &slot.title, regular(10.5), t.text);
         }
     }
     // The meeting itself.
-    let r = block(starts, ends.max(starts + 1), lane.min.x, if clash { half - 1.0 } else { lane.max.x });
+    let r = strip.block(starts, ends.max(starts + 1), lane.min.x, if clash { half - 1.0 } else { lane.max.x });
     p.rect(r, 2.0, t.band_chosen, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
     if r.height() >= 13.0 {
-        paint_clipped(&p, pos2(r.min.x + 6.0, r.min.y + 7.0), r.width() - 9.0, tl!("This meeting"), semibold(10.5), t.text);
+        paint_clipped(p, pos2(r.min.x + 6.0, r.min.y + 7.0), r.width() - 9.0, tl!("This meeting"), semibold(10.5), t.text);
     }
 }
 
