@@ -313,6 +313,8 @@ pub mod tasks_remote;
 #[cfg(test)]
 mod tasks_remote_tests;
 #[cfg(test)]
+mod tasks_repeat_tests;
+#[cfg(test)]
 mod tasks_tests;
 mod thread_ids;
 pub mod todo;
@@ -679,9 +681,8 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
     }
 }
 
-/// [`select_after_removal`], what it selects left as it is, not marked read: for Reply and
-/// Delete, whose reply is usually written in the reading pane. Whether the selection changed (a
-/// message of it was removed).
+/// [`select_after_removal`], what it selects left as it is, not marked read. Whether the
+/// selection changed (a message of it was removed).
 pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], removed: &[Id]) -> bool {
     let gone: HashSet<Id> = removed.iter().copied().collect();
     if !s.sel.messages.iter().any(|id| gone.contains(id)) {
