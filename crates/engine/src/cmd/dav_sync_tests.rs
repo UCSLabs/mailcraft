@@ -3691,6 +3691,37 @@ fn an_undone_second_change_leaves_the_first_to_go_over_what_was_read_since() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A series of the calendar server beside a public mirror that stands first under the same number
+/// is still judged by its own account's row: its skipped days move with it, and a day taken out
+/// of it, or changed, is the calendar server's business as ever (CodeRabbit on #3184).
+#[test]
+fn a_servers_series_beside_a_public_mirror_is_still_the_servers() {
+    for one_at_a_time in [true, false] {
+        let (mut s, id, _, _kept) = theirs();
+        let cal = s.mailbox.calendars.iter().find(|c| c.origin.account == id).unwrap().id;
+        let series = event("s", 23, "Serie").replace("SUMMARY", "RRULE:FREQ=WEEKLY;COUNT=5\r\nEXDATE:20261130T100000Z\r\nSUMMARY");
+        apply(&mut s, id, None, vec![read(vec![change("s.ics", "\"8\"", &series)], false, true, "t2")]);
+        let serie = s.mailbox.events.values().find(|e| e.title == "Serie").unwrap().id;
+        mirror_under(&mut s, cal, true);
+        s.run("calendar.edit", &json!({"id": serie, "start": "2026-11-24T10:00", "end": "2026-11-24T11:00"})).unwrap();
+        let skipped = |s: &Session| s.mailbox.event(serie).unwrap().exceptions.iter().map(|d| d.iso()).collect::<Vec<_>>();
+        assert_eq!(skipped(&s), ["2026-12-01"], "the skipped day moves with the series");
+        assert!(s.run("calendar.edit", &json!({"id": serie, "title": "x", "scope": "occurrence", "occurrence": "2026-12-15"})).is_err());
+        let gone = if one_at_a_time {
+            json!({"id": serie, "scope": "occurrence", "occurrence": "2026-12-08"})
+        } else {
+            json!({"items": [{"id": serie, "day": "2026-12-08"}]})
+        };
+        s.run("calendar.delete", &gone).unwrap();
+        assert_eq!(skipped(&s), ["2026-12-01", "2026-12-08"]);
+        let changes: Vec<_> = s.mailbox.event_changes.iter().filter(|c| c.event == serie).map(|c| c.kind).collect();
+        assert_eq!(changes, [mailcraft_model::remote::EventChangeKind::Update], "one change of the series, no deletion of its own");
+        let up = updates(&mut s, id);
+        assert_eq!(up.len(), 1);
+        assert!(up[0].body.contains("20261201T100000Z") && up[0].body.contains("20261208T100000Z"), "{}", up[0].body);
+    }
+}
+
 #[test]
 fn a_day_of_a_servers_series_is_not_cut_and_pasted_at_another_time() {
     let (mut s, id, _, _kept) = theirs();

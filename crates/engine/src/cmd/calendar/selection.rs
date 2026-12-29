@@ -895,7 +895,7 @@ pub(super) fn delete_selected(s: &mut Session, v: &Value) -> CmdResult {
                 // Its server is to have that day gone too; a series not there yet arrives without it.
                 // (A calendar server's series skips it: the series is changed there, as it was
                 // before the batch, so each of its days goes up in the one change.)
-                if super::kept_by(s, before).is_some() && remote::dav_addable(&s.mailbox, before.calendar) {
+                if super::kept_by(s, before).is_some() && remote::dav_addable_of(&s.mailbox, before.calendar, before.origin.account) {
                     super::changed(s, before)?;
                 } else if super::kept_by(s, before).is_some() && !before.origin.id.is_empty() {
                     let response = if answering { Response::Declined } else { Response::None };

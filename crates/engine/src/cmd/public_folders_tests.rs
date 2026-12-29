@@ -3323,6 +3323,50 @@ fn events_for_a_closed_public_folder_are_refused_though_its_row_still_stands() {
     assert!(refused.is_err(), "no pick, no merge — a standing row is no substitute");
 }
 
+/// A list that calls a picked folder an ordinary calendar while its mirror can't be closed —
+/// an appointment made here stands on it, and there is no room for a calendar to keep it — isn't
+/// taken whole (CodeRabbit on #3184).
+#[test]
+fn a_mirror_that_cant_be_closed_leaves_the_list_incomplete() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-x".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.clear();
+    s.mailbox.calendars.push(Calendar {
+        id: 500,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    while s.mailbox.calendars.len() <= crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + s.mailbox.calendars.len() as u64;
+        s.mailbox.calendars.push(Calendar { id, subscription: Some(Default::default()), ..Default::default() });
+    }
+    let made = s.mailbox.add_event(mailcraft_model::Event { calendar: 500, title: "Mine".into(), ..Default::default() }).unwrap();
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar { id: "pf-x".into(), name: "Team".into(), rights: Rights::Edit, ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(false), "{answer}");
+    assert!(answer["skipped"].as_u64().is_some_and(|n| n > 0), "{answer}");
+    assert!(pick_shown(&s, account, "pf-x"), "the pick waits");
+    assert_eq!(s.mailbox.event(made).map(|e| e.calendar), Some(500), "and the appointment with it");
+}
+
 /// A list that calls a formerly public folder an ordinary calendar replaces the mirror by its
 /// server identity, as closing the pick would: an own calendar sharing the mirror's local number
 /// keeps its row, its appointment and its unsent edit — the old removal by local id alone took

@@ -4400,6 +4400,64 @@ fn master_a() -> String {
     r#"<t:CalendarItem><t:ItemId Id="a-1" ChangeKey="k-a"/><t:UID>uid-2</t:UID><t:Subject>Course</t:Subject><t:Body BodyType="Text"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval></t:DailyRecurrence><t:NoEndRecurrence><t:StartDate>2026-10-14Z</t:StartDate></t:NoEndRecurrence></t:Recurrence></t:CalendarItem>"#.to_string()
 }
 
+/// A stand-in whose listing names one series three times (a list that shifted under the walk),
+/// and answers for it first as an appointment outside the stretch, then as the series, then as
+/// gone; a second series follows.
+struct ThriceListed;
+
+impl crate::http::HttpExchange for ThriceListed {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        let reply = |xml: String| Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        if body.contains("<m:FindItem") {
+            let items =
+                if body.contains("<m:CalendarView") { String::new() } else { format!("{}{}{}{}", master(0), master(0), master(0), master_a()) };
+            return reply(find_ok(&items, true));
+        }
+        if body.contains("<m:GetItem") {
+            let row = |item: String| {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{item}</m:Items></m:GetItemResponseMessage>"#
+                )
+            };
+            let single = r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="k-0"/><t:Start>1990-01-01T09:00:00Z</t:Start><t:End>1990-01-01T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+            let not_found = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+            // (A row asked again by itself is gone too.)
+            let rows = if body.matches("ItemId Id=").count() == 1 {
+                not_found.to_string()
+            } else {
+                format!("{}{}{not_found}{}", row(single.to_string()), row(master(0)), row(master_a()))
+            };
+            return reply(crate::standin::response("GetItem", &rows));
+        }
+        reply(find_ok("", true))
+    }
+}
+
+/// The copy such a series' answers retire at the end of the read gives its room back, and the
+/// read stays one the budget cut: the second series was refused for want of room (CodeRabbit on
+/// #3184).
+#[test]
+fn a_copy_retired_at_the_end_leaves_the_read_cut_by_the_room() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("cal-1").unwrap(),
+        change_key: None,
+        display_name: "Diary".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Appointment".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let mut run = directory_run(&client, &ThriceListed);
+    let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
+    let read = run.read_events(&folder, "cal-1", 1_700_000_000, 1_900_000_000, false, &[], &mut room);
+    let Some(Ok(download)) = crate::standin::block_on(read) else { panic!("the events weren't read") };
+    assert!(download.events.is_empty() && !download.complete, "{:?}", download.events);
+    assert!(room.spent(), "the second series was refused for want of room");
+}
+
 /// A stand-in for one calendar whose view holds a master `a-1` (a plain appointment when the
 /// stretch was listed, a series by the time it is read) and one more appointment; every
 /// `GetItem` answers without a body.

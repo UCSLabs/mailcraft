@@ -1578,7 +1578,7 @@ fn says_nothing(mailbox: &Mailbox, change: &EventChange) -> bool {
     }
     match (change.base.as_deref(), mailbox.event(change.event)) {
         // (The days a calendar server's series skips go up with it; another's, as changes of their own.)
-        (Some(base), Some(event)) if dav_addable(mailbox, event.calendar) => !dav_differs(base, event, &|_| 0),
+        (Some(base), Some(event)) if dav_addable_of(mailbox, event.calendar, event.origin.account) => !dav_differs(base, event, &|_| 0),
         (Some(base), Some(event)) => changed_fields(base, event, &|_| 0).is_empty(),
         _ => false,
     }
@@ -4566,6 +4566,8 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     let mut retired = 0usize;
     // (Listed calendars the mailbox had no room for: the list is then not taken whole.)
     let mut skipped = 0usize;
+    // (A mirror that is to close and can't be: the list is not taken whole either.)
+    let mut unclosed = false;
     let mut listed: HashSet<String> = HashSet::new();
     for remote in &download.calendars {
         // The main one has no name of its own here: it is "the account's calendar".
@@ -4588,7 +4590,10 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
                 .account(account)
                 .is_some_and(|a| a.opened_public.iter().any(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar && o.id == remote.id));
         if picked && !at.is_some_and(|place| mailbox.calendars.get(place).is_some_and(|row| row.group == mailcraft_model::PUBLIC_GROUP)) {
-            retired += usize::from(super::public_folders::forget(mailbox, account, &remote.id).is_ok());
+            match super::public_folders::forget(mailbox, account, &remote.id) {
+                Ok(_) => retired += 1,
+                Err(_) => unclosed = true,
+            }
             at = mailbox.calendars.iter().position(|calendar| {
                 calendar.origin.account == account && calendar.origin.id == named && calendar.group != mailcraft_model::PUBLIC_GROUP
             });
@@ -4606,7 +4611,10 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
             // closed account's own events by their account, never by the local number alone,
             // which an own calendar can share and which would then lose its appointments and
             // queued edits with the mirror (#1270, #1365 review).)
-            retired += usize::from(super::public_folders::forget(mailbox, account, &remote.id).is_ok());
+            match super::public_folders::forget(mailbox, account, &remote.id) {
+                Ok(_) => retired += 1,
+                Err(_) => unclosed = true,
+            }
             // (Re-resolve as the branch above does: repair can leave the mirror and an ordinary
             // row under one identity, and the list's descriptor belongs to the survivor —
             // starting from nothing would make a second ordinary row for a calendar the mailbox
@@ -4753,7 +4761,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         s.mailbox_changed();
     }
     Ok(json!({
-        "added": added, "updated": updated, "removed": gone.len(), "complete": download.complete, "skipped": skipped, "dropped": dropped_json(&dropped),
+        "added": added, "updated": updated, "removed": gone.len(), "complete": download.complete && !unclosed, "skipped": skipped.max(usize::from(unclosed)), "dropped": dropped_json(&dropped),
         "refused": about_opened["refused"], "duplicates": about_opened["duplicates"], "listedTwice": about_opened["listedTwice"],
     }))
 }

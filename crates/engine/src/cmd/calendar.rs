@@ -226,7 +226,7 @@ pub(super) fn start_there(e: &Event, here: mailcraft_model::zoned::OffsetAt) -> 
 /// stays on those. (Not for Microsoft's servers, which do that themselves.)
 fn days_follow(s: &Session, before: &Event, e: &mut Event, ends: bool) {
     let (Some(old), Some(new)) = (&before.recurrence, &e.recurrence) else { return };
-    if kept_by(s, before).is_some() && !remote::dav_addable(&s.mailbox, before.calendar) {
+    if kept_by(s, before).is_some() && !remote::dav_addable_of(&s.mailbox, before.calendar, before.origin.account) {
         return;
     }
     let here = remote::offset_of(s);
@@ -808,7 +808,7 @@ fn change_one(s: &mut Session, v: &Value, series: &Event, day: Date, changed: Ev
     if kept && series.origin.id.is_empty() {
         return Err(fail("This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."));
     }
-    if remote::dav_addable(&s.mailbox, series.calendar) {
+    if remote::dav_addable_of(&s.mailbox, series.calendar, series.origin.account) {
         return Err(fail(
             "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server.",
         ));
@@ -1158,7 +1158,7 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
         s.mailbox.event_mut(id)?.exceptions.push(day);
         // Its server is to delete (or decline) that occurrence too; a series that isn't there
         // yet arrives without it. (A calendar server's series skips it: the series is changed there.)
-        if kept && remote::dav_addable(&s.mailbox, before.calendar) {
+        if kept && remote::dav_addable_of(&s.mailbox, before.calendar, before.origin.account) {
             changed(s, &before)?;
         } else if kept && !before.origin.id.is_empty() {
             let response = if decline { Response::Declined } else { Response::None };
