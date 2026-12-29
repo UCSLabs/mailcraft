@@ -161,9 +161,12 @@ fn card(uid: &str, name: &str) -> String {
     )
 }
 
-/// A mailbox in a file with one address book read in, holding Ada.
+/// A mailbox in a file with one address book read in, holding Ada. Its folder is its own, also
+/// where two tests give the same `name`.
 fn desk(name: &str) -> Desk {
-    let dir = std::env::temp_dir().join(format!("mailcraft-dav-up-{name}-{}", std::process::id()));
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("mailcraft-dav-up-{name}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut s = Session::empty();
@@ -394,6 +397,30 @@ fn a_lost_answer_loses_nothing() {
         assert_eq!(d.server.writes.len(), if lost == Wire::LostAnswer { 1 } else { 2 });
         assert!(d.said.is_empty(), "{:?}", d.said);
     }
+}
+
+/// #3041: numbers and addresses put in another order and, with the answer lost, back again: the owner's last
+/// order stands, and the server's own copy isn't taken for one somebody else made.
+#[test]
+fn an_order_taken_back_after_a_lost_answer_stands() {
+    let mut d = desk("order");
+    let id = d.ada();
+    let put = |d: &mut Desk, numbers: [&str; 2]| {
+        let phones = numbers.map(|n| json!({"label": "work", "value": n}));
+        let addresses = numbers.map(|n| json!({"label": "work", "street": format!("{} Mill Lane", &n[7..])}));
+        d.s.run("people.edit", &json!({"id": id, "phones": phones, "addresses": addresses})).unwrap();
+    };
+    put(&mut d, ["+1 555 0100", "+1 555 0101"]);
+    d.settle();
+    put(&mut d, ["+1 555 0101", "+1 555 0100"]);
+    d.send(Wire::LostAnswer);
+    put(&mut d, ["+1 555 0100", "+1 555 0101"]);
+    d.settle();
+    assert_eq!(d.here().phones.iter().map(|p| p.value.as_str()).collect::<Vec<_>>(), ["+1 555 0100", "+1 555 0101"]);
+    assert_eq!(d.here().addresses.iter().map(|a| a.street.as_str()).collect::<Vec<_>>(), ["0100 Mill Lane", "0101 Mill Lane"]);
+    let there = d.server.one();
+    assert!(there.find("555 0100") < there.find("555 0101"), "{there}");
+    assert!(there.find("0100 Mill Lane") < there.find("0101 Mill Lane"), "{there}");
 }
 
 #[test]
@@ -792,31 +819,49 @@ enum Others {
 /// Every request, whatever the owner does while it is out, whatever becomes of it and of the next
 /// one, and whether somebody else changes the card before it arrives or after: what the owner wanted
 /// last is what there is, here and there, or it is said; what isn't the owner's is as it was; and
-/// the contact is there once, here and there.
-#[test]
-fn the_owners_last_wish_stands_whatever_becomes_of_a_request() {
+/// the contact is there once, here and there. (A test for each request, each with a folder of its
+/// own: together they are the longest of this crate's tests.)
+fn the_owners_last_wish_stands(request: Request) {
     let wires = [Wire::Fine, Wire::LostAnswer, Wire::Unread, Wire::LostWrite, Wire::Down, Wire::Refuses(403)];
     let acts = [Act::Nothing, Act::SameField, Act::OtherField, Act::Undo, Act::UndoAndRedo, Act::UndoAndEdit, Act::Delete, Act::DeleteAndUndo];
     let others = [Others::Nobody, Others::Before("NOTE"), Others::After("NOTE"), Others::Before("TITLE"), Others::After("TITLE")];
-    for request in [Request::Change, Request::Make, Request::MoveIn, Request::Delete] {
-        for act in acts {
-            if request == Request::Delete && matches!(act, Act::Delete | Act::DeleteAndUndo) || request == Request::Make && act == Act::UndoAndEdit {
-                continue;
-            }
-            for first in wires {
-                for next in [Wire::Fine, Wire::LostAnswer, Wire::LostWrite] {
-                    for others in others {
-                        one_request(request, act, first, next, others);
-                    }
+    for act in acts {
+        if request == Request::Delete && matches!(act, Act::Delete | Act::DeleteAndUndo) || request == Request::Make && act == Act::UndoAndEdit {
+            continue;
+        }
+        for first in wires {
+            for next in [Wire::Fine, Wire::LostAnswer, Wire::LostWrite] {
+                for others in others {
+                    one_request(request, act, first, next, others);
                 }
             }
         }
     }
 }
 
+#[test]
+fn the_owners_last_wish_stands_whatever_becomes_of_a_change() {
+    the_owners_last_wish_stands(Request::Change);
+}
+
+#[test]
+fn the_owners_last_wish_stands_whatever_becomes_of_a_new_contact() {
+    the_owners_last_wish_stands(Request::Make);
+}
+
+#[test]
+fn the_owners_last_wish_stands_whatever_becomes_of_a_move_in() {
+    the_owners_last_wish_stands(Request::MoveIn);
+}
+
+#[test]
+fn the_owners_last_wish_stands_whatever_becomes_of_a_deletion() {
+    the_owners_last_wish_stands(Request::Delete);
+}
+
 fn one_request(request: Request, act: Act, first: Wire, next: Wire, others: Others) {
     let cell = format!("{request:?}, {act:?}, {first:?}, {next:?}, others {others:?}");
-    let mut d = desk("cell");
+    let mut d = desk(&format!("cell-{request:?}"));
     let book = d.book();
     let id = match request {
         Request::Make => d.make(),
