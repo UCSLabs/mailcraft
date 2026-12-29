@@ -5110,11 +5110,17 @@ msgstr "Kopiraj elemente"
 msgid "Copy Link"
 msgstr "Kopiraj povezavo"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Kopiraj naslov povezave"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Kopiraj izvirno povezavo"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15223,6 +15229,12 @@ msgstr "Odpri datoteko nabiralnika"
 msgid "Open Microsoft's page"
 msgstr "Odpri Microsoftovo stran"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Odpri izvirno povezavo"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15679,8 +15691,8 @@ msgstr "Sicer se začnejo v podoknu za branje, kjer jih Odpri v oknu premakne v 
 msgid "Out of Office"
 msgstr "Zunaj pisarne"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Odpošlji"
@@ -17214,6 +17226,12 @@ msgstr "Odstrani"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Odstranjuj sledilne kode iz povezav"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "Odstrani svoj uvoženi ključ"
 
@@ -17352,6 +17370,12 @@ msgstr "Odstrani ta pogoj"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "Odstrani to izjemo"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Odstranjuj sledilne kode iz povezav, ki jih odpiram ali kopiram"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -21292,6 +21316,12 @@ msgstr "Preklicano srečanje odstranite iz koledarja. Nikomur se ne piše."
 #, fuzzy
 msgid "Take this key off the card"
 msgstr "Odstrani ta ključ s kartice"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "Iz povezave odstrani znane kode, kot so utm_source, fbclid in gclid. Sledilna povezava, ki gre prek strežnika pošiljatelja ali varnostne storitve, jim še vedno sporoči vaš klik."
 
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -26397,6 +26427,12 @@ msgstr "Skupna velikost"
 #, fuzzy
 msgid "Tracking"
 msgstr "Sledenje"
+
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "Sledilne kode odstranjene"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

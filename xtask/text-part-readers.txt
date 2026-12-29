@@ -59,6 +59,7 @@ crates/engine/examples/mailbox_bench.rs 1  # a benchmark
 crates/engine/src/cmd/calendar/invitation.rs 6  # inline tests
 crates/net/src/sync.rs 8  # inline tests (a too-large note) and the note; fetched bytes (the start of a message kept as its preview, #653)
 crates/ui-egui/src/keep_offline.rs 3  # inline test; test messages made
+crates/ui-egui/src/links.rs 4  # only which addresses the original of the text being written holds, so that they open without tracking codes, and a key to keep them by; nothing of it is shown or said
 
 
 # Not a message's text part read: other things named body, bodies made here, tests (found by the forms around a field read).

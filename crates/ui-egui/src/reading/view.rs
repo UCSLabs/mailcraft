@@ -642,14 +642,16 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     let can_open_with = app.services.open_file_with.is_some();
     // The words of the search in view, tinted in the message being read from its list (#2086).
     let found = (place == Place::Pane).then(|| crate::search_marks::Found::in_view(app, &ctx, mailcraft_model::words::BODY)).flatten();
+    let rules = crate::links::Rules::shown(app, place, &entry.message);
     let mut state = app.text_selection.state(place);
     if let Some(state) = state.as_deref_mut() {
         state.set_can_open_with(can_open_with);
+        state.set_link_rules(rules.clone());
     }
     // A copy that waited for the layout to be whole is due now.
     let due = state.as_deref_mut().and_then(|state| state.bind(&entry.doc, entry.laid.done));
     let found = found.map(|found| found_in_texts(&ctx, &entry.message, entry.key, &entry.laid, &found));
-    let (origin, asked) = paint(ui, &entry.laid, &t, access, state, &flagged, found.as_deref());
+    let (origin, asked) = paint(ui, &entry.laid, &t, access, state, &flagged, found.as_deref(), &rules);
     #[cfg(test)]
     {
         entry.origin = origin;
@@ -793,6 +795,7 @@ pub fn paint(
     mut state: Option<&mut select::PlaceState>,
     flagged: &[String],
     found: Option<&FoundMarks>,
+    rules: &crate::links::Rules,
 ) -> (egui::Pos2, Option<Action>) {
     let (area, _) = ui.allocate_exact_size(vec2(laid.size.x.max(1.0), laid.size.y.max(1.0)), Sense::hover());
     let origin = area.min.to_vec2();
@@ -990,7 +993,9 @@ pub fn paint(
         }
         let (on_link, on_picture) = (state.menu_link(), state.menu_picture());
         let can_open_with = state.can_open_with();
-        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link.as_ref(), on_picture.as_ref(), can_open_with));
+        let cleaned = on_link.as_ref().is_some_and(|url| rules.clean(url).is_some());
+        let on_link = on_link.as_ref().map(|url| (url, cleaned));
+        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link, on_picture.as_ref(), can_open_with));
         // A double-click on a picture opens it with the computer's program for pictures, as one
         // on an attachment does (#288). A picture that is a link is followed by one click instead.
         if asked.is_none()
@@ -1015,12 +1020,12 @@ pub fn paint(
                 if hover.flagged {
                     ui.label(egui::RichText::new(tl!("This link goes somewhere other than its text says.")).color(t.orange).strong());
                 }
-                ui.label(link_tip(url));
+                ui.label(rules.tip(url));
             }
         });
     }
     if let Some(url) = followed {
-        ctx.open_url(egui::OpenUrl::new_tab(url.to_string()));
+        ctx.open_url(egui::OpenUrl::new_tab(rules.clean(&url).unwrap_or_else(|| url.to_string())));
     }
     (area.min, asked)
 }
