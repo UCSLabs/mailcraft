@@ -13,7 +13,7 @@ use super::account::{MAX_NUMBERED, numbered, waiting_messages};
 
 /// Complete listings in a row that must leave a folder out before it is taken for gone: one
 /// may be wrong once ([`mailcraft_model::Folder::unlisted_runs`]).
-const GONE_AFTER: u8 = 2;
+pub(super) const GONE_AFTER: u8 = 2;
 
 /// Most names one line names; the rest are counted.
 const MAX_NAMED: usize = 10;

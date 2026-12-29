@@ -536,3 +536,26 @@ fn a_waiting_copy_isnt_put_elsewhere_for_one_bad_answer_about_the_namespaces() {
         }
     }
 }
+
+/// Moved on here while its copy may be up, and the shared Sent Items renamed there meanwhile: the
+/// copy is known where it lies now and goes to where the message is, not up a second time.
+#[test]
+fn a_message_moved_on_finds_its_copy_in_a_renamed_shared_sent_items() {
+    let renamed = "Shared Folders/team@example.org/Sent Mail";
+    for went_up in [false, true] {
+        let mut rig = Rig::new();
+        let id = rig.send("Moved and renamed");
+        rig.cut(went_up);
+        rig.sync();
+        rig.mend();
+        let inbox = rig.s.mailbox.folder_of_kind(rig.account, FolderKind::Inbox).unwrap();
+        rig.s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
+        rig.imap.world().mailbox(TEAM_SENT).raw = renamed.into();
+        for _ in 0..3 {
+            rig.sync();
+            assert_eq!(rig.titled("Moved and renamed"), id, "went up {went_up}: here once");
+            assert_eq!(rig.lies_in(id), "INBOX");
+        }
+        rig.at_rest(id, "Moved and renamed", "INBOX");
+    }
+}

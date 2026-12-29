@@ -16,11 +16,43 @@ use mailcraft_proto::imap::{Mailbox, Namespace, Namespaces};
 pub(crate) struct Others {
     /// Each namespace's prefix as the server spells it, with its hierarchy delimiter.
     prefixes: Vec<(String, Option<char>)>,
-    /// Those of them that hold other users' mailboxes, each under its owner's name.
-    people: Vec<(String, char)>,
+    /// The same, each with its prefix as the folders' names here are spelt, and whose they are.
+    holders: Vec<(String, Holds)>,
     /// Some of the server's answer was left out: a mailbox that is in none of these may be
-    /// another user's all the same.
+    /// another user's all the same, and one that is in one may be in a longer one left out.
     in_part: bool,
+}
+
+/// Whose the mailboxes of a namespace of others are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holds {
+    /// Other users', each under its owner's name, a level of its own as this delimiter parts them.
+    People(char),
+    /// Everyone's: nobody's own.
+    Everyone(Option<char>),
+    /// Other users', but the owner can't be read from a name: there are no levels, or the
+    /// server says that they are everyone's as well.
+    Unsaid(Option<char>),
+}
+
+impl Holds {
+    fn delimiter(self) -> Option<char> {
+        match self {
+            Holds::People(d) => Some(d),
+            Holds::Everyone(d) | Holds::Unsaid(d) => d,
+        }
+    }
+}
+
+/// Whose mailbox a folder that isn't the account's own is in.
+enum Whose<'n> {
+    /// This owner's, as the server spells it; with the folder's path there (empty for the top of
+    /// it) and what parts its levels.
+    Of(&'n str, &'n str, char),
+    /// Nobody's own: everyone's, or a level above others' folders.
+    Nobodys,
+    /// Somebody's perhaps, and whose isn't known.
+    Unknown,
 }
 
 impl Others {
@@ -31,16 +63,21 @@ impl Others {
         let told_apart = |ns: &&Namespace| !ns.prefix.is_empty() && !namespaces.personal.iter().any(|own| own.prefix == ns.prefix);
         let prefixes =
             namespaces.other_users.iter().chain(&namespaces.shared).filter(told_apart).map(|ns| (ns.prefix.clone(), ns.delimiter)).collect();
-        // (One that everyone shares under the same prefix is nobody's; a prefix that isn't plain
-        // ASCII is spelt otherwise than the names it is matched against.)
-        let people = namespaces
-            .other_users
-            .iter()
-            .filter(told_apart)
-            .filter(|ns| !namespaces.shared.iter().any(|all| all.prefix == ns.prefix) && ns.prefix.is_ascii() && !ns.prefix.contains('&'))
-            .filter_map(|ns| ns.delimiter.map(|d| (ns.prefix.clone(), d)))
-            .collect();
-        Others { prefixes, people, in_part: namespaces.incomplete }
+        let name = |ns: &Namespace| mailcraft_proto::imap::decode_utf7(&ns.prefix);
+        let everyones = |ns: &Namespace| namespaces.shared.iter().any(|all| all.prefix == ns.prefix);
+        let people = namespaces.other_users.iter().filter(told_apart).map(|ns| match ns.delimiter {
+            Some(d) if !everyones(ns) => (name(ns), Holds::People(d)),
+            d => (name(ns), Holds::Unsaid(d)),
+        });
+        let peoples = |ns: &Namespace| namespaces.other_users.iter().any(|one| one.prefix == ns.prefix);
+        let shared = namespaces.shared.iter().filter(told_apart).filter(|ns| !peoples(ns));
+        let holders = people.chain(shared.map(|ns| (name(ns), Holds::Everyone(ns.delimiter)))).collect();
+        Others { prefixes, holders, in_part: namespaces.incomplete }
+    }
+
+    /// Of a server that refused to say: none is told apart, and whose a folder is isn't known.
+    pub(crate) fn unsaid() -> Others {
+        Others { in_part: true, ..Others::default() }
     }
 
     /// Whether `mailbox` is in another's namespace, or is the top of one (`shared` for `shared/`).
@@ -50,17 +87,28 @@ impl Others {
         !is_inbox(mailbox) && self.prefixes.iter().any(|(prefix, delimiter)| within(raw, prefix, *delimiter))
     }
 
-    /// Whose mailbox the folder of the path `name` is in, and its path there (empty for the top of
-    /// it): the level below the namespace of other users, as the server spells it. None in no
-    /// such namespace, and where the levels can't be told apart for sure: a server that parts
-    /// them with a `.` spells an address across two of them.
-    fn whose<'n>(&self, name: &'n str) -> Option<(&'n str, &'n str, char)> {
-        let (prefix, d) = self.people.iter().filter(|(prefix, d)| within(name, prefix, Some(*d))).max_by_key(|(prefix, _)| prefix.len())?;
-        let rest = name.strip_prefix(prefix.as_str())?;
-        let rest = rest.strip_prefix(*d).unwrap_or(rest);
-        let (owner, path) = rest.split_once(*d).unwrap_or((rest, ""));
-        let cut = *d == '.' && owner.contains('@');
-        (!owner.trim().is_empty() && !cut).then_some((owner, path, *d))
+    /// Whose mailbox the folder of the path `name` is in: the level below the namespace of other
+    /// users, as the server spells it. Not known from an answer read in part, which may leave out
+    /// the namespace that says it; nor where the levels can't be told apart for sure: a server
+    /// that parts them with a `.` spells an address across two of them.
+    fn whose<'n>(&self, name: &'n str) -> Whose<'n> {
+        if self.in_part {
+            return Whose::Unknown;
+        }
+        let holder = self.holders.iter().filter(|(prefix, holds)| within(name, prefix, holds.delimiter())).max_by_key(|(prefix, _)| prefix.len());
+        let (prefix, d) = match holder {
+            Some((prefix, Holds::People(d))) => (prefix, *d),
+            Some((_, Holds::Unsaid(_))) => return Whose::Unknown,
+            Some((_, Holds::Everyone(_))) | None => return Whose::Nobodys,
+        };
+        let rest = name.strip_prefix(prefix.as_str()).unwrap_or_default();
+        let rest = rest.strip_prefix(d).unwrap_or(rest);
+        if rest.is_empty() {
+            return Whose::Nobodys;
+        }
+        let (owner, path) = rest.split_once(d).unwrap_or((rest, ""));
+        let cut = d == '.' && owner.contains('@');
+        if owner.trim().is_empty() || cut { Whose::Unknown } else { Whose::Of(owner, path, d) }
     }
 
     /// Where each folder of `plan` that is in another user's mailbox belongs, by its path here:
@@ -72,7 +120,10 @@ impl Others {
         let theirs: Vec<(&Mailbox, &str, &str, char)> = plan
             .iter()
             .filter(|(mailbox, _)| self.has(mailbox))
-            .filter_map(|(mailbox, _)| self.whose(&mailbox.name).map(|(owner, path, d)| (*mailbox, owner, path, d)))
+            .filter_map(|(mailbox, _)| match self.whose(&mailbox.name) {
+                Whose::Of(owner, path, d) => Some((*mailbox, owner, path, d)),
+                Whose::Nobodys | Whose::Unknown => None,
+            })
             .collect();
         for (mailbox, owner, ..) in &theirs {
             places.entry(mailbox.name.as_str()).or_insert_with(|| SharedPlace { owner: owner.to_string(), job: FolderKind::Custom });
@@ -96,12 +147,13 @@ impl Others {
     }
 
     /// Where the folder of the path `name`, one that isn't the account's own, belongs, when it is
-    /// none [`Others::places`] has: a level above others' folders; one everyone shares; or not
-    /// known, from an answer read in part.
+    /// none [`Others::places`] has: a level above others' folders; one everyone shares; or `None`,
+    /// not known ([`Others::whose`]).
     pub(crate) fn place_of(&self, name: &str) -> Option<SharedPlace> {
         match self.whose(name) {
-            Some((owner, ..)) => Some(SharedPlace { owner: owner.to_string(), job: FolderKind::Custom }),
-            None => (!self.in_part).then(SharedPlace::default),
+            Whose::Of(owner, ..) => Some(SharedPlace { owner: owner.to_string(), job: FolderKind::Custom }),
+            Whose::Nobodys => Some(SharedPlace::default()),
+            Whose::Unknown => None,
         }
     }
 }

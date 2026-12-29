@@ -1134,7 +1134,7 @@ impl<S: Read + Write> Imap<S> {
     }
 
     /// NAMESPACE (RFC 2342): every namespace the server names; none when it offers no
-    /// `NAMESPACE` capability.
+    /// `NAMESPACE` capability. An answer that can't be read is [`Namespaces::incomplete`].
     pub fn namespaces(&mut self) -> Result<Namespaces, ProtoError> {
         if !self.offers("NAMESPACE") {
             return Ok(Namespaces::default());
@@ -1145,7 +1145,7 @@ impl<S: Read + Write> Imap<S> {
                 found = namespaces_from(values);
             }
         })?;
-        Ok(found.unwrap_or_default())
+        Ok(found.unwrap_or_else(|| Namespaces { incomplete: true, ..Namespaces::default() }))
     }
 
     /// EXAMINE (read-only) or SELECT.

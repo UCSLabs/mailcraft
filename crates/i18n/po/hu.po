@@ -2279,6 +2279,14 @@ msgid_plural "And {n} more links like it."
 msgstr[0] "És még {n} hasonló hivatkozás."
 msgstr[1] "És még {n} hasonló hivatkozás."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "And {n} more rule."
+msgid_plural "And {n} more rules."
+msgstr[0] "És még {n} szabály."
+msgstr[1] "És még {n} szabály."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -11331,8 +11339,8 @@ msgstr "A MailCraft még nem tud bejelentkezni erre a szerverre (a Kerberos-t ak
 #. what a command says
 #: crates/model/src/shared_folders.rs
 #, fuzzy
-msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr "A MailCraft még nem tudja megállapítani, kinek a megosztott postafiókjában van ez a levél, ezért a következő küldés/fogadásig a helyén marad"
+msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
+msgstr "A MailCraft nem tudja megállapítani, kinek a megosztott postafiókjában van ez a levél, ezért a helyén marad"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt

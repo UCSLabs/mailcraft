@@ -4717,9 +4717,9 @@ impl Mailbox {
 
     /// Run Rules Now over message `id` with the rules `among` takes alone, in the order they run:
     /// the Rules window's All accounts runs those for every account, and leaves the account's own
-    /// out (#786). Whether one acted, and those that couldn't move or delete it, each with why
-    /// (#1660).
-    pub fn run_rules_among(&mut self, id: Id, among: impl Fn(&Rule) -> bool, clock: &crate::RuleClock) -> (bool, Vec<(String, String)>) {
+    /// out (#786). Whether one acted, and those that couldn't move or delete it, each by its id
+    /// with its name and why (#1660).
+    pub fn run_rules_among(&mut self, id: Id, among: impl Fn(&Rule) -> bool, clock: &crate::RuleClock) -> (bool, Vec<(Id, String, String)>) {
         let (ran, problems) = self.rules_on_among(id, Ruling::Now, clock, &among);
         (!ran.is_empty(), problems)
     }
@@ -4727,7 +4727,7 @@ impl Mailbox {
     /// File a message brought in by IMAP, returning the rules whose moves it couldn't make (#653).
     /// A first download, older mail, or a move from another device is already there; a mailbox
     /// numbered anew is treated as such. Only fresh mail runs as arriving, as in #566.
-    pub fn apply_imap_rules_told(&mut self, id: Id, fresh: bool, reset: bool, clock: &crate::RuleClock) -> Vec<(String, String)> {
+    pub fn apply_imap_rules_told(&mut self, id: Id, fresh: bool, reset: bool, clock: &crate::RuleClock) -> Vec<(Id, String, String)> {
         let ruling = if fresh {
             Ruling::Arriving
         } else if reset {
@@ -4738,7 +4738,7 @@ impl Mailbox {
         self.rules_on(id, ruling, clock).1
     }
 
-    fn rules_on(&mut self, id: Id, ruling: Ruling, clock: &crate::RuleClock) -> (Vec<String>, Vec<(String, String)>) {
+    fn rules_on(&mut self, id: Id, ruling: Ruling, clock: &crate::RuleClock) -> (Vec<String>, Vec<(Id, String, String)>) {
         self.rules_on_among(id, ruling, clock, &|_| true)
     }
 
@@ -4748,7 +4748,7 @@ impl Mailbox {
         ruling: Ruling,
         clock: &crate::RuleClock,
         among: &dyn Fn(&Rule) -> bool,
-    ) -> (Vec<String>, Vec<(String, String)>) {
+    ) -> (Vec<String>, Vec<(Id, String, String)>) {
         let now = ruling == Ruling::Now;
         let (mut ran, mut problems) = (Vec::new(), Vec::new());
         let Some((account, listed)) = self.message(id).map(|m| (m.account, m.unfetched)) else { return (ran, problems) };
@@ -4844,7 +4844,7 @@ impl Mailbox {
                         ran.push(rule.name.clone());
                     }
                     if let Some(why) = problem {
-                        problems.push((rule.name.clone(), why));
+                        problems.push((rule.id, rule.name.clone(), why));
                     }
                 }
             }
@@ -5092,8 +5092,8 @@ impl Mailbox {
         self.run_rule_told(id, rule, clock).0
     }
 
-    /// [`Mailbox::run_rule`], and why the rule, by its name, couldn't move or delete the message.
-    pub fn run_rule_told(&mut self, id: Id, rule: Id, clock: &crate::RuleClock) -> (bool, Vec<(String, String)>) {
+    /// [`Mailbox::run_rule`], and why the rule, by its id and name, couldn't move or delete the message.
+    pub fn run_rule_told(&mut self, id: Id, rule: Id, clock: &crate::RuleClock) -> (bool, Vec<(Id, String, String)>) {
         let nothing = (false, Vec::new());
         let Some(m) = self.message(id) else { return nothing };
         let account = m.account;
@@ -5107,7 +5107,7 @@ impl Mailbox {
             return nothing;
         }
         let (did, problem) = self.act(id, &rule.actions, &mut Vec::new(), clock);
-        (did, problem.map(|why| (rule.name, why)).into_iter().collect())
+        (did, problem.map(|why| (rule.id, rule.name, why)).into_iter().collect())
     }
 
     /// Whether message `id` lies in Deleted Items (its account's, or a shared mailbox's), or a

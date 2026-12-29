@@ -2272,6 +2272,10 @@ fn rules_run_now_say_in_the_status_bar_what_they_couldnt_move() {
     let said = |v: Value| crate::feedback("rules.run", &v).unwrap();
     assert_eq!(said(json!({"matched": 2})), "2 messages changed");
     assert_eq!(said(json!({"matched": 0, "refused": ["Why not.", "Nor this."]})), "0 messages changed. Why not. Nor this.");
+    // No more than three are said, and how many more there are.
+    for (count, more) in [(3, ""), (4, " And 1 more rule."), (6, " And 3 more rules.")] {
+        assert_eq!(said(json!({"matched": 0, "refused": vec!["No."; count]})), format!("0 messages changed. No. No. No.{more}"));
+    }
     assert_eq!(crate::feedback("mail.markAllRead", &json!({"changed": 1})).as_deref(), Some("1 message changed"));
 }
 

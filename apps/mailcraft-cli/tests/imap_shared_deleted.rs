@@ -12,7 +12,7 @@ mod fake;
 use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{SyncTotals, apply_sync, apply_sync_part, sync_request};
-use mailcraft_model::{FolderKind, Id, Mailbox, NO_SHARED_DELETED_ITEMS, Pending};
+use mailcraft_model::{FolderKind, Id, Mailbox, NO_SHARED_DELETED_ITEMS, Pending, WHOSE_FOLDER_UNKNOWN};
 use serde_json::{Value, json};
 
 const PASSWORD: &str = "hunter2";
@@ -446,4 +446,88 @@ fn rules_run_now_say_why_they_couldnt_delete() {
     // Where it can, nothing more is said.
     let inbox = rig.folder(INBOX);
     assert_eq!(rig.run("rules.run", json!({"folder": inbox})).unwrap(), json!({"matched": 3}));
+}
+
+/// Its Deleted Items went from the server's list and none came in its place: the deletion waits
+/// for one more list, which may have been wrong once, and is then called off, told once.
+#[test]
+fn a_waiting_deletion_is_called_off_once_the_deleted_items_are_gone() {
+    for in_pieces in [false, true] {
+        let mut rig = Rig::new();
+        rig.run("mail.delete", json!({"ids": [rig.id("One"), rig.id("Two")]})).unwrap();
+        rig.imap.world().mailboxes.retain(|b| b.raw != BIN);
+        let run = |rig: &mut Rig| if in_pieces { rig.sync_in_pieces() } else { rig.sync() };
+        assert_eq!(run(&mut rig), Vec::<String>::new(), "in pieces {in_pieces}");
+        assert_eq!((rig.here("One").as_deref(), rig.there("One")), (Some(BIN), vec![INBOX.to_string()]));
+        assert_eq!(run(&mut rig), [format!("team@example.org: {NO_SHARED_DELETED_ITEMS}")], "in pieces {in_pieces}");
+        for subject in ["One", "Two"] {
+            rig.at_rest(subject, INBOX);
+        }
+    }
+}
+
+/// Another came in its place only with a later list, or the folder itself came back.
+#[test]
+fn a_waiting_deletion_goes_into_deleted_items_that_show_in_a_later_run() {
+    for raw in ["Shared Folders/team@example.org/Trash", BIN] {
+        let mut rig = Rig::new();
+        rig.run("mail.delete", json!({"ids": [rig.id("One")]})).unwrap();
+        rig.imap.world().mailboxes.retain(|b| b.raw != BIN);
+        assert_eq!(rig.sync(), Vec::<String>::new(), "{raw}");
+        rig.imap.world().mailboxes.push(mailbox(raw, "\\HasNoChildren", 42, &[]));
+        assert_eq!(rig.sync(), Vec::<String>::new(), "{raw}");
+        rig.sync();
+        rig.at_rest("One", raw);
+    }
+}
+
+/// Whose folders are whose was never said in full: nothing of a shared mailbox is deleted, least
+/// of all into the account's own Deleted Items, until the server says.
+#[test]
+fn mail_of_a_mailbox_whose_owner_was_never_said_isnt_deleted() {
+    let answers = [
+        "{tag} NO try again later\r\n",
+        "{tag} OK done\r\n",
+        "* NAMESPACE ((\"\" \"/\")) NOTHING NIL\r\n{tag} OK done\r\n",
+        "* NAMESPACE ((\"\" \"/\")) ((\"Shared Folders\" \"/\") 7) NIL\r\n{tag} OK done\r\n",
+    ];
+    for answer in answers {
+        let mut rig = Rig::with(|world| world.answers = vec![("NAMESPACE".into(), answer.into())]);
+        let one = rig.id("One");
+        let refused = rig.run("mail.delete", json!({"ids": [one]}));
+        assert!(refused.as_ref().is_err_and(|e| e.contains(WHOSE_FOLDER_UNKNOWN)), "{answer}: {refused:?}");
+        rig.at_rest("One", INBOX);
+        rig.imap.world().answers.clear();
+        assert_eq!(rig.sync(), Vec::<String>::new());
+        rig.run("mail.delete", json!({"ids": [one]})).unwrap();
+        rig.at_rest_after_sync("One", BIN);
+    }
+}
+
+/// The account's own folder with an address for a name stays its own through a bad answer.
+#[test]
+fn one_bad_answer_about_the_namespaces_keeps_ones_own_folders_ones_own() {
+    for answer in ["{tag} NO try again later\r\n", "* NAMESPACE ((\"\" \"/\")) NOTHING NIL\r\n{tag} OK done\r\n"] {
+        let mut rig = Rig::with(|world| world.mailboxes.push(mailbox("news@example.org", "\\HasNoChildren", 36, &["News"])));
+        rig.imap.world().answers = vec![("NAMESPACE".into(), answer.into())];
+        for _ in 0..2 {
+            assert_eq!(rig.sync(), Vec::<String>::new(), "{answer}");
+        }
+        rig.run("mail.delete", json!({"ids": [rig.id("News")]})).unwrap();
+        rig.at_rest_after_sync("News", OWN_BIN);
+    }
+}
+
+/// Two rules of one name are two: each says how many it couldn't move.
+#[test]
+fn two_rules_of_one_name_are_counted_apart() {
+    let mut rig = Rig::new();
+    for _ in 0..2 {
+        let from = json!([{"type": "from", "value": "kit@example.org"}]);
+        rig.run("rules.add", json!({"name": "Away", "account": rig.account, "conditions": from, "actions": [{"type": "delete"}]})).unwrap();
+    }
+    let ivan = rig.folder("Shared Folders/ivan@example.org/INBOX");
+    let answer = rig.run("rules.run", json!({"folder": ivan})).unwrap();
+    let line = format!("The rule \"Away\" couldn't move 1 message: {NO_SHARED_DELETED_ITEMS}");
+    assert_eq!(answer, json!({"matched": 0, "refused": [line, line]}));
 }

@@ -17,10 +17,9 @@ use crate::{Folder, FolderKind, Id, Mailbox, Message, ModelError, Queued};
 /// Deleted Items, where the others who share the mailbox never find it, or be gone for good.
 pub const NO_SHARED_DELETED_ITEMS: &str = "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is";
 
-/// Why mail isn't deleted from another person's folder a mailbox file from an earlier version
-/// has: it doesn't say whose, which the server's next list does.
-pub const WHOSE_FOLDER_UNKNOWN: &str =
-    "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive";
+/// Why mail isn't deleted from another person's folder that nothing says whose it is: a mailbox
+/// file from an earlier version doesn't (the server's next list does), nor may the server.
+pub const WHOSE_FOLDER_UNKNOWN: &str = "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is";
 
 /// Where a folder that isn't the account's own belongs, as the server's last list said.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,7 +27,7 @@ pub const WHOSE_FOLDER_UNKNOWN: &str =
 pub struct SharedPlace {
     /// Whose mailbox it is in, as the server spells it (an address, on a server that names
     /// mailboxes by address): the level below the namespace of other users. Empty for a folder
-    /// everyone shares, and where the server doesn't say.
+    /// everyone shares: for one that is somebody's, whose can't be told, there is no place at all.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub owner: String,
     /// What it is for in that mailbox: the one the server flags for it (RFC 6154), or else the
@@ -60,8 +59,8 @@ impl Folder {
 }
 
 impl Folder {
-    /// Whether there is an owner who isn't said: a file from an earlier version doesn't, but a
-    /// server that names mailboxes by address shows by the path that there is one.
+    /// Whether there is an owner who isn't said: a file from an earlier version doesn't, nor may
+    /// the server, but one that names mailboxes by address shows by the path that there is one.
     fn owner_unsaid(&self) -> bool {
         self.shared_place.is_none() && self.theirs == Some(true) && self.kind == FolderKind::Custom && self.remote.contains('@')
     }

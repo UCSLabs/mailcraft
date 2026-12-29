@@ -126,8 +126,8 @@ pub(crate) fn push<'r>(
 ) -> Option<Arrived> {
     let request = run.request;
     // Mail isn't deleted into a folder that this run's list says is a shared mailbox's Deleted
-    // Items no longer: the mailbox here heard so with the list, and the next run puts it where it
-    // goes now (#1660).
+    // Items no longer, or leaves out: the mailbox here heard so with the list, and the next run
+    // puts it where it goes now (#1660).
     let astray = |op: &&RemoteOp| matches!(op, RemoteOp::Move { to_folder, .. } if no_longer_bins.contains(to_folder));
     let ops: Vec<&RemoteOp> = request.ops.iter().filter(|op| !astray(op)).take(MAX_OPS).collect();
     let mut push = Push {
