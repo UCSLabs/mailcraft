@@ -31,21 +31,21 @@ pub(crate) const FAILURE_ANSWER: &str = "AQ==";
 /// A name, host or token that would break out of the message or the line it goes on is refused.
 pub(crate) fn oauthbearer(user: &str, host: &str, port: u16, token: &str) -> Result<String, ProtoError> {
     if token.is_empty() {
-        return Err(ProtoError::Auth(said!("there is no access token to sign in with")));
+        return Err(ProtoError::Unsent(said!("there is no access token to sign in with")));
     }
     let unsendable = |text: &str| text.bytes().any(|b| matches!(b, 0 | 1 | b'\r' | b'\n'));
     if unsendable(user) || unsendable(token) || unsendable(host) {
-        return Err(ProtoError::Auth(said!("the user name or access token has a character that can't be sent")));
+        return Err(ProtoError::Unsent(said!("the user name or access token has a character that can't be sent")));
     }
     // RFC 6750's token characters: what a bearer token is made of, and nothing that ends the field.
     if !token.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'+' | b'/' | b'=')) {
-        return Err(ProtoError::Auth(said!("the user name or access token has a character that can't be sent")));
+        return Err(ProtoError::Unsent(said!("the user name or access token has a character that can't be sent")));
     }
     if host.len() > MAX_HOST || host.bytes().any(|b| b.is_ascii_whitespace() || b.is_ascii_control()) {
-        return Err(ProtoError::Auth(said!("the mail server's name can't be sent with a sign-in")));
+        return Err(ProtoError::Unsent(said!("the mail server's name can't be sent with a sign-in")));
     }
     if user.len().saturating_add(token.len()) > MAX_PAYLOAD {
-        return Err(ProtoError::Auth(said!("the user name or access token is too long to be sent")));
+        return Err(ProtoError::Unsent(said!("the user name or access token is too long to be sent")));
     }
     let user = saslname(user);
     let host_field = if host.is_empty() { String::new() } else { format!("host={host}\x01") };

@@ -20,6 +20,8 @@ use crate::{CmdError, Registry};
 
 /// Undo steps kept.
 const MAX_HISTORY: usize = 100;
+/// The most parts of one message looked for in the content folder when it is opened (#3255).
+const MOST_LOOKED_FOR: usize = 64;
 
 /// Most messages [`Session::keep_for_now`] holds on a device beyond its limits for a session.
 pub const MOST_KEPT_FOR_NOW: usize = 5_000;
@@ -993,6 +995,10 @@ pub struct Compose {
     /// and told to no command.
     #[serde(skip)]
     pub names_left_out: bool,
+    /// The draft it was opened from is an earlier version, from its server
+    /// ([`mailcraft_model::sync::ServerDraft::earlier`]): the window says so. Not kept.
+    #[serde(skip)]
+    pub earlier_draft: bool,
     /// Delay Delivery (#950, `compose.delay`): the message is not sent before this time (seconds
     /// since 1970). A time that has passed by the time of Send is no delay.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1184,6 +1190,19 @@ pub struct Doc<'a> {
     pub plain: bool,
 }
 
+/// How the message list says when each message came ([`Prefs::list_dates`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ListDates {
+    /// As short as says it: the time today, the weekday and time this week, else the day.
+    #[default]
+    Auto,
+    /// The whole date in numbers, always.
+    Date,
+    /// The whole date and the time, always.
+    DateTime,
+}
+
 /// Preferences the engine acts on (File › Options); the front end saves them between runs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -1197,6 +1216,8 @@ pub struct Prefs {
     /// ([`Prefs::follow_conventions`]). `None`: settings saved before this was kept.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock_chosen: Option<bool>,
+    /// How the message list says when each message came (#2868).
+    pub list_dates: ListDates,
     /// The same for the first day of the week.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub week_start_chosen: Option<bool>,
@@ -1289,6 +1310,11 @@ pub struct Prefs {
     /// keeps its dot for everybody else.
     #[serde(skip_serializing_if = "is_false")]
     pub highlight_unread: bool,
+    /// A row of the message list has its time at the end of the sender's line, and its subject and
+    /// preview run on to the row's end (`view.compactRows`, #2313). Off unless the owner turns it
+    /// on: the measured layout is everybody else's.
+    #[serde(skip_serializing_if = "is_false")]
+    pub compact_rows: bool,
     /// How large the text of the message being read is, in percent (`view.zoom`): read through
     /// [`Prefs::zoom_percent`], which keeps it in range whatever the settings file says.
     pub zoom: u16,
@@ -1340,6 +1366,7 @@ impl Default for Prefs {
             twelve_hour: true,
             week_start: Weekday::Sun,
             clock_chosen: None,
+            list_dates: ListDates::Auto,
             week_start_chosen: None,
             work_days: vec![Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri],
             work_start: 8,
@@ -1371,6 +1398,7 @@ impl Default for Prefs {
             tight_spacing: false,
             shade_rows: false,
             highlight_unread: false,
+            compact_rows: false,
             zoom: Prefs::ZOOM_DEFAULT,
             recent_searches: Vec::new(),
             offline: false,
@@ -1668,6 +1696,17 @@ pub struct RefusedDocument {
     pub said: String,
 }
 
+/// What a copy of the whole mailbox is without, counted while it is written
+/// ([`Session::message_for_copy`]).
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+pub(crate) struct CopyGaps {
+    /// The files that couldn't be read.
+    pub files: std::cell::Cell<usize>,
+    /// The messages that were still to be sent or uploaded, and never go from the copy.
+    pub held: std::cell::Cell<usize>,
+}
+
 /// What the mail servers were said and asked, of the mailbox a [`Session::swap`] may still put
 /// back ([`Session::server_aside`]): the accumulators a swap of the mailbox lets go of. A command
 /// that fails after such a swap — a `file.open` the owner's guard refuses — brings them back with
@@ -1831,7 +1870,7 @@ pub struct Session {
     /// set by the window while an agent's command runs: a command that takes one away is undone,
     /// as the owner wasn't asked about it (#494). Never saved.
     pub owner_changing: Vec<Id>,
-    /// The messages and folders the owner was shown in an agent's question, set by the window
+    /// The messages and folders the owner was shown in a question, set by the window
     /// while the command the owner said yes to runs: a folder emptied on that yes takes none but
     /// these, and what came into it meanwhile stays ([`crate::agent::bind`]). Never saved.
     pub only_shown: Option<crate::agent::bind::Only>,
@@ -1850,6 +1889,17 @@ pub struct Session {
     /// A folder tree of mbox files read and parsed by the host off the window's thread, waiting
     /// for `file.importFolderTree` with `staged` to put it in (#420). Never saved.
     pub staged_tree: Option<crate::import_tree::Parsed>,
+    /// An mbox file read off the window's thread, waiting for `file.import` with `staged` to put it
+    /// in (#3366). Never saved.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub staged_mbox: Option<crate::import_mbox::Read>,
+    /// The window's reading of an mbox file, for as long as it goes on ([`Session::importing`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub mbox_reading: std::sync::Weak<crate::import_mbox::Progress>,
+    /// The window's reading of a folder of mbox files, for as long as it goes on
+    /// ([`Session::importing`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub tree_reading: std::sync::Weak<crate::import_tree::Progress>,
     /// What the host has read of a .pst file off the window's thread, waiting for
     /// `file.importPst` with `staged` to put it in, a batch at a time, and then the report (#815).
     /// Never saved.
@@ -1957,6 +2007,10 @@ pub struct Session {
     /// The Digital signatures checked, and the certificates they are checked against
     /// ([`Session::digital_signature`], #30). Never saved.
     pub(crate) signatures: crate::digital_signature::SignatureChecks,
+    /// The most bytes a message came as for its Digital signature to be checked on the thread that
+    /// asks; a larger one waits for a thread of the front end's ([`Session::digital_signature_waits`]).
+    /// No limit in the browser, which has no threads.
+    pub signature_at_once: u64,
     /// What the host does so that a draft that is to be Encrypted is kept Encrypted (#30 part 7).
     /// `None` where there is no host that can (the browser, the command line, tests): such a draft
     /// stays on this computer as it was written.
@@ -2302,6 +2356,12 @@ impl Session {
             graph_switch_backup: None,
             zimbra: false,
             staged_tree: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            staged_mbox: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            mbox_reading: std::sync::Weak::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            tree_reading: std::sync::Weak::new(),
             staged_pst: None,
             pst_running: None,
             pst_tops: HashMap::new(),
@@ -2335,6 +2395,7 @@ impl Session {
             lifted: Default::default(),
             shown: None,
             signatures: Default::default(),
+            signature_at_once: if cfg!(target_arch = "wasm32") { u64::MAX } else { crate::digital_signature::background::CHECK_AT_ONCE },
             sealer: None,
             decryptions: Default::default(),
             content_source: None,
@@ -3845,13 +3906,13 @@ impl Session {
     ///
     /// The copy doesn't name what is missing, so nothing there tells it from the message: one that
     /// was to be sent, or to go up as a draft, is marked in what the file keeps, which every
-    /// version goes by. In an Outbox it is held, with only a part of it here
-    /// ([`Message::only_a_part_here`]), so that Send Again refuses it too; a draft no longer waits
-    /// to go up.
+    /// version goes by, as one with only a part of it here ([`Message::incomplete`]): Send Again
+    /// and Open Draft refuse it, it is put on no server, and the original of one moved or copied out
+    /// of another account stays where it is. In an Outbox it is held too, and a draft no longer
+    /// waits to go up.
     pub(crate) fn loaded_for_copy(&self, id: Id) -> Result<Arc<Message>, CmdError> {
         let m = self.mailbox.message(id).ok_or_else(|| failed!("no message with id {id}", id))?;
-        let in_outbox = self.mailbox.folder(m.folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Outbox);
-        let goes = in_outbox || m.server_draft.as_ref().is_some_and(|d| d.pending);
+        let goes = self.goes(m);
         if let Ok(whole) = if goes { self.loaded_to_send(id) } else { self.loaded_message(id) } {
             return Ok(whole);
         }
@@ -3865,8 +3926,36 @@ impl Session {
             return Ok(copy);
         }
         let mut copy = Arc::unwrap_or_clone(copy);
-        if in_outbox {
-            copy.incomplete = true;
+        self.mark_part_in_copy(&mut copy);
+        Ok(Arc::new(copy))
+    }
+
+    /// Whether `m` is to be sent, to go up as a draft, or to take the place of another copy of it
+    /// ([`Session::replaces_another`]).
+    fn goes(&self, m: &Message) -> bool {
+        self.in_outbox(m) || m.server_draft.as_ref().is_some_and(|d| d.pending) || self.replaces_another(m)
+    }
+
+    /// Whether `m` waits to be put on its account's server, or its original on another account's
+    /// server goes once it is safe here (#451).
+    fn replaces_another(&self, m: &Message) -> bool {
+        use mailcraft_model::{Pending, Queued};
+        m.moving_out.is_some()
+            || self.mailbox.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, .. } if *message == m.id))
+            || self.mailbox.pending.iter().any(|p| matches!(p, Pending::Move { account, message, .. } if *message == m.id && *account != m.account))
+    }
+
+    fn in_outbox(&self, m: &Message) -> bool {
+        self.mailbox.folder(m.folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Outbox)
+    }
+
+    /// Mark `copy`, a message that goes ([`Session::goes`]) in a copy of the mailbox that hasn't all
+    /// of it, as [`Session::loaded_for_copy`] says. Whether that holds back something that would go.
+    fn mark_part_in_copy(&self, copy: &mut Message) -> bool {
+        let state = |m: &Message| (m.incomplete, m.held.is_empty(), m.server_draft.as_ref().is_some_and(|d| d.pending));
+        let was = state(copy);
+        copy.incomplete = true;
+        if self.in_outbox(copy) {
             // (One handed to a server already is held by the next run, which says that it may have
             // gone; one held for another reason keeps that.)
             if !copy.sending && (copy.held.is_empty() || copy.held == crate::cmd::graph_send::UNREADABLE_HELD) {
@@ -3875,7 +3964,7 @@ impl Session {
         } else if let Some(draft) = copy.server_draft.as_mut() {
             draft.pending = false;
         }
-        Ok(Arc::new(copy))
+        state(copy) != was
     }
 
     /// Message `m` with what can be read of its body, for a copy: a text that can't says so in its
@@ -3980,6 +4069,82 @@ impl Session {
                 copy.original = None;
                 self.want_original(id);
             }
+        }
+        Ok(Arc::new(copy))
+    }
+
+    /// [`Session::loaded_message`] for a copy of the whole mailbox (File › Save Mailbox As): what
+    /// can't be read is no reason to have no copy. Each part that couldn't be is counted in
+    /// `gaps`, for the copy to say so, and reads there as at opening: the notice in place of the
+    /// text, an attachment by its name with nothing in it, and a message its server still has whole
+    /// is downloaded again by whoever opens the copy. One that goes ([`Session::goes`]) is marked as
+    /// [`Session::loaded_for_copy`] marks it. A draft its server has as it is here is downloaded
+    /// again too (#3282), any other draft marked as only a part. The mailbox itself is as it was. Never for
+    /// saving the mailbox where it is kept: there what can't be read stays named.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn message_for_copy(&self, id: Id, gaps: &CopyGaps) -> Result<Arc<Message>, CmdError> {
+        let m = self.mailbox.messages.get(&id).ok_or_else(|| failed!("no message with id {id}", id))?;
+        let failed = m.kept.as_deref().is_some_and(|k| k.failed);
+        // (One that says what stands in place of its text, from a copy of another mailbox, isn't whole.)
+        if m.is_loaded() && !failed && m.header_block.is_loaded() && !(crate::says_unavailable(m) && self.goes(m)) {
+            return Ok(m.clone());
+        }
+        let missed = || gaps.files.set(gaps.files.get().saturating_add(1));
+        let read = |r: &ContentRef| self.fetch(r).inspect_err(|_| missed()).ok();
+        let mut copy = Message::clone(m);
+        let mut lost = false;
+        if let Some(kept) = m.kept.as_deref() {
+            // (As `store::prepare` has it: the HTML goes with the text it was kept with.)
+            let text = kept.text.filter(|_| m.body.text.is_empty() || (kept.failed && m.body.text == crate::store_placeholder()));
+            let same_text = text.is_some() || kept.same_text(&m.body.text);
+            if let Some(r) = text {
+                let bytes = read(&r);
+                lost |= bytes.is_none();
+                copy.body.text = bytes.map_or_else(|| crate::store_placeholder().to_string(), |b| text_of(&b));
+            }
+            if let Some(r) = kept.html.filter(|_| same_text && m.body.html.is_none()) {
+                copy.body.html = read(&r).map(|b| text_of(&b));
+                lost |= copy.body.html.is_none();
+            }
+            if let Some(r) = kept.hidden.filter(|_| same_text && m.hidden_text.is_empty())
+                && let Some(hidden) = read(&r)
+            {
+                copy.hidden_text = text_of(&hidden);
+            }
+            copy.kept = None;
+        }
+        for a in copy.attachments.iter_mut().filter(|a| !a.is_loaded()) {
+            match a.kept.take().and_then(|r| read(&r)) {
+                Some(bytes) => (a.data, a.kept_meeting) = (bytes, None),
+                None => lost = true,
+            }
+        }
+        if let Some(o) = copy.original.as_mut().filter(|o| !o.is_loaded()) {
+            match o.kept.take().and_then(|r| read(&r)) {
+                Some(bytes) => o.data = bytes,
+                None => copy.original = None,
+            }
+        }
+        let copy = self.with_header_block(Arc::new(copy));
+        if !copy.header_block.is_loaded() {
+            missed();
+        }
+        // (What goes may be all in the bytes it is kept as, #30, as [`Session::loaded_to_send`] has it.)
+        let part = (lost || crate::says_unavailable(&copy) || (copy.original.is_none() && m.original.is_some())) && self.goes(m);
+        if !lost && !part {
+            return Ok(copy);
+        }
+        let mut copy = Arc::unwrap_or_clone(copy);
+        if part {
+            if self.mark_part_in_copy(&mut copy) {
+                gaps.held.set(gaps.held.get().saturating_add(1));
+            }
+            return Ok(Arc::new(copy));
+        }
+        let kind = self.mailbox.account(copy.account).map(|a| a.kind);
+        // (A draft no server gives again would be written on, and sent, with an empty file.)
+        if !crate::cmd::mail::check_again::content_lost(kind, &mut copy, |_| true) {
+            copy.incomplete |= copy.draft;
         }
         Ok(Arc::new(copy))
     }
@@ -4325,9 +4490,11 @@ impl Session {
 
     /// The messages whose text, HTML or a file is surely `gone` from the content folder (#3100,
     /// `store::check_parts`) are fetched whole again where a server still has them
-    /// ([`crate::cmd::mail::check_again::content_lost`]); the rest stay unavailable. Outside the
-    /// history: nothing the owner did. Returns how many were asked for again.
+    /// ([`crate::cmd::mail::check_again::content_lost`]); the rest stay unavailable. A draft that
+    /// was asked for before and can be read again isn't any more ([`Session::words_back`]). Outside
+    /// the history: nothing the owner did. Returns how many were asked for again.
     pub fn ask_for_lost_content(&mut self, gone: &[ContentRef]) -> usize {
+        self.words_back(None);
         let gone: HashSet<ContentRef> = gone.iter().copied().collect();
         if gone.is_empty() {
             return 0;
@@ -4345,7 +4512,7 @@ impl Session {
             let Some(m) = self.mailbox.message(id) else { continue };
             let kind = self.mailbox.account(m.account).map(|a| a.kind);
             let mut copy = Message::clone(m);
-            if crate::cmd::mail::check_again::content_lost(kind, &mut copy) {
+            if crate::cmd::mail::check_again::content_lost(kind, &mut copy, |r| gone.contains(r)) {
                 self.put_message(id, copy);
                 asked += 1;
             }
@@ -4356,6 +4523,100 @@ impl Session {
             self.dirty = true;
         }
         asked
+    }
+
+    /// The drafts (of `account`, or of all) that wait for their server's words, their own being gone
+    /// ([`crate::cmd::mail::check_again::wants_words`]), are looked at once more, before an answer is
+    /// taken in and once the mailbox is open: one whose own text or HTML can be read after all (the
+    /// folder is there again, a virus scanner gave the file back) keeps it, and waits for nothing. It
+    /// is in memory then, so that the next save writes it should its file go again. Outside the
+    /// history. Returns how many there were.
+    pub(crate) fn words_back(&mut self, account: Option<Id>) -> usize {
+        use crate::cmd::mail::check_again::{no_words_come, wants_words, words_here};
+        let waits = |m: &Message| account.is_none_or(|a| a == m.account) && wants_words(m);
+        let waiting: Vec<Id> = self.mailbox.messages.iter().filter(|(_, m)| waits(m)).map(|(id, _)| *id).collect();
+        let mut back = 0;
+        for id in waiting {
+            let Some(m) = self.mailbox.message(id) else { continue };
+            let mut copy = Message::clone(m);
+            self.read_words(&mut copy);
+            if !words_here(&copy) {
+                continue;
+            }
+            no_words_come(&mut copy);
+            let brought = in_memory(&copy).saturating_sub(in_memory(m));
+            log::info!("message {id}: its text can be read again; its server's isn't taken");
+            self.put_message(id, copy);
+            self.display_failed.remove(&id);
+            self.loads += 1;
+            self.used(id, brought);
+            back += 1;
+        }
+        if back > 0 {
+            self.rev += 1;
+            self.dirty = true;
+        }
+        back
+    }
+
+    /// Bring the text and HTML of `m` into it as far as they can be read now, whether or not they
+    /// could be before. What can't be stays named.
+    fn read_words(&self, m: &mut Message) {
+        let Some(mut kept) = m.kept.as_deref().copied() else { return };
+        let read = |r: Option<ContentRef>| r.and_then(|r| self.fetch(&r).ok()).map(|bytes| text_of(&bytes));
+        if (m.body.text.is_empty() || m.body.text == crate::store_placeholder())
+            && let Some(text) = read(kept.text)
+        {
+            (m.body.text, kept.text) = (text, None);
+        }
+        if m.body.html.is_none()
+            && let Some(html) = read(kept.html)
+        {
+            (m.body.html, kept.html) = (Some(html), None);
+        }
+        if m.hidden_text.is_empty()
+            && let Some(hidden) = read(kept.hidden)
+        {
+            (m.hidden_text, kept.hidden) = (hidden, None);
+        }
+        kept.failed = kept.text.is_some() || kept.html.is_some();
+        if kept.text.is_some() && m.body.text.is_empty() {
+            m.body.text = crate::store_placeholder().to_string();
+        }
+        kept.text_hash = mailcraft_model::text_hash(&m.body.text);
+        m.kept = (!kept.is_empty()).then(|| Box::new(kept));
+    }
+
+    /// Message `id`, which the owner opened, is fetched whole again when its text, HTML or a file is
+    /// gone from the content folder, or went with the folder (#3255,
+    /// [`crate::io::ContentSource::gone_with_folder`]), and a server still has it
+    /// ([`crate::cmd::mail::check_again::content_lost`]). That one alone: a folder that is not there
+    /// asks for nothing until a message is opened. Whether it was asked for.
+    pub(crate) fn ask_for_opened(&mut self, id: Id) -> bool {
+        let Some(m) = self.mailbox.message(id).filter(|m| !m.unfetched) else { return false };
+        let kind = self.mailbox.account(m.account).map(|a| a.kind);
+        if kind == Some(mailcraft_model::AccountKind::Local) {
+            return false;
+        }
+        let kept = m.kept.as_deref();
+        let noted = kept.is_some_and(|k| k.failed);
+        let text = kept.and_then(|k| k.text).filter(|_| noted || m.body.text.is_empty());
+        let html = kept.and_then(|k| k.html).filter(|_| m.body.html.is_none());
+        let files = m.attachments.iter().filter(|a| !a.is_loaded()).filter_map(|a| a.kept);
+        let Ok((path, source)) = self.content_origin() else { return false };
+        // (So many are looked for: a message with more is asked for by one of these.)
+        if !text.into_iter().chain(html).chain(files).take(MOST_LOOKED_FOR).any(|r| source.gone_with_folder(path, &r)) {
+            return false;
+        }
+        let mut copy = Message::clone(m);
+        if !crate::cmd::mail::check_again::content_lost(kind, &mut copy, |r| source.gone_with_folder(path, r)) {
+            return false;
+        }
+        self.put_message(id, copy);
+        // What it says of the message is saved, and what was worked out from it is due again.
+        self.rev += 1;
+        self.dirty = true;
+        true
     }
 
     /// Put `m`, message `id` with more or less of its content in memory, in the place of the
@@ -5638,6 +5899,16 @@ impl Session {
         self.pst_running.is_some()
     }
 
+    /// Whether an import is reading a file and writing its content beside the mailbox file, which
+    /// stays where and as it is meanwhile.
+    pub fn importing(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.mbox_reading.strong_count() > 0 || self.tree_reading.strong_count() > 0 {
+            return true;
+        }
+        self.importing_pst()
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.history.is_empty()
     }
@@ -5678,6 +5949,20 @@ impl Session {
             self.counts_seen_again();
         }
         self.steps_moved = self.steps_moved.wrapping_add(1);
+    }
+
+    /// What a server said last of the sign-in `identity` of `account` (#1556,
+    /// [`crate::cmd::account::sign_in_identity`]), in every step in which the account signs in so:
+    /// it is the server's word, not the owner's change, and an undo that gives a sign-in back,
+    /// however many steps on, says what was last said of that one.
+    pub(crate) fn sign_in_word_in_steps(&mut self, account: Id, identity: &str, needed: bool) {
+        for step in self.history.iter_mut().chain(self.redo.iter_mut()) {
+            for a in step.mailbox.accounts.iter_mut().filter(|a| a.id == account && a.sign_in_needed != needed) {
+                if crate::cmd::account::sign_in_identity(a) == identity {
+                    a.sign_in_needed = needed;
+                }
+            }
+        }
     }
 
     /// Changes with every step done, undone, redone or forgotten: a question about the next
@@ -6146,7 +6431,9 @@ impl Session {
         use crate::agent::Class;
         let step = if redo { self.redo.last() } else { self.history.last() }?;
         let (to, now) = (&step.mailbox, &self.mailbox);
-        if to.accounts != now.accounts {
+        // (What an account's server said its mailbox takes mail at is no part of it: the undo
+        // leaves it, #3005 review.)
+        if crate::undo::accounts_change(to, now) {
             return Some(Class::Accounts);
         }
         if self.undo_sends_items(redo) {
@@ -6193,6 +6480,7 @@ impl Session {
             || to.signatures != now.signatures
             || to.junk != now.junk
             || to.junk_accounts != now.junk_accounts
+            || to.organisation_domains != now.organisation_domains
             || step.touched.changed_keys()
     }
 
@@ -7113,7 +7401,7 @@ fn changes_owners_message(before: Option<&Compose>, now: Option<&Compose>) -> bo
     (saved.dirty, saved.draft, saved.autosaved) = (now.dirty, now.draft, now.autosaved);
     // (What a save kept of it, and of a copy a server had, is the save's, not the owner's edit.)
     (saved.draft_sealed, saved.clear_copy_deleted) = (now.draft_sealed, now.clear_copy_deleted);
-    saved.names_left_out = now.names_left_out;
+    (saved.names_left_out, saved.earlier_draft) = (now.names_left_out, now.earlier_draft);
     saved != *now && !as_it_was(&saved, now)
 }
 

@@ -15,7 +15,7 @@
 //! `t:DistinguishedFolderId` carries a `t:Mailbox` and every item is then read in that mailbox
 //! with the owner's own sign-in.
 
-use mailcraft_model::contact_sync::ContactField;
+use mailcraft_model::contact_sync::{self, ContactField};
 use mailcraft_model::remote::{RemoteContact, RemoteEvent, RemoteEventKind};
 use mailcraft_model::{Address, Attendee, Freq, Importance, Labeled, PostalAddress, Recurrence, Response, ResponseOptions, ShowAs};
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday};
@@ -770,7 +770,7 @@ fn read_contact(node: &Node) -> Option<RemoteContact> {
         return None;
     }
     let (id, change_key) = item_id(node)?;
-    let labeled = |name: &str, key: &str, map: &dyn Fn(&str) -> String| -> Vec<Labeled> {
+    let labeled = |name: &str, label: fn(&str) -> &'static str| -> Vec<Labeled> {
         let Some(dict) = node.child_in(TYPES, name) else { return Vec::new() };
         dict.children
             .iter()
@@ -780,41 +780,9 @@ fn read_contact(node: &Node) -> Option<RemoteContact> {
                 if value.is_empty() {
                     return None;
                 }
-                let key = entry.attribute(key).unwrap_or("");
-                Some(Labeled { label: map(key), value })
+                Some(Labeled { label: label(entry.attribute("Key").unwrap_or("")).to_string(), value })
             })
             .collect()
-    };
-    let email_label = |key: &str| {
-        match key {
-            "EmailAddress1" => "work",
-            "EmailAddress2" => "home",
-            "EmailAddress3" => "other",
-            _ => "other",
-        }
-        .to_string()
-    };
-    let phone_label = |key: &str| {
-        match key {
-            "BusinessPhone" | "BusinessPhone2" => "business",
-            "HomePhone" | "HomePhone2" => "home",
-            "MobilePhone" => "mobile",
-            "BusinessFax" => "business fax",
-            "HomeFax" => "home fax",
-            "OtherFax" => "other fax",
-            "Pager" => "pager",
-            "AssistantPhone" => "assistant",
-            "CompanyMainPhone" => "company",
-            "CarPhone" => "car",
-            "Callback" => "callback",
-            "Isdn" => "isdn",
-            "PrimaryPhone" => "primary",
-            "RadioPhone" => "radio",
-            "Telex" => "telex",
-            "TtyTddPhone" => "tty",
-            _ => "other",
-        }
-        .to_string()
     };
     let addresses = node
         .child_in(TYPES, "PhysicalAddresses")
@@ -823,12 +791,7 @@ fn read_contact(node: &Node) -> Option<RemoteContact> {
                 .iter()
                 .take(MAX_ENTRIES)
                 .map(|entry| PostalAddress {
-                    label: match entry.attribute("Key").unwrap_or("") {
-                        "Business" => "business",
-                        "Home" => "home",
-                        _ => "other",
-                    }
-                    .to_string(),
+                    label: contact_sync::ews_address_label(entry.attribute("Key").unwrap_or("")).to_string(),
                     street: text(child_text(entry, "Street"), MAX_LINE),
                     city: line(child_text(entry, "City"), MAX_LINE),
                     region: line(child_text(entry, "State"), MAX_LINE),
@@ -853,8 +816,8 @@ fn read_contact(node: &Node) -> Option<RemoteContact> {
         company: line(child_text(node, "CompanyName"), MAX_LINE),
         title: line(child_text(node, "JobTitle"), MAX_LINE),
         department: line(child_text(node, "Department"), MAX_LINE),
-        emails: labeled("EmailAddresses", "Key", &email_label),
-        phones: labeled("PhoneNumbers", "Key", &phone_label),
+        emails: labeled("EmailAddresses", contact_sync::ews_email_label),
+        phones: labeled("PhoneNumbers", contact_sync::ews_phone_label),
         addresses,
         websites,
         birthday: child_day(node, "Birthday"),

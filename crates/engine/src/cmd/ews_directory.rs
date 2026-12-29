@@ -886,8 +886,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         said.extend(kept);
     }
     s.ews_books_read.insert(account, taken);
-    let here: std::collections::HashSet<Id> = s.mailbox.accounts.iter().map(|a| a.id).collect();
-    s.ews_books_read.retain(|account, _| here.contains(account));
+    s.ews_books_read.retain(|account, _| s.mailbox.account_row(*account).is_some());
     super::public_folders::after_run(s, result, &before);
     // (What was found unchanged leaves the mailbox as it is, and nothing to save. The list of
     // calendars and a folder's new name or rights have said so themselves when they changed

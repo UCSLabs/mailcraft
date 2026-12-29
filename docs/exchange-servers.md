@@ -143,6 +143,13 @@ said it made is looked for in the next whole list of its folder: when it isn't t
 on this computer and the owner told, as the server may never have kept it. Tried only against
 made-up answers, never an Exchange Server.
 
+An Exchange server keeps no labels of a contact's e-mail addresses, phone numbers and postal
+addresses, only fixed places: a "work" number is under `BusinessPhone`, the second of two home
+addresses under `EmailAddress1`. An entry that comes back from the place it was sent to keeps the
+label and the order it has here. One that another program moved, changed or added has the label of
+its place, and so has an e-mail or postal address whose place its label here no longer explains,
+once another program took the one before it away.
+
 ## Exchange Server 2019
 
 **Seen:** Exchange Server 2019 (a current cumulative update), on premises, reached through Exchange Web
