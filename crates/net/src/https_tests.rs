@@ -492,3 +492,42 @@ fn a_tls_stream_in_fragments_comes_whole() {
     }
     assert_eq!(all, vec![b':'; 300]);
 }
+
+/// A TLS server on this machine that says nothing for `pause` once it has the connection, and only
+/// then shakes hands and answers the first request with the head of an event stream: its port.
+fn hesitant(config: Arc<ServerConfig>, pause: Duration) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let Some(Ok(stream)) = listener.incoming().next() else { return };
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+        std::thread::sleep(pause);
+        let mut tls = rustls::StreamOwned::new(rustls::ServerConnection::new(config).unwrap(), stream);
+        let mut request = Vec::new();
+        let mut buf = [0u8; 4096];
+        while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+            match tls.read(&mut buf) {
+                Ok(0) | Err(_) => return,
+                Ok(n) => request.extend_from_slice(&buf[..n]),
+            }
+        }
+        let head = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+        let _ = tls.write_all(head).and_then(|()| tls.flush());
+        // Held open until the client is done with it.
+        let _ = tls.read(&mut buf);
+    });
+    port
+}
+
+/// #3478: a handshake that can be stopped waits a moment at a time (250 ms), and a wait that runs
+/// out is not the end of it.
+#[test]
+fn a_handshake_that_pauses_for_longer_than_one_wait_still_succeeds() {
+    let (config, der) = self_signed(&["localhost"], year() - 1, year() + 1);
+    let trusted = cert::fingerprint(&der);
+    let port = hesitant(config, Duration::from_millis(800));
+    let url = format!("https://localhost:{port}/events");
+    let request = Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted };
+    let (head, _body) = listen(&request, Duration::from_secs(10), &|| false).unwrap();
+    assert_eq!(head.status, 200);
+}
