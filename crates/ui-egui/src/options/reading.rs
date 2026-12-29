@@ -82,7 +82,7 @@ pub(super) static SETTINGS: &[Setting] = &[
         label: tl_later!("Show the Favorites from Outlook in the folder pane"),
         words: tl_later!("favourites, Microsoft, folders"),
         tip: tl_later!("Never changed on the server. Turned off, the ones you mark in MailCraft are shown."),
-        shown: |app| app.session.mailbox.accounts.iter().any(|a| app.is_microsoft(a.id)),
+        shown: |app| app.session.mailbox.account_rows().iter().any(|a| app.is_microsoft(a.id)),
         hit: "favoritesOption",
         kind: Kind::Switch { on: |app| !app.session.prefs.own_favorites, set: |app, on| run(app, "view.favorites", json!({"own": !on})) },
         below: Some(crate::favorites_sync::option_offer),

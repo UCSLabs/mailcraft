@@ -172,7 +172,7 @@ crates/ui-egui/src/ews_calendar.rs 1
 
 crates/ui-egui/src/ews_mail.rs 2
 
-crates/ui-egui/src/favorites_sync.rs 2
+crates/ui-egui/src/favorites_sync.rs 1
 
 crates/ui-egui/src/forms.rs 2
 
