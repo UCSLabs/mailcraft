@@ -97,8 +97,19 @@ fn chip(ui: &mut Ui, t: &Tokens, text: &str, tip: &str, removable: bool, remove_
     removed
 }
 
-/// The row in File > Options > Mail.
+/// The rows in File > Options > Mail: whether recipient suggestions go by the organisation's address
+/// list (#3181), where an account has one, and the organisation's domains.
 pub(crate) fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    if !exchange_accounts(app).is_empty() {
+        let mut on = app.session.prefs.suggest_from_address_list;
+        let switch = ui
+            .checkbox(&mut on, tl!("Suggest people from my organisation's address list"))
+            .on_hover_text(tl!("MailCraft downloads the list when it starts, offers the people in it and stops offering those who have left."));
+        app.hit.add("optionSuggestFromAddressList", 0, switch.rect);
+        if switch.changed() {
+            let _ = app.run("file.options", json!({"suggestFromAddressList": on}));
+        }
+    }
     ui.add_space(6.0);
     ui.label(egui::RichText::new(tl!("Your organisation")).font(semibold(12.5)).color(t.text));
     let (from_addresses, added) = domains(app);

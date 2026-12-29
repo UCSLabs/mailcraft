@@ -850,6 +850,9 @@ const NEVER: &[&str] = &[
     // The owner's own answer to whether the categories of an IMAP account go to its mail server
     // (#3355): an agent never gives it, asked or not.
     "ui.categoriesOnServer",
+    // The owner's own answer to whether what is changed here goes to an account's calendar and
+    // contacts servers (#209): an agent never gives it, asked or not.
+    "ui.davSend",
     // Everything MailCraft keeps on this computer, gone (#177): only the owner's own click.
     "ui.removeAllData",
     // Another program (the file manager) started on the owner's screen, as for an attachment
@@ -4209,7 +4212,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // removed (the command says so), so it isn't said to leave one.
             let only = s.mailbox.placeholder() != Some(account.id)
                 && s.mailbox.accounts.iter().all(|x| x.id == account.id || x.shared_of == Some(account.id));
-            if only { format!("remove the account {a} (the only account: leaves an empty mailbox)") } else { format!("remove the account {a}") }
+            let (events, contacts) = crate::cmd::dav_sync::waiting(s, account.id, None);
+            let waits = match events.saturating_add(contacts) {
+                0 => String::new(),
+                n => format!("; changes that still wait to be sent to its calendar and contacts servers are lost ({n})"),
+            };
+            if only {
+                format!("remove the account {a} (the only account: leaves an empty mailbox){waits}")
+            } else {
+                format!("remove the account {a}{waits}")
+            }
         }
         // The one question for keeping in step with Outlook (#661), which the older ids put too:
         // Microsoft's page, for everything it covers. (`account` read as the window reads it.)

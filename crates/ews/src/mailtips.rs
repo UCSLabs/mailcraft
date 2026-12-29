@@ -11,9 +11,10 @@
 //! address they come from, an office's only one perhaps. This is what a mail program asks of an
 //! Exchange server as a message is addressed.
 //!
-//! A server that says so of anybody says nothing (it takes all mail, or doesn't know), so each
-//! request asks about a made-up address ([`NOBODY`]) at each domain too, and nothing it says of a
-//! domain where that one exists is taken.
+//! In a domain the organisation shares with another mail system (an internal relay domain) the
+//! server can't tell, and says that every address exists. So each request asks about a made-up
+//! address ([`NOBODY`]) at each domain too: where that one exists, every address of the domain
+//! counts as one somebody has, for somebody on the other system may.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -101,8 +102,7 @@ impl GetMailTips {
 pub struct MailTips {
     /// Somebody has them.
     pub exist: HashSet<String>,
-    /// It doesn't say that somebody has them, and has nothing more to say: nobody has, or it says
-    /// that somebody has every address of their domain.
+    /// Nobody has.
     pub nobodys: HashSet<String>,
 }
 
@@ -116,7 +116,8 @@ impl std::fmt::Debug for MailTips {
 /// Which of `addresses` the server says somebody has, asked for `sender`: a few requests one after
 /// another, until `stop`. The first thing that goes wrong ends it, a busy server too, which isn't
 /// asked again: what was said before comes with it. A server that gave no answer about one of them
-/// counts as busy, once all have been asked about: it hasn't said that nobody has it.
+/// counts as busy, once all have been asked about: it hasn't said that nobody has it. (Not at a domain
+/// where it says that anybody exists.)
 pub async fn which_exist<E: HttpExchange>(
     client: &Client,
     exchange: &E,
@@ -143,12 +144,10 @@ pub async fn which_exist<E: HttpExchange>(
             Err(error) => return (known, Some(error)),
         };
         for address in some.iter().map(|a| a.to_lowercase()) {
-            // (That somebody has it counts once the made-up address of its domain is nobody's.)
-            let made_up = domain_of(&address).map(|domain| format!("{NOBODY}@{domain}"));
-            let of_everybody = made_up.as_ref().is_none_or(|made_up| said.exist.contains(made_up));
-            if said.nobodys.contains(&address) || (said.exist.contains(&address) && of_everybody) {
+            let anybody = domain_of(&address).is_some_and(|domain| said.exist.contains(&format!("{NOBODY}@{domain}")));
+            if said.nobodys.contains(&address) {
                 known.nobodys.insert(address);
-            } else if said.exist.contains(&address) && made_up.is_some_and(|made_up| said.nobodys.contains(&made_up)) {
+            } else if anybody || said.exist.contains(&address) {
                 known.exist.insert(address);
             } else {
                 open = true;

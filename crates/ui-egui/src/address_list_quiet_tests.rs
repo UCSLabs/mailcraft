@@ -72,6 +72,13 @@ fn turned_down(request: &EwsResolveRequest) -> Option<EwsResolveResult> {
     Some(EwsResolveResult { account: request.account, error, auth_refused: true, ..Default::default() })
 }
 
+fn fails(request: &EwsResolveRequest, lasting: bool) -> Option<EwsResolveResult> {
+    let error = Some("Couldn't download the organisation's address book: the server can't be reached".to_string());
+    Some(EwsResolveResult { account: request.account, error, address_list_lasting: lasting, ..Default::default() })
+}
+
+const HOUR: f64 = 3600.0 * 1000.0;
+
 fn poll(app: &mut MailApp) {
     let ctx = egui::Context::default();
     for _ in 0..3 {
@@ -239,14 +246,25 @@ fn the_address_book_opened_after_a_password_was_turned_down_asks_once_more() {
     assert_eq!(count(&asked), 2);
 }
 
+/// How soon the window is drawn again by itself, in milliseconds.
+fn wakes(app: &MailApp) -> f64 {
+    let ctx = egui::Context::default();
+    let mut delay = std::time::Duration::ZERO;
+    for _ in 0..3 {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.wake_for_lists(ui.ctx()));
+        out.textures_delta.clear();
+        delay = out.viewport_output.values().map(|v| v.repaint_delay).min().unwrap();
+    }
+    delay.as_secs_f64() * 1000.0
+}
+
+/// Nobody waits for it, and a server in trouble or a slow line isn't helped by a try a minute.
 #[test]
-fn another_failure_is_tried_again_a_minute_later_and_a_lasting_one_a_day_later() {
-    for (lasting, wait) in [(false, RETRY_MS), (true, REFRESH_MS)] {
-        let (mut app, account, asked, _) = window(move |request, _| {
-            let error = Some("Couldn't download the organisation's address book: the server can't be reached".to_string());
-            Some(EwsResolveResult { account: request.account, error, address_list_lasting: lasting, ..Default::default() })
-        });
+fn another_failure_is_tried_again_an_hour_later_and_a_lasting_one_a_day_later() {
+    for (lasting, wait) in [(false, HOUR), (true, REFRESH_MS)] {
+        let (mut app, account, asked, _) = window(move |request, _| fails(request, lasting));
         poll(&mut app);
+        assert!((wait - 60_000.0..wait + 1000.0).contains(&wakes(&app)), "{}", wakes(&app));
         later(&mut app, wait - 5000.0);
         poll(&mut app);
         assert_eq!(count(&asked), 1);
@@ -255,6 +273,46 @@ fn another_failure_is_tried_again_a_minute_later_and_a_lasting_one_a_day_later()
         assert_eq!(count(&asked), 2);
         quiet(&app, account);
     }
+}
+
+/// A list held that can't be refreshed: the same, and it stays.
+#[test]
+fn a_refresh_that_failed_is_tried_again_an_hour_later() {
+    let (mut app, account, asked, _) =
+        window(|request, _| if request.address_list_held.is_some() { fails(request, false) } else { publishes(3, request) });
+    poll(&mut app);
+    for (wait, tries) in [(REFRESH_MS + 1000.0, 2), (HOUR - 5000.0, 2), (6000.0, 3), (RETRY_MS + 1000.0, 3)] {
+        later(&mut app, wait);
+        poll(&mut app);
+        assert_eq!(count(&asked), tries);
+    }
+    assert!(app.address_list(account).is_some());
+}
+
+/// The Address Book opened is the owner asking: at once, then every minute while it is on screen.
+/// Not where the server's answer was that there is none: that is looked up in instead.
+#[test]
+fn the_address_book_opened_after_a_failure_tries_at_once() {
+    let (mut app, _, asked, _) = window(|request, _| fails(request, false));
+    poll(&mut app);
+    app.run("people.addressBook", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(count(&asked), 2, "at once, and once");
+    later(&mut app, RETRY_MS + 1000.0);
+    poll(&mut app);
+    assert_eq!(count(&asked), 3);
+    // Away from it again, the next one is nobody's, and an hour is waited after it.
+    app.run("view.mail", json!({})).unwrap();
+    for tries in [4, 4] {
+        later(&mut app, RETRY_MS + 1000.0);
+        poll(&mut app);
+        assert_eq!(count(&asked), tries);
+    }
+    let (mut app, _, asked, _) = window(|request, _| fails(request, true));
+    poll(&mut app);
+    app.run("people.addressBook", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(count(&asked), 1);
 }
 
 #[test]
@@ -268,6 +326,102 @@ fn each_account_has_its_own_list_and_its_own_failure() {
     let whose: Vec<(Id, String)> = asked.lock().unwrap().iter().map(|a| (a.0, a.2.clone())).collect();
     assert_eq!(whose, [(first, TYPED.to_string()), (second, "a second invented password".to_string())]);
     assert!(app.address_list(first).is_none() && app.address_list(second).is_some());
+}
+
+fn suggests(app: &mut MailApp, on: bool) {
+    app.execute("file.options", json!({"suggestFromAddressList": on})).unwrap();
+    poll(app);
+}
+
+/// [`window`], whose server has said what else the account's mailbox takes mail at: the list is wanted
+/// for the suggestions alone.
+fn said_window(answer: impl Fn(&EwsResolveRequest, &str) -> Option<EwsResolveResult> + 'static) -> (MailApp, Id, Asked, Kept) {
+    let mut all = window(answer);
+    all.0.session.mailbox.account_mut(all.1).unwrap().server_addresses = Some(Vec::new());
+    all
+}
+
+/// File > Options > Mail: suggestions that don't go by the list have none downloaded.
+#[test]
+fn turned_off_for_the_suggestions_nothing_is_downloaded_for_them() {
+    let (mut app, account, asked, _) = said_window(|request, _| publishes(3, request));
+    suggests(&mut app, false);
+    later(&mut app, REFRESH_MS * 2.0);
+    poll(&mut app);
+    assert_eq!(count(&asked), 0);
+    // Turned on, it is read as at a start; off again, what is held goes at once.
+    suggests(&mut app, true);
+    assert_eq!(count(&asked), 1);
+    assert!(app.address_list(account).is_some());
+    suggests(&mut app, false);
+    assert!(app.address_lists.is_empty());
+    suggests(&mut app, true);
+    assert_eq!(asked.lock().unwrap().iter().map(|a| a.1).collect::<Vec<_>>(), [None, None], "nothing of it was left");
+    quiet(&app, account);
+}
+
+/// Turned off during a download: it is called off, and what still comes of it is nobody's.
+#[test]
+fn an_answer_that_comes_after_it_was_turned_off_is_dropped() {
+    let (mut app, _, asked, kept) = said_window(|_, _| None);
+    poll(&mut app);
+    assert!(app.downloading_address_list());
+    suggests(&mut app, false);
+    assert!(asked.lock().unwrap()[0].3.load(Ordering::Relaxed), "the job is called off");
+    let list = EwsAddressList { name: "Address list".into(), sequence: 3, people: Vec::new(), more: false, own_addresses: None };
+    let _ = kept.lock().unwrap()[0].send(EwsResolveResult { address_list: Some(list), ..Default::default() });
+    poll(&mut app);
+    assert!(app.address_lists.is_empty() && count(&asked) == 1);
+}
+
+/// The Address Book, Read from server and the one read for a new account's organisation are no
+/// suggestions: they download it as they did.
+#[test]
+fn turned_off_the_owners_own_asks_still_download() {
+    let (mut app, account, asked, _) = said_window(|request, _| publishes(3, request));
+    suggests(&mut app, false);
+    app.run("people.addressBook", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!((count(&asked), app.address_book_found().len()), (1, 1));
+    app.run("view.mail", json!({})).unwrap();
+    later(&mut app, REFRESH_MS * 2.0);
+    poll(&mut app);
+    assert!(count(&asked) == 1 && app.address_list(account).is_some(), "it stays, and isn't refreshed by itself");
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(count(&asked), 2);
+    // A list that came by itself and is on screen since is the Address Book's.
+    let (mut app, account, asked, _) = said_window(|request, _| publishes(3, request));
+    poll(&mut app);
+    app.run("people.addressBook", json!({})).unwrap();
+    poll(&mut app);
+    suggests(&mut app, false);
+    assert!(count(&asked) == 1 && app.address_list(account).is_some());
+    // A new account's.
+    let (mut app, account, asked, _) = window(|request, _| publishes(3, request));
+    suggests(&mut app, false);
+    later(&mut app, HOUR);
+    poll(&mut app);
+    assert!(count(&asked) == 1 && app.address_list(account).is_some());
+}
+
+/// The owner's choice is one of the settings the host saves and gives back.
+#[test]
+fn the_choice_is_kept_over_a_restart() {
+    let (mut app, _, _, _) = said_window(|request, _| publishes(3, request));
+    let kept = |app: &MailApp| serde_json::to_string(&app.prefs()).unwrap();
+    assert!(app.session.prefs.suggest_from_address_list, "on unless turned off");
+    suggests(&mut app, false);
+    let saved = kept(&app);
+    let (mut again, _, asked, _) = said_window(|request, _| publishes(3, request));
+    again.apply_prefs(serde_json::from_str(&saved).unwrap());
+    poll(&mut again);
+    assert!(!again.session.prefs.suggest_from_address_list && count(&asked) == 0);
+    // Settings saved before there was a choice: on.
+    let mut before: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    assert!(before["options"].as_object_mut().unwrap().remove("suggestFromAddressList").is_some());
+    again.apply_prefs(serde_json::from_value(before).unwrap());
+    assert!(again.session.prefs.suggest_from_address_list);
 }
 
 /// A shared mailbox and an online archive are read with their owner's sign-in, from the owner's

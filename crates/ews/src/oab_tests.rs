@@ -120,6 +120,26 @@ fn a_file_found_too_large_after_the_request_is_too_large() {
     assert!(matches!(judged(&answer, MAX_FILE).map_err(file_failure), Err(OabError::TooLarge)));
 }
 
+/// Noting which requests have as long to be answered as a message whole.
+struct Patient<'a>(&'a StandIn, std::cell::RefCell<Vec<bool>>);
+
+impl HttpExchange for Patient<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        self.1.borrow_mut().push(request.carries_whole_message());
+        assert!(request.max_response_bytes() <= MAX_FILE);
+        self.0.exchange(request)
+    }
+}
+
+/// On a slow line 16 MB take minutes: the file has them, and what leads to it doesn't.
+#[test]
+fn only_the_file_itself_has_longer_to_come() {
+    let standin = organisation();
+    let patient = Patient(&standin, Default::default());
+    block_on(fetch(&patient, URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), None)).unwrap().unwrap().unwrap();
+    assert_eq!(*patient.1.borrow(), [false, false, true]);
+}
+
 /// The stand-in, which answers for any host, held to the account's own server.
 struct OwnServer<'a>(&'a StandIn);
 

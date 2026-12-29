@@ -104,7 +104,6 @@ impl Rig {
     fn later(&mut self, ms: f64) {
         let existing = &mut self.app.address_lists[0].existing;
         existing.at_ms = existing.at_ms.map(|at| at - ms);
-        existing.until = existing.until.map(|until| until - ms);
         existing.answers.values_mut().for_each(|(_, at)| *at -= ms);
         self.poll();
     }
@@ -141,29 +140,30 @@ fn an_address_stays_until_the_server_has_answered() {
     assert_eq!(rig.asked().len(), 1, "and what is typed asked nothing");
 }
 
-/// Where the server can't say, the list alone counts, as before; it is asked again an hour later.
+/// Where the server can't say, nobody is left out; it is asked again an hour later.
 #[test]
-fn a_server_that_cant_say_leaves_it_to_the_list() {
+fn an_address_stays_while_its_server_cant_say() {
     let mut busy = rig(&[GONE, HIDDEN], |_| fails(false));
-    assert!(!busy.offered(GONE) && !busy.offered(HIDDEN));
+    assert!(busy.offered(GONE) && busy.offered(HIDDEN));
     busy.later(HOUR - 1000.0);
     assert_eq!(busy.asked().len(), 1, "not at once");
     busy.later(2000.0);
     assert_eq!(busy.asked().len(), 2);
     // What it had said by then counts.
     let mut half = rig(&[GONE, HIDDEN], |_| Some(EwsResolveResult { error: Some(String::new()), ..says(&[HIDDEN])? }));
-    assert!(!half.offered(GONE) && half.offered(HIDDEN));
-    // That nobody has one is remembered too: only the other is asked about again.
+    assert!(half.offered(GONE) && half.offered(HIDDEN));
+    // That nobody has one counts too: only the other is asked about again.
     let mut some = rig(&[GONE, HIDDEN], |_| Some(EwsResolveResult { nobodys: vec![GONE.into()], ..fails(false)? }));
+    assert!(!some.offered(GONE) && some.offered(HIDDEN));
     some.later(HOUR);
     assert_eq!(some.asked(), [vec![GONE, HIDDEN], vec![HIDDEN]]);
-    // Working offline: nothing is asked, and nothing waited for.
+    // Working offline: nothing is asked.
     let mut offline = rig(&[], |_| says(&[]));
     offline.wrote_to(GONE);
     offline.app.execute("sync.offline", json!({"value": true})).unwrap();
     assert!(offline.app.offline());
     offline.later(2.0 * HOUR);
-    assert!(!offline.offered(GONE) && offline.asked().is_empty());
+    assert!(offline.offered(GONE) && offline.asked().is_empty());
 }
 
 /// How soon the window of `rig` is drawn again by itself, in seconds.
@@ -233,31 +233,43 @@ fn addresses_never_answered_are_asked_about_first() {
     assert_eq!(to_ask(&missing, &answers, REFRESH_MS - 1.0), missing[MAX_ASKED_EXISTING..], "today's answers hold");
 }
 
-/// That somebody has an address is remembered for two days of a server that can't say, no longer.
+/// What a server said holds, either way, while it can't say, however long that is.
 #[test]
-fn what_a_server_said_before_it_could_not_say_holds_for_two_days() {
+fn what_a_server_said_before_it_could_not_say_still_holds() {
     let first = std::cell::Cell::new(true);
-    let mut rig = rig(&[HIDDEN], move |_| if first.replace(false) { says(&[HIDDEN]) } else { fails(false) });
+    let mut rig = rig(&[HIDDEN, GONE], move |_| if first.replace(false) { says(&[HIDDEN]) } else { fails(false) });
+    for asked in [2, 3] {
+        rig.later(25.0 * HOUR);
+        assert_eq!(rig.asked().len(), asked);
+        assert!(rig.offered(HIDDEN) && !rig.offered(GONE));
+    }
+}
+
+/// The suggestions turned off from going by the list: nobody is left out and nothing is asked, also
+/// with the list held because the Address Book was opened; what a question under way still brings is
+/// dropped. Turned on again, it is asked anew.
+#[test]
+fn turned_off_nobody_is_left_out_and_nothing_is_asked() {
+    let suggests = |rig: &mut Rig, on: bool| {
+        rig.app.execute("file.options", json!({"suggestFromAddressList": on})).unwrap();
+        rig.poll();
+    };
+    let mut rig = rig(&[GONE], |_| None);
+    rig.app.run("people.addressBook", json!({})).unwrap();
+    rig.poll();
+    rig.app.run("view.mail", json!({})).unwrap();
+    suggests(&mut rig, false);
+    assert!(rig.app.address_list(rig.account).is_some(), "the Address Book's stays");
+    let late = rig.kept.lock().unwrap().remove(0);
+    assert!(late.send(says(&[]).unwrap()).is_err(), "nobody waits for it");
+    assert!(rig.offered(GONE) && !rig.offered("ada@example.org"));
     rig.later(25.0 * HOUR);
+    assert_eq!(rig.asked().len(), 1);
+    suggests(&mut rig, true);
     assert_eq!(rig.asked().len(), 2);
-    assert!(rig.offered(HIDDEN), "it said so yesterday");
-    rig.later(24.0 * HOUR);
-    assert_eq!(rig.asked().len(), 3);
-    assert!(!rig.offered(HIDDEN));
-    // Nor longer while the next question has no answer, or none can go.
-    let first = std::cell::Cell::new(true);
-    let mut rig = self::rig(&[HIDDEN], move |_| if first.replace(false) { says(&[HIDDEN]) } else { None });
-    rig.later(25.0 * HOUR);
-    assert!(rig.offered(HIDDEN) && rig.asked().len() == 2);
-    rig.later(24.0 * HOUR);
-    assert!(!rig.offered(HIDDEN), "it is still being asked");
-    let first = std::cell::Cell::new(true);
-    let mut rig = self::rig(&[HIDDEN], move |_| if first.replace(false) { says(&[HIDDEN]) } else { None });
-    rig.later(25.0 * HOUR);
-    assert!(rig.offered(HIDDEN) && rig.asked().len() == 2);
-    rig.app.execute("sync.offline", json!({"value": true})).unwrap();
-    rig.later(24.0 * HOUR);
-    assert!(!rig.offered(HIDDEN));
+    let answer = rig.kept.lock().unwrap().remove(0);
+    answer.send(says(&[]).unwrap()).unwrap();
+    assert!(!rig.offered(GONE) && rig.offered("ada@example.org"));
 }
 
 /// An address that is in the next list and gone from the one after isn't asked about twice in a day.

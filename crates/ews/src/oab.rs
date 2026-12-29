@@ -12,7 +12,8 @@
 //!    itself when the answer names no address of its own ([`oab_url_here`]).
 //! 2. `oab.xml` there, the table of contents ([MS-OXWOAB] 2.2.4.1): for the first address list,
 //!    the name of its full file of version 4 (`Full`, `ver="32"`), its sequence number and size.
-//! 3. That file, at most [`MAX_FILE`] bytes, unpacked and read by `mailcraft_oab` within its caps.
+//! 3. That file, at most [`MAX_FILE`] bytes, unpacked and read by `mailcraft_oab` within its caps. It
+//!    has as long to come as a message whole, which the other two haven't.
 //!
 //! Of each entry only what a person is reached by and told apart by is kept, as for a look-up
 //! ([`crate::resolve`]): the name, the SMTP address, the kind of recipient, company, department,
@@ -396,7 +397,8 @@ pub async fn fetch<E: HttpExchange>(
         return Err(OabError::TooLarge);
     }
     go_on()?;
-    let file = exchange.exchange(&get(&format!("{url}{}", full.name), authorization, MAX_FILE)?).await.map_err(Error::from).map_err(file_failure)?;
+    let ask = get(&format!("{url}{}", full.name), authorization, MAX_FILE)?.with_larger_response_limit(MAX_FILE);
+    let file = exchange.exchange(&ask).await.map_err(Error::from).map_err(file_failure)?;
     go_on()?;
     let list = address_list(judged(&file, MAX_FILE).map_err(file_failure)?, email).map_err(OabError::File)?;
     Ok(Some(list))

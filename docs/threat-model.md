@@ -521,7 +521,9 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   whether it is wrong, and it is never sent again for the list by itself, so that it can't lock the
   account (only a hash of it is held, to tell another one from it). The owner opening the Address
   Book counts as asking: it is tried once more at once, and turned down then, the password is
-  forgotten and a sign-in asked for, as for Read from server. A shared mailbox or an online archive
+  forgotten and a sign-in asked for, as for Read from server. A download by itself that failed
+  otherwise is tried again an hour later, or at once when the owner opens the Address Book; the
+  file alone has five minutes to come, every other answer 30 seconds. A shared mailbox or an online archive
   asks for none of its own. The download: Autodiscover at the host of the account's own Exchange Web Services address
   for `OABUrl`, taken when it names that same host, else for its path alone, asked for on that same
   host (#3216; either way the sign-in goes nowhere else, and a 401 after Autodiscover took it is
@@ -563,16 +565,23 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   (`auth_results::sent_inside`, which unlocks nothing else); never mail in Junk E-mail. Before any
   other is left out, the list's own server is asked whether anybody has it (`GetMailTips`, the tip
   `InvalidRecipient`; `ews::mailtips`): by itself, each address once a day, at most 500 a time, and
-  not again for an hour after a failure. It stays until the answer has come, and when the server
-  says it exists; an address made up at the same domain is asked about beside it, and where that
-  one exists too the answer counts for nothing. An answer is taken only of an address that was
-  asked about. It isn't asked with `RCPT TO`, which servers count against the network address it
+  not again for an hour after a failure. It is left out only once the server has said that nobody
+  has it: it stays until the answer has come, and where none can be had (a busy server, or one with
+  MailTips turned off). An address made up at the same domain is asked about beside it: where that
+  one exists too the server can't tell, as in a domain shared with another mail system, and every
+  address of the domain stays, also of those who have left. An answer is taken only of an address
+  that was asked about. It isn't asked with `RCPT TO`, which servers count against the network address it
   comes from. So a sender can have a made-up address of the organisation's asked about, by naming
   it in a message, and nothing more. A server
   that lies in its list, or a sender who gets such a stamp, can so change who is offered, and
   nothing else: what is typed is never changed, and contacts and the search don't go by it.
   `compose.suggest` doesn't either, and what the control channel types in the window is offered
-  nobody of the list, so an agent isn't shown who is in the organisation.
+  nobody of the list, so an agent isn't shown who is in the organisation. File > Options > Mail
+  turns it off (`suggestFromAddressList` of `file.options`, on by default, asked about when an agent
+  changes it as every option is): the list isn't downloaded for the suggestions, one held for them
+  alone is let go of at once, no address is asked about, and one held because the owner opened the
+  Address Book or pressed Read from server, or read once for a new account, adds nobody and leaves
+  nobody out.
 - A compromised server can still read and change the mail it holds. That is the server's job, not
   something a client can prevent; end-to-end encryption would be (see Known limits).
 

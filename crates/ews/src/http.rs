@@ -208,7 +208,8 @@ impl HttpRequest {
     }
 
     /// Whether its answer carries a message whole, however much of one it has room for
-    /// ([`HttpRequest::with_larger_response_limit`]): it has longer to come than any other.
+    /// ([`HttpRequest::with_larger_response_limit`]), or an address book's file ([`crate::oab`]): it
+    /// has longer to come than any other.
     pub fn carries_whole_message(&self) -> bool {
         self.whole_message
     }

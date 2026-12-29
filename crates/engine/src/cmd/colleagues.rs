@@ -174,9 +174,6 @@ pub struct Held {
     pub fresh: bool,
     /// What the server said of the addresses the list doesn't have.
     pub asked: Arc<Asked>,
-    /// The server is still to be asked about those `asked` has nothing of. Not when it can't be:
-    /// the list alone counts for them then.
-    pub asks: bool,
 }
 
 /// What a server said of addresses its list doesn't have (a mailbox can be hidden from it): all in
@@ -185,7 +182,7 @@ pub struct Held {
 pub struct Asked {
     /// Somebody has them.
     pub exist: HashSet<String>,
-    /// It was asked about them, whatever it said.
+    /// It was asked about them and said whether.
     pub asked: HashSet<String>,
 }
 
@@ -204,8 +201,8 @@ impl Held {
     }
 
     /// Whether `address` (in lower case), which the list doesn't have, may still be somebody's: the
-    /// server says so, or is yet to be asked.
+    /// server says so, or hasn't said that nobody has it (it is yet to be asked, or can't be).
     pub(crate) fn may_exist(&self, address: &str) -> bool {
-        self.asked.exist.contains(address) || (self.asks && !self.asked.asked.contains(address))
+        self.asked.exist.contains(address) || !self.asked.asked.contains(address)
     }
 }
