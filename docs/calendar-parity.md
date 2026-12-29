@@ -13,7 +13,7 @@ server; what has met the real Microsoft 365 service is only what the owner has u
 
 | Outlook does | MailCraft |
 |---|---|
-| Day, Work Week, Week, Month views, switched from the ribbon and with Ctrl+Alt+1…4 | Done (Home › Arrange and View › Arrangement, where the calendar's View tab has them in place of the messages' sorting and preview (#239); the Simplified ribbon labels them) |
+| Day, Work Week, Week, Month views, switched from the ribbon and with Ctrl+Alt+1…4 | Done (Home › Arrange and View › Arrangement, where the calendar's View tab has them in place of the messages' sorting and preview (#239); the Simplified ribbon labels them; the mouse wheel over the Month goes a week on or back, as many weeks staying in view, until Month shows the whole month again (#2933)) |
 | Schedule view (people or calendars as rows) | Later |
 | Today, Back, Forward; the title names the range; Next 7 Days | Done |
 | Date navigator: click a day, a week, drag over days; shows more months when the pane is tall; bold days have events | Done (a drag over dates shows up to 14 days side by side; click the week margin for one week or drag along it for up to six weeks in rows, #2209) |

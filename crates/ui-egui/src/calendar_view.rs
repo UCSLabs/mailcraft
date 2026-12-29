@@ -139,7 +139,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         let mut items = gather(app, from, to, &t, &panes);
         // The keys of the grid, before it is drawn so that it shows what they did. One that
         // goes to other days has those days drawn.
-        if keyboard(app, ui, &mut frame, &items) {
+        if keyboard(app, ui, &mut frame, &items) || month_wheel(app, ui, &frame, from, to) {
             (from, to) = calendar_range(&app.session);
             panes = pane_views(app);
             items = gather(app, from, to, &t, &panes);
@@ -5081,6 +5081,38 @@ fn drop_menu(app: &mut MailApp, ui: &Ui, zones: &Zones, items: &[Item]) {
 
 // ---- month ----
 
+/// The mouse wheel (or two fingers) over the Month: a week later or earlier for every notch, with
+/// as many weeks in view as there were (#2933). Returns whether the days in view changed.
+fn month_wheel(app: &mut MailApp, ui: &Ui, frame: &Frame, from: Date, to: Date) -> bool {
+    let id = module_window::id("month_wheel");
+    // (A day being typed in would leave the view, and its text with it.)
+    let typing = load_slot(ui.ctx()).is_some_and(|slot| slot.text.is_some());
+    let over = app.session.view.calendar == CalView::Month && frame.drag.is_none() && ui.rect_contains_pointer(ui.available_rect_before_wrap());
+    if !over || typing {
+        ui.ctx().data_mut(|d| d.remove::<f32>(id));
+        return false;
+    }
+    let by = ui.input(|i| i.smooth_scroll_delta().y);
+    if by == 0.0 {
+        return false;
+    }
+    // As far as one notch of the wheel scrolls is a week: a line, or in a browser, which counts in
+    // pixels, about a hundred of them.
+    let notch = if cfg!(target_arch = "wasm32") { 100.0 } else { ui.ctx().options(|o| o.input_options.line_scroll_speed).max(1.0) };
+    // What was scrolled the other way before is no part of this.
+    let before = ui.ctx().data(|d| d.get_temp::<f32>(id)).filter(|left| left * by > 0.0).unwrap_or(0.0);
+    // (A notch comes in parts, which may add up to a hair less than one.)
+    let weeks = ((before + by) / notch + 0.01 * by.signum()).trunc().clamp(-6.0, 6.0);
+    ui.ctx().data_mut(|d| d.insert_temp(id, (before + by - weeks * notch).clamp(-notch, notch)));
+    if weeks == 0.0 {
+        return false;
+    }
+    let shown = (from.days_until(to) + 1) / 7;
+    // The last day of the first week: the one in the month in view, for Month to go back to.
+    let start = from.add_days(6 - 7 * weeks as i64);
+    app.execute("view.month", json!({"weeks": shown.clamp(2, 6), "start": start.iso()})).is_ok()
+}
+
 /// The Month view: the weeks from `from` to `to` one under the other (six at most), each day a
 /// cell with its number and what happens on it, items of several days as bars across their
 /// days, and what doesn't fit said as more. With week numbers on, a column left of the weeks
@@ -5395,6 +5427,7 @@ mod tests {
 
     #[path = "calendar_legacy_diagnostic_tests.rs"]
     mod legacy_diagnostic_tests;
+    mod month_wheel_tests;
     mod task_row_tests;
     mod week_selection_tests;
 

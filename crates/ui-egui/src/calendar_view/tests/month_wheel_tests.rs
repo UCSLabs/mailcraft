@@ -1,0 +1,96 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! #2933: the mouse wheel over the Month goes from week to week.
+use super::*;
+
+/// Turn the wheel over `pos` by `lines` (up is positive) and let the scrolling settle.
+fn wheel(rig: &mut Rig, pos: egui::Pos2, lines: f32) {
+    rig.frame(vec![
+        egui::Event::PointerMoved(pos),
+        egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            source: egui::MouseWheelSource::Wheel,
+            delta: vec2(0.0, lines),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ]);
+    rig.frames(60);
+}
+
+#[test]
+fn a_notch_of_the_wheel_is_a_week_across_months_and_years() {
+    let mut rig = Rig::sample();
+    rig.run("view.goToDate", json!({"date": "2026-12-15"}));
+    rig.run("view.month", json!({}));
+    // December from Sunday to Saturday is five weeks.
+    let (from, to) = (d(2026, 11, 29), d(2027, 1, 2));
+    assert_eq!(rig.range(), (from, to));
+    let over = rig.day("day", d(2026, 12, 16)).unwrap().center();
+    wheel(&mut rig, over, -1.0);
+    assert_eq!(rig.range(), (from.add_days(7), to.add_days(7)));
+    // Two at once, into January; then back over all three and one more.
+    wheel(&mut rig, over, -2.0);
+    assert_eq!(rig.range(), (from.add_days(21), to.add_days(21)));
+    assert!(rig.day("day", to.add_days(21)).is_some() && rig.day("day", from).is_none(), "drawn as it says");
+    for _ in 0..4 {
+        wheel(&mut rig, over, 1.0);
+    }
+    assert_eq!(rig.range(), (from.add_days(-7), to.add_days(-7)));
+    // Month shows a whole month again.
+    rig.run("view.month", json!({}));
+    assert_eq!(rig.range(), (d(2026, 11, 1), d(2026, 12, 5)));
+}
+
+#[test]
+fn the_wheel_beside_the_month_or_in_another_view_leaves_the_days() {
+    let mut rig = Rig::sample();
+    rig.run("view.month", json!({}));
+    let shown = rig.range();
+    wheel(&mut rig, pos2(3.0, 400.0), -3.0);
+    assert_eq!(rig.range(), shown);
+    rig.run("view.week", json!({}));
+    let shown = rig.range();
+    wheel(&mut rig, pos2(900.0, 500.0), -3.0);
+    assert_eq!(rig.range(), shown);
+}
+
+#[test]
+fn small_moves_of_two_fingers_add_up_to_a_week() {
+    let mut rig = Rig::sample();
+    rig.run("view.month", json!({}));
+    let (from, to) = rig.range();
+    let over = rig.day("day", d(2026, 10, 14)).unwrap().center();
+    wheel(&mut rig, over, -0.6);
+    assert_eq!(rig.range(), (from, to));
+    wheel(&mut rig, over, -0.6);
+    assert_eq!(rig.range(), (from.add_days(7), to.add_days(7)));
+}
+
+#[test]
+fn a_notch_on_and_one_back_is_still_the_same_month() {
+    let mut rig = Rig::sample();
+    rig.run("view.goToDate", json!({"date": "2026-12-15"}));
+    rig.run("view.month", json!({}));
+    let shown = rig.range();
+    let over = rig.day("day", d(2026, 12, 16)).unwrap().center();
+    wheel(&mut rig, over, -1.0);
+    wheel(&mut rig, over, 1.0);
+    assert_eq!(rig.range(), shown);
+    rig.run("view.month", json!({}));
+    assert_eq!(rig.range(), shown, "December, not the month its first week begins in");
+}
+
+#[test]
+fn the_wheel_leaves_a_title_being_typed() {
+    let mut rig = Rig::sample();
+    rig.run("view.month", json!({}));
+    let shown = rig.range();
+    let first = rig.day("day", d(2026, 9, 27)).unwrap().center();
+    rig.click(first, 1);
+    rig.type_text("Dentist");
+    wheel(&mut rig, first, -1.0);
+    assert_eq!(rig.range(), shown);
+    let typed = rig.slot().and_then(|slot| slot.text);
+    assert_eq!(typed.as_deref(), Some("Dentist"));
+}
