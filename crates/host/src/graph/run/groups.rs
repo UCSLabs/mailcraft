@@ -293,7 +293,7 @@ fn read(
     let room = super::MAX_OTHER_CALENDARS.saturating_sub(out.more_events.len());
     for (address, id) in groups.into_iter().take(room) {
         let series = series_of(ask, &address).unwrap_or_default();
-        let query = graph::EventsQuery { calendar: opened_id(&address), from, to, series, shared: String::new(), group: id };
+        let query = graph::EventsQuery { calendar: opened_id(&address), from, to, reminders: Vec::new(), series, shared: String::new(), group: id };
         match graph::events_in(&access, &query) {
             Ok(events) => {
                 log::info!("calendar: a group's calendar came down: {} events (all of them: {})", events.events.len(), events.complete);

@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 
+use mailcraft_model::remote_reminders::ReminderDo;
 use mailcraft_model::search::Suggestion;
 use mailcraft_model::{AccountChoice, Address};
 use serde_json::{Value, json};
@@ -897,8 +898,18 @@ pub struct Reminder {
 
 /// The reminders that are due at `now` (local time): occurrences that are inside their reminder
 /// time, and those that ended less than a day ago (a reminder stays until someone dismisses it,
-/// which the window that shows them remembers). Soonest first, a hundred at most.
+/// which the window that shows them remembers), less what rests: dismissed or put off where its
+/// server knows of it, here or in Outlook ([`super::calendar_reminders::settled`], #2860). Soonest
+/// first, a hundred at most.
 pub fn due_reminders(s: &Session, now: mailcraft_time::DateTime) -> Vec<Reminder> {
+    let mut due = all_due(s, now);
+    due.retain(|r| !super::calendar_reminders::rests(s, r.event, r.start));
+    due.truncate(100);
+    due
+}
+
+/// [`due_reminders`] with those that rest among them, however many there are.
+pub(crate) fn all_due(s: &Session, now: mailcraft_time::DateTime) -> Vec<Reminder> {
     // A reminder is at most four weeks ahead of its event.
     let (from, to) = (now.date.add_days(-1), now.date.add_days(29));
     let mut due: Vec<Reminder> = Vec::new();
@@ -931,7 +942,6 @@ pub fn due_reminders(s: &Session, now: mailcraft_time::DateTime) -> Vec<Reminder
         }
     }
     due.sort_by_key(|r| (r.start, r.event));
-    due.truncate(100);
     due
 }
 
@@ -976,12 +986,16 @@ pub fn upcoming_reminders(s: &Session, now: mailcraft_time::Timestamp, limit: us
         }
         for o in e.occurrences_in(from, to, &here) {
             let starts = instant(o.start);
-            if starts <= now {
+            // (Dismissed or put off, here or in Outlook, #2860: put off till after it has started,
+            // it is still to come.)
+            let settled = super::calendar_reminders::settled(s, e.id, o.start);
+            let until = settled.map_or(0, |settled| settled.until);
+            if starts.max(until) <= now || settled.is_some_and(|settled| settled.action == ReminderDo::Dismiss) {
                 continue;
             }
             found.push(Upcoming {
                 what: UpcomingFor::Event { event: e.id, start: o.start, all_day: e.all_day, location: e.location.clone() },
-                at: starts.saturating_sub(i64::from(ahead).saturating_mul(60)),
+                at: starts.saturating_sub(i64::from(ahead).saturating_mul(60)).max(until),
                 starts,
                 title: e.title.clone(),
             });

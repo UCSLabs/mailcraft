@@ -743,6 +743,8 @@ fn graph_sending_reserving(
     // The series the mailbox expects in each calendar's stretch: asked about by name when the
     // stretch brings nothing of them.
     let expected = |calendar: &str| request.asks.iter().find(|ask| ask.calendar == calendar).map(|ask| ask.series.clone()).unwrap_or_default();
+    // (And the events there whose reminders are due here: asked when each reminds next, #2860.)
+    let reminding = |calendar: &str| request.asks.iter().find(|ask| ask.calendar == calendar).map(|ask| ask.reminders.clone()).unwrap_or_default();
     // Which calendars the account has, and in which groups: with the wide stretch.
     let mut others: Vec<String> = request.asks.iter().map(|ask| ask.calendar.clone()).filter(|calendar| !calendar.is_empty()).collect();
     if request.directory && !refused {
@@ -788,7 +790,15 @@ fn graph_sending_reserving(
         let shared = shared_address.clone().unwrap_or_default();
         // (A shared mailbox's main calendar when it is ticked.)
         let wants_main = shared_address.is_none() || request.asks.iter().any(|ask| ask.calendar.is_empty());
-        let main = graph::EventsQuery { calendar: String::new(), from, to, series: expected(""), shared: shared.clone(), group: String::new() };
+        let main = graph::EventsQuery {
+            calendar: String::new(),
+            from,
+            to,
+            series: expected(""),
+            reminders: reminding(""),
+            shared: shared.clone(),
+            group: String::new(),
+        };
         let days = |instant: i64| mailcraft_time::DateTime::from_timestamp(instant, 0).date.iso();
         match wants_main.then(|| graph::events_in(&access, &main)) {
             None => {}
@@ -813,8 +823,15 @@ fn graph_sending_reserving(
             if refused {
                 break;
             }
-            let query =
-                graph::EventsQuery { calendar: calendar.clone(), from, to, series: expected(calendar), shared: shared.clone(), group: String::new() };
+            let query = graph::EventsQuery {
+                calendar: calendar.clone(),
+                from,
+                to,
+                series: expected(calendar),
+                reminders: reminding(calendar),
+                shared: shared.clone(),
+                group: String::new(),
+            };
             match graph::events_in(&access, &query) {
                 Ok(events) => {
                     log::info!(

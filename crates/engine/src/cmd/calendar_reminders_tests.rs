@@ -14,32 +14,32 @@ use crate::Session;
 use crate::cmd::remote::{apply_event_outcomes, apply_events, event_upload, events_waiting};
 
 /// A zone four hours behind UTC.
-const OFFSET: i32 = -240;
+pub(super) const OFFSET: i32 = -240;
 
 /// An instant, by the clock in UTC.
-fn at(month: u8, day: u8, hour: u8, minute: u8) -> Timestamp {
+pub(super) fn at(month: u8, day: u8, hour: u8, minute: u8) -> Timestamp {
     DateTime::new(Date::new(2026, month, day).unwrap(), hour, minute, 0).unwrap().to_timestamp(0)
 }
 
 /// Wednesday 2026-10-14, 08:50 here.
-fn now() -> Timestamp {
+pub(super) fn now() -> Timestamp {
     at(10, 14, 12, 50)
 }
 
-struct Rig {
-    s: Session,
-    account: Id,
+pub(super) struct Rig {
+    pub(super) s: Session,
+    pub(super) account: Id,
     /// "Budget review", once, at nine here today.
-    once: Id,
+    pub(super) once: Id,
     /// The stand-up: Monday, Wednesday and Friday at nine here, from Monday the 5th.
-    series: Id,
+    pub(super) series: Id,
     /// An event of the mailbox's own calendar, which no server keeps.
-    local: Id,
+    pub(super) local: Id,
 }
 
 /// What the server has in October: "Budget review" and the stand-up, whose occurrence of the day
 /// `later` was put off by an hour on its own.
-fn october(account: Id, later: Option<u8>) -> EventsDownload {
+pub(super) fn october(account: Id, later: Option<u8>) -> EventsDownload {
     let event = |id: &str, title: &str, start: Timestamp| RemoteEvent {
         id: id.into(),
         change_key: format!("ck-{id}"),
@@ -77,7 +77,7 @@ fn october(account: Id, later: Option<u8>) -> EventsDownload {
     }
 }
 
-fn rig() -> Rig {
+pub(super) fn rig() -> Rig {
     let mut s = Session::at(Mailbox::with_local_account("Ann", "ann@example.org"), now(), OFFSET);
     let local =
         s.run("calendar.new", &json!({"title": "Walk", "start": "2026-10-14T09:00", "end": "2026-10-14T10:00"})).unwrap()["id"].as_u64().unwrap();
@@ -91,12 +91,12 @@ fn rig() -> Rig {
     Rig { s, account, once, series, local }
 }
 
-fn run(s: &mut Session, id: &str, params: Value) -> Value {
+pub(super) fn run(s: &mut Session, id: &str, params: Value) -> Value {
     s.run(id, &params).unwrap_or_else(|e| panic!("{id} {params}: {e}"))
 }
 
 /// The answer of a server that said `result` to every reminder action of the upload.
-fn answer(s: &Session, account: Id, result: EventResult) -> EventsUploaded {
+pub(super) fn answer(s: &Session, account: Id, result: EventResult) -> EventsUploaded {
     let upload = event_upload(s, account).unwrap();
     let outcome = |action: &ReminderAction| ReminderOutcome { action: action.clone(), result, error: "said no".into(), ..Default::default() };
     EventsUploaded { account, email: "ada@example.org".into(), reminders: upload.reminders.iter().map(outcome).collect(), ..Default::default() }

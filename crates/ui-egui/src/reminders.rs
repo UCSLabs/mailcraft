@@ -5,7 +5,8 @@
 //! (`view::due_reminders`); what was dismissed is kept with the window's settings, what was put
 //! off only for this run. The server that keeps a Microsoft account's events is told of both
 //! (`calendar.dismissReminder`, `calendar.snoozeReminder`, #2860), so that Outlook on the owner's
-//! other devices doesn't raise the reminder again.
+//! other devices doesn't raise the reminder again; those the engine keeps in the mailbox file too,
+//! with what was done in Outlook, and they rest there: a Snooze of them outlasts a restart.
 //!
 //! The window is drawn in a pass of its own (a deferred viewport), not inside the main window's:
 //! a compositor gives a minimized window no frames (KDE Plasma and others on Wayland), and the
@@ -180,7 +181,9 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     refresh(app);
     let mut fresh = Vec::new();
     for r in &app.reminders.showing {
-        if app.reminders.announced.insert(key_of(app, r)) {
+        // (One that was put off, here or in Outlook, is told of again when it is back.)
+        let until = calendar_reminders::settled(&app.session, r.event, r.start).map_or(0, |settled| settled.until);
+        if app.reminders.announced.insert(if until == 0 { key_of(app, r) } else { format!("{}/{until}", key_of(app, r)) }) {
             fresh.push(r.clone());
         }
     }
@@ -332,11 +335,17 @@ pub fn snooze(app: &mut MailApp, one: Option<(u64, &str)>, minutes: u64) -> usiz
 
 /// [`snooze`] on this computer only: closing the window is no answer to a reminder, and no server
 /// is told of it. Told, it would ring again on every device of the owner's, also what they had put
-/// off for longer or dismissed on another one since.
+/// off for longer or dismissed on another one since. (What a Snooze told the servers
+/// of rests by the engine's word already, and comes up when that says: Outlook may give it another
+/// time.)
 fn put_off(app: &mut MailApp, one: Option<(u64, &str)>, minutes: u64) -> usize {
     let until = now_ms() + minutes.clamp(1, 10_080) as f64 * 60_000.0;
-    let keys: Vec<String> = named(app, one).iter().map(|(event, occurrence)| key(app, *event, occurrence)).collect();
-    let mut n = keys.len();
+    let named = named(app, one);
+    let mut n = named.len();
+    let rests =
+        |event: u64, start: &str| mailcraft_time::parse_iso(start).is_some_and(|(start, _)| calendar_reminders::rests(&app.session, event, start));
+    let keys: Vec<String> =
+        named.iter().filter(|(event, start)| !rests(*event, start)).map(|(event, occurrence)| key(app, *event, occurrence)).collect();
     for k in keys {
         // Due again once the time is up: told of again then.
         app.reminders.announced.remove(&k);

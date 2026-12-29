@@ -469,6 +469,10 @@ pub struct EventsDownload {
     /// are empty.
     #[serde(skip_serializing_if = "is_false")]
     pub unchanged: bool,
+    /// When the events that were asked about ([`CalendarAsk::reminders`]) remind next. One the
+    /// server didn't answer for isn't here, and that says nothing of its reminder.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reminders: Vec<crate::remote_reminders::ReminderState>,
 }
 
 impl EventsDownload {
@@ -1225,6 +1229,11 @@ pub struct CalendarAsk {
     /// The series the mailbox has in that calendar that should happen in the stretch, by what
     /// the server calls them: one the stretch brings nothing of is asked about by name.
     pub series: Vec<String>,
+    /// The events and series of that calendar whose reminders are due here, by what the server
+    /// calls them: it is asked when each reminds next ([`EventsDownload::reminders`], #2860). For
+    /// a Microsoft 365 account's own calendars alone.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reminders: Vec<String>,
 }
 
 /// What stands before the address in the id of a calendar that was opened by address (Open

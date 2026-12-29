@@ -11,6 +11,11 @@
 //! event, nothing of the event changes, here or there: whatever the server says, the reminder
 //! stays dismissed (or put off) here, and nothing is put back.
 //!
+//! What was done with a reminder elsewhere, in Outlook, comes back with the calendar: when each
+//! asked-for event reminds next, as its server says ([`ReminderState`]). Which reminders rest here
+//! for that, or because the owner dismissed or snoozed them here, is kept beside the events
+//! ([`crate::Mailbox::reminders_settled`]).
+//!
 //! All of it is hostile: it comes from a mailbox file, or from a host's answer.
 //! [`ReminderAction::tidy`] cuts it to size before any of it is kept or sent.
 
@@ -32,6 +37,12 @@ pub const MAX_REMINDER_TRIES: u32 = 8;
 pub const MAX_REMINDER_AGE: Timestamp = 14 * 86_400;
 /// The longest a reminder is put off (seconds): a week, as the window offers.
 pub const MAX_SNOOZE: Timestamp = 7 * 86_400;
+/// Most events a host is asked about at once, for what was done with their reminders elsewhere
+/// ([`crate::remote::CalendarAsk::reminders`]): as many as the reminders window shows.
+pub const MAX_REMINDER_ASKS: usize = 100;
+/// Most reminders that are kept as dismissed or snoozed ([`crate::Mailbox::reminders_settled`]):
+/// the oldest give way.
+pub const MAX_REMINDERS_SETTLED: usize = 400;
 /// Longest text kept of why a server didn't take an action.
 const MAX_WHY: usize = 300;
 
@@ -85,6 +96,10 @@ pub struct ReminderAction {
     /// Why it couldn't be done the last time, in words for the owner; never anything that was sent.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
+    /// Of one that is kept ([`crate::Mailbox::reminders_settled`]): it is as its server says, not
+    /// only as the owner did it here. What a server said, it may take back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub heard: bool,
 }
 
 fn is_zero(t: &Timestamp) -> bool {
@@ -160,6 +175,43 @@ pub(crate) fn repair(actions: &mut Vec<ReminderAction>) -> bool {
     let over = actions.len().saturating_sub(MAX_REMINDER_ACTIONS);
     actions.drain(..over);
     *actions != was
+}
+
+/// The dismissed and snoozed reminders `settled` as a mailbox file has them, cut to size as
+/// [`repair`] does; but a server may have put a reminder off for longer than the window here offers.
+/// Answers whether anything changed.
+pub(crate) fn repair_settled(settled: &mut Vec<ReminderAction>) -> bool {
+    let was = settled.clone();
+    for one in settled.iter_mut() {
+        let until = one.until.max(0);
+        one.tidy();
+        if one.action == ReminderDo::Snooze {
+            one.until = until;
+        }
+    }
+    settled.retain(ReminderAction::names_one);
+    let over = settled.len().saturating_sub(MAX_REMINDERS_SETTLED);
+    settled.drain(..over);
+    *settled != was
+}
+
+/// When an event, or a series, reminds next, as its server says: what was asked for by name
+/// ([`crate::remote::CalendarAsk::reminders`]). Outlook moves that time on when a reminder is
+/// snoozed, and for a series when one is dismissed (to the next occurrence's). It says nothing
+/// else of the event, and nothing of the event is changed for it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ReminderState {
+    /// What the server calls the event, or the series.
+    pub event: String,
+    /// When its reminder comes up next (Unix seconds).
+    pub signal: Timestamp,
+    /// The time zone it was made in, as the server names it: a whole day begins there.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub zone: String,
+    /// When the host began to ask (Unix seconds, this computer's clock): what the owner did with
+    /// the reminder here since then counts, not this. 0 (not said) is taken for never.
+    pub read_at: Timestamp,
 }
 
 /// What became of one [`ReminderAction`], with the action itself: the mailbox may have moved on
