@@ -191,27 +191,19 @@ fn a_password_turned_down_is_forgotten_and_a_failed_read_waits() {
     assert!(a.passwords.contains_key(&account));
 }
 
-/// A read is turned down after the owner gave another password (in Account Settings, say): that one
-/// is kept and read with next, and the refused one leaves the credential store.
+/// The owner saved a new password in Account Settings while the read went with the one before: only
+/// the one the read went with was turned down, so the new one stays and the account isn't held back.
 #[test]
-fn a_password_given_while_a_read_is_turned_down_is_kept() {
-    let (mut a, account, asked) = app(|request| EwsDirectoryResult { account: request.account, auth_refused: true, ..Default::default() });
-    let store = Arc::new(crate::refused_sign_in::tests::Kept::default());
-    a.services.secrets = Some(store.clone());
-    let used = a.session.mailbox.account(account).map(|kept| MailApp::secret_key("password", kept)).unwrap();
-    store.0.lock().unwrap().insert(used, "not-a-real-password".into());
+fn a_password_typed_meanwhile_is_kept_when_the_one_before_is_turned_down() {
+    let (mut a, account, _) = app(|request| EwsDirectoryResult { account: request.account, auth_refused: true, ..Default::default() });
     assert!(a.ews_calendar_tick_at(0.0));
-    a.passwords.insert(account, "another-made-up-one".into());
+    a.adopt_password(account, "a newer password".into());
     a.poll_ews_calendar(1.0);
-    assert_eq!(a.passwords.get(&account).map(|kept| kept.as_str()), Some("another-made-up-one"));
-    assert!(!a.jmap_refused.contains(&account), "it hasn't been tried yet");
-    crate::refused_sign_in::tests::settle(&mut a);
-    assert!(store.0.lock().unwrap().is_empty(), "the refused one isn't read again at the next start");
-    assert!(a.ews_calendar_tick_at(2.0), "read again at once");
-    assert_eq!(asked.borrow().len(), 2);
-    a.poll_ews_calendar(3.0);
-    assert!(!a.passwords.contains_key(&account) && a.jmap_refused.contains(&account), "the new one was tried, and refused");
-    assert!(!a.ews_calendar_tick_at(4.0), "and nothing is tried again by itself");
+    assert_eq!(a.passwords.get(&account).map(|p| p.to_string()).as_deref(), Some("a newer password"));
+    assert!(!a.jmap_refused.contains(&account) && !a.ews_refused.contains(&account), "the new one wasn't tried");
+    assert!(!a.session.mailbox.account(account).unwrap().sign_in_needed);
+    // The next read goes with it.
+    assert!(a.ews_calendar_tick_at(2.0));
 }
 
 /// What another mailbox's read brings is nobody's.
@@ -266,6 +258,17 @@ fn an_answer_for_the_user_name_the_account_had_before_is_dropped() {
     assert!(a.ews_calendar_tick_at(0.0));
     a.poll_ews_calendar(1.0);
     assert!(a.passwords.contains_key(&account));
+}
+
+/// Nor what a read that began with another trusted certificate says of the sign-in (#1556 review).
+#[test]
+fn a_password_turned_down_with_another_certificate_is_kept() {
+    let (mut a, account, _) = app(|request| EwsDirectoryResult { account: request.account, auth_refused: true, ..Default::default() });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.session.mailbox.account_mut(account).unwrap().ews.as_mut().unwrap().trusted = "ab".repeat(32);
+    a.poll_ews_calendar(1.0);
+    assert!(a.passwords.contains_key(&account));
+    assert!(!a.session.mailbox.account(account).unwrap().sign_in_needed);
 }
 
 /// A result dropped as another server's or user's is a read that failed: it waits as one does, and
