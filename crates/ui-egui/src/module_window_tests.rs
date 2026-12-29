@@ -161,8 +161,9 @@ fn the_main_window_and_a_calendar_go_to_days_of_their_own() {
     click(&mut h, at);
     assert_ne!(says(&mut h, w)["date"], start);
     assert_eq!((h.state().session.view.calendar, h.state().session.view.date), (CalView::Week, main));
-    // And by the keyboard: Ctrl+Alt+1 is the Day view, of the window that has it.
-    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::ALT, Key::Num1);
+    // And by the keyboard: Ctrl+Alt+1 (Cmd+Ctrl+1 on a Mac) is the Day view, of the window that has it.
+    let mac = cfg!(target_os = "macos");
+    h.key_press_modifiers(Modifiers { alt: !mac, ctrl: true, shift: false, mac_cmd: mac, command: true }, Key::Num1);
     h.run_steps(3);
     assert_eq!((says(&mut h, w)["view"].clone(), h.state().session.view.calendar), (json!("day"), CalView::Week));
 }

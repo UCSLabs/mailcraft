@@ -535,7 +535,10 @@ impl MailApp {
                     // (A light look at the folder on screen is quiet when it fails too: the log has it.)
                     let quiet_look = self.folder_look_running(account);
                     self.session.end_run_unfinished(account);
-                    self.archive_run_ended(account, false, &[]);
+                    // (One that only went up read nothing, #3486.)
+                    if !self.ews_run_marks.0 {
+                        self.archive_run_ended(account, false, &[]);
+                    }
                     let then = self.folder_look_ended(account);
                     self.sync_rx = None;
                     // A piece said the password was turned down before it stopped (#1556): it goes
@@ -710,10 +713,12 @@ impl MailApp {
             }
             // (Stopped to make way for something that goes first, and started again after it, a
             // read isn't a failed one: it goes on when it starts again, #1834 review. Stopped by
-            // the owner, or by anything else, it is.)
+            // the owner, or by anything else, it is. One that only went up read nothing, and says
+            // nothing of the reads, #3486.)
+            let push_only = self.ews_run_marks.0;
             let stopped = std::mem::take(&mut self.ews_run_stopped);
             let trouble = std::mem::take(&mut self.ews_run_trouble);
-            if !(restarts && stopped && !trouble) {
+            if !push_only && !(restarts && stopped && !trouble) {
                 self.archive_run_ended(account, !trouble && !stopped, &said);
             }
             self.sync_sign_in_over();

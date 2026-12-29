@@ -552,9 +552,10 @@ impl MailApp {
             self.note_ews_part_ended(account, &said);
         }
         // (An online archive is judged by the whole run, as the first run's is, [`MailApp::poll_ews`]:
-        // one called off to be started again and stopped, with nothing wrong, is no failed read.)
+        // one called off to be started again and stopped, with nothing wrong, is no failed read. One
+        // that only went up read nothing, and says nothing of the reads, #3486.)
         let (trouble, halted) = self.ews_extra.get(at).map_or((true, true), |run| (run.trouble, run.halted));
-        if !(called_off && halted && !trouble) {
+        if !push_only && !(called_off && halted && !trouble) {
             let said = self.ews_extra.get_mut(at).map(|run| std::mem::take(&mut run.said)).unwrap_or_default();
             self.archive_run_ended(account, !trouble && !halted, &said);
         }

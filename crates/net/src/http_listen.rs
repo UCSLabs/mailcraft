@@ -112,9 +112,10 @@ pub(crate) struct Flow {
 
 /// A connection to `url`'s server (TLS shaken hands over included), all of it by `until`; while it
 /// is made, `stop` is looked at a few times a second, and once it says so the call ends
-/// ([`is_stopped`]) and the connection that was being made is given up, whatever step it is at.
-/// The name lookup and the TCP connect run on a thread of their own, which ends by `until` too and
-/// holds nothing of the caller's.
+/// ([`is_stopped`]) and the connection that was being made is given up.
+/// The name lookup, the TCP connect and the handshake run on a thread of their own, which holds
+/// nothing of the caller's and may outlive the call: a name lookup, or a connect to one address,
+/// that is under way isn't cut short. Nothing is begun after it.
 pub(crate) fn connect(
     url: &Url,
     tls: Option<std::sync::Arc<rustls::ClientConfig>>,
@@ -130,7 +131,7 @@ pub(crate) fn connect(
             let _ = tx.send(connect_until(&own, until, tls, &flag));
         })
         .map_err(|_| problem("couldn't start a connection"))?;
-    // (The thread ends by `until` by itself; a moment more for its answer to come.)
+    // (The thread ends by `until` by itself, unless a name lookup holds it up; a moment more for its answer to come.)
     let last = until.checked_add(LOOK * 2).unwrap_or(until);
     loop {
         match rx.recv_timeout(LOOK) {

@@ -115,10 +115,15 @@ impl SaslFailure {
 /// What a token sign-in the server refused says: when the server's reasons (`failure`) are that
 /// the token doesn't cover mail, that, in words of our own ([`ProtoError::is_scope_missing`]
 /// tells it from anything a server can write: renewing the token is no cure, #1844 review);
-/// else `otherwise`, the server's refusal.
+/// else `otherwise`, the server's refusal. How the server answered goes with our words too, for the
+/// log (#3479).
 pub(crate) fn refusal(failure: Option<&SaslFailure>, otherwise: ProtoError) -> ProtoError {
     if failure.is_some_and(SaslFailure::scope_missing) {
-        return ProtoError::Auth(scope_missing_said());
+        let said = scope_missing_said();
+        return ProtoError::Auth(match otherwise.reason().server_answer() {
+            Some((status, command)) => said.answered(status, command),
+            None => said,
+        });
     }
     otherwise
 }

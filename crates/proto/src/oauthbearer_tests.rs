@@ -159,6 +159,9 @@ fn imap_says_a_missing_scope_as_one_and_a_server_cant_pretend_it() {
     assert!(err.is_scope_missing(), "{err:?}");
     assert!(!format!("{err} {err:?}").contains(TOKEN));
     let ours = crate::oauthbearer::scope_missing_said().to_string();
+    // How the server answered is kept for the log, and what the owner reads is ours alone (#3479).
+    assert_eq!(err.reason().server_answer(), Some(("NO", Some("AUTHENTICATE"))));
+    assert_eq!(err.reason().to_string(), ours);
     let mut s = Script::new(format!("+ \r\nA0001 NO {ours}\r\n"));
     let err = Imap::resume(&mut s).authenticate_oauthbearer("alice", "mail.example.org", 993, TOKEN).unwrap_err();
     assert!(matches!(&err, ProtoError::Auth(_)) && !err.is_scope_missing(), "{err:?}");
