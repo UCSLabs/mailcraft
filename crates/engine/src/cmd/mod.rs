@@ -82,6 +82,8 @@ pub mod dav_sync;
 #[cfg(test)]
 mod dav_sync_tests;
 #[cfg(test)]
+mod dav_two_way_tests;
+#[cfg(test)]
 mod default_account_tests;
 #[cfg(test)]
 mod delivery_receipt_tests;
@@ -92,6 +94,8 @@ mod device_limits_relist_tests;
 mod device_limits_tests;
 #[cfg(test)]
 mod draft_line_tests;
+#[cfg(test)]
+mod draft_signature_tests;
 pub mod edit;
 pub mod encrypting;
 #[cfg(test)]
@@ -308,6 +312,8 @@ pub mod tasks;
 pub mod tasks_remote;
 #[cfg(test)]
 mod tasks_remote_tests;
+#[cfg(test)]
+mod tasks_repeat_tests;
 #[cfg(test)]
 mod tasks_tests;
 mod thread_ids;
@@ -675,9 +681,8 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
     }
 }
 
-/// [`select_after_removal`], what it selects left as it is, not marked read: for Reply and
-/// Delete, whose reply is usually written in the reading pane. Whether the selection changed (a
-/// message of it was removed).
+/// [`select_after_removal`], what it selects left as it is, not marked read. Whether the
+/// selection changed (a message of it was removed).
 pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], removed: &[Id]) -> bool {
     let gone: HashSet<Id> = removed.iter().copied().collect();
     if !s.sel.messages.iter().any(|id| gone.contains(id)) {
