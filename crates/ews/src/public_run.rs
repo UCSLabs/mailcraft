@@ -787,7 +787,15 @@ impl<E: HttpExchange> Run<'_, E> {
             let answer = self.read_public_book(request, id, picked, room.share(1), out, room).await;
             // (What this read brought stands where the empty one did.)
             if out.contacts.len() > before {
+                // (What the first read was told is gone stays said, also where this one was
+                // stopped before it got so far (CodeRabbit on #3243).)
+                let told = out.contacts.get_mut(place).map(|d| std::mem::take(&mut d.gone)).unwrap_or_default();
                 out.contacts.swap_remove(place);
+                if let Some(again) = out.contacts.get_mut(place) {
+                    again.gone.extend(told);
+                    again.gone.sort();
+                    again.gone.dedup();
+                }
                 pending.retain(|(download, ..)| *download != place);
                 cut.remove(&at);
                 short.remove(&at);

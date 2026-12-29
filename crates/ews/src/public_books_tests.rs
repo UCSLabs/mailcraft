@@ -34,6 +34,8 @@ struct Books {
     grows: bool,
     /// A book's list is given once: asked for again, it is turned down.
     lists_once: bool,
+    /// Once this book's list was asked for again, the sign-in is turned down for its contacts.
+    stops_again: Option<&'static str>,
     /// Each request's body, with the mailbox its routing fields name.
     asked: Mutex<Vec<(Option<String>, String)>>,
 }
@@ -51,6 +53,7 @@ impl Books {
             stops_list: None,
             grows: false,
             lists_once: false,
+            stops_again: None,
             asked: Mutex::default(),
         }
     }
@@ -104,7 +107,11 @@ impl HttpExchange for Books {
         let answer = self.answer(&body);
         let named: Vec<&str> = body.split("Id=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
         let stops_list = self.stops_list.is_some_and(|from| body.contains("<m:FindItem") && listed_from(&body) >= from);
-        let stops = stops_list || self.stops.is_some_and(|stops| named == [stops]);
+        let listed_twice = |book: &str| {
+            self.asked().iter().filter(|(_, asked)| asked.contains("<m:FindItem") && asked.contains(&format!("Id=\"{book}\""))).count() > 1
+        };
+        let stops_again = body.contains("<m:GetItem") && self.stops_again.is_some_and(listed_twice);
+        let stops = stops_list || stops_again || self.stops.is_some_and(|stops| named == [stops]);
         self.asked.lock().unwrap().push((request.field("X-PublicFolderMailbox").map(str::to_owned), body));
         Ok(HttpResponse::new(if stops { 401 } else { 200 }, answer.into_bytes()))
     }
@@ -222,6 +229,25 @@ fn a_book_that_cannot_be_read_again_is_told_of_once() {
     assert!(!of(&out, "pf-big").complete);
     assert_eq!(out.errors.len(), 1, "{:?}", out.errors);
     assert!(out.errors[0].contains("may be gone"), "{:?}", out.errors);
+}
+
+/// A second read stopped before it got to the contacts: what the first was told is gone still is
+/// (CodeRabbit on #3243).
+#[test]
+fn a_second_read_that_is_stopped_keeps_what_the_first_was_told_is_gone() {
+    // (A whole batch of ones that are gone, asked one by one, and then the one that doesn't fit.)
+    let mut gone = ids("gone", crate::directory::GET_BATCH);
+    let listed: Vec<String> = gone.iter().cloned().chain(["b".repeat(600)]).collect();
+    let named: Vec<&str> = gone.iter().map(String::as_str).collect();
+    let mut server = Books::new(vec![("pf-big", listed), ("pf-a", Vec::new())], &named, 512);
+    server.stops_again = Some("pf-big");
+    let request = EwsDirectoryRequest { public: vec![book("pf-big"), book("pf-a")], ..request() };
+    let (out, through) = read_until(&server, &request, &mut ContactsRoom::sized(100, 2_000), &[], 0);
+    assert!(!through, "the sign-in was turned down");
+    let big = of(&out, "pf-big");
+    gone.sort();
+    assert_eq!((big.complete, &big.gone), (false, &gone));
+    assert_eq!(out.contacts.len(), 2, "each book is told once");
 }
 
 /// A run that holds all it may asks nothing more of the server: each book is told as unread, and

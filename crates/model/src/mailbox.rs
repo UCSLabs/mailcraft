@@ -5865,7 +5865,19 @@ impl Mailbox {
             }
         };
         let gone = |c: &Contact| c.folder != 0 && !folders.contains(&c.folder);
-        let lost: Vec<Id> = self.contacts.values().filter(|c| gone(c) || astray(c)).map(|c| c.id).collect();
+        // (Where a mirror was dropped too, a contact of an account whose own book was refused under
+        // the number, left to another account's, is not filed there: it is kept on this computer
+        // (CodeRabbit on #3243).)
+        let standing: HashSet<(Id, Id)> = self.contact_folders.iter().map(|f| (f.id, f.account)).collect();
+        let displaced = |c: &Contact| {
+            let names = meant(c.origin.account, at_old_contacts.contains(&c.id));
+            names != 0
+                && !kept_apart_contacts.contains(&c.id)
+                && dropped_mirrors.contains(&c.folder)
+                && dropped_plain.get(&c.folder).is_some_and(|s| s.contains(&names))
+                && !standing.contains(&(c.folder, names))
+        };
+        let lost: Vec<Id> = self.contacts.values().filter(|c| gone(c) || astray(c) || displaced(c)).map(|c| c.id).collect();
         let homeless: Vec<(Id, Id)> = self
             .contacts
             .values()

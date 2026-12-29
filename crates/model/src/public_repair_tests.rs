@@ -4006,8 +4006,8 @@ fn an_ordinary_book_beyond_its_cap_does_not_take_the_number_behind_a_picked_mirr
 }
 
 /// An ordinary book takes a mirror's number, and a second one of the mirror's own account is refused
-/// under it: a contact of that account may be of the refused book, so it stays, as it does when the
-/// ordinary book was saved first (CodeRabbit on #3243).
+/// under it: a contact of that account may be of the refused book, so it is kept on this computer,
+/// not filed in the other account's book, whichever was saved first (CodeRabbit on #3243).
 #[test]
 fn a_replaced_mirror_counts_among_the_rows_that_shared_its_number() {
     use crate::contact_sync::{ContactFolder, FolderOwner};
@@ -4027,7 +4027,8 @@ fn a_replaced_mirror_counts_among_the_rows_that_shared_its_number() {
             mb.add_contact(Contact { folder: 46, origin: Origin { account: 8, id: "c-b1".into(), ..Default::default() }, ..Default::default() });
         mb.repair();
         assert_eq!(mb.contact_folders.iter().filter(|f| f.id == 46).map(|f| f.account).collect::<Vec<_>>(), [7]);
-        assert!(mb.contact(either).is_some(), "it may be of Bob's own book: kept");
+        let kept = mb.contact(either).expect("it may be of Bob's own book: kept");
+        assert!(kept.folder == 0 && kept.origin.is_local(), "on this computer: {} {:?}", kept.folder, kept.origin);
     }
 }
 
