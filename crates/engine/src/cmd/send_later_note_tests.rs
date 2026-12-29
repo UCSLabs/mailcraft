@@ -20,11 +20,13 @@ use super::*;
 
 const T0: i64 = 1_800_000_000;
 
-/// [`Session::send_later_note`] as it was before #2594: a walk over every message.
+/// [`Session::send_later_note`] as it was before #2594: a walk over every message. (What Undo Send
+/// waits on is left out only while its wait runs, #3537.)
 fn note_before(s: &Session) -> Option<SendLaterNote> {
     let now = s.now();
     let mut note = SendLaterNote::default();
-    for m in s.mailbox.messages.values().filter(|m| m.send_at.is_some() && Some(m.id) != s.undo_send && waits_in_outbox(s, m)) {
+    let on_the_bar = s.undo_send_wait().map(|(id, _)| id);
+    for m in s.mailbox.messages.values().filter(|m| m.send_at.is_some() && Some(m.id) != on_the_bar && waits_in_outbox(s, m)) {
         let Some(at) = m.send_at else { continue };
         if at > now {
             note.waiting = note.waiting.saturating_add(1);

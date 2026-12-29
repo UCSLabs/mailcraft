@@ -294,8 +294,10 @@ impl Session {
             }
             None => mb.messages.values().collect(),
         };
-        // (What waits for Undo Send isn't delayed mail: the bar says so.)
-        for m in outboxed.into_iter().filter(|m| m.send_at.is_some() && Some(m.id) != self.undo_send && waits_in_outbox(self, m)) {
+        // (What waits for Undo Send isn't delayed mail while the bar says so. Once its wait is over
+        // the bar is gone, and it is late like any other, #3537.)
+        let on_the_bar = self.undo_send_wait().map(|(id, _)| id);
+        for m in outboxed.into_iter().filter(|m| m.send_at.is_some() && Some(m.id) != on_the_bar && waits_in_outbox(self, m)) {
             let Some(at) = m.send_at else { continue };
             if at > now {
                 note.waiting = note.waiting.saturating_add(1);

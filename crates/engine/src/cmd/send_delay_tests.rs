@@ -199,3 +199,28 @@ fn undo_send_gives_the_message_back_unchanged() {
     );
     assert_eq!(c.account, before.account);
 }
+
+/// The bar speaks for the last message sent only while its wait runs. One that still hasn't gone
+/// well after it is late like any other delayed message, also when it is the only one (#3537).
+#[test]
+fn the_last_message_sent_is_late_too_once_its_wait_is_over() {
+    for count in [1usize, 2] {
+        let (mut s, a) = imap();
+        s.run("sync.waitBeforeSending", &json!({"seconds": 10})).unwrap();
+        s.run("sync.offline", &json!({"value": true})).unwrap();
+        let ids: Vec<Id> = (0..count).map(|n| send(&mut s, a, &format!("Message {n}"))).collect();
+        let last = *ids.last().unwrap();
+        // Within the wait: the last one is the bar's, those before it are the note's.
+        assert_eq!(s.undo_send_wait(), Some((last, T0 + 10)));
+        assert_eq!(s.send_later_note().map_or(0, |n| n.waiting), count - 1, "{count} sent");
+        // Due, but not late yet: neither says anything.
+        at(&mut s, T0 + 10 + LATE_AFTER - 1);
+        assert_eq!((s.undo_send_wait(), s.send_later_note()), (None, None), "{count} sent");
+        // Late: every one of them.
+        at(&mut s, T0 + 10 + LATE_AFTER);
+        assert_eq!(s.send_later_note(), Some(SendLaterNote { next: None, waiting: 0, late: count, late_account: Some(a) }));
+        // Taken back, it isn't late any more.
+        s.run("mail.cancelSend", &json!({"id": last})).unwrap();
+        assert_eq!(s.send_later_note().map_or(0, |n| n.late), count - 1, "{count} sent");
+    }
+}
