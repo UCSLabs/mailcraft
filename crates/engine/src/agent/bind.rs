@@ -182,6 +182,8 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.reportProblem"
         // The zone the calendar is shown in, which a rule reads the days mail came by (#566).
         | "view.timeZone"
+        // Whose working hours count (#2831).
+        | "view.workHours"
         // The Public keys kept (File › Options › Security, #30): the question names the key.
         | "keys.import"
         | "keys.remove"

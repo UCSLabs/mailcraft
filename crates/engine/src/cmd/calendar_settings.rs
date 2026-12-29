@@ -446,12 +446,14 @@ impl WorkHours {
         Weekday::ALL.into_iter().filter(|day| self.days.contains(day) || !self.spans(*day).is_empty()).collect()
     }
 
-    /// The working time within `day`: its own, after what the day before's leaves past midnight.
+    /// The working time within `day`: its own, after what the days before leave past midnight (two
+    /// of them: a day's hours can touch three days here).
     pub fn spans(&self, day: Weekday) -> Vec<(i64, i64)> {
-        let before = Weekday::from_index(i64::from(day.index()) - 1);
-        let late = self.each.iter().filter(|(d, ..)| *d == before).map(|(_, _, end)| (0, end - DAY_MINUTES));
-        let own = self.each.iter().filter(|(d, ..)| *d == day).map(|(_, start, end)| (*start, (*end).min(DAY_MINUTES)));
-        late.chain(own).filter(|(start, end)| start < end).collect()
+        let of = |back: i64| {
+            let (that, passed) = (Weekday::from_index(i64::from(day.index()) - back), back * DAY_MINUTES);
+            self.each.iter().filter(move |(d, ..)| *d == that).map(move |(_, start, end)| ((start - passed).max(0), (end - passed).min(DAY_MINUTES)))
+        };
+        [2, 1, 0].into_iter().flat_map(of).filter(|(start, end)| start < end).collect()
     }
 }
 

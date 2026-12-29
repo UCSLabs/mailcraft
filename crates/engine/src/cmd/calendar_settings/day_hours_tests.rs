@@ -263,6 +263,22 @@ fn work_goes_on_while_the_clocks_are_put_back() {
     assert_eq!(work_hours_on(&s, sunday).spans(Weekday::Sun), [(150, 210)]);
 }
 
+/// Work from a quarter past midnight to midnight can touch three days here, when the clocks go on
+/// meanwhile: each has its part.
+#[test]
+fn a_days_hours_can_touch_three_days_here() {
+    use Weekday::{Mon, Sat, Sun, Tue};
+    // St. John's is half an hour ahead of UTC-3 in summer and half an hour behind it in winter.
+    let sunday = Date::new(2027, 3, 14).unwrap();
+    let now = 1_805_025_600;
+    let mut s = Session::in_zone(crate::sample::mailbox(now, 0), now, mailcraft_time::Zone::named("America/St_Johns").unwrap());
+    let email = s.mailbox.accounts.first().unwrap().email.clone();
+    s.prefs.mailbox_hours = Some(MailboxHours { email, days: vec![Sun], start: 15, end: 1440, offset: Some(-180), ..Default::default() });
+    let work = work_hours_on(&s, sunday);
+    assert_eq!([Sat, Sun, Mon, Tue].map(|day| work.spans(day)), [vec![(1425, 1440)], vec![(0, 1440)], vec![(0, 30)], vec![]]);
+    assert_eq!(work.worked().len(), 3);
+}
+
 /// A Work Week shows the days worked in it, not those of the days around the date.
 #[test]
 fn a_work_week_goes_by_its_own_dates() {
@@ -281,8 +297,10 @@ fn a_work_week_goes_by_its_own_dates() {
 /// An agent reads whose working hours count; which ones do is the owner's to say.
 #[test]
 fn an_agent_asks_before_it_changes_whose_hours_count() {
-    use crate::agent::{Access, Class, classify};
+    use crate::agent::{Access, Class, Verdict, check, classify};
     let s = session();
+    // (The question is put, not refused.)
+    assert!(matches!(check(&s, "view.workHours", &json!({"own": true}), &[]), Verdict::Ask(..)));
     for params in [json!({}), json!({"own": null})] {
         assert_eq!(classify(&s, "view.workHours", &params), Access::Safe, "{params}");
     }

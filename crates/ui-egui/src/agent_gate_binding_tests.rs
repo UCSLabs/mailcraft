@@ -299,6 +299,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("tasks.fromMessage", "{}", Setup::Shared),
     ("category.rename", r#"{"from": "Shared", "to": "y"}"#, Setup::Shared),
     ("view.timeZone", r#"{"zone": "Asia/Tokyo"}"#, Setup::Days),
+    ("view.workHours", r#"{"own": true}"#, Setup::None),
     // A category made in Outlook (#661).
     ("category.set", r##"{"name": "Travel", "color": "#2E8B57", "account": $account}"##, Setup::Synced),
     ("mail.categorize", r#"{"ids": [$message], "category": "Travel"}"#, Setup::Synced),
