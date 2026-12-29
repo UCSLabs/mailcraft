@@ -596,9 +596,11 @@ fn the_options_switch_opens_replies_and_forwards_in_a_window() {
     let reply = owner(&mut h, "mail.reply", json!({"id": message}))["compose"].as_u64().unwrap();
     assert_eq!((pane(&h), h.state().ui.tab.as_str()), (Some(reply), "Message"));
     script(&mut h, "compose.close", json!({"discard": true}));
-    // File › Options › Mail.
+    // File › Options › Mail, in a window high enough to show the switch without scrolling.
+    h.set_size(egui::vec2(1400.0, 1300.0));
     script(&mut h, "ui.backstage", json!({"value": true, "page": "options"}));
     let rect = h.state().hit.rect("optionRepliesInWindow", 0).expect("the switch in File › Options");
+    assert!(h.ctx.content_rect().contains_rect(rect), "the switch is in sight: {rect:?}");
     click(&mut h, rect.center());
     assert!(h.state().ui.replies_in_window);
     script(&mut h, "ui.backstage", json!({"value": false}));
