@@ -987,6 +987,7 @@ fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, se
         answered: false,
         rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
+        routes: Default::default(),
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,
@@ -3805,49 +3806,6 @@ fn an_event_that_does_not_fit_leaves_the_places_for_later_reads() {
     room.give_back(std::slice::from_ref(&small));
     assert!(!room.spent());
     assert_eq!(room.events, 4);
-}
-
-/// A directory run over `server`, for reading one account's folders and calendars.
-fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, server: &'a E) -> crate::run::Run<'a, E> {
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    crate::run::Run {
-        client,
-        exchange: server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    }
-}
-
-fn calendar_client() -> crate::Client {
-    crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap()
-}
-
-fn find_ok(items: &str, last: bool) -> String {
-    crate::standin::response(
-        "FindItem",
-        &format!(
-            r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="{last}"><t:Items>{items}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
-        ),
-    )
 }
 
 fn get_ok(item: &str) -> String {

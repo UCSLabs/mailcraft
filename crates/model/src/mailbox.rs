@@ -7214,7 +7214,6 @@ impl Mailbox {
                 fixed.push("public folder calendar groups brought back to their label".to_string());
             }
         }
-=======
         self.clamp_organisation_domains();
         // Nothing of an online archive is kept between runs of the program (#1818).
         if self.forget_archive_mail() {

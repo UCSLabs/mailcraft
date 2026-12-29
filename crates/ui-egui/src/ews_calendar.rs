@@ -165,17 +165,19 @@ impl MailApp {
     fn ews_calendar_accounts(&self) -> impl Iterator<Item = Id> + '_ {
         self.session
             .mailbox
-            .accounts
-            .iter()
+            .account_rows()
+            .into_iter()
             .filter(|a| a.kind == AccountKind::Exchange)
             .map(|a| a.id)
             .filter(|id| !self.jmap_refused.contains(id) && !self.ews_certificate.contains_key(id))
+            .collect::<Vec<_>>()
+            .into_iter()
     }
 
     /// The ids of the public calendars a calendar read of `account` would cover: the ones the
     /// owner picked, as the request builder takes them ([`ews_directory_request`]).
     pub(crate) fn ews_calendar_picks(&self, account: Id) -> Vec<String> {
-        self.session.mailbox.accounts.iter().find(|a| a.id == account).map_or(Vec::new(), |a| {
+        self.session.mailbox.account_rows().into_iter().find(|a| a.id == account).map_or(Vec::new(), |a| {
             a.opened_public
                 .iter()
                 .filter(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar)

@@ -4599,6 +4599,5 @@ fn an_appointment_made_here_beside_a_public_mirror_is_forwarded() {
         forward(mine).unwrap();
     }
 }
-=======
 #[path = "dav_series_tests.rs"]
 mod series;

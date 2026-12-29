@@ -355,7 +355,6 @@ pub fn ews_directory_request(
     // (The listing asked for rides the account's next full run; a call while one is on its way
     // joins that browse, and the run echoes its number on whatever listing it brings — only
     // that listing settles this browse (#1270 review round 29).)
-    let browse_public = whole && s.public_folders.get(&account).is_some_and(|listing| listing.asked);
     let browse_token = if browse_public { s.public_folders.get(&account).map_or(0, |listing| listing.browse_token) } else { 0 };
     Ok(EwsDirectoryRequest {
         account,
@@ -373,7 +372,7 @@ pub fn ews_directory_request(
         browse_public,
         // (The run echoes this number on whatever listing it brings, and only that listing
         // settles this browse (#1270 review round 29).)
-        browse_token: if browse_public { s.public_folders.get(&account).map_or(0, |listing| listing.browse_token) } else { 0 },
+        browse_token,
         public_selection: if public.is_empty() { 0 } else { s.public_closes.number() },
         public,
         public_from,

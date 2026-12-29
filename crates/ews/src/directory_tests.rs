@@ -337,7 +337,7 @@ fn a_contact_page_lists_ids_and_counts_what_came() {
 /// asked ids pairs with nothing either, but every id is asked and each one's retry answers for
 /// it: that answer stays recoverable and carries nobody extra (#1270 review round 34).
 #[test]
-fn an_answer_naming_an_unasked_id_carries_extra() {
+fn a_calendar_answer_naming_an_unasked_id_carries_extra() {
     let item = |id: &str, day: &str| {
         format!(
             r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Subject>On {day}</t:Subject><t:Start>{day}T09:00:00Z</t:Start><t:End>{day}T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
@@ -639,7 +639,7 @@ fn an_empty_dictionary_member_is_deleted_not_written_empty() {
 /// for fewer than were asked keeps working — the rows it does bring are still the server's own
 /// word for those ids (#1270 review round 28).
 #[test]
-fn an_answer_with_more_rows_than_asks_settles_nothing() {
+fn a_calendar_answer_with_more_rows_than_asks_settles_nothing() {
     // (With their times: read_calendar only takes an item that carries its start, so without
     // these the rows would fail on the reader's own rules and prove nothing about the
     // guards (#1270 review round 32).)
@@ -666,7 +666,7 @@ fn an_answer_with_more_rows_than_asks_settles_nothing() {
 /// — possibly the very item the listing left out and the merge would take away. One container,
 /// one item, or the row says nothing (#1270 review round 32).
 #[test]
-fn a_row_with_two_item_containers_settles_nothing() {
+fn a_calendar_row_with_two_item_containers_settles_nothing() {
     let reply = answer(
         "GetItem",
         "<m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items>\

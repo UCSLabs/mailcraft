@@ -138,7 +138,7 @@ fn has_account(s: &Session) -> Option<&'static str> {
 }
 
 fn has_opened(s: &Session) -> Option<&'static str> {
-    if s.mailbox.accounts.iter().any(|a| !a.opened_public.is_empty()) { None } else { Some("no public folder is shown") }
+    if s.mailbox.account_rows().iter().any(|a| !a.opened_public.is_empty()) { None } else { Some("no public folder is shown") }
 }
 
 pub(crate) fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
@@ -241,8 +241,8 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
     let under = p::id_strict(v, "account")?;
     let account = s
         .mailbox
-        .accounts
-        .iter()
+        .account_rows()
+        .into_iter()
         .find(|a| under.is_none_or(|u| a.id == u) && a.opened_public.iter().any(|o| o.id == id))
         .map(|a| a.id)
         .ok_or_else(|| fail("That public folder isn't shown."))?;
@@ -269,7 +269,7 @@ pub(crate) fn made_here(mb: &Mailbox, account: Id) -> impl Fn(&mailcraft_model::
 /// server: a damaged file can leave it on a public folder's calendar of `account`. It isn't the
 /// folder's, and goes neither with it nor with what waits to be sent of it (CodeRabbit on #3184).
 pub(crate) fn of_another_account(mb: &Mailbox, account: Id) -> impl Fn(&mailcraft_model::Event) -> bool + use<> {
-    let others: std::collections::HashSet<Id> = mb.accounts.iter().map(|a| a.id).filter(|a| *a != account && *a != 0).collect();
+    let others: std::collections::HashSet<Id> = mb.pane_order().into_iter().map(|a| a.id).filter(|a| *a != account && *a != 0).collect();
     move |e| others.contains(&e.origin.account) && !(e.origin.id.is_empty() && e.origin.series.is_empty())
 }
 
@@ -451,8 +451,8 @@ pub(crate) fn target(s: &Session, command: &str, v: &Value) -> Option<(Id, Publi
     if command == "publicFolders.close" {
         let under = p::id_strict(v, "account").ok()?;
         s.mailbox
-            .accounts
-            .iter()
+            .account_rows()
+            .into_iter()
             .find_map(|a| under.is_none_or(|u| a.id == u).then(|| a.opened_public.iter().find(|o| o.id == id)).flatten().map(|o| (a.id, o.clone())))
     } else {
         let account = account_of(s, v).ok()?;
@@ -517,10 +517,10 @@ pub struct Apart {
 /// What tells `account` from the others with its address; `None` when no other has it.
 pub fn told_apart(s: &Session, account: &Account) -> Option<Apart> {
     let host_for = |a: &Account| a.ews.as_ref().map(|server| clean(&host_of(&server.url))).unwrap_or_default();
-    let mut others = s.mailbox.accounts.iter().filter(|o| o.id != account.id && o.email.eq_ignore_ascii_case(&account.email)).peekable();
+    let mut others = s.mailbox.account_rows().into_iter().filter(|o| o.id != account.id && o.email.eq_ignore_ascii_case(&account.email)).peekable();
     others.peek()?;
     let (label, host) = (clean(&account.name), host_for(account));
-    let alike = others.any(|o| clean(&o.name) == label && host_for(o).eq_ignore_ascii_case(&host));
+    let alike = others.any(|o| clean(&o.name) == label && host_for(&o).eq_ignore_ascii_case(&host));
     Some(Apart { label, host, number: alike.then_some(account.id) })
 }
 
@@ -701,7 +701,7 @@ pub(crate) fn open_changed(before: &Mailbox, after: &Mailbox) -> Vec<Id> {
     let same = |a: &Account, b: &Account| {
         a.opened_public.len() == b.opened_public.len() && a.opened_public.iter().all(|o| b.opened_public.iter().any(|x| x.id == o.id))
     };
-    after.accounts.iter().filter(|a| before.account(a.id).is_some_and(|b| !same(a, b))).map(|a| a.id).collect()
+    after.account_rows().into_iter().filter(|a| before.account(a.id).is_some_and(|b| !same(a, b))).map(|a| a.id).collect()
 }
 
 /// The public folders `account` had shown in `before` and hasn't in `after`: what a swap closed.
@@ -813,7 +813,7 @@ pub(crate) fn staying_calendars<'a>(then: &Mailbox, now: &'a Mailbox, touched: &
     let exclusive = |c: &Calendar| then.calendars.iter().filter(|o| o.id == c.id).count() == 1;
     let freed = then.calendars.iter().filter(|c| place_free(then, now, touched, c) && exclusive(c)).count();
     let room = super::remote::MAX_CALENDARS.saturating_add(freed).saturating_sub(settled_count(then, now));
-    let shown = then.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.as_str())));
+    let shown = then.account_rows().into_iter().flat_map(|a| a.opened_public.iter().map(|o| (a.id, o.id.clone())).collect::<Vec<_>>());
     shown
         .filter_map(|(account, id)| {
             let public = |c: &Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP;
@@ -837,9 +837,9 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
     // Undoing an unrelated edit must not raise the mirror and its pick over that; a pick the step
     // itself closed has no ordinary row against it and restores untouched (#1270 review).)
     let flipped: Vec<(Id, String)> = out
-        .accounts
-        .iter()
-        .flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.clone())))
+        .account_rows()
+        .into_iter()
+        .flat_map(|a| a.opened_public.iter().map(|o| (a.id, o.clone())).collect::<Vec<_>>())
         .filter(|(account, folder)| {
             // (Evidence of a transition, not only an ordinary row with the folder's id: the pick
             // is gone from `now` — a pick still shown there was saved beside the ordinary row,
@@ -981,7 +981,8 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
         }
         out.calendars.push(calendar);
     }
-    let shown: Vec<(Id, String)> = out.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
+    let shown: Vec<(Id, String)> =
+        out.account_rows().into_iter().flat_map(|a| a.opened_public.iter().map(|o| (a.id, o.id.clone())).collect::<Vec<_>>()).collect();
     // (A shown folder whose calendar `now` read but the room above wouldn't take: the pick is
     // open and the cache is empty — the owner hears the calendar waits, it isn't quietly gone.)
     let mut omitted: Vec<String> = Vec::new();

@@ -1122,7 +1122,14 @@ fn a_reload_drops_a_refused_run_still_carrying_its_browse() {
         } else {
             a.sync_password = Some("old".into());
             a.sync_signer = signer;
-            a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            a.sync_rx = Some(crate::MailRun::Ews {
+                account,
+                opening: a.session.openings(),
+                browse: Some(4),
+                picks: Vec::new(),
+                caches: Vec::new(),
+                pieces: rx,
+            });
             a.sync_run = Some((account, None, false, false));
         }
         // (A piece of the mail, not the last: the server turned the sign-in down.)

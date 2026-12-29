@@ -418,7 +418,7 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
     // closed, and only what the owner closed — a pick the sync retired since the step's snapshot
     // is the server's word, not the step's (#1270 review).)
     let shown = |mb: &Mailbox| -> HashSet<(Id, String)> {
-        mb.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect()
+        mb.account_rows().into_iter().flat_map(|a| a.opened_public.iter().map(|o| (a.id, o.id.clone())).collect::<Vec<_>>()).collect()
     };
     let shown_now = shown(after);
     t.closed_picks = shown(before).into_iter().filter(|p| !shown_now.contains(p)).collect();
