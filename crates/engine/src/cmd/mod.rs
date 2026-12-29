@@ -287,6 +287,9 @@ pub mod search_server;
 #[cfg(test)]
 mod search_suggest_tests;
 pub mod send_later;
+pub mod send_limit;
+#[cfg(test)]
+mod send_limit_tests;
 pub mod send_receive;
 #[cfg(test)]
 mod send_recover_tests;

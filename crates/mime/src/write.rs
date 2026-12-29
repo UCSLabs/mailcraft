@@ -443,6 +443,19 @@ fn attachment_part(attachment: &Attachment, signing: bool) -> Part {
     Part { fields, content }
 }
 
+/// How many octets the content of an attachment of `len` bytes is in a message ([`write()`]),
+/// without encoding it: base64 and its line ends, or the bytes themselves for an attached message
+/// that goes as it is. `data` is what is in memory of it (an attached message that isn't is taken
+/// to go as it is). The part's own header fields are not counted.
+pub fn attachment_content_size(mime: &str, data: &[u8], len: u64) -> u64 {
+    if media::safe_media_type(mime) == "message/rfc822" && is_seven_bit_message(data) { len } else { transfer::base64_lines_len(len) }
+}
+
+/// How many octets `len` of them are once a whole message is Encrypted into base64.
+pub fn base64_size(len: u64) -> u64 {
+    transfer::base64_lines_len(len)
+}
+
 /// Whether bytes can travel as they are: ASCII without NUL, CRLF line ends only, no long lines.
 fn is_seven_bit_message(data: &[u8]) -> bool {
     let mut line = 0usize;

@@ -149,7 +149,7 @@ pub use protected::{MAX_ARMOUR_SCAN, MAX_ORIGINAL, Protection, crlf, has_binary,
 pub use signed::{Sender, SignedKind, SignedParts, SignedText, sender, signed_parts, signed_text};
 pub use signing::{LayoutError, NOT_SIGNED, SignatureKind, multipart_signed, signed_kind};
 pub use words::{decode_words, encode_words};
-pub use write::{signable, write, writes_original, written_message_id};
+pub use write::{attachment_content_size, base64_size, signable, write, writes_original, written_message_id};
 
 /// How [`write()`] and [`write_mbox`] write a message.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

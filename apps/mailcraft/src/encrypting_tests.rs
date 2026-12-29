@@ -474,3 +474,24 @@ fn a_draft_save_doesnt_look_again_for_an_own_key_not_found() {
     }
     assert_eq!(LOOKS.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
+
+/// The size an Encrypted message is found to have while it is written (`cmd::send_limit`) is what
+/// it has, to 1% and a few KB, in both forms.
+#[test]
+fn the_size_of_an_encrypted_message_is_known_before_it_is_made() {
+    let (maya, ada) = (secret("Maya <maya@lumen.example>", 71), secret("Ada <ada@mail.example>", 72));
+    let mut noise = vec![0u8; 900_000];
+    let _ = seeded(5)(&mut noise);
+    for (format, now, key, own) in
+        [(SignatureFormat::OpenPgp, NOW, public(&maya), public(&ada)), (SignatureFormat::Smime, SMIME_NOW, SMIME_MAYA.to_vec(), SMIME_OWNER.to_vec())]
+    {
+        let mut m = message(77);
+        m.attachments = vec![mailcraft_model::Attachment::new("plans.pdf", "application/pdf", noise.clone())];
+        let written = |m: &Message| mailcraft_mime_model::write_to_send(m, &mailcraft_mime_model::WriteOptions::default()).len() as u64;
+        let clear = written(&m);
+        m.encrypt_with = Some(plan(format, vec![("maya@lumen.example", key, false), ("ada@mail.example", own, true)]));
+        encrypt_with(&mut m, now, &mut seeded(1), &no_own).unwrap();
+        let (sent, found) = (written(&m), mailcraft_engine::cmd::send_limit::encrypted_size(format, clear));
+        assert!(found.abs_diff(sent) <= sent / 100 + 4096, "{format:?}: {found} for {sent}");
+    }
+}

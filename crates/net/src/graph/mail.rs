@@ -526,7 +526,7 @@ fn folders_in(
     if request.send_by_smtp {
         match smtp {
             Some(route) => {
-                if let Err(e) = smtp_send::sends(graph, route, sends, &mut out.sent, &mut out.errors) {
+                if let Err(e) = smtp_send::sends(graph, route, sends, &mut out.sent, &mut out.errors, &mut out.send_limit) {
                     out.errors.push(format!("{}: {e}", mailcraft_i18n::said!("Couldn't send through Outlook.com's mail server")));
                 }
             }

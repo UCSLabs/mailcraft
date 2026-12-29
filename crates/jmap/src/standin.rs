@@ -267,6 +267,12 @@ pub struct Data {
     /// [`ENCRYPTED_PROPERTIES`] when that is no list of names, and refuses any other. The messages
     /// themselves are the test's to deliver encrypted.
     pub encrypted_bodies: Option<Value>,
+    /// What the session says of the most a submission takes (the `SIZE` extension's arguments, RFC
+    /// 8621 §1.3.2) and the most the files of one email come to; `None`: it says nothing of it.
+    pub submission_size: Option<Value>,
+    pub max_attachments: Option<u64>,
+    /// The session doesn't say how much may be uploaded at once.
+    pub no_max_upload: bool,
     /// What the next requests to the API are answered with instead of being run, oldest first: `Some`
     /// refuses one with an HTTP status (429 and 503 are the ones a client waits out) and a `Retry-After`
     /// of that many seconds; `None` lets that one through.
@@ -351,6 +357,9 @@ impl Data {
             token: Some(TOKEN.into()),
             profile: Profile::standard(),
             encrypted_bodies: None,
+            submission_size: None,
+            max_attachments: None,
+            no_max_upload: false,
             refuse_next: VecDeque::new(),
             drop_token_after: None,
             broken_mailboxes: BTreeMap::new(),
@@ -604,11 +613,25 @@ impl Data {
         if let (Some(says), Some(Value::Object(map))) = (&self.encrypted_bodies, session.pointer_mut("/capabilities")) {
             map.insert(CAPABILITY_ENCRYPTED_BODIES.to_string(), says.clone());
         }
+        if let (true, Some(Value::Object(core))) = (self.no_max_upload, session.pointer_mut(&format!("/capabilities/{CORE}"))) {
+            core.remove("maxSizeUpload");
+        }
+        if let (Some(most), Some(Value::Object(mail))) =
+            (self.max_attachments, session.pointer_mut(&format!("/accounts/{ACCOUNT}/accountCapabilities/{MAIL}")))
+        {
+            mail.insert("maxSizeAttachmentsPerEmail".into(), json!(most));
+        }
         if self.submission {
             // Sending, for the session and for the account (RFC 8621 §1.3.2).
             for (at, says) in [
                 ("/capabilities", json!({})),
-                (&format!("/accounts/{ACCOUNT}/accountCapabilities"), json!({"maxDelayedSend": 0, "submissionExtensions": {}})),
+                (
+                    &format!("/accounts/{ACCOUNT}/accountCapabilities"),
+                    json!({
+                        "maxDelayedSend": 0,
+                        "submissionExtensions": self.submission_size.as_ref().map_or_else(|| json!({}), |args| json!({"SIZE": args})),
+                    }),
+                ),
                 ("/primaryAccounts", json!(ACCOUNT)),
             ] {
                 if let Some(Value::Object(map)) = session.pointer_mut(at) {

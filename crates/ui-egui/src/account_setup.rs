@@ -531,7 +531,7 @@ pub struct AccountSetup {
     /// servers too and the owner wasn't asked: the IMAP page offers Exchange. Empty otherwise.
     exchange_too: Vec<String>,
     /// Whether the servers took the password, once the host knows.
-    check: Option<Receiver<Result<(), mailcraft_i18n::Text>>>,
+    check: Option<Receiver<crate::AccountChecked>>,
     /// The owner is in the browser, signing in for this wizard.
     waiting: bool,
     /// This is a reconnect of an existing Google OAuth account, not an app-password conversion.
@@ -1614,20 +1614,24 @@ impl AccountSetup {
                 self.check = Some(test(account, self.password.0.clone(), outgoing));
                 self.go(Page::Checking);
             }
-            None => self.add_with_password(app, false),
+            None => self.add_with_password(app, false, None),
         }
     }
 
     /// Add the account the password page describes, and keep its password for this session.
     /// `checked`: the servers took the passwords just now, so the outgoing server's own is
-    /// remembered at once (#1089): it may be a long while before a run has mail to send.
-    fn add_with_password(&mut self, app: &mut MailApp, checked: bool) {
+    /// remembered at once (#1089): it may be a long while before a run has mail to send. `limit`:
+    /// what the outgoing server said then of how large a message it takes.
+    fn add_with_password(&mut self, app: &mut MailApp, checked: bool, limit: Option<mailcraft_model::send_limit::SendLimit>) {
         let added = match self.add_command("") {
             Some((command, params)) => app.execute(command, params),
             None => Err(tl!("Check the account's settings").to_string()),
         };
         match added.map(|v| v.get("id").and_then(Value::as_u64)) {
             Ok(Some(id)) => {
+                if let Some(limit) = limit {
+                    mailcraft_engine::cmd::send_limit::note(&mut app.session, id, limit);
+                }
                 let password = self.password.take();
                 if !password.is_empty() {
                     app.adopt_password(id, password);
@@ -2142,7 +2146,7 @@ impl AccountSetup {
         };
         self.check = None;
         match answer {
-            Ok(()) => self.add_with_password(app, true),
+            Ok(limit) => self.add_with_password(app, true, limit),
             Err(said) => {
                 // The dialog says it once, in the interface's language; the log keeps the English
                 // for a problem report, and the English is what the kind of refusal is known by.
@@ -3607,14 +3611,24 @@ mod tests {
     /// [`checks`] with the answer as the host says it: a text for the window to say in its
     /// language.
     fn checks_said(app: &mut MailApp, answer: Option<Result<(), mailcraft_i18n::Text>>) -> Log<(Account, String, Option<String>)> {
+        checks_with_limit(app, answer, None)
+    }
+
+    /// [`checks_said`], the outgoing server naming `most` octets as the largest message it takes.
+    fn checks_with_limit(
+        app: &mut MailApp,
+        answer: Option<Result<(), mailcraft_i18n::Text>>,
+        most: Option<u64>,
+    ) -> Log<(Account, String, Option<String>)> {
         let asked: Log<(Account, String, Option<String>)> = Default::default();
         let log = asked.clone();
-        let silent: Log<mpsc::Sender<Result<(), mailcraft_i18n::Text>>> = Default::default();
+        let silent: Log<mpsc::Sender<crate::AccountChecked>> = Default::default();
         app.services.test_account = Some(Box::new(move |account, secret, outgoing| {
+            let limit = mailcraft_model::send_limit::SendLimit::said(&account, most, None, 100);
             log.lock().unwrap().push((account, secret, outgoing));
             let (tx, rx) = mpsc::channel();
             match &answer {
-                Some(answer) => tx.send(answer.clone()).unwrap(),
+                Some(answer) => tx.send(answer.clone().map(|()| limit)).unwrap(),
                 None => silent.lock().unwrap().push(tx),
             }
             rx
@@ -4301,6 +4315,23 @@ mod tests {
         assert!(TextEdit::load_state(&h.ctx, password_id()).is_none());
         press(&mut h, Key::Enter);
         assert_eq!(page(&h), None);
+    }
+
+    /// What the outgoing server said at the check of how large a message it takes is the added
+    /// account's from the start.
+    #[test]
+    fn the_check_teaches_the_new_account_what_its_server_takes() {
+        let mut a = app(false);
+        lookups(&mut a, Some(Ok(vec!["aspmx.l.google.com"])));
+        checks_with_limit(&mut a, Some(Ok(())), Some(26_214_400));
+        syncs(&mut a);
+        let mut h = open(a, json!({}));
+        connect(&mut h, "noor@example.org");
+        type_password(&mut h);
+        press(&mut h, Key::Enter);
+        let s = &h.state().session;
+        let id = s.mailbox.default_account().unwrap().id;
+        assert_eq!(s.mailbox.send_limits(id).message, Some(26_214_400));
     }
 
     /// (b, continued) A domain nobody knows gets the usual server names, for the owner to check.

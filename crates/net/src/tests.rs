@@ -3684,6 +3684,9 @@ mod sender_address_tests;
 // (What the client calls itself in EHLO, #1885: its own file, with these helpers.)
 #[path = "ehlo_tests.rs"]
 mod ehlo_tests;
+// (How large a message the server takes: its own file, with these helpers.)
+#[path = "send_limit_tests.rs"]
+mod send_limit_tests;
 
 #[test]
 fn an_outgoing_server_signs_in_with_its_own_name_and_password() {

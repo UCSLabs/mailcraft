@@ -737,6 +737,11 @@ pub struct Account {
     /// one's and the outgoing one's ([`crate::SignInWait`], #2804). Never the password.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sign_in_wait::read")]
     pub sign_in_waits: Vec<crate::SignInWait>,
+    /// How large a message the server it sends through takes, as that server last said it, and of
+    /// which place it said so ([`crate::send_limit`]): the message being written is measured by it.
+    /// `None` until the server has been talked to, and in a file from before there was one.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub send_limit: Option<crate::send_limit::SendLimit>,
     /// Leave filing sent messages to the provider instead of uploading a copy with IMAP APPEND.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub skip_sent_append: bool,
@@ -7059,6 +7064,7 @@ impl Mailbox {
             a.clamp_opened_calendars();
             a.clamp_sender_addresses();
             a.clamp_server_addresses();
+            a.clamp_send_limit();
             if a.id == 0 || !sane(&a.id) || !seen.insert(a.id) {
                 let old = a.id;
                 a.id = self.next_id;

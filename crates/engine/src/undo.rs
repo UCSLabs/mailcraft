@@ -607,6 +607,19 @@ fn server_addresses_stay(accounts: &mut [Account], now: &Mailbox) {
     }
 }
 
+/// How large a message a server takes ([`Account::send_limit`]) is what it said, not what the owner
+/// did: an undo (or redo) to `accounts` keeps what `now` has of the place an account it brings back
+/// sends through. Where it brings back another place, what was said of that one is kept with it.
+fn send_limits_stay(accounts: &mut [Account], now: &Mailbox) {
+    for a in accounts {
+        if let Some(said) = now.account(a.id).and_then(Account::send_limit_here)
+            && a.sending_place().is_some_and(|(server, user)| server == said.server && user == said.user)
+        {
+            a.send_limit = Some(said.clone());
+        }
+    }
+}
+
 /// Whether an account's categories go to its server is the owner's answer to a question, and no
 /// change: an undo neither takes back a no nor brings back a yes.
 fn categories_answer_stays(accounts: &mut [mailcraft_model::Account], now: &Mailbox) {
@@ -632,7 +645,8 @@ pub(crate) fn dav_sending_stays(accounts: &mut [mailcraft_model::Account], now: 
 }
 
 /// Whether the accounts an undo (or redo) to `to` brings back differ from `now`'s, besides what
-/// their servers said they take mail at ([`server_addresses_stay`]) and the owner's answer about
+/// their servers said they take mail at ([`server_addresses_stay`]) and how large a message
+/// ([`send_limits_stay`]), and the owner's answer about
 /// categories ([`categories_answer_stays`]) and sending ([`dav_sending_stays`]), which the undo leaves.
 pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
     if to.accounts == now.accounts {
@@ -640,6 +654,7 @@ pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
     }
     let mut restored = to.accounts.clone();
     server_addresses_stay(&mut restored, now);
+    send_limits_stay(&mut restored, now);
     categories_answer_stays(&mut restored, now);
     dav_sending_stays(&mut restored, now);
     restored != now.accounts
@@ -655,6 +670,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     categories_answer_stays(&mut out.accounts, now);
     dav_sending_stays(&mut out.accounts, now);
     server_addresses_stay(&mut out.accounts, now);
+    send_limits_stay(&mut out.accounts, now);
     // The certificates Digital signatures brought are what was learnt, not what the owner did
     // (#30): an undo leaves them, and puts back only the keys the change imported, removed or
     // changed, never taking a revocation away or marking a key Verified.

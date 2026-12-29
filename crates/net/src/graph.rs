@@ -191,7 +191,7 @@ const MAX_LISTED_CONTACTS: usize = if MAX_CONTACTS < 10_000 { MAX_CONTACTS } els
 const MAX_PEOPLE: usize = 500;
 const MAX_ENTRIES: usize = 50;
 /// The largest message that is sent (as it goes over the wire, before base64).
-const MAX_MESSAGE: usize = 150 * 1024 * 1024;
+const MAX_MESSAGE: u64 = mailcraft_model::send_limit::GRAPH_MESSAGE_LIMIT;
 /// Longest token sent, longest date read, longest address sent to, longest refusal code shown.
 const MAX_TOKEN: usize = 16 * 1024;
 const MAX_DATE: usize = 40;
@@ -1041,7 +1041,7 @@ fn mime_body_with(message: &Message, options: &SendOptions) -> Result<String, Ne
     let offset_minutes = options.offset_minutes.unwrap_or_else(|| mailcraft_time::local_offset_minutes(message.date));
     // With the Bcc field: it is the only way Graph learns of those it names.
     let mime = mailcraft_mime_model::write_to_send(&message, &WriteOptions { include_bcc: true, offset_minutes });
-    if mime.len() > MAX_MESSAGE {
+    if mime.len() as u64 > MAX_MESSAGE {
         return Err(NetError::Config("the message is too large to send through Microsoft Graph".into()));
     }
     Ok(STANDARD.encode(&mime))

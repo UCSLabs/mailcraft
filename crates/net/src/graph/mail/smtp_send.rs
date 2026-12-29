@@ -25,7 +25,7 @@ use mailcraft_proto::ProtoError;
 
 use super::super::Graph;
 use crate::NetError;
-use crate::send::{LostInARow, connection_gone, deliver_all, may_have_gone, open_smtp_configured, refused_for_good};
+use crate::send::{LostInARow, connection_gone, deliver_all, limit_said, may_have_gone, open_smtp_configured, refused_for_good};
 use crate::transport::Patience;
 
 /// Microsoft's SMTP server for personal accounts (Outlook.com, Hotmail, Live), and its port for
@@ -73,13 +73,14 @@ impl SmtpRoute {
 
 /// Send what waits over SMTP, putting what became of each into `out` (one that wasn't tried isn't
 /// there, and waits). An error is why nothing (more) could be sent this run: it is said, and it
-/// never stops the rest of the Graph run.
+/// never stops the rest of the Graph run. `limit`: what the server says of how large a message it takes.
 pub(super) fn sends(
     graph: &Graph<'_>,
     route: &SmtpRoute,
     sends: &[SendUp],
     out: &mut Vec<SendDone>,
     errors: &mut Vec<String>,
+    limit: &mut Option<mailcraft_model::send_limit::SendLimit>,
 ) -> Result<(), NetError> {
     let sends: Vec<&SendUp> = sends.iter().take(MAX_SENDS).collect();
     if sends.is_empty() {
@@ -113,6 +114,7 @@ pub(super) fn sends(
             return Err(e.without(token));
         }
     };
+    *limit = limit_said(&smtp, account);
     let mut stopped: Option<NetError> = None;
     let mut lost = LostInARow::default();
     let mut gone = false;

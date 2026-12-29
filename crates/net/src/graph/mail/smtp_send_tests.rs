@@ -83,6 +83,9 @@ fn a_personal_accounts_outbox_goes_over_smtp_and_never_through_graph() {
     assert_eq!(done.outcome, SendOutcome::Sent, "{:?}", all.errors);
     assert!(done.draft_left.is_empty());
     assert!(done.filed_as.is_empty(), "the server named no Message-ID");
+    // What that server takes comes back too, as Outlook.com's word.
+    let said = all.send_limit.unwrap();
+    assert_eq!((said.message, said.server.as_str()), (Some(10_485_760), "smtp-mail.outlook.com:587"));
     let state = server.state();
     assert!(state.sent.is_empty(), "nothing sent through Graph");
     assert!(!state.mailbox.messages.contains_key(&draft), "the server's draft is gone");
@@ -386,7 +389,7 @@ fn a_draft_lookup_that_cant_be_read_leaves_the_message_waiting() {
         let smtp = Fake::smtp(world());
         let send = SendUp { discard_marker: "mailcraft-draft-t-5-1".into(), ..up(message(5), "") };
         let (mut out, mut errors) = (Vec::new(), Vec::new());
-        super::smtp_send::sends(&graph, &route(&smtp), &[send], &mut out, &mut errors).unwrap();
+        super::smtp_send::sends(&graph, &route(&smtp), &[send], &mut out, &mut errors, &mut None).unwrap();
         if goes {
             assert_eq!(out.len(), 1, "{answer}: {errors:?}");
             assert_eq!(out[0].outcome, SendOutcome::Sent);

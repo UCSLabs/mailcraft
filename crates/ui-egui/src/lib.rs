@@ -532,6 +532,10 @@ pub use settings_notice::SettingsUnread;
 pub use subscribed::{SubscriptionDone, SubscriptionJob};
 pub use unconfirmed::ConfirmedMailbox;
 
+/// What the check of an account being set up answers ([`Services::test_account`]): what its outgoing
+/// server said of how large a message it takes, or why the servers wouldn't have it.
+pub type AccountChecked = Result<Option<mailcraft_model::send_limit::SendLimit>, mailcraft_i18n::Text>;
+
 /// Platform services injected by the host (file dialogs, downloads, servers, storage).
 #[derive(Default)]
 pub struct Services {
@@ -728,8 +732,9 @@ pub struct Services {
     /// Desktop: try signing in to an account's servers with a secret (a password, or an access
     /// token for an account that signs in on its provider's page) on a background thread, before
     /// the account is added. The third is the outgoing server's own password when it has one of
-    /// its own (#1089); `None` means the account's.
-    pub test_account: Option<Box<dyn Fn(mailcraft_model::Account, String, Option<String>) -> Receiver<Result<(), mailcraft_i18n::Text>>>>,
+    /// its own (#1089); `None` means the account's. Answers what the outgoing server said of how large
+    /// a message it takes.
+    pub test_account: Option<Box<dyn Fn(mailcraft_model::Account, String, Option<String>) -> Receiver<AccountChecked>>>,
     /// Desktop: the operating system's credential store (Windows Credential Manager, the macOS
     /// keychain, the Secret Service on Linux and FreeBSD), where a password or a refresh token is
     /// remembered between runs when the owner wants that. Never the mailbox file, the settings or
@@ -2464,6 +2469,8 @@ pub struct MailApp {
     /// What Encrypt will do to the message being written, worked out for the lines and keys it
     /// was (`encryption::shown`): the keys aren't read again every frame.
     pub(crate) encryption_shown: Option<(u64, mailcraft_engine::cmd::encrypting::Will)>,
+    /// What of each message being written is more than its mail server takes, by the message.
+    pub(crate) over_limits: std::collections::HashMap<u64, compose::over_limit::Kept>,
     pub ui: UiState,
     /// Words ignored for this run (Ignore All). Not saved. Capped at the custom dictionary's limit.
     pub(crate) spelling_ignored: std::collections::BTreeSet<String>,
@@ -3091,6 +3098,7 @@ impl MailApp {
             row_checks_wanted: false,
             security: security::State::default(),
             encryption_shown: None,
+            over_limits: Default::default(),
             ui: UiState::default(),
             spelling_ignored: Default::default(),
             spelling_rev: 0,

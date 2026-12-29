@@ -133,9 +133,7 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
 /// Microsoft account kept in step through Graph (Microsoft bounces what such an account submits
 /// through Graph). Never a shared mailbox (a personal account has none), nor any other kind.
 pub fn sends_by_smtp(account: &mailcraft_model::Account) -> bool {
-    account.kind == mailcraft_model::AccountKind::Microsoft
-        && !account.is_shared()
-        && account.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft && o.is_personal(&account.email))
+    account.microsoft_sends_by_smtp()
 }
 
 /// Date every message of `account` that waits in its Outbox and was never dated (`date` 0), with

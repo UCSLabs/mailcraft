@@ -578,6 +578,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         jmap: _,
         // What its server said it stores, not where it is.
         encrypted_bodies: _,
+        // How large a message a server said it takes, and which: compared, never gone to.
+        send_limit: _,
         ews: _,
         dav: _,
         zimbra: _,

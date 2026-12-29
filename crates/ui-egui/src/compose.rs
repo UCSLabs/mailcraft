@@ -25,6 +25,9 @@ mod forwarded_logo_tests;
 pub(crate) mod from_list;
 #[cfg(test)]
 mod from_list_tests;
+pub(crate) mod over_limit;
+#[cfg(test)]
+mod over_limit_tests;
 mod picture_size;
 #[cfg(test)]
 mod picture_tests;
@@ -379,12 +382,18 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
 
     // Attachments, with separate targets to open and remove each one.
     if !c.attachments.is_empty() {
+        let over = over_limit::now(app);
         egui::Frame::NONE.inner_margin(egui::Margin { left: 16, right: 12, top: 6, bottom: 6 }).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                for (i, (name, size)) in c.attachments.iter().enumerate() {
-                    attachment_chip(app, ui, &t, c.id, i, name, size);
-                }
+            over_limit::boxed(app, ui, &t, over.together, |app, ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                    let chip = |(i, file): (usize, &(String, String))| {
+                        let too_large = over.files.get(i).copied().flatten().map(over_limit::said);
+                        attachment_chip(app, ui, &t, c.id, i, file, too_large)
+                    };
+                    c.attachments.iter().enumerate().map(chip).collect()
+                })
+                .inner
             });
         });
         let r = ui.available_rect_before_wrap();
@@ -571,11 +580,25 @@ fn quote_links(app: &mut MailApp, ui: &mut Ui) {
     }
 }
 
-fn attachment_chip(app: &mut MailApp, ui: &mut Ui, t: &Tokens, compose: u64, index: usize, name: &str, size: &str) {
+/// One file of the message being written, and where it is. `too_large`: why it is marked, when it is
+/// more than the account's mail server takes ([`over_limit`]).
+fn attachment_chip(
+    app: &mut MailApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    compose: u64,
+    index: usize,
+    (name, size): &(String, String),
+    too_large: Option<String>,
+) -> Rect {
     let command = crate::attachment_open::OPEN_DRAFT;
     let can_open = app.enabled(command);
     let download = app.services.open_file.is_none();
-    let label = format!("{name}  ({size})");
+    let (name, size) = (name.as_str(), size.as_str());
+    let mut label = format!("{name}  ({size})");
+    if let Some(fact) = &too_large {
+        label = format!("{label}, {fact}");
+    }
     // The size has room of its own beside the name: a long name is cut, never the size.
     let (size_font, gap) = (regular(11.5), 8.0);
     let width = |text: &str, font| ui.ctx().fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, t.text).size().x);
@@ -592,11 +615,18 @@ fn attachment_chip(app: &mut MailApp, ui: &mut Ui, t: &Tokens, compose: u64, ind
     app.hit.add("draftAttachment", index as u64, main);
     app.hit.add("draftAttachmentRemove", index as u64, x);
 
-    ui.painter().rect(rect, 5.0, t.panel, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    let line = if too_large.is_some() { over_limit::line(t) } else { Stroke::new(1.0, t.border) };
+    ui.painter().rect(rect, 5.0, t.panel, line, egui::StrokeKind::Inside);
     if can_open {
-        crate::widgets::bg(ui, main.shrink(1.0), &file, file.has_focus(), t);
+        crate::widgets::bg(ui, main.shrink(line.width), &file, file.has_focus(), t);
     }
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(rect.min.x + 13.0, rect.center().y), vec2(16.0, 16.0)), "attach", t.icon, t.accent);
+    let icon = pos2(rect.min.x + 13.0, rect.center().y);
+    if too_large.is_some() {
+        over_limit::mark(ui, t, icon);
+        app.hit.add("draftAttachmentTooLarge", index as u64, main);
+    } else {
+        icons::paint(ui.painter(), Rect::from_center_size(icon, vec2(16.0, 16.0)), "attach", t.icon, t.accent);
+    }
     paint_clipped(ui.painter(), pos2(rect.min.x + 26.0, rect.center().y), name_w, name, regular(12.0), t.text);
     ui.painter().text(pos2(rect.min.x + 26.0 + name_w + gap, rect.center().y), egui::Align2::LEFT_CENTER, size, size_font, t.text_dim);
     crate::widgets::bg(ui, x, &remove, remove.has_focus(), t);
@@ -613,7 +643,11 @@ fn attachment_chip(app: &mut MailApp, ui: &mut Ui, t: &Tokens, compose: u64, ind
     } else {
         tl!("Double-click to open {name}")
     };
-    let file = file.on_hover_text(crate::i18n::fmt(hint, &[("name", name)]));
+    let mut hint = crate::i18n::fmt(hint, &[("name", name)]);
+    if let Some(fact) = too_large {
+        hint = format!("{fact}\n{hint}");
+    }
+    let file = file.on_hover_text(hint);
     file.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can_open, &label));
     let params = || json!({"compose": compose, "index": index});
     let pointer_clicked = file.clicked_by(egui::PointerButton::Primary);
@@ -633,6 +667,7 @@ fn attachment_chip(app: &mut MailApp, ui: &mut Ui, t: &Tokens, compose: u64, ind
             }
         });
     }
+    rect
 }
 
 /// What the message is and its actions, over its lines in the reading pane. The actions use

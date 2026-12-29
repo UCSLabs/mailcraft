@@ -2498,6 +2498,33 @@ fn low_importance(s: &mut Session, _: &Value) -> CmdResult {
     toggle_importance(s, Importance::Low)
 }
 
+/// `c` as it would be sent now, as far as its size goes: its lines, its text and its files, each
+/// file's bytes shared with it. (What only a send says of it, its date and its id, has the length
+/// it will have.)
+pub(super) fn to_measure(s: &Session, c: &Compose) -> Option<Message> {
+    let account = s.mailbox.account(c.account).or(s.mailbox.default_account())?;
+    let from = account.from_address(&c.from);
+    let domain = from.email.rsplit_once('@').map_or("", |(_, d)| d);
+    let message_id = mailcraft_mime::new_message_id(domain, s.now(), 0);
+    let (body, attachments, _) = body_and_attachments(c, &message_id, false);
+    Some(Message {
+        from,
+        to: Address::parse_list(&c.to),
+        cc: Address::parse_list(&c.cc),
+        reply_to: Address::parse_list(&c.reply_to),
+        subject: c.subject.trim().to_string(),
+        date: s.now(),
+        in_reply_to: c.in_reply_to.clone(),
+        references: c.references.clone(),
+        importance: c.importance,
+        read_receipt: c.read_receipt,
+        message_id,
+        body,
+        attachments,
+        ..Default::default()
+    })
+}
+
 /// The message as written so far. When sending, every recipient must be a deliverable address. Under
 /// the Message-ID `message_id` when it is given (a draft saved again keeps its own, and so do the
 /// Content-IDs of its pictures).

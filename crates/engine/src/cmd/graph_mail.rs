@@ -499,6 +499,9 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
     if s.file_is_current() {
         s.note_saved();
     }
+    if let Some(said) = result.send_limit.clone() {
+        super::send_limit::note(s, account, said);
+    }
     let mut taken = Taken::default();
     let mut errors = result.errors.clone();
     errors.extend(changes_done(&mut s.mailbox, account, &result.changes, s.interface_language, &mut taken));

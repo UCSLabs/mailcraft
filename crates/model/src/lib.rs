@@ -67,6 +67,7 @@ pub mod rich;
 mod rule;
 pub mod search;
 pub mod secret;
+pub mod send_limit;
 pub mod send_warnings;
 pub mod sender_warnings;
 pub mod senders;
@@ -125,7 +126,7 @@ pub use mailcraft_time as time;
 pub use message::{
     Answers, Attachment, Body, ContentRef, FlagStatus, Importance, KeptBody, KeptSignature, Listed, MAX_HIDDEN_TEXT, MAX_ORIGINAL, MAX_ORIGINALS,
     MAX_READ_HEADER, MeetingMail, Message, NOT_DOWNLOADED, NOT_DOWNLOADED_NOTE, ORIGINAL_PATIENCE, ORIGINAL_TRIES, Original, PREVIEW_CHARS,
-    RETURNED_LISTINGS, SealedListing, Sensitivity, normalize_subject, size_label, size_label_in, text_hash,
+    RETURNED_LISTINGS, SealedListing, Sensitivity, normalize_subject, size_label, size_label_in, size_labels_apart, text_hash,
 };
 pub use messages::Messages;
 pub use note::{JournalEntry, Note};
@@ -297,6 +298,8 @@ mod search_quotes_tests;
 mod search_suggest_tests;
 #[cfg(test)]
 mod search_tests;
+#[cfg(test)]
+mod send_limit_tests;
 #[cfg(test)]
 mod send_warnings_tests;
 #[cfg(test)]

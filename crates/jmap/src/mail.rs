@@ -116,6 +116,8 @@ mod folders;
 mod message;
 mod send;
 #[cfg(test)]
+mod send_limit_tests;
+#[cfg(test)]
 mod send_tests;
 #[cfg(test)]
 mod tests;
@@ -127,19 +129,20 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use mailcraft_jmap_types::{Comparator, EmailFilterCondition, EmailQueryRequest, Filter, GetRequest, QueryRequest};
-use mailcraft_model::FolderKind;
+use mailcraft_model::send_limit::{LEAST_LIMIT, SendLimit};
 use mailcraft_model::sync::{
     FolderListing, GraphMessage, GraphProgress, JmapMailRequest, JmapMailResult, JmapScope, MAX_JMAP_WINDOW, MAX_THREAD_ASKS, MessagePage, ThreadOf,
     thread_id,
 };
+use mailcraft_model::{Account, AccountKind, FolderKind, JmapServer};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
 use self::message::{Marks, claims};
 use crate::connection::{busy_seconds, unusable};
 use crate::{
-    ApiRequest, ApiResponse, BuildError, CAPABILITY_MAIL, CallFailure, CallId, Connection, EncryptedBodies, Error, Failure, HttpExchange, Id,
-    Redactor, TransportError, Unusable,
+    ApiRequest, ApiResponse, BuildError, CAPABILITY_CORE, CAPABILITY_MAIL, CAPABILITY_SUBMISSION, CallFailure, CallId, Connection, EncryptedBodies,
+    Error, Failure, HttpExchange, Id, Redactor, TransportError, Unusable,
 };
 
 /// Emails asked for whole in one request.
@@ -523,8 +526,34 @@ impl<'a, H: HttpExchange> Run<'a, H> {
             email: self.request.email.clone(),
             session: self.request.session.clone(),
             encrypted_bodies: Some(self.encrypted.is_some()),
+            send_limit: self.send_limit(),
             ..piece
         }
+    }
+
+    /// What the session says of how large a message the server takes: whole, as it is uploaded and
+    /// submitted, and the files of one together. Only what it states: the size taken for an upload
+    /// when a server names none ([`crate::CoreLimits`]) is no word of the server's.
+    fn send_limit(&self) -> Option<SendLimit> {
+        let client = self.connection.client();
+        let session = client.session();
+        let of_account = |capability: &str| session.account(client.account_id()).and_then(|a| a.capability(capability));
+        let upload = session.capability(CAPABILITY_CORE).and_then(|says| says.get("maxSizeUpload")).and_then(Value::as_u64);
+        // (RFC 8621 §1.3.2: the extension's EHLO name, and its arguments as strings.)
+        let submission = of_account(CAPABILITY_SUBMISSION)
+            .and_then(|says| says.get("submissionExtensions")?.as_object()?.iter().find(|(name, _)| name.eq_ignore_ascii_case("SIZE")))
+            .and_then(|(_, args)| args.get(0)?.as_str()?.trim().parse::<u64>().ok())
+            // (0 is SMTP's way to name no limit, RFC 1870; and what nothing can mean is none either.)
+            .filter(|most| *most >= LEAST_LIMIT);
+        let files = of_account(CAPABILITY_MAIL).and_then(|says| says.get("maxSizeAttachmentsPerEmail")).and_then(Value::as_u64);
+        // (The account as the mailbox names it: the word is of its session and address.)
+        let account = Account {
+            kind: AccountKind::Jmap,
+            email: self.request.email.clone(),
+            jmap: Some(JmapServer { session: self.request.session.clone(), bearer: self.request.bearer }),
+            ..Default::default()
+        };
+        SendLimit::said(&account, upload.into_iter().chain(submission).min(), files, mailcraft_time::now())
     }
 
     /// What `error` says, fit for a line: no credential and no address in it.

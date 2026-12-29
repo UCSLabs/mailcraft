@@ -1596,7 +1596,7 @@ fn services(
         test_account: Some(Box::new(move |account, secret, outgoing| {
             // The window says why in its own language (#872).
             background(&test_ctx, "account check", move || {
-                mailcraft_net::test_account_with(&account, &secret, outgoing.as_deref()).map_err(|e| e.said())
+                mailcraft_net::check_account(&account, &secret, outgoing.as_deref(), &Default::default()).map_err(|e| e.said())
             })
         })),
         // The copy of the mailbox kept before an account switches to Microsoft Graph: a large

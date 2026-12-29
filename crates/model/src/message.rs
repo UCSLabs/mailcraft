@@ -277,6 +277,22 @@ pub fn size_label_in(lang: mailcraft_i18n::Lang, bytes: u64) -> String {
     mailcraft_i18n::fmt(template, &[("n", &n.to_string()), ("tenth", &tenth.to_string())])
 }
 
+/// A size and the limit it is over, each as a person reads it and never alike: where both would
+/// read the same rounded (`50.0 MB of 50.0 MB`), in the first finer unit that tells them apart.
+pub fn size_labels_apart(lang: mailcraft_i18n::Lang, size: u64, limit: u64) -> (String, String) {
+    let shown = (size_label_in(lang, size), size_label_in(lang, limit));
+    if shown.0 != shown.1 || size == limit {
+        return shown;
+    }
+    let kb = |bytes: u64| mailcraft_i18n::fmt(lang.t("{n} KB"), &[("n", &bytes.div_ceil(1024).to_string())]);
+    let shown = (kb(size), kb(limit));
+    if shown.0 != shown.1 {
+        return shown;
+    }
+    let exact = |bytes: u64| mailcraft_i18n::fmt(lang.tn(bytes, "{n} byte", "{n} bytes"), &[("n", &bytes.to_string())]);
+    (exact(size), exact(limit))
+}
+
 /// The most text of what a sender hid ([`Message::hidden_text`]) that is kept, in bytes.
 pub const MAX_HIDDEN_TEXT: usize = 16 * 1024;
 

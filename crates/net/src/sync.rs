@@ -31,7 +31,7 @@ use mailcraft_time::{Date, DateTime, Timestamp};
 
 use crate::kinds::Others;
 use crate::push::push;
-use crate::send::{dated, deliver_all, open_smtp_configured, relay_hint};
+use crate::send::{dated, deliver_all, limit_said, open_smtp_configured, relay_hint};
 use crate::transport::{self, Patience, Service, Stream};
 use crate::{NetError, blank_all, kinds, not_signed_in, scrub};
 use mailcraft_i18n::{Arg, Text, said};
@@ -493,6 +493,8 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
     let mut smtp = match open_smtp_configured(&smtp_account, smtp_secret, &run.limits.patience, Some(run.cancel), request.smtp_password.is_some()) {
         Ok(smtp) => {
             run.out.smtp_signed_in = Some(true);
+            // (Of the account as the mailbox has it: the name signed in with may be the run's own.)
+            run.out.send_limit = limit_said(&smtp, &request.account);
             smtp
         }
         Err(e) => {

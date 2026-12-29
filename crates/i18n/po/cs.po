@@ -26435,6 +26435,12 @@ msgstr "Adresa tokenů"
 msgid "Tomorrow"
 msgstr "Zítra"
 
+#. interface
+#: crates/ui-egui/src/compose/over_limit.rs
+#, fuzzy
+msgid "Too large for this account's mail server: {size} of {limit}"
+msgstr "Příliš velké pro poštovní server tohoto účtu: {size} z {limit}"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs
 #, fuzzy

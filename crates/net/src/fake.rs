@@ -542,6 +542,9 @@ pub struct SmtpWorld {
     pub no_xoauth2: bool,
     /// Say STARTTLS is on offer (without `starttls_upgrade` it isn't: what follows the go-ahead is no handshake).
     pub offer_starttls: bool,
+    /// What to say of the largest message taken, in place of `SIZE 10485760` (RFC 1870): `SIZE`
+    /// and a number, `SIZE` alone, or `NOOP` for a server that says nothing of it.
+    pub size: String,
     /// Say DSN is on offer (RFC 3461): the client may then ask for a delivery receipt.
     pub offer_dsn: bool,
     /// What to answer any EHLO or HELO that names a host rather than an address literal, in place
@@ -1498,7 +1501,8 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             let auth = if mechanisms.is_empty() { String::new() } else { format!("250-AUTH {}\r\n", mechanisms.join(" ")) };
             let starttls = if world.offer_starttls && !secured { "250-STARTTLS\r\n" } else { "" };
             let dsn = if world.offer_dsn { "250-DSN\r\n" } else { "" };
-            format!("250-fake.example.org\r\n250-8BITMIME\r\n250-SIZE 10485760\r\n{auth}{starttls}{dsn}250 HELP")
+            let size = if world.size.is_empty() { "SIZE 10485760" } else { world.size.as_str() };
+            format!("250-fake.example.org\r\n250-8BITMIME\r\n250-{size}\r\n{auth}{starttls}{dsn}250 HELP")
         } else if upper == "STARTTLS" && world.offer_starttls && !secured {
             let upgrade = world.starttls_upgrade.clone();
             drop(world);

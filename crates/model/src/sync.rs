@@ -1188,6 +1188,10 @@ pub struct SyncResult {
     /// password, even when bringing mail down afterwards failed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub smtp_signed_in: Option<bool>,
+    /// What the outgoing server said of how large a message it takes, when it was talked to
+    /// ([`crate::send_limit`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_limit: Option<crate::send_limit::SendLimit>,
     /// The incoming server let the password in nowhere without saying that it is wrong (too many
     /// connections, a policy): it is kept, and what nobody asked for waits longer and longer before
     /// it shows it to the server again ([`crate::SignInWait`], #2804).
@@ -1333,6 +1337,7 @@ impl SyncResult {
             not_read: _,
             smtp_auth_refused: _,
             smtp_signed_in: _,
+            send_limit: _,
             sign_in_unclear: _,
             smtp_sign_in_unclear: _,
             signed_in: _,
@@ -1354,6 +1359,7 @@ impl SyncResult {
         };
         self.smtp_auth_refused = self.smtp_auth_refused.or(later.smtp_auth_refused);
         self.smtp_signed_in = self.smtp_signed_in.or(later.smtp_signed_in);
+        self.send_limit = later.send_limit.or(self.send_limit.take());
         self.sign_in_unclear = later.sign_in_unclear.or(self.sign_in_unclear.take());
         self.signed_in |= later.signed_in;
         self.not_opened.extend(later.not_opened);
@@ -2153,6 +2159,10 @@ pub struct GraphMailResult {
     /// account waits that long (R3 spec S14).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub busy_for: Option<u32>,
+    /// What the server a personal account's mail goes over SMTP to said of how large a message it
+    /// takes ([`crate::send_limit`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_limit: Option<crate::send_limit::SendLimit>,
     /// Pages of message delta, in the order they came: each is taken in by itself (R3 spec S10).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pages: Vec<MessagePage>,
@@ -2327,6 +2337,7 @@ impl GraphMailResult {
         (self.partial, self.whole, self.stopped) = (piece.partial, piece.whole, piece.stopped);
         self.inbox_pass_end = piece.inbox_pass_end;
         self.refused = piece.refused.or(self.refused);
+        self.send_limit = piece.send_limit.or(self.send_limit.take());
         self.timings.absorb(&piece.timings);
         if piece.progress.is_some() {
             self.progress = piece.progress;

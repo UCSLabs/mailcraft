@@ -26375,6 +26375,12 @@ msgstr "Endereço de token"
 msgid "Tomorrow"
 msgstr "Amanhã"
 
+#. interface
+#: crates/ui-egui/src/compose/over_limit.rs
+#, fuzzy
+msgid "Too large for this account's mail server: {size} of {limit}"
+msgstr "Demasiado grande para o servidor de correio desta conta: {size} de {limit}"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs
 #, fuzzy

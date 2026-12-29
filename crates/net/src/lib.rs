@@ -421,6 +421,18 @@ mod native {
         outgoing_secret: Option<&str>,
         cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<(), NetError> {
+        check_account(account, secret, outgoing_secret, cancel).map(|_| ())
+    }
+
+    /// [`test_account_until`], answering what the outgoing server said of how large a message it
+    /// takes ([`mailcraft_model::send_limit`]), for the account to be added with.
+    pub fn check_account(
+        account: &Account,
+        secret: &str,
+        outgoing_secret: Option<&str>,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<Option<mailcraft_model::send_limit::SendLimit>, NetError> {
+        let mut limit = None;
         let patience = crate::transport::Patience::default();
         let stopped = || match cancel.load(std::sync::atomic::Ordering::Relaxed) {
             true => Err(NetError::Proto(mailcraft_proto::ProtoError::Io(crate::transport::STOPPED.into()))),
@@ -447,9 +459,10 @@ mod native {
             let mut refused = None;
             let smtp = crate::send::open_smtp_noting(account, smtp_secret, &patience, Some(cancel), outgoing_secret.is_some(), &mut refused)
                 .map_err(|e| e.naming("SMTP", refused).without_all(&[secret, smtp_secret]))?;
+            limit = crate::send::limit_said(&smtp, account);
             let _ = smtp.quit();
         }
-        Ok(())
+        Ok(limit)
     }
 }
 
