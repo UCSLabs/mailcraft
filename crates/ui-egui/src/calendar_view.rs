@@ -2378,21 +2378,42 @@ fn paint_marks(p: &Painter, item: &Item, look: &Look, right: f32, text_end: f32,
     x
 }
 
-/// An event block in the time grid: title, then the time and the place when there is room.
-fn paint_block(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, selected: bool, hovered: bool) {
+/// What an event is drawn on, in every view: its fill and outline, the coloured edge where it
+/// `starts`, and the ring of a selected one. `starts` and `ends` say whether this piece is where
+/// the event begins and finishes: a piece cut by the edge of the view is flat on that side.
+/// Returns its colours and a painter that stays inside it, or `None` when it is too narrow for text.
+fn paint_event_frame(
+    p: &Painter,
+    rect: Rect,
+    item: &Item,
+    t: &Tokens,
+    (starts, ends): (bool, bool),
+    selected: bool,
+    hovered: bool,
+) -> Option<(Look, Painter)> {
     let look = look(&item.ev, item.color, item.edge, t, hovered, item.dim);
-    p.rect_filled(rect, 3.0, look.fill);
+    let (west, east) = (if starts { 3 } else { 0 }, if ends { 3 } else { 0 });
+    let radius = CornerRadius { nw: west, sw: west, ne: east, se: east };
+    p.rect_filled(rect, radius, look.fill);
     if look.outline {
-        p.rect_stroke(rect, 3.0, Stroke::new(1.0, mix(t.surface, look.edge, 0.7)), StrokeKind::Inside);
+        p.rect_stroke(rect, radius, Stroke::new(1.0, mix(t.surface, look.edge, 0.7)), StrokeKind::Inside);
     }
-    paint_edge(p, Rect::from_min_max(rect.min, pos2(rect.min.x + EDGE_W.min(rect.width()), rect.max.y)), &look, t, 3);
+    if starts {
+        paint_edge(p, Rect::from_min_max(rect.min, pos2(rect.min.x + EDGE_W.min(rect.width()), rect.max.y)), &look, t, 3);
+    }
     if selected {
-        p.rect_stroke(rect, 3.0, Stroke::new(2.0, t.accent), StrokeKind::Inside);
+        p.rect_stroke(rect, radius, Stroke::new(2.0, t.accent), StrokeKind::Inside);
     }
     if rect.width() < 22.0 {
-        return;
+        return None;
     }
-    let p = p.with_clip_rect(rect.intersect(p.clip_rect()));
+    let inside = p.with_clip_rect(rect.intersect(p.clip_rect()));
+    Some((look, inside))
+}
+
+/// An event block in the time grid: title, then the time and the place when there is room.
+fn paint_block(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, selected: bool, hovered: bool) {
+    let Some((look, p)) = paint_event_frame(p, rect, item, t, (true, true), selected, hovered) else { return };
     let (left, right) = (rect.min.x + EDGE_W + 5.0, rect.max.x - 4.0);
     let strike = item.ev.cancelled;
     let place = clip_text(item.ev.location.trim(), 200);
@@ -2415,26 +2436,10 @@ fn paint_block(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, s
     }
 }
 
-/// A bar for a whole-day or multi-day event. `starts` and `ends` say whether this piece is where
-/// the event begins and finishes: a piece cut by the edge of the view is flat on that side.
+/// A bar for a whole-day or multi-day event, or (`starts`, `ends`) the piece of one that is in
+/// view ([`paint_event_frame`]).
 fn paint_bar(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, starts: bool, ends: bool, selected: bool, hovered: bool) {
-    let look = look(&item.ev, item.color, item.edge, t, hovered, item.dim);
-    let (west, east) = (if starts { 3 } else { 0 }, if ends { 3 } else { 0 });
-    let radius = CornerRadius { nw: west, sw: west, ne: east, se: east };
-    p.rect_filled(rect, radius, look.fill);
-    if look.outline {
-        p.rect_stroke(rect, radius, Stroke::new(1.0, mix(t.surface, look.edge, 0.7)), StrokeKind::Inside);
-    }
-    if starts {
-        paint_edge(p, Rect::from_min_max(rect.min, pos2(rect.min.x + EDGE_W.min(rect.width()), rect.max.y)), &look, t, 3);
-    }
-    if selected {
-        p.rect_stroke(rect, radius, Stroke::new(2.0, t.accent), StrokeKind::Inside);
-    }
-    if rect.width() < 22.0 {
-        return;
-    }
-    let p = p.with_clip_rect(rect.intersect(p.clip_rect()));
+    let Some((look, p)) = paint_event_frame(p, rect, item, t, (starts, ends), selected, hovered) else { return };
     let y = rect.center().y;
     let mut left = rect.min.x + EDGE_W + 5.0;
     let stop = paint_marks(&p, item, &look, rect.max.x - 4.0, left + 28.0, y);
@@ -2452,19 +2457,7 @@ fn paint_bar(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, sta
 /// A timed event in a month cell. Its title stays visible in narrow columns; the time
 /// appears beside it when both can fit and stays available in the tooltip.
 fn paint_chip(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, selected: bool, hovered: bool) {
-    let look = look(&item.ev, item.color, item.edge, t, hovered, item.dim);
-    p.rect_filled(rect, 3.0, look.fill);
-    if look.outline {
-        p.rect_stroke(rect, 3.0, Stroke::new(1.0, mix(t.surface, look.edge, 0.7)), StrokeKind::Inside);
-    }
-    paint_edge(p, Rect::from_min_max(rect.min, pos2(rect.min.x + EDGE_W.min(rect.width()), rect.max.y)), &look, t, 3);
-    if selected {
-        p.rect_stroke(rect, 3.0, Stroke::new(2.0, t.accent), StrokeKind::Inside);
-    }
-    if rect.width() < 22.0 {
-        return;
-    }
-    let p = p.with_clip_rect(rect.intersect(p.clip_rect()));
+    let Some((look, p)) = paint_event_frame(p, rect, item, t, (true, true), selected, hovered) else { return };
     let y = rect.center().y;
     let mut left = rect.min.x + EDGE_W + 5.0;
     let right = rect.max.x - 3.0;
