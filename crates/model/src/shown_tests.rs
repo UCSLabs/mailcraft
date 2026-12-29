@@ -528,9 +528,9 @@ fn a_body_is_worked_out_only_within_its_budget() {
     };
     assert!(late.shown_within(&mut ShownBudget { work: u64::MAX, out_of_time: &expired_midway }).is_none());
     assert_eq!(remembered::worked(), before + 1, "late deadline skips layout");
-    // Remembered: free from now on, even with zero work budget, but still stops when out of time.
+    // Remembered: free from now on, even with zero work budget or out of time.
     assert!(m.shown_within(&mut ShownBudget::none()).is_some());
-    assert!(m.shown_within(&mut ShownBudget { work: u64::MAX, out_of_time: &out }).is_none());
+    assert!(m.shown_within(&mut ShownBudget { work: u64::MAX, out_of_time: &out }).is_some());
     assert_eq!(remembered::worked(), before + 1);
     // A body without HTML costs nothing.
     let plain = crate::Message { body: crate::Body { text: "invoice".into(), html: None }, ..Default::default() };
@@ -548,6 +548,8 @@ fn shown_ids_within_skips_hashing_when_out_of_budget_or_time() {
     let mut budget = ShownBudget::of(u64::MAX);
     assert!(crate::shown::shown_ids_within(&html, &mut budget).unwrap().shows("logo-budget-ids@a.example"));
     assert!(crate::shown::shown_ids_within(&html, &mut ShownBudget::none()).is_some());
+    assert!(crate::shown::shown_ids_within(&html, &mut ShownBudget { work: u64::MAX, out_of_time: &out }).is_some());
+    assert!(crate::shown::shown_ids_within("<p>no image</p>", &mut ShownBudget { work: u64::MAX, out_of_time: &out }).is_some());
     // Deadline expiring after the entry check still prevents layout on a cache miss.
     let late_html = format!("<p>{}</p><img src=\"cid:logo-late@a.example\">", "b".repeat(2050));
     let calls = std::cell::Cell::new(0u8);

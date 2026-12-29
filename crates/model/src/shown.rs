@@ -188,16 +188,13 @@ pub fn shown_ids(html: &str) -> ShownIds {
 /// `budget` (which it then spends, as [`Message::shown_within`] does); `None`: not worked out. For
 /// those who ask of many bodies at once (a search) and must stop in time.
 pub fn shown_ids_within(html: &str, budget: &mut ShownBudget<'_>) -> Option<ShownIds> {
-    if (budget.out_of_time)() {
-        return None;
-    }
     let sources = mailcraft_html::cid_sources(html, MAX_TOKENS);
     // (No `<img>`: told without a look at the rest.)
     if sources.is_done() {
         return Some(ShownIds::default());
     }
     let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES) as u64;
-    if read > budget.work && !remembered_ids::may_have(html.len()) {
+    if ((budget.out_of_time)() || read > budget.work) && !remembered_ids::may_have(html.len()) {
         return None;
     }
     let key = remembered::key("", html, std::iter::empty());
@@ -375,13 +372,11 @@ impl Message {
     /// (only within `budget`, when there is one).
     fn shown_html<'a>(&self, html: &str, text: &'a str, budget: Option<&mut ShownBudget<'_>>) -> Option<mailcraft_html::Shown<'a>> {
         let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES) as u64;
-        if let Some(b) = &budget {
-            if (b.out_of_time)() {
-                return None;
-            }
-            if read > b.work && !remembered::may_have(text.len(), html.len()) {
-                return None;
-            }
+        if let Some(b) = &budget
+            && ((b.out_of_time)() || read > b.work)
+            && !remembered::may_have(text.len(), html.len())
+        {
+            return None;
         }
         let parts = self.attachments.iter().filter(|a| !a.content_id.is_empty()).map(|a| (a.content_id.as_str(), is_picture_part(a)));
         let key = remembered::key(text, html, parts);
