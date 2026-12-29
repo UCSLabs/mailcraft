@@ -4133,7 +4133,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     // #1270.)
                     let user = a.ews.as_ref().map(|server| server.username.trim()).unwrap_or("");
                     let signin = (!user.is_empty() && !user.eq_ignore_ascii_case(a.email.trim())).then(|| format!("signed in as {}", clip(user, 80)));
-                    if !s.mailbox.accounts.iter().any(same) {
+                    if !s.mailbox.account_rows().iter().any(|o| same(o)) {
                         return signin.map_or_else(|| format!("{}'s", clip(&a.email, 80)), |signin| format!("{} ({signin})'s", clip(&a.email, 80)));
                     }
                     let label = a.display_name.trim();
@@ -4152,7 +4152,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     if !host.is_empty() {
                         parts.push(clip(host, 120).to_string());
                     }
-                    if s.mailbox.accounts.iter().any(|o| same(o) && tells(o)) {
+                    if s.mailbox.account_rows().iter().any(|o| same(o) && tells(o)) {
                         parts.push(format!("account {}", a.id));
                     }
                     if parts.is_empty() { format!("{}'s", clip(&a.email, 80)) } else { format!("{} ({})'s", clip(&a.email, 80), parts.join(", ")) }
