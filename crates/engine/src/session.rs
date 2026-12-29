@@ -1795,6 +1795,12 @@ pub struct Session {
     /// page of: an online archive's run, only ever in part, sweeps what these said is gone and
     /// nothing else (#1834 review). Cleared as [`Session::ews_run_cut`] is.
     pub(crate) ews_run_read: std::collections::HashMap<Id, std::collections::HashSet<String>>,
+    /// The Exchange server accounts whose run now under way is to read every folder, or as many as one
+    /// of an online archive does: not the Inbox and the folder on screen alone, nor nothing.
+    pub(crate) ews_run_all: std::collections::HashSet<Id>,
+    /// What each Exchange server account's runs have met of messages another program moved, since
+    /// its folders were last read to the end ([`crate::cmd::ews_moved`]).
+    pub(crate) ews_moved: std::collections::HashMap<Id, crate::cmd::ews_moved::Moved>,
     /// The `Message-ID`s each account had before its run now under way brought new mail into its
     /// Inbox or Junk E-mail ([`crate::cmd::account::message_ids`]), as the run first needed them:
     /// kept for the run's later pieces, so that a second copy of one message in a later piece is
@@ -2291,6 +2297,8 @@ impl Session {
             graph_index: Default::default(),
             ews_run_cut: Default::default(),
             ews_run_read: Default::default(),
+            ews_run_all: Default::default(),
+            ews_moved: Default::default(),
             run_had: Default::default(),
             graph_unfetchable: Default::default(),
             kept_for_now: Default::default(),
@@ -5609,6 +5617,8 @@ impl Session {
         self.graph_swept.clear();
         self.graph_aside_full.clear();
         self.graph_listed_short.clear();
+        self.ews_run_all.clear();
+        self.ews_moved.clear();
         self.run_had.clear();
         self.graph_said.clear();
         self.jmap_read.clear();
@@ -5808,6 +5818,7 @@ impl Session {
     pub fn end_run_unfinished(&mut self, account: Id) {
         self.run_had.remove(&account);
         self.graph_said.remove(&account);
+        crate::cmd::ews_moved::run_unfinished(self, account);
     }
 
     /// Forget every undo and redo step: the mailbox as it was then is not what the mail server

@@ -633,3 +633,28 @@ fn a_saved_loop_of_folders_moves_nothing_on_the_server() {
     assert_eq!(lie(&server), before);
     assert_eq!(paths(&app), ["Projects", "Projects/Clients", "Projects/Old", "Projects/Clients/Invoices"]);
 }
+
+/// A message flagged here that another program has moved meanwhile, under an id of its own: it is
+/// flagged where it is now, here and on the server (#3544).
+#[test]
+fn a_flag_set_here_follows_a_message_another_program_moved() {
+    let server = serve(Mode::Basic);
+    let (work, kickoff) = {
+        let mut state = server.standin.state();
+        (state.add_folder("Work"), state.deliver("inbox", "Kickoff", false))
+    };
+    let (mut app, account) = window(&server);
+    first_run(&mut app, account);
+    let id = here(&app, account, "Kickoff").unwrap();
+    app.run("mail.flag", json!({"ids": [id]})).unwrap();
+    let there = server.standin.state().move_elsewhere(&kickoff, &work).unwrap();
+    assert_ne!(there, kickoff);
+    send_receive(&mut app, json!({"account": account}));
+    assert!(app.session.sync_status.starts_with("Up to date"), "{}", app.session.sync_status);
+    let mailbox = &app.session.mailbox;
+    let kept: Vec<_> = mailbox.messages.values().filter(|m| m.subject == "Kickoff").map(|m| (mailbox.folder_path(m.folder), m.flag)).collect();
+    assert_eq!(kept, [("Work".to_owned(), mailcraft_model::FlagStatus::Flagged)]);
+    send_receive(&mut app, json!({"account": account}));
+    assert_eq!(server.standin.state().item(&there).unwrap().flag, "Flagged");
+    assert_eq!(mailcraft_engine::cmd::account::unpushed(&app.session, account), 0);
+}

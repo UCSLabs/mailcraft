@@ -103,6 +103,7 @@ mod encrypting_tests;
 pub mod ews_directory;
 mod ews_down;
 pub mod ews_mail;
+pub(crate) mod ews_moved;
 mod ews_signature;
 mod ews_up;
 #[cfg(test)]

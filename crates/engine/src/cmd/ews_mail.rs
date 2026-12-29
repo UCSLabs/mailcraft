@@ -28,8 +28,9 @@
 //! the sync state that goes on from it; a folder read afresh (the server lost its state) marks its
 //! messages gone first, and at the end of a run that went well, what the fresh read didn't bring is
 //! removed ([`super::graph_down::sweep`]). Messages are matched by the server's item id, which stays
-//! with a message while it is where it is. A mark the server changed comes down, but for one
-//! changed here since the server last said. No server id and no sync state is logged.
+//! with a message while it is where it is (what was changed here of one that another program moved goes
+//! onto the message that came in its place, [`super::ews_moved`]). A mark the server changed comes
+//! down, but for one changed here since the server last said. No server id and no sync state is logged.
 
 use mailcraft_model::sync::{
     ArchiveSeen, ChangeOutcome, EwsFetchRequest, EwsFolderState, EwsMailRequest, EwsMailResult, EwsResolveRequest, EwsScope, FolderChange,
@@ -43,7 +44,7 @@ use super::graph_down::{self, Down};
 use super::graph_mail::{self, Taken};
 use super::graph_up::{self, Refusals};
 use super::sync_progress::{self, Piece};
-use super::{bad, ews_down, fail};
+use super::{bad, ews_down, ews_moved, fail};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// What a piece is refused with when the account would keep more sync state than is taken in.
@@ -322,9 +323,11 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     // it never sweeps, and what a whole run of the mailbox noted as lost stays noted. An online
     // archive's run is only ever light, and begins its own read).
     let light_look = matches!(request.scope, EwsScope::Light { .. }) && !request.archive;
+    s.ews_run_all.remove(&account);
     if !request.inbox_pass && !request.push_only && !light_look {
         s.ews_run_cut.remove(&account);
         s.ews_run_read.remove(&account);
+        s.ews_run_all.insert(account);
     }
     serde_json::to_value(request).map_err(|e| fail(e.to_string()))
 }
@@ -636,6 +639,11 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     let mut refusals = Refusals::default();
     for done in &result.messages {
+        // One another program moved meanwhile has an id of its own there: the read tells (#3544).
+        if ews_moved::wait(s, account, done) {
+            taken.updated += 1;
+            continue;
+        }
         if graph_up::message_done(&mut s.mailbox, account, done, &mut refusals) {
             match done.outcome {
                 MessageOutcome::Done { .. } => taken.pushed += 1,
@@ -771,6 +779,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         }
     }
     s.graph_index = index;
+    ews_moved::note_came(s, account, &mut down.came);
     down.end_piece(s, account, result.partial);
     // The calendars the run brought after its mail. A part that goes wrong is
     // said and leaves the mail it brought as it is.
@@ -817,6 +826,23 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     let read_failed = !result.errors.is_empty() || result.auth_refused || !result.blocked.is_empty() || cut || left_out > 0;
     let archive_clean = archive && !read_failed && !result.stopped;
     let read = if result.partial { None } else { s.ews_run_read.remove(&account) };
+    let all = !result.partial && s.ews_run_all.remove(&account);
+    // What was changed here of messages another program moved (#3544).
+    if !result.partial {
+        let folders = read.as_ref().map_or(0, std::collections::HashSet::len);
+        let how_far = if result.whole && !archive && !run_cut {
+            ews_moved::Read::Every
+        } else if archive_clean && !run_cut && folders > 0 {
+            ews_moved::Read::Archive
+        } else if all && !result.stopped && (run_cut || (read_failed && folders > 0)) {
+            ews_moved::Read::InPart
+        } else {
+            ews_moved::Read::Few
+        };
+        let mut refusals = Refusals::default();
+        taken.updated += ews_moved::settle(s, account, how_far, &mut refusals);
+        errors.extend(refusals.lines());
+    }
     if !result.partial && !run_cut {
         if result.whole && !archive {
             // (Of what is gone, a draft that waits to go up stays, as this computer's; and a message
