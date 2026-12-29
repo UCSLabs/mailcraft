@@ -3069,6 +3069,28 @@ fn what_is_moved_to_the_account_is_sent_though_local_calendars_share_the_number(
     );
 }
 
+/// A damaged file can leave a public folder's calendar, which is only read, before the account's
+/// main one under the same number: what is moved to the account is judged by the main one
+/// (CodeRabbit on #3184).
+#[test]
+fn a_mirror_before_the_main_calendar_keeps_nothing_from_the_account() {
+    let (mut s, account, _, _, server) = served();
+    s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    let origin = Origin { account, id: "pf-t".into(), ..Default::default() };
+    let (group, rights) = (mailcraft_model::PUBLIC_GROUP.into(), mailcraft_model::Rights::Read);
+    let mirror = mailcraft_model::Calendar { id: server, name: "Team".into(), group, rights, origin, ..Default::default() };
+    s.mailbox.calendars.insert(0, mirror);
+    let local = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).map(|c| c.id).unwrap();
+    let mine = s.mailbox.add_event(Event { calendar: local, title: "Lunch".into(), ..Default::default() }).unwrap();
+    run(&mut s, "calendar.moveToAccount", json!({"send": false}));
+    assert_eq!(s.mailbox.event(mine).map(|e| e.calendar), Some(server));
+    assert!(
+        s.mailbox.event_changes.iter().any(|c| c.event == mine && c.kind == EventChangeKind::Create && c.account == account),
+        "{:?}",
+        s.mailbox.event_changes
+    );
+}
+
 /// A damaged file can leave a public folder's calendar under the number of one on this computer: what the
 /// folder holds isn't made in the owner's calendar, and nobody is invited to it in their name.
 #[test]

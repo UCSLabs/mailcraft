@@ -486,8 +486,9 @@ pub(crate) fn own_calendar_or_new(s: &mut Session) -> Result<Id, CmdError> {
 /// Refuse to put into a calendar that a server keeps what would not arrive there as it is here:
 /// a meeting that repeats and skips days (each skipped day would be a cancellation in the mail of
 /// everyone invited), anything but an appointment into a calendar server's ([`remote::dav_new_fits`]),
-/// and anything into a calendar the account may only read.
-fn fits_server(s: &Session, e: &Event) -> Result<(), CmdError> {
+/// and anything into a calendar the account may only read. `account` is whose calendar it goes
+/// into, where that is known, and 0 where only the number is.
+fn fits_server(s: &Session, e: &Event, account: Id) -> Result<(), CmdError> {
     if !e.attendees.is_empty() && e.recurrence.is_some() && !e.exceptions.is_empty() {
         return Err(fail(
             "A meeting that repeats and skips some days can't be put on the server's calendar from here: everyone invited would get a cancellation for each skipped day. Keep it in a calendar on this computer, or make it again without the skipped days.",
@@ -495,17 +496,13 @@ fn fits_server(s: &Session, e: &Event) -> Result<(), CmdError> {
     }
     // (Where it goes is asked for on its own, not by the account it comes from: a mirror of that
     // one may share the number, CodeRabbit on #3243.)
-    remote::writable_for_new(s, e.calendar)?;
-    if remote::dav_addable(&s.mailbox, e.calendar) { remote::dav_new_fits(e) } else { Ok(()) }
+    remote::writable_for_new_of(s, e.calendar, account)?;
+    if remote::dav_addable_of(&s.mailbox, e.calendar, account) { remote::dav_new_fits(e) } else { Ok(()) }
 }
 
-/// Refuse to change what is in a calendar the account may only read.
-fn writable(s: &Session, calendar: Id) -> Result<(), CmdError> {
-    remote::writable(&s.mailbox, calendar)
-}
-
-/// The same refusal for the calendar row of the account the event of the call belongs to, so a
-/// shared calendar number never checks the wrong account's rights (#1270 review).
+/// Refuse to change what is in a calendar the account may only read: asked of the calendar row of
+/// the account the event of the call belongs to, so a shared calendar number never checks the
+/// wrong account's rights (#1270 review).
 fn writable_of(s: &Session, calendar: Id, account: Id) -> Result<(), CmdError> {
     remote::writable_of(&s.mailbox, calendar, account)
 }
@@ -729,7 +726,7 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
     if remote::dav_addable(&s.mailbox, e.calendar) {
         remote::dav_new_fits(&e)?;
     } else if served(s, e.calendar) {
-        fits_server(s, &e)?;
+        fits_server(s, &e, 0)?;
         // The account whose calendar it is organizes it.
         let owner = s.mailbox.calendar(e.calendar).and_then(|c| remote::keeper(&s.mailbox, &c.origin)).map(|a| a.address());
         if !e.attendees.is_empty() {
@@ -1033,7 +1030,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     } else if moved && served(s, e.calendar) {
         // One of the mailbox's own that goes into a server's calendar: a meeting is then one
         // the server sends invitations for.
-        fits_server(s, &e)?;
+        fits_server(s, &e, 0)?;
         send = may_send(v, e.attendees.len(), TELLS_INVITE)?;
         if send {
             e.organizer = s.mailbox.calendar(e.calendar).and_then(|c| remote::keeper(&s.mailbox, &c.origin)).map(|a| a.address()).or(e.organizer);
@@ -1520,7 +1517,9 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
     let Some((target, account)) = remote::server_calendar(&s.mailbox).map(|calendar| (calendar.id, calendar.origin.account)) else {
         return Err(fail("No account's server keeps a calendar here yet, so there is nowhere to move these to."));
     };
-    writable(s, target)?;
+    // (The account is known, so its row is asked: a damaged file can leave its public folder's
+    // calendar, which is only read, under the same number, CodeRabbit on #3184.)
+    writable_of(s, target, account)?;
     let own = |s: &Session, calendar: Id| {
         s.mailbox.calendar(calendar).is_some_and(|c| remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed())
     };
@@ -1592,7 +1591,7 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
         let why = if !e.attendees.is_empty() && send != Some(true) {
             Some("People are invited to it, and no invitations were to be sent.".to_string())
         } else {
-            fits_server(s, &e).and_then(|()| remote::room_for_change(&s.mailbox)).err().map(|e| e.to_string())
+            fits_server(s, &e, account).and_then(|()| remote::room_for_change(&s.mailbox)).err().map(|e| e.to_string())
         };
         if let Some(why) = why {
             kept.push(json!({"id": id, "title": before.title, "why": why}));
