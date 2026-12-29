@@ -173,6 +173,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.dockBadge"
         | "ui.repliesInWindow"
         | "ui.attachmentPictures"
+        | "ui.removeTrackingCodes"
         | "ui.swipeAction"
         | "ui.updateCheck"
         | "ui.updateInstall"
