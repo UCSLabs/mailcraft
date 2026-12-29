@@ -101,27 +101,13 @@ impl MailApp {
             mail.sends.clear();
         }
         let (pieces, taken) = std::sync::mpsc::sync_channel(8);
+        // (Without a token, so that one is renewed for the run, with what reading a shared mailbox
+        // takes. A renewed sign-in that isn't the owner's stops the run before the Outbox or
+        // anything of the mail goes.)
         let mut ask = GraphRequest {
-            account: mailbox,
-            oauth: self.effective_oauth(oauth),
-            refresh: refresh.to_string(),
-            // (Renewed for the run, with what reading a shared mailbox takes.)
-            access: String::new(),
-            outbox: Vec::new(),
-            directory: false,
-            calendar: None,
-            changes: None,
-            asks: Vec::new(),
-            settings: false,
-            favorites: false,
-            favorites_scopes: false,
             mail: Some(mail),
             mail_pieces: Some(pieces),
-            cancel: Default::default(),
-            // A renewed sign-in that isn't the owner's stops the run before the Outbox or
-            // anything of the mail goes.
-            signer: Some(owner.clone()),
-            contacts: None,
+            ..GraphRequest::for_mail(mailbox, self.effective_oauth(oauth), refresh.to_string(), owner.clone())
         };
         self.resume_fetch();
         if self.offline() {
@@ -134,20 +120,13 @@ impl MailApp {
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let opening = self.session.openings();
         let rx = self.hand_graph(account, ask)?;
-        self.graph_pieces = Some(taken);
-        self.graph_problems.clear();
-        (self.graph_pieces_taken, self.graph_answered) = (0, false);
+        self.graph_run_started(account, quiet, opening, taken, rx);
         // Asked for: the owner wants to know whether the server opens it now.
         // (And whether its mail may be sent from it now.)
         if !quiet {
             self.shared_refused.remove(&account);
             self.session.driver.sending.allowed(account);
         }
-        self.sync_run = Some((account, None, false, quiet));
-        self.graph_rx = Some((account, quiet, false, opening, rx));
-        self.graph_signer = self.signer(account);
-        self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
-        self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account, "graph": true, "shared": true}))
     }
 

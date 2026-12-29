@@ -6011,28 +6011,11 @@ impl MailApp {
                 && self.services.graph.is_some()
                 && !request.outbox.is_empty()
             {
-                let access = self.graph_access_for(account, false);
+                // (A renewed sign-in that isn't the account's own stops the run before the Outbox goes.)
                 let ask = GraphRequest {
-                    account: request.account.clone(),
-                    oauth: self.effective_oauth(oauth),
-                    refresh: refresh.to_string(),
-                    access,
+                    access: self.graph_access_for(account, false),
                     outbox: request.outbox.clone(),
-                    directory: false,
-                    calendar: None,
-                    changes: None,
-                    asks: Vec::new(),
-                    // (The calendar's own job asks for these: [`calendar_sync`].)
-                    settings: false,
-                    favorites: false,
-                    favorites_scopes: false,
-                    mail: None,
-                    mail_pieces: None,
-                    cancel: Default::default(),
-                    // A renewed sign-in that isn't the account's own stops the run before the
-                    // Outbox goes.
-                    signer: Some(request.account.clone()),
-                    contacts: None,
+                    ..GraphRequest::for_mail(request.account.clone(), self.effective_oauth(oauth), refresh.to_string(), request.account.clone())
                 };
                 self.session.sync_status = tl!("Sending…").to_string();
                 self.session.sync_progress.phase(account, SyncPhase::Sending);
@@ -6154,43 +6137,42 @@ impl MailApp {
         };
         let (owner, oauth, refresh, mail) = (plan.owner, plan.oauth, plan.refresh, plan.mail);
         let signer = owner.clone();
-        // The Outbox goes with the mail run itself (R3.4.2): sent as drafts or with `sendMail`,
-        // and a message held there is not sent again by itself.
-        let outbox: Vec<mailcraft_model::Message> = Vec::new();
         // The mail comes a piece at a time; a busy window holds the run back rather than letting
         // pieces pile up.
         let (pieces, taken) = std::sync::mpsc::sync_channel(8);
+        // The Outbox goes with the mail run itself (R3.4.2): sent as drafts or with `sendMail`,
+        // and a message held there is not sent again by itself. The calendar and the contacts are
+        // a job of their own after the round, so that they never hold up the next mailbox's mail
+        // ([`calendar_sync`], #276).
+        // (Without a token, so that one is renewed for the job: one kept from another job may not
+        // cover the mail. A renewed sign-in that isn't the account's own stops the run before the
+        // Outbox or anything of the mail goes.)
         let mut ask = GraphRequest {
-            account: owner,
-            oauth: self.effective_oauth(oauth),
-            refresh,
-            // (Renewed for the job: a token kept from another job may not cover the mail.)
-            access: String::new(),
-            outbox,
-            // The calendar and the contacts are a job of their own after the round, so that they
-            // never hold up the next mailbox's mail ([`calendar_sync`], #276).
-            directory: false,
-            calendar: None,
-            changes: None,
-            asks: Vec::new(),
-            settings: false,
-            // (The calendar's own job reads them, with a token that covers them.)
-            favorites: false,
-            favorites_scopes: false,
             mail: Some(mail),
             mail_pieces: Some(pieces),
-            cancel: Default::default(),
-            // A renewed sign-in that isn't the account's own stops the run before the Outbox or
-            // anything of the mail goes.
-            signer: Some(signer),
-            contacts: None,
+            ..GraphRequest::for_mail(owner, self.effective_oauth(oauth), refresh, signer)
         };
         self.resume_fetch();
         ask.cancel = self.services.sync_cancel.begin();
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let opening = self.session.openings();
         let rx = self.hand_graph(account, ask)?;
-        self.graph_pieces = Some(taken);
+        self.graph_run_started(account, quiet, opening, taken, rx);
+        Ok(json!({"started": true, "account": account, "graph": true}))
+    }
+
+    /// `account`'s mail run through Microsoft Graph is under way, started under the mailbox opening
+    /// `opening`: its answer comes to `rx` and the pieces before it to `pieces`, and nothing is left
+    /// of the run before it. (The quick check of the Inbox notes its own: `start_inbox_pass`.)
+    pub(crate) fn graph_run_started(
+        &mut self,
+        account: Id,
+        quiet: bool,
+        opening: u64,
+        pieces: Receiver<mailcraft_model::sync::GraphMailResult>,
+        rx: Receiver<GraphResult>,
+    ) {
+        self.graph_pieces = Some(pieces);
         self.graph_problems.clear();
         (self.graph_pieces_taken, self.graph_answered) = (0, false);
         self.sync_run = Some((account, None, false, quiet));
@@ -6198,7 +6180,6 @@ impl MailApp {
         self.graph_signer = self.signer(account);
         self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
         self.session.sync_status = tl!("Sending and receiving…").to_string();
-        Ok(json!({"started": true, "account": account, "graph": true}))
     }
 
     /// Nobody has set this mailbox up: it holds only the placeholder account and no mail.

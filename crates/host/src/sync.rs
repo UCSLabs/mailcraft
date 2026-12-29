@@ -801,27 +801,15 @@ impl SendReceive {
         // A flag of this run's own: an earlier job that is still winding down can't call it off.
         self.cancel = Arc::new(AtomicBool::new(false));
         session.driver.fetch.resume();
+        let oauth = mailcraft_engine::sync_driver::effective_oauth(plan.oauth, &ctx.ids);
+        // (Without a token, so that one is renewed for the job: one kept from another job may not
+        // cover the mail. A renewed sign-in that isn't the account's own, or a shared mailbox's
+        // owner's, stops the run before the Outbox or anything of the mail goes.)
         let request = GraphRequest {
-            account: plan.owner,
-            oauth: mailcraft_engine::sync_driver::effective_oauth(plan.oauth, &ctx.ids),
-            refresh: plan.refresh,
-            // (Renewed for the job: a token kept from another job may not cover the mail.)
-            access: String::new(),
-            outbox: Vec::new(),
-            directory: false,
-            calendar: None,
-            changes: None,
-            asks: Vec::new(),
-            settings: false,
-            favorites: false,
-            favorites_scopes: false,
             mail: Some(plan.mail),
             mail_pieces: Some(pieces_tx),
             cancel: self.cancel.clone(),
-            // A renewed sign-in that isn't the account's own (a shared mailbox's owner's) stops
-            // the run before the Outbox or anything of the mail goes.
-            signer: Some(signer),
-            contacts: None,
+            ..GraphRequest::for_mail(plan.owner, oauth, plan.refresh, signer)
         };
         session.sync_progress.phase(account, SyncPhase::Sending);
         let runner = self.runner.clone();

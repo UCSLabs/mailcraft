@@ -72,6 +72,33 @@ pub struct GraphRequest {
     pub contacts: Option<ContactsAsk>,
 }
 
+impl GraphRequest {
+    /// A run for `account`'s mail, signing in with `oauth` and `refresh`, that nobody but `signer`
+    /// may answer for. Nothing is asked for yet and it has no token: the caller names the mail or
+    /// the Outbox it is for, and whatever else it needs.
+    pub fn for_mail(account: mailcraft_model::Account, oauth: mailcraft_model::OAuth, refresh: String, signer: mailcraft_model::Account) -> Self {
+        GraphRequest {
+            account,
+            oauth,
+            refresh,
+            access: String::new(),
+            outbox: Vec::new(),
+            directory: false,
+            calendar: None,
+            changes: None,
+            asks: Vec::new(),
+            settings: false,
+            favorites: false,
+            favorites_scopes: false,
+            mail: None,
+            mail_pieces: None,
+            cancel: Default::default(),
+            signer: Some(signer),
+            contacts: None,
+        }
+    }
+}
+
 /// What a calendar job does with an account's contacts (#1917).
 #[derive(Clone, Debug, Default)]
 pub struct ContactsAsk {
