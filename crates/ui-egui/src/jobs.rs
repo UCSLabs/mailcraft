@@ -145,8 +145,6 @@ impl MailApp {
     pub(crate) fn forget_mail_runs(&mut self) {
         self.services.sync_cancel.store(true, Ordering::Relaxed);
         self.call_off_ews_extras();
-        // (Before the refusal it was met with is forgotten below.)
-        self.drop_ews_run_sign_in();
         self.ews_calendar_stop();
         self.inbox_check.forget();
         // The watches on the Inboxes belong to the mailbox that was open (#276).
@@ -154,7 +152,9 @@ impl MailApp {
         (self.sync_rx, self.graph_rx, self.graph_pieces, self.send_gate) = (None, None, None, None);
         self.session.driver.sending.forget_gate();
         (self.sync_run, self.inbox_run, self.graph_after_sign_in, self.shared_check_next) = (None, None, None, None);
-        (self.sync_password, self.sync_refused, self.graph_pieces_taken) = (None, false, 0);
+        (self.sync_refused, self.graph_pieces_taken, self.graph_answered) = (false, 0, false);
+        self.sync_sign_in_over();
+        self.graph_signer = None;
         self.sync_totals = Default::default();
         self.graph_problems.clear();
         self.session.driver.round.queue.clear();

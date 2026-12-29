@@ -37,7 +37,6 @@ use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
 use mailcraft_model::{AccountKind, Id};
 use mailcraft_time::Timestamp;
 
-use crate::refused_sign_in::RunSignIn;
 use crate::{MailApp, MailRun};
 
 /// How long a stretch that was read counts as current while the calendar is in front
@@ -76,10 +75,12 @@ struct Job {
     /// The number of the selection the request was made for (`public_selection`): a pick closed
     /// since, by the dialog or by an undo, ended it though the same folder may be picked again.
     selection: u64,
-    /// What it signed in with: what a refusal is of.
-    used: Option<RunSignIn>,
     cancel: Arc<AtomicBool>,
     rx: Receiver<EwsDirectoryResult>,
+    /// The password the read went with (memory only): a refusal forgets this one, not one typed since.
+    secret: mailcraft_model::secret::Secret,
+    /// Who the account signed in as when it started ([`MailApp::signer`]).
+    signer: Option<String>,
 }
 
 /// A read that came in part: its stretch, how often in a row, when, the stretches that overlap
@@ -331,10 +332,11 @@ impl MailApp {
             let Some(run) = self.services.ews_calendar.as_ref() else { return false };
             let cancel = Arc::new(AtomicBool::new(false));
             let (stretch, selection) = ((request.from, request.to), request.public_selection);
-            let used = self.ews_run_sign_in(account, &secret);
-            let rx = run(EwsCalendarJob { request, secret: secret.into(), cancel: cancel.clone() });
+            let secret: mailcraft_model::secret::Secret = secret.into();
+            let signer = self.signer(self.ews_credential_account(account));
+            let rx = run(EwsCalendarJob { request, secret: secret.clone(), cancel: cancel.clone() });
             let caches = self.ews_calendar_caches(account);
-            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, picks, caches, selection, used, cancel, rx });
+            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, picks, caches, selection, cancel, rx, secret, signer });
             return true;
         }
         false
@@ -473,7 +475,8 @@ impl MailApp {
         // Nor what the server or user name the account had before it was changed brings: not
         // even a sign-in it turned down (#962 review). It counts as a read that failed, so that
         // it isn't asked again on every tick.
-        if !mailcraft_engine::cmd::ews_directory::read_as_now(&self.session.mailbox, job.account, &result) {
+        let changed = result.auth_refused && job.signer != self.signer(self.ews_credential_account(job.account));
+        if changed || !mailcraft_engine::cmd::ews_directory::read_as_now(&self.session.mailbox, job.account, &result) {
             if !lost {
                 self.ews_calendar_failed(job.account, job.picks, now);
             }
@@ -481,9 +484,9 @@ impl MailApp {
         }
         let account = job.account;
         if result.auth_refused {
-            // As a Send/Receive does: the next one asks for the password again, unless the owner has
-            // given another meanwhile, which is read with next.
-            self.ews_run_refused(account, job.used);
+            // As a Send/Receive does: the next one asks for the password again.
+            // (Only the password it went with: one typed meanwhile is the owner's newer word.)
+            self.ews_password_refused_with(account, &(job.signer.clone(), job.secret.to_string()));
             return;
         }
         if !result.untrusted.is_empty() {

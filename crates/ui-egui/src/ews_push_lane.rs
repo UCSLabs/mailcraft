@@ -30,7 +30,6 @@ use mailcraft_model::{AccountKind, Id};
 use serde_json::json;
 
 use crate::ews_mail::EwsJob;
-use crate::refused_sign_in::RunSignIn;
 use crate::{MailApp, MailRun, now_ms};
 
 /// How often the accounts are looked at for something to take up beside a busy run (milliseconds).
@@ -77,10 +76,14 @@ pub(crate) struct ExtraRun {
     pub(crate) called_off: bool,
     /// The owner pressed Stop: it ends at its next safe place and is not made again.
     pub(crate) stopped: bool,
-    /// The password it went with, worth remembering once the server takes it (as the first run's is).
-    sent: Option<String>,
-    /// The same, for as long as the run lasts: the one a refusal is of.
-    pub(crate) used: Option<RunSignIn>,
+    /// The password it went with, worth remembering once the server takes it (as the first run's
+    /// is), and the one a refusal is of.
+    pub(crate) sent: Option<mailcraft_model::secret::Secret>,
+    /// That password was handed to the system to remember: once a run.
+    kept: bool,
+    /// Who its account signed in as when it started ([`MailApp::signer`]): a refusal counts at its
+    /// end only while the account still does, as the first run's (#1556 review).
+    pub(crate) signer: Option<String>,
     /// A piece said the server turned the password down, or a certificate asks the owner.
     pub(crate) refused: bool,
     untrusted: bool,
@@ -111,7 +114,8 @@ impl ExtraRun {
             called_off: false,
             stopped: false,
             sent: None,
-            used: None,
+            kept: false,
+            signer: None,
             refused: false,
             untrusted: false,
             said: Vec::new(),
@@ -185,12 +189,8 @@ impl MailApp {
 
     /// Call off every run beside the first (Stop, a mailbox that takes the place of the open one).
     pub(crate) fn call_off_ews_extras(&mut self) {
-        for run in std::mem::take(&mut self.ews_extra) {
+        for run in self.ews_extra.drain(..) {
             run.cancel();
-            // (A refusal it was met with by then counts, as the first run's does.)
-            if let Some(used) = run.used.filter(|_| run.refused) {
-                self.forget_refused_sign_in(used);
-            }
         }
     }
 
@@ -336,8 +336,7 @@ impl MailApp {
     /// Hand the run to the host and keep it as one beside the first.
     pub(crate) fn hand_extra(&mut self, account: Id, request: EwsMailRequest, secret: String, push_only: bool, quiet: bool, baseline: usize) -> bool {
         let cancel = Arc::new(AtomicBool::new(false));
-        let sent = Some(secret.clone());
-        let used = self.ews_run_sign_in(account, &secret);
+        let sent = Some(secret.as_str().into());
         // Whether this request carries the listing of the public folders the owner asked for.
         let browse = request.directory.as_ref().filter(|directory| directory.browse_public).map(|directory| directory.browse_token);
         let picks = self.ews_calendar_picks(account);
@@ -351,6 +350,8 @@ impl MailApp {
             }
             return false;
         };
+        // (An online archive signs in as its owner, #1818.)
+        let signer = self.signer(self.ews_credential_account(account));
         self.ews_extra.push(ExtraRun {
             account,
             opening: self.session.openings(),
@@ -366,7 +367,8 @@ impl MailApp {
             called_off: false,
             stopped: false,
             sent,
-            used,
+            kept: false,
+            signer,
             refused: false,
             untrusted: false,
             said: Vec::new(),
@@ -502,17 +504,12 @@ impl MailApp {
         if let Some(token) = self.ews_extra[at].browse {
             mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
         }
-        // (As for the first run: a password the server turned down isn't used again.)
-        if self.ews_extra[at].refused {
-            let used = self.ews_extra[at].used.take();
-            if self.ews_extra[at].opening == self.session.openings() {
-                self.ews_run_refused(account, used);
-            } else if let Some(used) = used {
-                self.forget_refused_sign_in(used);
-            }
-        }
         if !push_only {
             self.logged_problems.end_run(account, "mail");
+        }
+        // A piece said the password was turned down before it stopped (#1556): as at a run's end.
+        if self.ews_extra[at].refused {
+            self.extra_refused(at);
         }
         self.note_pushed(account);
     }
@@ -521,13 +518,21 @@ impl MailApp {
     fn take_in_extra(&mut self, at: usize, piece: EwsMailResult) {
         let (account, push_only) = (self.ews_extra[at].account, self.ews_extra[at].push_only);
         let (last, whole) = (!piece.partial, piece.whole);
-        // (As for the first run: a refusal in the directory's own requests counts at once.)
-        self.ews_extra[at].refused |= piece.auth_refused || piece.directory.as_deref().is_some_and(|directory| directory.auth_refused);
+        // (A piece for the address or server the account had before says nothing of its sign-in,
+        // as for the first run's, #1556.)
+        let ours = self.ews_extra[at].signer == self.signer(self.ews_credential_account(account))
+            && mailcraft_engine::cmd::ews_mail::run_is_for(&self.session.mailbox, account, &piece.email, &piece.url, &piece.username);
+        // (And as for the first run: a refusal in the directory's own requests counts at once.)
+        self.ews_extra[at].refused |= ours && (piece.auth_refused || piece.directory.as_deref().is_some_and(|directory| directory.auth_refused));
         self.ews_extra[at].trouble |= !piece.errors.is_empty() || piece.auth_refused || !piece.blocked.is_empty() || !piece.untrusted.is_empty();
         self.ews_extra[at].halted |= piece.stopped;
-        // The server answered with its folders or its mail: it took the password (#802).
+        // The server answered with its folders or its mail: it took the password (#802), and the
+        // sign-in went through (#1556).
         if piece.server_answered() {
             self.keep_extra_password(at);
+            if ours && !self.ews_extra[at].refused {
+                self.note_sign_in_needed(self.ews_credential_account(account), false);
+            }
         }
         let mut saw = false;
         if !push_only {
@@ -583,12 +588,29 @@ impl MailApp {
     /// The password the run at `at` went with is worth remembering (when the owner lets it be): once
     /// a run at most, and never after a piece said a sign-in was refused.
     fn keep_extra_password(&mut self, at: usize) {
-        if self.ews_extra[at].refused || !self.ui.remember_sign_in {
+        let remember = self.ui.remember_sign_in;
+        let Some(run) = self.ews_extra.get_mut(at) else { return };
+        if run.refused || run.kept || !remember {
             return;
         }
-        let Some(sent) = self.ews_extra[at].sent.take() else { return };
-        let account = self.ews_extra[at].account;
+        let Some(sent) = run.sent.clone() else { return };
+        run.kept = true;
+        let account = run.account;
         self.keep_password_sent(account, &sent);
+    }
+
+    /// The run at `at` was turned down: as the first run's refusal ([`MailApp::poll_ews`]), only
+    /// while its account still signs in as it did when the run started. One edited since (another
+    /// user name or server) keeps its password and its mark, which the refusal said nothing of;
+    /// and a password typed since is kept to be tried (#1556 review).
+    fn extra_refused(&mut self, at: usize) {
+        let Some(run) = self.ews_extra.get(at) else { return };
+        let (account, signer, sent) = (run.account, run.signer.clone(), run.sent.clone());
+        if signer.is_none() || self.signer(self.ews_credential_account(account)) != signer {
+            log::info!("ews run: the sign-in turned down beside the first was the one it had before an edit; nothing forgotten");
+            return;
+        }
+        self.ews_password_refused(account, sent.as_deref());
     }
 
     /// What a piece of a run that reads says besides its mail: more to fetch whole, how the run
@@ -638,8 +660,7 @@ impl MailApp {
             self.session.driver.round.queue.push_front((account, quiet));
         }
         if refused {
-            let used = self.ews_extra[at].used.take();
-            self.ews_run_refused(account, used);
+            self.extra_refused(at);
         } else if untrusted {
             // The certificate question comes first (File › Info): no round by itself tries again.
             self.jmap_refused.insert(account);

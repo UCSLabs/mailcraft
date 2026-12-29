@@ -6,7 +6,7 @@
 
 use mailcraft_engine::Session;
 
-use crate::refused_sign_in::tests::{Kept, settle};
+use crate::refused_sign_in::tests::Kept;
 use crate::{MailApp, Services};
 
 const NOW: i64 = 1_791_993_600;
@@ -1009,7 +1009,8 @@ fn a_reload_after_a_refusal_doesnt_ask_the_browse_again() {
 /// password yet, while a run whose sign-in was turned down is still under way: at the run's end, or
 /// when it is cut short, only the refused one is forgotten, by the system too. The new one stays
 /// for the next run, and no server is said to have turned down what it never saw. What another
-/// window had the system remember meanwhile stays too (CodeRabbit on #1270).
+/// window had the system remember only stays when the sign-in itself was edited meanwhile
+/// (CodeRabbit on #1270).
 #[test]
 fn a_password_given_during_a_refused_run_is_kept() {
     for (beside, cut_short) in [(false, false), (true, false), (false, true), (true, true)] {
@@ -1029,11 +1030,12 @@ fn a_password_given_during_a_refused_run_is_kept() {
             store.0.lock().unwrap().insert(key.clone(), if elsewhere { "accepted elsewhere" } else { "old" }.into());
             a.secret_cache.insert(key.clone(), "old".into());
             a.passwords.insert(account, "old".into());
-            let used = a.ews_run_sign_in(account, "old");
+            let signer = a.signer(a.ews_credential_account(account));
             let (tx, rx) = std::sync::mpsc::channel();
             if beside {
                 let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
-                run.used = used;
+                run.sent = Some("old".into());
+                run.signer = signer;
                 a.ews_extra.push(run);
             } else {
                 a.sync_rx = Some(crate::MailRun::Ews {
@@ -1045,7 +1047,8 @@ fn a_password_given_during_a_refused_run_is_kept() {
                     pieces: rx,
                 });
                 a.sync_run = Some((account, None, false, false));
-                a.ews_run_password = used;
+                a.sync_password = Some("old".into());
+                a.sync_signer = signer;
             }
             let mut piece = last_piece(&a, account, true);
             let last = piece.clone();
@@ -1074,10 +1077,15 @@ fn a_password_given_during_a_refused_run_is_kept() {
             assert_eq!(a.passwords.get(&account).map(|p| p.to_string()).as_deref(), given, "{case}");
             assert_eq!(a.ews_refused.contains(&account), refused, "{case}");
             assert_eq!(a.dialog.is_some(), refused && !beside && !cut_short, "{case}");
-            settle(&mut a);
-            assert!(!a.secret_cache.contains_key(&key), "{case}: the refused one isn't at hand");
+            // (The refusal reaches the system only while the account still signs in as the run did:
+            // one edited since keeps its password everywhere, also in the system (#1556).)
+            assert_eq!(a.secret_cache.contains_key(&key), moved, "{case}: the refused one isn't at hand");
             let remembered = store.0.lock().unwrap().get(&key).cloned();
-            assert_eq!(remembered.as_deref(), elsewhere.then_some("accepted elsewhere"), "{case}: only the refused one goes");
+            assert_eq!(
+                remembered.as_deref(),
+                if moved { Some(if elsewhere { "accepted elsewhere" } else { "old" }) } else { None },
+                "{case}: only a run of the sign-in the account still has forgets the system's copy"
+            );
         }
     }
 }
@@ -1085,8 +1093,8 @@ fn a_password_given_during_a_refused_run_is_kept() {
 /// The same for a run still carrying its browse when a piece says the server turned the sign-in
 /// down: a reload drops it with the browse failed, as its end would have settled it, instead of
 /// putting the account back in line to sign in again with the refused password (CodeRabbit on
-/// #1270). The system doesn't remember that password any longer, or the next run would find it
-/// there.
+/// #1270). A run that ends this way forgets nothing: only a run that reached its end says what
+/// the server turned down (#1556).
 #[test]
 fn a_reload_drops_a_refused_run_still_carrying_its_browse() {
     for beside in [false, true] {
@@ -1094,23 +1102,18 @@ fn a_reload_drops_a_refused_run_still_carrying_its_browse() {
         let store = std::sync::Arc::new(Kept::default());
         a.services.secrets = Some(store.clone());
         let key = MailApp::secret_key("password", a.session.mailbox.account(account).unwrap());
-        store.0.lock().unwrap().insert(key, "old".into());
-        let used = a.ews_run_sign_in(account, "old");
+        store.0.lock().unwrap().insert(key.clone(), "old".into());
+        let signer = a.signer(a.ews_credential_account(account));
         let (tx, rx) = std::sync::mpsc::channel();
         if beside {
             let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
-            run.used = used;
+            run.sent = Some("old".into());
+            run.signer = signer;
             a.ews_extra.push(run);
         } else {
-            a.ews_run_password = used;
-            a.sync_rx = Some(crate::MailRun::Ews {
-                account,
-                opening: a.session.openings(),
-                browse: Some(4),
-                picks: Vec::new(),
-                caches: Vec::new(),
-                pieces: rx,
-            });
+            a.sync_password = Some("old".into());
+            a.sync_signer = signer;
+            a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
             a.sync_run = Some((account, None, false, false));
         }
         // (A piece of the mail, not the last: the server turned the sign-in down.)
@@ -1128,8 +1131,7 @@ fn a_reload_drops_a_refused_run_still_carrying_its_browse() {
         let listing = a.session.public_folders.get(&account).expect("the listing is kept");
         assert!(listing.failed && !listing.asked, "beside {beside}: the refused run's browse failed: {listing:?}");
         assert!(a.session.driver.round.round().is_empty(), "beside {beside}: nothing goes back in line: {:?}", a.session.driver.round.round());
-        settle(&mut a);
-        assert!(store.0.lock().unwrap().is_empty(), "beside {beside}: the refused password is forgotten");
+        assert_eq!(store.0.lock().unwrap().get(&key).as_deref(), Some("old"), "beside {beside}: a run that never ended says nothing of its password");
         drop(tx);
     }
 }
