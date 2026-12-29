@@ -3284,7 +3284,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let open = window(ctx, tl!("Sign In"), 380.0, |ui| {
                 ui.label(crate::i18n::fmt(tl!("Code from your authenticator app for {account}"), &[("account", &who)]));
                 let resp = ui.add(egui::TextEdit::singleline(code).char_limit(16).desired_width(f32::INFINITY).hint_text("123456"));
-                resp.request_focus();
+                crate::text_menu::hold(&resp);
                 ui.label(
                     egui::RichText::new(tl!("The Zimbra server is asked to trust this computer, so that it doesn't ask for a code every time."))
                         .color(t.text_dim)

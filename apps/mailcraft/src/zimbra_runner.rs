@@ -62,6 +62,9 @@ impl Transport {
                 if let Some(wait) = &answer.retry_after {
                     response = response.with_field("Retry-After", wait);
                 }
+                if let Some(content_type) = &answer.content_type {
+                    response = response.with_field("Content-Type", content_type);
+                }
                 Ok(response)
             }
             Err(error) => {

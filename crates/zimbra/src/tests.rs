@@ -740,6 +740,47 @@ fn a_second_step_asks_for_the_code_and_then_trusts_this_computer() {
 }
 
 #[test]
+fn a_code_the_credentials_carry_still_goes_through_the_pending_step() {
+    let server = StandIn::new();
+    {
+        let mut s = server.state.borrow_mut();
+        s.two_factor = true;
+        s.pending_first = true;
+    }
+    server.deliver(2, "Behind two factors", "");
+    // The first AuthRequest carries the code already, but this server answers it with the second
+    // step's pending token anyway: the next request carries that token and the code, no password
+    // (the stand-in refuses a password there), and a good sign-in delivers the trust to keep.
+    let typed = Credentials { code: Some(Secret::new(CODE)), ..Credentials::password(PASSWORD) };
+    let (pieces, trust) = run_with(&server, &request(""), &typed);
+    assert!(whole(&pieces).whole);
+    assert_eq!((trust.token.as_ref().map(Secret::expose), trust.device.as_str()), (Some(TRUSTED), DEVICE));
+    assert_eq!(server.state.borrow().log.iter().filter(|l| *l == "AuthRequest").count(), 2);
+    // A second answer that wants the code again is `code_needed`, as the first one's is.
+    let wrong = Credentials { code: Some(Secret::new("000000")), ..Credentials::password(PASSWORD) };
+    let last = run_with(&server, &request(""), &wrong).0.last().unwrap().clone();
+    assert!(last.code_needed && !last.auth_refused && !last.whole, "{last:?}");
+}
+
+#[test]
+fn a_fetch_refused_at_sign_in_is_marked_but_an_unreachable_server_is_not() {
+    let fetch = || ZimbraFetchRequest { account: 3, email: USER.into(), url: URL.into(), ids: vec!["1".into()], ..Default::default() };
+    // A password turned down: marked, so the fetch waits for the owner's next Send/Receive.
+    let server = StandIn::new();
+    let got = block_on(fetch_messages(&server, &fetch(), &Credentials::password("not it"), &AtomicBool::new(false))).unwrap();
+    assert!(got.auth_refused && !got.offline && got.fetched.is_empty(), "{got:?}");
+    // A server that wants the second step's code is marked the same.
+    server.state.borrow_mut().two_factor = true;
+    let got = block_on(fetch_messages(&server, &fetch(), &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+    assert!(got.auth_refused && !got.offline, "{got:?}");
+    // A server that can't be reached stays retryable: not refused, and `offline` as before.
+    let broken =
+        FailsAt { server: StandIn::new(), operation: "AuthRequest", failure: InjectedFailure::Transport(crate::http::TransportError::Unreachable) };
+    let got = block_on(fetch_messages(&broken, &fetch(), &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+    assert!(!got.auth_refused && got.offline, "{got:?}");
+}
+
+#[test]
 fn a_server_that_answers_the_same_page_for_ever_is_cut_off() {
     // `more` every time but the cursor it was asked from back again: no page goes on from there,
     // so the run fails the read rather than asking the same page for ever.

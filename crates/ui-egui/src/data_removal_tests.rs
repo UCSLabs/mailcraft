@@ -244,6 +244,22 @@ fn removing_an_account_forgets_its_sign_in_and_cannot_be_undone_into_its_mail() 
 }
 
 #[test]
+fn removing_a_zimbra_account_forgets_its_trusted_device_too() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let id = a.session.mailbox.add_account(mailcraft_model::Account {
+        email: "ada@zimbra.example".into(),
+        kind: mailcraft_model::AccountKind::Zimbra,
+        zimbra: Some(mailcraft_model::ZimbraServer { url: "https://zimbra.example.org/".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    let key = MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap());
+    store.set(&key, "tok\ndev").unwrap();
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    assert!(store.0.lock().unwrap().is_empty(), "its trusted device went with its sign-in");
+}
+
+#[test]
 fn removing_the_only_account_forgets_its_sign_in_and_leaves_an_empty_mailbox() {
     let (host, store) = (Host::default(), Store::default());
     let mut a = app(&host, &store);

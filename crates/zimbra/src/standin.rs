@@ -69,6 +69,9 @@ pub struct State {
     pub log: Vec<String>,
     /// The account signs in with a second step.
     pub two_factor: bool,
+    /// A server that hands out the second step's pending token on the first `AuthRequest` even
+    /// when that request already carries a code: the sign-in then goes through `auth::second`.
+    pub pending_first: bool,
     next: u32,
 }
 
@@ -247,8 +250,11 @@ impl StandIn {
         }
         let two_factor = self.state.borrow().two_factor;
         let code = text("/twoFactorCode/_content");
-        // The second step: the token the password brought, with the code.
+        // The second step: the token the password brought, with the code — and no password.
         if text("/authToken/_content") == Some(PENDING) {
+            if text("/password/_content").is_some() {
+                return fault("service.INVALID_REQUEST");
+            }
             return if code == Some(CODE) { signed(body.get("deviceTrusted").is_some()) } else { fault("account.TWO_FACTOR_AUTH_FAILED") };
         }
         if text("/password/_content") != Some(PASSWORD) {
@@ -256,6 +262,13 @@ impl StandIn {
         }
         if !two_factor || (text("/trustedToken/_content") == Some(TRUSTED) && text("/deviceId/_content") == Some(DEVICE)) {
             return signed(false);
+        }
+        // A server that insists on the second step's own request, code in the first or not.
+        if self.state.borrow().pending_first {
+            return soap(
+                "AuthResponse",
+                json!({"authToken": [{"_content": PENDING}], "twoFactorAuthRequired": {"_content": true}, "lifetime": 300_000}),
+            );
         }
         match code {
             Some(CODE) => signed(body.get("deviceTrusted").is_some()),

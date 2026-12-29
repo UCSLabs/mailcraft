@@ -509,6 +509,8 @@ mod writing_tools_tests;
 #[cfg(test)]
 mod zimbra_info_tests;
 pub mod zimbra_mail;
+#[cfg(test)]
+mod zimbra_sign_in_tests;
 mod zones;
 
 use std::sync::mpsc::Receiver;
@@ -989,9 +991,9 @@ impl Services {
             .filter(|_| self.gnome_service_available.as_ref().is_none_or(|probe| probe.load(std::sync::atomic::Ordering::Relaxed)))
     }
 
-    /// Whether this build reaches mail servers at all: with mail connections, over JMAP, or through Exchange Web Services.
+    /// Whether this build reaches mail servers at all: with mail connections, over JMAP, through Exchange Web Services, or through a Zimbra server's web service.
     pub fn can_sync(&self) -> bool {
-        self.sync.is_some() || self.jmap.is_some() || self.ews.is_some()
+        self.sync.is_some() || self.jmap.is_some() || self.ews.is_some() || self.zimbra.is_some()
     }
 }
 
@@ -2554,7 +2556,9 @@ pub struct MailApp {
     /// the owner's say (its last run stopped at it), for File › Info. Not saved.
     pub(crate) ews_certificate: std::collections::HashMap<Id, String>,
     /// Where the Zimbra run under way puts what its sign-in brought to keep (a trusted device).
-    pub(crate) zimbra_trust: Option<(Id, zimbra_mail::TrustSlot)>,
+    /// What the sign-in of the Zimbra run in flight is to keep (a trusted-device token), and the
+    /// account as it was when the run started: it is kept only for that sign-in still.
+    pub(crate) zimbra_trust: Option<(Id, zimbra_mail::TrustSlot, mailcraft_model::Account)>,
     /// [`mailcraft_engine::Session::openings`] when the secrets in memory were last checked
     /// against the mailbox they belong to.
     secrets_opening: u64,
@@ -5246,7 +5250,7 @@ impl MailApp {
         let mut keys: Vec<String> = std::mem::take(&mut self.ui.remembered_keys);
         self.secrets_noted = keys.clone();
         for a in &self.session.mailbox.accounts {
-            for kind in ["password", "refresh", "smtp", mailcraft_host::secrets::OAUTH_CLIENT] {
+            for kind in ["password", "refresh", "smtp", "trust", mailcraft_host::secrets::OAUTH_CLIENT] {
                 keys.extend(self.secret_keys_of(kind, a));
                 keys.push(Self::legacy_secret_key(kind, &a.email));
             }
@@ -5352,7 +5356,7 @@ impl MailApp {
         if self.dav.secrets.is_reading() {
             self.dav.secrets.forgotten.extend(dav.iter().cloned());
         }
-        let named = ["password", "refresh", "smtp", mailcraft_host::secrets::OAUTH_CLIENT]
+        let named = ["password", "refresh", "smtp", "trust", mailcraft_host::secrets::OAUTH_CLIENT]
             .into_iter()
             .flat_map(|kind| self.secret_keys_of(kind, a))
             .chain(dav)

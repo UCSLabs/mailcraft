@@ -546,6 +546,12 @@ impl MailApp {
     pub(crate) fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult, by: SignInFor) {
         let with = self.fetching.with.remove(&by);
         let account = result.account;
+        // A Zimbra fetch refused at sign-in: the account is marked so no fetch goes back by
+        // itself until Send/Receive — but the password and trusted device are kept: a code the
+        // server wants is not a wrong password, and the next run the owner asks for sorts it out.
+        if result.auth_refused && self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Zimbra) {
+            self.jmap_refused.insert(account);
+        }
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
         let password = a.oauth.is_none();
         // (After a no that doesn't call it wrong the password is kept, and shown again later.)
