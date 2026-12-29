@@ -37,6 +37,9 @@ pub mod gmail;
 pub mod headers;
 mod jmap_server;
 mod junk;
+pub mod keywords;
+#[cfg(test)]
+mod keywords_tests;
 pub mod load_limit;
 mod mailbox;
 mod message;
@@ -46,6 +49,7 @@ mod messages_tests;
 mod note;
 pub mod oauth;
 mod offline;
+pub mod organisation;
 pub mod outlook_colors;
 pub mod pictures;
 pub mod pop;
@@ -53,6 +57,7 @@ pub mod protected;
 pub mod provider;
 pub mod public_keys;
 pub mod remote;
+pub mod remote_reminders;
 pub mod remote_rules;
 pub mod remote_tasks;
 pub mod report;
@@ -114,7 +119,7 @@ pub use mailbox::{
     MAX_FOLDERS, MAX_FOLLOW_UP_AHEAD, MAX_MADE_CATEGORIES, MAX_RULES, MAX_SEARCH_FAVORITES, MAX_SEARCH_QUERY, MAX_SENT_COPIES_UNWANTED, MAX_SHARED,
     MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, MOVED_INTO_OUTBOX, MailIdentity, Mailbox, OAuth, OAuthProvider, ONLY_SERVER_FOLDERS, PALETTE, Pending,
     PendingFollowUp, Queued, SENT_COPY_UNWANTED_KEPT, SearchFavorite, Security, Server, ServerFavorites, ServerFolder, Settled, Snooze,
-    categories_read_only_text, category_key, lead_rank, leads, sort_as_listed,
+    categories_read_only_text, category_key, held_for_moving_in, lead_rank, leads, sort_as_listed,
 };
 pub use mailcraft_time as time;
 pub use message::{
