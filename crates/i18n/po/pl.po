@@ -5102,11 +5102,17 @@ msgstr "Kopiuj elementy"
 msgid "Copy Link"
 msgstr "Kopiuj łącze"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Kopiuj adres łącza"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Kopiuj oryginalne łącze"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15195,6 +15201,12 @@ msgstr "Otwórz plik skrzynki pocztowej"
 msgid "Open Microsoft's page"
 msgstr "Otwórz stronę Microsoftu"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Otwórz oryginalne łącze"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17185,6 +17197,12 @@ msgstr "Usuń je"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Usuwaj kody śledzące z łączy"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "Usuń zaimportowany klucz"
 
@@ -17323,6 +17341,12 @@ msgstr "Usuń ten warunek"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "Usuń ten wyjątek"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Usuwaj kody śledzące z łączy, które otwieram lub kopiuję"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -21257,6 +21281,12 @@ msgstr "Usuń odwołane spotkanie z kalendarza. Nikt nie otrzyma wiadomości."
 #, fuzzy
 msgid "Take this key off the card"
 msgstr "Usuń ten klucz z karty"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "Usuwa z łącza znane kody, takie jak utm_source, fbclid i gclid. Łącze śledzące prowadzące przez serwer nadawcy lub usługi zabezpieczającej nadal informuje ich o Twoim kliknięciu."
 
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -26311,6 +26341,12 @@ msgstr "Rozmiar całkowity"
 #, fuzzy
 msgid "Tracking"
 msgstr "Śledzenie"
+
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "Usunięto kody śledzące"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

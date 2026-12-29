@@ -287,6 +287,7 @@ mod leaving_tests;
 mod left_out;
 #[cfg(test)]
 mod left_out_tests;
+mod links;
 #[cfg(test)]
 mod list_keys_tests;
 #[cfg(test)]
@@ -1446,6 +1447,9 @@ pub struct UiState {
     /// On unless the owner turns it off (classic Outlook shows chips; the issue asks for
     /// pictures); kept as `attachmentPictures`.
     pub attachment_pictures: bool,
+    /// File › Options › Mail: the known tracking codes come off a link from somebody else when
+    /// the owner opens it or copies its address. On unless the owner turns it off.
+    pub remove_tracking_codes: bool,
     /// Actions for horizontal gestures on a message row.
     pub swipe_left: swipe::Action,
     pub swipe_right: swipe::Action,
@@ -1638,6 +1642,7 @@ impl Default for UiState {
             show_bcc: false,
             show_cc: false,
             attachment_pictures: true,
+            remove_tracking_codes: true,
             swipe_left: swipe::Action::None,
             swipe_right: swipe::Action::None,
             interface_size: theme::InterfaceSize::default(),
@@ -1853,6 +1858,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Show Picture Attachments as Pictures",
         "Message",
         r#"{"value"?: bool (default: toggle)} — whether a PNG, JPEG, GIF or WebP that comes as an attachment is shown as a small picture rather than as a chip with its name, in every message (on unless turned off). Answers the switch"#,
+    ),
+    (
+        "ui.removeTrackingCodes",
+        "Remove Tracking Codes from Links",
+        "File › Options",
+        r#"{"value"?: bool (default: toggle)} — whether the known tracking codes come off a link from somebody else when the owner opens it or copies its address (on unless turned off). Messages, replies, forwards and saved copies keep the link as it was. An agent reads the original links, and changes this only with the owner's yes. Answers the switch"#,
     ),
     (
         "ui.language",
@@ -2311,7 +2322,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Help",
         r#"{"what": string, "title"?: string, "expected"?: string, "via"?: "github" (the default) | "send", "username"?: string (send), "diagnostics"?: bool, "path"?: string (github: where the diagnostics file is saved), "open"?: bool (default true)} — by hand without `what`: the Report a Problem window. send: the window, filled in with the title, what was typed and the GitHub username, for the owner to read and send with Send report; nothing is sent (only the owner's own click sends a report, never a script or an agent). Answers {"via": "send", "draft": true, "sent": false}. github: opens the repository's new-issue page in the system's browser, filled in with the title, what was typed, the version and the platform, and nothing else (never the diagnostics, never more than 8,000 characters: text that doesn't fit is refused); with `diagnostics`, the same text as `ui.copyDiagnostics` is saved to `path` (without one it is answered as `name` and `data`), to attach on the page. `open: false` only answers what would be opened. MailCraft posts nothing itself. Answers {"via", "url", "length", "saved"?, "name"?, "data"?}"#,
     ),
-    ("ui.copyLinkAddress", "Copy Link Address", "Message", r#"{"url": string} — a link's address (http, https, mailto or tel) to the clipboard"#),
+    (
+        "ui.copyLinkAddress",
+        "Copy Link Address",
+        "Message",
+        r#"{"url": string, "original"?: bool} — a link's address (http, https, mailto or tel) to the clipboard, without its tracking codes while `ui.removeTrackingCodes` is on; `original` copies it as written"#,
+    ),
     (
         "ui.checkForUpdates",
         "Check for Updates",
@@ -4374,6 +4390,7 @@ impl MailApp {
                     Err(e) => return Some(Err(e)),
                 }
             }
+            "ui.removeTrackingCodes" => flip(&mut self.ui.remove_tracking_codes, p),
             "ui.attachmentPictures" => {
                 let value = match switched(p, self.ui.attachment_pictures) {
                     Ok(value) => value,

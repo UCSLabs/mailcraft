@@ -1913,6 +1913,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
             // run's start. It goes with the next run, which records it first, #2425.)
             (!unrecorded || decided.encrypt_with.is_none()).then_some(decided)
         })
+        .map(super::compose::without_draft_marks)
         .collect();
     // Mail older than its mail to keep offline comes down as its headers and a preview (#653).
     // (On a device that can't hold a whole mailbox all of it does, [`SyncRequest::device`].)
@@ -3045,8 +3046,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             if mb.message(*id).is_some_and(|m| m.draft)
                 && let Ok(m) = mb.message_mut(*id)
             {
-                m.draft = false;
-                m.server_draft = None;
+                m.no_longer_draft();
             }
             // A reminder "after so many days" counts them from now that it has gone (#948).
             mb.follow_up_sent(*id, now);

@@ -5095,11 +5095,17 @@ msgstr "העתקת פריטים"
 msgid "Copy Link"
 msgstr "העתקת קישור"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "העתקת כתובת קישור"
+
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "העתקת הקישור המקורי"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15168,6 +15174,12 @@ msgstr "פתיחת קובץ תיבת דואר"
 msgid "Open Microsoft's page"
 msgstr "פתיחת הדף של Microsoft"
 
+#. interface
+#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "פתיחת הקישור המקורי"
+
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17157,6 +17169,12 @@ msgstr "הסרה"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "הסרת קודי מעקב מקישורים"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "הסרת המפתח המיובא"
 
@@ -17295,6 +17313,12 @@ msgstr "הסרת תנאי זה"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "הסרת חריגה זו"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "להסיר קודי מעקב מקישורים שאני פותח או מעתיק"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -21225,6 +21249,12 @@ msgstr "הסרת הפגישה שבוטלה מלוח השנה. לא תישלח ה
 #, fuzzy
 msgid "Take this key off the card"
 msgstr "הסרת מפתח זה מכרטיס איש הקשר"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "מסיר מקישור את הקודים המוכרים, כגון utm_source, ‏fbclid ו־gclid. קישור מעקב שעובר דרך השרת של השולח או של שירות אבטחה עדיין מודיע להם על הלחיצה שלך."
 
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -26251,6 +26281,12 @@ msgstr "גודל כולל"
 #, fuzzy
 msgid "Tracking"
 msgstr "מעקב"
+
+#. interface
+#: crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "קודי המעקב הוסרו"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

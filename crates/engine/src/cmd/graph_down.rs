@@ -721,8 +721,10 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     // What was sent may not be what was last seen of the draft: it is fetched afresh.
     let sent = m.draft && there.draft == Some(false) && !m.server_draft.as_ref().is_some_and(|d| d.pending);
     if sent {
-        m.draft = false;
-        m.server_draft = None;
+        m.no_longer_draft();
+    } else if !m.draft && there.draft == Some(false) {
+        // (One queued here whose answer was lost, and which went: nothing to write it again with, #1652.)
+        m.signature = None;
     }
     // And the other way: one taken for sent because it was new to this mailbox in Sent Items (a
     // draft another program moved there, or in an account added fresh) is a draft again once the

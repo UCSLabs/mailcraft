@@ -41,7 +41,7 @@ crates/engine/src/cmd/graph_down.rs 11  # a character that couldn't be read (rep
 crates/engine/src/cmd/imap_again.rs 2  # a character that couldn't be read (repair)
 
 # The text part once it is what the reading pane shows (decided by shows_html / as_shown).
-crates/engine/src/cmd/compose.rs 14  # quote as text when the pane showed the text part; stricter HTML choice; own drafts; a draft's body made and paired with its inline signature parts; a mailto link's body
+crates/engine/src/cmd/compose.rs 13  # quote as text when the pane showed the text part; stricter HTML choice; own drafts; a draft's body made and paired with its inline signature parts; a mailto link's body
 crates/engine/src/cmd/item_from_message.rs 1  # the text part when as_shown says the pane showed it
 crates/engine/src/list.rs 2  # preview: no HTML, or the text part that shows_html chose
 crates/ui-egui/src/reading.rs 3  # the MARK check when the text part is shown; a layout key (length)
@@ -58,6 +58,7 @@ crates/engine/examples/mailbox_bench.rs 1  # a benchmark
 crates/engine/src/cmd/calendar/invitation.rs 6  # inline tests
 crates/net/src/sync.rs 8  # inline tests (a too-large note) and the note; fetched bytes (the start of a message kept as its preview, #653)
 crates/ui-egui/src/keep_offline.rs 3  # inline test; test messages made
+crates/ui-egui/src/links.rs 4  # only which addresses the original of the text being written holds, so that they open without tracking codes, and a key to keep them by; nothing of it is shown or said
 
 
 # Not a message's text part read: other things named body, bodies made here, tests (found by the forms around a field read).

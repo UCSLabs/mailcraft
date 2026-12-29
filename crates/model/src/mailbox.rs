@@ -2187,10 +2187,14 @@ pub fn held_for_moving_in(held: &str) -> bool {
 /// server is still to file in Sent Items (#1160): the owner has put it somewhere, and that move
 /// goes up as any other. Nor is what Send decided of its Digital signature its own any more
 /// ([`Message::unsigned_at_send`], #2168): put back in an Outbox, it follows the account's setting.
+/// Only a draft is written again: the HTML signature kept beside any other goes (#1652).
 fn hold_if_put_in_outbox(m: &mut Message, into_outbox: bool) {
     m.sending = false;
     m.sent_here = false;
     m.unsigned_at_send = false;
+    if !m.draft {
+        m.signature = None;
+    }
     if into_outbox {
         if m.held.is_empty() {
             m.set_held(if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.to_string(), false);
@@ -7287,7 +7291,7 @@ impl Mailbox {
         for id in sent_copies {
             if let Some(m) = self.messages.get_mut(&id) {
                 let m = Arc::make_mut(m);
-                (m.draft, m.server_draft) = (false, None);
+                m.no_longer_draft();
             }
         }
         // What is kept about the server's copies must hang together: a UID names one message of

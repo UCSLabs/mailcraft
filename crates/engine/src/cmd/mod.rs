@@ -92,6 +92,8 @@ mod device_limits_relist_tests;
 mod device_limits_tests;
 #[cfg(test)]
 mod draft_line_tests;
+#[cfg(test)]
+mod draft_signature_tests;
 pub mod edit;
 pub mod encrypting;
 #[cfg(test)]
