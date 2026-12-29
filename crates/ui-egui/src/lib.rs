@@ -4390,33 +4390,11 @@ impl MailApp {
                 }
                 Ok(json!({"action": action.code()}))
             }
-            "ui.repliesInWindow" => {
-                let value = match switched(p, self.ui.replies_in_window) {
-                    Ok(value) => value,
-                    Err(e) => return Some(Err(e)),
-                };
-                self.ui.replies_in_window = value;
-                Ok(json!({"value": value}))
-            }
-            "ui.showBcc" | "ui.showCc" => {
-                let field = if id == "ui.showBcc" { &mut self.ui.show_bcc } else { &mut self.ui.show_cc };
-                match switched(p, *field) {
-                    Ok(value) => {
-                        *field = value;
-                        Ok(json!({"value": value}))
-                    }
-                    Err(e) => return Some(Err(e)),
-                }
-            }
+            "ui.repliesInWindow" => flip(&mut self.ui.replies_in_window, p),
+            "ui.showBcc" => flip(&mut self.ui.show_bcc, p),
+            "ui.showCc" => flip(&mut self.ui.show_cc, p),
             "ui.removeTrackingCodes" => flip(&mut self.ui.remove_tracking_codes, p),
-            "ui.attachmentPictures" => {
-                let value = match switched(p, self.ui.attachment_pictures) {
-                    Ok(value) => value,
-                    Err(e) => return Some(Err(e)),
-                };
-                self.ui.attachment_pictures = value;
-                Ok(json!({"value": value}))
-            }
+            "ui.attachmentPictures" => flip(&mut self.ui.attachment_pictures, p),
             "ui.lightMessages" => flip(&mut self.ui.light_messages, p),
             // Hidden in the pane, All Accounts isn't put in view from elsewhere either (command
             // search, the CLI, an agent), but for a row of it that is a favourite: the refusal says
@@ -4431,10 +4409,7 @@ impl MailApp {
                 )
                 .to_string())
             }
-            "ui.pinFavorites" => match flip(&mut self.ui.pin_favorites, p) {
-                Ok(value) => Ok(value),
-                Err(e) => return Some(Err(e)),
-            },
+            "ui.pinFavorites" => flip(&mut self.ui.pin_favorites, p),
             "ui.showAllAccounts" => {
                 let value = match switched(p, self.ui.show_all_accounts) {
                     Ok(value) => value,
@@ -4461,14 +4436,7 @@ impl MailApp {
                 Err(e) => return Some(Err(e)),
             },
             "ui.collapseRibbon" => flip(&mut self.ui.ribbon_collapsed, p),
-            "ui.showFormattingMarks" => {
-                let value = match switched(p, self.ui.show_formatting_marks) {
-                    Ok(value) => value,
-                    Err(e) => return Some(Err(e)),
-                };
-                self.ui.show_formatting_marks = value;
-                Ok(json!({"value": value}))
-            }
+            "ui.showFormattingMarks" => flip(&mut self.ui.show_formatting_marks, p),
             "ui.ribbonMode" => match s("value").and_then(ribbon::Mode::from_code) {
                 Some(mode) => {
                     self.ui.ribbon_mode = mode;
