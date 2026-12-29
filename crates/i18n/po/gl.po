@@ -15617,8 +15617,8 @@ msgstr "Doutro xeito, empiezan non panel de lectura, onde Abrir en xanela os pas
 msgid "Out of Office"
 msgstr "Fóra da oficina"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Caixa de saída"
