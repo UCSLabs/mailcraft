@@ -4417,10 +4417,7 @@ impl MailApp {
                 self.ui.attachment_pictures = value;
                 Ok(json!({"value": value}))
             }
-            "ui.lightMessages" => {
-                self.ui.light_messages = b("value").unwrap_or(!self.ui.light_messages);
-                Ok(json!({"value": self.ui.light_messages}))
-            }
+            "ui.lightMessages" => flip(&mut self.ui.light_messages, p),
             // Hidden in the pane, All Accounts isn't put in view from elsewhere either (command
             // search, the CLI, an agent), but for a row of it that is a favourite: the refusal says
             // why. (A `kind` that is none is refused by the command itself.)
@@ -4463,10 +4460,7 @@ impl MailApp {
                 Ok(value) => Ok(value),
                 Err(e) => return Some(Err(e)),
             },
-            "ui.collapseRibbon" => {
-                self.ui.ribbon_collapsed = b("value").unwrap_or(!self.ui.ribbon_collapsed);
-                Ok(json!({"value": self.ui.ribbon_collapsed}))
-            }
+            "ui.collapseRibbon" => flip(&mut self.ui.ribbon_collapsed, p),
             "ui.showFormattingMarks" => {
                 let value = match switched(p, self.ui.show_formatting_marks) {
                     Ok(value) => value,
@@ -4696,7 +4690,10 @@ impl MailApp {
                 Err(tl!("Only you can stop tracking sign-ins, in the window").to_string())
             }
             "ui.rememberSignIn" => {
-                let on = p.get("value").and_then(Value::as_bool).unwrap_or(!self.ui.remember_sign_in);
+                let on = match switched(p, self.ui.remember_sign_in) {
+                    Ok(on) => on,
+                    Err(e) => return Some(Err(e)),
+                };
                 self.ui.remember_sign_in = on;
                 if !on {
                     // Switched off: what was kept goes too.
