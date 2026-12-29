@@ -354,6 +354,15 @@ impl AddressBook {
     }
 }
 
+/// Which of the `missing` addresses are asked about now: those said nothing of today, at most
+/// [`MAX_ASKED_EXISTING`]. The rest go with the next question, so those never answered come first.
+fn to_ask(missing: &[String], answers: &HashMap<String, (bool, f64)>, now: f64) -> Vec<String> {
+    let mut ask: Vec<String> = missing.iter().filter(|a| answers.get(*a).is_none_or(|(_, at)| now - at >= REFRESH_MS)).cloned().collect();
+    ask.sort_by_key(|a| answers.contains_key(a));
+    ask.truncate(MAX_ASKED_EXISTING);
+    ask
+}
+
 /// The text the search box holds, as it would be looked up, when the owner typed it for the list
 /// shown; else nothing (a search a script or an agent put in the box is not looked up).
 fn search_text(app: &MailApp) -> String {
@@ -765,10 +774,7 @@ impl MailApp {
             let there: HashSet<&String> = missing.iter().collect();
             // (One that isn't missing now may be again in the next list: what was said today stays.)
             h.existing.answers.retain(|address, (_, at)| there.contains(address) || now - *at < REFRESH_MS);
-            let mut ask: Vec<String> =
-                missing.iter().filter(|a| h.existing.answers.get(*a).is_none_or(|(_, at)| now - at >= REFRESH_MS)).cloned().collect();
-            // (More than are asked about in one go: the rest, not asked about yet, go with the next.)
-            ask.truncate(MAX_ASKED_EXISTING);
+            let ask = to_ask(&missing, &h.existing.answers, now);
             h.existing.at_ms = Some(now);
             h.existing.hand_over();
             if ask.is_empty() {
