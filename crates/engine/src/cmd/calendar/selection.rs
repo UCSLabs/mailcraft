@@ -580,7 +580,7 @@ fn checked(s: &Session, v: &Value) -> Result<Checked, CmdError> {
             stays.push(false);
         }
         if cut && *destination != r.event.calendar && super::served(s, *destination) {
-            super::fits_server(s, &Event { calendar: *destination, ..(*r.event).clone() })?;
+            super::fits_server(s, &Event { calendar: *destination, ..(*r.event).clone() }, 0)?;
         }
         // (What is cut and stays in its calendar is judged by the row of its account. A copy is a new
         // appointment of no account's, wherever it comes from: the row it goes into is the one
@@ -686,7 +686,7 @@ fn cut_one(s: &mut Session, source: &Resolved, calendar: Id, start: DateTime, en
             }
         }
         None if moved && super::served(s, calendar) => {
-            super::fits_server(s, &after)?;
+            super::fits_server(s, &after, 0)?;
             if !after.attendees.is_empty() {
                 // The account whose calendar it goes into organizes it from now on.
                 let owner = s.mailbox.calendar(calendar).and_then(|c| remote::keeper(&s.mailbox, &c.origin)).map(|a| a.address());
