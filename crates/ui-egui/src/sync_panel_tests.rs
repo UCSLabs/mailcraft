@@ -348,6 +348,31 @@ fn a_round_fills_one_bar_and_long_words_keep_to_their_room() {
 }
 
 /// `syncProblems` opens the panel at the first problem, however far down its account is.
+/// A server out of reach for hours is one problem, whatever else a run said meanwhile (#3546).
+#[test]
+fn a_problem_every_run_says_again_is_there_once() {
+    let (mut a, ids, pipe) = app();
+    let away = "Couldn't reach the server".to_string();
+    let long = format!("Couldn't check for new mail: {}", "x".repeat(5_000));
+    let mut run = |errors: &[&String]| {
+        a.execute("ui.sync", json!({"account": ids[0], "quiet": true})).unwrap();
+        send(&pipe, SyncResult { account: ids[0], errors: errors.iter().map(|e| (*e).clone()).collect(), ..Default::default() });
+        a.poll_sync();
+        assert!(!a.syncing());
+        (rows(&a)[0].line(), a.account_problem_lines(ids[0]))
+    };
+    for _ in 0..4 {
+        assert_eq!(run(&[&away]), ("1 problem".to_string(), vec![away.clone()]));
+    }
+    // (The newest is the last, and one cut short is known by what is shown of it.)
+    for _ in 0..2 {
+        let (line, problems) = run(&[&long]);
+        assert_eq!((line.as_str(), problems.len(), problems[0] == away), ("2 problems", 2, true));
+    }
+    let (line, problems) = run(&[&away]);
+    assert_eq!((line.as_str(), problems.len(), problems[1] == away), ("2 problems", 2, true));
+}
+
 #[test]
 fn sync_problems_opens_the_panel_at_the_first_problem() {
     let (mut a, _, _) = app();

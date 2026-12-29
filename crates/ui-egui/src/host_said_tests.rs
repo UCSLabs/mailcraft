@@ -137,6 +137,21 @@ fn send_receive_problems_are_shown_in_german_for_a_german_interface() {
     assert!(a.sync_problem_lines().iter().any(|l| l.trim() == NO_PASSWORD_LINE), "{:?}", a.sync_problem_lines());
 }
 
+/// Said by run after run, a problem told as a text is there once too, in the interface's language
+/// (#3546).
+#[test]
+fn a_problem_said_again_in_german_is_there_once() {
+    let _language = RestoreLanguage::hold();
+    let result = synced(imap_server("IMAP4rev1 LOGINDISABLED", "never asked"));
+    set_current(Lang::German);
+    let (mut a, id, pipe) = imap_run();
+    finish(&mut a, id, &pipe, result.clone());
+    assert_eq!(a.account_problem_lines(id), [NO_PASSWORD_DE]);
+    assert_eq!(a.execute("ui.sync", json!({"account": id, "password": "invented-password"})).unwrap()["started"], true);
+    finish(&mut a, id, &pipe, result);
+    assert_eq!(a.account_problem_lines(id), [NO_PASSWORD_DE]);
+}
+
 #[test]
 fn a_server_s_own_reason_is_kept_as_it_said_it() {
     let _language = RestoreLanguage::hold();

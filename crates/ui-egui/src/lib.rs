@@ -7227,7 +7227,8 @@ impl MailApp {
         self.keep_said_problems(account, errors.iter().map(|e| mailcraft_i18n::Text::verbatim(e.clone())).collect());
     }
 
-    /// [`MailApp::keep_sync_problems`] for problems a host told as texts.
+    /// [`MailApp::keep_sync_problems`] for problems a host told as texts. One that an earlier run (or
+    /// another part of this one) said too is there once, as the newest (#3546).
     fn keep_said_problems(&mut self, account: Id, problems: Vec<mailcraft_i18n::Text>) {
         if problems.is_empty() {
             return;
@@ -7238,6 +7239,13 @@ impl MailApp {
         match self.sync_problems.iter_mut().find(|(a, ..)| *a == account) {
             Some((_, _, when, lines)) => {
                 *when = at;
+                // (By what is shown of it, whether as a text or as its words put together. Not what became
+                // of the owner's own changes, where each line is of another one, #209.)
+                if !dav_contacts_job::is_said(account) {
+                    let words = |said: &mailcraft_i18n::Text| said.to_string().chars().take(MAX_PROBLEM).collect::<String>();
+                    let again: Vec<String> = problems.iter().map(words).collect();
+                    lines.retain(|line| !again.contains(&words(line)));
+                }
                 lines.extend(problems);
                 let extra = lines.len().saturating_sub(60);
                 lines.drain(..extra);

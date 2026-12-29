@@ -25,7 +25,7 @@ fn said_of(account: Id) -> Id {
 /// The highest id an account has.
 const SAID: Id = 1 << 53;
 
-fn is_said(account: Id) -> bool {
+pub(crate) fn is_said(account: Id) -> bool {
     account >= Id::MAX - SAID
 }
 
