@@ -135,6 +135,26 @@ fn whose_a_folder_is_isnt_known_when_the_levels_cut_the_address_in_two() {
     assert_eq!(found, [("bob".into(), FolderKind::Deleted)]);
 }
 
+/// An address with a `.` before its `@` is cut in more than two: what is before the first `.` is no
+/// owner, or two people's folders would be one's. A folder whose name has an `@` where no address
+/// can be says nothing of that kind, and its owner is known.
+#[test]
+fn whose_a_folder_is_isnt_known_when_the_levels_cut_the_name_before_the_at_sign() {
+    let ns = Namespaces { personal: vec![space("", '.')], other_users: vec![space("user.", '.')], ..Default::default() };
+    let dotted = |name: &str| Mailbox { delimiter: Some('.'), ..mailbox(name, &[]) };
+    let unknown = ["user.team.ops@example.org.Trash", "user.team.dev@example.org.INBOX", "user.team.a.b@example.org", "user.team.me@home.Old"];
+    for name in unknown {
+        assert_eq!(placed(&[dotted(name)], &ns), [], "{name}");
+    }
+    for name in ["user.bob.@home", "user.bob.Mail @ work", "user.bob.Old.notes@", "user.bob.Lists.dev @example"] {
+        assert_eq!(placed(&[dotted(name)], &ns), [(name.to_string(), "bob".to_string(), FolderKind::Custom)]);
+    }
+    // Where the levels aren't parted with a `.`, an address is one level.
+    let slashed = Namespaces { personal: vec![space("", '/')], other_users: vec![space("Users/", '/')], ..Default::default() };
+    let found = placed(&[mailbox("Users/bob/ops@example.org/Trash", &[])], &slashed);
+    assert_eq!(found, [("Users/bob/ops@example.org/Trash".to_string(), "bob".to_string(), FolderKind::Custom)]);
+}
+
 /// Whose a folder is isn't known under a prefix others' mailboxes share with everyone's, nor from
 /// an answer read in part: neither a wrong owner's nor nobody's.
 #[test]
@@ -198,11 +218,25 @@ fn an_owner_is_read_where_the_levels_say_one() {
     assert_eq!(found, [("ann".to_string(), FolderKind::Deleted)]);
 }
 
-/// The account's own namespace inside the other users' decides for what is in it (#1660).
+/// The account's own namespace inside the other users' decides for what is in it (#1660), and the
+/// folders the server flags there have their jobs; others' inside that one are others' still.
 #[test]
 fn ones_own_namespace_inside_the_other_users_is_nobody_elses() {
     let ns = Namespaces { personal: vec![space("", '/'), space("Users/me/", '/')], other_users: vec![space("Users/", '/')], ..Default::default() };
     let list = [mailbox("Users/me/Projects", &[]), mailbox("Users/me/Trash", &["\\Trash"]), mailbox("Users/ann/Trash", &[])];
+    let mailboxes = [
+        mailbox("Users/me/Trash", &["\\Trash"]),
+        mailbox("Users/me/Gesendet", &["\\Sent"]),
+        mailbox("Users/ann/Drafts", &["\\Drafts"]),
+        mailbox("Users/me/Public/Junk", &["\\Junk"]),
+        mailbox("Users/me", &["\\Archive"]),
+    ];
+    let public = Namespaces { shared: vec![space("Users/me/Public/", '/')], ..ns.clone() };
+    let jobs: Vec<FolderKind> = {
+        let planned = planned_names(&mailboxes, &[], &Others::of(&public));
+        mailboxes.iter().map(|m| planned.iter().find(|(name, _)| *name == m.name).unwrap().1).collect()
+    };
+    assert_eq!(jobs, [FolderKind::Deleted, FolderKind::Sent, FolderKind::Custom, FolderKind::Custom, FolderKind::Archive]);
     let found: Vec<(String, FolderKind)> = placed(&list, &ns).into_iter().map(|(_, owner, job)| (owner, job)).collect();
     assert_eq!(found, [(String::new(), FolderKind::Custom), (String::new(), FolderKind::Custom), ("ann".into(), FolderKind::Deleted)]);
 }

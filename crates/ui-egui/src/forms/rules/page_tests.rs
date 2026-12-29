@@ -894,3 +894,53 @@ fn run_rules_now_runs_the_chosen_accounts_rules_over_that_accounts_mail() {
     h.run_steps(3);
     assert!(read(&h, archived) && !read(&h, in_a));
 }
+
+/// The Rules dialog runs rules as Run Rules Now does: it says which couldn't delete mail and why,
+/// and each is in Send/Receive Progress when they are more than it says (#1660 review).
+#[test]
+fn rules_run_from_the_dialog_say_what_they_couldnt_delete() {
+    let mut app = MailApp::new(Session::at(Mailbox::with_local_account("", "a@example.org"), NOW, 0), Services::default());
+    app.autosave = false;
+    let mb = &mut app.session.mailbox;
+    let account = mb.accounts[0].id;
+    let theirs = mb.add_folder(account, None, "Ivan").unwrap();
+    let f = mb.folder_mut(theirs).unwrap();
+    f.shared_place = Some(mailcraft_model::SharedPlace { owner: "ivan@example.org".into(), ..Default::default() });
+    let m = mb.add_message(mailcraft_model::Message { folder: theirs, subject: "x".into(), ..Default::default() }).unwrap();
+    for n in 1..=5 {
+        let when = json!([{"type": "subjectContains", "value": "x"}]);
+        let rule = json!({"name": format!("Rule {n}"), "account": account, "conditions": when, "actions": [{"type": "delete"}]});
+        app.execute("rules.add", rule).unwrap();
+    }
+    app.session.view.folder = theirs;
+    app.execute("ui.dialog", json!({"name": "rules"})).unwrap();
+    let mut h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
+        |ui, app: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    );
+    h.run_steps(6);
+    h.get_by_label("Run Rules Now").click();
+    h.run_steps(3);
+    assert_eq!(h.state().session.mailbox.message(m).unwrap().folder, theirs);
+    let said = |h: &Harness<'_, MailApp>, rule: &str| {
+        let line = format!("The rule \"{rule}\" couldn't move 1 message: {}", mailcraft_model::NO_SHARED_DELETED_ITEMS);
+        (h.query_all_by_label_contains(&line).count() > 0, h.state().sync_problem_lines().iter().any(|l| l.trim() == line))
+    };
+    assert_eq!((said(&h, "Rule 1"), said(&h, "Rule 5")), ((true, true), (false, true)));
+    // One rule alone: said there, and the list is the last run's.
+    h.get_by_label("More for the rule Rule 2").click();
+    h.run_steps(3);
+    h.get_by_label("Run Rule Now").click();
+    h.run_steps(3);
+    assert_eq!((said(&h, "Rule 1"), said(&h, "Rule 2")), ((false, false), (true, false)));
+    // A run that could: nothing is said of the one before.
+    h.state_mut().session.mailbox.folder_mut(theirs).unwrap().shared_place = None;
+    h.get_by_label("Run Rules Now").click();
+    h.run_steps(3);
+    assert_eq!(said(&h, "Rule 2"), (false, false));
+    assert_ne!(h.state().session.mailbox.message(m).unwrap().folder, theirs);
+}

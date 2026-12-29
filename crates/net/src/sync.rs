@@ -762,18 +762,23 @@ fn microsoft_loopback_allowed() -> bool {
 /// (`placed`): one that didn't get there is put there by a later run, which looks for it first
 /// (#2657). One without a marker that didn't get there is said (`unfiled`). A server without a
 /// mailbox for sent mail gets none: the copy here is the one there is. Returns whether the
-/// connection is still good.
+/// connection is still good. The copies of `astray` go nowhere now ([`Astray`]).
 fn file_sent(
     imap: &mut Imap<Stream<'_>>,
     plan: &[(&Mailbox, FolderKind)],
     (sent, shared_sent): (&[Message], &[SharedSent]),
     sent_items: Option<Id>,
+    astray: &HashSet<Id>,
     result: &mut SyncResult,
 ) -> bool {
     let own = plan.iter().find(|(_, kind)| *kind == FolderKind::Sent).map(|(mailbox, _)| *mailbox);
     for (at, message) in sent.iter().enumerate() {
         // Sent as a shared mailbox's address: into its Sent Items. When the server no longer lists
-        // it, the mailbox here heard so with the list, and has the copy wait for the owner's own.
+        // it, or it is somebody else's now, the mailbox here heard so with the list, and has the
+        // copy wait for where it goes instead.
+        if astray.contains(&message.id) {
+            continue;
+        }
         let shared = shared_sent.iter().find(|to| to.message == message.id && is_shared_sent_copy(&message.placed));
         let (mailbox, to_folder) = match shared {
             Some(to) => match plan.iter().find(|(mailbox, _)| kinds::remote_name(mailbox) == to.to) {
@@ -1127,17 +1132,36 @@ fn namespaces_said(namespaces: &mailcraft_proto::imap::Namespaces) -> Option<mai
     })
 }
 
-/// Which of `deletions`, deletions in a shared mailbox as the mailbox here knew it, the list of this
-/// run in `out` says are none (#1660), each by the path it leaves and the folder it goes into: the
-/// two are in one owner's mailbox no longer, or the folder isn't its Deleted Items, or isn't there.
-/// What the list doesn't say stays as it was known, as it does here.
-fn deletions_astray<'r>(deletions: &'r [SharedDeletion], request: &SyncRequest, out: &SyncResult) -> HashSet<(&'r str, Id)> {
-    if deletions.is_empty() {
-        return HashSet::new();
+/// What the request has go into a folder of a shared mailbox that this run's list says isn't what
+/// it was when the request was made (#1660): it isn't done. The mailbox here hears so with the
+/// list, and the next run puts it where it goes now.
+#[derive(Default)]
+pub(crate) struct Astray<'r> {
+    /// Deletions, each by the path it leaves and the folder it goes into: the two are in one
+    /// owner's mailbox no longer, or the folder isn't its Deleted Items, or isn't there.
+    pub(crate) deletions: HashSet<(&'r str, Id)>,
+    /// Sent messages, by id, whose copy would go into a folder that is no longer in the mailbox
+    /// of the address they are from. (One that is there still and for something else takes the copy
+    /// that waited for it: an earlier run may have put it there.)
+    pub(crate) copies: HashSet<Id>,
+}
+
+/// What of `request`, and of the copies of `sent`, is [`Astray`] by the list in `out`. What the
+/// list doesn't say stays as it was known, as it does here.
+fn astray<'r>(request: &'r SyncRequest, sent: &[Message], out: &SyncResult) -> Astray<'r> {
+    let mut copies: Vec<(&Message, &str)> =
+        request.places.iter().filter(|place| is_shared_sent_copy(&place.marker)).map(|place| (&place.message, place.to.as_str())).collect();
+    copies.extend(sent.iter().filter(|m| is_shared_sent_copy(&m.placed)).filter_map(|m| {
+        let to = request.shared_sent.iter().find(|to| to.message == m.id)?;
+        Some((m, to.to.as_str()))
+    }));
+    let deletions = &request.shared_deletions;
+    if deletions.is_empty() && copies.is_empty() {
+        return Astray::default();
     }
     let listed: HashMap<&str, &mailcraft_model::sync::ListedFolder> = out.listed.iter().map(|f| (f.remote.as_str(), f)).collect();
     // Whose mailbox the folder is in now, and what it is for there.
-    let now = |remote: &str, was: &'r str| -> (String, FolderKind) {
+    let now = |remote: &str, was: &str| -> (String, FolderKind) {
         match listed.get(remote).map(|f| (f.theirs, &f.place)) {
             Some((false, _)) => (String::new(), FolderKind::Custom),
             Some((true, Some(p))) if out.namespaces.is_some() || !p.owner.trim().is_empty() => (p.owner.trim().to_ascii_lowercase(), p.job),
@@ -1150,7 +1174,12 @@ fn deletions_astray<'r>(deletions: &'r [SharedDeletion], request: &SyncRequest, 
         let (owner, job) = now(bin, &d.owner);
         !gone(bin) && job == FolderKind::Deleted && owner == now(&d.from, &d.owner).0
     };
-    deletions.iter().filter(|d| !stands(d)).map(|d| (d.from.as_str(), d.to_folder)).collect()
+    // (By the address the message is from, as the mailbox here has it: that is whose Sent Items they are.)
+    let somebody_elses = |(m, to): &(&Message, &str)| now(to, &m.from.email).0 != m.from.email.trim().to_ascii_lowercase();
+    Astray {
+        deletions: deletions.iter().filter(|d| !stands(d)).map(|d| (d.from.as_str(), d.to_folder)).collect(),
+        copies: copies.into_iter().filter(somebody_elses).map(|(m, _)| m.id).collect(),
+    }
 }
 
 /// The folders of mail a run will read, each with its leaf name and the path of its parent
@@ -1443,7 +1472,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     // (Not when the list itself was cut at its caps, #2208: what it left out may be there.)
     let listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS && dropped == 0;
     run.out.listed_all = listed_all;
-    let astray = deletions_astray(&request.shared_deletions, request, &run.out);
+    let astray = astray(request, sent, &run.out);
     run.out.created.extend(made.created.iter().cloned());
     if !run.out.listed.is_empty() {
         let found = if run.out.listed.len() == 1 { 1 } else { plan.len().min(MAX_FOLDERS) };
@@ -1456,7 +1485,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     if !owed.is_empty() {
         run.hand_over_in(&imap, SyncStep::new(SyncStage::Filing, "", 0, 0));
         let sent_items = request.folders.iter().find(|f| f.kind == FolderKind::Sent).map(|f| f.id);
-        if !file_sent(&mut imap, &plan, (sent, &request.shared_sent), sent_items, &mut run.out) {
+        if !file_sent(&mut imap, &plan, (sent, &request.shared_sent), sent_items, &astray.copies, &mut run.out) {
             return None;
         }
     }

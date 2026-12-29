@@ -16,6 +16,9 @@ use mailcraft_proto::imap::{Mailbox, Namespace, Namespaces};
 pub(crate) struct Others {
     /// Each namespace's prefix as the server spells it, with its hierarchy delimiter.
     prefixes: Vec<(String, Option<char>)>,
+    /// The account's own namespaces' prefixes, spelt so too: one may lie inside the others'
+    /// (`Users/me/` in `Users/`).
+    own: Vec<(String, Option<char>)>,
     /// The same and the account's own, each with its prefix as the folders' names here are spelt,
     /// and whose mailboxes it holds.
     holders: Vec<(String, Holds)>,
@@ -72,10 +75,10 @@ impl Others {
         });
         let peoples = |ns: &Namespace| namespaces.other_users.iter().any(|one| one.prefix == ns.prefix);
         let shared = namespaces.shared.iter().filter(told_apart).filter(|ns| !peoples(ns));
-        // (Its own may lie inside the others': `Users/me/` in `Users/`.)
-        let own = namespaces.personal.iter().filter(|ns| !ns.prefix.is_empty());
-        let holders = people.chain(shared.chain(own).map(|ns| (name(ns), Holds::Nobodys(ns.delimiter)))).collect();
-        Others { prefixes, holders, in_part: namespaces.incomplete }
+        let personal = namespaces.personal.iter().filter(|ns| !ns.prefix.is_empty());
+        let own = personal.clone().map(|ns| (ns.prefix.clone(), ns.delimiter)).collect();
+        let holders = people.chain(shared.chain(personal).map(|ns| (name(ns), Holds::Nobodys(ns.delimiter)))).collect();
+        Others { prefixes, own, holders, in_part: namespaces.incomplete }
     }
 
     /// Of a server that refused to say: none is told apart, and whose a folder is isn't known.
@@ -83,17 +86,21 @@ impl Others {
         Others { in_part: true, ..Others::default() }
     }
 
-    /// Whether `mailbox` is in another's namespace, or is the top of one (`shared` for `shared/`).
-    /// The account's own `INBOX` never is (RFC 3501).
+    /// Whether `mailbox` is in another's namespace, or is the top of one (`shared` for `shared/`):
+    /// the longest namespace it is in decides, as in [`Others::whose`]. The account's own `INBOX`
+    /// never is (RFC 3501).
     pub(crate) fn has(&self, mailbox: &Mailbox) -> bool {
         let raw = mailbox.raw.as_str();
-        !is_inbox(mailbox) && self.prefixes.iter().any(|(prefix, delimiter)| within(raw, prefix, *delimiter))
+        let longest = |list: &[(String, Option<char>)]| {
+            list.iter().filter(|(prefix, delimiter)| within(raw, prefix, *delimiter)).map(|(prefix, _)| prefix.len()).max()
+        };
+        !is_inbox(mailbox) && longest(&self.prefixes).is_some_and(|theirs| longest(&self.own).is_none_or(|own| own <= theirs))
     }
 
     /// Whose mailbox the folder of the path `name` is in: the level below the namespace of other
     /// users, as the server spells it. Not known from an answer read in part, which may leave out
     /// the namespace that says it; nor where the levels can't be told apart for sure: a server
-    /// that parts them with a `.` spells an address across two of them.
+    /// that parts them with a `.` spells an address across two of them or more.
     fn whose<'n>(&self, name: &'n str) -> Whose<'n> {
         if self.in_part {
             return Whose::Unknown;
@@ -110,7 +117,7 @@ impl Others {
             return Whose::Nobodys;
         }
         let (owner, path) = rest.split_once(d).unwrap_or((rest, ""));
-        let cut = d == '.' && owner.contains('@');
+        let cut = d == '.' && (owner.contains('@') || begins_with_an_address(rest));
         if owner.trim().is_empty() || cut { Whose::Unknown } else { Whose::Of(owner, path, d) }
     }
 
@@ -159,6 +166,21 @@ impl Others {
             Whose::Unknown => None,
         }
     }
+}
+
+/// Whether an address may begin `path`, whose levels a `.` parts: `team.ops@example.org.Trash` is
+/// the Trash of team.ops@example.org, or a folder of team's; nothing says which. Not one whose `@`
+/// no address can have there: with a space before it (`bob.Mail @ work`) or in what follows it, or
+/// with nothing on one side of it (`bob.@home`).
+fn begins_with_an_address(path: &str) -> bool {
+    path.split_once('@').is_some_and(|(local, domain)| {
+        let first = domain.split('.').next().unwrap_or_default();
+        !local.is_empty()
+            && !local.ends_with('.')
+            && !local.contains(char::is_whitespace)
+            && !first.is_empty()
+            && !first.contains(char::is_whitespace)
+    })
 }
 
 /// Whether the mailbox named `raw` is in the namespace of `prefix`, or is its top

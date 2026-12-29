@@ -100,13 +100,13 @@ pub use calendar::{
     Attendee, Calendar, CalendarOwner, Event, Freq, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, Occurrence, OnlineMeeting, OnlineProvider,
     OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,
 };
-pub use contact::{Contact, ContactKey, KeyKind, Labeled, PostalAddress, full_name};
+pub use contact::{Contact, ContactKey, ContactPicture, KeyKind, Labeled, PostalAddress, full_name};
 pub use dav_down::{
     DavAsk, DavAskCollection, DavCalendar, DavChange, DavCreate, DavCreated, DavDelete, DavDeleted, DavDownload, DavGone, DavKnown, DavListing,
     DavProblem, DavPut, DavPutOver, DavRead, DavReadState, DavUpdate, DavUpdated, DavWrite, DavWriteKind, DavWriteResult, DavWritten,
 };
 pub use dav_find::{DavFindFailure, DavFindQuestion, DavFound};
-pub use dav_server::{DavCollectionState, DavServer, origin_of};
+pub use dav_server::{DavCollectionState, DavSaid, DavServer, origin_of};
 pub use device_limits::{DeviceLimits, PHONE_DEFAULTS, PHONE_DOWNLOAD, PHONE_KEEP, PHONE_STORAGE};
 pub use ews_server::{EwsServer, is_exchange_online, is_google_host, is_microsoft_domain, is_microsoft_or_google_host, is_within};
 pub use gmail::{GmailCategory, is_gmail_host};
@@ -125,9 +125,9 @@ pub use mailbox::{
 };
 pub use mailcraft_time as time;
 pub use message::{
-    Answers, Attachment, Body, ContentRef, FlagStatus, Importance, KeptBody, Listed, MAX_HIDDEN_TEXT, MAX_ORIGINAL, MAX_ORIGINALS, MAX_READ_HEADER,
-    MeetingMail, Message, NOT_DOWNLOADED, NOT_DOWNLOADED_NOTE, ORIGINAL_PATIENCE, ORIGINAL_TRIES, Original, PREVIEW_CHARS, RETURNED_LISTINGS,
-    SealedListing, Sensitivity, normalize_subject, size_label, size_label_in, text_hash,
+    Answers, Attachment, Body, ContentRef, FlagStatus, Importance, KeptBody, KeptSignature, Listed, MAX_HIDDEN_TEXT, MAX_ORIGINAL, MAX_ORIGINALS,
+    MAX_READ_HEADER, MeetingMail, Message, NOT_DOWNLOADED, NOT_DOWNLOADED_NOTE, ORIGINAL_PATIENCE, ORIGINAL_TRIES, Original, PREVIEW_CHARS,
+    RETURNED_LISTINGS, SealedListing, Sensitivity, normalize_subject, size_label, size_label_in, text_hash,
 };
 pub use messages::Messages;
 pub use note::{JournalEntry, Note};
@@ -146,7 +146,7 @@ pub use shared_folders::{NO_SHARED_DELETED_ITEMS, SharedPlace, WHOSE_FOLDER_UNKN
 pub use shared_trees::{SharedTree, SharedTrees, shared_name};
 pub use sign_in_wait::{MOST_WAIT, SignInWait, wait_after as sign_in_wait_after};
 pub use signature::Signature;
-pub use task::{LocalTasks, MAX_TASK_GONE, SharedTaskList, SharedTaskLists, Task, TaskFields, TaskGone, TaskPatch};
+pub use task::{LocalTasks, MAX_TASK_GONE, SharedTaskList, SharedTaskLists, Task, TaskFields, TaskGone, TaskPatch, TaskRepeat};
 pub use thread_index::{Joined, ThreadIndex, ThreadKey};
 pub use zimbra_server::ZimbraServer;
 

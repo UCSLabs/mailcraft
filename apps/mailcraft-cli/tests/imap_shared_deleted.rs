@@ -608,3 +608,31 @@ fn a_rule_made_from_a_message_says_why_it_couldnt_delete() {
     assert_eq!(answer, json!({"id": rule.id, "matched": 0, "refused": [line]}));
     rig.at_rest("Ivan", "Shared Folders/ivan@example.org/INBOX");
 }
+
+/// The server moved it, its answer was lost, and the Deleted Items were renamed there before the
+/// next run: the copy in the renamed folder is the message's, whichever folder is read first.
+#[test]
+fn a_deletion_the_server_made_unheard_is_known_in_renamed_deleted_items() {
+    let renamed = "Shared Folders/team@example.org/Trash";
+    for (bin_first, in_pieces, uidplus) in [(false, false, true), (false, true, false), (true, false, false), (true, true, true)] {
+        let mut rig = Rig::with(|world| {
+            world.uidplus = uidplus;
+            if bin_first {
+                world.mailboxes.sort_by_key(|b| b.raw != BIN);
+            }
+        });
+        let one = rig.id("One");
+        rig.run("mail.delete", json!({"ids": [one, rig.id("Two")]})).unwrap();
+        rig.imap.world().hang_up_after = Some("MOVE".into());
+        // (The run goes no further than that.)
+        rig.sync();
+        rig.imap.world().hang_up_after = None;
+        assert_eq!(rig.there("One"), [BIN], "bin first {bin_first}, in pieces {in_pieces}");
+        rig.imap.world().mailbox(BIN).raw = renamed.into();
+        let said = if in_pieces { rig.sync_in_pieces() } else { rig.sync() };
+        assert_eq!((said, rig.id("One")), (vec![], one), "here once: bin first {bin_first}, in pieces {in_pieces}");
+        rig.sync();
+        rig.at_rest("One", renamed);
+        rig.at_rest("Two", renamed);
+    }
+}

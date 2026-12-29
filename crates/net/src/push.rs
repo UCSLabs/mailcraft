@@ -122,12 +122,12 @@ pub(crate) fn push<'r>(
     imap: &mut Imap<Stream<'r>>,
     mailboxes: &[Mailbox],
     made: AlreadyMade,
-    astray: &HashSet<(&str, Id)>,
+    astray: &crate::sync::Astray<'_>,
 ) -> Option<Arrived> {
     let request = run.request;
     // A deletion in a shared mailbox that this run's list says is none isn't made: the mailbox here
     // heard so with the list, and the next run puts the mail where it goes now (#1660).
-    let stands = |op: &&RemoteOp| !matches!(op, RemoteOp::Move { from, to_folder, .. } if astray.contains(&(from.as_str(), *to_folder)));
+    let stands = |op: &&RemoteOp| !matches!(op, RemoteOp::Move { from, to_folder, .. } if astray.deletions.contains(&(from.as_str(), *to_folder)));
     let ops: Vec<&RemoteOp> = request.ops.iter().filter(stands).take(MAX_OPS).collect();
     let mut push = Push {
         // What the list's piece said already (#2036): neither worked out nor said again.
@@ -188,7 +188,8 @@ pub(crate) fn push<'r>(
         }
     }
     if !request.places.is_empty() && !run.cancelled() {
-        let mut waiting = by_destination(request).into_iter();
+        // (Nor does the copy of a sent message go into somebody else's Sent Items.)
+        let mut waiting = by_destination(request).into_iter().filter(|place| !astray.copies.contains(&place.message.id));
         let mut alive = push.places(imap, &mut waiting, &mut run.out);
         // A message that broke the connection keeps neither the places after it nor the account's
         // new mail away: they go on over a fresh one, a few times in a run at most (#2657 review,

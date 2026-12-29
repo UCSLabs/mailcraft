@@ -1392,7 +1392,16 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         }
     }
     let unsent = super::dav_contacts::unsent(&s.mailbox, id, &books_dropped);
+    // The owner's yes to changing what is on its calendar and contacts servers was for the name it
+    // signed in with: another is asked about (#209).
+    let elsewhere = a.dav.as_ref().zip(before.dav.as_ref()).is_some_and(|(now, was)| was.is_another_place(&was_address, now, &a.email));
+    if let Some(dav) = a.dav.as_mut().filter(|_| elsewhere) {
+        (dav.send_calendars, dav.send_contacts) = (None, None);
+    }
     *s.mailbox.account_mut(id)? = a;
+    if elsewhere {
+        super::dav_contacts::rights_follow(s, id);
+    }
     if !books_dropped.is_empty() {
         s.mailbox.keep_dav_as_own(id, &books_dropped);
         super::dav_contacts::forget_cards(s, id);
@@ -1914,6 +1923,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
             // run's start. It goes with the next run, which records it first, #2425.)
             (!unrecorded || decided.encrypt_with.is_none()).then_some(decided)
         })
+        .map(super::compose::without_draft_marks)
         .collect();
     // Mail older than its mail to keep offline comes down as its headers and a preview (#653).
     // (On a device that can't hold a whole mailbox all of it does, [`SyncRequest::device`].)
@@ -2825,8 +2835,10 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     adopt_listed(mb, account, &mut on_server, &result.listed, result.namespaces.as_ref());
     if !result.listed.is_empty() {
         let deletions = shared_deletions(mb, account);
+        let copies = shared_copies_in_place(mb, account);
         mark_unlisted(mb, account, result);
-        sent_copies_follow_shared_sent_items(mb, account);
+        let homeless = sent_copies_follow_shared_sent_items(mb, account, &copies);
+        shared_copies_go_home(mb, account, &homeless, lang, &mut result.errors);
         told |= deletions_follow_shared_bins(mb, account, deletions, lang, &mut result.errors, &mut counts);
     }
     if result.listed_all {
@@ -3096,8 +3108,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             if mb.message(*id).is_some_and(|m| m.draft)
                 && let Ok(m) = mb.message_mut(*id)
             {
-                m.draft = false;
-                m.server_draft = None;
+                m.no_longer_draft();
             }
             // A reminder "after so many days" counts them from now that it has gone (#948).
             mb.follow_up_sent(*id, now);
@@ -3278,25 +3289,51 @@ fn awaited_shared_sent_items(mb: &Mailbox, account: Id) -> HashMap<String, Strin
         .collect()
 }
 
+/// The sent messages whose copy waits to go into a shared mailbox's Sent Items and that lie there:
+/// none was moved on here.
+fn shared_copies_in_place(mb: &Mailbox, account: Id) -> HashSet<Id> {
+    let lies_there = |id: &Id| {
+        let there = |m: &Message| mb.sent_copy_folder(m, mailcraft_model::sync::SHARED_SENT_COPY_MARKER) == Some(m.folder);
+        shared_copy_waits(mb, account, *id) && mb.message(*id).is_some_and(there)
+    };
+    waiting_sent_copies(mb, account).into_iter().filter(lies_there).collect()
+}
+
 /// The sent messages whose copy waits to go into a shared mailbox's Sent Items lie in the folder
 /// that is that now, when the one they lie in went from the server's list: renamed there, it took
-/// a copy an earlier run may have put there along. They are otherwise as they were.
-fn sent_copies_follow_shared_sent_items(mb: &mut Mailbox, account: Id) {
+/// a copy an earlier run may have put there along. So do those that lay in it (`in_place`, as
+/// [`shared_copies_in_place`] said before the list was taken in) when the list says that it is in
+/// somebody else's mailbox; with no other for them, they lie in the owner's own Sent Items, and are
+/// answered: their copy is to go there too. They are otherwise as they were.
+fn sent_copies_follow_shared_sent_items(mb: &mut Mailbox, account: Id, in_place: &HashSet<Id>) -> Vec<Id> {
+    let mut homeless = Vec::new();
     for id in waiting_sent_copies(mb, account) {
         if !shared_copy_waits(mb, account, id) {
             continue;
         }
         let Some(m) = mb.message(id).filter(|m| m.account == account && m.uid == 0) else { continue };
         let was_theirs = |f: &Folder| f.unlisted && f.shared_place.as_ref().is_some_and(|p| p.job == FolderKind::Sent);
-        let Some(owner) = mb.folder(m.folder).filter(|f| was_theirs(f)).and_then(Folder::owner) else { continue };
-        let now = mb.sent_copy_folder(m, mailcraft_model::sync::SHARED_SENT_COPY_MARKER).and_then(|f| mb.folder(f));
-        let Some(now) = now.filter(|f| f.owner().is_some_and(|o| o.eq_ignore_ascii_case(owner))).map(|f| f.id) else { continue };
+        let Some(lies_in) = mb.folder(m.folder) else { continue };
+        let senders = lies_in.owner().is_some_and(|owner| owner.eq_ignore_ascii_case(m.from.email.trim()));
+        let now = mb.sent_copy_folder(m, mailcraft_model::sync::SHARED_SENT_COPY_MARKER);
+        let now = if senders {
+            now.filter(|_| was_theirs(lies_in))
+        } else if in_place.contains(&id) {
+            if now.is_none() {
+                homeless.push(id);
+            }
+            now.or_else(|| mb.folder_of_kind(account, FolderKind::Sent))
+        } else {
+            None
+        };
+        let Some(now) = now else { continue };
         let (placed, synced) = (m.placed.clone(), m.synced);
         let _ = mb.move_message(id, now);
         if let Ok(m) = mb.message_mut(id) {
             (m.placed, m.synced) = (placed, synced);
         }
     }
+    homeless
 }
 
 /// The deletions made here in the mailboxes shared with `account` whose server wasn't told yet, each
@@ -3367,6 +3404,62 @@ fn deletions_follow_shared_bins(
         }
     }
     any
+}
+
+/// The deletions that wait in a shared mailbox whose messages the server no longer has in `remote`,
+/// where they were (`removed`): it made them and the answer was lost, or somebody else did (#1660).
+/// Nothing is left to ask of it. Each message is the copy there is in the folder it was deleted
+/// into, come down already, or else is expected there, as after any move whose message had gone
+/// ([`move_finished`]). A move is asked for before anything is read, so this is known only of one
+/// that waits for another run: its Deleted Items went from the list, or are another folder now
+/// ([`deletions_follow_shared_bins`]).
+fn deletions_made_there(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, remote: &str, removed: &HashSet<u32>, counts: &mut Counts) {
+    let mut made = Vec::new();
+    for p in &mb.pending {
+        if let Pending::Move { account: a, message, from, uid, synced, to } = p
+            && *a == account
+            && from.as_str() == remote
+            && removed.contains(uid)
+            && mb.folder(*to).is_some_and(|f| f.is_bin() && f.owner().is_some())
+            && mb.message(*message).is_some_and(|m| m.account == account && m.folder == *to && m.uid == 0)
+        {
+            made.push((*message, *to, *synced));
+        }
+    }
+    if made.is_empty() {
+        return;
+    }
+    let messages: HashSet<Id> = made.iter().map(|(id, ..)| *id).collect();
+    mb.pending.retain(|p| !matches!(p, Pending::Move { account: a, message, .. } if *a == account && messages.contains(message)));
+    // What came down there, by Message-ID.
+    let bins: HashSet<Id> = made.iter().map(|(_, bin, _)| *bin).collect();
+    let mut came: HashMap<(Id, String), Vec<Id>> = HashMap::new();
+    for m in mb.messages.values().filter(|m| bins.contains(&m.folder) && m.uid != 0 && !m.message_id.is_empty()) {
+        came.entry((m.folder, m.message_id.clone())).or_default().push(m.id);
+    }
+    for (id, bin, synced) in made {
+        let Some(m) = mb.message(id) else { continue };
+        let base = synced.unwrap_or_else(|| RemoteFlags::of(m, 0));
+        // (The same mail twice there: the last put there.)
+        let copy = came.get_mut(&(bin, m.message_id.clone())).and_then(|copies| {
+            // (Its Message-ID is the same: mail without a date is known too.)
+            let same = copies.iter().copied().filter(|c| mb.message(*c).is_some_and(|c| MailIdentity::of(m) == MailIdentity::of(c)));
+            let copy = same.max_by_key(|c| mb.message(*c).map(|c| c.uid))?;
+            copies.retain(|c| *c != copy);
+            Some(copy)
+        });
+        let copy = copy.and_then(|copy| mb.forget_message(copy).ok());
+        let Ok(m) = mb.message_mut(id) else { continue };
+        let Some(copy) = copy else {
+            (m.synced, m.vanished) = (Some(base.at(0)), true);
+            on_server.expected.entry(bin).or_default().push(id);
+            continue;
+        };
+        (m.uid, m.synced, m.vanished) = (copy.uid, Some(base.at(copy.uid)), false);
+        merge_flags(mb, id, copy.synced.unwrap_or_else(|| RemoteFlags::of(&copy, copy.uid)));
+        on_server.by_uid.insert((bin, copy.uid), id);
+        counts.matched += 1;
+    }
 }
 
 /// The copy of the sent message `id`, which waits to go into a shared mailbox's Sent Items, goes
@@ -4944,6 +5037,7 @@ fn take_in(
             !matches!(p, Pending::Move { account: owner, message, from, uid, .. }
                 if *owner == account && *from == delta.remote && removed.contains(uid) && messages.get(message).is_some_and(|m| m.account != account))
         });
+        deletions_made_there(mb, account, on_server, &delta.remote, &removed, counts);
     }
     let gone: Vec<Id> = if reset {
         renumbered(mb, account, on_server, folder, &delta.remote, counts)

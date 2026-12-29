@@ -115,6 +115,7 @@ mod close_to_tray_tests;
 pub mod compose;
 #[cfg(test)]
 mod confirm_ids_tests;
+mod contact_pictures;
 pub mod control;
 #[cfg(test)]
 mod copy_to_folder_tests;
@@ -139,6 +140,8 @@ mod dav_secret_read;
 mod dav_secret_read_tests;
 #[cfg(test)]
 mod dav_secrets_tests;
+#[cfg(test)]
+mod dav_send_question_tests;
 mod dav_settings;
 #[cfg(test)]
 mod dav_settings_tests;
@@ -287,6 +290,7 @@ mod leaving_tests;
 mod left_out;
 #[cfg(test)]
 mod left_out_tests;
+mod links;
 #[cfg(test)]
 mod list_keys_tests;
 #[cfg(test)]
@@ -1447,6 +1451,9 @@ pub struct UiState {
     /// On unless the owner turns it off (classic Outlook shows chips; the issue asks for
     /// pictures); kept as `attachmentPictures`.
     pub attachment_pictures: bool,
+    /// File › Options › Mail: the known tracking codes come off a link from somebody else when
+    /// the owner opens it or copies its address. On unless the owner turns it off.
+    pub remove_tracking_codes: bool,
     /// Actions for horizontal gestures on a message row.
     pub swipe_left: swipe::Action,
     pub swipe_right: swipe::Action,
@@ -1645,6 +1652,7 @@ impl Default for UiState {
             show_bcc: false,
             show_cc: false,
             attachment_pictures: true,
+            remove_tracking_codes: true,
             swipe_left: swipe::Action::None,
             swipe_right: swipe::Action::None,
             interface_size: theme::InterfaceSize::default(),
@@ -1864,6 +1872,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"value"?: bool (default: toggle)} — whether a PNG, JPEG, GIF or WebP that comes as an attachment is shown as a small picture rather than as a chip with its name, in every message (on unless turned off). Answers the switch"#,
     ),
     (
+        "ui.removeTrackingCodes",
+        "Remove Tracking Codes from Links",
+        "File › Options",
+        r#"{"value"?: bool (default: toggle)} — whether the known tracking codes come off a link from somebody else when the owner opens it or copies its address (on unless turned off). Messages, replies, forwards and saved copies keep the link as it was. An agent reads the original links, and changes this only with the owner's yes. Answers the switch"#,
+    ),
+    (
         "ui.language",
         "Interface Language",
         "File › Options",
@@ -2046,6 +2060,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Keep Categories on the Mail Server",
         "File › Info › Account Settings",
         r#"{"account": number (an IMAP account), "server": string (the one the question was about: its host, port and sign-in name), "value": bool} — the owner's answer to whether the categories given to the account's mail are kept on its mail server; until a yes, and after a no, they stay on this computer. The owner's own click only: never a script or an agent. `account.list` says the answer (`categoriesOnServer`; null: not asked yet)"#,
+    ),
+    (
+        "ui.davSend",
+        "Send My Changes to the Calendar and Contacts Server",
+        "File › Info › Calendars and Contacts",
+        r#"{"account": number, "about": string (what the question was about: the servers and the sign-in, as a hash), "calendars"?: bool, "contacts"?: bool} — the owner's answer to whether what is changed here in the account's calendars, and in its contacts, is sent to their servers; until a yes, and after a no, they can only be read here. The owner's own click only: never a script or an agent"#,
     ),
     (
         "ui.endMicrosoftSessions",
@@ -2320,7 +2340,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Help",
         r#"{"what": string, "title"?: string, "expected"?: string, "via"?: "github" (the default) | "send", "username"?: string (send), "diagnostics"?: bool, "path"?: string (github: where the diagnostics file is saved), "open"?: bool (default true)} — by hand without `what`: the Report a Problem window. send: the window, filled in with the title, what was typed and the GitHub username, for the owner to read and send with Send report; nothing is sent (only the owner's own click sends a report, never a script or an agent). Answers {"via": "send", "draft": true, "sent": false}. github: opens the repository's new-issue page in the system's browser, filled in with the title, what was typed, the version and the platform, and nothing else (never the diagnostics, never more than 8,000 characters: text that doesn't fit is refused); with `diagnostics`, the same text as `ui.copyDiagnostics` is saved to `path` (without one it is answered as `name` and `data`), to attach on the page. `open: false` only answers what would be opened. MailCraft posts nothing itself. Answers {"via", "url", "length", "saved"?, "name"?, "data"?}"#,
     ),
-    ("ui.copyLinkAddress", "Copy Link Address", "Message", r#"{"url": string} — a link's address (http, https, mailto or tel) to the clipboard"#),
+    (
+        "ui.copyLinkAddress",
+        "Copy Link Address",
+        "Message",
+        r#"{"url": string, "original"?: bool} — a link's address (http, https, mailto or tel) to the clipboard, without its tracking codes while `ui.removeTrackingCodes` is on; `original` copies it as written"#,
+    ),
     (
         "ui.checkForUpdates",
         "Check for Updates",
@@ -3017,6 +3042,8 @@ pub struct MailApp {
     pub(crate) unsubscribing: reading::unsubscribe::Unsubscribing,
     /// The pictures of the senders in the message list, as far as they have come.
     pub(crate) sender_images: sender_images::SenderImages,
+    /// Contacts' own pictures, decoded ([`contact_pictures`]).
+    pub(crate) contact_pictures: contact_pictures::ContactPictures,
     /// Letting go of memory while the main window is out of sight ([`out_of_sight`]).
     pub(crate) out_of_sight: out_of_sight::OutOfSight,
     /// The text selected in the messages that are being read, in the pane and in windows.
@@ -3307,6 +3334,7 @@ impl MailApp {
             print_job: None,
             unsubscribing: Default::default(),
             sender_images: Default::default(),
+            contact_pictures: Default::default(),
             out_of_sight: Default::default(),
             text_selection: Default::default(),
             ran: (0, String::new(), Ok(Value::Null)),
@@ -3707,9 +3735,9 @@ impl MailApp {
             };
             let dialog = dialogs::open_dialog(self, name, &asked);
             let asked = self.ask_in(dialog, name)?;
-            // Folder Properties asks the engine first: when the engine refuses, there is no
+            // Folder Properties (Task Recurrence too) asks the engine first: when the engine refuses, there is no
             // dialog, and the command runs below so that the refusal is said as any command's is.
-            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders") {
+            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "taskRecurrence") {
                 return Ok(asked);
             }
         }
@@ -4043,7 +4071,8 @@ impl MailApp {
         if edited.is_some()
             && let Ok(answer) = &r
         {
-            self.say_dav_messages(answer);
+            dav_settings::say_lost(self, params.get("id").and_then(Value::as_u64).unwrap_or_default(), answer);
+            self.note_categories_answers();
         }
         // A request for the keyboard is the open signature's alone: one closed, replaced or
         // opened again (`signature.open`, `signature.close`, an undo) takes it with it (#580); one
@@ -4393,6 +4422,7 @@ impl MailApp {
                     Err(e) => return Some(Err(e)),
                 }
             }
+            "ui.removeTrackingCodes" => flip(&mut self.ui.remove_tracking_codes, p),
             "ui.attachmentPictures" => {
                 let value = match switched(p, self.ui.attachment_pictures) {
                     Ok(value) => value,
@@ -4875,6 +4905,7 @@ impl MailApp {
                     .or_else(|| meeting_dialogs::ui_command(self, id, p))
                     .or_else(|| (id == "ui.endMicrosoftSessions").then(|| self.end_microsoft_sessions()))
                     .or_else(|| categories_on_server::ui_command(self, id, p))
+                    .or_else(|| dav_settings::ui_command(self, id, p))
                     .or_else(|| favorites_sync::ui_command(self, id, p))
                     .or_else(|| approval::ui_command(self, id, p))
                     .or_else(|| graph_switch::ui_command(self, id, p))
@@ -7221,14 +7252,16 @@ impl MailApp {
         let name = self.session.mailbox.account(account).map(crate::nav::account_title).unwrap_or_default();
         let at = crate::dates::clock(self.session.local_now(), self.session.prefs.twelve_hour);
         let problems: Vec<mailcraft_i18n::Text> = problems.into_iter().map(bounded_problem).collect();
+        // (One line for each rule there can be: none of them is said anywhere else, #1660.)
+        let most = if account == REFUSED_RULES { mailcraft_model::MAX_RULES } else { MAX_PROBLEMS_KEPT };
         match self.sync_problems.iter_mut().find(|(a, ..)| *a == account) {
             Some((_, _, when, lines)) => {
                 *when = at;
                 lines.extend(problems);
-                let extra = lines.len().saturating_sub(60);
+                let extra = lines.len().saturating_sub(most);
                 lines.drain(..extra);
             }
-            None => self.sync_problems.push((account, name, at, problems.into_iter().take(60).collect())),
+            None => self.sync_problems.push((account, name, at, problems.into_iter().take(most).collect())),
         }
     }
 
@@ -7729,6 +7762,7 @@ impl MailApp {
     fn forget_refused_documents(&mut self) {
         self.refused_docs = RefusedReport::default();
         self.sync_problems.retain(|(a, ..)| *a != REFUSED_DOCUMENTS);
+        self.forget_dav_said();
     }
 
     /// The message box for what the owner did by hand and was refused (#152), once the frame is
@@ -8025,6 +8059,9 @@ impl MailApp {
             self.auto_replies_tick(ctx);
             // Whether an IMAP account's categories go to its server ([`categories_on_server`]).
             self.categories_question_tick();
+            // Whether changes go to an account's calendar and contacts servers ([`dav_settings`]).
+            self.dav_question_tick();
+            self.dav_said_tick();
         }
         // Snoozed mail whose Return time has come (#949).
         self.snooze_tick();
@@ -8913,6 +8950,9 @@ fn bounded_problem(said: mailcraft_i18n::Text) -> mailcraft_i18n::Text {
     said.map_plain(&|value: String| if value.chars().count() > MAX_PROBLEM { value.chars().take(MAX_PROBLEM).collect() } else { value })
 }
 
+/// The most lines kept of an account's Send/Receive problems.
+const MAX_PROBLEMS_KEPT: usize = 60;
+
 /// The "account" of the Send/Receive problems that are not an account's: documents kept beside
 /// the mailbox that the computer refused to remove (#2816). No account has the id 0.
 const REFUSED_DOCUMENTS: Id = 0;
@@ -8926,6 +8966,18 @@ const REFUSED_RULES_SAID: usize = 3;
 /// The rules the answer `v` of `rules.run` says couldn't move or delete mail, a line for each.
 fn refused_rules(v: &Value) -> Vec<&str> {
     v.get("refused").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect()
+}
+
+/// The first few of them as one text, with how many more there are; `None` when there are none.
+fn refused_rules_said(v: &Value) -> Option<String> {
+    let refused = refused_rules(v);
+    let shown = refused.iter().take(REFUSED_RULES_SAID).copied().collect::<Vec<_>>().join(" ");
+    let more = u64::try_from(refused.len().saturating_sub(REFUSED_RULES_SAID)).unwrap_or(u64::MAX);
+    match (refused.is_empty(), more) {
+        (true, _) => None,
+        (_, 0) => Some(shown),
+        (_, more) => Some(format!("{shown} {}", tln!(more, "And {n} more rule.", "And {n} more rules."))),
+    }
 }
 
 /// The most folders of refused documents the window names; the rest are counted.
@@ -9060,13 +9112,9 @@ fn feedback(id: &str, v: &Value) -> Option<String> {
         // And why a rule couldn't move or delete mail, as the engine says it: the first few rules.
         "rules.run" => n("matched").map(|c| {
             let changed = tln!(c, "{n} message changed", "{n} messages changed");
-            let refused = refused_rules(v);
-            let shown = refused.iter().take(REFUSED_RULES_SAID).copied().collect::<Vec<_>>().join(" ");
-            let more = u64::try_from(refused.len().saturating_sub(REFUSED_RULES_SAID)).unwrap_or(u64::MAX);
-            match (refused.is_empty(), more) {
-                (true, _) => changed,
-                (_, 0) => format!("{changed}. {shown}"),
-                (_, more) => format!("{changed}. {shown} {}", tln!(more, "And {n} more rule.", "And {n} more rules.")),
+            match refused_rules_said(v) {
+                None => changed,
+                Some(refused) => format!("{changed}. {refused}"),
             }
         }),
         // (A batch handed over by the import's window, `staged`, says nothing: the window does.)
