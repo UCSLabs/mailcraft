@@ -377,6 +377,31 @@ fn a_left_mailbox_is_claimed_by_its_link_as_the_same_one() {
     let _ = std::fs::remove_dir_all(a.parent().unwrap());
 }
 
+/// The lock follows the window every frame: what a path leads to is asked of the file system only
+/// when the window has another path than before, or a share that doesn't answer would hold the
+/// window (CodeRabbit on #3287). Here the link is turned behind its back, and nothing looks.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_that_stays_is_not_looked_up_again() {
+    let a = temp_mailbox("looked-up");
+    let dir = a.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(&dir).unwrap();
+    let (b, link) = (dir.join("other.mailcraft"), dir.join("by-link.mailcraft"));
+    std::fs::write(&a, "a").unwrap();
+    std::fs::write(&b, "b").unwrap();
+    std::os::unix::fs::symlink(&a, &link).unwrap();
+    let mine = first_of(start(&link, &[]));
+    assert!(!mine.follow(Some(&link), false));
+    let held = |mine: &Guard| mine.held().open.as_ref().map(|(path, _)| path.clone());
+    let had = held(&mine);
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(&b, &link).unwrap();
+    assert!(!mine.follow(Some(&link), false));
+    assert_eq!(held(&mine), had);
+    drop(mine);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A mailbox not written yet is spelled as it will be once it is there: the lock taken for it
 /// stays the one held when its first save makes it a file, also below a linked folder.
 #[cfg(unix)]

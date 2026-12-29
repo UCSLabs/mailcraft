@@ -130,6 +130,8 @@ struct Held {
     info: Option<PathBuf>,
     /// What it says (the port and the key), where this window listens.
     told: Option<String>,
+    /// The mailbox path [`Guard::follow`] was last given, as it was given.
+    asked: Option<PathBuf>,
 }
 
 /// Lets the window take the lock of another mailbox ([`Self::claim`]).
@@ -230,6 +232,14 @@ impl Guard {
     }
 
     fn follow_to(&self, held: &mut Held, now: Option<&Path>) {
+        // (This runs every frame. The file system is asked what a path leads to only when the
+        // window has another one than before: on a share that has stopped answering, asking would
+        // hold the window, CodeRabbit on #3287.)
+        if now.is_some() && held.asked.as_deref() == now {
+            held.claimed.clear();
+            return;
+        }
+        held.asked = now.map(Path::to_path_buf);
         let now = now.map(whole_path);
         if held.open.as_ref().map(|(p, _)| p) == now.as_ref() {
             held.claimed.clear();

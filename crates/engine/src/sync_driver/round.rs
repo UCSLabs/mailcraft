@@ -97,8 +97,8 @@ impl RoundDriver {
 
     /// Put `accounts` first in line, in this order, as they were asked for. One already waiting
     /// comes out of wherever it was rather than keeping its place as in [`put_back`]; a turn nobody
-    /// asked for becomes the owner's when `quiet` is false, so that it may put a question to him
-    /// (his password) rather than be left out. An account named twice counts where first named.
+    /// asked for becomes the owner's when `quiet` is false, so that it may put a question to them
+    /// (their password) rather than be left out. An account named twice counts where first named.
     pub fn put_first(&mut self, accounts: &[Id], quiet: bool) {
         for (at, account) in accounts.iter().enumerate().rev() {
             if accounts.iter().take(at).any(|earlier| earlier == account) {
