@@ -827,23 +827,19 @@ fn day_strip(ui: &Ui, rect: Rect, info: &Info, when: &When, t: &Tokens, twelve_h
     let last = ((ends + 59).div_euclid(60) + 1).clamp(first + 3, first + STRIP_HOURS).min(24);
     let per_minute = grid.height() / ((last - first) * 60) as f32;
     let y_of = |minute: i64| grid.min.y + (minute - first * 60).clamp(0, (last - first) * 60) as f32 * per_minute;
-    const HOURS_W: f32 = 44.0;
+    // (Wide enough for `10:00 AM`, as in Propose New Time.)
+    let hours_w = if twelve_hour { 52.0 } else { 44.0 };
     for hour in first..last {
         let y = y_of(hour * 60);
         if hour > first {
             p.line_segment([pos2(grid.min.x, y), pos2(grid.max.x, y)], Stroke::new(1.0, t.border));
         }
-        let label = match (twelve_hour, hour) {
-            (false, hour) => format!("{hour:02}:00"),
-            (true, 0) => "12 AM".to_string(),
-            (true, 12) => "12 PM".to_string(),
-            (true, hour) => format!("{} {}", hour % 12, if hour < 12 { "AM" } else { "PM" }),
-        };
-        p.text(pos2(grid.min.x + HOURS_W - 6.0, y + 2.0), Align2::RIGHT_TOP, label, regular(10.0), t.text_dim);
+        let label = crate::dates::time(u8::try_from(hour).unwrap_or(0), 0, twelve_hour);
+        p.text(pos2(grid.min.x + hours_w - 6.0, y + 2.0), Align2::RIGHT_TOP, label, regular(10.0), t.text_dim);
     }
-    p.line_segment([pos2(grid.min.x + HOURS_W, grid.min.y), pos2(grid.min.x + HOURS_W, grid.max.y)], Stroke::new(1.0, t.border));
+    p.line_segment([pos2(grid.min.x + hours_w, grid.min.y), pos2(grid.min.x + hours_w, grid.max.y)], Stroke::new(1.0, t.border));
     // What else is on in those hours, beside the meeting when they are at the same time.
-    let lane = Rect::from_min_max(pos2(grid.min.x + HOURS_W + 2.0, grid.min.y), pos2(grid.max.x - 3.0, grid.max.y));
+    let lane = Rect::from_min_max(pos2(grid.min.x + hours_w + 2.0, grid.min.y), pos2(grid.max.x - 3.0, grid.max.y));
     let others: Vec<(i64, i64, &Slot)> = info
         .day
         .iter()

@@ -1260,3 +1260,30 @@ fn a_message_that_proposes_another_time_offers_to_take_it_up() {
     select(&mut harness, request);
     assert!(hit(&harness, "invitationAcceptProposal", request).is_none() && hit(&harness, "invitationProposals", request).is_none());
 }
+
+/// The hours of the picture of the day are written as times are everywhere else: in the owner's
+/// language on a 12-hour clock, not with an English AM and PM.
+#[test]
+fn the_hours_beside_an_invitation_are_in_the_owners_language() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    for (lang, clock, hour) in [("en", "12", "1:00 PM"), ("cs", "12", "1:00 odp."), ("cs", "24", "13:00")] {
+        // (From two to three in the afternoon: the picture begins an hour before.)
+        let (mut app, _, ids) = mail_app(vec![Meeting::default().mail()]);
+        app.execute("ui.language", json!({"language": lang})).unwrap();
+        app.execute("file.options", json!({"clock": clock})).unwrap();
+        // (Wide: beside the details of the meeting there is room for the picture.)
+        let mut harness = window(app, (1500.0, 900.0));
+        select(&mut harness, ids[0]);
+        let painted: Vec<String> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_string()),
+                _ => None,
+            })
+            .collect();
+        assert!(painted.iter().any(|text| text == hour), "{lang}: no {hour} in {painted:?}");
+        assert!(lang == "en" || !painted.iter().any(|text| text.ends_with(" PM")), "{lang}: {painted:?}");
+    }
+}
