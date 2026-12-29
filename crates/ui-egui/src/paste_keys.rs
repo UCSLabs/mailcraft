@@ -22,9 +22,9 @@
 //! the list runs it as the permanent delete: the cut's check of Shift in `keys.rs` is made when the
 //! frame runs, and a Shift let go before then would have lost the delete (review of #2597).
 
-use egui::{Event, Key};
+use egui::{Event, Key, OutputCommand};
 
-use crate::RichClipboard;
+use crate::{MailApp, RichClipboard};
 
 /// Whether this session is Wayland, as winit decides it (`WAYLAND_SOCKET` or `WAYLAND_DISPLAY`
 /// set and not empty).
@@ -60,13 +60,25 @@ fn shortcut(key: Key, modifiers: egui::Modifiers, typing: bool) -> Option<Shortc
     }
 }
 
-/// Replace the key presses that are clipboard shortcuts by their events; `typing` is whether a text
-/// field has the keyboard (Shift+Delete is a cut only then).
-pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>, typing: bool) {
+/// Handle clipboard shortcuts when the window backend has left them to MailCraft.
+pub fn handle_input(app: &mut MailApp, events: &mut Vec<Event>, typing: bool) {
+    if app.services.clipboard_keys && translate(events, app.services.clipboard.as_deref(), typing) {
+        report_read_failure(app);
+    }
+}
+
+pub(crate) fn report_read_failure(app: &mut MailApp) {
+    app.status(app.language().t(tl_later!("Could not read the clipboard.")));
+}
+
+/// Replace clipboard shortcuts with their events. Read through the bounded host reader and
+/// return whether a transfer failed so the caller can say what happened.
+pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>, typing: bool) -> bool {
     if !events.iter().any(|e| matches!(e, Event::Key { pressed: true, key, modifiers, .. } if shortcut(*key, *modifiers, typing).is_some())) {
-        return;
+        return false;
     }
     let mut out = Vec::with_capacity(events.len());
+    let mut paste_failed = false;
     for event in events.drain(..) {
         let Event::Key { pressed: true, key, modifiers, .. } = &event else {
             out.push(event);
@@ -76,7 +88,11 @@ pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>, typ
             Some(Shortcut::Cut) => out.push(Event::Cut),
             Some(Shortcut::Copy) => out.push(Event::Copy),
             Some(Shortcut::Paste) => {
-                let text = board.and_then(|b| b.text()).map(|t| t.replace("\r\n", "\n")).unwrap_or_default();
+                let Ok(text) = board.map_or(Ok(None), |b| b.paste_text()) else {
+                    paste_failed = true;
+                    continue;
+                };
+                let text = text.unwrap_or_default().replace("\r\n", "\n");
                 if !text.is_empty() {
                     out.push(Event::Paste(text));
                 } else if board.is_some_and(|b| b.has_image()) {
@@ -87,6 +103,28 @@ pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>, typ
         }
     }
     *events = out;
+    paste_failed
+}
+
+/// Route the frame's latest text copy through the Wayland host clipboard. Leave a failed
+/// text copy or an image copy for the window's clipboard to try.
+pub(crate) fn copy_output(ctx: &egui::Context, board: Option<&dyn RichClipboard>) {
+    let Some(board) = board else { return };
+    ctx.output_mut(|output| {
+        let is_copy = |command: &OutputCommand| matches!(command, OutputCommand::CopyText(_) | OutputCommand::CopyImage(_));
+        let Some(latest) = output.commands.iter().rposition(is_copy) else { return };
+        if let Some(OutputCommand::CopyText(text)) = output.commands.get(latest) {
+            match board.put_text(text) {
+                Ok(()) => {
+                    output.commands.remove(latest);
+                }
+                Err(e) => log::debug!("passing the failed copy to the window's clipboard: {e}"),
+            }
+        }
+        // The platform processes this queue after the host write. An older copy would
+        // overwrite the latest one. PRIMARY selection and other commands keep their order.
+        output.commands.extract_if(..latest, |command| is_copy(command)).for_each(drop);
+    });
 }
 
 #[cfg(test)]

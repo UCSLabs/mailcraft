@@ -5218,6 +5218,12 @@ msgstr "Računov GNOME ni bilo mogoče prebrati."
 msgid "Could not read GNOME accounts. Check access to GNOME Online Accounts and try again."
 msgstr "Računov GNOME ni bilo mogoče prebrati. Preverite dostop do spletnih računov GNOME in poskusite znova."
 
+#. interface
+#: crates/ui-egui/src/paste_keys.rs
+#, fuzzy
+msgid "Could not read the clipboard."
+msgstr "Medpomnilnika ni bilo mogoče prebrati."
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

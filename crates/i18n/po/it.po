@@ -5195,6 +5195,12 @@ msgstr "Impossibile leggere gli account GNOME."
 msgid "Could not read GNOME accounts. Check access to GNOME Online Accounts and try again."
 msgstr "Impossibile leggere gli account GNOME. Controlla l'accesso agli account online di GNOME e riprova."
 
+#. interface
+#: crates/ui-egui/src/paste_keys.rs
+#, fuzzy
+msgid "Could not read the clipboard."
+msgstr "Impossibile leggere gli appunti."
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

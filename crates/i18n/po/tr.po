@@ -5207,6 +5207,12 @@ msgstr "GNOME hesapları okunamadı."
 msgid "Could not read GNOME accounts. Check access to GNOME Online Accounts and try again."
 msgstr "GNOME hesapları okunamadı. GNOME Çevrimiçi Hesaplar erişimini denetleyip yeniden deneyin."
 
+#. interface
+#: crates/ui-egui/src/paste_keys.rs
+#, fuzzy
+msgid "Could not read the clipboard."
+msgstr "Pano okunamadı."
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
