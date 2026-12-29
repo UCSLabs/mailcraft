@@ -550,7 +550,7 @@ impl Dialog {
                 let mailbox = &app.session.mailbox;
                 let account = match mailcraft_engine::p::id_strict(params, "account").ok()? {
                     Some(id) => mailbox.account(id).filter(|a| can(a))?.id,
-                    None => mailbox.account_rows().into_iter().find(|a| can(&a))?.id,
+                    None => mailbox.account_rows().into_iter().find(|a| can(a))?.id,
                 };
                 Dialog::PublicFolders { account, error: String::new() }
             }
