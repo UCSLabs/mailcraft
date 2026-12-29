@@ -726,10 +726,13 @@ fn quoted_parts(m: &Message, html: &str) -> (Vec<Attachment>, Vec<Attachment>) {
     (pictures, files)
 }
 
-/// The `References` of an answer to `m`: its own, then its Message-ID. A long thread's stay
-/// bounded: the root and the latest ones.
+/// The `References` of an answer to `m`: its own, or without any the message it answers (RFC 5322
+/// 3.6.4), then its Message-ID. A long thread's stay bounded: the root and the latest ones.
 pub(super) fn references_of(m: &Message) -> Vec<String> {
     let mut references = m.references.clone();
+    if references.is_empty() && !m.in_reply_to.is_empty() {
+        references.push(m.in_reply_to.clone());
+    }
     if !m.message_id.is_empty() {
         references.push(m.message_id.clone());
     }
