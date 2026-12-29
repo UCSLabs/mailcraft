@@ -568,6 +568,8 @@ pub struct AccountSetup {
     ask_conversation: Option<(bool, bool)>,
     /// (was, now): the window asks to keep a Microsoft sign-in's account in step with Outlook (#1129).
     ask_sync: Option<(bool, bool)>,
+    /// (was, now): the categories given to an IMAP account's mail go to its server (#3355).
+    categories: Option<(bool, bool)>,
     /// For the settings of an IMAP account: the other addresses it sends from (#797).
     senders: Option<senders::Senders>,
     /// For the settings of an account: its colour as it was and as the swatch has it now (#893).
@@ -733,6 +735,7 @@ impl AccountSetup {
             desktop_mail_alerts: None,
             ask_conversation: None,
             ask_sync: None,
+            categories: None,
             senders: None,
             color: None,
             zone: None,
@@ -836,6 +839,10 @@ impl AccountSetup {
             && (a.kind == AccountKind::Microsoft || a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft))
         {
             w.ask_sync = Some((!a.skip_sync_question, !a.skip_sync_question));
+        }
+        if a.kind == AccountKind::Imap && a.incoming.is_some() {
+            let keep = a.categories_on_server() == Some(true);
+            w.categories = Some((keep, keep));
         }
         if a.kind.has_server() && !a.is_shared() {
             w.desktop_mail_alerts = Some((!a.mute_desktop_mail, !a.mute_desktop_mail));
@@ -1843,6 +1850,7 @@ impl AccountSetup {
             && self.zone.as_ref().is_none_or(|(was, zone)| was == zone)
             && self.ask_conversation.is_none_or(|(was, ask)| was == ask)
             && self.ask_sync.is_none_or(|(was, ask)| was == ask)
+            && self.categories.is_none_or(|(was, keep)| was == keep)
             && self.keep_offline.is_none_or(|(was, keep)| was == keep)
             && self.gmail.is_none_or(|g| !g.changed())
             && self.desktop_mail_alerts.is_none_or(|(was, on)| was == on)
@@ -1906,6 +1914,13 @@ impl AccountSetup {
                 app.sync_question_back_on(id);
             }
             self.ask_sync = Some((ask, ask));
+        }
+        if let Some((_, keep)) = self.categories.filter(|(was, keep)| was != keep) {
+            if let Err(e) = app.answer_categories(id, keep) {
+                self.error = e;
+                return false;
+            }
+            self.categories = Some((keep, keep));
         }
         if let Some((command, params)) = self.senders.as_ref().and_then(|x| x.command(id)) {
             if let Err(e) = app.execute(command, params) {
@@ -2888,6 +2903,16 @@ impl AccountSetup {
                 caption(ui, tl!("Keeping in step"), &t);
                 ui.checkbox(ask, tl!("Ask to keep tasks, rules and settings in step with Outlook"))
                     .on_hover_text(tl!("When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."));
+            }
+            if let Some((_, keep)) = self.categories.as_mut() {
+                caption(ui, tl!("Categories"), &t);
+                let mut ticked = *keep;
+                ui.checkbox(&mut ticked, tl!("Keep categories on the mail server"))
+                    .on_hover_text(tl!("They then show on your other computers, and to anyone else who opens this mailbox."));
+                // (The owner's click only: never input the control channel injected.)
+                if crate::mailbox_encryption::by_owner(app) {
+                    *keep = ticked;
+                }
             }
             if let Some(senders) = self.senders.as_mut() {
                 senders.show(ui, &t, &signatures);
