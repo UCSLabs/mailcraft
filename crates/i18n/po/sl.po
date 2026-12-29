@@ -5393,7 +5393,7 @@ msgid "Couldn't reach Microsoft to open the calendar of {address}. MailCraft kee
 msgstr "Microsofta ni bilo mogoče doseči za odprtje koledarja {address}. MailCraft obdrži naslov in sam poskusi znova."
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs crates/net/src/sync_inbox_again.rs
 #, fuzzy
 msgid "Couldn't read \"{name}\""
 msgstr "„{name}“ ni bilo mogoče prebrati"
@@ -11220,7 +11220,7 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "Pošta v spletnem arhivu se kopira samo znotraj arhiva: namesto tega jo premaknite ven"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/imap_runs.rs
 #, fuzzy
 msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
 msgstr "Pošta v mapi Odpošlji čaka: potrebno je geslo strežnika za odhodno pošto. Uporabite Pošlji/prejmi."

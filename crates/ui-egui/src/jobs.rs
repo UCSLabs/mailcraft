@@ -68,7 +68,7 @@ impl MailApp {
             self.graph_rx.as_ref().is_some_and(|(account, ..)| self.session.mailbox.account(*account).is_some_and(|a| a.is_shared()) == shared)
         };
         match kind {
-            JobKind::Imap => matches!(self.sync_rx, Some(MailRun::Imap { .. })),
+            JobKind::Imap => matches!(self.sync_rx, Some(MailRun::Imap { .. })) || self.ews_extra.iter().any(|run| run.is_imap()),
             JobKind::Graph => graph_for(false) || self.graph_pieces.is_some() || self.send_gate.is_some(),
             JobKind::Ews => matches!(self.sync_rx, Some(MailRun::Ews { .. })),
             JobKind::Jmap => matches!(self.sync_rx, Some(MailRun::Jmap { .. })),
@@ -152,10 +152,11 @@ impl MailApp {
         (self.sync_rx, self.graph_rx, self.graph_pieces, self.send_gate) = (None, None, None, None);
         self.session.driver.sending.forget_gate();
         (self.sync_run, self.inbox_run, self.graph_after_sign_in, self.shared_check_next) = (None, None, None, None);
-        (self.sync_refused, self.graph_pieces_taken, self.graph_answered) = (false, 0, false);
-        self.sync_sign_in_over();
+        (self.graph_pieces_taken, self.graph_answered) = (0, false);
         self.graph_signer = None;
-        self.sync_totals = Default::default();
+        self.put_so_far(Default::default());
+        self.imap_one_at_a_time.clear();
+        self.imap_renewed.clear();
         self.graph_problems.clear();
         self.session.driver.round.queue.clear();
         self.session.driver.round.inbox_queue.clear();

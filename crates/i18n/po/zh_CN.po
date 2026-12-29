@@ -5370,7 +5370,7 @@ msgid "Couldn't reach Microsoft to open the calendar of {address}. MailCraft kee
 msgstr "无法连接 Microsoft 以打开 {address} 的日历。MailCraft 会保留该地址并自动重试。"
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs crates/net/src/sync_inbox_again.rs
 #, fuzzy
 msgid "Couldn't read \"{name}\""
 msgstr "无法读取“{name}”"
@@ -11148,7 +11148,7 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "在线存档中的邮件只能在存档内复制：请改为将其移出"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/imap_runs.rs
 #, fuzzy
 msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
 msgstr "发件箱中的邮件正在等待：需要发件服务器的密码。请使用“发送/接收”。"

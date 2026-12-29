@@ -389,25 +389,28 @@ fn the_password_a_server_turned_down_is_not_kept() {
     assert!(store.0.lock().unwrap().is_empty());
 }
 
-/// The first run ends while two whole runs still go: the next account of the round waits, as it
-/// waits for the first run, and is not left out of the round (an account that is not Exchange is
-/// never read beside the others, so it is the one that would be).
+/// The first run ends while two whole runs still go: the next account of the round takes its place,
+/// an IMAP account as an Exchange one (#1119), and is not left out of the round.
 #[test]
-fn the_front_of_the_round_waits_while_whole_runs_beside_the_first_go() {
+fn the_next_of_the_round_takes_the_first_place_while_whole_runs_beside_it_go() {
     let (mut a, jobs, pipes) = app();
+    a.services.sync = Some(Box::new(|_| mpsc::channel().1));
     let ids: Vec<u64> =
         ["ada", "bo", "cy"].iter().enumerate().map(|(n, who)| account(&mut a, &format!("{who}@example.org"), &format!("M{n}"))).collect();
     let imap =
         a.execute("account.add", json!({"email": "di@imap.example", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    a.passwords.insert(imap, "invented-password".into());
     assert_eq!(a.execute("ui.sync", json!({})).unwrap()["started"], true);
     a.auto_sync();
     a.auto_sync();
     assert_eq!(jobs.lock().unwrap().len(), 3, "three Exchange accounts together");
+    assert!(a.session.driver.round.queue.iter().any(|(account, _)| *account == imap), "it waits its turn");
     pipes.lock().unwrap()[&ids[0]].send(EwsMailResult { partial: false, ..piece(ids[0], "ada@example.org") }).unwrap();
     a.poll_sync();
     a.auto_sync();
-    assert!(a.session.driver.round.queue.iter().any(|(account, _)| *account == imap), "it waits its turn");
-    assert!(a.ews_extra_syncing(), "the two whole runs go on");
+    assert!(a.session.driver.round.queue.is_empty());
+    assert_eq!(a.sync_run.map(|(account, ..)| account), Some(imap), "its turn has come");
+    assert_eq!(a.ews_extra.len(), 2, "the two whole runs go on");
 }
 
 /// What the owner did to an account whose run was stopped does not bring that run back.

@@ -14,6 +14,7 @@
 //! the marks come off and whether the run may go yet are the engine's
 //! ([`mailcraft_engine::sync_driver::sending`]); this writes the mailbox and hands the run over.
 
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use mailcraft_engine::sync_driver::GateStep;
@@ -22,6 +23,7 @@ use mailcraft_model::sync::{EwsMailResult, JmapMailResult, SyncRequest, SyncResu
 use serde_json::json;
 
 use crate::ews_mail::EwsJob;
+use crate::ews_push_lane::Pieces;
 use crate::jmap_mail::JmapJob;
 use crate::{GraphRequest, GraphResult, MailApp, MailRun};
 
@@ -120,7 +122,12 @@ impl MailApp {
             Saved::Now => {
                 self.services.sync.as_ref().map(|start| start(request)).ok_or_else(|| tl!("This build can't connect to mail servers").to_string())
             }
-            Saved::Later(rev) => Ok(self.wait_for_save(rev, account, |tx| Waiting::Imap(Box::new(request), tx))),
+            Saved::Later(rev) => {
+                // (The host makes the run's flag when it starts it: until then, this one is what
+                // Stop sets.)
+                self.services.sync_cancel.begin();
+                Ok(self.wait_for_save(rev, account, |tx| Waiting::Imap(Box::new(request), tx)))
+            }
             Saved::Failed(why) => Err(why),
         }
     }
@@ -190,13 +197,27 @@ impl MailApp {
             }
             return;
         }
+        // One stopped while it waited doesn't start: nothing has gone, and nothing goes.
+        if let Waiting::Imap(_, tx) = &waiting {
+            let beside = self.ews_extra.iter().find(|beside| beside.account == account);
+            if beside.map_or_else(|| self.services.sync_cancel.load(Ordering::Relaxed), |beside| beside.cancel.load(Ordering::Relaxed)) {
+                drop(tx.send(SyncResult { account, stopped: true, partial: false, ..Default::default() }));
+                return;
+            }
+        }
         // The host's answer takes the stand-in's place, in the run that is still this one.
         let went = match waiting {
             Waiting::Imap(request, _) => {
+                let beside = self.ews_extra.iter_mut().find(|beside| beside.account == account);
                 if let (Some(start), Some(MailRun::Imap { account: whose, rx, .. })) = (&self.services.sync, &mut self.sync_rx)
                     && *whose == account
                 {
                     *rx = start(*request);
+                    true
+                } else if let (Some(start), Some(beside)) = (&self.services.sync, beside)
+                    && let Pieces::Imap(rx, _) = &mut beside.pieces
+                {
+                    (*rx, beside.cancel) = self.services.sync_cancel.beside(|| start(*request));
                     true
                 } else {
                     false
@@ -220,7 +241,7 @@ impl MailApp {
                     true
                 } else if let (Some(run), Some(beside)) = (&self.services.ews, self.ews_extra.iter_mut().find(|beside| beside.account == account)) {
                     // (A run beside the Send/Receive waited for its marks too.)
-                    beside.pieces = run(*job);
+                    beside.pieces = Pieces::Ews(run(*job));
                     true
                 } else {
                     false

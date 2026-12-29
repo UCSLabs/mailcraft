@@ -5379,7 +5379,7 @@ msgid "Couldn't reach Microsoft to open the calendar of {address}. MailCraft kee
 msgstr "Não foi possível alcançar a Microsoft para abrir o calendário de {address}. O MailCraft guarda o endereço e tenta de novo sozinho."
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs crates/net/src/sync_inbox_again.rs
 #, fuzzy
 msgid "Couldn't read \"{name}\""
 msgstr "Não foi possível ler \"{name}\""
@@ -11172,7 +11172,7 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "E-mails em um arquivo online são copiados dentro do arquivo: mova-os para fora em vez disso"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/imap_runs.rs
 #, fuzzy
 msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
 msgstr "Email na Caixa de Saída espera: é preciso a senha do servidor de saída. Use Enviar/Receber."

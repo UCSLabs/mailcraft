@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Several Exchange server accounts sent and received together, and what was done to one of them
-//! sent up at once, not after the others are read.
+//! Several accounts sent and received together, and what was done to one of them sent up at once,
+//! not after the others are read: Exchange server accounts, and IMAP accounts (#1119, with
+//! [`crate::imap_runs`]).
 //!
 //! A Send/Receive used to run one account at a time: the second account's mail waited for the
 //! first's, and a message deleted or sent meanwhile waited for the whole read. Two kinds of run
@@ -12,7 +13,11 @@
 //!   more than that, and the accounts are different mailboxes, each with its own share).
 //! - **A run that only goes up** ([`EwsMailRequest::push_only`]), one at a time, for an account
 //!   with something waiting to go (a message deleted, moved, marked or sent) that is not being read
-//!   by another run. It reads nothing.
+//!   by another run. It reads nothing. (An IMAP account with a message to send is read too, as in
+//!   the round's own run, and counts as a whole run.)
+//!
+//! They go beside an Exchange or IMAP account's run. An account that can't go yet keeps its place in
+//! line, and the ones behind it go before it.
 //!
 //! One account is never in two runs: an account whose own run is under way and that has more to
 //! send is called off to go up first, as before ([`MailApp::auto_sync`]), so that two runs never
@@ -24,12 +29,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mailcraft_engine::cmd::ews_mail::apply_ews_mail;
-use mailcraft_engine::sync_driver::Waiting;
-use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, SyncPhase};
+use mailcraft_engine::sync_driver::{SignInFor, Waiting};
+use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, SyncPhase, SyncResult};
 use mailcraft_model::{AccountKind, Id};
 use serde_json::json;
 
 use crate::ews_mail::EwsJob;
+use crate::imap_runs::{Beside, ImapSoFar, Over, PasswordIn};
 use crate::{MailApp, MailRun, now_ms};
 
 /// How often the accounts are looked at for something to take up beside a busy run (milliseconds).
@@ -48,19 +54,27 @@ enum ExtraStart {
     Failed,
 }
 
-/// A run of an Exchange server account beside the Send/Receive that is under way.
+/// Where a run beside the first brings its pieces.
+pub(crate) enum Pieces {
+    Ews(Receiver<EwsMailResult>),
+    /// An IMAP account's, with what the run has come to so far.
+    Imap(Receiver<SyncResult>, Box<ImapSoFar>),
+}
+
+/// A run of an Exchange server account or an IMAP account beside the Send/Receive that is under way.
 pub(crate) struct ExtraRun {
     pub(crate) account: Id,
     /// The mailbox opening it was started under ([`mailcraft_engine::Session::openings`]).
     opening: u64,
-    pub(crate) pieces: Receiver<EwsMailResult>,
-    cancel: Arc<AtomicBool>,
+    pub(crate) pieces: Pieces,
+    pub(crate) cancel: Arc<AtomicBool>,
     /// It only takes up what was done here, and reads nothing.
     pub(crate) push_only: bool,
     /// Nobody asked for it: it is part of a round that started by itself.
     quiet: bool,
-    /// How much was waiting to go when it began: more than that is the owner's doing meanwhile.
-    baseline: usize,
+    /// How much was waiting to go when it began: more than that is the owner's doing meanwhile. Of
+    /// an IMAP account's run, when it turned to bringing mail down (unknown until then).
+    baseline: Option<usize>,
     /// It was called off to let what the owner did go up first: it goes on after.
     called_off: bool,
     /// The owner pressed Stop: it ends at its next safe place and is not made again.
@@ -89,6 +103,10 @@ impl ExtraRun {
         self.cancel.store(true, Ordering::Relaxed);
     }
 
+    pub(crate) fn is_imap(&self) -> bool {
+        matches!(self.pieces, Pieces::Imap(..))
+    }
+
     #[cfg(test)]
     pub(crate) fn is_cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
@@ -96,7 +114,7 @@ impl ExtraRun {
 
     #[cfg(test)]
     pub(crate) fn set_baseline(&mut self, waiting: usize) {
-        self.baseline = waiting;
+        self.baseline = Some(waiting);
     }
 }
 
@@ -135,10 +153,9 @@ impl MailApp {
     }
 
     /// Whether more than the runs now going may start: nothing stops it (offline, a question to
-    /// answer, an unconfirmed mailbox) and the host runs Exchange.
+    /// answer, an unconfirmed mailbox).
     fn ews_extra_can_start(&self) -> bool {
         self.services.can_sync()
-            && self.services.ews.is_some()
             && self.dialog.is_none()
             && !self.offline()
             && !self.unconfirmed
@@ -158,49 +175,78 @@ impl MailApp {
         }
         self.call_off_extra_for_changes();
         // The next account of the round, a whole run beside the others (when what is under way is
-        // an Exchange account's run: the rest of the round waits its turn as it did).
-        let exchange_run = matches!(self.sync_rx, Some(MailRun::Ews { .. })) || self.ews_extra_syncing();
-        let full = self.ews_extra.iter().filter(|run| !run.push_only).count();
-        // (While a run waits for its marks to be written, the account first in line keeps its place
-        // and waits when it has a message to send, which `start_ews_extra` would turn down: taken
-        // out and turned down, it would be left out of the round, and a run called off to send
-        // first would not read on. One with nothing to send has no use for the gate and goes.)
-        let gate_shut = self.send_gate.is_some() || self.session.driver.sending.gate_waits();
-        if exchange_run
-            && full < MOST_FULL
-            && self.session.driver.round.inbox_queue.is_empty()
-            && let Some(&(account, quiet)) = self.session.driver.round.queue.front()
-            && !(gate_shut && mailcraft_engine::cmd::graph_send::waiting(&self.session, account) > 0)
-            && self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Exchange)
-            && !self.calendar_job_for(account)
-            && !self.ews_extra_for(account)
-            && self.sync_run.is_none_or(|(whose, ..)| whose != account)
-            && self.ews_secret(account).is_some()
-            && (!quiet || self.can_sync_quietly(account))
-            // (One the server's news marked for a light run, or a change here for one that only
-            // goes up, waits for the round's own run, which reads it as marked: whole here, it
-            // would read every folder, the calendar and the contacts, #2594, #3027 review.)
-            && !(quiet && (self.session.driver.round.light_next.contains(&account) || self.session.driver.round.push_only_next.contains(&account)))
-        {
-            // (Read whole: a mark left would make the account's next run read less.)
-            self.session.driver.round.light_next.remove(&account);
-            self.session.driver.round.push_only_next.remove(&account);
-            self.start_front_extra(account, quiet);
-            return;
+        // an Exchange or IMAP account's run: beside a run of Microsoft Graph or JMAP the rest of the
+        // round waits its turn as it did).
+        let first = match &self.sync_rx {
+            Some(MailRun::Ews { .. } | MailRun::Imap { .. }) => true,
+            Some(MailRun::Jmap { .. }) => false,
+            None => self.graph_rx.is_none(),
+        };
+        if first && self.whole_beside() < MOST_FULL && self.session.driver.round.inbox_queue.is_empty() {
+            let line: Vec<(Id, bool)> = self.session.driver.round.queue.iter().copied().collect();
+            for (account, quiet) in line {
+                match self.may_go_beside(account, quiet) {
+                    Beside::Now => return self.start_front_extra(account, quiet),
+                    Beside::Renew => return self.renew_beside(account),
+                    Beside::Wait => {}
+                }
+            }
         }
         self.ews_push_lane();
     }
 
-    /// Start the account first in line beside the others, taking it out of the line. One whose run
-    /// would send while the gate is shut (a message of its fell due after the line was looked at)
-    /// goes back to the front and waits its turn; one that can't go for another reason is left out
-    /// of the round.
+    /// How many whole runs go beside the first.
+    fn whole_beside(&self) -> usize {
+        self.ews_extra.iter().filter(|run| !run.push_only).count()
+    }
+
+    /// Whether `account`, in line for its turn, can go beside the run under way: not one that is
+    /// being read already, that would ask for something, or whose server has another there.
+    fn may_go_beside(&self, account: Id, quiet: bool) -> Beside {
+        if self.calendar_job_for(account) || self.ews_extra_for(account) || self.sync_run.is_some_and(|(whose, ..)| whose == account) {
+            return Beside::Wait;
+        }
+        // (While a run waits for its marks to be written, an account keeps its place and waits when
+        // it has a message to send, which its start would turn down: taken out and turned down, it
+        // would be left out of the round, and a run called off to send first would not read on. One
+        // with nothing to send has no use for the gate and goes.)
+        let gate_shut = self.send_gate.is_some() || self.session.driver.sending.gate_waits();
+        match self.session.mailbox.account(account).map(|a| a.kind) {
+            Some(AccountKind::Imap) if !(gate_shut && self.waiting_looked(account) > 0) => self.imap_beside(account, quiet),
+            Some(AccountKind::Exchange) => {
+                let sends = mailcraft_engine::cmd::graph_send::waiting(&self.session, account) > 0;
+                // (One the server's news marked for a light run, or a change here for one that only
+                // goes up, waits for the round's own run, which reads it as marked: whole here, it
+                // would read every folder, the calendar and the contacts, #2594, #3027 review.)
+                let round = &self.session.driver.round;
+                let marked = quiet && (round.light_next.contains(&account) || round.push_only_next.contains(&account));
+                let ready = self.services.ews.is_some() && self.ews_secret(account).is_some() && (!quiet || self.can_sync_quietly(account));
+                if ready && !marked && !(gate_shut && sends) { Beside::Now } else { Beside::Wait }
+            }
+            _ => Beside::Wait,
+        }
+    }
+
+    /// Start `account`, which waits in line, beside the others, taking it out of the line. One whose
+    /// run would send while the gate is shut (a message of its fell due after the line was looked
+    /// at) goes back to its place and waits its turn; one that can't go for another reason is left
+    /// out of the round.
     pub(crate) fn start_front_extra(&mut self, account: Id, quiet: bool) {
-        self.session.driver.round.queue.pop_front();
-        match self.start_ews_extra(account, quiet) {
+        let place = self.session.driver.round.queue.iter().position(|(whose, _)| *whose == account).unwrap_or(0);
+        self.session.driver.round.queue.remove(place);
+        let started = if self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Imap) {
+            self.start_imap_beside(account, quiet, false)
+        } else {
+            // (Read whole: a mark left would make the account's next run read less.)
+            self.session.driver.round.light_next.remove(&account);
+            self.session.driver.round.push_only_next.remove(&account);
+            self.start_ews_extra(account, quiet)
+        };
+        match started {
             ExtraStart::Started => {}
             ExtraStart::GateShut => {
-                self.session.driver.round.queue.push_front((account, quiet));
+                let place = place.min(self.session.driver.round.queue.len());
+                self.session.driver.round.queue.insert(place, (account, quiet));
             }
             ExtraStart::Failed => {
                 self.session.sync_progress.leave_out(account);
@@ -225,14 +271,16 @@ impl MailApp {
             .map(|(at, run)| (at, run.account))
             .collect();
         for (at, account) in reading {
+            // (An IMAP account's run that hasn't told its server everything yet takes it up itself.)
+            let Some(baseline) = self.ews_extra[at].baseline else { continue };
             let waiting = self.waiting_looked(account);
-            if waiting > self.ews_extra[at].baseline {
+            if waiting > baseline {
                 self.ews_extra[at].cancel();
                 self.ews_extra[at].called_off = true;
             } else {
                 // What the server took meanwhile lowers the line: a change made after that counts.
                 // (What it refused stays, and stays counted: it is not a new change.)
-                self.ews_extra[at].baseline = waiting;
+                self.ews_extra[at].baseline = Some(waiting);
             }
         }
     }
@@ -272,6 +320,20 @@ impl MailApp {
         let Ok(pieces) = self.hand_ews(account, job) else { return false };
         // (An online archive signs in as its owner, #1818.)
         let signer = self.signer(self.ews_credential_account(account));
+        self.keep_extra(account, Pieces::Ews(pieces), cancel, (push_only, quiet), Some(baseline), (sent, signer));
+        true
+    }
+
+    /// The run of `account` was handed to the host: one of those beside the first from now on.
+    fn keep_extra(
+        &mut self,
+        account: Id,
+        pieces: Pieces,
+        cancel: Arc<AtomicBool>,
+        (push_only, quiet): (bool, bool),
+        baseline: Option<usize>,
+        (sent, signer): (Option<mailcraft_model::secret::Secret>, Option<String>),
+    ) {
         self.ews_extra.push(ExtraRun {
             account,
             opening: self.session.openings(),
@@ -291,11 +353,52 @@ impl MailApp {
             trouble: false,
             halted: false,
         });
-        true
     }
 
-    /// Start a run that only goes up for an Exchange server account (not one being read) that has
-    /// something waiting to go. Looks only every [`LOOK_MS`].
+    /// Start a run of the IMAP account `account` beside the others, whole or (`push`) for what
+    /// waits to go, when [`MailApp::imap_beside`] says it can go now. As the round's own run
+    /// ([`MailApp::start_sync`]), but that nothing is asked.
+    fn start_imap_beside(&mut self, account: Id, quiet: bool, push: bool) -> ExtraStart {
+        let by = if quiet { self.session.quiet_run(account) } else { Some(SignInFor::Owner) };
+        let Some(by) = by else { return ExtraStart::Failed };
+        if let Some(first) = self.session.send_hold_unanswered(account) {
+            self.status(first);
+        }
+        let Ok(mut request) = self.session.run_request(account, by) else { return ExtraStart::Failed };
+        let nothing_goes_out = quiet && request.outbox.is_empty();
+        let marked = self.session.driver.round.push_only_next.contains(&account);
+        request.push_only = (push || marked) && nothing_goes_out;
+        let mut outbox_left = false;
+        if request.account.goa.is_some() {
+            // The host resolves credentials from GOA on its worker.
+        } else if request.account.oauth.is_some() {
+            let Some(access) = self.token_for_run(account) else { return ExtraStart::GateShut };
+            request.access_token = access;
+        } else {
+            match self.add_mail_password(account, by, quiet, &mut request) {
+                PasswordIn::Ready { outbox_left: left } => outbox_left = left,
+                PasswordIn::Ask { .. } => return ExtraStart::GateShut,
+            }
+        }
+        // One mark of what is being sent at a time; and a run for a message to send is a whole one.
+        let gate_shut = self.send_gate.is_some() || self.session.driver.sending.gate_waits();
+        if (!request.outbox.is_empty() && gate_shut) || (push && !request.push_only && self.whole_beside() >= MOST_FULL) {
+            return ExtraStart::GateShut;
+        }
+        self.session.driver.round.push_only_next.remove(&account);
+        self.imap_renewed.remove(&account);
+        let push_only = request.push_only;
+        let so_far = Box::new(self.so_far_of(account, &request, outbox_left));
+        let stop = self.services.sync_cancel.clone();
+        let (rx, cancel) = stop.beside(|| self.hand_imap(account, request));
+        let Ok(rx) = rx else { return ExtraStart::Failed };
+        self.keep_extra(account, Pieces::Imap(rx, so_far), cancel, (push_only, quiet), None, (None, None));
+        log::info!("send/receive: an IMAP account's run goes beside the one under way");
+        ExtraStart::Started
+    }
+
+    /// Start a run that only goes up for an Exchange server or IMAP account (not one being read)
+    /// that has something waiting to go. Looks only every [`LOOK_MS`].
     fn ews_push_lane(&mut self) {
         if self.ews_extra.iter().any(|run| run.push_only) {
             return;
@@ -310,13 +413,24 @@ impl MailApp {
             .server_accounts()
             .into_iter()
             .filter(|account| !reading.contains(account))
-            .filter(|account| self.session.mailbox.account(*account).is_some_and(|a| a.kind == AccountKind::Exchange))
+            .filter(|account| self.session.mailbox.account(*account).is_some_and(|a| matches!(a.kind, AccountKind::Exchange | AccountKind::Imap)))
             // (One whose password the server turned down, or whose certificate asks, is not tried by itself.)
             .filter(|account| self.can_sync_quietly(*account))
             .map(|account| Waiting { account, count: self.waiting_looked(account) })
             .collect();
         for account in self.session.driver.round.pushes_due(&waiting, now) {
-            if self.start_ews_push(account) {
+            let imap = self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Imap);
+            let started = match if imap { self.may_go_beside(account, true) } else { Beside::Now } {
+                Beside::Now if imap => matches!(self.start_imap_beside(account, true, true), ExtraStart::Started),
+                Beside::Now => self.services.ews.is_some() && self.start_ews_push(account),
+                Beside::Renew => {
+                    // (It is looked at again once its token is renewed.)
+                    self.renew_beside(account);
+                    true
+                }
+                Beside::Wait => false,
+            };
+            if started {
                 return;
             }
         }
@@ -374,7 +488,25 @@ impl MailApp {
                 self.ews_more = true;
                 return false;
             }
-            let piece = match self.ews_extra[at].pieces.try_recv() {
+            let pieces = match self.ews_extra.get(at).map(|run| &run.pieces) {
+                Some(Pieces::Ews(pieces)) => pieces,
+                Some(Pieces::Imap(..)) => match self.take_in_imap_extra(at) {
+                    Ok(over) => {
+                        frame.took();
+                        if over {
+                            return true;
+                        }
+                        continue;
+                    }
+                    Err(TryRecvError::Empty) => return false,
+                    Err(TryRecvError::Disconnected) => {
+                        self.lost_extra(at);
+                        return true;
+                    }
+                },
+                None => return true,
+            };
+            let piece = match pieces.try_recv() {
                 Ok(piece) => {
                     frame.took();
                     piece
@@ -398,6 +530,55 @@ impl MailApp {
         }
     }
 
+    /// Take in what the IMAP run at `at` has brought, a few pieces together; whether it is over.
+    fn take_in_imap_extra(&mut self, at: usize) -> Result<bool, TryRecvError> {
+        let opening = self.session.openings();
+        let Some(run) = self.ews_extra.get_mut(at) else { return Ok(true) };
+        let Pieces::Imap(rx, so_far) = &mut run.pieces else { return Ok(true) };
+        let pieces = crate::imap_runs::waiting(rx)?;
+        if run.opening != opening {
+            // Another mailbox took the place of the one the run was for: what it still brings is nobody's.
+            run.cancel();
+            return Ok(pieces.last().is_some_and(|piece| !piece.partial));
+        }
+        let (account, mut so_far) = (run.account, std::mem::take(&mut **so_far));
+        // (The status line says how far the first run has got.)
+        let line = self.run_under_way().then(|| self.session.sync_status.clone());
+        let taken = self.take_imap(account, pieces, &mut so_far);
+        if let Some(line) = line {
+            self.session.sync_status = line;
+        }
+        if taken.last {
+            self.finish_imap_extra(at, so_far);
+            return Ok(true);
+        }
+        // Once it brings mail down, what waits beyond what waits now was done here since.
+        let waiting = taken.downloading.then(|| self.waiting_to_go(account));
+        if let Some(run) = self.ews_extra.get_mut(at) {
+            run.baseline = run.baseline.or(waiting);
+            if let Pieces::Imap(_, kept) = &mut run.pieces {
+                **kept = so_far;
+            }
+        }
+        Ok(false)
+    }
+
+    /// The end of the IMAP run at `at`, as the first run's is ([`MailApp::poll_sync`]).
+    fn finish_imap_extra(&mut self, at: usize, so_far: ImapSoFar) {
+        let Some(run) = self.ews_extra.get(at) else { return };
+        let (account, push_only, over) =
+            (run.account, run.push_only, Over { beside: true, quiet: run.quiet, called_off: run.called_off, stopped: run.stopped });
+        self.logged_problems.end_run(account, "mail");
+        self.session.send_run_answered(account);
+        if over.called_off {
+            self.session.driver.round.queue.push_front((account, over.quiet));
+        }
+        if push_only && so_far.door.not_now && !over.stopped {
+            self.session.driver.round.push_only_next.insert(account);
+        }
+        self.imap_run_over(account, so_far, over);
+    }
+
     /// The run at `at` ended without its last piece (its thread ended early): nothing more comes,
     /// and what waits to go is looked at again later, not at once.
     fn lost_extra(&mut self, at: usize) {
@@ -410,6 +591,13 @@ impl MailApp {
         // A piece said the password was turned down before it stopped (#1556): as at a run's end.
         if self.ews_extra[at].refused {
             self.extra_refused(at);
+        }
+        let so_far = match self.ews_extra.get_mut(at).map(|run| &mut run.pieces) {
+            Some(Pieces::Imap(_, so_far)) => std::mem::take(&mut **so_far),
+            _ => ImapSoFar::default(),
+        };
+        if so_far.refused {
+            self.forget_refused_sign_in(account, &so_far, false);
         }
         self.note_pushed(account);
     }
@@ -444,7 +632,7 @@ impl MailApp {
         let (applied, took) = self.take_counted(account, piece, apply_ews_mail);
         let whole = whole && applied.is_ok();
         if let Some(run) = self.ews_extra.get_mut(at) {
-            run.baseline = run.baseline.saturating_sub(took);
+            run.baseline = run.baseline.map(|line| line.saturating_sub(took));
         }
         match applied {
             Ok(said) => {

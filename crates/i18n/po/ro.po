@@ -5384,7 +5384,7 @@ msgid "Couldn't reach Microsoft to open the calendar of {address}. MailCraft kee
 msgstr "Nu s-a putut contacta Microsoft pentru deschiderea calendarului lui {address}. MailCraft păstrează adresa și încearcă din nou singur."
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs crates/net/src/sync_inbox_again.rs
 #, fuzzy
 msgid "Couldn't read \"{name}\""
 msgstr "„{name}” nu a putut fi citit"
@@ -11193,7 +11193,7 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "Mesajele dintr-o arhivă online se copiază în interiorul arhivei: mutați-le în schimb în afară"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/imap_runs.rs
 #, fuzzy
 msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
 msgstr "E-mailurile din Mesaje de trimis așteaptă: este necesară parola serverului de ieșire. Folosiți Trimitere/primire."

@@ -16,8 +16,8 @@ use crate::Services;
 /// Wednesday 2026-10-14 16:00 UTC.
 const NOW: i64 = 1_791_993_600;
 
-/// The pipe the pieces of the run under way come through.
-type Pipe = Arc<Mutex<Option<mpsc::Sender<SyncResult>>>>;
+/// The pipe the pieces of each account's run come through.
+type Pipe = Arc<Mutex<std::collections::HashMap<Id, mpsc::Sender<SyncResult>>>>;
 
 /// A mailbox with three accounts on mail servers (passwords at hand), and a host
 /// whose runs the test hands the pieces of.
@@ -29,10 +29,10 @@ fn app() -> (MailApp, Vec<Id>, Pipe) {
     a.session.driver.set_auto_sync(false);
     let pipe: Pipe = Default::default();
     let to = pipe.clone();
-    a.services.sync = Some(Box::new(move |_: SyncRequest| {
+    a.services.sync = Some(Box::new(move |request: SyncRequest| {
         let (tx, rx) = mpsc::channel();
         if let Ok(mut pipe) = to.lock() {
-            *pipe = Some(tx);
+            pipe.insert(request.account.id, tx);
         }
         rx
     }));
@@ -47,7 +47,7 @@ fn app() -> (MailApp, Vec<Id>, Pipe) {
 }
 
 fn send(pipe: &Pipe, piece: SyncResult) {
-    pipe.lock().unwrap().as_ref().unwrap().send(piece).unwrap();
+    pipe.lock().unwrap()[&piece.account].send(piece).unwrap();
 }
 
 /// New mail for the account's Inbox.
@@ -154,7 +154,7 @@ fn an_empty_imap_folder_stops_showing_receiving_when_its_worker_disconnects() {
     h.run_steps(3);
     assert!(says(&h, "Receiving mail…"));
 
-    drop(pipe.lock().unwrap().take());
+    drop(pipe.lock().unwrap().remove(&ids[0]));
     h.run_steps(3);
     send(&pipe, SyncResult { account: ids[1], partial: true, step, ..Default::default() });
     h.run_steps(3);
@@ -513,22 +513,29 @@ fn skip_leaves_a_waiting_account_out_of_the_run() {
 /// Skip on a waiting row in the panel.
 #[test]
 fn the_skip_button_is_on_waiting_rows() {
-    let (mut a, ids, _) = app();
+    let (mut a, mut ids, _pipe) = app();
+    // Three go together: of five, two wait.
+    for who in ["devon", "ellis"] {
+        let added = a.execute("account.add", json!({"email": format!("{who}@mail.example"), "incoming": {"host": "imap.mail.example"}}));
+        ids.push(added.unwrap()["id"].as_u64().unwrap());
+    }
     a.execute("ui.sync", json!({})).unwrap();
     a.execute("ui.dialog", json!({"name": "syncProgress"})).unwrap();
     let mut h = window(a, 800.0);
+    // One of those beside the first, though nothing has come from it yet, is for Stop.
+    assert!(h.state_mut().execute("ui.skipSync", json!({"account": ids[1]})).unwrap_err().contains("Use Stop"));
     let panel = h.state().hit.rect("syncPanel", 0).unwrap();
-    for id in &ids[1..] {
+    for id in &ids[3..] {
         let skip = h.state().hit.rect("syncSkip", *id).expect("Skip on a waiting row");
         assert!(panel.contains(skip.center()) && h.state().hit.rect("syncRow", *id).is_some_and(|r| r.contains(skip.center())));
     }
-    let skip = h.state().hit.rect("syncSkip", ids[1]).unwrap();
+    let skip = h.state().hit.rect("syncSkip", ids[3]).unwrap();
     click_at(&mut h, skip.center());
-    assert_eq!(lines(h.state())[1], "Skipped");
+    assert_eq!(lines(h.state())[3], "Skipped");
     assert!(h.state().sync_panel.is_some(), "the panel stays open");
     h.run_steps(2);
-    assert!(h.state().hit.rect("syncSkip", ids[1]).is_none(), "nothing to skip once skipped");
-    assert!(h.state().hit.rect("syncSkip", ids[2]).is_some());
+    assert!(h.state().hit.rect("syncSkip", ids[3]).is_none(), "nothing to skip once skipped");
+    assert!(h.state().hit.rect("syncSkip", ids[4]).is_some());
 }
 
 /// A waiting row with lines under it (an Inbox pass's time, Full messages) keeps their room:

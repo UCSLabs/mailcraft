@@ -263,6 +263,15 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   handed over. After the Inbox comes the folder on screen (`SyncRequest::on_screen`), then the
   rest; and during a long pass the run looks at the Inbox again once a minute, between two folders
   and on the connection it has (`crates/net/src/sync_inbox_again.rs`).
+- **Accounts are sent and received side by side.** Beside the run under way the window starts up to
+  two more whole runs of the round's Exchange server and IMAP accounts, and one for what waits to go
+  up (`ui-egui/src/ews_push_lane.rs`, `imap_runs.rs`). An account is never in two runs, and no two
+  IMAP runs sign in to one server with one user name. A run beside the first asks nobody anything:
+  an account that needs a password or a page waits for its own turn, and the next in line goes. A
+  server that lets an IMAP account in nowhere while another's run is there isn't taken at its word:
+  the account goes again when it is alone there, and that server's accounts go one after another
+  until MailCraft is closed. A Microsoft Graph or JMAP run only ever takes the first place, and no
+  account of the round is started beside it.
 - **Microsoft Graph beside the mail protocols.** For an account that signs in with Microsoft, the
   host first asks Graph to send the Outbox and, every quarter of an hour, for the calendar and
   contacts (`crates/net/src/graph.rs`); the engine merges them as server-kept, read-only items
