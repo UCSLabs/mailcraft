@@ -188,17 +188,23 @@ pub fn shown_ids(html: &str) -> ShownIds {
 /// `budget` (which it then spends, as [`Message::shown_within`] does); `None`: not worked out. For
 /// those who ask of many bodies at once (a search) and must stop in time.
 pub fn shown_ids_within(html: &str, budget: &mut ShownBudget<'_>) -> Option<ShownIds> {
+    if (budget.out_of_time)() {
+        return None;
+    }
     let sources = mailcraft_html::cid_sources(html, MAX_TOKENS);
     // (No `<img>`: told without a look at the rest.)
     if sources.is_done() {
         return Some(ShownIds::default());
     }
+    let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES) as u64;
+    if read > budget.work && !remembered_ids::may_have(html.len()) {
+        return None;
+    }
     let key = remembered::key("", html, std::iter::empty());
     if let Some(ids) = remembered_ids::get(&key) {
         return Some(ids);
     }
-    let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES) as u64;
-    if read > budget.work || (budget.out_of_time)() {
+    if read > budget.work {
         return None;
     }
     let (ids, looks) = ids_of(html, sources);
@@ -368,15 +374,23 @@ impl Message {
     /// What the body whose HTML is `html` and text part `text` shows: remembered, or worked out
     /// (only within `budget`, when there is one).
     fn shown_html<'a>(&self, html: &str, text: &'a str, budget: Option<&mut ShownBudget<'_>>) -> Option<mailcraft_html::Shown<'a>> {
+        let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES) as u64;
+        if let Some(b) = &budget {
+            if (b.out_of_time)() {
+                return None;
+            }
+            if read > b.work && !remembered::may_have(text.len(), html.len()) {
+                return None;
+            }
+        }
         let parts = self.attachments.iter().filter(|a| !a.content_id.is_empty()).map(|a| (a.content_id.as_str(), is_picture_part(a)));
         let key = remembered::key(text, html, parts);
         if let Some((shown, withheld)) = remembered::get(&key) {
             let text = shown.map_or(Cow::Borrowed(text), |t| Cow::Owned(t.to_string()));
             return Some(mailcraft_html::Shown { text, withheld });
         }
-        let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES) as u64;
         if let Some(b) = &budget
-            && (read > b.work || (b.out_of_time)())
+            && read > b.work
         {
             return None;
         }
@@ -423,6 +437,12 @@ pub mod remembered {
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub struct Key(u64, u64, usize, usize);
 
+    impl Key {
+        pub(crate) fn html_len(self) -> usize {
+            self.3
+        }
+    }
+
     /// Its text, why some was left out, when it was last used, and the pass it was last used in.
     type Entry = (Option<Arc<str>>, Option<Withheld>, u64, u64);
 
@@ -431,6 +451,7 @@ pub mod remembered {
     #[derive(Default)]
     pub struct Cache {
         map: HashMap<Key, Entry>,
+        lengths: HashMap<(usize, usize), usize>,
         bytes: usize,
         tick: u64,
         /// The pass under way ([`Cache::begin`]; 0: none), and the last one begun.
@@ -441,7 +462,26 @@ pub mod remembered {
         full: u64,
     }
 
+    pub(crate) fn note_length<K: Eq + std::hash::Hash>(lengths: &mut HashMap<K, usize>, key: K) {
+        *lengths.entry(key).or_default() += 1;
+    }
+
+    pub(crate) fn drop_length<K: Eq + std::hash::Hash>(lengths: &mut HashMap<K, usize>, key: K) {
+        if let std::collections::hash_map::Entry::Occupied(mut entry) = lengths.entry(key) {
+            if *entry.get() <= 1 {
+                entry.remove();
+            } else {
+                *entry.get_mut() -= 1;
+            }
+        }
+    }
+
     impl Cache {
+        /// Whether any remembered body has these text and HTML byte lengths.
+        pub fn may_have(&self, text_len: usize, html_len: usize) -> bool {
+            self.lengths.contains_key(&(text_len, html_len))
+        }
+
         /// What is remembered for `key`: its text (`None`: the text part) and why some was left out.
         pub fn get(&mut self, key: &Key) -> Option<(Option<Arc<str>>, Option<Withheld>)> {
             self.tick = self.tick.wrapping_add(1);
@@ -478,8 +518,9 @@ pub mod remembered {
                 return;
             }
             self.tick = self.tick.wrapping_add(1);
-            if let Some(old) = self.map.insert(key, (text.map(Arc::from), withheld, self.tick, self.pass)) {
-                self.bytes = self.bytes.saturating_sub(cost(old.0.as_deref()));
+            match self.map.insert(key, (text.map(Arc::from), withheld, self.tick, self.pass)) {
+                Some(old) => self.bytes = self.bytes.saturating_sub(cost(old.0.as_deref())),
+                None => note_length(&mut self.lengths, (key.2, key.3)),
             }
             self.bytes = self.bytes.saturating_add(size);
             if self.bytes > BUDGET {
@@ -492,10 +533,13 @@ pub mod remembered {
                     if self.bytes <= BUDGET / 4 * 3 {
                         break;
                     }
-                    self.map.remove(&k);
-                    self.bytes = self.bytes.saturating_sub(size);
+                    if self.map.remove(&k).is_some() {
+                        drop_length(&mut self.lengths, (k.2, k.3));
+                        self.bytes = self.bytes.saturating_sub(size);
+                    }
                 }
                 if self.bytes > BUDGET && self.map.remove(&key).is_some() {
+                    drop_length(&mut self.lengths, (key.2, key.3));
                     self.bytes = self.bytes.saturating_sub(size);
                     self.full = pass;
                 }
@@ -521,6 +565,7 @@ pub mod remembered {
     /// The key of the body with text part `text`, HTML `html`, and these parts.
     /// (Each part: its content id, and whether it is a picture.)
     pub fn key<'a>(text: &str, html: &str, parts: impl Iterator<Item = (&'a str, bool)> + Clone) -> Key {
+        HASHED.with(|n| n.set(n.get().saturating_add(1)));
         let digest = |seed: &RandomState| {
             let mut h = seed.build_hasher();
             text.hash(&mut h);
@@ -541,6 +586,8 @@ pub mod remembered {
     std::thread_local! {
         /// How many bodies this thread worked out rather than found remembered (for the tests).
         static WORKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+        /// How many body keys this thread hashed (for the tests).
+        static HASHED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
 
     /// How many bodies this thread worked out rather than found remembered ([`Message::shown`](crate::Message::shown)).
@@ -548,8 +595,19 @@ pub mod remembered {
         WORKED.with(std::cell::Cell::get)
     }
 
+    /// How many body keys this thread hashed ([`key`]).
+    #[cfg(test)]
+    pub fn hashed() -> usize {
+        HASHED.with(std::cell::Cell::get)
+    }
+
     pub(crate) fn count_worked() {
         WORKED.with(|n| n.set(n.get().saturating_add(1)));
+    }
+
+    /// Whether the program's cache holds any entry with these text and HTML byte lengths.
+    pub fn may_have(text_len: usize, html_len: usize) -> bool {
+        cache().lock().is_ok_and(|c| c.may_have(text_len, html_len))
     }
 
     /// [`Cache::get`] of the program's cache.
@@ -596,7 +654,7 @@ pub(crate) mod remembered_ids {
     use std::sync::{Mutex, OnceLock};
 
     use super::ShownIds;
-    use super::remembered::Key;
+    use super::remembered::{Key, drop_length, note_length};
 
     /// Most bytes of ids remembered, with [`ENTRY`] more for each body and [`ID`] for each id:
     /// those of some 50,000 messages with a picture in place (half as many in the browser). More
@@ -612,11 +670,16 @@ pub(crate) mod remembered_ids {
     #[derive(Default)]
     pub struct Cache {
         map: HashMap<Key, (ShownIds, u64)>,
+        lengths: HashMap<usize, usize>,
         bytes: usize,
         tick: u64,
     }
 
     impl Cache {
+        pub fn may_have(&self, html_len: usize) -> bool {
+            self.lengths.contains_key(&html_len)
+        }
+
         pub fn get(&mut self, key: &Key) -> Option<ShownIds> {
             self.tick = self.tick.wrapping_add(1);
             let entry = self.map.get_mut(key)?;
@@ -629,8 +692,9 @@ pub(crate) mod remembered_ids {
         pub fn put(&mut self, key: Key, ids: ShownIds) {
             self.tick = self.tick.wrapping_add(1);
             let size = cost(&ids);
-            if let Some(old) = self.map.insert(key, (ids, self.tick)) {
-                self.bytes = self.bytes.saturating_sub(cost(&old.0));
+            match self.map.insert(key, (ids, self.tick)) {
+                Some(old) => self.bytes = self.bytes.saturating_sub(cost(&old.0)),
+                None => note_length(&mut self.lengths, key.html_len()),
             }
             self.bytes = self.bytes.saturating_add(size);
             if self.bytes <= BUDGET {
@@ -642,8 +706,10 @@ pub(crate) mod remembered_ids {
                 if self.bytes <= BUDGET / 4 * 3 {
                     break;
                 }
-                self.map.remove(&k);
-                self.bytes = self.bytes.saturating_sub(size);
+                if self.map.remove(&k).is_some() {
+                    drop_length(&mut self.lengths, k.html_len());
+                    self.bytes = self.bytes.saturating_sub(size);
+                }
             }
         }
 
@@ -661,6 +727,11 @@ pub(crate) mod remembered_ids {
     fn cache() -> &'static Mutex<Cache> {
         static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
         CACHE.get_or_init(|| Mutex::new(Cache::default()))
+    }
+
+    /// Whether the program's cache holds any entry with this HTML byte length.
+    pub fn may_have(html_len: usize) -> bool {
+        cache().lock().is_ok_and(|c| c.may_have(html_len))
     }
 
     /// [`Cache::get`] of the program's cache.

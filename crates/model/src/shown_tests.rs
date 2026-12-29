@@ -501,23 +501,43 @@ fn sized(kb: usize, word: &str, mark: &str) -> crate::Message {
 #[test]
 fn a_body_is_worked_out_only_within_its_budget() {
     let m = sized(64, "invoice", "budget-1");
+    let unique = sized(65, "invoice", "budget-unique-len");
     let html = m.body.html.clone().unwrap();
     let before = remembered::worked();
+    let hashed_before = remembered::hashed();
+    assert!(unique.shown_within(&mut ShownBudget::none()).is_none());
+    let out = || true;
+    assert!(unique.shown_within(&mut ShownBudget { work: u64::MAX, out_of_time: &out }).is_none(), "out of time");
+    assert_eq!(remembered::hashed(), hashed_before, "nothing hashed when out of budget or out of time");
     assert!(m.shown_within(&mut ShownBudget::none()).is_none());
     assert!(m.shown_within(&mut ShownBudget::of(html.len() as u64 - 1)).is_none());
-    let out = || true;
     assert!(m.shown_within(&mut ShownBudget { work: u64::MAX, out_of_time: &out }).is_none(), "out of time");
     assert_eq!(remembered::worked(), before, "nothing worked out");
+    assert_eq!(remembered::hashed(), hashed_before, "nothing hashed when out of budget or out of time");
     let mut budget = ShownBudget::of(u64::MAX);
     let shown = m.shown_within(&mut budget).unwrap();
     assert!(shown.text.contains("invoice"));
     assert!(u64::MAX - budget.work >= 3 * html.len() as u64, "each of the three looks counted");
-    // Remembered: free from now on.
+    // Remembered: free from now on, even with zero work budget, but still stops when out of time.
     assert!(m.shown_within(&mut ShownBudget::none()).is_some());
+    assert!(m.shown_within(&mut ShownBudget { work: u64::MAX, out_of_time: &out }).is_none());
     assert_eq!(remembered::worked(), before + 1);
     // A body without HTML costs nothing.
     let plain = crate::Message { body: crate::Body { text: "invoice".into(), html: None }, ..Default::default() };
     assert_eq!(plain.shown_within(&mut ShownBudget::none()).unwrap().text, "invoice");
+}
+
+#[test]
+fn shown_ids_within_skips_hashing_when_out_of_budget_or_time() {
+    let html = format!("<p>{}</p><img src=\"cid:logo-budget-ids@a.example\">", "a".repeat(2048));
+    let hashed_before = remembered::hashed();
+    assert!(crate::shown::shown_ids_within(&html, &mut ShownBudget::none()).is_none());
+    let out = || true;
+    assert!(crate::shown::shown_ids_within(&html, &mut ShownBudget { work: u64::MAX, out_of_time: &out }).is_none());
+    assert_eq!(remembered::hashed(), hashed_before, "nothing hashed when out of budget or out of time");
+    let mut budget = ShownBudget::of(u64::MAX);
+    assert!(crate::shown::shown_ids_within(&html, &mut budget).unwrap().shows("logo-budget-ids@a.example"));
+    assert!(crate::shown::shown_ids_within(&html, &mut ShownBudget::none()).is_some());
 }
 
 #[test]
