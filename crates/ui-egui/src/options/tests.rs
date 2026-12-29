@@ -592,7 +592,9 @@ fn what_the_owner_must_know_first_is_in_sight() {
 fn undo_in_the_title_bar_does_nothing_over_file() {
     let mut w = full();
     let deleted = |w: &Window| w.state().session.can_undo();
-    let id = w.state().session.sel.messages.last().copied().expect("a message is selected");
+    let mailbox = &w.state().session.mailbox;
+    let inbox = mailbox.folder_of_kind(mailbox.default_account_row().expect("an account").id, mailcraft_model::FolderKind::Inbox).expect("an Inbox");
+    let id = mailbox.messages_in(inbox).next().expect("a message").id;
     let folder = |w: &Window| w.state().session.mailbox.message(id).map(|m| m.folder);
     let before = folder(&w);
     w.state_mut().execute("mail.delete", json!({"id": id})).unwrap();
