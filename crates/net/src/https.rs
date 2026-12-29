@@ -290,14 +290,26 @@ impl Listening {
     pub fn next(&mut self, within: Duration, stop: &dyn Fn() -> bool) -> Result<Option<Vec<u8>>, NetError> {
         self.flow.next(within, stop)
     }
+
+    /// The octets of the body still to come, when the answer gave its `Content-Length`: for a caller
+    /// with a limit to refuse a longer one before reading it.
+    pub fn length(&self) -> Option<u64> {
+        self.flow.length()
+    }
+
+    /// For a test: how long a line of the framing may take once it has begun.
+    #[cfg(test)]
+    pub(crate) fn set_line_patience(&mut self, patience: Duration) {
+        self.flow.line_patience = patience;
+    }
 }
 
 /// A `GET` whose answer goes on for as long as the server likes (an event stream, RFC 8620 §7.3): the
 /// head of the answer, with no body, and the body to read as it comes ([`Listening::next`]). The rules
 /// are [`send`]'s (TLS checked by the system's verifier or the owner's one certificate, plain `http`
 /// only to this machine, no redirect followed: a `3xx` is given back as it is, no cookie), and
-/// [`Request::method`] must be `GET`, with no body. Connecting and the head of the answer have
-/// `within` (at most [`MOST_PATIENCE`]); the body has no time limit but its silences. While it
+/// [`Request::method`] must be `GET`, with no body. Connecting, the handshake and the head of the answer have
+/// `within` between them (at most [`MOST_PATIENCE`]); the body has no time limit but its silences. While it
 /// waits, `stop` is looked at a few times a second, and once it says so the call ends ([`is_stopped`]).
 pub fn listen(request: &Request<'_>, within: Duration, stop: &dyn Fn() -> bool) -> Result<(Response, Listening), NetError> {
     if request.method != "GET" || !request.body.is_empty() {
@@ -306,12 +318,15 @@ pub fn listen(request: &Request<'_>, within: Duration, stop: &dyn Fn() -> bool) 
     let url = Url::parse(request.url)?;
     let pin = pin_of(request.trusted)?;
     let within = within.min(MOST_PATIENCE);
+    // One time for connecting, the handshake, the request and the head of the answer.
+    let started = std::time::Instant::now();
+    let until = started.checked_add(within).unwrap_or(started);
     if stop() {
         return Err(http::listen::stopped());
     }
     let mut stream = if url.secure {
         let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
-        match http::connect_with(&url, within, Some(config)) {
+        match http::listen::connect(&url, Some(config), until, stop) {
             Ok(stream) => stream,
             Err(error @ NetError::Tls { .. }) => {
                 return Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem))));
@@ -319,16 +334,20 @@ pub fn listen(request: &Request<'_>, within: Duration, stop: &dyn Fn() -> bool) 
             Err(other) => return Err(other),
         }
     } else {
-        http::connect(&url, within)?
+        http::listen::connect(&url, None, until, stop)?
     };
-    // Reads give up after a moment of silence, so that `stop` and the clock are looked at; the
+    // Reads and writes give up after a moment, so that `stop` and the clock are looked at; the
     // connection itself is good for as long as the stream goes on.
-    stream.wait_for_news(http::listen::LOOK, Duration::MAX).map_err(|e| NetError::Config(format!("the connection can't wait: {e}").into()))?;
-    // A stop heard while connecting (the TLS handshake is not watched): the request doesn't go.
+    let look = http::listen::LOOK;
+    stream
+        .wait_for_news(look, Duration::MAX)
+        .and_then(|()| stream.wait_for(look))
+        .map_err(|e| NetError::Config(format!("the connection can't wait: {e}").into()))?;
+    // A stop heard as the connection came: the request doesn't go.
     if stop() {
         return Err(http::listen::stopped());
     }
-    let (head, flow) = http::listen::open(stream, &url, request.fields, within, stop)?;
+    let (head, flow) = http::listen::open(stream, &url, request.fields, started, within, stop)?;
     Ok((response(head), Listening { flow }))
 }
 
