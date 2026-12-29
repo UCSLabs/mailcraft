@@ -54,6 +54,8 @@ fn what_is_no_emphasis_stays_as_it_was_written() {
         "/usr/_lib_/x",
         "_report_.pdf",
         "copy *report*.txt here",
+        "_report_-final.pdf",
+        "_a_.-b",
         "*mail*.example.org",
         "a=*b*",
         "https://example.org/_a_/*b*",

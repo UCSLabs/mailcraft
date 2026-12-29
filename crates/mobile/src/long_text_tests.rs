@@ -293,6 +293,17 @@ fn a_split_block_takes_no_more_of_the_budget_than_its_pieces() {
     assert_eq!(views.last().map(chars), Some(1));
 }
 
+/// What is bold and italic in plain text makes more pieces of it, and links do too: together never so
+/// many that the phone leaves out the rest of the message.
+#[test]
+fn a_plain_text_full_of_marks_and_links_is_shown_whole() {
+    let all = |n: usize, links: usize| format!("{}{}The end.", "*a* ".repeat(n), "www.example.org ".repeat(links));
+    for text in [all(30_000, 0), all(5_000, 25_000), all(5_000, 9_000), format!("{}The end.", "*a*\n\n".repeat(9_000))] {
+        let shown = ink_of(&of(&mailcraft_html::mail_text_blocks(&text)));
+        assert_eq!(shown.replace('*', ""), ink(&text).replace('*', ""));
+    }
+}
+
 #[test]
 fn a_flattened_tables_last_line_counts_in_the_run_after_it() {
     let mut after = paragraph(&"y".repeat(1_500));

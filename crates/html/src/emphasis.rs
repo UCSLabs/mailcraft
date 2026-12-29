@@ -7,9 +7,13 @@ use crate::{Block, Span, text_blocks};
 
 /// The longest text one pair of marks is read around, in characters: a heading or a sentence, not a page.
 const MAX_MARKED: usize = 400;
-/// The most pairs read in a message: each makes more pieces of its text, of which a phone shows only
-/// so many. A paragraph that would bring more stays as it is written.
+/// The most pairs read in a message. A paragraph that would bring more stays as it is written.
 const MAX_PAIRS: usize = 5_000;
+/// The most pieces (blocks, and spans of text in them) a message may come to by what is read here: a
+/// phone shows only so many, and leaves out the rest. Links make pieces too, and count.
+const MAX_PIECES: usize = 30_000;
+/// The most characters after a mark that are looked at for the ending of a file's name.
+const MAX_NAME: usize = 100;
 
 /// The body of a message of plain text as display blocks: [`text_blocks`], with `*bold*` and
 /// `_italic_` drawn as that, without the marks.
@@ -19,7 +23,9 @@ const MAX_PAIRS: usize = 5_000;
 /// `2 * 3`, `*.txt`, `snake_case`, `_a_.txt`, `**` and `___` stay as they are, and so does a web address.
 pub fn mail_text_blocks(text: &str) -> Vec<Block> {
     let mut blocks = text_blocks(text);
-    let mut left = MAX_PAIRS;
+    let pieces = blocks.iter().fold(blocks.len(), |n, block| n.saturating_add(block.spans.len()));
+    // (A pair makes two pieces more: what it stands around, and what follows.)
+    let mut left = (MAX_PIECES.saturating_sub(pieces) / 2).min(MAX_PAIRS);
     for block in &mut blocks {
         if let Some(spans) = emphasised(&block.spans, &mut left) {
             block.spans = spans;
@@ -40,6 +46,13 @@ struct Mark {
     star: bool,
     opens: bool,
     closes: bool,
+}
+
+/// Whether the word goes on, after a mark, to the ending of a file's name or of a site's:
+/// `_report_.pdf`, `_report_-final.pdf`.
+fn in_a_name(rest: impl Iterator<Item = char>) -> bool {
+    let mut word = rest.take(MAX_NAME).take_while(|c| !c.is_whitespace());
+    word.any(|c| c == '.') && word.any(char::is_alphanumeric)
 }
 
 fn is_mark(c: char) -> bool {
@@ -108,10 +121,8 @@ fn marks(spans: &[Span]) -> Vec<Mark> {
         }
         for (at, c) in span.text.char_indices() {
             if is_mark(c) {
-                let mut next = span.text.get(at + 1..).unwrap_or_default().chars().chain(spans.get(n + 1).into_iter().flat_map(|s| s.text.chars()));
-                let after = next.next();
-                // (`_report_.pdf`: the ending of a file's name, or of a site's.)
-                let ending = after == Some('.') && next.next().is_some_and(char::is_alphanumeric);
+                let rest = || span.text.get(at + 1..).unwrap_or_default().chars().chain(spans.get(n + 1).into_iter().flat_map(|s| s.text.chars()));
+                let after = rest().next();
                 found.push(Mark {
                     span: n,
                     at,
@@ -120,9 +131,9 @@ fn marks(spans: &[Span]) -> Vec<Mark> {
                     star: c == '*',
                     opens: before.is_none_or(|b| b != c && !b.is_alphanumeric() && !closes_a_word(b))
                         && after.is_some_and(|a| a != c && !a.is_whitespace()),
-                    closes: !ending
-                        && before.is_some_and(|b| b != c && !b.is_whitespace())
-                        && after.is_none_or(|a| a != c && !a.is_alphanumeric() && !opens_a_word(a)),
+                    closes: before.is_some_and(|b| b != c && !b.is_whitespace())
+                        && after.is_none_or(|a| a != c && !a.is_alphanumeric() && !opens_a_word(a))
+                        && !in_a_name(rest()),
                 });
             }
             before = Some(c);
