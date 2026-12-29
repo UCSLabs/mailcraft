@@ -653,6 +653,8 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     let mut reminders = now.reminder_actions.clone();
     reminders.retain(|action| out.account(action.account).is_some());
     out.reminder_actions = reminders;
+    // (So does what was dismissed or snoozed, here or in Outlook.)
+    out.reminders_settled = now.reminders_settled.iter().filter(|settled| out.account(settled.account).is_some()).cloned().collect();
     // Mail set aside with a folder its server deleted waits for the delta that lists it elsewhere
     // (#2400): what the server did, not the owner, so an undo leaves it as it is now; but for the
     // accounts the undo takes away, whose mail goes with them, and the categories the change

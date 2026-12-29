@@ -275,6 +275,9 @@ pub struct EventsQuery {
     /// server no longer has is known to be gone ([`EventsDownload::gone`]), and one that was cut
     /// short comes with its new end.
     pub series: Vec<String>,
+    /// The events and series of an account's own calendar that are asked when they remind next
+    /// ([`EventsDownload::reminders`], #2860); none is asked of anybody else's calendar.
+    pub reminders: Vec<String>,
     /// For a shared mailbox's calendar (#70): the mailbox's address. Everything is then asked on
     /// `/users/{address}/…` and nothing on `/me`. Empty for the account's own.
     pub shared: String,
@@ -1133,6 +1136,10 @@ fn events_in_at(base: &str, token: &str, query: &EventsQuery) -> Result<EventsDo
             Series::Unknown => {}
         }
     }
+    // (Of the owner's own calendars alone: the others' reminders aren't theirs.)
+    if !graph.shared() {
+        download.reminders = graph.reminder_states(&query.reminders);
+    }
     // A group's events remind nobody here (#2353): the group sets reminders for everybody on
     // everything (a day off, say, eighteen hours before), which would be an alert for every
     // colleague's day for every member.
@@ -1173,12 +1180,30 @@ enum Series {
 }
 
 impl Graph<'_> {
-    /// Ask for the series called `ids` as themselves, [`BATCH_SIZE`] to a request. Every one
-    /// gets an answer, in order.
+    /// Ask for the series called `ids` as themselves. Every one gets an answer, in order.
     fn series(&self, ids: &[String], fields: &str) -> Vec<(String, Series)> {
-        let mut out: Vec<(String, Series)> = Vec::new();
-        let select = http::form(&[("$select", fields)]);
+        let read = |(id, (status, entry)): (String, (u64, Value))| {
+            let series = match status {
+                200 => series_of(&entry, &id).map_or(Series::Unknown, Series::Found),
+                404 | 410 => Series::Gone,
+                _ => Series::Unknown,
+            };
+            (id, series)
+        };
+        self.events_named(ids, &http::form(&[("$select", fields)])).into_iter().map(read).collect()
+    }
+
+    /// Ask for the events called `ids`, each with `query`, [`BATCH_SIZE`] to a request. Every one
+    /// gets an answer, in order: its status (0: it wasn't asked, or wasn't answered) and what came
+    /// with it. When Graph asks for a pause (429, 503) or can't be reached, the rest isn't asked.
+    fn events_named(&self, ids: &[String], query: &str) -> Vec<(String, (u64, Value))> {
+        let mut out: Vec<(String, (u64, Value))> = Vec::new();
+        let mut pause = false;
         for some in ids.chunks(BATCH_SIZE) {
+            if pause {
+                out.extend(some.iter().map(|id| (id.clone(), (0, Value::Null))));
+                continue;
+            }
             let requests: Vec<Value> = some
                 .iter()
                 .enumerate()
@@ -1186,54 +1211,58 @@ impl Graph<'_> {
                     json!({
                         "id": n.to_string(),
                         "method": "GET",
-                        "url": self.batch_path(&format!("/events/{}?{select}", http::encode(id))),
+                        "url": self.batch_path(&format!("/events/{}?{query}", http::encode(id))),
                         "headers": {"Prefer": EVENT_PREFERENCES},
                     })
                 })
                 .collect();
             let body = json!({"requests": requests}).to_string();
-            let mut answers: Vec<Series> = some.iter().map(|_| Series::Unknown).collect();
+            let mut answers: Vec<(u64, Value)> = some.iter().map(|_| (0, Value::Null)).collect();
             let asked = self.ask(&self.url(BATCH), "POST", &[("Content-Type", "application/json")], Some(&body), ASK_TIMEOUT, MAX_BATCH);
             match asked {
                 Ok(reply) if reply.status == 200 => {
-                    let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
-                    let said = json.get("responses").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-                    for one in said.iter().take(BATCH_SIZE * 2) {
+                    let mut json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
+                    let said = json.get_mut("responses").and_then(Value::as_array_mut).map(std::mem::take).unwrap_or_default();
+                    for mut one in said.into_iter().take(BATCH_SIZE * 2) {
                         // Each answer says which question it is to; one that doesn't is no answer.
                         let n = one.get("id").and_then(Value::as_str).and_then(|n| n.parse::<usize>().ok());
-                        let Some((slot, id)) = n.and_then(|n| answers.get_mut(n).zip(some.get(n))) else { continue };
-                        *slot = match one.get("status").and_then(Value::as_u64) {
-                            Some(200) => one.get("body").and_then(|entry| series_of(entry, id)).map_or(Series::Unknown, Series::Found),
-                            Some(404 | 410) => Series::Gone,
-                            _ => Series::Unknown,
-                        };
+                        let Some(slot) = n.and_then(|n| answers.get_mut(n)) else { continue };
+                        let status = one.get("status").and_then(Value::as_u64).unwrap_or(0);
+                        *slot = (status, one.get_mut("body").map(Value::take).unwrap_or_default());
+                        pause |= matches!(status, 429 | 503);
                     }
                 }
                 // Graph won't take questions together (or not put this way): one at a time.
                 Ok(reply) if matches!(reply.status, 400 | 404 | 405 | 415 | 501) => {
-                    log::debug!("calendar: the series are asked for one by one");
+                    log::debug!("calendar: events are asked for one by one");
                     for (slot, id) in answers.iter_mut().zip(some) {
-                        *slot = self.one_series(id, &select);
+                        *slot = self.event_named(id, query);
+                        pause = matches!(slot.0, 0 | 429 | 503);
+                        if pause {
+                            break;
+                        }
                     }
                 }
-                Ok(reply) => log::debug!("calendar: the series couldn't be asked for (status {})", reply.status),
-                Err(_) => log::debug!("calendar: the series couldn't be asked for"),
+                Ok(reply) => {
+                    pause = matches!(reply.status, 429 | 503);
+                    log::debug!("calendar: events couldn't be asked for by name (status {})", reply.status);
+                }
+                Err(_) => {
+                    pause = true;
+                    log::debug!("calendar: events couldn't be asked for by name");
+                }
             }
             out.extend(some.iter().cloned().zip(answers));
         }
         out
     }
 
-    /// One series, asked for by itself.
-    fn one_series(&self, id: &str, select: &str) -> Series {
-        let url = self.url(&self.mail_path(&format!("/events/{}?{select}", http::encode(id))));
+    /// One event, asked for by itself.
+    fn event_named(&self, id: &str, query: &str) -> (u64, Value) {
+        let url = self.url(&self.mail_path(&format!("/events/{}?{query}", http::encode(id))));
         match self.ask(&url, "GET", &[("Prefer", EVENT_PREFERENCES)], None, ASK_TIMEOUT, MAX_PAGE) {
-            Ok(reply) if reply.status == 200 => {
-                let entry = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
-                series_of(&entry, id).map_or(Series::Unknown, Series::Found)
-            }
-            Ok(reply) if matches!(reply.status, 404 | 410) => Series::Gone,
-            _ => Series::Unknown,
+            Ok(reply) => (u64::from(reply.status), serde_json::from_slice(&reply.body).unwrap_or_default()),
+            Err(_) => (0, Value::Null),
         }
     }
 }

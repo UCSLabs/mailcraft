@@ -7,8 +7,8 @@ use mailcraft_model::remote::{EventChangeKind, EventFields, EventOp, EventResult
 use mailcraft_model::remote_reminders::{ReminderAction, ReminderDo, ReminderOutcome};
 use serde_json::json;
 
-use super::standin::{StandIn, TOKEN};
-use super::{EventOptions, push_events_at};
+use super::standin::{CalendarAccess, StandIn, TOKEN};
+use super::{EventOptions, EventsQuery, events_in_at, push_events_at};
 
 /// Wednesday 2026-10-14, 13:00 UTC.
 const NOW: i64 = 1_791_982_800;
@@ -292,4 +292,166 @@ fn an_event_that_couldnt_be_asked_first_is_told_later() {
     let sent = push_events_at(&server.url(), TOKEN, &upload(vec![up, dismiss(".")]), &EventOptions::default());
     assert_eq!(results(&sent.reminders), [EventResult::Refused, EventResult::Refused]);
     assert_eq!(server.state().requests.len(), asked, "nothing is asked");
+}
+
+/// When Graph's events remind next, as [`Graph::reminder_states`] asks: the ids, and each one's time.
+fn states(server: &StandIn, ids: &[&String]) -> Vec<(String, i64)> {
+    let query = EventsQuery { from: NOW, to: NOW + 86_400, reminders: ids.iter().map(|id| id.to_string()).collect(), ..Default::default() };
+    let download = events_in_at(&server.url(), TOKEN, &query).unwrap();
+    assert!(download.reminders.iter().all(|state| state.read_at > 0 && state.zone == "UTC"), "{:?}", download.reminders);
+    download.reminders.into_iter().map(|state| (state.event, state.signal)).collect()
+}
+
+#[test]
+fn an_event_says_when_it_reminds_next_and_what_a_snooze_and_a_dismissal_make_of_it() {
+    let (server, tomorrow) = standup();
+    let main = server.state().main_calendar();
+    let budget = server.state().add_event(&main, "Budget review", NOW);
+    let lunch = server.state().add_event(&main, "Lunch", NOW + 3_600);
+    for id in [&tomorrow.series, &budget, &lunch] {
+        let mut state = server.state();
+        let event = state.events.iter_mut().find(|e| e.id == *id).unwrap();
+        (event.reminder_on, event.reminder_minutes) = (true, 15);
+    }
+    let ids = [&budget, &lunch, &tomorrow.series];
+    let set = [(budget.clone(), NOW - 900), (lunch.clone(), NOW + 2_700), (tomorrow.series.clone(), NOW - 900)];
+    assert_eq!(states(&server, &ids), set);
+    let snooze = ReminderAction { action: ReminderDo::Snooze, until: NOW + 600, ..dismiss(&budget) };
+    let today = ReminderAction { occurrence: NOW, ..tomorrow.clone() };
+    push_events_at(&server.url(), TOKEN, &upload(vec![snooze, dismiss(&lunch), today]), &EventOptions::default());
+    // Snoozed: its new time. A series dismissed today: tomorrow's. One that has no reminder any
+    // more is left out (the event itself says so).
+    assert_eq!(states(&server, &ids), [(budget, NOW + 600), (tomorrow.series, NOW + 86_400 - 900)]);
+}
+
+/// A series has one time for all its occurrences: whichever is dismissed, it is the next one's that
+/// is still to come. Yesterday's dismissed moves it past today's, which is due.
+#[test]
+fn a_dismissal_moves_a_series_to_the_next_reminder_still_to_come() {
+    let (server, tomorrow) = standup();
+    {
+        let mut state = server.state();
+        state.now = NOW + 86_400 + 60;
+        let series = state.events.iter_mut().find(|e| e.id == tomorrow.series).unwrap();
+        (series.reminder_on, series.reminder_minutes) = (true, 15);
+    }
+    let first = ReminderAction { occurrence: NOW, ..tomorrow.clone() };
+    push_events_at(&server.url(), TOKEN, &upload(vec![first]), &EventOptions::default());
+    assert_eq!(states(&server, &[&tomorrow.series]), [(tomorrow.series.clone(), NOW + 2 * 86_400 - 900)]);
+}
+
+/// With none still to come, a series reminds in the year 4501, which is never.
+#[test]
+fn the_last_ones_dismissal_leaves_no_reminder_to_come() {
+    let (server, tomorrow) = standup();
+    {
+        let mut state = server.state();
+        state.now = NOW + 86_400 + 60;
+        let series = state.events.iter_mut().find(|e| e.id == tomorrow.series).unwrap();
+        (series.reminder_on, series.reminder_minutes) = (true, 15);
+        series.recurrence = Some(
+            json!({"pattern": {"type": "daily", "interval": 1}, "range": {"type": "numbered", "startDate": "2026-10-14", "numberOfOccurrences": 2}}),
+        );
+    }
+    push_events_at(&server.url(), TOKEN, &upload(vec![tomorrow.clone()]), &EventOptions::default());
+    assert_eq!(states(&server, &[&tomorrow.series]), [(tomorrow.series.clone(), 79_870_665_600)]);
+}
+
+/// A server that asks for a pause, or can't be reached, isn't asked for the rest: together, for one
+/// of those asked together, or one by one.
+#[test]
+fn a_busy_server_is_not_asked_for_the_rest() {
+    let server = StandIn::start().unwrap();
+    let main = server.state().main_calendar();
+    let ids: Vec<String> = (0..61).map(|n| server.state().add_event(&main, "Tea", NOW + n * 60)).collect();
+    server.state().events.iter_mut().for_each(|e| (e.reminder_on, e.reminder_minutes) = (true, 15));
+    let ids: Vec<&String> = ids.iter().collect();
+    let questions = |server: &StandIn, what: &str| server.state().requests.iter().filter(|asked| asked.target.contains(what)).count();
+    for status in [429, 503] {
+        let before = questions(&server, "$batch");
+        server.state().fail_next.push(("POST /v1.0/$batch".into(), status, "TooManyRequests".into()));
+        assert!(states(&server, &ids).is_empty(), "{status}");
+        assert_eq!(questions(&server, "$batch") - before, 1, "{status}");
+        let before = questions(&server, "$batch");
+        server.state().fail_next.push(("GET /v1.0/me/events/*".into(), status, "TooManyRequests".into()));
+        assert_eq!(states(&server, &ids).len(), 19, "{status}: what it did say counts");
+        assert_eq!(questions(&server, "$batch") - before, 1, "{status}");
+    }
+    // Any other trouble is one request's own.
+    server.state().fail_next.push(("POST /v1.0/$batch".into(), 500, "InternalServerError".into()));
+    assert_eq!(states(&server, &ids).len(), 41);
+    server.state().refuse_batches = true;
+    server.state().fail_next.push(("GET /v1.0/me/events/*".into(), 503, "ServiceUnavailable".into()));
+    let before = questions(&server, "singleValueExtendedProperties");
+    assert!(states(&server, &ids).is_empty());
+    assert_eq!(questions(&server, "singleValueExtendedProperties") - before, 1);
+}
+
+#[test]
+fn twenty_events_are_asked_in_one_request_and_none_when_nothing_is_due() {
+    let server = StandIn::start().unwrap();
+    let main = server.state().main_calendar();
+    let ids: Vec<String> = (0..21).map(|n| server.state().add_event(&main, "Tea", NOW + n * 60)).collect();
+    server.state().events.iter_mut().for_each(|e| (e.reminder_on, e.reminder_minutes) = (true, 15));
+    let batches = |server: &StandIn| server.state().requests.iter().filter(|asked| asked.path.last().is_some_and(|last| last == "$batch")).count();
+    assert!(states(&server, &[]).is_empty());
+    assert_eq!(batches(&server), 0);
+    assert_eq!(states(&server, &ids.iter().collect::<Vec<_>>()).len(), 21);
+    assert_eq!(batches(&server), 2);
+    // No more than a hundred, whatever it is asked; and never what isn't an event's name.
+    let many: Vec<String> = (0..150).map(|n| format!("{}{n}", ids[0])).chain(["..".into(), String::new(), "two words".into()]).collect();
+    let before = batches(&server);
+    states(&server, &many.iter().rev().collect::<Vec<_>>());
+    assert_eq!(batches(&server) - before, 5);
+}
+
+#[test]
+fn an_event_the_server_doesnt_answer_for_is_left_out_and_the_calendar_comes_all_the_same() {
+    let server = StandIn::start().unwrap();
+    let main = server.state().main_calendar();
+    let budget = server.state().add_event(&main, "Budget review", NOW);
+    let lunch = server.state().add_event(&main, "Lunch", NOW + 3_600);
+    server.state().events.iter_mut().for_each(|e| e.reminder_on = true);
+    let missing = "AAMkAGQ4NmQ5ZTEzLTk0YTAtNDg2Yy1hYzI5LTk5MDAwMDAwMDAwMA=".to_string();
+    assert_eq!(states(&server, &[&missing, &budget]).len(), 1);
+    // Busy for one of them, and for all of them together.
+    server.state().fail_next.push(("GET /v1.0/me/events/*".into(), 429, "TooManyRequests".into()));
+    let said = states(&server, &[&budget, &lunch]);
+    assert_eq!(said.iter().map(|(id, _)| id).collect::<Vec<_>>(), [&lunch]);
+    for status in [429, 503, 500] {
+        server.state().fail_next.push(("POST /v1.0/$batch".into(), status, "ServiceUnavailable".into()));
+        assert!(states(&server, &[&budget, &lunch]).is_empty(), "{status}");
+    }
+    // A server that takes no questions together is asked one by one.
+    server.state().refuse_batches = true;
+    assert_eq!(states(&server, &[&budget, &lunch]).len(), 2);
+}
+
+/// A shared mailbox's reminders, and those of a calendar opened by address, aren't the owner's.
+#[test]
+fn nobody_elses_events_are_asked_when_they_remind() {
+    let server = StandIn::start().unwrap();
+    let main = server.state().main_calendar();
+    let budget = server.state().add_event(&main, "Budget review", NOW);
+    for address in ["team@example.org", "bo@example.org"] {
+        let mut state = server.state();
+        state.add_other(address, true);
+        let theirs = state.add_other_calendar(address, "Calendar", true);
+        state.add_other_event(address, &theirs, "Rota", NOW, "busy");
+        state.share_calendars(address, CalendarAccess::Open);
+    }
+    let asked = |server: &StandIn| server.state().requests.iter().filter(|asked| asked.target.contains("singleValueExtendedProperties")).count();
+    for query in [
+        EventsQuery { shared: "team@example.org".into(), ..Default::default() },
+        EventsQuery { calendar: mailcraft_model::remote::opened_id("bo@example.org"), ..Default::default() },
+    ] {
+        let query = EventsQuery { from: NOW, to: NOW + 86_400, reminders: vec![budget.clone()], ..query };
+        let read = events_in_at(&server.url(), TOKEN, &query).unwrap();
+        assert_eq!(read.events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Rota"], "it was read");
+        assert!(read.reminders.is_empty());
+    }
+    assert_eq!(asked(&server), 0);
+    // (The owner's own is asked, so the count would tell.)
+    states(&server, &[&budget]);
+    assert_eq!(asked(&server), 1);
 }

@@ -221,6 +221,7 @@ pub fn ews_directory_request(
         .map(|calendar| mailcraft_model::remote::CalendarAsk {
             calendar: calendar.origin.id.clone(),
             series: super::remote::expected_series(s, account, &calendar.origin.id, from, to),
+            reminders: Vec::new(),
         })
         .filter(|ask| !ask.series.is_empty())
         .take(mailcraft_model::remote::MAX_REMOTE_CALENDARS)

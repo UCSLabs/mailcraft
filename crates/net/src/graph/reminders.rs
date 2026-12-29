@@ -10,15 +10,25 @@
 //! occurrence's reminder is left alone. An event is asked when it starts first: one moved since the
 //! owner answered its reminder has another, which is left alone too. Nothing else of the event is
 //! read, nothing is changed, and nothing of it is in an outcome or a log line.
+//!
+//! What was done with a reminder in Outlook is read from when its event reminds next
+//! ([`Graph::reminder_states`]). An event of Graph doesn't say that itself, and the reference
+//! doesn't say what `reminderView` does with a reminder that was dismissed; but the event's
+//! `PidLidReminderSignalTime` ([MS-OXORMDR] 2.2.1.2) can be asked for as an extended property, and
+//! what dismissing and snoozing make of it is specified (3.1.4.6, 3.1.4.7).
 
-use mailcraft_model::remote::EventResult;
-use mailcraft_model::remote_reminders::{ReminderAction, ReminderDo, ReminderOutcome};
+use mailcraft_model::remote::{EventResult, at_address, clean_key};
+use mailcraft_model::remote_reminders::{MAX_REMINDER_ASKS, ReminderAction, ReminderDo, ReminderOutcome, ReminderState};
 use mailcraft_proto::ProtoError;
-use serde_json::json;
+use serde_json::{Value, json};
 
-use super::{Doing, Found, Graph, MAX_WRITTEN, WRITE_TIMEOUT, climbs, date_time};
+use super::{Doing, Found, Graph, MAX_WRITTEN, WRITE_TIMEOUT, climbs, date_time, instant, text};
 use crate::NetError;
 use crate::http;
+
+/// When an event reminds next, as Graph names a property it has no word of its own for:
+/// `PidLidReminderSignalTime` ([MS-OXPROPS] 2.223: 0x8560 of PSETID_Common).
+const SIGNAL_TIME: &str = "SystemTime {00062008-0000-0000-C000-000000000046} Id 0x8560";
 
 /// What became of one action.
 pub(super) enum Reminded {
@@ -30,6 +40,34 @@ pub(super) enum Reminded {
 }
 
 impl Graph<'_> {
+    /// When the events and series called `ids` remind next: `GET /me/events/{id}` of each, twenty
+    /// to a `$batch`, one after the other. One that has no reminder now, that Graph no longer has or
+    /// didn't answer for (it is busy, say), is left out: that says nothing of its reminder.
+    pub(super) fn reminder_states(&self, ids: &[String]) -> Vec<ReminderState> {
+        let ids: Vec<String> =
+            ids.iter().map(|id| clean_key(id)).filter(|id| !id.is_empty() && !climbs(id) && !at_address(id)).take(MAX_REMINDER_ASKS).collect();
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        let read_at = mailcraft_time::now();
+        let expand = format!("singleValueExtendedProperties($filter=id eq '{SIGNAL_TIME}')");
+        let query = http::form(&[("$select", "id,isReminderOn,originalStartTimeZone"), ("$expand", &expand)]);
+        let state = |(event, (status, entry)): (String, (u64, Value))| {
+            let on = status == 200 && entry.get("isReminderOn").and_then(Value::as_bool) == Some(true);
+            let signal = entry
+                .get("singleValueExtendedProperties")
+                .and_then(Value::as_array)
+                .and_then(|list| list.iter().find(|one| text(one, "id").eq_ignore_ascii_case(SIGNAL_TIME)))
+                .and_then(|one| instant(text(one, "value")));
+            let zone = text(&entry, "originalStartTimeZone").to_string();
+            signal.filter(|_| on).map(|signal| ReminderState { event, signal, zone, read_at })
+        };
+        let asked = ids.len();
+        let states: Vec<ReminderState> = self.events_named(&ids, &query).into_iter().filter_map(state).collect();
+        log::debug!("calendar: {asked} events were asked when they remind next, {} said", states.len());
+        states
+    }
+
     /// Tell Graph what the owner did with one reminder:
     /// - 2xx: [`EventResult::Done`].
     /// - 404 or 410: [`EventResult::Gone`], the server no longer has the event (or the series that

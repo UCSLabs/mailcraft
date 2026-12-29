@@ -14,32 +14,32 @@ use crate::Session;
 use crate::cmd::remote::{apply_event_outcomes, apply_events, event_upload, events_waiting};
 
 /// A zone four hours behind UTC.
-const OFFSET: i32 = -240;
+pub(super) const OFFSET: i32 = -240;
 
 /// An instant, by the clock in UTC.
-fn at(month: u8, day: u8, hour: u8, minute: u8) -> Timestamp {
+pub(super) fn at(month: u8, day: u8, hour: u8, minute: u8) -> Timestamp {
     DateTime::new(Date::new(2026, month, day).unwrap(), hour, minute, 0).unwrap().to_timestamp(0)
 }
 
 /// Wednesday 2026-10-14, 08:50 here.
-fn now() -> Timestamp {
+pub(super) fn now() -> Timestamp {
     at(10, 14, 12, 50)
 }
 
-struct Rig {
-    s: Session,
-    account: Id,
+pub(super) struct Rig {
+    pub(super) s: Session,
+    pub(super) account: Id,
     /// "Budget review", once, at nine here today.
-    once: Id,
+    pub(super) once: Id,
     /// The stand-up: Monday, Wednesday and Friday at nine here, from Monday the 5th.
-    series: Id,
+    pub(super) series: Id,
     /// An event of the mailbox's own calendar, which no server keeps.
-    local: Id,
+    pub(super) local: Id,
 }
 
 /// What the server has in October: "Budget review" and the stand-up, whose occurrence of the day
 /// `later` was put off by an hour on its own.
-fn october(account: Id, later: Option<u8>) -> EventsDownload {
+pub(super) fn october(account: Id, later: Option<u8>) -> EventsDownload {
     let event = |id: &str, title: &str, start: Timestamp| RemoteEvent {
         id: id.into(),
         change_key: format!("ck-{id}"),
@@ -77,7 +77,7 @@ fn october(account: Id, later: Option<u8>) -> EventsDownload {
     }
 }
 
-fn rig() -> Rig {
+pub(super) fn rig() -> Rig {
     let mut s = Session::at(Mailbox::with_local_account("Ann", "ann@example.org"), now(), OFFSET);
     let local =
         s.run("calendar.new", &json!({"title": "Walk", "start": "2026-10-14T09:00", "end": "2026-10-14T10:00"})).unwrap()["id"].as_u64().unwrap();
@@ -91,12 +91,12 @@ fn rig() -> Rig {
     Rig { s, account, once, series, local }
 }
 
-fn run(s: &mut Session, id: &str, params: Value) -> Value {
+pub(super) fn run(s: &mut Session, id: &str, params: Value) -> Value {
     s.run(id, &params).unwrap_or_else(|e| panic!("{id} {params}: {e}"))
 }
 
 /// The answer of a server that said `result` to every reminder action of the upload.
-fn answer(s: &Session, account: Id, result: EventResult) -> EventsUploaded {
+pub(super) fn answer(s: &Session, account: Id, result: EventResult) -> EventsUploaded {
     let upload = event_upload(s, account).unwrap();
     let outcome = |action: &ReminderAction| ReminderOutcome { action: action.clone(), result, error: "said no".into(), ..Default::default() };
     EventsUploaded { account, email: "ada@example.org".into(), reminders: upload.reminders.iter().map(outcome).collect(), ..Default::default() }
@@ -243,7 +243,7 @@ fn a_failure_waits_longer_each_time_and_a_refusal_is_given_up() {
     assert!(s.mailbox.reminder_actions.is_empty());
     // Refused, denied: given up at once. Gone: nothing to tell.
     for (result, told) in [(EventResult::Refused, 0), (EventResult::Denied, 0), (EventResult::Gone, 1)] {
-        run(&mut s, "calendar.dismissReminder", json!({"event": series, "occurrence": "2026-10-16T09:00"}));
+        run(&mut s, "calendar.dismissReminder", json!({"event": series, "occurrence": "2026-10-14T09:00"}));
         let applied = {
             let said = answer(&s, account, result);
             apply_event_outcomes(&mut s, &said)
@@ -332,6 +332,8 @@ fn an_occurrence_named_since_is_the_same_reminder() {
     assert_eq!((&dismissed.series, dismissed.occurrence), (&snoozed.series, snoozed.occurrence), "known by its series too");
     // It goes by its own name, and its answer is known for its own.
     assert!(!dismissed.of_occurrence());
+    // (The day after, when Wednesday's isn't due beside it any more: that would hold it back.)
+    s.clock.now = Some(at(10, 15, 23, 0));
     let said = answer(&s, account, EventResult::Done);
     assert_eq!(apply_event_outcomes(&mut s, &said).unwrap().reminders.told, 1);
     assert!(s.mailbox.reminder_actions.is_empty());
@@ -399,7 +401,7 @@ fn an_action_says_the_start_its_reminder_was_for() {
 fn a_failure_is_counted_beside_a_snooze_whose_time_came() {
     let Rig { mut s, account, once, series, .. } = rig();
     run(&mut s, "calendar.snoozeReminder", json!({"event": once, "minutes": 1}));
-    run(&mut s, "calendar.dismissReminder", json!({"event": series, "occurrence": "2026-10-16T09:00"}));
+    run(&mut s, "calendar.dismissReminder", json!({"event": series, "occurrence": "2026-10-14T09:00"}));
     s.clock.now = Some(now() + 61);
     let said = answer(&s, account, EventResult::Failed);
     assert_eq!(said.reminders.len(), 1, "the snooze has nothing left to say");

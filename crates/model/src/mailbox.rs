@@ -1839,6 +1839,11 @@ pub struct Mailbox {
     /// server is yet to be told, oldest first ([`crate::remote_reminders::ReminderAction`], #2860).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub reminder_actions: Vec<crate::remote_reminders::ReminderAction>,
+    /// Reminders of a server's events that were dismissed, or snoozed until a time, here or in
+    /// Outlook, oldest first: they rest here, also after a restart (#2860). Each is of one event
+    /// (or one occurrence) at one start: moved, it reminds again.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub reminders_settled: Vec<crate::remote_reminders::ReminderAction>,
     /// To-dos deleted here that a Microsoft account's server (To Do) is yet to be told about,
     /// oldest first ([`crate::TaskGone`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
@@ -2074,6 +2079,7 @@ impl Default for Mailbox {
             pending: Vec::new(),
             event_changes: Vec::new(),
             reminder_actions: Vec::new(),
+            reminders_settled: Vec::new(),
             task_gone: Vec::new(),
             rule_gone: Vec::new(),
             shared_task_lists: BTreeMap::new(),
@@ -2417,6 +2423,7 @@ impl Mailbox {
         self.event_changes.retain(|change| !going.contains(&change.account));
         self.event_checks.retain(|check| !going.contains(&check.account));
         self.reminder_actions.retain(|action| !going.contains(&action.account));
+        self.reminders_settled.retain(|settled| !going.contains(&settled.account));
         self.task_gone.retain(|gone| !going.contains(&gone.account));
         self.rule_gone.retain(|gone| !going.contains(&gone.account));
         // The clear copies still looked for in its Drafts: nothing looks for them now, and each
@@ -6833,6 +6840,9 @@ impl Mailbox {
         }
         if crate::remote_reminders::repair(&mut self.reminder_actions) {
             fixed.push("dismissed and snoozed reminders waiting for their server tidied".to_string());
+        }
+        if crate::remote_reminders::repair_settled(&mut self.reminders_settled) {
+            fixed.push("dismissed and snoozed reminders tidied".to_string());
         }
         let unwanted = self.sent_copies_unwanted.len();
         self.sent_copies_unwanted.retain(|(_, id, _)| !id.is_empty() && id.len() <= 998);

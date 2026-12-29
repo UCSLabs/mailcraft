@@ -419,8 +419,9 @@ not in a release yet are marked "when the app is released".
   and tasks are notifications raised on the phone at their time, even when the app is closed: at
   every open, after a check that changed them and when the phone restarts or its clock or time
   zone changes, the app has the system set alarms for the next 64 reminders of what is on the
-  phone (nothing is asked of a server for them, and only your own calendars remind, not a shared
-  mailbox's). A reminder shows the title of the meeting or task, when it is and where; on the
+  phone (with the calendar of a Microsoft account, its server is asked whether you dismissed or snoozed
+  those that are due in Outlook; nothing else is asked of a server for them. Only your own calendars
+  remind, not a shared mailbox's). A reminder shows the title of the meeting or task, when it is and where; on the
   lock screen, where the system hides private content, only "Reminders" shows. Dismiss and Snooze
   (five minutes) are on the notification; what the app keeps of them, and of the alarms it set, is
   a number for each reminder and its time, never a title. Reminders have a notification channel

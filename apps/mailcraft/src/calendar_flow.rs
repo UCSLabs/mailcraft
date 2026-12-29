@@ -967,6 +967,7 @@ fn a_series_keeps_its_hour_across_a_change_of_the_clock_here_and_on_the_server()
             calendar: String::new(),
             from: utc(10, 18, 0, 0),
             to: utc(11, 10, 0, 0),
+            reminders: Vec::new(),
             series: Vec::new(),
             shared: String::new(),
             group: String::new(),

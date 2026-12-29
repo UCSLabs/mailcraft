@@ -136,7 +136,7 @@ fn a_known_group_is_read_at_the_group_and_never_at_its_address() {
     let id = server.state().add_group(TEAM, "Team", true);
     server.state().add_group_event(TEAM, "Sam: Off", mailcraft_time::now() + 3_600);
     // (A job that isn't the list's: the ticked group's calendar is asked for by the mailbox.)
-    let asks = vec![CalendarAsk { calendar: opened_id(TEAM), series: Vec::new() }];
+    let asks = vec![CalendarAsk { calendar: opened_id(TEAM), ..Default::default() }];
     let people_asked = Cell::new(0);
     let renew_people = |_: &OAuth, _: &str| {
         people_asked.set(people_asked.get() + 1);
@@ -194,7 +194,7 @@ fn the_groups_renewed_refresh_token_goes_back_without_their_access_token() {
     let server = stand_in();
     let _route = server.route();
     let id = server.state().add_group(TEAM, "Team", true);
-    let asks = vec![CalendarAsk { calendar: opened_id(TEAM), series: Vec::new() }];
+    let asks = vec![CalendarAsk { calendar: opened_id(TEAM), ..Default::default() }];
     let renewed = || granted().map(|got| GraphTokens { tokens: Tokens { refresh: "ref-groups".into(), ..got.tokens }, ..got });
     // A job that used the token it was handed: the groups' refresh token alone comes back.
     let result = graph_in_with(request(vec![opened(TEAM, &id)], false, asks.clone()), "UTC", &|_, _| granted(), &|_, _, _| renewed());
@@ -273,7 +273,7 @@ fn a_change_to_a_groups_calendar_goes_up_at_the_group_before_it_comes_down() {
     let server = stand_in();
     let _route = server.route();
     let id = server.state().add_group(TEAM, "Team", true);
-    let asks = vec![CalendarAsk { calendar: opened_id(TEAM), series: Vec::new() }];
+    let asks = vec![CalendarAsk { calendar: opened_id(TEAM), ..Default::default() }];
     let ask = with_changes(request(vec![opened(TEAM, &id)], false, asks), vec![new_event("Rota")]);
     let result = graph_in_with(ask, "UTC", &|_, _| granted(), &|_, _, write| if write { granted() } else { not_consented() });
     let outcomes = &result.uploaded.as_ref().expect("the change was answered").outcomes;
@@ -557,6 +557,38 @@ fn a_dismissal_beside_a_groups_change_goes_to_the_owners_own_event() {
     assert_eq!(results(&result), [EventResult::Done]);
     assert_eq!(server.state().reminders, [format!("dismiss:{own}")]);
     assert_eq!(asked_at(&server, &format!("groups/{id}/events")), 1);
+}
+
+/// #2860: the events whose reminders are due come with when they remind next, each with its own
+/// calendar, asked after what the job tells the server; a job with none to ask asks nothing.
+#[test]
+fn a_job_asks_when_the_events_that_are_due_remind_next() {
+    let server = stand_in();
+    let _route = server.route();
+    let main = server.state().main_calendar();
+    let own = server.state().add_event(&main, "Dentist", mailcraft_time::now() + 600);
+    server.state().events.iter_mut().for_each(|e| e.reminder_on = true);
+    let until = (mailcraft_time::now() + 1_800).div_euclid(60) * 60;
+    let snooze = mailcraft_model::remote_reminders::ReminderAction {
+        account: 4,
+        action: mailcraft_model::remote_reminders::ReminderDo::Snooze,
+        remote: own.clone(),
+        at: mailcraft_time::now(),
+        until,
+        ..Default::default()
+    };
+    let job = |reminders: Vec<String>, actions| {
+        let asks = vec![CalendarAsk { reminders, ..Default::default() }];
+        let mut ask = with_changes(request(Vec::new(), false, asks), Vec::new());
+        ask.changes.as_mut().unwrap().reminders = actions;
+        graph_in_with(ask, "UTC", &|_, _| granted(), &|_, _, _| granted()).events.expect("the calendar came down").reminders
+    };
+    assert!(job(Vec::new(), Vec::new()).is_empty());
+    let asked = |server: &StandIn| server.state().requests.iter().filter(|a| a.target.contains("singleValueExtendedProperties")).count();
+    assert_eq!(asked(&server), 0);
+    let said = job(vec![own.clone()], vec![snooze]);
+    assert_eq!(said.iter().map(|state| (state.event.as_str(), state.signal)).collect::<Vec<_>>(), [(own.as_str(), until)]);
+    assert_eq!(asked(&server), 1);
 }
 
 /// CodeRabbit on #2863: when Graph asks for a pause at a reminder, a group's change waits for the

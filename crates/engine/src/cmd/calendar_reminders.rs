@@ -14,29 +14,56 @@
 //! dismissed here stays dismissed here whatever the server says, and an action the server won't
 //! take is given up without a word (the window has already done what the owner asked).
 //!
+//! The other way round, a reminder dismissed or snoozed in Outlook rests here too: the calendar's
+//! job asks the server when the events whose reminders are due here ([`to_ask`]) remind next, and
+//! [`take_in_states`] reads from the answer what was done with them ([MS-OXORMDR] 3.1.4.6 and
+//! 3.1.4.7). What rests is kept in [`Mailbox::reminders_settled`], with what the owner dismissed
+//! or snoozed here, so that a Snooze outlasts a restart. An event that happens once and was
+//! dismissed in Outlook has no reminder any more, which comes with the event itself. Whatever the
+//! server doesn't say, or says of something else than is here, leaves the reminder as it was: one
+//! too many is better than one lost.
+//!
+//! A server has one such time for a whole series, and the window here often shows two of it:
+//! yesterday's, until a day after its end, beside today's. Told that yesterday's was dismissed, a
+//! server goes on to the next one still to come, past today's, which nobody has answered. So it
+//! isn't told until the others that are due are answered too ([`sendable`]), and the time it has
+//! while one of them was answered here says nothing of the rest ([`take_in_states`]).
+//!
 //! Only the owner does either: an agent never dismisses or snoozes a reminder for the owner, as
 //! for a message's follow-up reminder (#948).
 //!
 //! [`Mailbox::reminder_actions`]: mailcraft_model::Mailbox::reminder_actions
+//! [`Mailbox::reminders_settled`]: mailcraft_model::Mailbox::reminders_settled
 
 use mailcraft_model::remote::{EventResult, OPENED_PREFIX, at_address, clean_key};
-use mailcraft_model::remote_reminders::{MAX_REMINDER_ACTIONS, MAX_REMINDER_OPS, ReminderAction, ReminderDo, ReminderOutcome};
-use mailcraft_model::{Account, Id};
-use mailcraft_time::{DateTime, Timestamp};
+use mailcraft_model::remote_reminders::{
+    MAX_REMINDER_ACTIONS, MAX_REMINDER_ASKS, MAX_REMINDER_OPS, MAX_REMINDERS_SETTLED, ReminderAction, ReminderDo, ReminderOutcome, ReminderState,
+};
+use mailcraft_model::{Account, Event, Id, Occurrence, zoned};
+use mailcraft_time::{Date, DateTime, Timestamp, Zone};
 use serde_json::{Value, json};
 
-use super::{bad, remote};
+use super::{bad, remote, view};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Most reminders one command names (as many as the window shows).
 pub const MAX_NAMED: usize = 100;
+/// How long before the next reminder of a series comes up nothing more is said of the ones before
+/// it (minutes): what goes up now gets to the server a little later.
+const SOON: i64 = 5;
+/// How long a reminder that was put off shows when its new time has come (seconds): a day, as one
+/// that nobody answered does after its event.
+const DAY: i64 = 86_400;
+/// How far off the next occurrence of a series is looked for (days): one that reminds next later
+/// than that was dismissed, for nobody puts a reminder off for so long.
+const LOOKED_AHEAD: i64 = 30;
 /// The longest a reminder is put off (minutes): a week, as the window offers.
 pub const MAX_SNOOZE_MINUTES: u64 = 10_080;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("calendar.dismissReminder", "Dismiss Reminder on the Server", "Reminders", dismiss)
-            .params(r#"{"event": number, "occurrence"?: "YYYY-MM-DDTHH:MM" (when the occurrence starts, on this computer's clock; required for a series)} or {"reminders": [{"event": number, "occurrence"?: "YYYY-MM-DDTHH:MM"}]} (100 at most) — tells the server that keeps the event that the owner dismissed its reminder (#2860), so that Outlook on the owner's other devices doesn't raise it again: for the events of a Microsoft account's own calendars. The reminders window runs it with its own Dismiss, which hides the reminder on this computer. Noted at once, kept in the mailbox file until it is sent, and sent with the calendar's next changes; nothing of the event changes, and it isn't an undo step. An event that no such server keeps (one kept on this computer only, or not sent yet, a shared or an opened calendar's, an Exchange server account's) is refused when named alone and left out of a list. Answers {"noted": number, "skipped": number, "waiting": number (actions of every account that wait for their server)}. The owner's alone: never an agent's."#)
+            .params(r#"{"event": number, "occurrence"?: "YYYY-MM-DDTHH:MM" (when the occurrence starts, on this computer's clock; required for a series)} or {"reminders": [{"event": number, "occurrence"?: "YYYY-MM-DDTHH:MM"}]} (100 at most) — tells the server that keeps the event that the owner dismissed its reminder (#2860), so that Outlook on the owner's other devices doesn't raise it again: for the events of a Microsoft account's own calendars. The reminders window runs it with its own Dismiss, which hides the reminder on this computer. Noted at once, kept in the mailbox file until it is sent, and sent with the calendar's next changes (an occurrence's only once every other one of its series that is due is answered too: the server has one time for all of them); nothing of the event changes, and it isn't an undo step. An event that no such server keeps (one kept on this computer only, or not sent yet, a shared or an opened calendar's, an Exchange server account's) is refused when named alone and left out of a list. Answers {"noted": number, "skipped": number, "waiting": number (actions of every account that wait for their server)}. The owner's alone: never an agent's."#)
             .pure(),
         CommandSpec::new("calendar.snoozeReminder", "Snooze Reminder on the Server", "Reminders", snooze)
             .params(r#"{"minutes": number (1 to 10080), "event": number, "occurrence"?: "YYYY-MM-DDTHH:MM"} or {"minutes", "reminders": [{"event", "occurrence"?}]} — tells the server that keeps the event that the owner put its reminder off for `minutes` (#2860), so that Outlook on the owner's other devices raises it again then and not before; as `calendar.dismissReminder` in everything else. A Snooze that couldn't be sent before its time came is given up. Answers {"noted", "skipped", "waiting"}. The owner's alone: never an agent's."#)
@@ -169,6 +196,9 @@ fn action_for(s: &Session, event: Id, start: Option<DateTime>) -> Result<Reminde
 /// the oldest give way past [`MAX_REMINDER_ACTIONS`].
 fn note(s: &mut Session, actions: Vec<ReminderAction>) {
     let now = s.now();
+    for action in &actions {
+        settle(s, action.clone());
+    }
     let list = &mut s.mailbox.reminder_actions;
     list.retain(|old| !old.stale(now) && !actions.iter().any(|new| new.same_reminder(old)));
     list.extend(actions);
@@ -183,13 +213,55 @@ fn to_send(account: &Account, action: &ReminderAction, now: Timestamp) -> bool {
     action.account == account.id && action.names_one() && !action.stale(now) && !at_address(&action.remote) && !at_address(&action.series)
 }
 
+/// What the server calls the series that `action` is about an occurrence of (or its event).
+fn series_of(s: &Session, action: &ReminderAction) -> String {
+    if !action.series.is_empty() {
+        return action.series.clone();
+    }
+    let named = |e: &&Event| e.origin.account == action.account && e.origin.id == action.remote;
+    s.mailbox.events.values().map(|e| e.as_ref()).find(named).map_or_else(|| action.remote.clone(), asked_as)
+}
+
+/// The reminder actions of `account` that may go up, oldest first; not those the server had better
+/// not be told of yet. It has one time for a whole series, and moves it past every occurrence that
+/// has come up, whichever was dismissed ([MS-OXORMDR] 3.1.4.6.2); snoozed, it is the same time for
+/// all of them (3.1.4.7.2). While another one that is due wasn't dismissed, that would silence it
+/// in Outlook, and on the owner's other computers. (Unless both are snoozed and it comes back no
+/// sooner than this one does.) It goes when the last of them is answered.
+fn sendable<'a>(s: &'a Session, account: &Account) -> Vec<&'a ReminderAction> {
+    let now = s.now();
+    let waits = s.mailbox.reminder_actions.iter().filter(|action| to_send(account, action, now));
+    let list: Vec<(&ReminderAction, String)> = waits.map(|action| (action, series_of(s, action))).collect();
+    if list.is_empty() {
+        return Vec::new();
+    }
+    // (This is asked at every frame, and an answer may be held for a day: only the series that
+    // wait are looked at, not everything that is due.)
+    let of_them = |e: &Event| e.origin.account == account.id && list.iter().any(|(_, series)| *series == e.origin.id || *series == e.origin.series);
+    // Those due now or soon that weren't dismissed: what each is, its series, and until when it rests.
+    let mut open: Vec<(ReminderAction, String, Timestamp)> = Vec::new();
+    for r in view::due_of(s, s.local_now().add_minutes(SOON), &of_them) {
+        let Some(e) = s.mailbox.event(r.event) else { continue };
+        let Ok(one) = action_for(s, r.event, Some(r.start)) else { continue };
+        let kept = settled(s, r.event, r.start);
+        if !kept.is_some_and(|kept| kept.action == ReminderDo::Dismiss) {
+            open.push((one, asked_as(e), kept.map_or(0, |kept| kept.until)));
+        }
+    }
+    let goes = |action: &ReminderAction, series: &str| {
+        let silenced = |until: Timestamp| action.action == ReminderDo::Dismiss || until < action.until;
+        !open.iter().any(|(one, of, until)| of == series && !one.same_reminder(action) && silenced(*until))
+    };
+    list.iter().filter(|(action, series)| goes(action, series)).map(|(action, _)| *action).collect()
+}
+
 /// How many reminder actions of `account` wait, how many may go now, and when the next of those
 /// held back after a failure may (Unix seconds).
 pub(crate) fn waiting(s: &Session, account: Id) -> (usize, usize, Option<Timestamp>) {
     let Some(owner) = s.mailbox.account(account).filter(|a| a.reminders_in_graph()) else { return (0, 0, None) };
     let now = s.now();
     let (mut total, mut due, mut next) = (0usize, 0usize, None::<Timestamp>);
-    for action in s.mailbox.reminder_actions.iter().filter(|action| to_send(owner, action, now)) {
+    for action in sendable(s, owner) {
         total += 1;
         if action.retry_at <= now {
             due += 1;
@@ -204,7 +276,7 @@ pub(crate) fn waiting(s: &Session, account: Id) -> (usize, usize, Option<Timesta
 pub(crate) fn upload(s: &Session, account: Id) -> Vec<ReminderAction> {
     let Some(owner) = s.mailbox.account(account).filter(|a| a.reminders_in_graph()) else { return Vec::new() };
     let now = s.now();
-    s.mailbox.reminder_actions.iter().filter(|action| to_send(owner, action, now) && action.retry_at <= now).take(MAX_REMINDER_OPS).cloned().collect()
+    sendable(s, owner).into_iter().filter(|action| action.retry_at <= now).take(MAX_REMINDER_OPS).cloned().collect()
 }
 
 /// What became of the reminder actions an upload carried ([`take_in`]).
@@ -263,6 +335,238 @@ pub(crate) fn take_in(s: &mut Session, account: Id, outcomes: &[ReminderOutcome]
     taken
 }
 
+/// Keep that a reminder was dismissed or snoozed, in the place of what was kept of it before.
+fn settle(s: &mut Session, settled: ReminderAction) {
+    let list = &mut s.mailbox.reminders_settled;
+    list.retain(|old| !old.same_reminder(&settled));
+    list.push(settled);
+    let extra = list.len().saturating_sub(MAX_REMINDERS_SETTLED);
+    list.drain(..extra);
+}
+
+/// What is kept of the reminder of `event`'s occurrence that starts at `start` on this computer's
+/// clock, when it was dismissed or snoozed where its server knows of it. Nothing for one at
+/// another start: moved since, it has another reminder.
+pub fn settled(s: &Session, event: Id, start: DateTime) -> Option<&ReminderAction> {
+    let list = &s.mailbox.reminders_settled;
+    let e = s.mailbox.event(event).filter(|e| list.iter().any(|kept| kept.account == e.origin.account))?;
+    let begins = if e.all_day { DateTime::at_midnight(start.date).to_timestamp(0) } else { zoned::instant_at(start, &remote::offset_of(s)) };
+    // (By about its start first: which reminder it is takes a look through the calendar, and so does
+    // which of two instants the start is in the hour that the clocks show twice.)
+    list.iter().find(|kept| {
+        kept.account == e.origin.account
+            && kept.start.abs_diff(begins) <= 7_200
+            && action_for(s, event, Some(start)).is_ok_and(|asked| asked.start == kept.start && asked.same_reminder(kept))
+    })
+}
+
+/// Whether that reminder rests now: it was dismissed, or its new time hasn't come.
+pub fn rests(s: &Session, event: Id, start: DateTime) -> bool {
+    settled(s, event, start).is_some_and(|kept| kept.action == ReminderDo::Dismiss || kept.until > s.now())
+}
+
+/// The occurrences that were put off, whose new time is still to come or came less than a day ago.
+/// That may be long after their end, when nothing else looks at them any more. Of the events that
+/// `of` says.
+pub(super) fn put_off(s: &Session, of: &dyn Fn(&Event) -> bool) -> Vec<Occurrence> {
+    let now = s.now();
+    let coming = |kept: &ReminderAction| {
+        kept.action == ReminderDo::Snooze && kept.until > now.saturating_sub(DAY) && kept.until < now.saturating_add(LOOKED_AHEAD * DAY)
+    };
+    occurrences_kept(s, coming, of)
+}
+
+/// The occurrences here of what is kept as dismissed or snoozed, where `which` says so of it and `of`
+/// of its event.
+fn occurrences_kept(s: &Session, which: impl Fn(&ReminderAction) -> bool, of: &dyn Fn(&Event) -> bool) -> Vec<Occurrence> {
+    let here = remote::offset_of(s);
+    let mut found: Vec<Occurrence> = Vec::new();
+    let list: Vec<&ReminderAction> = s.mailbox.reminders_settled.iter().filter(|kept| which(kept)).collect();
+    if list.is_empty() {
+        return found;
+    }
+    for e in s.mailbox.events.values().filter(|e| of(e)) {
+        let named = |kept: &ReminderAction, id: &str| !id.is_empty() && (id == kept.remote || id == kept.series);
+        for kept in list.iter().filter(|kept| e.origin.account == kept.account && (named(kept, &e.origin.id) || named(kept, &e.origin.series))) {
+            let day = if e.all_day { DateTime::from_timestamp(kept.start, 0).date } else { s.local(kept.start).date };
+            found.extend(e.occurrences_in(day, day, &here).into_iter().filter(|o| settled(s, e.id, o.start) == Some(*kept)));
+        }
+    }
+    found
+}
+
+/// What the server is asked by for when `e` reminds next: an occurrence that was changed on its own
+/// is asked about as its series, which has the time for all of them ([MS-OXORMDR] 3.1.4.5.3).
+fn asked_as(e: &Event) -> String {
+    let series = clean_key(&e.origin.series);
+    if e.recurrence.is_none() && !series.is_empty() { series } else { clean_key(&e.origin.id) }
+}
+
+/// The events and series of `account` whose reminders are due here and weren't dismissed here, each
+/// with its calendar here and what the server calls it: the server is asked when each reminds next.
+/// (Those put off too: they may have been dismissed in Outlook since. And those dismissed in
+/// Outlook: what a server said, it may take back.)
+pub(crate) fn to_ask(s: &Session, account: Id) -> Vec<(Id, String)> {
+    let mut asked: Vec<(Id, String)> = Vec::new();
+    if !s.mailbox.account(account).is_some_and(Account::reminders_in_graph) {
+        return asked;
+    }
+    for r in view::all_due(s, s.local_now()) {
+        let Some(e) = s.mailbox.event(r.event).filter(|e| e.origin.account == account) else { continue };
+        let id = asked_as(e);
+        let dismissed = || settled(s, r.event, r.start).is_some_and(|kept| kept.action == ReminderDo::Dismiss && !kept.heard);
+        if asked.iter().any(|(_, have)| *have == id) || !told_to_server(s, r.event) || dismissed() {
+            continue;
+        }
+        asked.push((e.calendar, id));
+        if asked.len() >= MAX_REMINDER_ASKS {
+            break;
+        }
+    }
+    asked
+}
+
+/// When the reminder of `e`'s occurrence on `date`, which begins at `begins`, comes up if nothing is
+/// done with it, as its server counts it: a whole day begins at midnight in the `zone` it was made
+/// in. `None` without a reminder, or for a whole day of a zone nobody knows.
+fn comes_up(e: &Event, date: Date, begins: Timestamp, zone: Option<Zone>) -> Option<Timestamp> {
+    let begins = if e.all_day { zone?.instant(DateTime::at_midnight(date)) } else { begins };
+    Some(begins.saturating_sub(i64::from(e.reminder_minutes?).saturating_mul(60)))
+}
+
+/// Take in when events of `account` remind next, as its server says. A server moves that time on
+/// when a reminder is snoozed (to its new time) or, for a series, dismissed (to the next
+/// occurrence's); so a reminder that is due here and came up before that time was dealt with:
+/// - with the time at or past a later occurrence's own reminder, or further off than those are
+///   looked for, it was dismissed;
+/// - else it waits until that time.
+///
+/// Left as they are: what the owner dismissed here; what was done here since the server was asked,
+/// or that it is yet to be told; one whose series had another occurrence answered here since it
+/// came up, or put off to that very time, which may be what moved it; and an event with a change
+/// that waits, or that went up since the server was asked, which the server's time isn't about. A
+/// server that takes back what it said itself (the reminder was set
+/// anew there), a Snooze or a dismissal, has it come up again. Nothing of any event changes.
+/// Answers whether anything here did.
+pub(crate) fn take_in_states(s: &mut Session, account: Id, states: &[ReminderState]) -> bool {
+    if states.is_empty() || !s.mailbox.account(account).is_some_and(Account::reminders_in_graph) {
+        return false;
+    }
+    let minute = |at: Timestamp| at.div_euclid(60);
+    let (here, now) = (remote::offset_of(s), s.now());
+    // Those that are due, and those that rest by the server's word: set to a later time there, such
+    // a one may not be due yet and rests no more.
+    let mut looked: Vec<(Id, DateTime, bool)> = view::all_due(s, s.local_now()).into_iter().map(|r| (r.event, r.start, true)).collect();
+    for o in occurrences_kept(s, |kept| kept.account == account && kept.heard, &|_| true) {
+        if !looked.iter().any(|(event, start, _)| (*event, *start) == (o.event, o.start)) {
+            looked.push((o.event, o.start, false));
+        }
+    }
+    // What is to be kept of each reminder, and whether it rests at all.
+    let mut found: Vec<(ReminderAction, bool)> = Vec::new();
+    for state in states.iter().take(MAX_REMINDER_ASKS).filter(|state| state.read_at > 0 && state.signal > 0) {
+        let id = clean_key(&state.event);
+        let zone = Zone::named(&state.zone);
+        // The event, or the series with the occurrences of it that are events of their own here.
+        let named = |e: &&Event| !id.is_empty() && (e.origin.id == id || e.origin.series == id) && asked_as(e) == id;
+        let of_it: Vec<&Event> = s
+            .mailbox
+            .events
+            .values()
+            .map(|e| e.as_ref())
+            .filter(|e| e.origin.account == account && !e.cancelled && named(e) && told_to_server(s, e.id))
+            .collect();
+        let about =
+            |of: Id, remote: &str, series: &str, event: Id| of == account && (remote == id || series == id || of_it.iter().any(|e| e.id == event));
+        let changing = s.mailbox.event_changes.iter().any(|change| about(change.account, &change.remote, &change.series, change.event))
+            || s.mailbox
+                .event_checks
+                .iter()
+                .any(|check| check.made >= state.read_at && about(check.account, &check.remote, &check.series, check.event));
+        if changing {
+            continue;
+        }
+        let repeats = of_it.iter().any(|e| e.recurrence.is_some() || !e.origin.series.is_empty());
+        // What the owner did here with any of a series, and when.
+        let done = s.mailbox.reminders_settled.iter().filter(|kept| repeats && kept.account == account && !kept.heard);
+        let mine: Vec<&ReminderAction> = done.filter(|kept| series_of(s, kept) == id).collect();
+        for (event, start, due) in &looked {
+            let Some(e) = of_it.iter().find(|e| e.id == *event) else { continue };
+            let Ok(mut action) = action_for(s, *event, Some(*start)) else { continue };
+            let Some(came) = comes_up(e, start.date, action.start, zone) else { continue };
+            let kept = s.mailbox.reminders_settled.iter().find(|kept| kept.same_reminder(&action) && kept.start == action.start);
+            let own = kept.filter(|kept| !kept.heard);
+            if own.is_some_and(|own| own.action == ReminderDo::Dismiss)
+                || kept.is_some_and(|kept| kept.at >= state.read_at)
+                || s.mailbox.reminder_actions.iter().any(|waits| waits.same_reminder(&action))
+            {
+                continue;
+            }
+            if minute(state.signal) <= minute(came) {
+                // Nothing was done with it there, or not any more.
+                if let Some(kept) = kept.filter(|kept| kept.heard && (kept.action == ReminderDo::Dismiss || kept.until > now)) {
+                    found.push((kept.clone(), false));
+                }
+                continue;
+            }
+            if !due {
+                continue;
+            }
+            // The time moved for another occurrence that was answered here, as far as anybody knows.
+            // (Or is what one was put off to before this one came up, should a server keep it.)
+            let moved = |other: &&ReminderAction| {
+                (other.at >= came || (other.until != 0 && minute(other.until) == minute(state.signal))) && !other.same_reminder(&action)
+            };
+            if mine.iter().any(moved) {
+                continue;
+            }
+            // When the next one after it comes up. (A day more than is looked for: a night the
+            // clocks change may put it off by an hour.)
+            let ups = |other: &&Event| -> Vec<Timestamp> {
+                let ahead = other.occurrences_in(start.date, start.date.add_days(LOOKED_AHEAD + 1), &here);
+                let begins = |o: &Occurrence| match other.recurrence {
+                    Some(_) => remote::occurrence_instant(other, o.day, &here),
+                    None => other.instants(&here).0,
+                };
+                ahead.iter().filter_map(|o| comes_up(other, o.start.date, begins(o), zone)).collect()
+            };
+            let next = of_it.iter().flat_map(ups).filter(|next| minute(*next) > minute(came)).min();
+            // Of one the owner put off here, the time they gave it says nothing new, nor does an older
+            // one, nor the next one's own where that comes first: the server has the earlier of the
+            // two ([MS-OXORMDR] 3.1.4.7.2).
+            let nothing_new = |own: &ReminderAction| {
+                minute(state.signal) == minute(own.until)
+                    || (state.signal <= now && minute(state.signal) < minute(own.until))
+                    || next.is_some_and(|next| minute(next) <= minute(state.signal) && next <= own.until)
+            };
+            if own.is_some_and(nothing_new) {
+                continue;
+            }
+            // (A server that keeps no seconds says the same time.)
+            let signal = kept.map(|kept| kept.until).filter(|until| minute(*until) == minute(state.signal)).unwrap_or(state.signal);
+            let far = repeats && state.signal >= came.saturating_add(LOOKED_AHEAD * DAY);
+            let passed = far || next.is_some_and(|next| minute(next) <= minute(state.signal));
+            (action.action, action.until) = if passed { (ReminderDo::Dismiss, 0) } else { (ReminderDo::Snooze, signal) };
+            (action.at, action.heard) = (state.read_at, true);
+            if !kept.is_some_and(|kept| kept.heard && kept.action == action.action && kept.until == action.until) {
+                found.push((action, true));
+            }
+        }
+    }
+    let changed = !found.is_empty();
+    for (action, rests) in found {
+        if rests {
+            settle(s, action);
+        } else {
+            s.mailbox.reminders_settled.retain(|kept| *kept != action);
+        }
+    }
+    changed
+}
+
+#[cfg(test)]
+#[path = "calendar_reminders_back_tests.rs"]
+mod back_tests;
 #[cfg(test)]
 #[path = "calendar_reminders_tests.rs"]
 mod tests;

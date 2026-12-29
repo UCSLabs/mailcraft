@@ -22,7 +22,7 @@ use mailcraft_time::{Date, DateTime, Timestamp};
 
 use super::{CALENDAR_DIRECTORY_MS, CALENDAR_SETTINGS_MS, JobBook, Pacing, calendar_every_ms};
 use crate::Session;
-use crate::cmd::remote;
+use crate::cmd::{calendar_reminders, remote};
 
 /// How many days either side of the days on screen are asked for.
 pub const MARGIN_DAYS: i64 = 7;
@@ -330,10 +330,13 @@ impl Session {
         // (Those the owner opened by address first: they count within the same cap, #70.)
         let mut ordered: Vec<&Calendar> = self.mailbox.calendars.iter().filter(followed).collect();
         ordered.sort_by_key(|c| !c.origin.id.starts_with(OPENED_PREFIX));
+        // (What was done in Outlook with the reminders that are due here is asked too, #2860.)
+        let due = calendar_reminders::to_ask(self, account);
         for calendar in ordered.into_iter().take(MAX_ASKED) {
             if !asks.iter().any(|ask| ask.calendar == calendar.origin.id) {
                 let series = remote::expected_series(self, account, &calendar.origin.id, from, to);
-                asks.push(CalendarAsk { calendar: calendar.origin.id.clone(), series });
+                let reminders = due.iter().filter(|(home, _)| *home == calendar.id).map(|(_, id)| id.clone()).collect();
+                asks.push(CalendarAsk { calendar: calendar.origin.id.clone(), series, reminders });
             }
         }
         asks

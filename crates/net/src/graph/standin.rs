@@ -264,6 +264,8 @@ pub struct Stored {
     pub sensitivity: String,
     pub reminder_on: bool,
     pub reminder_minutes: u64,
+    /// When it reminds next, once that was moved on ([`Stored::signals`]).
+    pub signal: Option<Timestamp>,
     pub attendees: Vec<Value>,
     pub categories: Vec<String>,
     pub recurrence: Option<Value>,
@@ -468,6 +470,8 @@ pub struct State {
     /// status and the name of the error. (A method may be followed by a path, `POST /v1.0/me/mailFolders`,
     /// for the requests of that method to that address only.)
     pub fail_next: Vec<(String, u16, String)>,
+    /// What time it is, for which occurrence of a series reminds next (Unix seconds).
+    pub now: Timestamp,
     /// The `Date` header its answers carry (an IMF-fixdate: the server's clock), when set.
     pub date: Option<String>,
     /// It lets a change say whether another time may be proposed (`allowNewTimeProposals`),
@@ -910,6 +914,12 @@ impl Stored {
         if self.ends_in.is_empty() { &self.zone } else { &self.ends_in }
     }
 
+    /// When it reminds next: its time before the start, until a snooze or (for a series) a dismissal
+    /// moves that on ([MS-OXORMDR] 3.1.4.6, 3.1.4.7).
+    fn signals(&self) -> Timestamp {
+        self.signal.unwrap_or_else(|| self.start.saturating_sub(self.reminder_minutes as i64 * 60))
+    }
+
     fn change_key(&self) -> String {
         format!("CQAAABYAAAAiIsqMbYjsT5e/T7KzowPTAAA{:05}+A==", self.version)
     }
@@ -972,7 +982,16 @@ struct Look {
     occurrence: bool,
     /// The view it is for can't be asked for these by name, and leaves them out.
     no_stamps: bool,
+    /// With when it reminds next, asked for as an extended property ([`SIGNAL_TIME`]).
+    signal: bool,
 }
+
+/// The one extended property an event may be asked for with (`$expand`), and how its id is written
+/// in the answer.
+const SIGNAL_TIME: &str = "singleValueExtendedProperties($filter=id eq 'SystemTime {00062008-0000-0000-C000-000000000046} Id 0x8560')";
+/// When a series reminds that has no reminder to come: the year 4501 ([MS-OXORMDR] 3.1.4.6.2).
+const NEVER: Timestamp = 79_870_665_600;
+const SIGNAL_TIME_ID: &str = "SystemTime {00062008-0000-0000-c000-000000000046} Id 0x8560";
 
 impl State {
     fn new_id(&mut self) -> String {
@@ -1760,6 +1779,9 @@ impl State {
         if let Some(select) = &look.select {
             map.retain(|name, _| name == "@odata.etag" || name == "id" || select.iter().any(|asked| asked == name));
         }
+        if look.signal {
+            map.insert("singleValueExtendedProperties".into(), json!([{"id": SIGNAL_TIME_ID, "value": instant_text(event.signals())}]));
+        }
         all
     }
 
@@ -2097,7 +2119,12 @@ impl State {
                 Some(names)
             }
         };
-        Ok(Look { text: prefer.contains("outlook.body-content-type=\"text\""), select, occurrence: false, no_stamps: false })
+        let signal = match asked.param("$expand") {
+            None => false,
+            Some(SIGNAL_TIME) => true,
+            Some(_) => return Err(bad("The only $expand this stand-in answers is an event's PidLidReminderSignalTime.")),
+        };
+        Ok(Look { text: prefer.contains("outlook.body-content-type=\"text\""), select, occurrence: false, no_stamps: false, signal })
     }
 
     /// An instant in a query (`2026-10-08T19:00:00Z`, with an offset, or with none: UTC).
@@ -2630,6 +2657,24 @@ impl State {
                     },
                 };
                 self.writable(&home.unwrap_or_default())?;
+                // The event's reminder is off, or comes up at the new time; a series' (which has the
+                // time for all its occurrences) at the new time or the next one's own.
+                let now = self.now;
+                let named = self.find(calendar, id).ok().map(|at| (at, None));
+                if let Some((at, original)) = named.or_else(|| self.occurrence_named(id).map(|(at, original)| (at, Some(original))))
+                    && let Some(event) = self.events.get_mut(at)
+                {
+                    // (The next one still to come, whichever was dismissed: [MS-OXORMDR] 3.1.4.6.2.)
+                    let before = event.reminder_minutes as i64 * 60;
+                    let next = original.and_then(|original| {
+                        let ahead = event.occurrences(now, now.saturating_add(400 * 86_400));
+                        ahead.into_iter().filter(|next| *next != original).map(|next| next.saturating_sub(before)).filter(|due| *due > now).min()
+                    });
+                    match (until, next) {
+                        (None, None) if original.is_none() => event.reminder_on = false,
+                        (until, next) => event.signal = until.into_iter().chain(next).min().or(Some(NEVER)),
+                    }
+                }
                 self.reminders.push(match until {
                     Some(until) => format!("snooze:{id}:{}", instant_text(until)),
                     None => format!("dismiss:{id}"),
@@ -2847,6 +2892,7 @@ impl StandIn {
             owner: "owner@example.org".into(),
             base: format!("http://127.0.0.1:{port}"),
             clock: 1_790_000_000,
+            now: 1_790_000_000,
             ..Default::default()
         };
         let main = state.add_calendar("Calendar", true, false);

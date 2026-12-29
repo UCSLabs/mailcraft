@@ -19,6 +19,7 @@ fn query(shared: &str, calendar: &str) -> EventsQuery {
         calendar: calendar.into(),
         from: at(2026, 10, 1, 0),
         to: at(2026, 11, 1, 0),
+        reminders: Vec::new(),
         series: Vec::new(),
         shared: shared.into(),
         group: String::new(),

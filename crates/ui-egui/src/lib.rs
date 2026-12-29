@@ -2096,7 +2096,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.snoozeReminders",
         "Snooze Reminders",
         "Reminders",
-        r#"{"minutes": 1-10080, "event"?: number, "occurrence"?: string (default: all that are showing)} — put off on this computer for this run; the reminder of an event of a Microsoft account's own calendars is put off on its server too (`calendar.snoozeReminder`, #2860). The owner's alone: never an agent's"#,
+        r#"{"minutes": 1-10080, "event"?: number, "occurrence"?: string (default: all that are showing)} — put off on this computer for this run (one its server is told of, also after a restart); the reminder of an event of a Microsoft account's own calendars is put off on its server too (`calendar.snoozeReminder`, #2860). The owner's alone: never an agent's"#,
     ),
     ("ui.microsoftClientId", "Microsoft Application ID", "File › Options", r#"{"value": string (empty: the build's own)}"#),
     ("ui.googleClientId", "Google Desktop Application ID", "File › Options", r#"{"value": string (empty: the build's own)}"#),

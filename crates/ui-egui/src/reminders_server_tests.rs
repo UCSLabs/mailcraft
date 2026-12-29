@@ -6,7 +6,7 @@
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::remote::apply_events;
 use mailcraft_model::remote::{EventsDownload, RemoteEvent};
-use mailcraft_model::remote_reminders::ReminderDo;
+use mailcraft_model::remote_reminders::{ReminderDo, ReminderState};
 use mailcraft_model::{Id, Mailbox};
 use mailcraft_time::{Date, DateTime, Timestamp};
 use serde_json::json;
@@ -112,11 +112,78 @@ fn closing_the_window_puts_off_here_alone() {
     let told = app.session.mailbox.reminder_actions.clone();
     assert_eq!(told.iter().map(|a| (a.action, a.remote.as_str())).collect::<Vec<_>>(), [(ReminderDo::Snooze, "AAMkBudget-1=")]);
     app.reminders.snoozed.clear();
+    app.session.mailbox.reminders_settled.clear();
     super::refresh(&mut app);
     assert!(app.reminders.showing.iter().any(|r| r.event == served));
     super::lock(&app.reminders.shared).actions.push(super::Action::Close);
     super::apply(&mut app, &ctx);
     assert_eq!(app.session.mailbox.reminder_actions, told);
+}
+
+/// #2860: snoozed or dismissed in Outlook, a reminder that shows here goes from the window; put off,
+/// it is back at its new time, with an alert of its own. The one kept here alone stays.
+#[test]
+fn what_was_done_in_outlook_empties_the_window_and_a_snooze_brings_it_back() {
+    let Rig { mut app, served, local } = rig();
+    let ctx = egui::Context::default();
+    super::tick(&mut app, &ctx);
+    // How often it was told of, as it is now.
+    let announced = |app: &MailApp| {
+        let key = super::key(app, served, "2026-10-14T09:00:00");
+        app.reminders.announced.iter().filter(|one| one.starts_with(&key)).count()
+    };
+    assert_eq!(announced(&app), 1);
+    let now = app.session.now();
+    let account = app.session.mailbox.event(served).unwrap().origin.account;
+    let showing = |app: &MailApp| app.reminders.showing.iter().map(|r| r.event).collect::<Vec<_>>();
+    let says = |app: &mut MailApp, signal: Timestamp, read_at: Timestamp| {
+        let state = ReminderState { event: "AAMkBudget-1=".into(), signal, zone: "UTC".into(), read_at };
+        // (A stretch that covers nothing: only the word about the reminder.)
+        let download = EventsDownload { account, email: "ada@example.org".into(), reminders: vec![state], ..Default::default() };
+        apply_events(&mut app.session, &download).unwrap();
+        app.reminders.looked = 0.0;
+        super::tick(app, &ctx);
+    };
+    says(&mut app, now + 300, now);
+    assert_eq!((showing(&app), announced(&app)), (vec![local], 0));
+    // Set anew there, it is told of once more, though it is back as it was at first.
+    says(&mut app, at(14, 12, 45), now + 1);
+    assert_eq!((showing(&app).len(), announced(&app)), (2, 1));
+    says(&mut app, now + 300, now + 2);
+    assert_eq!((showing(&app), announced(&app)), (vec![local], 0));
+    app.session.clock.now = Some(now + 300);
+    says(&mut app, now + 300, now + 300);
+    assert_eq!(showing(&app).len(), 2);
+    assert_eq!(announced(&app), 1, "told of again, once");
+    says(&mut app, now + 300, now + 301);
+    assert_eq!(announced(&app), 1);
+    // Closing the window puts it off once more, and it is told of when that is over too.
+    super::lock(&app.reminders.shared).actions.push(super::Action::Close);
+    super::apply(&mut app, &ctx);
+    assert_eq!((showing(&app).len(), announced(&app)), (0, 0));
+    app.reminders.snoozed.clear();
+    says(&mut app, now + 300, now + 302);
+    assert_eq!((showing(&app).len(), announced(&app)), (2, 1), "told of again");
+}
+
+/// #2860: a Snooze of a server's event is there after a restart, for as long as it was given; what
+/// is put off by closing the window, and the walk no server keeps, are for this run alone.
+#[test]
+fn a_snooze_of_a_servers_event_outlasts_a_restart() {
+    let Rig { mut app, served, local } = rig();
+    app.execute("ui.snoozeReminders", json!({"minutes": 60})).unwrap();
+    assert!(app.reminders.showing.is_empty());
+    assert_eq!(app.reminders.snoozed.len(), 1, "the walk's alone: Outlook may give the other another time");
+    let mailbox = serde_json::from_value::<Mailbox>(serde_json::to_value(&app.session.mailbox).unwrap()).unwrap();
+    for (minutes, want) in [(1, vec![local]), (60, vec![local, served])] {
+        let s = Session::at(mailbox.clone(), at(14, 12, 50) + minutes * 60, OFFSET);
+        let mut again = MailApp::new(s, Services::default());
+        again.autosave = false;
+        super::refresh(&mut again);
+        let mut showing: Vec<Id> = again.reminders.showing.iter().map(|r| r.event).collect();
+        showing.sort();
+        assert_eq!(showing, want, "{minutes}");
+    }
 }
 
 #[test]
