@@ -257,11 +257,10 @@ pub struct SyncRequest {
     /// of each goes into that mailbox's Sent Items instead of the account's own (#1660).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shared_sent: Vec<SharedSent>,
-    /// Of `folders`, those that are the Deleted Items of a mailbox shared with the account, as far
-    /// as is known here: a move into one is a deletion, which isn't made when the run's list says
-    /// that the folder is that no longer, or leaves it out (#1660).
+    /// Which moves of `ops` are deletions in a mailbox shared with the account, as far as is known
+    /// here (#1660): one isn't made when the run's list says otherwise.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub shared_bins: Vec<Id>,
+    pub shared_deletions: Vec<SharedDeletion>,
     /// The account's mail to keep offline (#653): the earliest time a message arrived
     /// (`INTERNALDATE`) for it to come down whole. Of an older one only its header and the start
     /// of its text come, for a preview ([`Message::unfetched`]); it is fetched whole when it is
@@ -331,6 +330,17 @@ pub struct SharedSent {
     /// The server's path of that mailbox's Sent Items, and the folder here that follows it.
     pub to: String,
     pub to_folder: Id,
+}
+
+/// The moves from one folder of a shared mailbox into its Deleted Items ([`SyncRequest::shared_deletions`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SharedDeletion {
+    /// The server's path of the folder the mail was in, and the folder here that is the Deleted Items.
+    pub from: String,
+    pub to_folder: Id,
+    /// Whose mailbox both are in.
+    pub owner: String,
 }
 
 /// The signed bytes a sent message went as ([`SyncResult::signed_filing`], #2657).
