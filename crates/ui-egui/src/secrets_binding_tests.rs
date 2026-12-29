@@ -465,6 +465,9 @@ fn the_secret_cache_and_the_old_names_are_used_only_where_they_are_listed() {
         // Whether the store holds the password a server just took already, before it is written
         // (`remember_dav_password`): one look.
         ("dav_secret_read.rs", "secret_cache.get(", 1),
+        // Whether the memory still holds exactly the secret a server just turned down, which
+        // `forget_kept_secret` lets go of only then (#3285): one look.
+        ("secret_write.rs", "secret_cache.get(", 1),
         // A removed Google account's refresh token, taken to be revoked at Google (#2196): one
         // read under its own name, one look before the store is asked, and one look at the old
         // name for its address, whose entry is never sent (`google_grants_held`/`_stored`).

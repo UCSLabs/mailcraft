@@ -1016,6 +1016,9 @@ fn a_password_given_during_a_refused_run_is_kept() {
             }
             drop(tx);
             poll(&mut a);
+            // (What the refusal let go of travels to the system in the write queue: look at it
+            // only once that has been taken in.)
+            crate::secret_write::tests::settle(&mut a);
             assert!(a.sync_rx.is_none() && a.ews_extra.is_empty(), "the run is over");
             let case = format!("beside {beside}, cut short {cut_short}, moved {moved}, given {given:?}, elsewhere {elsewhere}");
             let refused = !moved && given.is_none();
