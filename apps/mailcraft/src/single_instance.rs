@@ -161,9 +161,12 @@ impl Claimer {
     }
 }
 
-/// `path` whole, as two spellings of one file are compared.
+/// `path` whole and with every link along it read, as far as the file system lets: a link and the
+/// file it leads to are one mailbox, not two that two windows may open at once. Where there is
+/// nothing to canonicalise (a mailbox not written yet), the lock's own spelling is used.
 fn whole_path(path: &Path) -> PathBuf {
-    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+    let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    std::fs::canonicalize(&whole).unwrap_or_else(|_| mailcraft_engine::mailbox_lock::resolved(&whole))
 }
 
 impl Guard {

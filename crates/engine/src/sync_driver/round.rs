@@ -95,6 +95,25 @@ impl RoundDriver {
         }
     }
 
+    /// Put `accounts` first in line, in this order, as they were asked for. One already waiting
+    /// comes out of wherever it was rather than keeping its place as in [`put_back`]; a turn nobody
+    /// asked for becomes the owner's when `quiet` is false, so that it may put a question to him
+    /// (his password) rather than be left out. An account named twice counts where first named.
+    pub fn put_first(&mut self, accounts: &[Id], quiet: bool) {
+        for (at, account) in accounts.iter().enumerate().rev() {
+            if accounts.iter().take(at).any(|earlier| earlier == account) {
+                continue;
+            }
+            let mut unasked = quiet;
+            if let Some(waiting) = self.queue.iter().position(|(a, _)| a == account) {
+                if let Some((_, was)) = self.queue.remove(waiting) {
+                    unasked = was && quiet;
+                }
+            }
+            self.queue.push_front((*account, unasked));
+        }
+    }
+
     /// A run under way is to be looked at for what the owner did meanwhile: true at most once in
     /// [`RUN_LOOK_MS`], and then the look is noted.
     pub fn run_look_due(&mut self, auto_sync: bool, now: f64) -> bool {

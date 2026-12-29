@@ -117,6 +117,20 @@ fn put_back_keeps_one_place_and_forgetting_accounts_clears_all_of_theirs() {
 }
 
 #[test]
+fn put_first_moves_one_already_waiting_out_of_the_middle_of_the_line() {
+    let mut r = RoundDriver::default();
+    r.begin_round(&[7, 8, 9], true);
+    // (8 waits in the middle and 7 is named twice: the owner's turn now starts the line at 8,
+    // not at the 7 that an earlier nobody's round had left there.)
+    r.put_first(&[8, 11, 7, 7], false);
+    assert_eq!(r.queue, [(8, false), (11, false), (7, false), (9, true)], "out of the middle, first, in his order");
+    r.put_first(&[12], true);
+    assert_eq!(r.queue, [(12, true), (8, false), (11, false), (7, false), (9, true)], "one nobody asks for leads nobody's");
+    r.put_first(&[9], false);
+    assert_eq!(r.queue, [(9, false), (12, true), (8, false), (11, false), (7, false)], "and the left-behind one is the owner's now");
+}
+
+#[test]
 fn a_new_mailbox_keeps_the_clock_and_drops_the_rest() {
     let mut r = RoundDriver::default();
     r.begin_auto_round(&[1], 9.0);

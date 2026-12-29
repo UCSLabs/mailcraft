@@ -356,6 +356,27 @@ fn a_mailbox_left_stays_locked_until_its_sign_ins_are_written() {
     let _ = std::fs::remove_dir_all(a.parent().unwrap());
 }
 
+/// A link and the mailbox it leads to are one file to the lock: the mailbox this window left
+/// behind, still locked for its sign-ins, is claimed and opened by the link as the very same one
+/// (CodeRabbit on #3287). Two spellings must never let two windows open one mailbox.
+#[cfg(unix)]
+#[test]
+fn a_left_mailbox_is_claimed_by_its_link_as_the_same_one() {
+    let a = temp_mailbox("claim-link");
+    let b = a.with_file_name("other.mailcraft");
+    let mine = first_of(start(&a, &[]));
+    assert!(mine.claimer().claim(&b));
+    assert!(mine.follow(Some(&b), true), "a stays behind, locked");
+    let link = b.with_file_name("a-by-link.mailcraft");
+    std::os::unix::fs::symlink(&a, &link).unwrap();
+    assert!(mine.claimer().claim(&link), "the link leads to this window's mailbox");
+    assert!(mine.follow(Some(&link), true), "opening by the link takes the held lock");
+    assert_eq!(mine.held().left.len(), 1, "only b is left behind now");
+    assert!(!mine.follow(Some(&b), false), "sign-ins written: nothing is held on");
+    drop(mine);
+    let _ = std::fs::remove_dir_all(a.parent().unwrap());
+}
+
 /// A lock taken for a mailbox the window then didn't open (it couldn't be read, the owner changed
 /// their mind) is let go of; and one taken by a window that started on no file (the sample) is
 /// held without a listener, so a later start says the file is open elsewhere.
