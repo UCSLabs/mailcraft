@@ -2306,6 +2306,36 @@ fn a_pending_delete_stays_held_until_the_server_answers() {
     assert!(ids_of("").contains(&"c-1".to_owned()), "the Delete the queue still holds stays held: {held:?}");
 }
 
+/// The account's own books carry their confirmation cursor the same way the picked public
+/// books do: their by-id windows rotate over the same cached contacts on every refresh, and a
+/// denied prefix would else spend every refresh while a deletion waiting behind it stays
+/// unseen (#1270 review round 40).
+#[test]
+fn the_own_books_confirmation_cursor_walks_with_its_own_reads() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let (mut s, account) = session();
+    s.mailbox.contact_folders.push(ContactFolder { id: 997, account, remote: String::new(), owner: FolderOwner::Own, ..Default::default() });
+    let own = RemoteContact { id: "c-w-1".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let list = ContactsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        contacts: vec![own],
+        folder: Some(RemoteContactFolder { id: String::new(), name: "Contacts".into(), owner: FolderOwner::Own, ..Default::default() }),
+        confirm_walked: 4,
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+        .unwrap();
+    let cursor_of = |s: &Session| -> u64 {
+        s.mailbox.contact_folders.iter().find(|f| f.remote.is_empty() && f.owner == FolderOwner::Own).map(|f| f.confirm_cursor).unwrap_or(u64::MAX)
+    };
+    assert_eq!(cursor_of(&s), 4, "the own book's head stands where its confirmations stopped working");
+    let request = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap();
+    let cursor = request.contact_held.as_ref().and_then(|held| held.iter().find(|b| b.book.is_empty())).map(|b| b.cursor);
+    assert_eq!(cursor, Some(4), "and the next request carries it");
+}
+
 /// A book's confirmation cursor steps from where the read began, once: the same result taken in
 /// a second time — a host that retries an apply already taken — steps it no further, nor does a
 /// read that began before another read of the book moved the head on. A step taken twice would
