@@ -1839,6 +1839,10 @@ pub struct Mailbox {
     /// server is yet to be told, oldest first ([`crate::remote_reminders::ReminderAction`], #2860).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub reminder_actions: Vec<crate::remote_reminders::ReminderAction>,
+    /// What became of changes a calendar or contacts server didn't take, in the words the owner was
+    /// told, until the owner clears them ([`crate::DavSaid`], #209).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub dav_said: Vec<crate::DavSaid>,
     /// To-dos deleted here that a Microsoft account's server (To Do) is yet to be told about,
     /// oldest first ([`crate::TaskGone`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
@@ -2074,6 +2078,7 @@ impl Default for Mailbox {
             pending: Vec::new(),
             event_changes: Vec::new(),
             reminder_actions: Vec::new(),
+            dav_said: Vec::new(),
             task_gone: Vec::new(),
             rule_gone: Vec::new(),
             shared_task_lists: BTreeMap::new(),
@@ -2187,10 +2192,14 @@ pub fn held_for_moving_in(held: &str) -> bool {
 /// server is still to file in Sent Items (#1160): the owner has put it somewhere, and that move
 /// goes up as any other. Nor is what Send decided of its Digital signature its own any more
 /// ([`Message::unsigned_at_send`], #2168): put back in an Outbox, it follows the account's setting.
+/// Only a draft is written again: the HTML signature kept beside any other goes (#1652).
 fn hold_if_put_in_outbox(m: &mut Message, into_outbox: bool) {
     m.sending = false;
     m.sent_here = false;
     m.unsigned_at_send = false;
+    if !m.draft {
+        m.signature = None;
+    }
     if into_outbox {
         if m.held.is_empty() {
             m.set_held(if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.to_string(), false);
@@ -2417,6 +2426,7 @@ impl Mailbox {
         self.event_changes.retain(|change| !going.contains(&change.account));
         self.event_checks.retain(|check| !going.contains(&check.account));
         self.reminder_actions.retain(|action| !going.contains(&action.account));
+        self.dav_said.retain(|said| !going.contains(&said.account));
         self.task_gone.retain(|gone| !going.contains(&gone.account));
         self.rule_gone.retain(|gone| !going.contains(&gone.account));
         // The clear copies still looked for in its Drafts: nothing looks for them now, and each
@@ -7288,7 +7298,7 @@ impl Mailbox {
         for id in sent_copies {
             if let Some(m) = self.messages.get_mut(&id) {
                 let m = Arc::make_mut(m);
-                (m.draft, m.server_draft) = (false, None);
+                m.no_longer_draft();
             }
         }
         // What is kept about the server's copies must hang together: a UID names one message of

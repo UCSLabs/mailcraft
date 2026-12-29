@@ -139,6 +139,8 @@ mod dav_secret_read;
 mod dav_secret_read_tests;
 #[cfg(test)]
 mod dav_secrets_tests;
+#[cfg(test)]
+mod dav_send_question_tests;
 mod dav_settings;
 #[cfg(test)]
 mod dav_settings_tests;
@@ -287,6 +289,7 @@ mod leaving_tests;
 mod left_out;
 #[cfg(test)]
 mod left_out_tests;
+mod links;
 #[cfg(test)]
 mod list_keys_tests;
 #[cfg(test)]
@@ -1446,6 +1449,9 @@ pub struct UiState {
     /// On unless the owner turns it off (classic Outlook shows chips; the issue asks for
     /// pictures); kept as `attachmentPictures`.
     pub attachment_pictures: bool,
+    /// File › Options › Mail: the known tracking codes come off a link from somebody else when
+    /// the owner opens it or copies its address. On unless the owner turns it off.
+    pub remove_tracking_codes: bool,
     /// Actions for horizontal gestures on a message row.
     pub swipe_left: swipe::Action,
     pub swipe_right: swipe::Action,
@@ -1638,6 +1644,7 @@ impl Default for UiState {
             show_bcc: false,
             show_cc: false,
             attachment_pictures: true,
+            remove_tracking_codes: true,
             swipe_left: swipe::Action::None,
             swipe_right: swipe::Action::None,
             interface_size: theme::InterfaceSize::default(),
@@ -1855,6 +1862,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"value"?: bool (default: toggle)} — whether a PNG, JPEG, GIF or WebP that comes as an attachment is shown as a small picture rather than as a chip with its name, in every message (on unless turned off). Answers the switch"#,
     ),
     (
+        "ui.removeTrackingCodes",
+        "Remove Tracking Codes from Links",
+        "File › Options",
+        r#"{"value"?: bool (default: toggle)} — whether the known tracking codes come off a link from somebody else when the owner opens it or copies its address (on unless turned off). Messages, replies, forwards and saved copies keep the link as it was. An agent reads the original links, and changes this only with the owner's yes. Answers the switch"#,
+    ),
+    (
         "ui.language",
         "Interface Language",
         "File › Options",
@@ -2037,6 +2050,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Keep Categories on the Mail Server",
         "File › Info › Account Settings",
         r#"{"account": number (an IMAP account), "server": string (the one the question was about: its host, port and sign-in name), "value": bool} — the owner's answer to whether the categories given to the account's mail are kept on its mail server; until a yes, and after a no, they stay on this computer. The owner's own click only: never a script or an agent. `account.list` says the answer (`categoriesOnServer`; null: not asked yet)"#,
+    ),
+    (
+        "ui.davSend",
+        "Send My Changes to the Calendar and Contacts Server",
+        "File › Info › Calendars and Contacts",
+        r#"{"account": number, "about": string (what the question was about: the servers and the sign-in, as a hash), "calendars"?: bool, "contacts"?: bool} — the owner's answer to whether what is changed here in the account's calendars, and in its contacts, is sent to their servers; until a yes, and after a no, they can only be read here. The owner's own click only: never a script or an agent"#,
     ),
     (
         "ui.endMicrosoftSessions",
@@ -2311,7 +2330,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Help",
         r#"{"what": string, "title"?: string, "expected"?: string, "via"?: "github" (the default) | "send", "username"?: string (send), "diagnostics"?: bool, "path"?: string (github: where the diagnostics file is saved), "open"?: bool (default true)} — by hand without `what`: the Report a Problem window. send: the window, filled in with the title, what was typed and the GitHub username, for the owner to read and send with Send report; nothing is sent (only the owner's own click sends a report, never a script or an agent). Answers {"via": "send", "draft": true, "sent": false}. github: opens the repository's new-issue page in the system's browser, filled in with the title, what was typed, the version and the platform, and nothing else (never the diagnostics, never more than 8,000 characters: text that doesn't fit is refused); with `diagnostics`, the same text as `ui.copyDiagnostics` is saved to `path` (without one it is answered as `name` and `data`), to attach on the page. `open: false` only answers what would be opened. MailCraft posts nothing itself. Answers {"via", "url", "length", "saved"?, "name"?, "data"?}"#,
     ),
-    ("ui.copyLinkAddress", "Copy Link Address", "Message", r#"{"url": string} — a link's address (http, https, mailto or tel) to the clipboard"#),
+    (
+        "ui.copyLinkAddress",
+        "Copy Link Address",
+        "Message",
+        r#"{"url": string, "original"?: bool} — a link's address (http, https, mailto or tel) to the clipboard, without its tracking codes while `ui.removeTrackingCodes` is on; `original` copies it as written"#,
+    ),
     (
         "ui.checkForUpdates",
         "Check for Updates",
@@ -4025,7 +4049,8 @@ impl MailApp {
         if edited.is_some()
             && let Ok(answer) = &r
         {
-            self.say_dav_messages(answer);
+            dav_settings::say_lost(self, params.get("id").and_then(Value::as_u64).unwrap_or_default(), answer);
+            self.note_categories_answers();
         }
         // A request for the keyboard is the open signature's alone: one closed, replaced or
         // opened again (`signature.open`, `signature.close`, an undo) takes it with it (#580); one
@@ -4374,6 +4399,7 @@ impl MailApp {
                     Err(e) => return Some(Err(e)),
                 }
             }
+            "ui.removeTrackingCodes" => flip(&mut self.ui.remove_tracking_codes, p),
             "ui.attachmentPictures" => {
                 let value = match switched(p, self.ui.attachment_pictures) {
                     Ok(value) => value,
@@ -4862,6 +4888,7 @@ impl MailApp {
                     .or_else(|| meeting_dialogs::ui_command(self, id, p))
                     .or_else(|| (id == "ui.endMicrosoftSessions").then(|| self.end_microsoft_sessions()))
                     .or_else(|| categories_on_server::ui_command(self, id, p))
+                    .or_else(|| dav_settings::ui_command(self, id, p))
                     .or_else(|| favorites_sync::ui_command(self, id, p))
                     .or_else(|| approval::ui_command(self, id, p))
                     .or_else(|| graph_switch::ui_command(self, id, p))
@@ -7701,6 +7728,7 @@ impl MailApp {
     fn forget_refused_documents(&mut self) {
         self.refused_docs = RefusedReport::default();
         self.sync_problems.retain(|(a, ..)| *a != REFUSED_DOCUMENTS);
+        self.forget_dav_said();
     }
 
     /// The message box for what the owner did by hand and was refused (#152), once the frame is
@@ -7995,6 +8023,9 @@ impl MailApp {
             self.auto_replies_tick(ctx);
             // Whether an IMAP account's categories go to its server ([`categories_on_server`]).
             self.categories_question_tick();
+            // Whether changes go to an account's calendar and contacts servers ([`dav_settings`]).
+            self.dav_question_tick();
+            self.dav_said_tick();
         }
         // Snoozed mail whose Return time has come (#949).
         self.snooze_tick();

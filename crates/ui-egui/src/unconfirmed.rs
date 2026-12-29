@@ -33,14 +33,38 @@ pub struct ConfirmedMailbox {
     pub path: String,
     pub fingerprint: String,
     /// The servers the owner lets the categories of its IMAP accounts go to
-    /// ([`Account::keep_categories`]), each hashed: a yes the file has for another isn't theirs.
+    /// ([`Account::keep_categories`]), and those they let changes to calendars or contacts go to
+    /// ([`mailcraft_model::DavServer::send_calendars`]), each hashed with its
+    /// account's id: a yes the file has for another isn't theirs, nor one kept before the id was in it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<String>,
 }
 
 /// The server the account's answer lets its categories go to, as [`ConfirmedMailbox`] keeps it.
 fn categories_go_to(a: &Account) -> Option<String> {
-    a.keep_categories.as_ref().filter(|answer| answer.keep).map(|answer| digest(answer.server.as_bytes()))
+    a.keep_categories.as_ref().filter(|answer| answer.keep).map(|answer| digest(format!("categories\u{1}{}\u{1}{}", a.id, answer.server).as_bytes()))
+}
+
+/// The same of its calendar and contacts servers, for what is changed in the calendars and in the
+/// contacts.
+fn dav_goes_to(a: &Account) -> [Option<String>; 2] {
+    let to = |what: &str, yes: Option<bool>| {
+        // (By the account, as two may sign in to one server alike, the name that signs in, which is
+        // the account's address where the server has none of its own, the pinned certificate and
+        // every home.)
+        a.dav.as_ref().filter(|_| yes == Some(true)).map(|d| digest(format!("{what}\u{1}{}\u{1}{}", a.id, d.asked_about(&a.email)).as_bytes()))
+    };
+    let said = a.dav.as_ref().map(|d| (d.send_calendars, d.send_contacts)).unwrap_or_default();
+    [to("dav calendars", said.0), to("dav contacts", said.1)]
+}
+
+/// Forgets a yes to sending changes to the account's calendar and contacts servers that isn't in `known`:
+/// the owner is asked.
+fn forget_dav_yes(a: &mut Account, known: &[String]) {
+    let unknown = dav_goes_to(a).map(|yes| yes.is_some_and(|yes| !known.contains(&yes)));
+    if let Some(d) = a.dav.as_mut().filter(|_| unknown.contains(&true)) {
+        (d.send_calendars, d.send_contacts) = (None, None);
+    }
 }
 
 /// The jobs that reach servers, put aside while a mailbox is unconfirmed.
@@ -172,13 +196,13 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
 
 /// SHA-256 in hex.
 #[cfg(not(target_arch = "wasm32"))]
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     mailcraft_engine::store::Digest::of(bytes).hex()
 }
 
 /// The browser build reaches no server, so nothing there is confirmed by a fingerprint: the text itself.
 #[cfg(target_arch = "wasm32")]
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
@@ -226,7 +250,9 @@ impl MailApp {
                     if categories_go_to(a).is_some_and(|server| !confirmed.categories.contains(&server)) {
                         a.keep_categories = None;
                     }
+                    forget_dav_yes(a, &confirmed.categories);
                 }
+                self.dav_rights_follow();
                 return;
             }
         }
@@ -237,6 +263,19 @@ impl MailApp {
             a.sign_in_waits.clear();
             // (Nor is a yes to sending the categories the owner's here.)
             a.keep_categories = None;
+            // (Nor one to changing what is on its calendar and contacts servers.)
+            forget_dav_yes(a, &[]);
+        }
+        self.dav_rights_follow();
+    }
+
+    /// The contacts of an account without a yes can't be changed here, and show it.
+    fn dav_rights_follow(&mut self) {
+        let no_yes = |a: &Account| a.dav.as_ref().is_some_and(|d| d.send_contacts != Some(true));
+        let accounts: Vec<mailcraft_model::Id> =
+            self.session.mailbox.account_rows().iter().map(|r| r.account()).filter(|a| no_yes(a)).map(|a| a.id).collect();
+        for account in accounts {
+            mailcraft_engine::cmd::dav_contacts::rights_follow(&mut self.session, account);
         }
     }
 
@@ -309,12 +348,12 @@ impl MailApp {
         Ok(json!({"confirmed": true, "accounts": self.account_servers()}))
     }
 
-    /// The servers the owner's answers let categories go to.
+    /// The servers the owner's answers let categories, and changes to calendars and contacts, go to.
     fn categories_answers(&self) -> Vec<String> {
-        self.session.mailbox.accounts.iter().filter_map(categories_go_to).collect()
+        self.session.mailbox.accounts.iter().flat_map(|a| std::iter::once(categories_go_to(a)).chain(dav_goes_to(a)).flatten()).collect()
     }
 
-    /// The owner answered whether an account's categories go to its server: kept for this file, when
+    /// The owner answered whether an account's categories, or changes to its calendars, go to its server: kept for this file, when
     /// its servers were confirmed.
     pub(crate) fn note_categories_answers(&mut self) {
         let Some(path) = self.session.path.as_ref().map(|path| kept_path(&path.to_string_lossy())) else { return };
