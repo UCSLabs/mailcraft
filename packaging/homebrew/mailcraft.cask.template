@@ -1,0 +1,21 @@
+cask "mailcraft" do
+  version "{{version}}"
+  sha256 "{{dmg_sha256}}"
+
+  url "https://github.com/UCSLabs/mailcraft/releases/download/v#{version}/mailcraft-#{version}-macos-universal.dmg"
+  name "MailCraft"
+  desc "Mail, calendar, contacts and tasks program"
+  homepage "https://mailcraft.work"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  app "MailCraft.app"
+
+  zap trash: [
+    "~/Library/Application Support/MailCraft",
+    "~/Library/Caches/MailCraft",
+  ]
+end

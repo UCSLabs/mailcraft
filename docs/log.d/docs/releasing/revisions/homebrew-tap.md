@@ -1,0 +1,1 @@
+| 2026-12-22 | minor: the Homebrew tap (this repository) holds the cask and the CLI formula, rendered from each published release's checksums by `homebrew.yml`, so `brew upgrade` follows releases without a hand-edited recipe |
