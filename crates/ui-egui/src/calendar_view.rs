@@ -846,13 +846,15 @@ pub(crate) fn pick(app: &mut MailApp, calendar: Id) {
 }
 
 /// Whether a calendar is one the account may read and not change. (A calendar server's calendar
-/// that takes new events is written to from here while changes go up, although it is kept as read: #209 D6.)
+/// that takes new events is written to from here while its account's changes go up, although it is kept as read: #209 D6.)
 pub(crate) fn read_only(app: &MailApp, calendar: Id) -> bool {
     use mailcraft_engine::cmd::remote::{dav_addable, keeper};
     let mailbox = &app.session.mailbox;
     mailbox.calendar(calendar).is_some_and(|c| {
         c.is_subscribed()
-            || (!c.can_edit() && keeper(mailbox, &c.origin).is_some() && !(app.session.dav_writes_on() && dav_addable(mailbox, calendar)))
+            || (!c.can_edit()
+                && keeper(mailbox, &c.origin).is_some()
+                && !(app.session.sends_calendar_changes(c.origin.account) && dav_addable(mailbox, calendar)))
     })
 }
 
@@ -882,6 +884,10 @@ struct Item {
     /// Its calendar shows only when its owner is busy (#70): a block with no title of its own,
     /// which says how the time shows.
     free_busy: bool,
+    /// It was made or changed here and its calendar server hasn't been told yet (#209).
+    waiting: bool,
+    /// It waits, and sending changes to its server is off.
+    held: bool,
 }
 
 impl Item {
@@ -918,6 +924,7 @@ impl Item {
 /// with the block of `panes` it is drawn in.
 fn gather(app: &MailApp, from: Date, to: Date, t: &Tokens, panes: &[PaneView]) -> Vec<Item> {
     let mailbox = &app.session.mailbox;
+    let waiting = mailcraft_engine::cmd::dav_sync::waiting_events(mailbox);
     occurrences(&app.session, from, to)
         .into_iter()
         .take(MAX_ITEMS)
@@ -934,7 +941,9 @@ fn gather(app: &MailApp, from: Date, to: Date, t: &Tokens, panes: &[PaneView]) -
             let pane = pane_of(panes, ev.calendar);
             let dim = panes.get(pane).is_some_and(|pane| pane.tabs.len() > 1 && pane.front != ev.calendar);
             let free_busy = mailbox.calendar(ev.calendar).is_some_and(|c| c.rights == mailcraft_model::Rights::FreeBusy);
-            Some(Item { occ, ev, color, edge, tags, pane, dim, free_busy })
+            let waiting = waiting.contains(&ev.id);
+            let held = waiting && !app.session.sends_calendar_changes(ev.origin.account);
+            Some(Item { occ, ev, color, edge, tags, pane, dim, free_busy, waiting, held })
         })
         .collect()
 }
@@ -2329,10 +2338,15 @@ fn paint_line(p: &Painter, pos: egui::Pos2, width: f32, text: &str, font: FontId
     size.x
 }
 
-/// The small marks of an event (private, meeting, repeats, its categories), right to left from
+/// The small marks of an event (not sent yet, private, meeting, repeats, its categories), right to left from
 /// `right`. Returns where the text beside them has to stop, at or beyond `text_end` when it fits.
 fn paint_marks(p: &Painter, item: &Item, look: &Look, right: f32, text_end: f32, y: f32) -> f32 {
     let mut x = right;
+    // One not sent yet says so however narrow it is: the title gives way.
+    if item.waiting {
+        icons::paint(p, Rect::from_center_size(pos2(x - 6.0, y), vec2(12.0, 12.0)), "outbox", look.dim, look.dim);
+        x -= 14.0;
+    }
     // How much it matters comes first (a red mark for high, a blue arrow down for low, in their
     // own colours whatever the item's), then that it is held online.
     let importance = match item.ev.importance {
@@ -2551,6 +2565,17 @@ fn tooltip(ui: &mut Ui, item: &Item, twelve: bool, own: Option<&str>) {
     }
     if !state.is_empty() {
         line(ui, &state.join(" · "));
+    }
+    if item.waiting {
+        // (While nothing is sent there, it waits for more than its turn.)
+        line(
+            ui,
+            if item.held {
+                tl!("Not sent to the calendar server: sending your calendar changes is off")
+            } else {
+                tl!("Waiting to be sent to the calendar server")
+            },
+        );
     }
 }
 

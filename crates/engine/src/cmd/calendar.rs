@@ -128,9 +128,18 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
 /// document kept here (no mailbox file, too large, let go of for room, or cleared), a change could
 /// never go up, so it is refused, and the document asked for with the next read. One just made here, waiting for the read that brings its document
 /// and its ETag, is not: its change waits for that read. Nor is it deleted (`deleting`): only the
-/// document tells whether it holds more than the event shows ([`remote::dav_shown`]).
+/// document tells whether it holds more than the event shows ([`remote::dav_shown`]). Nor is one
+/// whose server doesn't say which version of it it has ([`super::dav_sync::untagged`]).
 pub(super) fn document_kept(s: &Session, e: &Event, deleting: bool) -> Result<(), CmdError> {
-    if e.origin.id.is_empty() || e.origin.change_key.is_empty() || !remote::dav_addable(&s.mailbox, e.calendar) {
+    if e.origin.id.is_empty() || !remote::dav_addable(&s.mailbox, e.calendar) {
+        return Ok(());
+    }
+    if super::dav_sync::untagged(s, e) {
+        return Err(fail(
+            "The calendar server doesn't say which version of this appointment it has, so changing or deleting it from here could undo somebody else's change: do that on the server.",
+        ));
+    }
+    if e.origin.change_key.is_empty() {
         return Ok(());
     }
     if s.path.as_deref().is_some_and(|file| super::dav_sync::raw::has(file, e.origin.account, &e.origin.id, &e.origin.change_key)) {
@@ -167,10 +176,11 @@ pub fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
 /// D6): a whole event or series, or one day of a series (which the series then skips: a change of
 /// it, as `changed` notes it), not a day changed on its own, and not a meeting (its server could
 /// send the cancellations by itself). `None` for any other event, and while nothing goes up
-/// ([`Session::dav_writes_on`]): [`changing`] looks at those.
+/// ([`Session::sends_calendar_changes`]): [`changing`] looks at those.
 fn dav_deleting(s: &Session, v: &Value) -> Result<Option<Event>, CmdError> {
     let id = target(s, v)?;
-    let Some(e) = s.mailbox.event(id).filter(|e| s.dav_writes_on() && remote::dav_addable(&s.mailbox, e.calendar)).cloned() else {
+    let Some(e) = s.mailbox.event(id).filter(|e| s.sends_calendar_changes(e.origin.account) && remote::dav_addable(&s.mailbox, e.calendar)).cloned()
+    else {
         return Ok(None);
     };
     // (The day may be the selected one: `"scope": "occurrence"` alone means that.)
@@ -491,7 +501,7 @@ pub(crate) fn next_color(mailbox: &mailcraft_model::Mailbox) -> Rgb {
 
 /// The rule `v` says. How the rule that was there (`before`) counts its days, which most callers
 /// know nothing of and don't say, stays as it was while the event repeats as often.
-fn parse_recurrence(v: &Value, before: Option<&Recurrence>) -> Result<Recurrence, CmdError> {
+pub(super) fn parse_recurrence(v: &Value, before: Option<&Recurrence>) -> Result<Recurrence, CmdError> {
     let freq = Freq::parse(p::req_str(v, "freq")?).ok_or_else(|| bad("`freq` is daily, weekly, monthly or yearly"))?;
     let mut by_day = Vec::new();
     for d in p::strings(v, "byDay").unwrap_or_default() {

@@ -52,6 +52,9 @@
 //! (#209): it asks once about `dav.example.net`, and on a yes finds two calendars and an address
 //! book there (nothing is sent). `{"click": "label"}` clicks the last thing with that label (the
 //! one in front), and `{"typePassword": "text"}` types into the password field in front.
+//! `{"host": {"dav": "waits"}}` gives the first account a stand-in calendar server with a calendar and
+//! two events, which leaves what is changed waiting; `"refuses"`, one that takes no change, and
+//! `"question"`, after one of these, puts the question an account set up before gets (nothing is sent anywhere).
 //! `{"host": {"ownKeys": true}}` lists two made-up keys of the owner's in File › Options › Security (#30).
 //! `{"host": {"printers": true}}` has two made-up printers for File › Print (#32), the first the
 //! default, as a host lists them; a job sent to one is taken and goes nowhere.
@@ -940,6 +943,13 @@ fn main() {
             }
             // Find searches a stand-in for calendar and contacts servers (#209): one question,
             // then what a yes finds.
+            if let Some(how) = said.get("dav").and_then(|v| v.as_str()) {
+                if how == "question" {
+                    harness.state_mut().stand_in_dav_answer(None);
+                } else {
+                    dav_server(harness.state_mut(), how == "refuses");
+                }
+            }
             if said.get("davFind").is_some() {
                 harness.state_mut().services.dav_find = Some(Box::new(|job: mailcraft_ui_egui::dav_find::DavFindJob| {
                     use mailcraft_ui_egui::dav_find::DavFindEvent;
@@ -1155,4 +1165,72 @@ fn step_n(harness: &mut egui_kittest::Harness<'_, MailApp>, n: usize) {
     for _ in 0..n {
         step(harness);
     }
+}
+
+/// A stand-in calendar server for the first account ("dav"): one calendar with two events today.
+fn dav_server(app: &mut MailApp, refuses: bool) {
+    use mailcraft_model::{DavCalendar, DavChange, DavDeleted, DavDownload, DavGone, DavListing, DavPutOver, DavRead, DavReadState, DavUpdated};
+    const HOME: &str = "https://dav.example.org/calendars/";
+    if app.session.path.is_none() {
+        // (The server's documents are kept beside a mailbox's file.)
+        let dir = std::env::temp_dir().join(format!("ui-shot-dav-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        app.session.path = Some(dir.join("shot.mailcraft"));
+        app.autosave = false;
+    }
+    let Some(id) = app.session.mailbox.accounts.first().map(|a| a.id) else { return };
+    // (The sample's own account is on this computer only, and has no such server.)
+    if let Ok(a) = app.session.mailbox.account_mut(id)
+        && !a.may_have_dav()
+    {
+        a.kind = mailcraft_model::AccountKind::Imap;
+    }
+    if app.session.mailbox.account(id).is_some_and(|a| a.dav.is_none()) {
+        let _ = app.run("account.davSet", serde_json::json!({"id": id, "calendarHomes": [HOME]}));
+        app.stand_in_dav_answer(Some(true));
+    }
+    let today = app.session.local_now().date.iso().replace('-', "");
+    app.services.dav = Some(Box::new(move |job: mailcraft_ui_egui::DavJob| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ask = job.ask;
+        let work = format!("{HOME}work/");
+        let event = |name: &str, title: &str, from: u32| DavChange {
+            href: format!("{work}{name}.ics"),
+            etag: "\"1\"".into(),
+            raw: Some(format!(
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{name}\r\nDTSTART:{today}T{from:02}0000Z\r\nDTEND:{today}T{:02}0000Z\r\nSUMMARY:{title}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+                from + 1
+            )),
+            gone: false,
+        };
+        let first = !ask.contacts && ask.collections.is_empty();
+        let (put, gone) = if refuses { (DavPutOver::Refused, DavGone::Refused) } else { (DavPutOver::NotNow, DavGone::NotNow) };
+        let read = |changes| DavRead {
+            href: work.clone(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "t".into(),
+            changes,
+            ..Default::default()
+        };
+        let _ = tx.send(mailcraft_ui_egui::DavDone {
+            download: DavDownload {
+                account: ask.account,
+                email: ask.email,
+                server: ask.server,
+                generation: ask.generation,
+                contacts: ask.contacts,
+                listing: first.then(|| DavListing {
+                    calendars: vec![DavCalendar { href: work.clone(), name: "Family".into(), ..Default::default() }],
+                    complete: true,
+                    capped: false,
+                }),
+                collections: if first { vec![read(vec![event("dentist", "Dentist", 16), event("piano", "Piano lesson", 18)])] } else { Vec::new() },
+                updated: ask.updates.iter().map(|u| DavUpdated { href: u.href.clone(), outcome: put }).collect(),
+                deleted: ask.deletes.iter().map(|d| DavDeleted { href: d.href.clone(), outcome: gone }).collect(),
+                ..Default::default()
+            },
+        });
+        rx
+    }));
 }
