@@ -263,6 +263,10 @@ pub struct EwsResolveResult {
     /// `error`: those it had said so of by then.)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub exist: Vec<String>,
+    /// Those it doesn't say so of and has nothing more to say about, in lower case: with an `error`,
+    /// the rest are to be asked about again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub nobodys: Vec<String>,
     /// What the account's own entry says its mailbox takes mail at besides its own address, for
     /// its organisation ([`crate::organisation`]): from the address list's entry, else (no address
     /// list, or none of the account's in it) from a look-up of its own address, which gives at
@@ -321,6 +325,7 @@ impl std::fmt::Debug for EwsResolveResult {
             .field("address_list_unchanged", &self.address_list_unchanged)
             .field("address_list_lasting", &self.address_list_lasting)
             .field("exist", &self.exist.len())
+            .field("nobodys", &self.nobodys.len())
             .field("own_addresses", &self.own_addresses.as_ref().map(Vec::len))
             .field("own_looked_up", &self.own_looked_up)
             .finish()

@@ -65,8 +65,8 @@ impl GetMailTips {
             .child(Element::new("m:MailTipsRequested").text("InvalidRecipient"))
     }
 
-    /// What the answer says of the addresses asked about. One that wasn't asked about, or that it
-    /// says nothing of, is in neither set.
+    /// What the answer says of the addresses asked about. One that wasn't asked about, that it says
+    /// nothing plain of, or that it didn't get to in time (`PendingMailTips`) is in neither set.
     pub fn answer(&self, reply: &Reply) -> Result<MailTips, Error> {
         let response = reply.response("GetMailTips").ok_or(Error::Unexpected)?;
         // (The answer has a class and a code of its own: `ErrorMailTipsDisabled`.)
@@ -83,14 +83,14 @@ impl GetMailTips {
             let email = email.to_lowercase();
             // (A list of the schema's names, with spaces between them.)
             let pending = text("PendingMailTips").split_whitespace().any(|tip| tip == "InvalidRecipient");
-            if !asked.contains(&email) {
+            if pending || !asked.contains(&email) {
                 continue;
             }
-            if pending {
-                said.pending.insert(email);
-            } else if matches!(text("InvalidRecipient"), "false" | "0") {
-                said.exist.insert(email);
-            }
+            match text("InvalidRecipient") {
+                "false" | "0" => said.exist.insert(email),
+                "true" | "1" => said.nobodys.insert(email),
+                _ => continue,
+            };
         }
         Ok(said)
     }
@@ -101,30 +101,31 @@ impl GetMailTips {
 pub struct MailTips {
     /// Somebody has them.
     pub exist: HashSet<String>,
-    /// It didn't get to them in time (`PendingMailTips`): nothing is known of them yet.
-    pub pending: HashSet<String>,
+    /// It doesn't say that somebody has them, and has nothing more to say: nobody has, or it says
+    /// that somebody has every address of their domain.
+    pub nobodys: HashSet<String>,
 }
 
 /// Counts only.
 impl std::fmt::Debug for MailTips {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MailTips").field("exist", &self.exist.len()).field("pending", &self.pending.len()).finish()
+        f.debug_struct("MailTips").field("exist", &self.exist.len()).field("nobodys", &self.nobodys.len()).finish()
     }
 }
 
-/// Which of `addresses` the server says somebody has, in lower case, asked for `sender`: a few
-/// requests one after another, until `stop`. The first thing that goes wrong ends it, a busy server
-/// too, which isn't asked again: what was said before comes with it. A server that didn't get to one
-/// of them in time counts as busy, once all have been asked about: it hasn't said that nobody has it.
+/// Which of `addresses` the server says somebody has, asked for `sender`: a few requests one after
+/// another, until `stop`. The first thing that goes wrong ends it, a busy server too, which isn't
+/// asked again: what was said before comes with it. A server that gave no answer about one of them
+/// counts as busy, once all have been asked about: it hasn't said that nobody has it.
 pub async fn which_exist<E: HttpExchange>(
     client: &Client,
     exchange: &E,
     sender: &str,
     addresses: &[String],
     stop: &AtomicBool,
-) -> (HashSet<String>, Option<Error>) {
-    let mut exist = HashSet::new();
-    let mut late = false;
+) -> (MailTips, Option<Error>) {
+    let mut known = MailTips::default();
+    let mut open = false;
     for some in addresses.chunks(EACH) {
         if stop.load(Ordering::Relaxed) {
             break;
@@ -139,15 +140,22 @@ pub async fn which_exist<E: HttpExchange>(
         let ask = GetMailTips::new(sender, &recipients);
         let said = match client.call(exchange, &ask.element()).await.and_then(|reply| ask.answer(&reply)) {
             Ok(said) => said,
-            Err(error) => return (exist, Some(error)),
+            Err(error) => return (known, Some(error)),
         };
-        late |= !said.pending.is_empty();
-        // (Nor is anything taken of a domain whose made-up address it didn't get to.)
-        let of_all = |nobody: &String| said.exist.contains(nobody) || said.pending.contains(nobody);
-        let says_nothing = |address: &str| domain_of(address).is_none_or(|domain| of_all(&format!("{NOBODY}@{domain}")));
-        exist.extend(some.iter().map(|a| a.to_lowercase()).filter(|a| said.exist.contains(a) && !says_nothing(a)));
+        for address in some.iter().map(|a| a.to_lowercase()) {
+            // (That somebody has it counts once the made-up address of its domain is nobody's.)
+            let made_up = domain_of(&address).map(|domain| format!("{NOBODY}@{domain}"));
+            let of_everybody = made_up.as_ref().is_none_or(|made_up| said.exist.contains(made_up));
+            if said.nobodys.contains(&address) || (said.exist.contains(&address) && of_everybody) {
+                known.nobodys.insert(address);
+            } else if said.exist.contains(&address) && made_up.is_some_and(|made_up| said.nobodys.contains(&made_up)) {
+                known.exist.insert(address);
+            } else {
+                open = true;
+            }
+        }
     }
-    (exist, late.then_some(Error::Busy { back_off_ms: DEFAULT_BACK_OFF_MS }))
+    (known, open.then_some(Error::Busy { back_off_ms: DEFAULT_BACK_OFF_MS }))
 }
 
 fn domain_of(address: &str) -> Option<String> {

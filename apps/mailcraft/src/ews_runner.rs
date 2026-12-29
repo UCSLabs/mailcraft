@@ -902,8 +902,8 @@ fn run_exist(request: &EwsResolveRequest, password: &str, cancel: &Arc<AtomicBoo
     };
     let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
     let addresses = request.exist.get(..MAX_ASKED_EXISTING).unwrap_or(&request.exist);
-    let (exist, error) = crate::block_on::block_on(mailcraft_ews::which_exist(&client, &transport, &request.email, addresses, cancel));
-    out.exist = exist.into_iter().collect();
+    let (known, error) = crate::block_on::block_on(mailcraft_ews::which_exist(&client, &transport, &request.email, addresses, cancel));
+    (out.exist, out.nobodys) = (known.exist.into_iter().collect(), known.nobodys.into_iter().collect());
     if let Some(error) = error {
         out.auth_refused = matches!(error, mailcraft_ews::Error::Unauthorized) && transport.auth_problem().is_none();
         out.error = Some(resolve_words(&error, transport.problem().as_ref(), transport.auth_problem()));

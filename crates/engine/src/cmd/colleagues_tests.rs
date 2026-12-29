@@ -158,6 +158,31 @@ fn a_mailbox_hidden_from_the_list_is_suggested_while_mail_comes_from_it() {
         came(&mut s, FolderKind::Inbox, hidden, 1, "Anonymous");
     }
     assert_eq!(found(&s, "alerts", &held(staff())), [hidden]);
+    // The one kept of many is the latest, whatever the order they were added here in.
+    let mut s = session();
+    sent(&mut s, hidden, 300);
+    came(&mut s, FolderKind::Inbox, hidden, 5, "Internal");
+    came(&mut s, FolderKind::Inbox, hidden, 80, "Internal");
+    for _ in 0..200 {
+        came(&mut s, FolderKind::Inbox, hidden, 1, "Anonymous");
+    }
+    s.clock.now = Some(now() + 20 * DAY);
+    assert_eq!(found(&s, "alerts", &held(staff())), [hidden]);
+}
+
+/// Mail came from more addresses than are kept track of: nobody is left out for what wasn't noted.
+#[test]
+fn an_address_whose_mail_there_was_no_room_to_note_stays() {
+    let mut s = session();
+    sent(&mut s, "alerts@example.org", 300);
+    sent(&mut s, "gone@example.org", 300);
+    came(&mut s, FolderKind::Inbox, "gone@example.org", 5, "Anonymous");
+    for n in 0..super::compose::MAX_SUGGEST_TRACKED {
+        came(&mut s, FolderKind::Inbox, &format!("n{n}@elsewhere.example"), 5, "Anonymous");
+    }
+    came(&mut s, FolderKind::Inbox, "alerts@example.org", 5, "Internal");
+    assert_eq!(found(&s, "alerts", &held(staff())), ["alerts@example.org"]);
+    assert!(found(&s, "gone", &held(staff())).is_empty(), "its mail was noted");
 }
 
 /// A contact whom only the list has under the name typed isn't cut off with those known from the
@@ -170,7 +195,13 @@ fn a_contact_the_list_names_otherwise_comes_before_the_rest_of_it() {
     people.push(person("Alice Zane", "az@example.org"));
     let emails = vec![Labeled::new("work", "az@example.org")];
     s.mailbox.add_contact(Contact { display_name: "Manager".into(), favorite: true, emails, ..Default::default() });
-    assert_eq!(suggest_beside(&s, "alice", 1, &held(people))[0].email, "az@example.org");
+    assert_eq!(suggest_beside(&s, "alice", 1, &held(people.clone()))[0].email, "az@example.org");
+    // Also when the contact has them under another of their addresses.
+    if let Some(zane) = people.last_mut() {
+        (zane.email, zane.other_addresses) = ("alice.zane@example.org".into(), vec!["az@example.org".into()]);
+    }
+    let first = suggest_beside(&s, "alice", 1, &held(people)).remove(0);
+    assert_eq!((first.email.as_str(), first.name.as_str()), ("alice.zane@example.org", "Manager"));
 }
 
 /// A mailbox can be hidden from the list: the server is asked before an address is left out.

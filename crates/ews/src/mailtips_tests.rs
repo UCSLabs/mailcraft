@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
 
-use crate::mailtips::{MAX_RECIPIENTS, NOBODY, which_exist};
+use crate::mailtips::{MAX_RECIPIENTS, MailTips, NOBODY, which_exist};
 use crate::standin::{AUTHORIZATION, StandIn, block_on};
 use crate::standin_directory::Person;
 use crate::*;
@@ -15,6 +15,11 @@ const URL: &str = "http://127.0.0.1:1/EWS/Exchange.asmx";
 const ME: &str = "me@example.org";
 
 fn ask(standin: &StandIn, addresses: &[String]) -> (HashSet<String>, Option<Error>) {
+    let (known, error) = ask_all(standin, addresses);
+    (known.exist, error)
+}
+
+fn ask_all(standin: &StandIn, addresses: &[String]) -> (MailTips, Option<Error>) {
     let client = Client::new(URL, Secret::new(AUTHORIZATION)).unwrap();
     block_on(which_exist(&client, standin, ME, addresses, &AtomicBool::new(false))).unwrap()
 }
@@ -87,7 +92,7 @@ fn a_server_that_is_busy_or_refuses_is_not_asked_again() {
     // Told to stop before it began: nothing is asked.
     let standin = organisation();
     let client = Client::new(URL, Secret::new(AUTHORIZATION)).unwrap();
-    assert_eq!(block_on(which_exist(&client, &standin, ME, &all, &AtomicBool::new(true))).unwrap(), (HashSet::new(), None));
+    assert_eq!(block_on(which_exist(&client, &standin, ME, &all, &AtomicBool::new(true))).unwrap(), (MailTips::default(), None));
     assert!(standin.state().requests.is_empty());
 }
 
@@ -96,14 +101,25 @@ fn a_server_that_is_busy_or_refuses_is_not_asked_again() {
 #[test]
 fn an_address_the_server_did_not_get_to_is_not_said_to_be_nobodys() {
     let standin = organisation();
-    let all = addresses(&["ada@example.org", "alerts@example.org"]);
+    let all = addresses(&["ada@example.org", "alerts@example.org", "gone@example.org"]);
     standin.state().tips_pending = vec!["alerts@example.org".into()];
-    let (exist, error) = ask(&standin, &all);
-    assert_eq!(exist, set(&["ada@example.org"]), "what it did say counts");
+    let (known, error) = ask_all(&standin, &all);
+    assert_eq!(known.exist, set(&["ada@example.org"]), "what it did say counts");
+    assert_eq!(known.nobodys, set(&["gone@example.org"]), "either way");
     assert!(matches!(error, Some(Error::Busy { .. })), "{error:?}");
     standin.state().tips_pending = vec![format!("{NOBODY}@example.org")];
-    let (exist, error) = ask(&standin, &all);
-    assert!(exist.is_empty() && error.is_some());
+    let (known, error) = ask_all(&standin, &all);
+    assert!(known.exist.is_empty() && known.nobodys == set(&["gone@example.org"]) && error.is_some());
+}
+
+/// Nor has one that it refuses a word about, leaves out, or answers with neither yes nor no.
+#[test]
+fn an_address_with_no_answer_is_not_said_to_be_nobodys() {
+    let standin = organisation();
+    standin.state().tips_silent = vec!["alerts@example.org".into()];
+    let (known, error) = ask_all(&standin, &addresses(&["ada@example.org", "alerts@example.org"]));
+    assert_eq!((known.exist, known.nobodys), (set(&["ada@example.org"]), HashSet::new()));
+    assert!(matches!(error, Some(Error::Busy { .. })), "{error:?}");
 }
 
 /// Only a plain "it exists" of an address that was asked about counts.
@@ -122,23 +138,25 @@ fn anything_else_a_server_says_is_not_that_it_exists() {
              xmlns:m=\"http://schemas.microsoft.com/exchange/services/2006/messages\"><s:Body><m:GetMailTipsResponse {head}\
              <m:ResponseMessages>{messages}</m:ResponseMessages></m:GetMailTipsResponse></s:Body></s:Envelope>"
         );
-        ask.answer(&Reply::parse(body.as_bytes()).unwrap()).map(|said| said.exist)
+        ask.answer(&Reply::parse(body.as_bytes()).unwrap()).map(|said| (said.exist, said.nobodys))
     };
     let fine = "ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>";
     let valid = "<t:PendingMailTips></t:PendingMailTips><t:InvalidRecipient>false</t:InvalidRecipient>";
-    assert_eq!(read(fine, &tips("Ada@example.org", valid)), Ok(set(&["ada@example.org"])));
+    let nothing = || Ok((HashSet::new(), HashSet::new()));
+    assert_eq!(read(fine, &tips("Ada@example.org", valid)), Ok((set(&["ada@example.org"]), HashSet::new())));
+    let gone = "<t:InvalidRecipient>true</t:InvalidRecipient>";
+    assert_eq!(read(fine, &tips("ada@example.org", gone)), Ok((HashSet::new(), set(&["ada@example.org"]))));
     for rest in [
-        "<t:InvalidRecipient>true</t:InvalidRecipient>",
         "<t:InvalidRecipient>maybe</t:InvalidRecipient>",
         "<t:PendingMailTips>OutOfOfficeMessage InvalidRecipient</t:PendingMailTips><t:InvalidRecipient>false</t:InvalidRecipient>",
         "<t:PendingMailTips/>",
         "",
     ] {
-        assert_eq!(read(fine, &tips("ada@example.org", rest)), Ok(HashSet::new()), "{rest}");
+        assert_eq!(read(fine, &tips("ada@example.org", rest)), nothing(), "{rest}");
     }
-    assert_eq!(read(fine, &tips("mallory@example.org", valid)), Ok(HashSet::new()), "not asked about");
+    assert_eq!(read(fine, &tips("mallory@example.org", valid)), nothing(), "not asked about");
     let refused = "<m:MailTipsResponseMessageType ResponseClass=\"Error\"><m:ResponseCode>ErrorInvalidRecipients</m:ResponseCode></m:MailTipsResponseMessageType>";
-    assert_eq!(read(fine, &[refused, &tips("alerts@example.org", valid)].concat()), Ok(set(&["alerts@example.org"])));
+    assert_eq!(read(fine, &[refused, &tips("alerts@example.org", valid)].concat()), Ok((set(&["alerts@example.org"]), HashSet::new())));
     let off = "ResponseClass=\"Error\"><m:ResponseCode>ErrorMailTipsDisabled</m:ResponseCode>";
     assert!(matches!(read(off, ""), Err(Error::Server(_))));
 }
