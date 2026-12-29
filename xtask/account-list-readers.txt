@@ -148,8 +148,6 @@ crates/mobile/src/settings.rs 2
 
 crates/mobile/src/sync.rs 4
 
-crates/ui-egui/src/address_book.rs 1
-
 crates/ui-egui/src/backstage.rs 1
 
 crates/ui-egui/src/calendar_view.rs 3

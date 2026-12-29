@@ -153,6 +153,24 @@ fn a_mailbox_hidden_from_the_list_is_suggested_while_mail_comes_from_it() {
     came(&mut s, FolderKind::Inbox, hidden, 5, "Internal");
     came(&mut s, FolderKind::Inbox, hidden, 1, "Anonymous");
     assert_eq!(found(&s, "alerts", &held(staff())), [hidden]);
+    // Nor do many.
+    for _ in 0..400 {
+        came(&mut s, FolderKind::Inbox, hidden, 1, "Anonymous");
+    }
+    assert_eq!(found(&s, "alerts", &held(staff())), [hidden]);
+}
+
+/// A contact whom only the list has under the name typed isn't cut off with those known from the
+/// list alone.
+#[test]
+fn a_contact_the_list_names_otherwise_comes_before_the_rest_of_it() {
+    let mut s = session();
+    let mut people = staff();
+    people.extend((0..30).map(|n| person(&format!("Alice {n:02}"), &format!("alice{n}@example.org"))));
+    people.push(person("Alice Zane", "az@example.org"));
+    let emails = vec![Labeled::new("work", "az@example.org")];
+    s.mailbox.add_contact(Contact { display_name: "Manager".into(), favorite: true, emails, ..Default::default() });
+    assert_eq!(suggest_beside(&s, "alice", 1, &held(people))[0].email, "az@example.org");
 }
 
 /// A mailbox can be hidden from the list: the server is asked before an address is left out.
@@ -231,6 +249,17 @@ fn a_list_speaks_for_the_organisations_domains_it_covers_and_no_other() {
     // In either list is enough.
     let both = [held(staff()), held(vec![person("Yan", "yan@example.org"), person("Zoe", "zoe@example.org")])].concat();
     assert!(found(&s, "zoe", &both).contains(&"zoe@example.org".to_string()));
+}
+
+/// A domain the owner added to the organisation's (Your Organisation) is one of them here too.
+#[test]
+fn a_domain_the_owner_added_is_the_organisations() {
+    let mut s = session();
+    sent(&mut s, "zoe@second.example", 3);
+    let lists = held([staff(), vec![person("Yan", "yan@second.example")]].concat());
+    assert_eq!(found(&s, "zoe", &lists), ["zoe@second.example"], "not known to be the organisation's");
+    s.mailbox.organisation_domains = vec!["second.example".into()];
+    assert!(found(&s, "zoe", &lists).is_empty(), "and the list doesn't have them");
 }
 
 #[test]

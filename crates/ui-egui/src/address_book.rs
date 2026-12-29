@@ -96,9 +96,9 @@ pub(crate) struct HeldList {
     /// The last download went by itself ([`Pending::quiet`]) and its password was turned down: the
     /// Address Book opened is the owner asking, so that it is tried once more at once.
     turned_down_quietly: bool,
-    /// The password a download by itself was turned down with, told apart from another without
-    /// being kept: by itself the list is asked for again only with another one, however long the
-    /// window stays open, so that it never locks the account.
+    /// The password a download by itself, or a question about who exists, was turned down with, told
+    /// apart from another without being kept: by itself nothing more is asked but with another one,
+    /// however long the window stays open, so that it never locks the account.
     refused: Option<u64>,
     pending: Option<Pending>,
     /// When the list came, or the last download was tried.
@@ -127,8 +127,6 @@ struct Existing {
     /// The last question failed: until one doesn't, the list alone counts for the addresses the
     /// server has said nothing of.
     failed: bool,
-    /// It failed for the password: none is asked before the list itself has been taken with one.
-    refused: bool,
     /// It can be asked now.
     asks: bool,
     /// `answers` as recipient suggestions ask it, and one more each time they change.
@@ -137,15 +135,16 @@ struct Existing {
 }
 
 impl Existing {
-    /// The answer to a question that has ended.
-    fn take(&mut self, now: f64) {
-        let Some((pending, about)) = &self.pending else { return };
+    /// The answer to a question that has ended; the password it was turned down with.
+    fn take(&mut self, now: f64) -> Option<u64> {
+        let (pending, about) = self.pending.as_ref()?;
         let result = match pending.rx.try_recv() {
             Ok(result) => result,
-            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Empty) => return None,
             Err(TryRecvError::Disconnected) => EwsResolveResult { error: Some(String::new()), ..Default::default() },
         };
-        (self.failed, self.refused) = (result.error.is_some(), result.auth_refused);
+        self.failed = result.error.is_some();
+        let refused = result.auth_refused.then(|| fingerprint(&pending.used.1));
         let exist: HashSet<String> = result.exist.into_iter().collect();
         for address in about {
             // (After a failure only what it had said by then is an answer.)
@@ -154,7 +153,10 @@ impl Existing {
             }
         }
         self.pending = None;
+        // (That somebody had an address before the server couldn't say holds for a while, not on.)
+        self.answers.retain(|_, (exists, at)| !*exists || now - *at < FRESH_MS);
         self.hand_over();
+        refused
     }
 
     fn hand_over(&mut self) {
@@ -402,7 +404,8 @@ impl MailApp {
             return Vec::new();
         }
         let mailbox = &self.session.mailbox;
-        let own = mailbox.accounts.iter().filter(|a| a.kind == AccountKind::Exchange && !a.is_archive() && !a.is_shared()).map(|a| a.id);
+        let rows = mailbox.account_rows();
+        let own = rows.iter().filter(|a| a.kind == AccountKind::Exchange && !a.is_archive() && !a.is_shared()).map(|a| a.id);
         own.filter(|a| has_address_list(mailbox, *a) && self.can_sync_quietly(*a) && !self.mail_signs_in_first(*a, now)).collect()
     }
 
@@ -477,8 +480,7 @@ impl MailApp {
         let session = &self.session;
         let mut gone = Vec::new();
         self.address_lists.retain(|h| {
-            let keep =
-                h.opening == opening && session.mailbox.accounts.iter().any(|a| a.id == h.account) && server_of(session, h.account) == h.server;
+            let keep = h.opening == opening && session.mailbox.account_row(h.account).is_some() && server_of(session, h.account) == h.server;
             if !keep {
                 gone.push(h.account);
             }
@@ -552,7 +554,10 @@ impl MailApp {
                     held.list = Some(list);
                     held.error = None;
                     held.version = held.version.wrapping_add(1);
-                    held.existing.at_ms = None;
+                    // (After a failure the server is let be for its hour, whatever list comes.)
+                    if !held.existing.failed {
+                        held.existing.at_ms = None;
+                    }
                 }
                 None => held.error = Some(result.error.unwrap_or_else(|| tl!("The server sent no address book").to_string())),
             }
@@ -720,21 +725,26 @@ impl MailApp {
         let may = if self.offline() { Vec::new() } else { self.wanted_by_itself(now) };
         for at in 0..self.address_lists.len() {
             let Some(h) = self.address_lists.get_mut(at) else { return };
-            h.existing.take(now);
+            h.refused = h.existing.take(now).or(h.refused);
             h.existing.asks = may.contains(&h.account) && !h.existing.failed;
-            let waits = h.existing.refused && h.existing.at_ms.is_some_and(|asked| h.confirmed_ms <= asked);
             let due = h.existing.at_ms.is_none_or(|asked| now - asked >= ASK_MS);
-            if !due || waits || !may.contains(&h.account) || h.existing.pending.is_some() || h.pending.is_some() {
+            if !due || !may.contains(&h.account) || h.existing.pending.is_some() || h.pending.is_some() {
                 continue;
             }
-            let account = h.account;
+            let (account, refused) = (h.account, h.refused);
+            // (The list's download and this sign in alike: what either was turned down with, neither
+            // sends again by itself.)
+            if refused.is_some_and(|refused| self.ews_secret(account).is_none_or(|secret| refused == fingerprint(&secret))) {
+                continue;
+            }
             let lists: Vec<(Id, Held)> = self.address_lists.iter().filter_map(|h| Some((h.account, h.held(now)?))).collect();
             let Some((_, of)) = lists.iter().find(|(a, held)| *a == account && held.fresh) else { continue };
             let all: Vec<Held> = lists.iter().map(|(_, held)| held.clone()).collect();
             let missing = missing_from(&self.session, of, &all);
             let Some(h) = self.address_lists.get_mut(at) else { return };
             let there: HashSet<&String> = missing.iter().collect();
-            h.existing.answers.retain(|address, _| there.contains(address));
+            // (One that isn't missing now may be again in the next list: what was said today stays.)
+            h.existing.answers.retain(|address, (_, at)| there.contains(address) || now - *at < REFRESH_MS);
             let mut ask: Vec<String> =
                 missing.iter().filter(|a| h.existing.answers.get(*a).is_none_or(|(_, at)| now - at >= REFRESH_MS)).cloned().collect();
             // (More than are asked about in one go: the list alone counts for the rest, today.)
@@ -744,7 +754,7 @@ impl MailApp {
             h.existing.at_ms = Some(now);
             h.existing.hand_over();
             if ask.is_empty() {
-                (h.existing.failed, h.existing.refused) = (false, false);
+                h.existing.failed = false;
                 continue;
             }
             let started = ews_exist_request(&self.session, account, ask.clone()).ok().and_then(|request| self.start_job(request, "").ok());

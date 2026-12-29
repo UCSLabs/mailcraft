@@ -91,6 +91,21 @@ fn a_server_that_is_busy_or_refuses_is_not_asked_again() {
     assert!(standin.state().requests.is_empty());
 }
 
+/// A server that didn't get to an address in time hasn't said that nobody has it, and one that didn't
+/// get to the made-up one hasn't shown that it can tell.
+#[test]
+fn an_address_the_server_did_not_get_to_is_not_said_to_be_nobodys() {
+    let standin = organisation();
+    let all = addresses(&["ada@example.org", "alerts@example.org"]);
+    standin.state().tips_pending = vec!["alerts@example.org".into()];
+    let (exist, error) = ask(&standin, &all);
+    assert_eq!(exist, set(&["ada@example.org"]), "what it did say counts");
+    assert!(matches!(error, Some(Error::Busy { .. })), "{error:?}");
+    standin.state().tips_pending = vec![format!("{NOBODY}@example.org")];
+    let (exist, error) = ask(&standin, &all);
+    assert!(exist.is_empty() && error.is_some());
+}
+
 /// Only a plain "it exists" of an address that was asked about counts.
 #[test]
 fn anything_else_a_server_says_is_not_that_it_exists() {
@@ -107,7 +122,7 @@ fn anything_else_a_server_says_is_not_that_it_exists() {
              xmlns:m=\"http://schemas.microsoft.com/exchange/services/2006/messages\"><s:Body><m:GetMailTipsResponse {head}\
              <m:ResponseMessages>{messages}</m:ResponseMessages></m:GetMailTipsResponse></s:Body></s:Envelope>"
         );
-        ask.answer(&Reply::parse(body.as_bytes()).unwrap())
+        ask.answer(&Reply::parse(body.as_bytes()).unwrap()).map(|said| said.exist)
     };
     let fine = "ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>";
     let valid = "<t:PendingMailTips></t:PendingMailTips><t:InvalidRecipient>false</t:InvalidRecipient>";

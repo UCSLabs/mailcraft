@@ -161,7 +161,59 @@ fn a_server_that_cant_say_leaves_it_to_the_list() {
     assert!(!offline.offered(GONE) && offline.asked().is_empty());
 }
 
-/// A password turned down for the question isn't sent for another before the list was taken with one.
+/// A new list doesn't shorten the wait after a failure.
+#[test]
+fn a_new_list_does_not_bring_a_question_that_failed_back_early() {
+    let mut rig = rig(&[GONE], |_| fails(false));
+    assert_eq!(rig.asked().len(), 1);
+    let version = rig.app.address_lists[0].version;
+    rig.app.address_lists[0].at_ms -= 25.0 * HOUR;
+    rig.poll();
+    assert_ne!(rig.app.address_lists[0].version, version, "another list came");
+    let begun = std::time::Instant::now();
+    while rig.app.address_lists[0].laying.is_some() {
+        assert!(begun.elapsed().as_secs() < 10, "it is laid out");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        rig.poll();
+    }
+    rig.poll();
+    assert_eq!(rig.asked().len(), 1);
+    rig.later(HOUR);
+    assert_eq!(rig.asked().len(), 2);
+}
+
+/// That somebody has an address is remembered for two days of a server that can't say, no longer.
+#[test]
+fn what_a_server_said_before_it_could_not_say_holds_for_two_days() {
+    let first = std::cell::Cell::new(true);
+    let mut rig = rig(&[HIDDEN], move |_| if first.replace(false) { says(&[HIDDEN]) } else { fails(false) });
+    rig.later(25.0 * HOUR);
+    assert_eq!(rig.asked().len(), 2);
+    assert!(rig.offered(HIDDEN), "it said so yesterday");
+    rig.later(24.0 * HOUR);
+    assert_eq!(rig.asked().len(), 3);
+    assert!(!rig.offered(HIDDEN));
+}
+
+/// An address that is in the next list and gone from the one after isn't asked about twice in a day.
+#[test]
+fn an_address_that_was_in_a_list_meanwhile_is_not_asked_about_again() {
+    let mut rig = rig(&[GONE], |_| says(&[]));
+    let sent: Vec<Id> = rig.app.session.mailbox.messages.keys().copied().collect();
+    let sent: Vec<_> = sent.into_iter().filter_map(|id| rig.app.session.mailbox.messages.remove(&id)).collect();
+    rig.app.session.mailbox_changed();
+    rig.later(HOUR);
+    for m in sent {
+        rig.app.session.mailbox.messages.insert(m.id, m);
+    }
+    rig.app.session.mailbox_changed();
+    rig.later(HOUR);
+    assert_eq!(rig.asked().len(), 1);
+    assert!(!rig.offered(GONE));
+}
+
+/// A password turned down for the question isn't sent again by itself, for another or for the list;
+/// nor is one turned down for the list sent for a question.
 #[test]
 fn a_password_turned_down_is_not_sent_again_for_a_question() {
     let mut rig = rig(&[GONE], |_| fails(true));
@@ -170,9 +222,22 @@ fn a_password_turned_down_is_not_sent_again_for_a_question() {
     assert_eq!(rig.asked().len(), 1);
     assert_eq!(rig.app.passwords.len(), 1, "and it is kept");
     assert!(!rig.app.ews_refused.contains(&rig.account) && rig.app.dialog.is_none());
-    rig.app.address_lists[0].confirmed_ms = crate::now_ms();
+    let tried = rig.app.address_lists[0].at_ms;
+    rig.app.address_lists[0].at_ms -= 25.0 * HOUR;
     rig.poll();
-    assert_eq!(rig.asked().len(), 2);
+    assert_eq!(rig.app.address_lists[0].at_ms, tried - 25.0 * HOUR, "the list isn't asked for with it");
+    // Another one typed: both go.
+    rig.app.passwords.insert(rig.account, "another invented password".into());
+    rig.poll();
+    assert!(rig.app.address_lists[0].at_ms > tried);
+    // (The question waits for the list that came, which is laid out on a thread of its own.)
+    rig.later(2.0 * HOUR);
+    let begun = std::time::Instant::now();
+    while rig.asked().len() < 2 {
+        assert!(begun.elapsed().as_secs() < 10, "the question goes too");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        rig.poll();
+    }
 }
 
 #[test]
