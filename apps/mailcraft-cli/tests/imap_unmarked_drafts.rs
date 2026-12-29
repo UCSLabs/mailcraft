@@ -6,14 +6,10 @@
 //! invented mail only.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[allow(dead_code)]
-#[path = "../../../crates/net/src/fake.rs"]
-mod fake;
-
-use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{apply_sync, sync_request};
 use mailcraft_model::{FolderKind, Id, Mailbox, Message};
+use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
 use serde_json::json;
 
 const PASSWORD: &str = "hunter2";

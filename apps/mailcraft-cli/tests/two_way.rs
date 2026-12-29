@@ -6,18 +6,14 @@
 //! This is the only place the three meet (the network crate can't depend on the engine), so it
 //! lives with the command line program, which runs the same loop.
 #![cfg(not(target_arch = "wasm32"))]
-#![allow(dead_code)]
-
-#[path = "../../../crates/net/src/fake.rs"]
-mod fake;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{SyncTotals, apply_sync, apply_sync_part, sync_request, unpushed};
 use mailcraft_model::sync::{SENT_SIGNED_COPY_MARKER, SyncRequest};
 use mailcraft_model::{Account, FlagStatus, FolderKind, Id, Mailbox};
+use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
 use serde_json::{Value, json};
 
 const PASSWORD: &str = "hunter2";

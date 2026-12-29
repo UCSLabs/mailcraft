@@ -6,17 +6,13 @@
 //! the same mailbox, with the mail here twice and the first folder waiting for good. Against the
 //! in-process fake IMAP server; every message is invented and nothing leaves this machine.
 #![cfg(not(target_arch = "wasm32"))]
-#![allow(dead_code)]
-
-#[path = "../../../crates/net/src/fake.rs"]
-mod fake;
 
 use std::sync::atomic::AtomicBool;
 
-use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{SyncTotals, apply_sync, apply_sync_part, sync_request};
 use mailcraft_model::{Address, Body, FolderKind, Id, Mailbox, Message, Pending};
+use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use serde_json::{Value, json};
 
 const PASSWORD: &str = "hunter2";

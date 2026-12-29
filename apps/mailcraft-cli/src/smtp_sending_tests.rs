@@ -4,19 +4,15 @@
 //! against the strict Graph stand-in and the fake SMTP server. It goes over SMTP once and never
 //! through Graph; without a token for it, it waits with why; the owner is asked once for a missing
 //! permission. Nothing here leaves this machine; every name, token and message is invented.
-#![allow(dead_code)]
-
-#[path = "../../../crates/net/src/fake.rs"]
-mod fake;
 
 use std::cell::{Cell, RefCell};
 
-use fake::{Fake, FakeSmtp, SmtpWorld};
 use mailcraft_engine::Session;
 use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::{SendDone, SendOutcome, Tokens};
 use mailcraft_model::{Account, Directory, FolderKind, Id, Mailbox, Message, OAuth, OAuthProvider};
 use mailcraft_net::NetError;
+use mailcraft_net::fake::{Fake, FakeSmtp, SmtpWorld};
 use mailcraft_net::graph::standin::{StandIn, TOKEN, allow_loopback_tokens, route_smtp};
 use mailcraft_net::oauth::SmtpTokens;
 use serde_json::json;

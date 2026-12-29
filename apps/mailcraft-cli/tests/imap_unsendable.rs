@@ -4,14 +4,10 @@
 //! and goes once the address is put right (#1686). Fake servers and invented mail only.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[allow(dead_code)]
-#[path = "../../../crates/net/src/fake.rs"]
-mod fake;
-
-use fake::{Fake, FakeSmtp, SmtpWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{apply_sync, sync_request};
 use mailcraft_model::{Id, Mailbox};
+use mailcraft_net::fake::{Fake, FakeSmtp, SmtpWorld};
 use serde_json::json;
 
 const PASSWORD: &str = "hunter2";

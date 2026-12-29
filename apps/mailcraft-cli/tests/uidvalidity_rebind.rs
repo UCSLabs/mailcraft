@@ -7,17 +7,13 @@
 //! in a later piece: neither is deleted or moved on the server, and the owner is told. One copy
 //! alone gets the change. Nothing here leaves this machine; every message is invented.
 #![cfg(not(target_arch = "wasm32"))]
-#![allow(dead_code)]
-
-#[path = "../../../crates/net/src/fake.rs"]
-mod fake;
 
 use std::sync::atomic::AtomicBool;
 
-use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{SyncTotals, apply_sync_part, sync_request};
 use mailcraft_model::{FolderKind, Id, Mailbox};
+use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use serde_json::json;
 
 const PASSWORD: &str = "hunter2";

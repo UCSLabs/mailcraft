@@ -8,19 +8,15 @@
 //! it there, and one whose answer was lost is found again rather than made twice. Nothing here
 //! leaves this machine; every message is invented.
 #![cfg(not(target_arch = "wasm32"))]
-#![allow(dead_code)]
-
-#[path = "../../../crates/net/src/fake.rs"]
-mod fake;
 
 use std::sync::atomic::AtomicBool;
 
-use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{apply_sync, sync_request};
 use mailcraft_engine::cmd::graph_mail::{apply_graph_fetch, apply_graph_mail, graph_fetch_request, graph_mail_request};
 use mailcraft_model::sync::SyncResult;
 use mailcraft_model::{Address, Body, FolderKind, Id, Mailbox, Message};
+use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_net::graph::standin::{StandIn, TOKEN};
 use serde_json::{Value, json};
 

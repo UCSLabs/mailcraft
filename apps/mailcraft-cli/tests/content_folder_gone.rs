@@ -6,15 +6,10 @@
 //! a folder that is there but can't be read, or a mailbox out of reach, asks for nothing. The last
 //! message is a draft, which comes again as the rest does.
 #![cfg(not(target_arch = "wasm32"))]
-#![allow(dead_code)]
-
-#[path = "../../../crates/net/src/fake.rs"]
-mod fake;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_engine::cmd::account::{apply_sync, sync_request};
 use mailcraft_engine::cmd::imap_fetch::{apply_imap_fetch, imap_fetch_request};
 use mailcraft_engine::cmd::jmap_mail::{apply_jmap_fetch, apply_jmap_mail, jmap_fetch_request, jmap_mail_request};
@@ -23,6 +18,7 @@ use mailcraft_engine::{Session, store};
 use mailcraft_jmap::standin::{SESSION, StandIn, TOKEN};
 use mailcraft_jmap::{Connection, Credentials, block_on, fetch, sync_mail};
 use mailcraft_model::{FlagStatus, Id, Mailbox, Message};
+use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use serde_json::json;
 
 const ME: &str = "ada@example.org";

@@ -6,16 +6,12 @@
 //! marked read on the server), once; what the owner did to them stays, nothing comes twice, and
 //! a message whose own bytes are broken isn't downloaded at every run. Every message is invented.
 #![cfg(not(target_arch = "wasm32"))]
-#![allow(dead_code)]
 
-#[path = "../../../crates/net/src/fake.rs"]
-mod fake;
-
-use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{apply_sync, sync_request};
 use mailcraft_engine::cmd::imap_again::{MAX_AGAIN, mark_unreadable};
 use mailcraft_model::{FlagStatus, Id, Mailbox};
+use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use serde_json::json;
 
 const PASSWORD: &str = "hunter2";

@@ -7,17 +7,13 @@
 //! is not taken for one the server has. Fake servers and invented mail only.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[allow(dead_code)]
-#[path = "../../../crates/net/src/fake.rs"]
-mod fake;
-
 use std::sync::atomic::AtomicBool;
 
-use fake::{Fake, FakeImap, FakeMailbox, FakeSmtp, ImapWorld, SmtpWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{SyncTotals, apply_sync, apply_sync_part, sync_request};
 use mailcraft_model::sync::SyncResult;
 use mailcraft_model::{FolderKind, Id, Mailbox, Message, Pending, Queued};
+use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
 use serde_json::json;
 
 const PASSWORD: &str = "hunter2";
@@ -484,7 +480,7 @@ fn file_elsewhere(world: &mut ImapWorld, count: u32, gap: u32) {
     let sent = world.mailbox("Sent");
     let last = sent.messages.iter().map(|m| m.uid).max().unwrap_or(0).saturating_add(gap);
     sent.messages.extend((1..=count).map(|n| {
-        fake::FakeMessage {
+        FakeMessage {
             uid: last + n,
             flags: "\\Seen".into(),
             internal_date: " 7-Jul-2025 09:00:00 +0000".into(),
@@ -535,7 +531,7 @@ fn an_ordinary_send_reads_no_header_of_older_mail_that_is_not_kept_here() {
             world.uidplus = uidplus;
             world.search_blind_to = vec!["Message-ID".into(), "X-MailCraft-Place".into()];
             world.mailbox("Sent").messages.extend((1..=540).map(|n| {
-                fake::FakeMessage {
+                FakeMessage {
                     uid: n,
                     flags: "\\Seen".into(),
                     internal_date: " 7-Jul-2025 09:00:00 +0000".into(),
@@ -959,18 +955,13 @@ fn a_copy_whose_append_always_drops_the_connection_neither_retries_for_ever_nor_
     rig.imap.world().hang_up_on = Some("APPEND".into());
     rig.sync();
     let mail = b"From: kit@example.org\r\nTo: ada@example.org\r\nSubject: Still arriving\r\nMessage-ID: <arriving@example.org>\r\nDate: Mon, 7 Jul 2025 09:00:00 +0000\r\n\r\nHello.\r\n";
-    let inbox = fake::FakeMessage {
-        uid: 0,
-        flags: String::new(),
-        internal_date: " 7-Jul-2025 09:00:00 +0000".into(),
-        body: mail.to_vec(),
-        claimed_size: None,
-    };
+    let inbox =
+        FakeMessage { uid: 0, flags: String::new(), internal_date: " 7-Jul-2025 09:00:00 +0000".into(), body: mail.to_vec(), claimed_size: None };
     {
         let mut world = rig.imap.world();
         let inbox_box = world.mailbox("INBOX");
         let uid = inbox_box.messages.iter().map(|m| m.uid).max().unwrap_or(0) + 100;
-        inbox_box.messages.push(fake::FakeMessage { uid, ..inbox });
+        inbox_box.messages.push(FakeMessage { uid, ..inbox });
     }
     let mut said = Vec::new();
     for _ in 0..8 {
@@ -1084,7 +1075,7 @@ fn arrive(rig: &Rig, subject: &str) {
     let mut world = rig.imap.world();
     let inbox = world.mailbox("INBOX");
     let uid = inbox.messages.iter().map(|m| m.uid).max().unwrap_or(0) + 100;
-    inbox.messages.push(fake::FakeMessage {
+    inbox.messages.push(FakeMessage {
         uid,
         flags: String::new(),
         internal_date: " 7-Jul-2025 09:00:00 +0000".into(),
@@ -1567,7 +1558,7 @@ fn a_copy_the_server_files_late(off: &str) {
         let mut world = rig.imap.world();
         let sent = world.mailbox("Sent");
         let uid = sent.messages.iter().map(|m| m.uid).max().unwrap_or(0) + 100;
-        sent.messages.push(fake::FakeMessage {
+        sent.messages.push(FakeMessage {
             uid,
             flags: "\\Seen".into(),
             internal_date: " 7-Jul-2025 09:00:00 +0000".into(),
@@ -1632,7 +1623,7 @@ fn other_mail_in_sent(rig: &Rig) {
     let mut world = rig.imap.world();
     let sent = world.mailbox("Sent");
     let uid = sent.messages.iter().map(|m| m.uid).max().unwrap_or(0) + 100;
-    sent.messages.push(fake::FakeMessage {
+    sent.messages.push(FakeMessage {
         uid,
         flags: "\\Seen".into(),
         internal_date: " 7-Jul-2025 09:00:00 +0000".into(),

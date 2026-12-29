@@ -4,15 +4,11 @@
 //! engine's request and answer with `mailcraft_net::sync` in between, against the in-process fake
 //! server.
 #![cfg(not(target_arch = "wasm32"))]
-#![allow(dead_code)]
 
-#[path = "../../../crates/net/src/fake.rs"]
-mod fake;
-
-use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{answer_categories, apply_sync, sync_request, unpushed};
 use mailcraft_model::{Id, Mailbox};
+use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use serde_json::{Value, json};
 
 const PASSWORD: &str = "hunter2";

@@ -7,18 +7,14 @@
 //! what the IMAP server has once the push is in). All five are kept. Nothing here leaves this
 //! machine; every message is invented.
 #![cfg(not(target_arch = "wasm32"))]
-#![allow(dead_code)]
-
-#[path = "../../../crates/net/src/fake.rs"]
-mod fake;
 
 use std::sync::atomic::AtomicBool;
 
-use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{apply_sync, sync_request};
 use mailcraft_engine::cmd::graph_mail::{apply_graph_mail, graph_mail_request};
 use mailcraft_model::{AccountKind, FlagStatus, FolderKind, Id, Security, Server};
+use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_net::graph::standin::{StandIn, TOKEN};
 use serde_json::{Value, json};
 
