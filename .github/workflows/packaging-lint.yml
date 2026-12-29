@@ -1,5 +1,6 @@
 # Quick static checks for the release pipeline (seconds, no Rust build): workflow syntax,
-# packaging shell/PowerShell scripts, and the Linux desktop/AppStream/Flatpak metadata. A release-note
+# packaging shell/PowerShell scripts, and the Linux desktop/AppStream/Flatpak metadata. And that the
+# macOS Share menu extension compiles: nothing else does that before a release. A release-note
 # fragment alone doesn't run it (`cargo xtask ci` checks that the fragments join).
 name: Packaging lint
 
@@ -22,3 +23,14 @@ jobs:
   lint:
     # Pinned to a full commit SHA of the shared workflow's main branch; it is moved by hand in a pull request of its own, and a person reads the change before merging.
     uses: storytold/craft-common-actions/.github/workflows/packaging-lint.yml@54bbff3c23ce7cdc47b9c1673e822427f4a49853 # main # zizmor: ignore[ref-version-mismatch]
+  share-extension:
+    name: macOS Share menu extension
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile it for both processors
+        run: |
+          for arch in aarch64 x86_64; do bash packaging/macos/share/build.sh "$arch" "$RUNNER_TEMP/MailCraftShare-$arch"; done
+          plutil -lint packaging/macos/share/Info.plist.in packaging/macos/share/entitlements.plist packaging/macos/Info.plist.in

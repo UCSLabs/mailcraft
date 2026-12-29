@@ -873,7 +873,15 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   gives checked before anything of that size is read: at most 200 files, 64 MB each and 256 MB
   together, 100,000 characters of text, 20 web addresses, each `http` or `https`; names lose their
   folders and the text its control characters (`mailcraft_engine::shared`). No web address opens
-  one. Another user can't reach the window: the key file is not theirs to read. A start that finds the lock held but nobody answering says MailCraft is
+  one. On macOS the extension in the system's Share menu makes such a file
+  (`packaging/macos/share`). It is a program of its own in the app's bundle, in Apple's sandbox,
+  with one permission beside it: reading what the owner shares with it. It has none for the network,
+  looks into nothing, and gives the file to the MailCraft it is part of and to no other. It runs only
+  when the owner picks MailCraft in the Share menu, where macOS lists it once the owner has switched
+  it on. The file lies in the extension's own folder, readable by this user alone; MailCraft removes
+  it as soon as it has read it, that folder's files and no others (`shared_in::let_go`), and the
+  extension removes what is left there after a day. Another user can't reach the window: the key
+  file is not theirs to read. A start that finds the lock held but nobody answering says MailCraft is
   already open and does not open the mailbox twice; a crashed run's lock is gone, and its stale
   `.instance` is replaced. The sample mailbox and a run without preferences that names no
   `--mailbox` take no lock and don't listen at the start (`apps/mailcraft/src/single_instance.rs`). A

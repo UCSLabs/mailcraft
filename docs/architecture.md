@@ -58,8 +58,9 @@ egui, eframe, winit or rfd.
 | apps | `mailcraft-android` | Android app: a Gradle project (Kotlin, Jetpack Compose, minSdk 29) over the Rust library of `crates/mobile`, which `cargo-ndk` builds for arm64-v8a and x86_64; UniFFI's Kotlin bindings are generated from it at build time. Not a Cargo member; `cargo xtask mobile` builds, lints (Android Lint and detekt, both as errors) and tests it, and checks the licences of what ships and that no Google Play Services or Firebase is in it; an instrumented test runs it end to end on an emulator against the Graph stand-in, weekly and at release ([android.md](android.md)) |
 
 Languages: the program is Rust. Kotlin is allowed only under `apps/mailcraft-android` and Swift only
-under `apps/mailcraft-ios`, for the interface and the platform layer (what the system gives the program:
-credential store, browser, files, notifications, clock). They never parse anything that comes from
+under `apps/mailcraft-ios` and `packaging/macos/share` (the Share menu extension of macOS, a program of
+its own that only copies what was shared into a file for MailCraft), for the interface and the platform
+layer (what the system gives the program: credential store, browser, files, notifications, clock). They never parse anything that comes from
 outside: messages, server answers and files are read by Rust, which gives the apps typed records and
 display blocks. Their lint is part of the build and enforces never-crash (no `!!`, no `lateinit` where it
 can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`).

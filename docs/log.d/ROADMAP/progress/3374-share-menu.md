@@ -1,0 +1,1 @@
+| 2026-12-29 | #3374, second part: MailCraft is in the Share menu of macOS, once switched on in System Settings: files, web pages and text shared from another program start a new message, with nobody filled in and nothing sent |

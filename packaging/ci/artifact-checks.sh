@@ -245,6 +245,9 @@ macos() {
   unpack_macos
   dmg="$(one 'mailcraft-[0-9]*-macos-universal.dmg')"
   macho "$mnt/MailCraft.app" "$mnt/MailCraft.app/Contents/MacOS/MailCraft" "macos/MailCraft.app"
+  # (The Share menu extension, #3374: releases before it have none.)
+  local share="$mnt/MailCraft.app/Contents/PlugIns/MailCraftShare.appex"
+  [[ ! -d "$share" ]] || macho "$share" "$share/Contents/MacOS/MailCraftShare" "macos/MailCraftShare.appex"
   spctl -a -vv -t exec "$mnt/MailCraft.app" >"$work/g" 2>&1 || true
   say DASA-3.2.1 "macos/MailCraft.app" "accepted by Gatekeeper as notarized" has 'source=Notarized Developer ID' "$work/g"
   say DASA-3.2.1 "macos/MailCraft.app" "stapled" xcrun stapler validate -q "$mnt/MailCraft.app"

@@ -4,6 +4,9 @@
 //! a new message starts with the text and the files. A message being written is saved to Drafts
 //! first, as for a `mailto:` link; to whom the new one goes, and whether it is sent, the owner says.
 
+#[cfg(target_os = "macos")]
+use std::path::Path;
+
 use mailcraft_engine::cmd::base64_encode;
 use mailcraft_engine::shared::{self, Shared};
 use serde_json::{Value, json};
@@ -15,9 +18,34 @@ pub fn is_share(path: &str) -> bool {
     std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case(shared::EXTENSION))
 }
 
+/// The folder in `home` that the extension in macOS's Share menu (`packaging/macos/share`) writes
+/// in: its own, named after it by the system.
+#[cfg(target_os = "macos")]
+pub(crate) fn extensions_folder(home: &Path) -> std::path::PathBuf {
+    home.join("Library/Containers/io.github.billsecond.mailcraft.share/Data/tmp")
+}
+
+/// The share at `path` was read: when it is the copy the extension made for MailCraft, straight in
+/// its folder in `home`, it is no longer needed. Any other file is somebody's, and stays.
+#[cfg(target_os = "macos")]
+pub(crate) fn let_go(path: &str, home: &Path) {
+    let path = Path::new(path);
+    if path.parent() == Some(extensions_folder(home).as_path())
+        && let Err(e) = std::fs::remove_file(path)
+    {
+        // (The extension removes it a day later.)
+        log::warn!("what was shared couldn't be removed after it was read: {}", e.kind());
+    }
+}
+
 /// Start a message with what was shared in the file at `path`.
 pub(crate) fn open(app: &mut MailApp, path: &str) {
-    match read(path) {
+    let shared = read(path);
+    #[cfg(target_os = "macos")]
+    if let Some(home) = std::env::home_dir() {
+        let_go(path, &home);
+    }
+    match shared {
         Ok(shared) => start(app, shared),
         Err(e) => app.status(crate::i18n::fmt(tl!("What was shared couldn't be opened: {why}"), &[("why", &e)])),
     }

@@ -71,11 +71,13 @@ if [[ $SKIP_BUILD == 0 ]]; then
   args=()
   for t in "${TARGETS[@]}"; do args+=(--target "$t"); done
   (cd "$ROOT" && cargo build --release --locked -p mailcraft -p mailcraft-cli "${args[@]}")
+  # The Share menu extension (#3374), beside the programs.
+  for t in "${TARGETS[@]}"; do bash "$HERE/share/build.sh" "${t%%-*}" "$CARGO_TARGET_DIR/$t/release/MailCraftShare"; done
 fi
 
 # CI compiles in a job of its own (--build-only), which has no signing secret, and hands the
 # binaries by digest to a job that signs and packages them (--skip-build --no-run) without
-# running cargo or them.
+# running a compiler or them.
 if [[ $BUILD_ONLY == 1 ]]; then
   echo "==> built; signing and packaging come next"
   exit 0
@@ -83,7 +85,7 @@ fi
 
 rm -rf "$WORK"
 mkdir -p "$WORK/bin"
-for bin in mailcraft mailcraft-cli; do
+for bin in mailcraft mailcraft-cli MailCraftShare; do
   inputs=()
   for t in "${TARGETS[@]}"; do inputs+=("$CARGO_TARGET_DIR/$t/release/$bin"); done
   lipo -create -output "$WORK/bin/$bin" "${inputs[@]}"
@@ -134,8 +136,17 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" \
 plutil -lint "$APP/Contents/Info.plist"
 printf 'APPL????' >"$APP/Contents/PkgInfo"
 
+# MailCraft in the Share menu: an extension the system finds inside the app.
+SHARE="$APP/Contents/PlugIns/MailCraftShare.appex"
+mkdir -p "$SHARE/Contents/MacOS"
+cp "$WORK/bin/MailCraftShare" "$SHARE/Contents/MacOS/MailCraftShare"
+sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" "$HERE/share/Info.plist.in" >"$SHARE/Contents/Info.plist"
+plutil -lint "$SHARE/Contents/Info.plist"
+
 # Sign inside-out: nested code first, then the bundle itself (no --deep on the final signature).
-# Today the only nested code is the main executable; frameworks/helpers would be signed here too.
+# The nested code is the Share menu extension, which has entitlements of its own (the sandbox), and
+# the main executable; frameworks/helpers would be signed here too.
+sign --options runtime --entitlements "$HERE/share/entitlements.plist" "$SHARE"
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/MailCraft"
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"

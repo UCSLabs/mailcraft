@@ -217,7 +217,10 @@ while they exist: a release run's are kept a day and deleted as soon as the draf
 files, so they are there for about as long as the run takes; when the Android run failed, or the
 run failed before the draft, they stay their day, and `android-signed-aab` always does. Without the secrets the builds are unsigned
 (ad-hoc on macOS) and the scripts say so, so forks still build. The Windows files are
-signed since v0.17.0; the Apple secrets aren't set yet, so the macOS builds are signed ad hoc. There is no riscv64 Linux build, and no Flathub manifest is published.
+signed since v0.17.0; the Apple secrets aren't set yet, so the macOS builds are signed ad hoc.
+The macOS app holds a second program, the Share menu extension
+(`Contents/PlugIns/MailCraftShare.appex`, #3374): `package.sh` compiles it with Xcode's `swiftc` for
+both architectures and signs it, with its own entitlements, before the app around it. There is no riscv64 Linux build, and no Flathub manifest is published.
 
 ### Repository settings
 

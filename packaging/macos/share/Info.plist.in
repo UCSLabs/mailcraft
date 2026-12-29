@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- MailCraft in the Share menu (#3374): MailCraft.app/Contents/PlugIns/MailCraftShare.appex.
+     package.sh substitutes @VERSION@ and @SHORT_VERSION@, as in the app's own Info.plist.in; the
+     system wants the two to have the same version. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <!-- What the Share menu says. -->
+  <key>CFBundleDisplayName</key>
+  <string>MailCraft</string>
+  <key>CFBundleName</key>
+  <string>MailCraftShare</string>
+  <key>CFBundleExecutable</key>
+  <string>MailCraftShare</string>
+  <!-- Under the app's own, as the system asks. crates/ui-egui/src/shared_in.rs has it too: the
+       folder the extension writes in is named after it. -->
+  <key>CFBundleIdentifier</key>
+  <string>io.github.billsecond.mailcraft.share</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundlePackageType</key>
+  <string>XPC!</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@SHORT_VERSION@</string>
+  <key>CFBundleVersion</key>
+  <string>@SHORT_VERSION@</string>
+  <key>MailCraftVersion</key>
+  <string>@VERSION@</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>11.0</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>Copyright © the MailCraft authors. MIT OR Apache-2.0.</string>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionPointIdentifier</key>
+    <string>com.apple.share-services</string>
+    <key>NSExtensionPrincipalClass</key>
+    <string>ShareViewController</string>
+    <key>NSExtensionAttributes</key>
+    <dict>
+      <!-- When it is offered: files, pictures and films (as many as a message takes), text, and
+           web pages. -->
+      <key>NSExtensionActivationRule</key>
+      <dict>
+        <key>NSExtensionActivationSupportsFileWithMaxCount</key>
+        <integer>200</integer>
+        <key>NSExtensionActivationSupportsImageWithMaxCount</key>
+        <integer>200</integer>
+        <key>NSExtensionActivationSupportsMovieWithMaxCount</key>
+        <integer>200</integer>
+        <key>NSExtensionActivationSupportsText</key>
+        <true/>
+        <key>NSExtensionActivationSupportsWebURLWithMaxCount</key>
+        <integer>20</integer>
+      </dict>
+    </dict>
+  </dict>
+</dict>
+</plist>

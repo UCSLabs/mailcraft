@@ -183,6 +183,33 @@ fn a_signature_that_is_open_is_left_alone() {
     assert_eq!((kept.plain().trim(), links(kept.body()).len()), ("Dr Avery Quinn, Lumen Studio, second floor", 0));
 }
 
+/// The copy the Share menu's extension made is removed once it was read; a file of the kind anywhere
+/// else, one of the same name in a folder in there, and what only looks like the folder aren't
+/// touched.
+#[cfg(target_os = "macos")]
+#[test]
+fn only_the_extensions_own_copy_is_removed() {
+    use crate::shared_in::{extensions_folder, let_go};
+    let home = tempfile::tempdir().unwrap();
+    let folder = extensions_folder(home.path());
+    std::fs::create_dir_all(folder.join("deeper")).unwrap();
+    std::fs::create_dir_all(home.path().join("Desktop")).unwrap();
+    let write = |at: std::path::PathBuf| {
+        std::fs::write(&at, "MailCraft share 1\n{}\n").unwrap();
+        at
+    };
+    let (own, other) = (write(folder.join("a.mailcraftshare")), write(folder.join("b.mailcraftshare")));
+    let desktop = write(home.path().join("Desktop/a.mailcraftshare"));
+    let deeper = write(folder.join("deeper/a.mailcraftshare"));
+    for path in [&own, &desktop, &deeper, &folder.join("../../../../../Desktop/a.mailcraftshare"), &folder.join("deeper")] {
+        let_go(&path.to_string_lossy(), home.path());
+    }
+    assert!(!own.exists());
+    for path in [other, desktop, deeper] {
+        assert!(path.exists(), "{}", path.display());
+    }
+}
+
 /// A damaged one, a folder of that name and one that isn't there start nothing, and leave the
 /// message being written alone.
 #[test]
