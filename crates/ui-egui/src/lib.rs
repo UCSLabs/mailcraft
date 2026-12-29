@@ -1455,6 +1455,9 @@ pub struct UiState {
     /// Actions for horizontal gestures on a message row.
     pub swipe_left: swipe::Action,
     pub swipe_right: swipe::Action,
+    /// The two actions a message's row offers under the pointer (#1277).
+    pub row_action_upper: swipe::Action,
+    pub row_action_lower: swipe::Action,
     /// Interface size in percent: scales the whole interface on top of the system's display scale.
     pub interface_size: theme::InterfaceSize,
     /// Desktop main window geometry. Saved preferences use egui points at `interface_size`.
@@ -1647,6 +1650,8 @@ impl Default for UiState {
             remove_tracking_codes: true,
             swipe_left: swipe::Action::None,
             swipe_right: swipe::Action::None,
+            row_action_upper: swipe::Action::Flag,
+            row_action_lower: swipe::Action::Delete,
             interface_size: theme::InterfaceSize::default(),
             window: None,
             window_places: Default::default(),
@@ -1855,6 +1860,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"value"?: bool (default: toggle)} — whether a reply or a forward started in the main window opens in a window of its own rather than in the reading pane (off unless turned on; from a message's own window they always do). Answers the switch"#,
     ),
     ("ui.swipeAction", "Swipe Action", "File › Options", r#"{"direction": "left"|"right", "action": "none"|"delete"|"archive"|"read"|"flag"}"#),
+    ("ui.rowAction", "Row Action", "File › Options", r#"{"place": "upper"|"lower", "action": "none"|"delete"|"archive"|"read"|"flag"}"#),
     (
         "ui.attachmentPictures",
         "Show Picture Attachments as Pictures",
@@ -4378,6 +4384,17 @@ impl MailApp {
                     Some("left") => self.ui.swipe_left = action,
                     Some("right") => self.ui.swipe_right = action,
                     _ => return Some(Err("`direction` must be left or right".into())),
+                }
+                Ok(json!({"action": action.code()}))
+            }
+            "ui.rowAction" => {
+                let Some(action) = s("action").and_then(swipe::Action::from_code) else {
+                    return Some(Err("`action` must be none, delete, archive, read or flag".into()));
+                };
+                match s("place") {
+                    Some("upper") => self.ui.row_action_upper = action,
+                    Some("lower") => self.ui.row_action_lower = action,
+                    _ => return Some(Err("`place` must be upper or lower".into())),
                 }
                 Ok(json!({"action": action.code()}))
             }

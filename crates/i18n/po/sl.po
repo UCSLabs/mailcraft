@@ -11172,6 +11172,12 @@ msgid "Low on top"
 msgstr "Nizka na vrhu"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Lower button on a message"
+msgstr "Spodnji gumb na sporočilu"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Made by UCS Labs"
@@ -17952,6 +17958,11 @@ msgstr "Desno"
 #, fuzzy
 msgid "Right before or after: {items}"
 msgstr "Tik pred ali za: {items}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Row Action"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
@@ -27068,6 +27079,12 @@ msgid "Updating {account}"
 msgstr "Posodabljanje {account}"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Upper button on a message"
+msgstr "Zgornji gumb na sporočilu"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use Exchange instead"
@@ -27796,6 +27813,12 @@ msgstr "Shramba potrdil sistema Windows"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows hrani potrdilo in njegov zasebni ključ v vaši shrambi potrdil in vas vpraša, preden ga MailCraft uporabi."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With the pointer over a message in the list, two buttons at its end run the actions chosen here."
+msgstr "Ko je kazalec nad sporočilom na seznamu, gumba na njegovem koncu izvedeta tukaj izbrani dejanji."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

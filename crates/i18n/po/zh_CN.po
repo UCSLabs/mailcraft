@@ -11100,6 +11100,12 @@ msgid "Low on top"
 msgstr "低重要性在上"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Lower button on a message"
+msgstr "邮件下方的按钮"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Made by UCS Labs"
@@ -17861,6 +17867,11 @@ msgstr "右侧"
 #, fuzzy
 msgid "Right before or after: {items}"
 msgstr "紧接在之前或之后：{items}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Row Action"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
@@ -26862,6 +26873,12 @@ msgid "Updating {account}"
 msgstr "正在更新 {account}"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Upper button on a message"
+msgstr "邮件上方的按钮"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use Exchange instead"
@@ -27590,6 +27607,12 @@ msgstr "Windows 证书存储"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows 将证书及其私钥保存在您的证书存储中，并在 MailCraft 使用前征求您的同意。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With the pointer over a message in the list, two buttons at its end run the actions chosen here."
+msgstr "指针停在列表中的邮件上时，其末尾的两个按钮会执行此处选择的操作。"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

@@ -9228,6 +9228,11 @@ msgid "Low on top"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Lower button on a message"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "Made by UCS Labs"
 msgstr ""
@@ -14830,6 +14835,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 msgid "Right before or after: {items}"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Row Action"
 msgstr ""
 
 #. command label
@@ -22338,6 +22348,11 @@ msgid "Updating {account}"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Upper button on a message"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Use Exchange instead"
 msgstr ""
@@ -22942,6 +22957,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/security.rs
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "With the pointer over a message in the list, two buttons at its end run the actions chosen here."
 msgstr ""
 
 #. interface

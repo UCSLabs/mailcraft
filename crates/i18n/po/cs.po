@@ -11147,6 +11147,12 @@ msgid "Low on top"
 msgstr "Nízká nahoře"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Lower button on a message"
+msgstr "Dolní tlačítko u zprávy"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Made by UCS Labs"
@@ -17922,6 +17928,11 @@ msgstr "Vpravo"
 #, fuzzy
 msgid "Right before or after: {items}"
 msgstr "Těsně před nebo po: {items}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Row Action"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
@@ -27001,6 +27012,12 @@ msgid "Updating {account}"
 msgstr "Aktualizuji {account}"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Upper button on a message"
+msgstr "Horní tlačítko u zprávy"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use Exchange instead"
@@ -27729,6 +27746,12 @@ msgstr "Úložiště certifikátů Windows"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows uchovává certifikát a jeho soukromý klíč ve vašem úložišti certifikátů a před jeho použitím MailCraftem se vás zeptá."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With the pointer over a message in the list, two buttons at its end run the actions chosen here."
+msgstr "Když je ukazatel nad zprávou v seznamu, dvě tlačítka na jejím konci provedou zde vybrané akce."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

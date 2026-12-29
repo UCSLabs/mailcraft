@@ -10669,6 +10669,12 @@ msgid "Low on top"
 msgstr "Basse en haut"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Lower button on a message"
+msgstr "Bouton inférieur d’un message"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Made by UCS Labs"
@@ -17345,6 +17351,11 @@ msgstr "À droite"
 #, fuzzy
 msgid "Right before or after: {items}"
 msgstr "Juste avant ou après : {items}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Row Action"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
@@ -26323,6 +26334,12 @@ msgid "Updating {account}"
 msgstr "Mise à jour de {account}"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Upper button on a message"
+msgstr "Bouton supérieur d’un message"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use Exchange instead"
@@ -27035,6 +27052,12 @@ msgstr "Magasin de certificats Windows"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows conserve le certificat et sa clé privée dans votre magasin de certificats, et vous demande avant que MailCraft ne l'utilise."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With the pointer over a message in the list, two buttons at its end run the actions chosen here."
+msgstr "Quand le pointeur est sur un message de la liste, deux boutons à son extrémité exécutent les actions choisies ici."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

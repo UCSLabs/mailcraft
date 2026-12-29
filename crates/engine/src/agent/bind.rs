@@ -175,6 +175,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.attachmentPictures"
         | "ui.removeTrackingCodes"
         | "ui.swipeAction"
+        | "ui.rowAction"
         | "ui.updateCheck"
         | "ui.updateInstall"
         | "ui.dismissUpdateNotice"

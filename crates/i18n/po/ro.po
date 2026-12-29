@@ -11145,6 +11145,12 @@ msgid "Low on top"
 msgstr "Scăzută deasupra"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Lower button on a message"
+msgstr "Butonul de jos al unui mesaj"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Made by UCS Labs"
@@ -17920,6 +17926,11 @@ msgstr "În dreapta"
 #, fuzzy
 msgid "Right before or after: {items}"
 msgstr "Imediat înainte sau după: {items}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Row Action"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
@@ -26999,6 +27010,12 @@ msgid "Updating {account}"
 msgstr "Se actualizează {account}"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Upper button on a message"
+msgstr "Butonul de sus al unui mesaj"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use Exchange instead"
@@ -27725,6 +27742,12 @@ msgstr "Depozitul de certificate Windows"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows păstrează certificatul și cheia lui privată în depozitul dvs. de certificate și vă întreabă înainte ca MailCraft să le folosească."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With the pointer over a message in the list, two buttons at its end run the actions chosen here."
+msgstr "Cu indicatorul peste un mesaj din listă, două butoane de la capătul lui execută acțiunile alese aici."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

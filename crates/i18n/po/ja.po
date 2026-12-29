@@ -11103,6 +11103,12 @@ msgid "Low on top"
 msgstr "低を上に表示"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Lower button on a message"
+msgstr "メッセージの下のボタン"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Made by UCS Labs"
@@ -17868,6 +17874,11 @@ msgstr "右"
 #, fuzzy
 msgid "Right before or after: {items}"
 msgstr "直前または直後: {items}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Row Action"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
@@ -26873,6 +26884,12 @@ msgid "Updating {account}"
 msgstr "{account}を更新しています"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Upper button on a message"
+msgstr "メッセージの上のボタン"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use Exchange instead"
@@ -27599,6 +27616,12 @@ msgstr "Windows の証明書ストア"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows は証明書と秘密鍵を証明書ストアに保管し、MailCraft が使用する前に確認を求めます。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With the pointer over a message in the list, two buttons at its end run the actions chosen here."
+msgstr "一覧のメッセージにポインターを合わせると、行の端にある 2 つのボタンで、ここで選んだ操作を実行できます。"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

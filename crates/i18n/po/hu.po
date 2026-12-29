@@ -11107,6 +11107,12 @@ msgid "Low on top"
 msgstr "A legkevésbé fontos elöl"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Lower button on a message"
+msgstr "Alsó gomb az üzeneten"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Made by UCS Labs"
@@ -17867,6 +17873,11 @@ msgstr "Jobbra"
 #, fuzzy
 msgid "Right before or after: {items}"
 msgstr "Közvetlenül a következő előtt vagy után: {items}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Row Action"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
@@ -26903,6 +26914,12 @@ msgid "Updating {account}"
 msgstr "A {account} frissítése"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Upper button on a message"
+msgstr "Felső gomb az üzeneten"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use Exchange instead"
@@ -27629,6 +27646,12 @@ msgstr "Ablakok tanúsítványboltja"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "A Windows a tanúsítvány-boltban tartja a tanúsítványt és a privát kulcsát, és még a MailCraft használata előtt kéri Önt."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With the pointer over a message in the list, two buttons at its end run the actions chosen here."
+msgstr "Ha a mutató a lista egy üzenete fölött van, a végén lévő két gomb az itt kiválasztott műveleteket hajtja végre."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

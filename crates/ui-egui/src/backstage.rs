@@ -1218,14 +1218,20 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     };
     section(ui, tl!("Mail"), t);
     ui.label(tl!("Swipe horizontally over a message to run its chosen action. On Windows, a horizontal mouse wheel can also trigger it."));
-    for (direction, label, current) in
-        [("left", tl!("Swipe to the left"), app.ui.swipe_left), ("right", tl!("Swipe to the right"), app.ui.swipe_right)]
-    {
+    for (command, key, value, label, current) in [
+        ("ui.swipeAction", "direction", "left", tl!("Swipe to the left"), app.ui.swipe_left),
+        ("ui.swipeAction", "direction", "right", tl!("Swipe to the right"), app.ui.swipe_right),
+        ("ui.rowAction", "place", "upper", tl!("Upper button on a message"), app.ui.row_action_upper),
+        ("ui.rowAction", "place", "lower", tl!("Lower button on a message"), app.ui.row_action_lower),
+    ] {
+        if value == "upper" {
+            ui.label(tl!("With the pointer over a message in the list, two buttons at its end run the actions chosen here."));
+        }
         row(ui, label, |ui| {
-            let combo = egui::ComboBox::from_id_salt(("opt_swipe", direction)).selected_text(current.label()).show_ui(ui, |ui| {
+            let combo = egui::ComboBox::from_id_salt(("opt_swipe", value)).selected_text(current.label()).show_ui(ui, |ui| {
                 for action in crate::swipe::Action::ALL {
                     if ui.selectable_label(action == current, action.label()).clicked() {
-                        let _ = app.run("ui.swipeAction", json!({"direction": direction, "action": action.code()}));
+                        let _ = app.run(command, json!({key: value, "action": action.code()}));
                     }
                 }
             });

@@ -716,6 +716,7 @@ const SETTINGS: &[&str] = &[
     "ui.attachmentPictures",
     "ui.removeTrackingCodes",
     "ui.swipeAction",
+    "ui.rowAction",
     "ui.updateCheck",
     "ui.updateInstall",
     "ui.dismissUpdateNotice",
