@@ -101,6 +101,17 @@ impl Rig {
         sync(&mut self.s, self.account)
     }
 
+    /// A run taken in piece by piece as it comes, as the window does.
+    fn sync_in_pieces(&mut self) -> Vec<String> {
+        let mut request = sync_request(&self.s, self.account).unwrap();
+        request.password = PASSWORD.into();
+        let (mut totals, mut told) = (SyncTotals::default(), Vec::new());
+        mailcraft_net::sync_with(&request, &AtomicBool::new(false), &mut |piece| {
+            told.extend(said(&apply_sync_part(&mut self.s, &mut totals, piece).unwrap()));
+        });
+        told
+    }
+
     /// The next copy doesn't go up: the connection ends before the APPEND, or once it was made.
     fn cut(&mut self, went_up: bool) {
         let mut world = self.imap.world();
@@ -580,4 +591,57 @@ fn a_copy_moved_into_ones_own_sent_items_is_known_as_the_shared_ones_go() {
     assert_eq!(rig.titled("Moved home"), id, "here once");
     rig.sync();
     rig.at_rest(id, "Moved home", OWN_SENT);
+}
+
+/// The server's namespaces change, and with them whose mailbox a shared Sent Items is in, before
+/// the copy goes up, at first or once more: it never goes into somebody else's, but into the one
+/// that is the address's now, or else the sender's own.
+#[test]
+fn a_copy_never_goes_into_a_sent_items_that_became_somebody_elses() {
+    let teams = "Shared Folders/region@example.org/team@example.org/Sent Items";
+    let regions = "Shared Folders/region@example.org/region@example.org/Sent Items";
+    let longer = "((\"Shared Folders\" \"/\") (\"Shared Folders/region@example.org\" \"/\")) NIL";
+    for (again, has_own) in [(false, false), (false, true), (true, false), (true, true)] {
+        for in_pieces in [false, true] {
+            let case = format!("again {again}, has its own {has_own}, in pieces {in_pieces}");
+            let mut rig = Rig::with(|world| {
+                world.mailboxes.push(mailbox(teams, "\\HasNoChildren \\Sent", 51));
+                if has_own {
+                    world.mailboxes.push(mailbox(regions, "\\HasNoChildren", 52));
+                }
+            });
+            rig.send_as("region@example.org", "sendAs");
+            let id = rig.send_from("region@example.org", "Report");
+            if again {
+                rig.cut(false);
+                rig.sync();
+                rig.mend();
+                assert_eq!((rig.waits(id), rig.lies_in(id).as_str()), (true, teams), "one owner's, as the server said: {case}");
+            }
+            rig.imap.world().namespace_others = longer.into();
+            let said = if in_pieces { rig.sync_in_pieces() } else { rig.sync() };
+            let goes = if has_own { regions } else { OWN_SENT };
+            assert_eq!(rig.copies("Report"), Vec::<String>::new(), "{case}");
+            assert_eq!((said.len(), rig.lies_in(id).as_str()), (usize::from(!has_own), goes), "{case}: {said:?}");
+            assert!(said.iter().all(|line| line.contains("your own Sent Items")), "{case}: {said:?}");
+            assert_eq!(rig.sync(), Vec::<String>::new(), "{case}");
+            rig.at_rest(id, "Report", goes);
+            assert_eq!(rig.smtp.world().delivered.len(), 1);
+        }
+    }
+}
+
+/// The account's own namespace lies inside the other users', and its Sent Items there: the copy of
+/// what is sent goes into them.
+#[test]
+fn a_copy_goes_into_ones_own_sent_items_inside_the_others_namespace() {
+    let own = "Shared Folders/grace/Gesendet";
+    let answer = "* NAMESPACE ((\"\" \"/\") (\"Shared Folders/grace/\" \"/\")) ((\"Shared Folders\" \"/\")) NIL\r\n{tag} OK done\r\n";
+    let mut rig = Rig::with(|world| {
+        world.answers = vec![("NAMESPACE".into(), answer.into())];
+        world.mailbox(OWN_SENT).raw = own.into();
+    });
+    let id = rig.send_from("grace@example.org", "Mine");
+    assert_eq!(rig.sync(), Vec::<String>::new());
+    rig.at_rest(id, "Mine", own);
 }

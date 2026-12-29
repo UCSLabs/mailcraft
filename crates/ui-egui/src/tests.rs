@@ -2293,9 +2293,20 @@ fn every_rule_run_now_couldnt_run_is_in_send_receive_progress() {
     assert_eq!(lines[1..].iter().map(|l| l.trim()).collect::<Vec<_>>(), ["Rule 1: no.", "Rule 2: no.", "Rule 3: no.", "Rule 4: no.", "Rule 5: no."]);
     let rows = crate::sync_panel::rows(&a);
     assert!(rows.iter().any(|r| r.name == "Run Rules Now" && r.problems.len() == 5));
+    // As many as there can be rules, the first and the last with their reasons.
+    a.keep_refused_rules(&refused(mailcraft_model::MAX_RULES));
+    let lines = a.sync_problem_lines();
+    assert_eq!(lines.len(), mailcraft_model::MAX_RULES + 1);
+    assert_eq!((lines[1].trim(), lines.last().unwrap().trim()), ("Rule 1: no.", "Rule 500: no."));
     // The next run says anew.
     a.run("rules.run", json!({})).unwrap();
     assert!(!a.has_sync_problems());
+    // (An account's problems are bounded as before.)
+    let account = a.session.mailbox.accounts[0].id;
+    a.keep_sync_problems(account, &(1..=70).map(|i| format!("Line {i}")).collect::<Vec<_>>());
+    a.keep_sync_problems(account, &["The last".to_string()]);
+    let kept = a.account_problem_lines(account);
+    assert_eq!((kept.len(), kept.last().unwrap().as_str()), (60, "The last"));
 }
 
 /// A search says so over the list: how many it found and where; ✕ or Esc ends it (#115).
