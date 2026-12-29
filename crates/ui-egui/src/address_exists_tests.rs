@@ -166,19 +166,21 @@ fn a_server_that_cant_say_leaves_it_to_the_list() {
     assert!(!offline.offered(GONE) && offline.asked().is_empty());
 }
 
+/// How soon the window of `rig` is drawn again by itself, in seconds.
+fn wakes(rig: &Rig) -> f64 {
+    let ctx = egui::Context::default();
+    let mut delay = std::time::Duration::ZERO;
+    for _ in 0..3 {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| rig.app.wake_for_lists(ui.ctx()));
+        out.textures_delta.clear();
+        delay = out.viewport_output.values().map(|v| v.repaint_delay).min().unwrap();
+    }
+    delay.as_secs_f64()
+}
+
 /// A window nothing goes on in is drawn again when the hour after a failure is over.
 #[test]
 fn a_question_that_failed_wakes_the_window_an_hour_later() {
-    let wakes = |rig: &Rig| {
-        let ctx = egui::Context::default();
-        let mut delay = std::time::Duration::ZERO;
-        for _ in 0..3 {
-            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| rig.app.wake_for_lists(ui.ctx()));
-            out.textures_delta.clear();
-            delay = out.viewport_output.values().map(|v| v.repaint_delay).min().unwrap();
-        }
-        delay.as_secs_f64()
-    };
     let mut busy = rig(&[GONE], |_| fails(false));
     busy.poll();
     assert!((3000.0..3700.0).contains(&wakes(&busy)), "{}", wakes(&busy));
@@ -199,6 +201,7 @@ fn a_new_list_does_not_bring_a_question_that_failed_back_early() {
     assert_ne!(rig.app.address_lists[0].version, version, "another list came");
     let begun = std::time::Instant::now();
     while rig.app.address_lists[0].laying.is_some() {
+        assert!(wakes(&rig) < 1.0, "the window looks again soon");
         assert!(begun.elapsed().as_secs() < 10, "it is laid out");
         std::thread::sleep(std::time::Duration::from_millis(2));
         rig.poll();
@@ -221,6 +224,12 @@ fn what_a_server_said_before_it_could_not_say_holds_for_two_days() {
     assert_eq!(rig.asked().len(), 3);
     assert!(!rig.offered(HIDDEN));
     // Nor longer while the next question has no answer, or none can go.
+    let first = std::cell::Cell::new(true);
+    let mut rig = self::rig(&[HIDDEN], move |_| if first.replace(false) { says(&[HIDDEN]) } else { None });
+    rig.later(25.0 * HOUR);
+    assert!(rig.offered(HIDDEN) && rig.asked().len() == 2);
+    rig.later(24.0 * HOUR);
+    assert!(!rig.offered(HIDDEN), "it is still being asked");
     let first = std::cell::Cell::new(true);
     let mut rig = self::rig(&[HIDDEN], move |_| if first.replace(false) { says(&[HIDDEN]) } else { None });
     rig.later(25.0 * HOUR);
@@ -290,16 +299,17 @@ fn an_answer_is_remembered_for_a_day() {
     assert!(rig.offered(HIDDEN) && !rig.offered(GONE));
 }
 
-/// However many there are, one question is about no more than the host takes; the rest go by the
-/// list.
+/// However many there are, one question is about no more than the host takes; the rest stay until
+/// they are asked about, with the next.
 #[test]
 fn a_question_is_about_so_many_addresses_and_no_more() {
     let many: Vec<String> = (0..MAX_ASKED_EXISTING + 20).map(|n| format!("gone{n}@example.org")).collect();
     let many: Vec<&str> = many.iter().map(String::as_str).collect();
-    let mut rig = rig(&many, |_| None);
-    rig.later(2.0 * HOUR);
-    let asked = rig.asked();
-    assert_eq!((asked.len(), asked[0].len()), (1, MAX_ASKED_EXISTING));
-    let offered = many.iter().filter(|a| rig.app.address_lists[0].existing.said.asked.contains(**a)).count();
-    assert_eq!(offered, 20, "said to be asked about, so that the list counts for them");
+    let mut rig = rig(&many, |_| says(&[]));
+    let left = |rig: &Rig| many.iter().filter(|a| !rig.app.address_lists[0].existing.said.asked.contains(**a)).count();
+    assert_eq!(rig.asked().iter().map(Vec::len).collect::<Vec<_>>(), [MAX_ASKED_EXISTING]);
+    assert_eq!(left(&rig), 20, "nothing is said of the rest yet, so that nobody is left out");
+    rig.later(HOUR);
+    assert_eq!(rig.asked().iter().map(Vec::len).collect::<Vec<_>>(), [MAX_ASKED_EXISTING, 20]);
+    assert_eq!(left(&rig), 0);
 }

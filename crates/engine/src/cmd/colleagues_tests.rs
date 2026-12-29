@@ -166,6 +166,7 @@ fn a_mailbox_hidden_from_the_list_is_suggested_while_mail_comes_from_it() {
     for _ in 0..200 {
         came(&mut s, FolderKind::Inbox, hidden, 1, "Anonymous");
     }
+    assert_eq!(found(&s, "alerts", &held(staff())), [hidden]);
     s.clock.now = Some(now() + 20 * DAY);
     assert_eq!(found(&s, "alerts", &held(staff())), [hidden]);
 }
