@@ -69,6 +69,8 @@ pub const FRESH_MS: f64 = 2.0 * REFRESH_MS;
 /// How often the mail is looked over for addresses the list doesn't have and its server wasn't
 /// asked about today, in milliseconds; and how long after a question that failed one is asked again.
 pub const ASK_MS: f64 = 3600.0 * 1000.0;
+/// How soon the window looks again whether a list that came is laid out, in milliseconds.
+const LAID_OUT_MS: f64 = 100.0;
 const ROW_H: f32 = 52.0;
 const CARD_W: f32 = 720.0;
 
@@ -163,10 +165,12 @@ impl Existing {
     }
 
     /// That somebody had an address, before the server couldn't say or wasn't asked, holds for a
-    /// while, not on.
+    /// while, not on: also not while it is asked again.
     fn expire(&mut self, now: f64) {
         if self.until.is_some_and(|until| now >= until) {
-            self.answers.retain(|_, (exists, at)| !*exists || now - *at < FRESH_MS);
+            for (exists, at) in self.answers.values_mut() {
+                *exists &= now - *at < FRESH_MS;
+            }
             self.hand_over();
         }
     }
@@ -715,12 +719,14 @@ impl MailApp {
         }
     }
 
-    /// The window left open with nothing going on is drawn again when a list is next due.
+    /// The window left open with nothing going on is drawn again when a list is next due, and soon
+    /// while one that came is being laid out.
     fn wake_for_lists(&self, ctx: &egui::Context) {
         let now = crate::now_ms();
         let lists = self.address_lists.iter().filter(|h| h.pending.is_none()).map(|h| h.at_ms + h.wait_ms());
         let asks = self.address_lists.iter().filter(|h| h.existing.waits).filter_map(|h| h.existing.at_ms).map(|at| at + ASK_MS);
-        let left = lists.chain(asks).map(|at| at - now).filter(|left| *left > 0.0);
+        let laying = self.address_lists.iter().filter(|h| h.laying.is_some()).map(|_| LAID_OUT_MS);
+        let left = lists.chain(asks).map(|at| at - now).filter(|left| *left > 0.0).chain(laying);
         if let Some(left) = left.min_by(f64::total_cmp) {
             ctx.request_repaint_after(std::time::Duration::from_millis(left.min(REFRESH_MS) as u64 + 1));
         }
@@ -761,10 +767,8 @@ impl MailApp {
             h.existing.answers.retain(|address, (_, at)| there.contains(address) || now - *at < REFRESH_MS);
             let mut ask: Vec<String> =
                 missing.iter().filter(|a| h.existing.answers.get(*a).is_none_or(|(_, at)| now - at >= REFRESH_MS)).cloned().collect();
-            // (More than are asked about in one go: the list alone counts for the rest, today.)
-            for address in ask.split_off(ask.len().min(MAX_ASKED_EXISTING)) {
-                h.existing.answers.entry(address).or_insert((false, now));
-            }
+            // (More than are asked about in one go: the rest, not asked about yet, go with the next.)
+            ask.truncate(MAX_ASKED_EXISTING);
             h.existing.at_ms = Some(now);
             h.existing.hand_over();
             if ask.is_empty() {
