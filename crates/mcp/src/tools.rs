@@ -255,6 +255,8 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     // A picture's address in a message (`mail.savePicture`'s `cid:`).
     "src",
     "remote",
+    // What the server calls an event (`sync.applyEvents`' reminders), as `remote` and `id` are.
+    "event",
     "parent",
     "gone",
     "id",

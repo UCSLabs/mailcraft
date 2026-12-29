@@ -348,7 +348,9 @@ fn put_off(app: &mut MailApp, one: Option<(u64, &str)>, minutes: u64) -> usize {
         named.iter().filter(|(event, start)| !rests(*event, start)).map(|(event, occurrence)| key(app, *event, occurrence)).collect();
     for k in keys {
         // Due again once the time is up: told of again then.
-        app.reminders.announced.remove(&k);
+        // (Also when it was back from a Snooze: see [`tick`].)
+        let back = format!("{k}/");
+        app.reminders.announced.retain(|told| *told != k && !told.starts_with(&back));
         app.reminders.snoozed.insert(k, until);
     }
     // The messages' are put off in the mailbox file, so that it survives a restart. Not by an

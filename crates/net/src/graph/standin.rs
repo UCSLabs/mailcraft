@@ -470,6 +470,8 @@ pub struct State {
     /// status and the name of the error. (A method may be followed by a path, `POST /v1.0/me/mailFolders`,
     /// for the requests of that method to that address only.)
     pub fail_next: Vec<(String, u16, String)>,
+    /// What time it is, for which occurrence of a series reminds next (Unix seconds).
+    pub now: Timestamp,
     /// The `Date` header its answers carry (an IMF-fixdate: the server's clock), when set.
     pub date: Option<String>,
     /// It lets a change say whether another time may be proposed (`allowNewTimeProposals`),
@@ -2655,15 +2657,17 @@ impl State {
                 self.writable(&home.unwrap_or_default())?;
                 // The event's reminder is off, or comes up at the new time; a series' (which has the
                 // time for all its occurrences) at the new time or the next one's own.
+                let now = self.now;
                 let named = self.find(calendar, id).ok().map(|at| (at, None));
                 if let Some((at, original)) = named.or_else(|| self.occurrence_named(id).map(|(at, original)| (at, Some(original))))
                     && let Some(event) = self.events.get_mut(at)
                 {
+                    // (The next one still to come, whichever was dismissed: [MS-OXORMDR] 3.1.4.6.2.)
+                    let before = event.reminder_minutes as i64 * 60;
                     let next = original.and_then(|original| {
-                        let ahead = event.occurrences(original, original.saturating_add(400 * 86_400));
-                        ahead.into_iter().filter(|next| *next > original).min()
+                        let ahead = event.occurrences(now, now.saturating_add(400 * 86_400));
+                        ahead.into_iter().filter(|next| *next != original).map(|next| next.saturating_sub(before)).filter(|due| *due > now).min()
                     });
-                    let next = next.map(|next| next.saturating_sub(event.reminder_minutes as i64 * 60));
                     match (until, next) {
                         (None, None) if original.is_none() => event.reminder_on = false,
                         (until, next) => event.signal = until.into_iter().chain(next).min(),
@@ -2886,6 +2890,7 @@ impl StandIn {
             owner: "owner@example.org".into(),
             base: format!("http://127.0.0.1:{port}"),
             clock: 1_790_000_000,
+            now: 1_790_000_000,
             ..Default::default()
         };
         let main = state.add_calendar("Calendar", true, false);

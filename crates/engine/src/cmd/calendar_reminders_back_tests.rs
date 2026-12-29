@@ -6,13 +6,13 @@
 
 use mailcraft_model::remote::{EventResult, EventsDownload, RemoteEvent};
 use mailcraft_model::remote_reminders::{MAX_REMINDERS_SETTLED, ReminderAction, ReminderDo, ReminderState};
-use mailcraft_model::{Id, Mailbox};
+use mailcraft_model::{Freq, Id, Mailbox, Recurrence};
 use mailcraft_time::Timestamp;
 use serde_json::json;
 
 use super::tests::{OFFSET, Rig, answer, at, now, october, rig, run};
 use crate::Session;
-use crate::cmd::remote::{apply_event_outcomes, apply_events};
+use crate::cmd::remote::{apply_event_outcomes, apply_events, event_upload, events_waiting};
 use crate::cmd::view::{UpcomingFor, due_reminders, upcoming_reminders};
 
 const ONCE: &str = "AAMkOnce-1=";
@@ -298,4 +298,255 @@ fn the_reminders_still_to_come_know_what_rests() {
     assert_eq!(today(&s).len(), 1, "begun, and still to come up");
     s.clock.now = Some(at(10, 14, 13, 5));
     assert!(today(&s).is_empty());
+}
+
+/// The rig with the stand-up every day of October, reminding `minutes` before.
+fn every_day(minutes: u32) -> Rig {
+    let mut rig = rig();
+    apply_events(&mut rig.s, &daily(rig.account, minutes)).unwrap();
+    rig
+}
+
+fn daily(account: Id, minutes: u32) -> EventsDownload {
+    let mut said = october(account, None);
+    let mut days: Vec<RemoteEvent> = Vec::new();
+    for day in 5..=31 {
+        let mut one = said.events[2].clone();
+        (one.id, one.start, one.end) = (format!("AAMkSeries-1-{day}="), at(10, day, 13, 0), at(10, day, 13, 30));
+        one.original = Some(one.start);
+        days.push(one);
+    }
+    said.events.truncate(2);
+    said.events[1].recurrence = Some(Recurrence::every(Freq::Daily));
+    said.events.extend(days);
+    said.events.iter_mut().skip(1).for_each(|e| e.reminder_minutes = Some(minutes));
+    said
+}
+
+/// The days of October whose stand-up is due and doesn't rest.
+fn standups(s: &Session) -> Vec<u8> {
+    due_reminders(s, s.local_now()).into_iter().filter(|r| r.title == "Stand-up").map(|r| r.start.date.day).collect()
+}
+
+fn standup_on(series: Id, day: u8) -> serde_json::Value {
+    json!({"event": series, "occurrence": format!("2026-10-{day:02}T09:00")})
+}
+
+/// The server's one time for the whole series, `day`'s own reminder, comes with the calendar.
+fn moved_on_to(s: &mut Session, account: Id, day: u8, minutes: u32) {
+    let state = ReminderState { read_at: s.now() + 1, ..says(SERIES, at(10, day, 13, 0) - i64::from(minutes) * 60) };
+    apply_events(s, &EventsDownload { reminders: vec![state], ..daily(account, minutes) }).unwrap();
+}
+
+/// What goes up now: the days, and whether each is dismissed.
+fn goes_up(s: &Session, account: Id) -> Vec<(u8, bool)> {
+    let up = event_upload(s, account).unwrap().reminders;
+    assert_eq!(events_waiting(s, account).due, up.len(), "what waits is what goes");
+    up.iter().map(|a| (s.local(a.start).date.day, a.action == ReminderDo::Dismiss)).collect()
+}
+
+/// The review of #3505: yesterday's stand-up shows until a day after its end, beside today's; the
+/// server has one time for both, and a dismissal moves it past every one that has come up.
+#[test]
+fn answering_yesterdays_leaves_todays_here_and_in_outlook() {
+    let Rig { mut s, account, series, .. } = every_day(15);
+    assert_eq!(standups(&s), [13, 14]);
+    run(&mut s, "calendar.dismissReminder", standup_on(series, 13));
+    assert_eq!(goes_up(&s, account), [], "it would silence today's in Outlook");
+    moved_on_to(&mut s, account, 15, 15);
+    assert_eq!(standups(&s), [14]);
+    // Once today's is answered as well, the server is told of both.
+    s.clock.now = Some(now() + 120);
+    run(&mut s, "calendar.dismissReminder", standup_on(series, 14));
+    assert_eq!(goes_up(&s, account), [(13, true), (14, true)]);
+
+    // A Snooze of yesterday's would put today's off as well.
+    let Rig { mut s, account, series, .. } = every_day(15);
+    let mut snooze = standup_on(series, 13);
+    snooze["minutes"] = json!(60);
+    run(&mut s, "calendar.snoozeReminder", snooze.clone());
+    assert_eq!(goes_up(&s, account), []);
+    moved_on_to(&mut s, account, 15, 15);
+    assert_eq!(standups(&s), [14]);
+    s.clock.now = Some(now() + 3_600);
+    assert_eq!(standups(&s), [13, 14]);
+
+    // Today's put off, then yesterday's dismissed: today's comes back at its time, there and here.
+    let Rig { mut s, account, series, .. } = every_day(15);
+    snooze["occurrence"] = json!("2026-10-14T09:00");
+    run(&mut s, "calendar.snoozeReminder", snooze);
+    run(&mut s, "calendar.dismissReminder", standup_on(series, 13));
+    assert_eq!(goes_up(&s, account), [(14, false)]);
+    moved_on_to(&mut s, account, 15, 15);
+    s.clock.now = Some(now() + 3_600);
+    assert_eq!(standups(&s), [14]);
+}
+
+#[test]
+fn all_that_are_due_answered_at_once_reach_the_server() {
+    for (command, dismissed) in [("calendar.dismissReminder", true), ("calendar.snoozeReminder", false)] {
+        let Rig { mut s, account, series, .. } = every_day(15);
+        let mut all = json!({"reminders": [standup_on(series, 13), standup_on(series, 14)]});
+        if !dismissed {
+            all["minutes"] = json!(30);
+        }
+        run(&mut s, command, all);
+        assert_eq!(goes_up(&s, account), [(13, dismissed), (14, dismissed)]);
+        let told = answer(&s, account, EventResult::Done);
+        apply_event_outcomes(&mut s, &told).unwrap();
+        // The server says what was made of it, twice: both are back when they were put off to.
+        for read_at in [now() + 1, now() + 2] {
+            let signal = if dismissed { at(10, 15, 12, 45) } else { now() + 1_800 };
+            let state = ReminderState { read_at, ..says(SERIES, signal) };
+            apply_events(&mut s, &EventsDownload { reminders: vec![state], ..daily(account, 15) }).unwrap();
+        }
+        assert_eq!(standups(&s), [] as [u8; 0]);
+        s.clock.now = Some(now() + 1_800);
+        assert_eq!(standups(&s), if dismissed { vec![] } else { vec![13, 14] });
+    }
+    // Dismissed in Outlook with nothing done here: both go.
+    let Rig { mut s, account, .. } = every_day(15);
+    moved_on_to(&mut s, account, 15, 15);
+    assert_eq!(standups(&s), [] as [u8; 0]);
+}
+
+#[test]
+fn a_reminder_days_ahead_isnt_lost_to_a_later_ones_dismissal() {
+    let minutes = 2 * 1440;
+    let Rig { mut s, account, series, .. } = every_day(minutes);
+    assert_eq!(standups(&s), [13, 14, 15]);
+    run(&mut s, "calendar.dismissReminder", standup_on(series, 15));
+    assert_eq!(goes_up(&s, account), []);
+    moved_on_to(&mut s, account, 17, minutes);
+    assert_eq!(standups(&s), [13, 14]);
+}
+
+/// Noted before today's came up, and still here when it does (no connection, say).
+#[test]
+fn what_waits_to_be_told_is_held_when_the_next_one_comes_up() {
+    let Rig { mut s, account, series, .. } = every_day(15);
+    s.clock.now = Some(at(10, 14, 12, 30));
+    run(&mut s, "calendar.dismissReminder", standup_on(series, 13));
+    assert_eq!(goes_up(&s, account), [(13, true)]);
+    // (A few minutes before too: what goes up now gets there a little later.)
+    for minute in [42, 45, 55] {
+        s.clock.now = Some(at(10, 14, 12, minute));
+        assert_eq!(goes_up(&s, account), [], "{minute}");
+    }
+    // A later day's dismissal afterwards says today's was dealt with in Outlook.
+    let Rig { mut s, account, series, .. } = every_day(15);
+    s.clock.now = Some(at(10, 14, 12, 30));
+    run(&mut s, "calendar.dismissReminder", standup_on(series, 13));
+    s.clock.now = Some(now());
+    moved_on_to(&mut s, account, 15, 15);
+    assert_eq!(standups(&s), [] as [u8; 0]);
+}
+
+/// A snooze given here past the next one's reminder: the server has the earlier of the two, which is
+/// no word that this one was dismissed.
+#[test]
+fn a_snooze_past_the_next_reminder_isnt_taken_for_a_dismissal() {
+    let Rig { mut s, account, series, .. } = every_day(15);
+    s.clock.now = Some(at(10, 14, 12, 30));
+    let mut snooze = standup_on(series, 13);
+    snooze["minutes"] = json!(45);
+    run(&mut s, "calendar.snoozeReminder", snooze);
+    assert_eq!(goes_up(&s, account), [(13, false)]);
+    let told = answer(&s, account, EventResult::Done);
+    apply_event_outcomes(&mut s, &told).unwrap();
+    moved_on_to(&mut s, account, 14, 15);
+    s.clock.now = Some(at(10, 14, 13, 15));
+    assert_eq!(standups(&s), [13, 14]);
+}
+
+/// The review of #3505: put off past the time an event is looked at, it is back at its new time, for
+/// a day.
+#[test]
+fn a_snooze_long_past_the_end_comes_back() {
+    let today = at(10, 14, 13, 0);
+    let days = |n: i64| now() + n * 86_400;
+    let phone = |s: &Session| {
+        let ours = |u: &&crate::cmd::view::Upcoming| u.starts == today && u.title == "Budget review";
+        upcoming_reminders(s, s.now(), 100).iter().filter(ours).map(|u| u.at).collect::<Vec<_>>()
+    };
+    let budget = |s: &Session| due(s).contains(&"Budget review".to_string());
+    // Snoozed in Outlook for two days, and for a week; and here, the evening after, for a day.
+    for (n, here) in [(2, false), (7, false), (1, true)] {
+        let Rig { mut s, account, once, .. } = rig();
+        let mut until = days(n);
+        if here {
+            s.clock.now = Some(now() + 40_000);
+            until += 40_000;
+            run(&mut s, "calendar.snoozeReminder", json!({"event": once, "minutes": 1440}));
+        } else {
+            comes_down(&mut s, account, &[says(ONCE, until)]);
+        }
+        assert!(!budget(&s));
+        assert_eq!(phone(&s), [until]);
+        s.clock.now = Some(until - 60);
+        assert!(!budget(&s) && phone(&s) == [until], "{n}");
+        // (Still asked about: it may have been dismissed in Outlook since.)
+        assert!(s.calendar_asks(account, true, None).iter().any(|ask| ask.reminders.contains(&ONCE.to_string())), "{n}");
+        for later in [0, 86_399] {
+            s.clock.now = Some(until + later);
+            assert!(budget(&s), "{n} {later}");
+        }
+        assert!(phone(&s).is_empty());
+        s.clock.now = Some(until);
+        run(&mut s, "calendar.dismissReminder", json!({"event": once}));
+        assert!(!budget(&s), "{n}");
+        s.clock.now = Some(until + 86_400);
+        s.mailbox.reminders_settled.iter_mut().for_each(|kept| (kept.action, kept.until) = (ReminderDo::Snooze, until));
+        assert!(!budget(&s), "{n}: for a day");
+    }
+    // One occurrence of a series, listed once.
+    let Rig { mut s, series, .. } = rig();
+    run(&mut s, "calendar.snoozeReminder", json!({"event": series, "occurrence": "2026-10-14T09:00", "minutes": 2 * 1440 + 30}));
+    s.clock.now = Some(days(2) + 1_800);
+    assert_eq!(standups(&s), [14, 16]);
+}
+
+/// The review of #3505: only what the owner did here is final.
+#[test]
+fn a_dismissal_the_server_takes_back_comes_up_again() {
+    let friday = at(10, 16, 12, 45);
+    let Rig { mut s, account, .. } = rig();
+    comes_down(&mut s, account, &[says(SERIES, friday)]);
+    assert_eq!(due(&s), ["Budget review"]);
+    assert!(s.calendar_asks(account, true, None)[0].reminders.contains(&SERIES.to_string()), "asked about still");
+    // An older answer changes nothing.
+    comes_down(&mut s, account, &[ReminderState { read_at: now(), ..says(SERIES, at(10, 14, 12, 45)) }]);
+    assert_eq!(due(&s), ["Budget review"]);
+    // Its reminder set anew in Outlook, five minutes before.
+    let mut anew = october(account, None);
+    anew.events.iter_mut().skip(1).for_each(|e| e.reminder_minutes = Some(5));
+    anew.reminders = vec![ReminderState { read_at: now() + 2, ..says(SERIES, at(10, 14, 12, 55)) }];
+    apply_events(&mut s, &anew).unwrap();
+    s.clock.now = Some(at(10, 14, 12, 55));
+    assert_eq!(due(&s), ["Budget review", "Stand-up"]);
+    // Snoozed after all, it waits.
+    let Rig { mut s, account, .. } = rig();
+    comes_down(&mut s, account, &[says(SERIES, friday)]);
+    comes_down(&mut s, account, &[ReminderState { read_at: now() + 2, ..says(SERIES, now() + 600) }]);
+    s.clock.now = Some(now() + 600);
+    assert_eq!(due(&s), ["Budget review", "Stand-up"]);
+}
+
+/// The review of #3505: the next one of a monthly or yearly series is further off than is looked.
+#[test]
+fn a_monthly_or_yearly_reminder_dismissed_in_outlook_is_dismissed() {
+    for (freq, next) in [(Freq::Monthly, at(11, 14, 12, 45)), (Freq::Yearly, at(10, 14, 12, 45) + 365 * 86_400), (Freq::Yearly, 79_873_084_800)] {
+        let Rig { mut s, account, .. } = rig();
+        let mut said = october(account, None);
+        said.events.retain(|e| [ONCE, SERIES, "AAMkSeries-1-14="].contains(&e.id.as_str()));
+        let master = &mut said.events[1];
+        (master.recurrence, master.start, master.end) = (Some(Recurrence::every(freq)), at(10, 14, 13, 0), at(10, 14, 13, 30));
+        master.series_day = mailcraft_time::Date::new(2026, 10, 14);
+        apply_events(&mut s, &said).unwrap();
+        assert_eq!(due(&s), ["Budget review", "Stand-up"], "{freq:?}");
+        said.reminders = vec![says(SERIES, next)];
+        apply_events(&mut s, &said).unwrap();
+        assert_eq!(due(&s), ["Budget review"], "{freq:?}");
+        assert_eq!(s.mailbox.reminders_settled.iter().map(|kept| kept.action).collect::<Vec<_>>(), [ReminderDo::Dismiss], "{freq:?}");
+    }
 }

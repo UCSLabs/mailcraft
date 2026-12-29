@@ -243,7 +243,7 @@ fn a_failure_waits_longer_each_time_and_a_refusal_is_given_up() {
     assert!(s.mailbox.reminder_actions.is_empty());
     // Refused, denied: given up at once. Gone: nothing to tell.
     for (result, told) in [(EventResult::Refused, 0), (EventResult::Denied, 0), (EventResult::Gone, 1)] {
-        run(&mut s, "calendar.dismissReminder", json!({"event": series, "occurrence": "2026-10-16T09:00"}));
+        run(&mut s, "calendar.dismissReminder", json!({"event": series, "occurrence": "2026-10-14T09:00"}));
         let applied = {
             let said = answer(&s, account, result);
             apply_event_outcomes(&mut s, &said)
@@ -332,6 +332,8 @@ fn an_occurrence_named_since_is_the_same_reminder() {
     assert_eq!((&dismissed.series, dismissed.occurrence), (&snoozed.series, snoozed.occurrence), "known by its series too");
     // It goes by its own name, and its answer is known for its own.
     assert!(!dismissed.of_occurrence());
+    // (The day after, when Wednesday's isn't due beside it any more: that would hold it back.)
+    s.clock.now = Some(at(10, 15, 23, 0));
     let said = answer(&s, account, EventResult::Done);
     assert_eq!(apply_event_outcomes(&mut s, &said).unwrap().reminders.told, 1);
     assert!(s.mailbox.reminder_actions.is_empty());
@@ -399,7 +401,7 @@ fn an_action_says_the_start_its_reminder_was_for() {
 fn a_failure_is_counted_beside_a_snooze_whose_time_came() {
     let Rig { mut s, account, once, series, .. } = rig();
     run(&mut s, "calendar.snoozeReminder", json!({"event": once, "minutes": 1}));
-    run(&mut s, "calendar.dismissReminder", json!({"event": series, "occurrence": "2026-10-16T09:00"}));
+    run(&mut s, "calendar.dismissReminder", json!({"event": series, "occurrence": "2026-10-14T09:00"}));
     s.clock.now = Some(now() + 61);
     let said = answer(&s, account, EventResult::Failed);
     assert_eq!(said.reminders.len(), 1, "the snooze has nothing left to say");

@@ -148,6 +148,18 @@ fn what_was_done_in_outlook_empties_the_window_and_a_snooze_brings_it_back() {
     assert_eq!(app.reminders.announced.len(), told + 1, "told of again, once");
     says(&mut app, now + 300, now + 301);
     assert_eq!(app.reminders.announced.len(), told + 1);
+    // Closing the window puts it off once more, and it is told of when that is over too.
+    let announced = |app: &MailApp| {
+        let key = super::key(app, served, "2026-10-14T09:00:00");
+        app.reminders.announced.iter().filter(|one| one.starts_with(&key)).count()
+    };
+    assert!(announced(&app) > 0);
+    super::lock(&app.reminders.shared).actions.push(super::Action::Close);
+    super::apply(&mut app, &ctx);
+    assert_eq!((showing(&app).len(), announced(&app)), (0, 0));
+    app.reminders.snoozed.clear();
+    says(&mut app, now + 300, now + 302);
+    assert_eq!((showing(&app).len(), announced(&app)), (2, 1), "told of again");
 }
 
 /// #2860: a Snooze of a server's event is there after a restart, for as long as it was given; what

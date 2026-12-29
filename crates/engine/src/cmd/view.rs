@@ -898,7 +898,7 @@ pub struct Reminder {
 
 /// The reminders that are due at `now` (local time): occurrences that are inside their reminder
 /// time, and those that ended less than a day ago (a reminder stays until someone dismisses it,
-/// which the window that shows them remembers), less what rests: dismissed or put off where its
+/// which the window that shows them remembers) or were put off to a time less than a day ago, less what rests: dismissed or put off where its
 /// server knows of it, here or in Outlook ([`super::calendar_reminders::settled`], #2860). Soonest
 /// first, a hundred at most.
 pub fn due_reminders(s: &Session, now: mailcraft_time::DateTime) -> Vec<Reminder> {
@@ -921,14 +921,18 @@ pub(crate) fn all_due(s: &Session, now: mailcraft_time::DateTime) -> Vec<Reminde
     // Only the owner's own calendars remind (#70): not a shared mailbox's, not one somebody shares.
     let not_theirs: std::collections::HashSet<mailcraft_model::Id> =
         s.mailbox.calendars.iter().filter(|c| !super::remote::is_own_calendar(&s.mailbox, c)).map(|c| c.id).collect();
+    let put_off = super::calendar_reminders::put_off(s);
     for e in s.mailbox.events.values() {
         let Some(ahead) = e.reminder_minutes else { continue };
         if e.cancelled || not_theirs.contains(&e.calendar) {
             continue;
         }
-        for o in e.occurrences_in(from, to, &here) {
+        let mut times = e.occurrences_in(from, to, &here);
+        times.retain(|o| o.end.minutes_until(now) < 1440);
+        with_put_off(&mut times, e.id, &put_off);
+        for o in times {
             let minutes = if e.all_day { now.minutes_until(o.start) } else { instant(o.start).saturating_sub(at).div_euclid(60) };
-            if minutes <= i64::from(ahead) && o.end.minutes_until(now) < 1440 {
+            if minutes <= i64::from(ahead) {
                 due.push(Reminder {
                     event: e.id,
                     start: o.start,
@@ -943,6 +947,15 @@ pub(crate) fn all_due(s: &Session, now: mailcraft_time::DateTime) -> Vec<Reminde
     }
     due.sort_by_key(|r| (r.start, r.event));
     due
+}
+
+/// Add to an event's `times` those of its that were `put_off` and aren't among them.
+fn with_put_off(times: &mut Vec<mailcraft_model::Occurrence>, event: mailcraft_model::Id, put_off: &[mailcraft_model::Occurrence]) {
+    for o in put_off.iter().filter(|o| o.event == event) {
+        if !times.iter().any(|have| have.start == o.start) {
+            times.push(*o);
+        }
+    }
 }
 
 /// What an upcoming reminder is for.
@@ -978,13 +991,16 @@ pub fn upcoming_reminders(s: &Session, now: mailcraft_time::Timestamp, limit: us
     let (from, to) = (today.add_days(-1), today.add_days(29));
     let not_theirs: std::collections::HashSet<mailcraft_model::Id> =
         s.mailbox.calendars.iter().filter(|c| !super::remote::is_own_calendar(&s.mailbox, c)).map(|c| c.id).collect();
+    let put_off = super::calendar_reminders::put_off(s);
     let mut found: Vec<Upcoming> = Vec::new();
     for e in s.mailbox.events.values() {
         let Some(ahead) = e.reminder_minutes else { continue };
         if e.cancelled || not_theirs.contains(&e.calendar) {
             continue;
         }
-        for o in e.occurrences_in(from, to, &here) {
+        let mut times = e.occurrences_in(from, to, &here);
+        with_put_off(&mut times, e.id, &put_off);
+        for o in times {
             let starts = instant(o.start);
             // (Dismissed or put off, here or in Outlook, #2860: put off till after it has started,
             // it is still to come.)

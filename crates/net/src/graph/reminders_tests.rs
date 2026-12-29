@@ -324,6 +324,52 @@ fn an_event_says_when_it_reminds_next_and_what_a_snooze_and_a_dismissal_make_of_
     assert_eq!(states(&server, &ids), [(budget, NOW + 600), (tomorrow.series, NOW + 86_400 - 900)]);
 }
 
+/// A series has one time for all its occurrences: whichever is dismissed, it is the next one's that
+/// is still to come. Yesterday's dismissed moves it past today's, which is due.
+#[test]
+fn a_dismissal_moves_a_series_to_the_next_reminder_still_to_come() {
+    let (server, tomorrow) = standup();
+    {
+        let mut state = server.state();
+        state.now = NOW + 86_400 + 60;
+        let series = state.events.iter_mut().find(|e| e.id == tomorrow.series).unwrap();
+        (series.reminder_on, series.reminder_minutes) = (true, 15);
+    }
+    let first = ReminderAction { occurrence: NOW, ..tomorrow.clone() };
+    push_events_at(&server.url(), TOKEN, &upload(vec![first]), &EventOptions::default());
+    assert_eq!(states(&server, &[&tomorrow.series]), [(tomorrow.series.clone(), NOW + 2 * 86_400 - 900)]);
+}
+
+/// A server that asks for a pause, or can't be reached, isn't asked for the rest: together, for one
+/// of those asked together, or one by one.
+#[test]
+fn a_busy_server_is_not_asked_for_the_rest() {
+    let server = StandIn::start().unwrap();
+    let main = server.state().main_calendar();
+    let ids: Vec<String> = (0..61).map(|n| server.state().add_event(&main, "Tea", NOW + n * 60)).collect();
+    server.state().events.iter_mut().for_each(|e| (e.reminder_on, e.reminder_minutes) = (true, 15));
+    let ids: Vec<&String> = ids.iter().collect();
+    let questions = |server: &StandIn, what: &str| server.state().requests.iter().filter(|asked| asked.target.contains(what)).count();
+    for status in [429, 503] {
+        let before = questions(&server, "$batch");
+        server.state().fail_next.push(("POST /v1.0/$batch".into(), status, "TooManyRequests".into()));
+        assert!(states(&server, &ids).is_empty(), "{status}");
+        assert_eq!(questions(&server, "$batch") - before, 1, "{status}");
+        let before = questions(&server, "$batch");
+        server.state().fail_next.push(("GET /v1.0/me/events/*".into(), status, "TooManyRequests".into()));
+        assert_eq!(states(&server, &ids).len(), 19, "{status}: what it did say counts");
+        assert_eq!(questions(&server, "$batch") - before, 1, "{status}");
+    }
+    // Any other trouble is one request's own.
+    server.state().fail_next.push(("POST /v1.0/$batch".into(), 500, "InternalServerError".into()));
+    assert_eq!(states(&server, &ids).len(), 41);
+    server.state().refuse_batches = true;
+    server.state().fail_next.push(("GET /v1.0/me/events/*".into(), 503, "ServiceUnavailable".into()));
+    let before = questions(&server, "singleValueExtendedProperties");
+    assert!(states(&server, &ids).is_empty());
+    assert_eq!(questions(&server, "singleValueExtendedProperties") - before, 1);
+}
+
 #[test]
 fn twenty_events_are_asked_in_one_request_and_none_when_nothing_is_due() {
     let server = StandIn::start().unwrap();

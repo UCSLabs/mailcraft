@@ -1194,11 +1194,16 @@ impl Graph<'_> {
     }
 
     /// Ask for the events called `ids`, each with `query`, [`BATCH_SIZE`] to a request. Every one
-    /// gets an answer, in order: its status (0: it couldn't be asked, or wasn't answered) and what
-    /// came with it.
+    /// gets an answer, in order: its status (0: it wasn't asked, or wasn't answered) and what came
+    /// with it. When Graph asks for a pause (429, 503) or can't be reached, the rest isn't asked.
     fn events_named(&self, ids: &[String], query: &str) -> Vec<(String, (u64, Value))> {
         let mut out: Vec<(String, (u64, Value))> = Vec::new();
+        let mut pause = false;
         for some in ids.chunks(BATCH_SIZE) {
+            if pause {
+                out.extend(some.iter().map(|id| (id.clone(), (0, Value::Null))));
+                continue;
+            }
             let requests: Vec<Value> = some
                 .iter()
                 .enumerate()
@@ -1224,6 +1229,7 @@ impl Graph<'_> {
                         let Some(slot) = n.and_then(|n| answers.get_mut(n)) else { continue };
                         let status = one.get("status").and_then(Value::as_u64).unwrap_or(0);
                         *slot = (status, one.get_mut("body").map(Value::take).unwrap_or_default());
+                        pause |= matches!(status, 429 | 503);
                     }
                 }
                 // Graph won't take questions together (or not put this way): one at a time.
@@ -1231,10 +1237,20 @@ impl Graph<'_> {
                     log::debug!("calendar: events are asked for one by one");
                     for (slot, id) in answers.iter_mut().zip(some) {
                         *slot = self.event_named(id, query);
+                        pause = matches!(slot.0, 0 | 429 | 503);
+                        if pause {
+                            break;
+                        }
                     }
                 }
-                Ok(reply) => log::debug!("calendar: events couldn't be asked for by name (status {})", reply.status),
-                Err(_) => log::debug!("calendar: events couldn't be asked for by name"),
+                Ok(reply) => {
+                    pause = matches!(reply.status, 429 | 503);
+                    log::debug!("calendar: events couldn't be asked for by name (status {})", reply.status);
+                }
+                Err(_) => {
+                    pause = true;
+                    log::debug!("calendar: events couldn't be asked for by name");
+                }
             }
             out.extend(some.iter().cloned().zip(answers));
         }
