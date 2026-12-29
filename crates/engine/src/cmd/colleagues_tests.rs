@@ -37,7 +37,7 @@ fn person(name: &str, email: &str) -> DirectoryPerson {
 fn list(people: Vec<DirectoryPerson>, more: bool) -> EwsAddressList {
     let mut people: Vec<_> = people.into_iter().filter_map(DirectoryPerson::checked).map(Arc::new).collect();
     people.sort_by_key(|p| p.name.to_lowercase());
-    EwsAddressList { name: "Address list".into(), sequence: 1, people, more }
+    EwsAddressList { name: "Address list".into(), sequence: 1, people, more, own_addresses: None }
 }
 
 fn held(people: Vec<DirectoryPerson>) -> Vec<Held> {

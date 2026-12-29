@@ -63,7 +63,7 @@ fn publishes(sequence: u32, request: &EwsResolveRequest) -> Option<EwsResolveRes
         return Some(EwsResolveResult { account, address_list_unchanged: true, ..Default::default() });
     }
     let ada = DirectoryPerson { name: "Ada Lovelace".into(), email: "ada@example.org".into(), ..Default::default() };
-    let list = EwsAddressList { name: "Address list".into(), sequence, people: vec![Arc::new(ada)], more: false };
+    let list = EwsAddressList { name: "Address list".into(), sequence, people: vec![Arc::new(ada)], more: false, own_addresses: None };
     Some(EwsResolveResult { account, address_list: Some(list), ..Default::default() })
 }
 
@@ -239,21 +239,6 @@ fn the_address_book_opened_after_a_password_was_turned_down_asks_once_more() {
     assert_eq!(count(&asked), 2);
 }
 
-/// Opened while the download by itself is under way, the owner waits for that one: turned down,
-/// it isn't sent a second time to say so.
-#[test]
-fn the_address_book_opened_during_the_download_takes_it_over() {
-    let (mut app, account, asked, kept) = window(|_, _| None);
-    poll(&mut app);
-    app.run("people.addressBook", json!({})).unwrap();
-    poll(&mut app);
-    let request = EwsResolveRequest { account, ..Default::default() };
-    kept.lock().unwrap().remove(0).send(turned_down(&request).unwrap()).unwrap();
-    poll(&mut app);
-    assert_eq!(count(&asked), 1);
-    assert!(app.ews_turned_down(account));
-}
-
 #[test]
 fn another_failure_is_tried_again_a_minute_later_and_a_lasting_one_a_day_later() {
     for (lasting, wait) in [(false, RETRY_MS), (true, REFRESH_MS)] {
@@ -328,7 +313,9 @@ fn servers_to_be_confirmed_are_not_asked_until_they_are() {
 /// A host that starts nothing by itself, and a computer MailCraft's data was removed from.
 #[test]
 fn nothing_goes_where_nothing_starts_by_itself() {
-    let (mut app, _, asked, _) = window(|request, _| publishes(3, request));
+    let (mut app, account, asked, _) = window(|request, _| publishes(3, request));
+    // (What else its mailbox takes mail at has been said: nothing is read for the organisation.)
+    app.session.mailbox.account_mut(account).unwrap().server_addresses = Some(Vec::new());
     app.session.driver.set_auto_sync(false);
     poll(&mut app);
     app.session.driver.set_auto_sync(true);

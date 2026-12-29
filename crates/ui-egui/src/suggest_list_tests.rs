@@ -60,7 +60,7 @@ fn window(opened: bool) -> (Window, Asked) {
         *log.lock().unwrap() += 1;
         assert!(job.request.address_list, "no name is ever looked up");
         let people = [person("Ada Lovelace", "ada@example.org"), person("Avery Quinn", "me@example.org")];
-        let list = EwsAddressList { name: "Address list".into(), sequence: 3, people: people.map(Arc::new).into(), more: false };
+        let list = EwsAddressList { name: "Address list".into(), sequence: 3, people: people.map(Arc::new).into(), more: false, own_addresses: None };
         tx.send(EwsResolveResult { address_list: Some(list), ..Default::default() }).unwrap();
         rx
     }));

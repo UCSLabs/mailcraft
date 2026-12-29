@@ -1309,9 +1309,20 @@ fn has_its_text(m: &Message) -> Result<(), CmdError> {
     Ok(())
 }
 
+/// Whether message `m`, a draft or one in the Outbox, is all here to be written again: not one that
+/// lost a file in a copy of a mailbox (#3329), which would go, or replace its server's copy, with an
+/// empty one.
+pub(super) fn is_all_here(m: &Message) -> Result<(), CmdError> {
+    if m.incomplete {
+        return Err(failed!("only a part of “{subject}” is on this computer, so it can't be edited", subject = subject_of(m)));
+    }
+    Ok(())
+}
+
 fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     let mut m = source_message(s, v)?;
     has_its_text(&m)?;
+    is_all_here(&m)?;
     // A message waiting in the Outbox for its Send time is taken out of the queue to be changed
     // (#950): it goes only when Send is pressed again, with its time kept. One held because it
     // couldn't go as it was, before anything of it went (#1686), is taken out the same way, so a
@@ -1349,7 +1360,8 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     if m.unfetched {
         return Err(fail("this draft isn't downloaded yet: open it once you're online, then edit it"));
     }
-    let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), ..reopened(s, &m)? })?;
+    let earlier_draft = m.server_draft.as_ref().is_some_and(|sd| sd.earlier);
+    let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), earlier_draft, ..reopened(s, &m)? })?;
     Ok(json!({"composing": true, "draft": m.id, "compose": compose}))
 }
 
@@ -2834,7 +2846,12 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     // rather than made a second time (R3.4.1).
     if let Some(old) = old.as_ref().filter(|o| o.account == m.account) {
         (m.server, m.server_draft, m.uid, m.synced) = (old.server.clone(), old.server_draft.clone(), old.uid, old.synced);
+        (m.keywords, m.forwarded) = (old.keywords.clone(), old.forwarded);
         (m.read, m.flag, m.flag_due, m.categories, m.pinned) = (old.read, old.flag, old.flag_due, old.categories.clone(), old.pinned);
+        // (Saved again, it is what its owner makes of it: no earlier version any more, #3255.)
+        if let Some(sd) = m.server_draft.as_mut() {
+            sd.earlier = false;
+        }
     }
     // A draft that is to be Encrypted stays on this computer, on every kind of account: what a
     // server would be given of it is its clear text (R20). Here it is kept Encrypted to the owner's

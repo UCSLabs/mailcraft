@@ -48,7 +48,7 @@ fn rig(sent: &[&str], answer: impl Fn(&[String]) -> Option<EwsResolveResult> + '
         if job.request.address_list {
             let person = |email: &str| Arc::new(DirectoryPerson { name: "Somebody".into(), email: email.into(), ..Default::default() });
             let people = vec![person("ada@example.org"), person("me@example.org")];
-            let list = EwsAddressList { name: "Address list".into(), sequence: 3, people, more: false };
+            let list = EwsAddressList { name: "Address list".into(), sequence: 3, people, more: false, own_addresses: None };
             tx.send(EwsResolveResult { address_list: Some(list), ..Default::default() }).unwrap();
             return rx;
         }

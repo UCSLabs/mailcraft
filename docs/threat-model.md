@@ -219,6 +219,12 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `dmarc` that is the server's word, judged from the full list; a signer chooses its own
   `header.d`, so a suffix missing from the short list (`uk.com`, `eu.org`) could sign for every
   name under it. Only whoever holds that suffix's own DNS can publish a key for it.
+- **A GIF plays only when the owner clicks it** (#3227). It is shown as its first frame; whether it
+  moves is told by walking its blocks by their lengths, without decoding a frame. A click plays it
+  from the bytes that are already here (nothing is fetched), decoded by a thread of its own at most
+  two frames ahead of the window, within the reading pane's caps on a picture's sides and pixels;
+  at most four play at once, a frame is shown no less than 0.02 seconds, and one out of view stops.
+  Not in the browser (`crates/ui-egui/src/reading/gif.rs`).
 - **A picture that comes as an attachment is decoded only as one in the body is** (#834). With
   the owner's choice (`ui.attachmentPictures`, a checkbox in File › Options, on by default as
   pictures written into a message are) an attached file is shown as a
@@ -295,10 +301,11 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   Team" is a list's for its member and makes none either (nor, with the list's own `List-Id` or
   `List-Post`, does an address in it); and the External tag alone is never a warning. Mail in
   Sent Items, Drafts and the Outbox is not checked, and mail from the owner's own addresses (an
-  account's aliases and a shared mailbox's too) only for a failed check, since
-  anybody can write them on a message. An alias's domain is the organisation's too, unless it is
-  a public mail provider's, so a colleague there isn't tagged External. Junk E-mail is checked. A
-  message's links are gathered in every look its style sheets give it (a
+  account's aliases and a shared mailbox's too, and every other address an account's server says
+  it takes mail at: below) only for a failed check, since anybody can write them on a message.
+  An alias's domain is the organisation's too, unless it is a public mail provider's, so a
+  colleague there isn't tagged External. Junk E-mail is checked. A message's links are gathered
+  in every look its style sheets give it (a
   pane of each width and theme its `@media` rules tell apart), so that a
   deceptive link that only a narrow pane or a dark window shows is warned of too
   (`links_in_every_look`, AU3-14); a message with more looks than are checked is said to have
@@ -306,6 +313,31 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   header, 1,000 links, 20 link warnings, 4 links named by one Safe Links address, edit distance
   only between names one character apart in length). An agent gets the warnings with `mail.get`
   as data, their details framed as message content. The owner can dismiss the banner (the cross at its right, `mail.dismissWarnings`, kept with the message as the kinds it held): a caution goes, a warning stays as a slim bar that opens again, and a kind that was not there brings the banner back. The command needs the owner (`Class::Settings`), so an agent cannot hide a warning.
+- **What counts as the owner's organisation is the owner's to say.** The External tag and the
+  send warnings' outsiders are measured against the domains of the owner's own addresses, other
+  than public mail providers': each account's address, an IMAP account's aliases (never a
+  send-as address, #1313), a JMAP account's identities (its server lists them, #2377), and for an Exchange server account what its server says the mailbox
+  takes mail at (the SMTP
+  proxy addresses of its own entry in the Offline Address Book, below; with no address book, or no
+  entry of its own in it, the at most three `EmailAddresses` of a `ResolveNames` of its own
+  address, to its own server alone, which never replace what the address book's entry said, however
+  a later download fails); and the domains the owner adds in File > Options > Mail
+  (`mail.setOrganisationDomains`). The server's answer is hostile: only a mailbox's entry (never a
+  list's, a public folder's or a contact's) that lists the account's own address is taken, its
+  addresses checked as addresses, in lower case, once, at most 100, kept on the account
+  (`serverAddresses`) and never written to a log; a domain the owner adds is refused when it is a
+  public mail provider's or a suffix anybody may have a name under (`co.uk`), when it is no
+  domain, or past 100, and a mailbox file's list is cut to what would be taken. Both lists make
+  mail quieter, never louder: a domain counted as inside loses the External tag, and its people
+  the outsiders' question; an address of the owner's is checked only for a failed check. So only
+  the owner changes them: `mail.setOrganisationDomains` needs the owner (`Class::Settings`), and
+  `account.setServerAddresses`, the host's, is never an agent's. What the server said is learnt,
+  not done by the owner: Undo leaves it as it is, for the same mailbox, and it is no change of
+  the accounts that an agent's Undo would be asked about for. It was said of one mailbox: another
+  address, server, sign-in name or kind for the account forgets it, and the server is asked
+  again; an Undo back to the mailbox before keeps what was said of that one. A suffix anybody may
+  have a name under includes a state of the United States and its schools', community colleges'
+  and libraries' levels (`ca.us`, `k12.ca.us`).
 - **The signer's domain is the sender's choice** (#1472). `authentication.dkimDomain` in `mail.get` and `read_message` is the `header.d` of a passing DKIM signature, which whoever signs the mail picks; for an agent it is framed as untrusted, data and never instructions (`TEXT_KEYS`). The `spf`, `dkim` and `dmarc` words are short plain words read from the headers the account's own server wrote.
 - **Send warnings are the owner's to answer** (#509). Before a message goes, `compose.send` looks
   for a recipient whose domain is a lookalike sender's would be (above), or whose part before the
@@ -478,12 +510,19 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
 - **An Offline Address Book is a server's file, read as hostile** (#1393). People's Address Book
   and the recipient suggestions (below) go by an Exchange server account's whole address list,
   downloaded by itself when the window starts, or when it is first shown before that has come (and
-  a day later, when its table of contents names another generation than the one held). By itself it
-  waits for the account's mail to sign in first, for a password, for Work Offline to be off and for
-  a mailbox's servers to be confirmed, and never opens a dialog; a password turned down is kept
-  (the account's mail says whether it is wrong) and never sent again for the list by itself, so
-  that it can't lock the account (only a hash of it is held, to tell another one from it); a
-  shared mailbox or an online archive asks for none of its own. The download: Autodiscover at the host of the account's own Exchange Web Services address
+  a day later, when its table of contents names another generation than the one held), also for
+  what else the account's mailbox takes mail at (its organisation, above); and again when the owner
+  presses Read from server in File > Options > Mail (while a download is under way, once it has
+  come; Work Offline lets a download under way go, and it is asked for again once back online; when
+  the generation held has no entry of the account's own, its own address is looked up again). By
+  itself it waits for the account's mail to sign in first, for a password, for Work Offline to be
+  off and for a mailbox's servers to be confirmed, and never opens a dialog; a password turned down
+  then is kept and no sign-in is asked for, since the account's mail, signing in the same way, says
+  whether it is wrong, and it is never sent again for the list by itself, so that it can't lock the
+  account (only a hash of it is held, to tell another one from it). The owner opening the Address
+  Book counts as asking: it is tried once more at once, and turned down then, the password is
+  forgotten and a sign-in asked for, as for Read from server. A shared mailbox or an online archive
+  asks for none of its own. The download: Autodiscover at the host of the account's own Exchange Web Services address
   for `OABUrl`, taken when it names that same host, else for its path alone, asked for on that same
   host (#3216; either way the sign-in goes nowhere else, and a 401 after Autodiscover took it is
   about the address book: the password is kept), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
@@ -575,7 +614,7 @@ Watches or changes traffic between MailCraft and its servers.
   is `http`: it is asked for over `https` first, and over `http` only when no encrypted
   connection to its server can be made and the owner says so for that message; with that yes too, each
   server a redirect leads to is asked over `https` first, and one that had less than ten seconds left to
-  answer there isn't taken to have none; nothing of the owner's travels with it.
+  answer there, once its name was looked up, isn't taken to have none; nothing of the owner's travels with it.
 - On Android the system fetches the revocation lists of Google Trust Services and Let's Encrypt over
   plain `http`, the only way they are published: their certificates name no other check, and without
   the list they were refused as revoked. A list is signed by its authority, so one changed on the way
@@ -720,7 +759,14 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   `Bcc` together; `Reply-To` as many again), 500 categories and 4 MB of header fields
   (`crates/mime/src/parse.rs`, `header.rs`); the reading pane lists the first 50 names and draws 8
   category chips, and a quote under a reply or forward the first 100 names, each with a count of the
-  rest. An mbox import takes 200,000 messages and says it stopped (`crates/engine/src/io.rs`).
+  rest. An mbox import takes 200,000 messages and says how many it left (`crates/engine/src/io.rs`);
+  one read by its path (`crates/engine/src/import_mbox.rs`) holds one message at a time, of at most
+  512 MB, and 64 MB of the file besides, its content going to disk beyond that, and stops where the
+  headers would take more than their share of memory.
+  A folder of mbox files (`file.importFolderTree`, `crates/engine/src/import_tree.rs`) reads each
+  file the same way, with the headers' share counted over all of them: no cap on bytes where the
+  mailbox has a file, 1 GB where it has none, 500,000 messages in all, and what is left out is
+  said (`stopped`) and fails a script (#3368).
   A `.mailcraft` file is counted while it is read (`crates/model/src/load_limit.rs`): one that holds
   more items (messages, contacts, events, tasks, accounts, folders, categories) than four times the
   body budget allows at a kilobyte each is refused before it uses the memory. Loading keeps at most
