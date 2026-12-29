@@ -2501,7 +2501,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 !goes
             });
             if !leaving.is_empty() {
+                // (A copy refused for want of room stays refused: the read is made again.)
+                let full = room.full;
                 room.give_back(&leaving);
+                room.full = full;
             }
         }
         // (A kind change told from the listing's read is the id's answer only while the stretch

@@ -442,7 +442,7 @@ pub(super) fn takes(s: &Session, id: Id) -> Result<(), CmdError> {
     let waiting = |c: &&EventChange| c.event == id && c.kind == EventChangeKind::Update;
     let Some(change) = s.mailbox.event_changes.iter().find(waiting) else { return Ok(()) };
     let (Some(base), Some(now)) = (change.base.as_deref(), s.mailbox.event(id)) else { return Ok(()) };
-    if !super::remote::dav_addable(&s.mailbox, now.calendar) || !properties_changed(Some(base), now).contains(&"RRULE") {
+    if !super::remote::dav_addable_of(&s.mailbox, now.calendar, now.origin.account) || !properties_changed(Some(base), now).contains(&"RRULE") {
         return Ok(());
     }
     let here = super::remote::offset_of(s);

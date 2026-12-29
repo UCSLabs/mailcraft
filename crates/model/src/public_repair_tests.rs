@@ -3590,15 +3590,16 @@ fn an_unsent_appointment_goes_only_to_a_servers_calendar_it_is_queued_for() {
     let pick = Origin { account: 7, id: "pf-holidays".into(), ..Default::default() };
     mb.calendars.push(Calendar { id: 46, name: "Holidays".into(), group: PUBLIC_GROUP.into(), origin: pick, ..Default::default() });
     // (On the mirror with nothing queued, there with a create queued, and in no calendar at all.)
-    for (event, calendar, account) in [(901, 46, 8), (902, 46, 8), (903, 999, 8), (904, 999, 7)] {
+    // (905 has a create queued too, but of an account it isn't: that one can't send it.)
+    for (event, calendar, account) in [(901, 46, 8), (902, 46, 8), (903, 999, 8), (904, 999, 7), (905, 46, 8)] {
         let origin = Origin { account, original: Some(1_700_000_000), ..Default::default() };
         mb.events.insert(event, std::sync::Arc::new(Event { id: event, calendar, origin, ..Default::default() }));
     }
-    for (event, account) in [(902, 8), (904, 7)] {
+    for (event, account) in [(902, 8), (904, 7), (905, 7)] {
         mb.event_changes.push(EventChange { account, kind: EventChangeKind::Create, event, token: format!("t{event}"), ..Default::default() });
     }
     mb.repair();
-    for event in [901, 902, 903] {
+    for event in [901, 902, 903, 905] {
         let kept = mb.event(event).expect("stands");
         assert!(kept.origin.is_local(), "{event}: this computer's from now on: {:?}", kept.origin);
         assert_eq!(kept.origin.original, Some(1_700_000_000), "{event}: which day of an invitation it is stays known");

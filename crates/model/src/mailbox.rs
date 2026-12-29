@@ -5721,8 +5721,9 @@ impl Mailbox {
     fn stays_here(&self) -> impl Fn(&Event) -> bool + use<> {
         let keeps = self.default_calendar_row().map_or(0, |c| c.origin.account);
         let creates = self.event_changes.iter().filter(|c| c.kind == crate::remote::EventChangeKind::Create);
-        let goes_up: HashSet<Id> = creates.filter(|c| keeps == 0 || c.account == keeps).map(|c| c.event).collect();
-        move |e| e.origin.id.is_empty() && (e.origin.is_local() || (e.origin.series.is_empty() && !goes_up.contains(&e.id)))
+        // (A create of an account the appointment isn't of sends nothing: by both.)
+        let goes_up: HashSet<(Id, Id)> = creates.filter(|c| keeps == 0 || c.account == keeps).map(|c| (c.event, c.account)).collect();
+        move |e| e.origin.id.is_empty() && (e.origin.is_local() || (e.origin.series.is_empty() && !goes_up.contains(&(e.id, e.origin.account))))
     }
 
     /// File the appointments `ids` in the calendar `home`: for good on this computer
