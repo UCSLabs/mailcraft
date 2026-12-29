@@ -218,6 +218,7 @@ const SAFE: &[&str] = &[
     "mail.resend",
     // Writing (sending is not).
     "compose.set",
+    "compose.prependText",
     "compose.replyTo",
     "compose.readReceipt",
     "compose.deliveryReceipt",
@@ -449,6 +450,7 @@ const SAFE: &[&str] = &[
     "tasks.statusReport",
     "tasks.new",
     "tasks.edit",
+    "tasks.recurrence",
     "tasks.complete",
     "tasks.select",
     "tasks.get",
@@ -714,6 +716,7 @@ const SETTINGS: &[&str] = &[
     "ui.dockBadge",
     "ui.repliesInWindow",
     "ui.attachmentPictures",
+    "ui.removeTrackingCodes",
     "ui.swipeAction",
     "ui.updateCheck",
     "ui.updateInstall",
@@ -849,6 +852,9 @@ const NEVER: &[&str] = &[
     // The owner's own answer to whether the categories of an IMAP account go to its mail server
     // (#3355): an agent never gives it, asked or not.
     "ui.categoriesOnServer",
+    // The owner's own answer to whether what is changed here goes to an account's calendar and
+    // contacts servers (#209): an agent never gives it, asked or not.
+    "ui.davSend",
     // Everything MailCraft keeps on this computer, gone (#177): only the owner's own click.
     "ui.removeAllData",
     // Another program (the file manager) started on the owner's screen, as for an attachment
@@ -1136,7 +1142,7 @@ fn new_task_onto(s: &Session, id: &str, params: &Value) -> Option<Id> {
 /// found as the command finds it (`id`, else the selected one); one that isn't there is left to
 /// the command, which changes nothing and says so.
 fn shared_task<'a>(s: &'a Session, id: &str, params: &Value) -> Option<&'a mailcraft_model::Task> {
-    if !matches!(id, "tasks.edit" | "tasks.complete" | "tasks.categorize" | "tasks.delete") {
+    if !matches!(id, "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" | "tasks.delete") {
         return None;
     }
     p::id_strict(params, "id").ok().and_then(|t| t.or(s.sel.task)).and_then(|t| s.mailbox.task(t)).filter(|t| s.mailbox.in_shared_task_list(t))
@@ -3569,7 +3575,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let shared = if shared_task(s, id, params).is_some() { SHARED_TASK } else { "" };
             format!("permanently delete the task {}{shared}", t.map(|t| quoted(&t.title)).unwrap_or_else(|| "(none selected)".to_string()))
         }
-        "tasks.edit" | "tasks.complete" | "tasks.categorize" if shared_task(s, id, params).is_some() => {
+        "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" if shared_task(s, id, params).is_some() => {
             let t = shared_task(s, id, params).map(|t| quoted(&t.title)).unwrap_or_default();
             // (A name new on a list kept in step with Outlook is made there too, #661.)
             // (For `tasks.edit`, said after it as for any to-do it changes.)
@@ -4208,7 +4214,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // removed (the command says so), so it isn't said to leave one.
             let only = s.mailbox.placeholder() != Some(account.id)
                 && s.mailbox.accounts.iter().all(|x| x.id == account.id || x.shared_of == Some(account.id));
-            if only { format!("remove the account {a} (the only account: leaves an empty mailbox)") } else { format!("remove the account {a}") }
+            let (events, contacts) = crate::cmd::dav_sync::waiting(s, account.id, None);
+            let waits = match events.saturating_add(contacts) {
+                0 => String::new(),
+                n => format!("; changes that still wait to be sent to its calendar and contacts servers are lost ({n})"),
+            };
+            if only {
+                format!("remove the account {a} (the only account: leaves an empty mailbox){waits}")
+            } else {
+                format!("remove the account {a}{waits}")
+            }
         }
         // The one question for keeping in step with Outlook (#661), which the older ids put too:
         // Microsoft's page, for everything it covers. (`account` read as the window reads it.)
