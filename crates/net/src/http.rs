@@ -404,7 +404,7 @@ pub(crate) fn connect_with(
 }
 
 /// [`connect_with`] for a caller that can stop it: connecting and the handshake together are over
-/// by `until`, and once `abort` is set the handshake is given up.
+/// by `until`, and once `abort` is set no other address is tried and the handshake is given up.
 pub(crate) fn connect_until(
     url: &Url,
     until: Instant,

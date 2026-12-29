@@ -16,7 +16,7 @@ use crate::entities::unescape;
 use crate::look::{Holder, Look, is_box};
 use crate::media::Env;
 use crate::sheet;
-use crate::style::{self, Css, MsoList, Size, TableDisplay, Weight};
+use crate::style::{self, BASE_FONT_PX, Css, MsoList, RAISED_SCALE, Rise, Size, TableDisplay, Weight};
 use crate::tokenizer::{Tag, Token, Tokenizer};
 use crate::{
     Align, BgPicture, Block, BlockKind, Cell, Insets, Length, Line, LineHeight, MAX_BLOCKS, MAX_BOX_PX, MAX_CELLS, MAX_INLINE_BOXES, MAX_INPUT,
@@ -408,6 +408,7 @@ fn key_span(key: &mut Vec<u8>, span: &Span) {
     key_colour(key, span.color);
     key_colour(key, span.background);
     key.extend(span.size.map_or([0, 0], |size| [1, size]));
+    key.extend(span.rise.to_le_bytes());
     key_text(key, span.font.as_deref());
 }
 
@@ -691,6 +692,12 @@ struct Style {
     color: Option<Rgb>,
     background: Option<Rgb>,
     size: Option<u8>,
+    /// How far the text is raised, or below 0 lowered ([`Span::rise`]).
+    rise: i8,
+    /// The size of the text on the line that raised text is raised from: what [`Style::rise`] is of.
+    rise_from: f32,
+    /// The size of a heading's text that names none: what the size of a superscript in it is a share of.
+    heading: Option<u8>,
     font: Option<Rc<str>>,
     align: Align,
     /// Whether that alignment names a side or follows the direction ([`bidi::placed`]).
@@ -734,10 +741,13 @@ impl Style {
             code: self.code,
             link: self.link.clone(),
             bare: self.bare && self.link.is_some(),
+            found: false,
+            cut: false,
             color: self.color,
             background: self.background,
             size: self.size,
             font: self.font.as_deref().map(str::to_string),
+            rise: self.rise,
         }
     }
 
@@ -751,6 +761,7 @@ impl Style {
             && self.color == span.color
             && self.background == span.background
             && self.size == span.size
+            && self.rise == span.rise
             && self.font.as_deref() == span.font.as_deref()
             && self.link.as_deref() == span.link.as_deref()
             && (self.bare && self.link.is_some()) == span.bare
@@ -788,6 +799,10 @@ struct Delta {
     color: Option<Option<Rgb>>,
     background: Option<Rgb>,
     size: Option<Size>,
+    /// How far an inline element raises its text (`<sup>`, `vertical-align: super`).
+    rise: Option<Rise>,
+    /// A heading's own size ([`Style::heading`]).
+    heading: Option<u8>,
     font: Option<Rc<str>>,
     align: Option<Align>,
     /// Whether that alignment names a side or follows the direction.
@@ -869,6 +884,7 @@ impl Delta {
             style.strike = false;
             style.code = false;
             style.background = None;
+            style.rise = 0;
         }
         if let Some(weight) = self.weight {
             let n = weight.within(style.weight.unwrap_or(if style.bold { 700 } else { 400 }));
@@ -914,9 +930,23 @@ impl Delta {
             style.link = link.clone();
             style.bare = self.bare;
         }
+        if let Some(rise) = self.rise {
+            let around = parent.size.or(parent.heading).map_or(BASE_FONT_PX, f32::from);
+            if style.rise == 0 {
+                style.rise_from = around;
+            }
+            style.rise = rise.within(style.rise, around, style.rise_from);
+        }
+        if self.heading.is_some() {
+            style.heading = self.heading;
+        }
         if let Some(size) = self.size {
             // A share of a size that is nothing is nothing still.
-            let resolved = if parent.tiny && matches!(size, Size::Scale(_)) { None } else { size.resolve(parent.size, max_font_px) };
+            let resolved = if parent.tiny && matches!(size, Size::Scale(_)) {
+                None
+            } else {
+                size.resolve(parent.size.or(parent.heading.filter(|_| self.rise.is_some())), max_font_px)
+            };
             match resolved {
                 Some(px) => {
                     style.size = Some(px);
@@ -3392,6 +3422,8 @@ impl Builder {
         delta.strike = own.strike.or(delta.strike);
         delta.color = own.color.or(delta.color);
         delta.size = own.size.or(delta.size);
+        // (Read for text in a line alone: a cell's `vertical-align` is another thing.)
+        delta.rise = css.rise.or(delta.rise);
         delta.font = own.font.or(delta.font);
         delta.line_height = own.line_height.or(delta.line_height);
         delta.background = css.background.or(delta.background);
@@ -3754,8 +3786,10 @@ impl Builder {
             delta.or_attr_side(tag.attr("align").as_deref());
         }
         // A heading is bold unless it says it is not.
-        if matches!(kind, Kind::Heading(_)) {
+        if let Kind::Heading(level) = kind {
             delta.bold = delta.bold.or(Some(true));
+            // (Text to write on with has no headings: theirs is ordinary text there, and so are its superscripts.)
+            delta.heading = (self.decode || self.count_only).then(|| style::heading_px(level));
         }
         if self.push_node(name, kind, delta, css.hidden || tag.has("hidden")) {
             true
@@ -3810,7 +3844,17 @@ impl Builder {
             "code" => self.open_inline("code", true, tag, Delta { code: on, ..Delta::default() }),
             "small" => self.open_inline("small", true, tag, Delta { size: Some(Size::Scale(0.85)), ..Delta::default() }),
             "big" => self.open_inline("big", true, tag, Delta { size: Some(Size::Scale(1.2)), ..Delta::default() }),
-            "sub" => self.open_inline("sub", true, tag, Delta { size: Some(Size::Scale(0.8)), ..Delta::default() }),
+            "sub" => {
+                // (Its own `style` can put it on the line. A style sheet that does nearly always moves it by
+                // `top` instead, and so does a `style` made from such a sheet: those leave it raised.)
+                let on_line = tag.attr("style").map(|s| Css::parse(&s)).is_some_and(|own| own.on_line && own.moved == [false; 2]);
+                let rise = match tag.name.as_str() {
+                    _ if on_line => Rise::Px(0.0),
+                    "sup" => Rise::SUPER,
+                    _ => Rise::SUB,
+                };
+                self.open_inline("sub", true, tag, Delta { size: Some(Size::Scale(RAISED_SCALE)), rise: Some(rise), ..Delta::default() });
+            }
             "mark" => self.open_inline("mark", true, tag, Delta { background: Some(Rgb(0xff, 0xff, 0x00)), ..Delta::default() }),
             "font" => {
                 let delta = Delta {
