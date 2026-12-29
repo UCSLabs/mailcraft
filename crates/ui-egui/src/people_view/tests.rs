@@ -246,6 +246,30 @@ fn recent_mail_is_the_newest_from_or_to_any_address() {
     assert!(recent_mail(&mb, &Contact::default(), 8).is_empty());
 }
 
+/// The card marks the first of several e-mail addresses, numbers or addresses with a small star
+/// named Primary, and a list of one has none (#3041).
+#[test]
+fn the_card_marks_the_primary_entry_of_a_list_of_several() {
+    use egui_kittest::kittest::Queryable;
+    let mut w = testing::window("view.people");
+    let id = people::sorted(&w.state().session, "")[0];
+    let set = |w: &mut egui_kittest::Harness<'_, MailApp>, emails: usize, phones: usize| {
+        let mails: Vec<_> = (0..emails).map(|n| serde_json::json!({"label": "work", "value": format!("n{n}@example.org")})).collect();
+        let numbers: Vec<_> = (0..phones).map(|n| serde_json::json!({"label": "work", "value": format!("0{n}")})).collect();
+        w.state_mut().run("people.edit", serde_json::json!({"id": id, "emails": mails, "phones": numbers, "addresses": []})).unwrap();
+        w.state_mut().run("people.select", serde_json::json!({"id": id})).unwrap();
+        w.run_steps(4);
+    };
+    set(&mut w, 1, 1);
+    assert_eq!(w.query_all_by_label("Primary").count(), 0);
+    set(&mut w, 3, 2);
+    assert_eq!(w.query_all_by_label("Primary").count(), 2);
+    // Before the line's icon, on the left of the card.
+    assert!(w.query_all_by_label("Primary").all(|star| star.rect().center().x < 640.0));
+    set(&mut w, 2, 0);
+    assert_eq!(w.query_all_by_label("Primary").count(), 1);
+}
+
 #[test]
 fn the_contact_forms_delete_asks_first() {
     // #186: Delete in a contact's form gives way to the question, and only its answer deletes.
@@ -477,10 +501,61 @@ fn the_card_says_when_a_contact_is_the_agents() {
     }
 }
 
+/// Email is drawn as the buttons beside it are, an icon and a text, and comes first (#3457).
+#[test]
+fn the_cards_email_button_is_as_the_others_in_its_row() {
+    use egui_kittest::kittest::Queryable;
+    let mut w = testing::window("view.people");
+    w.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    let id =
+        people::sorted(&w.state().session, "").into_iter().find(|id| w.state().session.mailbox.contact(*id).unwrap().address().is_some()).unwrap();
+    w.state_mut().execute("people.select", json!({"id": id})).unwrap();
+    w.run();
+    let favorite = w.get_all_by_label("Favorite").map(|n| n.rect()).max_by(|a, b| a.min.y.total_cmp(&b.min.y)).unwrap();
+    let in_row = |label: &str| w.get_all_by_label(label).map(|n| n.rect()).find(|r| r.y_range().contains(favorite.center().y)).unwrap();
+    let (email, edit) = (in_row("Email"), in_row("Edit"));
+    assert_eq!(email.y_range(), edit.y_range(), "as high as the others");
+    assert!(email.max.x < edit.min.x && edit.max.x < favorite.min.x, "{email:?} {edit:?} {favorite:?}");
+    // Around its text, the room the others have: the icon's.
+    let room =
+        |text: &str, r: egui::Rect| r.width() - w.ctx.fonts_mut(|f| f.layout_no_wrap(text.into(), regular(12.0), egui::Color32::WHITE).size().x);
+    assert!((room("Email", email) - room("Edit", edit)).abs() < 1.0, "{email:?} {edit:?}");
+    // And it writes to the contact.
+    testing::click(&mut w, email.center(), egui::PointerButton::Primary, 1);
+    let to = w.state().session.mailbox.contact(id).unwrap().address().unwrap().email.clone();
+    assert!(w.state().session.compose.as_ref().is_some_and(|c| c.to.contains(&to)));
+}
+
 #[test]
 fn a_home_number_reads_as_home_not_as_the_ribbon_tab() {
     let _restore = crate::i18n::RestoreLanguage::hold();
     crate::i18n::set_current(crate::i18n::Lang::German);
     assert_eq!(label_text("home"), "Privat");
     assert_eq!(tl!("Home"), "Start");
+}
+
+/// The headings and the chosen row are filled to the list's edge: the pane's line is drawn over
+/// them, so it has no gap at them.
+#[test]
+fn the_panes_line_is_drawn_over_the_headings() {
+    let mut h = super::testing::window("view.people");
+    let _ = h.state_mut().execute("ui.dismissReminder", serde_json::json!({"all": true}));
+    h.run_steps(3);
+    let pane = h.state().hit.rect_in(0, "sidePane", 0).expect("the pane at the left");
+    let shapes = &h.output().shapes;
+    let edge = shapes.iter().rposition(|s| matches!(&s.shape, egui::Shape::Path(p) if p.points.iter().any(|p| p.x == pane.left() + 0.5)));
+    let fills: Vec<usize> = shapes
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| {
+            matches!(&s.shape, egui::Shape::Rect(r) if r.fill.a() > 0
+                && (r.rect.left() - pane.left()).abs() < 0.5
+                && r.rect.right() <= pane.right() + 0.5
+                && r.rect.height() < 60.0
+                && pane.y_range().contains(r.rect.center().y))
+        })
+        .map(|(i, _)| i)
+        .collect();
+    assert!(!fills.is_empty(), "no heading in the list");
+    assert!(edge.is_some_and(|edge| fills.iter().all(|i| *i < edge)), "{edge:?} {fills:?}");
 }
