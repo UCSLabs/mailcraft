@@ -60,6 +60,11 @@ fn what_is_no_emphasis_stays_as_it_was_written() {
         "a=*b*",
         "https://example.org/_a_/*b*",
         "* * *",
+        "*_*_",
+        "_*_*",
+        "* _ *_",
+        "cafe\u{301}_report_",
+        "_report_\u{301}",
     ] {
         assert_eq!(mail_text_blocks(text), text_blocks(text), "{text:?}");
     }
@@ -106,4 +111,20 @@ fn only_marks_are_ever_left_out() {
     for text in ["*a ".repeat(100_000), "*_".repeat(100_000), "*a* ".repeat(100_000)] {
         assert!(!mail_text_blocks(&text).is_empty());
     }
+}
+
+/// However long the name or the address is that a mark is part of.
+#[test]
+fn a_mark_inside_a_long_name_or_address_is_part_of_it() {
+    for text in [
+        format!("_report_-{}.pdf", "a".repeat(101)),
+        format!("https://example.org/{}(_keep_)", "x".repeat(2050)),
+        format!("See www.example.org/{}(*keep*)", "x".repeat(2050)),
+    ] {
+        assert_eq!(mail_text_blocks(&text), text_blocks(&text), "{}", &text[..20]);
+    }
+    let spans = mail_text_blocks(&format!("*Now*: https://example.org/{} _then_.", "x".repeat(2050))).remove(0).spans;
+    assert!(spans.iter().any(|s| s.bold && s.text == "Now") && spans.iter().any(|s| s.italic && s.text == "then"));
+    let both = mail_text_blocks("*_both_*").remove(0).spans;
+    assert!(both.len() == 1 && both[0].bold && both[0].italic && both[0].text == "both");
 }

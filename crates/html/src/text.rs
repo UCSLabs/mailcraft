@@ -215,8 +215,12 @@ pub(crate) fn is_atext(c: char) -> bool {
 /// Unicode's five blocks of them (U+034F shows nothing) or one of Cyrillic's. Scripts without case
 /// are often written without a space beside an address.
 pub(crate) fn is_cased(c: char) -> bool {
-    let accent = matches!(c, '\u{300}'..='\u{34e}' | '\u{350}'..='\u{36f}' | '\u{483}'..='\u{489}' | '\u{1ab0}'..='\u{1aff}' | '\u{1dc0}'..='\u{1dff}' | '\u{20d0}'..='\u{20ff}' | '\u{fe20}'..='\u{fe2f}');
-    !c.is_ascii() && (accent || c.is_lowercase() || c.is_uppercase() || !c.to_lowercase().eq([c]))
+    !c.is_ascii() && (is_accent(c) || c.is_lowercase() || c.is_uppercase() || !c.to_lowercase().eq([c]))
+}
+
+/// Whether `c` is an accent written as a character of its own ([`is_cased`] says which).
+pub(crate) fn is_accent(c: char) -> bool {
+    matches!(c, '\u{300}'..='\u{34e}' | '\u{350}'..='\u{36f}' | '\u{483}'..='\u{489}' | '\u{1ab0}'..='\u{1aff}' | '\u{1dc0}'..='\u{1dff}' | '\u{20d0}'..='\u{20ff}' | '\u{fe20}'..='\u{fe2f}')
 }
 
 /// Where the name before the `@` at byte `at` starts, no earlier than `floor`; `end` is where the
