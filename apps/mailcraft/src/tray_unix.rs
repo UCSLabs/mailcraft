@@ -43,7 +43,10 @@ impl Backend {
         // Connecting to a desktop that is slow or absent must never hold the window up.
         if let Err(e) = std::thread::Builder::new().name("system-tray".into()).spawn(move || {
             let result = start_item(signals.clone(), |item| {
-                item.spawn()
+                // (A Flatpak's sandbox refuses the item a bus name of its own: the desktop then
+                // reaches it by its connection, #1443.)
+                item.disable_dbus_name(crate::file_launcher::in_flatpak())
+                    .spawn()
                     .map(|handle| ShutdownOnDrop {
                         handle,
                         shutdown: |h| {
@@ -94,7 +97,7 @@ impl Backend {
         if self.stand_in {
             return true;
         }
-        self.handle.as_ref().is_some_and(|h| !h.handle.is_closed())
+        self.handle.as_ref().is_some_and(|h| !h.handle.is_stopped())
     }
 
     #[cfg(test)]
@@ -155,23 +158,23 @@ impl ksni::Tray for Item {
         let [plain, badged] = &self.icons;
         vec![if self.badged { badged } else { plain }.clone()]
     }
-    fn activate(&mut self, _: i32, _: i32) {
+    fn activate(&mut self, _: i32, _: i32, _: Option<String>) {
         self.signals.send(SHOW);
     }
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         let (show, sync, quit) = mailcraft_ui_egui::menubar::tray_text();
         vec![
-            ksni::menu::StandardItem { label: show, activate: Box::new(|item: &mut Self| item.signals.send(SHOW)), ..Default::default() }.into(),
-            ksni::menu::StandardItem { label: sync, activate: Box::new(|item: &mut Self| item.signals.send(SYNC)), ..Default::default() }.into(),
+            ksni::menu::StandardItem { label: show, activate: Box::new(|item: &mut Self, _| item.signals.send(SHOW)), ..Default::default() }.into(),
+            ksni::menu::StandardItem { label: sync, activate: Box::new(|item: &mut Self, _| item.signals.send(SYNC)), ..Default::default() }.into(),
             ksni::MenuItem::Separator,
-            ksni::menu::StandardItem { label: quit, activate: Box::new(|item: &mut Self| item.signals.send(QUIT)), ..Default::default() }.into(),
+            ksni::menu::StandardItem { label: quit, activate: Box::new(|item: &mut Self, _| item.signals.send(QUIT)), ..Default::default() }.into(),
         ]
     }
-    fn watcher_offline(&self, _: ksni::OfflineReason) -> bool {
+    fn tray_unavailable(&self, _: ksni::Error) -> bool {
         self.signals.online(false);
         true
     }
-    fn watcher_online(&self) {
+    fn tray_available(&self) {
         self.signals.online(true);
     }
 }

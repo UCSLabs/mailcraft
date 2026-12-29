@@ -88,6 +88,15 @@ impl AuthProblem {
     }
 }
 
+/// How long one message may take to come whole: as a Microsoft account's (#3129). Every other
+/// answer has 30 seconds.
+const WHOLE_PATIENCE: Duration = Duration::from_secs(300);
+
+/// How long `request` has: more when a message whole comes with it, however much room it has for one.
+fn patience_for(request: &HttpRequest) -> Duration {
+    if request.carries_whole_message() { WHOLE_PATIENCE } else { mailcraft_net::https::PATIENCE }
+}
+
 /// How the run signs in, once the server has said.
 #[derive(Default)]
 struct SignIn {
@@ -224,7 +233,7 @@ impl Transport {
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
         };
-        mailcraft_net::https::send(&ask).map_err(|error| self.judged_for(error, request))
+        mailcraft_net::https::send_with(&ask, patience_for(request)).map_err(|error| self.judged_for(error, request))
     }
 
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
@@ -415,7 +424,7 @@ impl Transport {
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
             };
-            match connection.send(&ask) {
+            match connection.send_within(&ask, patience_for(request)) {
                 // A server that keeps no sign-in past one request (IIS `Persistent-Auth: false`)
                 // answers a request sent on a signed-in connection without credentials with 401:
                 // the server did nothing with it, so sign in again on a new connection and send
@@ -468,6 +477,7 @@ impl Transport {
             NetError::Connect { .. } => TransportError::Unreachable,
             // (One answer past the limit is that message's own fault, not the server being out of reach.)
             too_long if mailcraft_net::https::is_too_long(&too_long) => TransportError::BodyTooLarge,
+            slow if mailcraft_net::https::is_too_slow(&slow) => TransportError::TimedOut,
             other => {
                 log::warn!("ews transport: a failure of no known kind: {other}");
                 TransportError::Other
@@ -901,10 +911,22 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
         }
     };
     let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    // Whether the account's own entry may still be looked up by its address, for its
+    // organisation: when the address book was read without one (now, or the generation held,
+    // which the server publishes still), or the server's own answer says it can't be had. Not
+    // when the list held has it, nor after a failure to reach the server.
+    let mut look_up_own = false;
     match crate::block_on::block_on(mailcraft_ews::oab::fetch(&transport, &request.url, &request.email, &secret, cancel, request.address_list_held)) {
-        Ok(Some(list)) => out.address_list = Some(list),
+        Ok(Some(list)) => {
+            out.own_addresses.clone_from(&list.own_addresses);
+            look_up_own = list.own_addresses.is_none();
+            out.address_list = Some(list);
+        }
         // The server publishes the generation held: nothing was downloaded.
-        Ok(None) => out.address_list_unchanged = true,
+        Ok(None) => {
+            out.address_list_unchanged = true;
+            look_up_own = request.own_not_held;
+        }
         Err(OabError::Ews(error)) => {
             out.auth_refused = matches!(error, mailcraft_ews::Error::Unauthorized) && transport.auth_problem().is_none();
             let said = resolve_words(&error, transport.problem().as_ref(), transport.auth_problem());
@@ -915,19 +937,67 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
         Err(OabError::NotPublished) => {
             out.error = Some(format!("{LINE}: the server publishes none for this account"));
             out.address_list_lasting = true;
+            look_up_own = true;
+        }
+        // (The password was taken a request earlier: it is kept.)
+        Err(OabError::Refused) => {
+            let why = transport.auth_problem().map_or("the server doesn't let this account read it", AuthProblem::words);
+            out.error = Some(format!("{LINE}: {why}"));
+            out.address_list_lasting = true;
         }
         Err(OabError::TooLarge) => {
             out.error = Some(format!("{LINE}: it is larger than MailCraft downloads"));
             out.address_list_lasting = true;
+            look_up_own = true;
         }
         Err(OabError::File(_)) => {
             out.error = Some(format!("{LINE}: the file the server sent can't be read"));
             out.address_list_lasting = true;
+            look_up_own = true;
         }
         // Nobody waits for it: the mailbox was closed or replaced meanwhile.
         Err(OabError::Cancelled) => {}
     }
+    if look_up_own && !cancel.load(Ordering::Relaxed) {
+        match own_addresses_looked_up(request, password, &transport) {
+            // (Fewer than the address list's entry gives: it never replaces what that said.)
+            Ok(said) => {
+                out.own_looked_up = said.is_some();
+                out.own_addresses = said;
+            }
+            // Said, so that Read from server tells it; what the server said before is kept. (A
+            // failure of the address book itself is said first.)
+            Err(why) => {
+                out.error.get_or_insert(why);
+            }
+        }
+    }
     out
+}
+
+/// What the account's own entry in the organisation's address list says its mailbox takes mail
+/// at besides its address, looked up by that address (`ResolveNames`, to the account's own server
+/// alone): the addresses of the mailbox found with it, of which the schema gives three at most,
+/// cleaned ([`mailcraft_model::organisation::clean_server_addresses`]). `None` when it finds no
+/// mailbox with that address; why, in words for the owner, when the look-up fails.
+fn own_addresses_looked_up(request: &EwsResolveRequest, password: &str, transport: &Transport) -> Result<Option<Vec<String>>, String> {
+    const LINE: &str = "Couldn't ask the server which addresses your mailbox takes mail at";
+    let email = request.email.trim();
+    // (An address that can't be looked up has no entry to find.)
+    let Some(lookup) = ResolveNames::new(email) else { return Ok(None) };
+    let client = client(&request.url, &request.username, &request.email, password).map_err(|why| format!("{LINE}: {why}"))?;
+    let found = crate::block_on::block_on(client.resolve_names(transport, &lookup))
+        .map_err(|error| format!("{LINE}: {}", server_words(&error, transport.problem().as_ref(), transport.auth_problem())))?;
+    let Some(own) = found
+        .candidates
+        .into_iter()
+        .filter(|c| c.kind == RecipientKind::Mailbox)
+        .find(|c| c.email.trim().eq_ignore_ascii_case(email) || c.addresses.iter().any(|a| a.trim().eq_ignore_ascii_case(email)))
+    else {
+        return Ok(None);
+    };
+    let said = std::iter::once(own.email.as_str()).chain(own.addresses.iter().map(String::as_str));
+    Ok(Some(mailcraft_model::organisation::clean_server_addresses(email, said)))
 }
 
 /// The person a candidate of the address list is to the window.

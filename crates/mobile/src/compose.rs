@@ -438,7 +438,7 @@ fn replace_range(s: &mut Session, id: u64, from: u32, to: u32, with: &str) -> Re
         if (selection.anchor, selection.head) != (a, b) {
             run(s, id, "compose.select", json!({"from": a, "to": b}))?;
         }
-        run(s, id, "compose.type", json!({"text": with, "autoList": with == " "}))?;
+        run(s, id, "compose.type", json!({"text": with, "autoList": with == " ", "autoLink": true}))?;
     }
     Ok(())
 }
@@ -718,8 +718,9 @@ impl Core {
         .await
     }
 
-    /// Who the start of a name or an address could be: the people written to most often first, then
-    /// contacts before anyone only seen in mail. The owner's own addresses are included.
+    /// Who the start of a name or an address could be: the people written to most lately first
+    /// (`compose.suggest`), then contacts before anyone only seen in mail. The owner's own
+    /// addresses are included.
     pub async fn suggest_recipients(&self, query: String, limit: u32) -> Result<Vec<SuggestionRecord>, CoreError> {
         let query = text::clip(&query, MAX_SUGGEST_QUERY);
         self.call(move |s| {

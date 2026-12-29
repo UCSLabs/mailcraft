@@ -139,7 +139,7 @@ pub fn calendar_groups(s: &Session) -> Vec<CalendarGroup> {
             let mut calendars: Vec<&Calendar> = own.iter().copied().filter(|c| holds(&name, c)).collect();
             // The main calendar at the top; the rest as the mailbox has them.
             calendars.sort_by_key(|c| !c.origin.id.is_empty());
-            let whose: String = remote::who(account).chars().take(100).collect();
+            let whose = mailcraft_names::shown(&remote::who(account), 100);
             let title = if accounts.len() > 1 { format!("{name} ({whose})") } else { name };
             groups.push(CalendarGroup { title, account: account.id, calendars: calendars.iter().map(|c| c.id).collect() });
         }
@@ -228,10 +228,13 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
     let current = super::calendar::current_calendar(s);
     let calendar = |id: &Id| {
         let c = s.mailbox.calendar(*id)?;
+        let read_only = remote::writable_for_new(s, c.id).is_err();
+        // (A calendar server's that takes changes from here is kept as read in its rights: #209 D6.)
+        let rights = if !read_only && c.rights == mailcraft_model::Rights::Read { mailcraft_model::Rights::Edit } else { c.rights };
         Some(json!({
             "id": c.id, "name": c.name, "color": c.shown_color().hex(), "ownColor": c.own_color.is_some(),
-            "visible": c.visible, "readOnly": remote::writable(&s.mailbox, c.id).is_err(), "current": c.id == current,
-            "rights": c.rights, "owner": c.owner, "subscription": c.subscription.as_ref().map(subscription_json),
+            "visible": c.visible, "readOnly": read_only, "current": c.id == current,
+            "rights": rights, "owner": c.owner, "subscription": c.subscription.as_ref().map(subscription_json),
         }))
     };
     let groups: Vec<Value> = calendar_groups(s)
@@ -318,7 +321,7 @@ fn overlay(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 // It lies in front, and is the one being worked in (unless it can only be read).
                 s.view.overlay_front = id;
-                if remote::writable(&s.mailbox, id).is_ok() {
+                if remote::writable_for_new(s, id).is_ok() {
                     s.view.in_calendar = id;
                 }
             } else {
@@ -347,7 +350,7 @@ fn front(s: &mut Session, v: &Value) -> CmdResult {
     let id = calendar_named(s, v, "calendar")?;
     s.view.overlay_front = id;
     // It is the one being worked in too, unless it can only be read.
-    if remote::writable(&s.mailbox, id).is_ok() {
+    if remote::writable_for_new(s, id).is_ok() {
         s.view.in_calendar = id;
     }
     Ok(panes_json(s))

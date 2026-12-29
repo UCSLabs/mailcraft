@@ -163,7 +163,9 @@ fn a_remembered_address_is_found_again_in_the_store_after_a_restart() {
     assert!(again.subscription_needs_address(id), "until the store has been read");
     // The background read of the store (what `secret_read` brings) is stood in for.
     let name = again.session.mailbox.calendar(id).unwrap().subscription.as_ref().unwrap().secret_name(id);
-    again.secret_cache.insert(name, store.get(&again.session.mailbox.calendar(id).unwrap().subscription.as_ref().unwrap().secret_name(id)).unwrap());
+    again
+        .secret_cache
+        .insert(name, store.get(&again.session.mailbox.calendar(id).unwrap().subscription.as_ref().unwrap().secret_name(id)).unwrap().into());
     assert!(!again.subscription_needs_address(id));
     looks(&mut again);
     assert_eq!(asked.lock().unwrap().as_slice(), [(id, ADDRESS.to_string(), String::new())]);
@@ -220,6 +222,33 @@ fn nothing_is_looked_at_while_working_offline() {
     app.subscribed.reset_clock();
     looks(&mut app);
     assert_eq!(asked.lock().unwrap().len(), 1);
+}
+
+/// A repeating event that can't be kept is said when it comes, from the web or from an opened file,
+/// and not at the next look.
+#[test]
+fn an_event_that_is_not_on_all_its_days_is_told_of_once() {
+    let (mut app, _, answers) = window(None, false);
+    let file = FILE.replace("END:VEVENT", "RRULE:FREQ=MONTHLY;BYMONTHDAY=14,28\r\nEND:VEVENT");
+    let line = "Home match: shown on some of its days only. How it repeats can't be kept.";
+    let said = |app: &MailApp| app.status_msg.clone().map(|(text, _)| text).unwrap_or_default();
+    subscribe(&mut app);
+    for (n, told) in [(0, line), (1, "")] {
+        app.status_msg = None;
+        app.session.clock.now = Some(NOW + n * 3_600);
+        answers.lock().unwrap().push_back(SubscriptionOutcome::Changed { text: file.clone(), etag: String::new(), last_modified: String::new() });
+        app.subscribed.reset_clock();
+        looks(&mut app);
+        assert_eq!(said(&app), told, "look {n}");
+    }
+    let path = std::env::temp_dir().join(format!("mailcraft-some-days-{}.ics", std::process::id()));
+    std::fs::write(&path, &file).unwrap();
+    app.run("file.import", json!({"path": path.to_string_lossy()})).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(said(&app), format!("Imported 1 event. {line}"));
+    // Each line is a sentence of its own.
+    let v = json!({"events": 2, "messages": ["One.", "Two."]});
+    assert_eq!(crate::feedback("file.import", &v).as_deref(), Some("Imported 2 events. One. Two."));
 }
 
 #[test]
@@ -317,7 +346,7 @@ fn turning_remembering_off_keeps_the_addresses_already_read_for_the_session() {
     let (mut again, asked_again, _) = window(Some(&store), true);
     again.session = Session::at(mailbox, NOW + 7_200, 0);
     let name = again.session.mailbox.calendar(id).unwrap().subscription.as_ref().unwrap().secret_name(id);
-    again.secret_cache.insert(name.clone(), ADDRESS.to_string());
+    again.secret_cache.insert(name.clone(), ADDRESS.into());
     again.ui.remembered_keys.push(name.clone());
     assert!(!again.subscription_needs_address(id));
     again.execute("ui.rememberSignIn", json!({"value": false})).unwrap();

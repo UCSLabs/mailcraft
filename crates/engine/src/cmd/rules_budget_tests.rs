@@ -17,7 +17,7 @@ use crate::cmd::account::apply_sync;
 
 /// An IMAP account whose Inbox has been read whole once, with two rules of this computer: one that
 /// reads the text (it files invoices in Archive), one that doesn't (it flags Zoe's mail).
-fn imap() -> (Session, Id) {
+pub(super) fn imap() -> (Session, Id) {
     let mut s = Session::empty();
     let a = s.run("account.add", &json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
     let first = FolderDelta { remote: "INBOX".into(), kind: FolderKind::Inbox, uid_validity: 7, uid_seen: 1, complete: true, ..Default::default() };
@@ -31,11 +31,14 @@ fn imap() -> (Session, Id) {
     (s, a)
 }
 
-/// HTML of some 32 KB in four looks (wide or narrow, light or dark), its own for `tag` and `uid`.
+/// HTML of some 32 KB in four looks (wide or narrow, light or dark), its own for `tag` and `uid`,
+/// and these tests' own: the shown text of a body is remembered for the whole process
+/// (`mailcraft_model::shown::remembered`), so a body another file's test makes too would be found
+/// there already worked out, whichever test ran first.
 fn html(tag: &str, uid: u32) -> String {
     let sheet = "<style>@media (max-width:600px){.c{color:#123}} @media (prefers-color-scheme: dark){.c{color:#eee}}</style>";
     let para = "<p class=c>Autumn offers on everything in store, this week only.</p>";
-    format!("{sheet}<p>Your invoice {tag} {uid}</p>{}", para.repeat(32 * 1024 / para.len()))
+    format!("{sheet}<p>Your invoice {tag} {uid} (a rule's)</p>{}", para.repeat(32 * 1024 / para.len()))
 }
 
 /// What working out one of those bodies costs (a body of its own, read once here).
@@ -50,7 +53,7 @@ fn cost_of(html: String) -> u64 {
     u64::MAX - budget.work
 }
 
-fn arriving(a: Id, tag: &str, uids: std::ops::RangeInclusive<u32>) -> SyncResult {
+pub(super) fn arriving(a: Id, tag: &str, uids: std::ops::RangeInclusive<u32>) -> SyncResult {
     let new = uids
         .clone()
         .map(|uid| Message {
@@ -67,7 +70,7 @@ fn arriving(a: Id, tag: &str, uids: std::ops::RangeInclusive<u32>) -> SyncResult
 }
 
 /// (Filed, waiting) of the messages that came.
-fn filed(s: &Session, a: Id) -> (usize, usize) {
+pub(super) fn filed(s: &Session, a: Id) -> (usize, usize) {
     let archive = s.mailbox.folder_of_kind(a, FolderKind::Archive).unwrap();
     let came = || s.mailbox.messages.values().filter(|m| m.subject.starts_with("Statement "));
     (came().filter(|m| m.folder == archive).count(), came().filter(|m| m.rules_waiting.is_some()).count())
@@ -115,6 +118,38 @@ fn the_rules_read_once_a_period_however_many_answers_come() {
     }
     assert_eq!(remembered::worked() - before, 1);
     assert_eq!(filed(&s, a), (1, 2));
+}
+
+/// A rule that asks for attachments lays out the HTML of mail whose only file is a picture it may
+/// show in place (#2806): within the same work, and the rest waits its turn.
+#[test]
+fn a_rule_about_attachments_keeps_to_the_budget_too() {
+    let (mut s, a) = imap();
+    let archive = s.mailbox.folder_of_kind(a, FolderKind::Archive).unwrap();
+    s.mailbox.rules.clear();
+    let files = json!({"name": "Files", "conditions": [{"type": "hasAttachment"}], "actions": [{"type": "moveTo", "value": archive}]});
+    s.run("rules.add", &files).unwrap();
+    // (The first body of the period, whatever it costs, and nothing more.)
+    (s.rule_work, s.rule_period) = (1, std::time::Duration::from_secs(3600));
+    let mut came = arriving(a, "budget-files", 2..=5);
+    for m in &mut came.folders[0].new {
+        let html = m.body.html.take().unwrap();
+        m.body.html = Some(format!("{html}<p hidden><img src=\"cid:logo@a.example\"></p>"));
+        let logo = mailcraft_model::Attachment::new("logo.png", "image/png", b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec());
+        m.attachments = vec![mailcraft_model::Attachment { content_id: "logo@a.example".into(), inline: true, ..logo }];
+    }
+    apply_sync(&mut s, came).unwrap();
+    assert_eq!(filed(&s, a), (1, 3));
+    for _ in 0..3 {
+        apply_sync(&mut s, SyncResult { account: a, ..Default::default() }).unwrap();
+    }
+    assert_eq!(filed(&s, a), (1, 3), "the same period");
+    // One more each period, until none waits.
+    s.rule_period = std::time::Duration::ZERO;
+    for n in 2..=4 {
+        apply_sync(&mut s, SyncResult { account: a, ..Default::default() }).unwrap();
+        assert_eq!(filed(&s, a), (n, 4 - n));
+    }
 }
 
 /// What the rules do to a message is the same whether its body was read as it came or at a later

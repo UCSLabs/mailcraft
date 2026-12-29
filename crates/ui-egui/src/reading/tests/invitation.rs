@@ -301,6 +301,28 @@ fn the_address_an_answer_goes_to_is_shown() {
 }
 
 #[test]
+fn an_organizer_without_a_name_is_named_by_address_once() {
+    // (#454) The bar named such an organizer by address twice, as the name and beside it.
+    let bare = Meeting { uid: "uid-bare".into(), organizer: "ORGANIZER:mailto:bo@example.org", ..Meeting::default() };
+    let (app, _, ids) = mail_app(vec![bare.mail()]);
+    let mut harness = window(app, (1280.0, 900.0));
+    select(&mut harness, ids[0]);
+    assert!(says(&harness, "Organizer bo@example.org"));
+    assert!(!says(&harness, "bo@example.org <bo@example.org>"));
+    // An address longer than a name is shown is still named once, and whole.
+    let long = Meeting {
+        uid: "uid-long".into(),
+        organizer: "ORGANIZER:mailto:planning.committee.of.the.riverside.public.library.and.archive.trust@meetings.example.org",
+        ..Meeting::default()
+    };
+    let (app, _, ids) = mail_app(vec![long.mail()]);
+    let mut harness = window(app, (1280.0, 900.0));
+    select(&mut harness, ids[0]);
+    assert!(says(&harness, "Organizer planning.committee.of.the.riverside.public.library.and.archive.trust@meetings.example.org"));
+    assert!(!says(&harness, "… <planning."), "not cut as a name beside itself");
+}
+
+#[test]
 fn a_click_on_an_answer_asks_before_anything_is_sent() {
     let (app, account, ids) = mail_app(vec![Meeting::default().mail()]);
     let request = ids[0];
@@ -489,6 +511,20 @@ fn on_a_server_the_request_and_the_calendars_item_are_one_meeting() {
 
 #[test]
 fn a_meeting_the_server_has_not_brought_yet_is_asked_for_and_offers_nothing_meanwhile() {
+    // #2807: Look Again must also find "uid-december" inside the GlobalObjectId Graph returned.
+    let exchange = concat!(
+        "040000008200E00074C5B7101A82E008",
+        "0000000000000000000000000000000000000000",
+        "19000000",
+        "7643616C2D55696401000000",
+        "7569642D646563656D62657200"
+    );
+    for uid in ["uid-december", exchange] {
+        look_again(uid);
+    }
+}
+
+fn look_again(server_uid: &str) {
     // In December: far from the days the calendar keeps current by itself.
     let december = Meeting { uid: "uid-december".into(), start: "DTSTART:20261210T140000Z", end: "DTEND:20261210T150000Z", ..Default::default() };
     let (mut app, server, account) = microsoft(Vec::new());
@@ -509,10 +545,10 @@ fn a_meeting_the_server_has_not_brought_yet_is_asked_for_and_offers_nothing_mean
     assert!(round[0].ops.is_empty() && !round[0].directory);
     // It is there now. The owner asks: it comes down, and the answers are offered.
     let thursday = 1_796_911_200;
-    server.lock().unwrap().events.push(invited("g-2", "uid-december", thursday));
+    server.lock().unwrap().events.push(invited("g-2", server_uid, thursday));
     press(&mut harness, "invitationFind", request);
     harness.run_steps(8);
-    assert!(events(harness.state(), "Design review").iter().any(|e| e.uid == "uid-december"));
+    assert!(events(harness.state(), "Design review").iter().any(|e| e.uid == server_uid));
     assert!(ANSWERS.iter().all(|kind| hit(&harness, kind, request).is_some()));
     assert!(!says(&harness, "isn't on your calendar here yet"));
     assert!(server.lock().unwrap().mail.is_empty());
@@ -694,7 +730,9 @@ fn the_calendar_button_shows_the_day_and_the_option_files_the_request_away() {
     let (app, account, ids) =
         mail_app(vec![Meeting::default().mail(), Meeting { uid: "uid-other".into(), title: "Budget", ..Default::default() }.mail()]);
     let (first, second) = (ids[0], ids[1]);
-    let mut harness = window(app, (1280.0, 420.0));
+    // (Wide: the bar keeps "Calendar…" in view with a system font of any width. The panes keep a gap
+    // at each side now, so the reading pane is narrower than it was, and 1280 was at the edge of it.)
+    let mut harness = window(app, (1500.0, 420.0));
     select(&mut harness, first);
     // Unless the owner turns it on, an answered request stays where it is.
     assert!(!harness.state().session.prefs.delete_answered_requests);
@@ -1005,6 +1043,24 @@ fn the_bars_command_takes_anything_and_never_panics() {
     // A question that is asked of a message that is no invitation: none, and the command says why.
     let plain = deliver(&mut app, 1, vec![super::message(1, ("Jo", "jo@example.org"), "Lunch?", None, "Lunch?".into())])[0];
     assert!(app.run("calendar.respond", json!({"message": plain, "response": "accept"})).is_err() && app.dialog.is_none());
+}
+
+/// The bar's command refuses with what the engine says of the message: one that isn't downloaded
+/// yet isn't said to carry no invitation, and one that carries none is (#3388 review).
+#[test]
+fn the_bars_command_says_why_as_the_engine_does() {
+    let (mut app, _, ids) = mail_app(vec![Meeting::default().mail()]);
+    let plain = deliver(&mut app, 1, vec![super::message(1, ("Jo", "jo@example.org"), "Lunch?", None, "Lunch?".into())])[0];
+    let message = Arc::make_mut(app.session.mailbox.messages.get_mut(&ids[0]).unwrap());
+    message.attachments.clear();
+    message.unfetched = true;
+    for (id, why) in [
+        (ids[0], "this message isn't downloaded yet: open it once you're online, then try again"),
+        (plain, "This message carries no invitation."),
+        (999_999, "no message with id 999999"),
+    ] {
+        assert_eq!(app.run("ui.findInvitation", json!({"message": id})).unwrap_err(), why);
+    }
 }
 
 /// The bar for each kind of meeting mail, in light and dark, as PNG files to look at:

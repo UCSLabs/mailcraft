@@ -73,8 +73,15 @@ internal object ShellShots {
     )
 
     private val accounts = listOf(
-        AccountItem(1u, "Ada Example", "ada@example.org", folders),
-        AccountItem(2u, "Shared archive", "archive@example.org", listOf(FolderItem(7u, null, "Inbox", "inbox", 0u))),
+        AccountItem(1u, "Ada Example", "ada@example.org", folders, color = 0x2F6FD0u),
+        AccountItem(
+            2u, "Shared archive", "archive@example.org",
+            listOf(
+                FolderItem(7u, null, "Inbox", "inbox", 1u),
+                FolderItem(8u, null, "Archive", "archive", 0u),
+            ),
+            color = 0x2E8B57u,
+        ),
     )
 
     val data = ShellData(

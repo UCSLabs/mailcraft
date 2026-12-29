@@ -73,3 +73,13 @@ fn a_push_only_run_asks_for_no_archive_and_no_signature() {
     let state = standin.state();
     assert!(!state.requests.iter().any(|r| r.operation == "GetUserConfiguration" || r.body.contains("archivemsgfolderroot")), "it asked for more");
 }
+
+/// The answer about the archive says back which asking it belongs to, so that one from before the
+/// owner asked to show the archive can be told apart (#2683).
+#[test]
+fn the_answer_about_the_archive_says_which_asking_it_is_for() {
+    let (standin, _) = standin();
+    let result = run(&standin, &EwsMailRequest { probe_archive: true, archive_asked: 7, ..request(false, Vec::new()) });
+    assert!(result.archive.is_some());
+    assert_eq!(result.archive_asked, 7);
+}

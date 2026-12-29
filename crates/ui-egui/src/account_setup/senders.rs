@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Account Settings › Sender addresses (#797): the other addresses an IMAP account sends from
-//! over the same sign-in, each with the name recipients see and the signature it starts with.
-//! Saved by `account.setSenderAddresses`, which checks them.
+//! over the same sign-in, each with the name recipients see and the signature it starts with, in
+//! two lists by kind (#1313): the owner's own aliases, and the addresses of others' the owner may
+//! send as. Saved by `account.setSenderAddresses`, which checks them. A JMAP account's are the
+//! identities its server lists (#2377), each an alias: shown, not edited, as they come with
+//! Send/Receive.
 
 use egui::{RichText, TextEdit, Ui};
-use mailcraft_model::{Account, Id, MAX_ADDRESS, MAX_NAME, MAX_SENDER_ADDRESSES, SenderAddress, SenderProblem, clean_sender_addresses};
+use mailcraft_model::{Account, Id, MAX_ADDRESS, MAX_NAME, MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses};
 use serde_json::{Value, json};
 
 use super::{FIELD_MARGIN, caption, field_id};
@@ -20,6 +23,7 @@ pub(crate) struct Row {
     pub(crate) name: String,
     /// A signature's name; empty for the account's.
     pub(crate) signature: String,
+    pub(crate) kind: SenderKind,
 }
 
 /// The addresses as they were, and as the page has them now.
@@ -27,17 +31,23 @@ pub(crate) struct Row {
 pub(crate) struct Senders {
     pub(crate) rows: Vec<Row>,
     was: Vec<Row>,
+    /// The server's list (a JMAP account's identities): shown only, never saved from here.
+    pub(crate) from_server: bool,
 }
 
 impl Senders {
-    /// For an account that sends from other addresses; `None` for any other.
+    /// For an account that sends from other addresses, typed in or its server's; `None` for any other.
     pub(crate) fn of(a: &Account) -> Option<Senders> {
-        if !a.takes_sender_addresses() {
+        let from_server = a.sender_addresses_from_server();
+        if !a.takes_sender_addresses() && !from_server {
             return None;
         }
-        let rows: Vec<Row> =
-            a.sender_addresses.iter().map(|s| Row { email: s.email.clone(), name: s.display_name.clone(), signature: s.signature.clone() }).collect();
-        Some(Senders { was: rows.clone(), rows })
+        let rows: Vec<Row> = a
+            .sender_addresses
+            .iter()
+            .map(|s| Row { email: s.email.clone(), name: s.display_name.clone(), signature: s.signature.clone(), kind: s.kind })
+            .collect();
+        Some(Senders { was: rows.clone(), rows, from_server })
     }
 
     /// The rows that say something: an empty one the owner added and left is no address (one with
@@ -48,11 +58,15 @@ impl Senders {
 
     /// `account.setSenderAddresses` for account `id`, when the page changed them.
     pub(crate) fn command(&self, id: Id) -> Option<(&'static str, Value)> {
+        if self.from_server {
+            return None;
+        }
         let now = self.filled();
         if now.len() == self.was.len() && now.iter().zip(&self.was).all(|(a, b)| *a == b) {
             return None;
         }
-        let list: Vec<Value> = now.iter().map(|r| json!({"email": r.email.trim(), "displayName": r.name.trim(), "signature": r.signature})).collect();
+        let list: Vec<Value> =
+            now.iter().map(|r| json!({"email": r.email.trim(), "displayName": r.name.trim(), "signature": r.signature, "kind": r.kind})).collect();
         Some(("account.setSenderAddresses", json!({"id": id, "addresses": list})))
     }
 
@@ -71,7 +85,7 @@ impl Senders {
         let typed: Vec<SenderAddress> = self
             .filled()
             .iter()
-            .map(|r| SenderAddress { email: r.email.clone(), display_name: r.name.clone(), signature: r.signature.clone() })
+            .map(|r| SenderAddress { email: r.email.clone(), display_name: r.name.clone(), signature: r.signature.clone(), kind: r.kind })
             .collect();
         let kept = match clean_sender_addresses(main, &typed) {
             Ok(kept) => kept,
@@ -98,20 +112,66 @@ impl Senders {
         self.was = self.rows.clone();
     }
 
-    /// The section: a row a line for each, a way to take one out, and one to add another.
+    /// The section: the aliases, then the addresses the owner may send as, each a list with a
+    /// row a line, a way to take one out, and one to add another.
     pub(crate) fn show(&mut self, ui: &mut Ui, t: &Tokens, signatures: &[String]) {
-        caption(ui, tl!("Other addresses you send from"), t);
+        caption(ui, tl!("Your other addresses (aliases)"), t);
+        // A JMAP account's are its server's identities, each an alias (#2377): shown only.
+        if self.from_server {
+            self.show_server(ui, t);
+            return;
+        }
         ui.label(
             RichText::new(tl!(
-                "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
+                "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
             ))
             .color(t.text_dim),
         );
+        let alias = self.list(ui, signatures, SenderKind::Alias);
+        caption(ui, tl!("Addresses you may send as"), t);
+        ui.label(
+            RichText::new(tl!(
+                "Addresses that belong to others, such as a group or a distribution list, that the server lets you send as. They never count as yours: others may send from them too."
+            ))
+            .color(t.text_dim),
+        );
+        let send_as = self.list(ui, signatures, SenderKind::SendAs);
+        // Moves and removals once both lists are drawn, so no row is drawn twice in a frame or
+        // takes another's widget ids. The higher row goes first, so the lower stays where it is.
+        let (mut moves, mut gone): (Vec<_>, Vec<_>) = (Vec::new(), Vec::new());
+        for (moved, removed) in [alias, send_as] {
+            moves.extend(moved);
+            gone.extend(removed);
+        }
+        for at in moves {
+            if let Some(row) = self.rows.get_mut(at) {
+                row.kind = match row.kind {
+                    SenderKind::Alias => SenderKind::SendAs,
+                    SenderKind::SendAs => SenderKind::Alias,
+                };
+            }
+        }
+        gone.sort_unstable_by(|a, b| b.cmp(a));
+        for at in gone {
+            if at < self.rows.len() {
+                self.rows.remove(at);
+            }
+        }
+    }
+
+    /// The rows of one kind, each with a way to move it to the other list, and a way to add
+    /// another of it. Gives back the row asked to move and the one asked to go, for `show` to do.
+    fn list(&mut self, ui: &mut Ui, signatures: &[String], kind: SenderKind) -> (Option<usize>, Option<usize>) {
+        let (add, move_to, arrow) = match kind {
+            SenderKind::Alias => (tl!("Add alias"), tl!("Move to Addresses you may send as"), "↓"),
+            SenderKind::SendAs => (tl!("Add send-as address"), tl!("Move to Your other addresses (aliases)"), "↑"),
+        };
         let mut gone = None;
-        for (at, row) in self.rows.iter_mut().enumerate() {
+        let mut moved = None;
+        for (at, row) in self.rows.iter_mut().enumerate().filter(|(_, r)| r.kind == kind) {
             ui.horizontal(|ui| {
                 let gap = ui.spacing().item_spacing.x;
-                let room = (ui.available_width() - 150.0 - 28.0 - 3.0 * gap).max(160.0);
+                let room = (ui.available_width() - 150.0 - 2.0 * 28.0 - 4.0 * gap).max(160.0);
                 let email = TextEdit::singleline(&mut row.email)
                     .id(field_id(("account", "sender", at, "email")))
                     .desired_width(room * 0.6)
@@ -133,16 +193,44 @@ impl Senders {
                         ui.selectable_value(&mut row.signature, name.clone(), name.as_str());
                     }
                 });
+                if ui.small_button(arrow).on_hover_text(move_to).clicked() {
+                    moved = Some(at);
+                }
                 if ui.small_button("✕").on_hover_text(tl!("Remove this address")).clicked() {
                     gone = Some(at);
                 }
             });
         }
-        if let Some(at) = gone {
-            self.rows.remove(at);
+        if self.rows.len() < MAX_SENDER_ADDRESSES && ui.button(add).clicked() {
+            self.rows.push(Row { kind, ..Row::default() });
         }
-        if self.rows.len() < MAX_SENDER_ADDRESSES && ui.button(tl!("Add address")).clicked() {
-            self.rows.push(Row::default());
+        (moved, gone)
+    }
+
+    /// The server's list, read only: each address with its name, and where it comes from.
+    fn show_server(&self, ui: &mut Ui, t: &Tokens) {
+        ui.label(
+            RichText::new(tl!(
+                "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
+            ))
+            .color(t.text_dim),
+        );
+        if self.rows.is_empty() {
+            ui.label(RichText::new(tl!("The server lists no other address.")).color(t.text_dim));
+        }
+        for row in &self.rows {
+            let line = if row.name.trim().is_empty() { row.email.clone() } else { format!("{} <{}>", row.name, row.email) };
+            ui.label(shown(&line, 200));
+        }
+        // At the bound the server may list more than are offered: those after it are left out.
+        if self.rows.len() >= MAX_SENDER_ADDRESSES {
+            ui.label(
+                RichText::new(fmt(
+                    tl!("MailCraft offers at most {n} of the addresses the server lists; any after them are left out."),
+                    &[("n", &MAX_SENDER_ADDRESSES.to_string())],
+                ))
+                .color(t.text_dim),
+            );
         }
     }
 }
