@@ -604,6 +604,13 @@ fn addresses_an_exchange_server_has_keep_their_keys_when_another_comes() {
     }
     let out = with_ews_addresses_that_came(&list(&[loft, navy_home]), &list(&[navy, mill]), &list(&[navy, mill, inn]));
     assert_eq!(out, list(&[navy_home, inn, loft]));
+    // One that another device changed keeps its key before one that is new here, wherever that
+    // stands (CodeRabbit on #3473).
+    let (yard, wharf) = (("other", "8 Yard"), ("other", "3 Wharf"));
+    for mine in [[yard, inn], [inn, yard]] {
+        let out = with_ews_addresses_that_came(&list(&mine), &list(&[inn]), &list(&[wharf]));
+        assert_eq!((out.len(), keys(&out)), (2, vec![("Other", "3 Wharf".into())]), "{mine:?}");
+    }
     // One that another device put under another key goes there with it.
     let out = with_ews_addresses_that_came(&list(&[inn, ("home", "6 Attic")]), &list(&[inn]), &list(&[("business", "4 Inn"), ("other", "7 Quay")]));
     assert_eq!(out, list(&[("business", "4 Inn"), ("home", "6 Attic"), ("other", "7 Quay")]));

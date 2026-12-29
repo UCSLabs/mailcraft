@@ -756,10 +756,10 @@ fn ews_entries(list: &[PostalAddress], keyed: &[(&'static str, &PostalAddress)])
 
 /// [`with_addresses_that_came`] for an Exchange server, whose addresses have no names of their own
 /// to be told by, only one of three keys each ([`ews_places`]). One changed there and as it was here,
-/// its label too, takes the place of what it was. When others came, the list is put in an order in
-/// which they and those the server has keep their keys, and one the owner changed keeps the one it
-/// was sent under, or would be: one of the owner's that is left without stays here, not the other
-/// way round.
+/// its label too, takes the place of what it was. When others came, or one changed there would lose
+/// its key, the list is put in an order in which they and those the server has keep their keys, and
+/// one the owner changed keeps the one it was sent under, or would be: one of the owner's that is
+/// left without stays here, not the other way round.
 pub fn with_ews_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
     let mut has = ews_keyed(theirs);
     // (Those the server still has as they were first: of two that say the same, an entry here
@@ -785,12 +785,14 @@ pub fn with_ews_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddre
             _ => came.push((key, new.clone())),
         }
     }
-    if came.is_empty() {
-        return list;
-    }
     // (What came is none of those here.)
     has.retain(|(key, _)| !came.iter().any(|(k, _)| k == key));
     let there = ews_entries(&list, &has);
+    // (One changed there keeps its key too, before one that is new here: CodeRabbit on #3473.)
+    let places = ews_places(&[], &[], &list, &[]).addresses;
+    if came.is_empty() && (went.is_empty() || there.iter().all(|(key, at)| places.contains(&(*at, *key)))) {
+        return list;
+    }
     // In this order each has the key it is to have ([`ews_places`]): FIRST, one to a key, by its
     // label; then the THIRD the server has or is to have, whose label goes by another key; then
     // those the owner gave another label, which can't stay where they were; then the rest.

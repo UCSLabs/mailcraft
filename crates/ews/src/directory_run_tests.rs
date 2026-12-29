@@ -3522,7 +3522,8 @@ fn an_address_change_waits_while_the_server_has_one_not_known_here() {
 /// them at most once a run. Another contact that went meanwhile, or that it gives, changes nothing,
 /// and one it won't give at all leaves the list not whole, no more: the others are still read, one
 /// at a time where it takes that. One that refuses in a way of its own is asked one contact at a
-/// time, and once two came only without the parts it is asked for none any more.
+/// time, each once more with the parts, and once two came only without them it is asked for none any
+/// more. One that only failed just then gives every address (CodeRabbit on #3473).
 #[test]
 fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
     const LISTED: usize = 40;
@@ -3543,6 +3544,8 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
         OneForGoodThenAlone,
         /// Each, with an error that says nothing of a property.
         InItsOwnWay,
+        /// The first request, and the first for each contact by itself: the server fails just then.
+        JustThen,
         /// The whole request, with an answer that can't be used.
         WithNothing,
     }
@@ -3564,10 +3567,11 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
             if body.contains("<m:GetItem") {
                 let asked: Vec<usize> = (1..=LISTED).filter(|n| body.contains(&format!(r#"Id="c-{n}""#))).collect();
                 let parts = body.contains("<t:IndexedFieldURI");
-                {
+                let first = {
                     let mut counts = self.asked.lock().unwrap();
                     if parts { &mut counts.0 } else { &mut counts.1 }.push(asked.len());
-                }
+                    counts.0.len() == 1 || asked.len() == 1 && counts.0.len() == counts.1.len() * 2 + 2
+                };
                 let for_good = matches!(self.refuses, Refuses::OneForGood | Refuses::OneForGoodThenAlone);
                 let later = self.refuses == Refuses::OneForGoodThenAlone && !asked.contains(&1) && asked.len() > 1;
                 if !parts && (for_good || self.refuses == Refuses::Two && asked.len() > 1) || later || parts && self.refuses == Refuses::WithNothing {
@@ -3588,14 +3592,18 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
                     let refused = match self.refuses {
                         Refuses::One | Refuses::OneForGood | Refuses::OneForGoodThenAlone => n == 2,
                         Refuses::Two => n == 2 || n == 3,
+                        Refuses::JustThen => first,
                         _ => true,
                     };
                     if parts && refused {
-                        let code = if self.refuses == Refuses::InItsOwnWay { "ErrorCorruptData" } else { "ErrorInvalidPropertyRequest" };
+                        let own_way = matches!(self.refuses, Refuses::InItsOwnWay | Refuses::JustThen);
+                        let code = if own_way { "ErrorCorruptData" } else { "ErrorInvalidPropertyRequest" };
                         return crate::standin::error_message("GetItem", code);
                     }
                     let id = format!(r#"<t:ItemId Id="c-{n}" ChangeKey="k-{n}"/>"#);
-                    one("GetItem", &format!("<m:Items><t:Contact>{id}<t:DisplayName>P {n}</t:DisplayName></t:Contact></m:Items>"))
+                    let home = r#"<t:PhysicalAddresses><t:Entry Key="Home"><t:Street>2 Mill Lane</t:Street></t:Entry></t:PhysicalAddresses>"#;
+                    let home = if parts { home } else { "" };
+                    one("GetItem", &format!("<m:Items><t:Contact>{id}<t:DisplayName>P {n}</t:DisplayName>{home}</t:Contact></m:Items>"))
                 };
                 return reply(200, crate::standin::response("GetItem", &asked.into_iter().map(answer).collect::<String>()));
             }
@@ -3610,7 +3618,7 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
     const BATCH: usize = directory::GET_BATCH;
     let rest = LISTED - BATCH;
     let alone = |first: &[usize], n: usize| first.iter().copied().chain(std::iter::repeat_n(1, n)).collect::<Vec<_>>();
-    let own_way = || (vec![BATCH, 1, 1], alone(&[], BATCH).into_iter().chain([rest]).collect::<Vec<_>>());
+    let own_way = || (vec![BATCH, 1, 1, 1, 1], alone(&[], BATCH).into_iter().chain([rest]).collect::<Vec<_>>());
     for (refuses, read, with, without) in [
         (Refuses::Request, LISTED, vec![BATCH], vec![BATCH, rest]),
         (Refuses::Each, LISTED, vec![BATCH], vec![BATCH, rest]),
@@ -3622,6 +3630,7 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
         (Refuses::OneForGoodThenAlone, LISTED - 1, alone(&[BATCH, 1, rest], rest), vec![1, 1]),
         (Refuses::InItsOwnWay, LISTED, own_way().0, own_way().1),
         (Refuses::WithNothing, LISTED, own_way().0, own_way().1),
+        (Refuses::JustThen, LISTED, alone(&[BATCH], 2 * BATCH).into_iter().chain([rest]).collect(), alone(&[], BATCH)),
     ] {
         let server = Server { stand_in: crate::standin::StandIn::new(), refuses, asked: Mutex::default() };
         let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
@@ -3644,7 +3653,54 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
             "{refuses:?}"
         );
         assert_eq!(*server.asked.lock().unwrap(), (with, without), "{refuses:?}");
+        let addresses = result.contacts.iter().flat_map(|list| &list.contacts).filter(|c| !c.addresses.is_empty()).count();
+        assert!(refuses != Refuses::JustThen || addresses == LISTED, "{addresses}");
     }
+}
+
+/// #3464: the run is stopped while the contacts the server refused the parts of are asked for
+/// without them. Those it gave with them are kept, as an incomplete read (CodeRabbit on #3473).
+#[test]
+fn contacts_that_came_are_kept_when_the_run_stops_before_the_others_are_asked_for_again() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    struct Server<'a> {
+        stand_in: crate::standin::StandIn,
+        cancel: &'a AtomicBool,
+    }
+    impl crate::http::HttpExchange for Server<'_> {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body());
+            let contact = |n: usize| format!(r#"<t:Contact><t:ItemId Id="c-{n}" ChangeKey="k-{n}"/></t:Contact>"#);
+            let reply = if body.contains("<m:GetItem") {
+                self.cancel.store(true, Ordering::Relaxed);
+                let given = format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items></m:GetItemResponseMessage>"#,
+                    contact(1)
+                );
+                crate::standin::response("GetItem", &(given + &crate::standin::error_message("GetItem", "ErrorInvalidPropertyRequest")))
+            } else if body.contains("<m:FindItem") && !body.contains("<m:CalendarView") {
+                let page = format!(r#"<m:RootFolder IncludesLastItemInRange="true"><t:Items>{}{}</t:Items></m:RootFolder>"#, contact(1), contact(2));
+                crate::standin::response(
+                    "FindItem",
+                    &format!(
+                        r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>{page}</m:FindItemResponseMessage>"#
+                    ),
+                )
+            } else {
+                return self.stand_in.exchange(request).await;
+            };
+            Ok(crate::http::HttpResponse::new(200, reply.into_bytes()))
+        }
+    }
+    let cancel = AtomicBool::new(false);
+    let server = Server { stand_in: crate::standin::StandIn::new(), cancel: &cancel };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let request =
+        mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, read_at: 1, ..Default::default() };
+    let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    let read: Vec<_> = result.contacts.iter().flat_map(|list| list.contacts.iter().map(|c| (c.id.as_str(), list.complete))).collect();
+    assert_eq!(read, [("c-1", false)]);
 }
 
 /// #3464: a server that refuses the parts of a postal address, and leaves the address out when it

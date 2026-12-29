@@ -1284,6 +1284,8 @@ impl<E: HttpExchange> Run<'_, E> {
     /// for. Those the server refuses to give the parts of the postal addresses of would not be read
     /// at all: they are asked for again without them. So is one asked for alone that couldn't be
     /// read for any other reason: the server may refuse the parts in a way of its own (benandez on
+    /// #3473). It may also have failed just then, and what comes without the parts can lack
+    /// addresses the server has: such a contact is asked for once more with them (CodeRabbit on
     /// #3473). When that answer can't be used either, what the first gave is kept.
     async fn ask_contacts(&mut self, ids: &[(String, String)]) -> Result<AskedContacts, Asked> {
         use directory::GotContact::{Failed, Item, PartsRefused};
@@ -1310,7 +1312,7 @@ impl<E: HttpExchange> Run<'_, E> {
         if self.address_parts.refused >= PARTS_REFUSED {
             let get = get.without_address_parts();
             let (rows, extra) = self.ask(&get.element(), &|reply| get.answer(reply).map(|rows| (rows, get.carries_extra(reply)))).await?;
-            return Ok(AskedContacts { rows, extra, parts: false });
+            return Ok(AskedContacts { rows, extra, parts: false, stop: None });
         }
         self.address_parts.given |= got.rows.iter().any(|row| matches!(row, Item(_)));
         let refused = |row: &directory::GotContact| *row == PartsRefused || alone && !got.extra && *row == Failed;
@@ -1321,10 +1323,21 @@ impl<E: HttpExchange> Run<'_, E> {
                 self.address_parts.refused = PARTS_REFUSED;
             }
             log::info!("ews contacts: {} not read with the parts of a postal address; asked for again without them", again.len());
-            let get = directory::GetContactItems::new(&again).without_address_parts();
-            match self.ask(&get.element(), &|reply| get.answer(reply).map(|rows| (rows, get.carries_extra(reply)))).await {
+            let without = directory::GetContactItems::new(&again).without_address_parts();
+            match self.ask(&without.element(), &|reply| without.answer(reply).map(|rows| (rows, without.carries_extra(reply)))).await {
                 Ok((rows, extra)) => {
-                    if alone && !self.address_parts.given && rows.iter().any(|row| matches!(row, Item(_))) {
+                    let came = alone && rows.iter().any(|row| matches!(row, Item(_)));
+                    if came && !got.rows.contains(&PartsRefused) {
+                        match self.ask(&get.element(), &|reply| get.answer(reply).map(|rows| (rows, get.carries_extra(reply)))).await {
+                            Ok((rows, more)) if rows.iter().any(|row| matches!(row, Item(_))) => {
+                                self.address_parts.given = true;
+                                return Ok(AskedContacts { rows, extra: got.extra || extra || more, parts: true, stop: None });
+                            }
+                            Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                            _ => {}
+                        }
+                    }
+                    if came && !self.address_parts.given {
                         self.address_parts.refused = self.address_parts.refused.saturating_add(1);
                     }
                     let mut rows = rows.into_iter();
@@ -1333,7 +1346,8 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                     (got.extra, got.parts, why) = (got.extra || extra, false, None);
                 }
-                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(Asked::Stop(stop)) if alone => return Err(Asked::Stop(stop)),
+                Err(Asked::Stop(stop)) => got.stop = Some(stop),
                 Err(_) => log::info!("ews contacts: nor could they be read without them"),
             }
         }
@@ -1486,7 +1500,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 self.confirm_at_a_time = self.confirm_at_a_time.saturating_sub(get.ids().len() as u32);
             }
             match self.ask_contacts(batch).await {
-                Ok(AskedContacts { rows: items, extra, .. }) => {
+                Ok(AskedContacts { rows: items, extra, stop, .. }) => {
                     if extra {
                         // (The answer carried a contact nobody asked for: the retries below can
                         // settle every asked id on their own, and the stranger's word — maybe
@@ -1565,6 +1579,12 @@ impl<E: HttpExchange> Run<'_, E> {
                                 }
                             }
                         }
+                    }
+                    // (Those the answer gave go with the stop, as below.)
+                    if let Some(stop) = stop {
+                        *walked = (*walked).max(walked_prefix(&answered_at));
+                        partial.append(&mut out);
+                        return Err(Asked::Stop(stop));
                     }
                     if !unread.is_empty() {
                         log::info!("ews contacts: a batch settled nothing per row; its failed rows read one at a time");
@@ -2479,6 +2499,8 @@ struct AskedContacts {
     extra: bool,
     /// Every one that came was asked for with the parts of its postal addresses.
     parts: bool,
+    /// The run was stopped before those the server refused the parts of were read without them.
+    stop: Option<Stop>,
 }
 
 /// Why a change of a contact's postal addresses waits ([`Run::addresses_there`]).

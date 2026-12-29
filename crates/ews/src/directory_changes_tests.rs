@@ -89,7 +89,10 @@ impl crate::http::HttpExchange for Versioned {
         let answer = answer.or_else(|| {
             let has = r#"<t:PhysicalAddresses><t:Entry Key="Home"><t:Street>2 Mill Lane</t:Street></t:Entry></t:PhysicalAddresses>"#;
             let contact = format!(r#"<t:Contact><t:ItemId Id="left-out" ChangeKey="k-1"/>{has}</t:Contact>"#);
-            body.contains(r#"Id="left-out""#).then(|| super::rules_tests::ok("GetItem", &contact))
+            let changed = r#"<t:Contact><t:ItemId Id="left-out" ChangeKey="k-2"/></t:Contact>"#;
+            let answers = [("GetItem", contact.as_str()), ("UpdateItem", changed)];
+            let asked = answers.into_iter().find(|(operation, _)| body.contains(&format!("<m:{operation}")) && body.contains(r#"Id="left-out""#));
+            asked.map(|(operation, contact)| super::rules_tests::ok(operation, contact))
         });
         let standin = &self.standin;
         async move {
@@ -196,7 +199,8 @@ fn an_address_book_with_a_change_that_waits_for_an_address_is_read_though_unchan
         let upload = ContactsUpload { account: 1, email: "ada@example.org".into(), ops: vec![op] };
         let result = run(&server, &EwsDirectoryRequest { contact_changes: Some(upload), ..request(calendars.clone(), contacts.clone(), FROM, TO) });
         let outcome = &result.contacts_uploaded.as_ref().unwrap().outcomes[0];
-        assert_eq!(outcome.result == ContactResult::Failed && outcome.error.is_empty(), waits, "{outcome:?}");
+        let (result_wanted, change_key) = if waits { (ContactResult::Failed, "") } else { (ContactResult::Done, "k-2") };
+        assert_eq!((outcome.result, outcome.change_key.as_str(), outcome.error.as_str()), (result_wanted, change_key, ""), "{outcome:?}");
         // The main address book, which the contact is in, is read whole; everything else is left.
         let (main, others): (Vec<_>, Vec<_>) = result.contacts.iter().partition(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty()));
         assert_eq!((main.len(), main[0].complete), (1, waits));
