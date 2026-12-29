@@ -1605,7 +1605,7 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
         let invites = !e.attendees.is_empty();
         *s.mailbox.event_mut(id)? = e;
         // It is that server's now, and the server is to have it too.
-        remote::note_created(s, id)?;
+        remote::note_created_for(s, id, account)?;
         if invites {
             remote::approve_mail(&mut s.mailbox, account, id, "", "");
         }

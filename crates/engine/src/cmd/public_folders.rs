@@ -673,13 +673,17 @@ pub(crate) fn server_changed(before: &Mailbox, after: &Mailbox) -> Vec<Id> {
 
 /// Forget what a swap of mailboxes leaves of an account whose Exchange server changed: the
 /// listing made under the other one, and the events of public folders that aren't shown here any
-/// more. The folders this mailbox shows stay: they belong to its server.
-pub(crate) fn after_server_swap(s: &mut Session, account: Id) {
+/// more. The folders this mailbox shows stay: they belong to its server. Gives why a calendar
+/// that should have gone stays ([`forget`]), which the owner is to be told.
+pub(crate) fn after_server_swap(s: &mut Session, account: Id) -> Vec<CmdError> {
     s.public_folders.remove(&account);
     // (Only what is cached can be removed: a long listing of folders never shown costs nothing.)
-    for id in cached_unshown(&s.mailbox, account) {
-        let _ = forget(&mut s.mailbox, account, &id);
-    }
+    forget_unshown(&mut s.mailbox, account)
+}
+
+/// Forget what `account` has here of public folders it doesn't show, as far as [`forget`] goes.
+fn forget_unshown(mb: &mut Mailbox, account: Id) -> Vec<CmdError> {
+    cached_unshown(mb, account).into_iter().filter_map(|id| forget(mb, account, &id).err()).collect()
 }
 
 /// The public folders `account` has a calendar of here without showing them.
@@ -714,11 +718,10 @@ pub(crate) fn closed_by(before: &Mailbox, after: &Mailbox, account: Id) -> Vec<S
 /// What a swap of mailboxes leaves of an account whose shown public folders changed: a run that
 /// came between the open and the undo put its calendar into the mailbox outside any undo step, so
 /// an undone open would leave it under a folder nobody shows. It goes, as it does when the owner
-/// closes the folder; a redo opens it again and the next run reads it whole.
-pub(crate) fn after_open_swap(mb: &mut Mailbox, account: Id) {
-    for id in cached_unshown(mb, account) {
-        let _ = forget(mb, account, &id);
-    }
+/// closes the folder; a redo opens it again and the next run reads it whole. Gives why a calendar
+/// stays, as [`after_server_swap`] does.
+pub(crate) fn after_open_swap(mb: &mut Mailbox, account: Id) -> Vec<CmdError> {
+    forget_unshown(mb, account)
 }
 
 /// Whether the calendar `id` is a public folder's, whatever its rights say at the moment: it is
@@ -874,14 +877,42 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
         let is_flip = |c: &Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP;
         let doomed: Vec<Id> = out.calendars.iter().filter(|c| is_flip(c)).map(|c| c.id).collect();
         let surviving: std::collections::HashSet<Id> = out.calendars.iter().filter(|c| !is_flip(c)).map(|c| c.id).collect();
-        let events: Vec<Id> =
-            out.events.values().filter(|e| doomed.contains(&e.calendar) && !surviving.contains(&e.calendar)).map(|e| e.id).collect();
+        // (An appointment made here isn't the folder's cache: no read brings it back, and across
+        // a change of clock the events stay as the snapshot has them, this one with them. It goes
+        // to a calendar of the mailbox's own, as when the folder is closed, CodeRabbit on #3184.)
+        let unsent = made_here(out, account);
+        let (mine, events): (Vec<&std::sync::Arc<mailcraft_model::Event>>, Vec<_>) =
+            out.events.values().filter(|e| doomed.contains(&e.calendar) && !surviving.contains(&e.calendar)).partition(|e| unsent(e));
+        let mine: Vec<Id> = mine.iter().map(|e| e.id).collect();
+        let events: Vec<Id> = events.iter().map(|e| e.id).collect();
         let left: std::collections::HashSet<Id> = events.iter().copied().collect();
         for event in events {
             let _ = out.remove_event(event);
         }
         out.event_changes.retain(|c| c.kind != mailcraft_model::remote::EventChangeKind::Delete || !left.contains(&c.event));
         out.calendars.retain(|c| !is_flip(c));
+        for event in mine {
+            // (Where the mailbox holds it now is where the merge of the events would bring it
+            // from: no second calendar of the mailbox's own is made beside that one.)
+            let home = now
+                .event(event)
+                .and_then(|e| now.calendar(e.calendar))
+                .filter(|home| home.is_own() && out.calendars.iter().filter(|c| c.id == home.id).all(Calendar::is_own))
+                .cloned();
+            let kept = match home {
+                Some(home) => {
+                    let number = home.id;
+                    if !out.calendars.iter().any(|c| c.id == number) {
+                        out.calendars.push(home);
+                    }
+                    out.event_mut(event).map(|e| (e.calendar, e.origin) = (number, Default::default())).is_ok()
+                }
+                None => super::remote::keep_on_this_computer(out, event),
+            };
+            if kept {
+                out.event_changes.retain(|c| c.kind != mailcraft_model::remote::EventChangeKind::Create || c.event != event);
+            }
+        }
         // (The ordinary calendar the sync made of the folder stays: it came after the step's
         // snapshot under a number of its own, and the appointments it downloaded keep to it
         // through the merge of the events. As far as the table has room and no row holds its

@@ -17,7 +17,7 @@ use mailcraft_model::sync::EwsDirectoryRequest;
 
 use crate::error::Error;
 use crate::folder::FolderId;
-use crate::http::{HttpExchange, HttpRequest, Method, Secret};
+use crate::http::{HttpExchange, HttpRequest, Method, Secret, TransportError};
 use crate::reply::Reply;
 use crate::run::{Asked, Run, Stop};
 use crate::soap::{Element, MESSAGES, SOAP, TYPES};
@@ -158,6 +158,8 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 Err(Asked::Bad)
             }
+            // (The transport's word for a run that was stopped: no answer to go on without.)
+            Err(TransportError::Aborted) => Err(Asked::Stop(Stop::Cancelled)),
             _ => {
                 log::info!("ews public folders: Autodiscover didn't answer; asking without routing fields");
                 Ok(None)

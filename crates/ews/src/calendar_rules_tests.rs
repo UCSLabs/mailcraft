@@ -886,7 +886,7 @@ fn calendar_folder() -> crate::folder::FolderInfo {
 }
 
 /// A run over `server`, for reading one calendar.
-fn test_run<'a>(client: &'a crate::Client, server: &'a Script) -> crate::run::Run<'a, Script> {
+fn test_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, server: &'a E) -> crate::run::Run<'a, E> {
     static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     crate::run::Run {
         client,
@@ -2026,34 +2026,7 @@ fn a_stopped_retry_clears_the_removal_its_probe_had_answered() {
     let answers = vec![view(""), whole(&[Some(master.to_owned())])];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -2189,34 +2162,7 @@ fn a_stopped_retry_clears_the_removal_its_batch_had_listed() {
     let answers = vec![view(master)];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -2262,34 +2208,7 @@ fn a_stopped_retry_clears_the_removal_of_a_series_listed_as_a_single_of_the_stre
         let answers = vec![view(&single)];
         let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
         let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-        static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        let mut run = crate::run::Run {
-            client: &client,
-            exchange: &server,
-            cancel: &CANCEL,
-            wait: Box::leak(Box::new(|_| true)),
-            shape: crate::items::Shape::Full,
-            flag_lacking: false,
-            preview_lacking: false,
-            read_unsaid: false,
-            own: Default::default(),
-            reread_folders: false,
-            needs_change_key: false,
-            recipients_unsaid: false,
-            one_at_a_time: crate::run::ONE_AT_A_TIME,
-            rows_at_a_time: crate::run::ONE_AT_A_TIME,
-            confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-            answered: false,
-            waits: 0,
-            sends: 0,
-            send_cap: usize::MAX,
-            route: None,
-            routes: Default::default(),
-            page: crate::run::PAGE,
-            page_said: false,
-            store: crate::folder::Store::Primary,
-            on_screen: &crate::run::no_folder,
-        };
+        let mut run = test_run(&client, &server);
         let request = mailcraft_model::sync::EwsDirectoryRequest {
             account: 1,
             from: 0,
@@ -2332,34 +2251,7 @@ fn a_stopped_confirmation_clears_the_removal_its_batch_had_answered() {
     let answers = vec![view(""), whole(&[Some(master.to_owned())])];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -2410,34 +2302,7 @@ fn a_stopped_confirmation_clears_the_removal_its_own_answer_had_lived() {
     let answers = vec![view(""), whole(&[None, None]), whole(&[Some(master.to_owned())])];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -2493,34 +2358,7 @@ fn a_stopped_retry_carries_the_removal_its_by_name_probe_had_confirmed() {
     let answers = vec![view(""), whole(&[None, None]), whole(&[None])];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -2572,34 +2410,7 @@ fn a_stopped_retry_drops_the_removal_a_later_view_answer_contradicts() {
     let answers = vec![view(""), whole(&[None]), view(&format!("{s_item}{x_item}")), response("FindItem", ""), whole(&[Some(s_item.to_owned())])];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -2648,34 +2459,7 @@ fn a_stopped_retry_carries_the_removal_a_later_kind_change_confirmed() {
     let answers = vec![view(master), whole(&[Some(moved.to_owned())]), view(x_item)];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -2725,34 +2509,7 @@ fn a_stopped_retry_drops_the_removal_the_views_own_row_contradicts() {
     for known in [vec!["s".to_owned()], Vec::new()] {
         let server = AfterAnswers401 { answers: Mutex::new(answers.clone().into_iter().collect()) };
         let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-        static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        let mut run = crate::run::Run {
-            client: &client,
-            exchange: &server,
-            cancel: &CANCEL,
-            wait: Box::leak(Box::new(|_| true)),
-            shape: crate::items::Shape::Full,
-            flag_lacking: false,
-            preview_lacking: false,
-            read_unsaid: false,
-            own: Default::default(),
-            reread_folders: false,
-            needs_change_key: false,
-            recipients_unsaid: false,
-            one_at_a_time: crate::run::ONE_AT_A_TIME,
-            rows_at_a_time: crate::run::ONE_AT_A_TIME,
-            confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-            answered: false,
-            waits: 0,
-            sends: 0,
-            send_cap: usize::MAX,
-            route: None,
-            routes: Default::default(),
-            page: crate::run::PAGE,
-            page_said: false,
-            store: crate::folder::Store::Primary,
-            on_screen: &crate::run::no_folder,
-        };
+        let mut run = test_run(&client, &server);
         let request = mailcraft_model::sync::EwsDirectoryRequest {
             account: 1,
             from: 0,
@@ -2791,34 +2548,7 @@ fn a_series_the_view_listed_and_no_read_finds_keeps_its_older_removal() {
     let answers = vec![view(""), view(back), whole(&[None])];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -2859,34 +2589,7 @@ fn a_stopped_retry_carries_the_kind_change_answered_before_the_view_listing_refu
     let answers = vec![view(master), whole(&[Some(moved.to_owned())])];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -2954,34 +2657,7 @@ fn a_stopped_retry_keeps_the_standing_word_a_later_batch_answer_gave_after_a_ret
     let answers = vec![page1, page2, whole(&first_batch), whole(&[Some(master_row("s"))]), view(x_item)];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -3033,34 +2709,7 @@ fn the_views_answer_for_a_series_whose_own_read_was_refused_carries_its_kind_cha
     let answers = vec![view(""), refused, view(moved), whole(&[Some(moved.to_owned())])];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -3107,34 +2756,7 @@ fn a_stopped_by_name_confirmation_carries_the_kind_change_of_a_listed_series_in_
     let answers = vec![view(master), whole(&[Some(moved.to_owned()), None])];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -3228,34 +2850,7 @@ fn a_stopped_retry_with_no_download_before_it_publishes_the_removal_it_confirmed
     let answers = vec![view(""), whole(&[None, None]), whole(&[None])];
     let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         from: 0,
@@ -3529,34 +3124,7 @@ fn a_stopped_retry_carries_its_word_on_series_the_request_did_not_know() {
     for (what, answers, plain, removed, gone) in cases {
         let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
         let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-        static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        let mut run = crate::run::Run {
-            client: &client,
-            exchange: &server,
-            cancel: &CANCEL,
-            wait: Box::leak(Box::new(|_| true)),
-            shape: crate::items::Shape::Full,
-            flag_lacking: false,
-            preview_lacking: false,
-            read_unsaid: false,
-            own: Default::default(),
-            reread_folders: false,
-            needs_change_key: false,
-            recipients_unsaid: false,
-            one_at_a_time: crate::run::ONE_AT_A_TIME,
-            rows_at_a_time: crate::run::ONE_AT_A_TIME,
-            confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-            answered: false,
-            waits: 0,
-            sends: 0,
-            send_cap: usize::MAX,
-            route: None,
-            routes: Default::default(),
-            page: crate::run::PAGE,
-            page_said: false,
-            store: crate::folder::Store::Primary,
-            on_screen: &crate::run::no_folder,
-        };
+        let mut run = test_run(&client, &server);
         let series = vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["t".to_owned()], ..Default::default() }];
         let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, series, ..Default::default() };
         let gone_before = if removed { vec!["s".to_owned()] } else { Vec::new() };
@@ -3682,34 +3250,7 @@ fn a_listed_series_clears_its_removal_behind_thousands_of_others() {
     pages.push_back(page(&master("s"), true));
     let server = AfterAnswers401 { answers: Mutex::new(pages) };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
-    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut run = crate::run::Run {
-        client: &client,
-        exchange: &server,
-        cancel: &CANCEL,
-        wait: Box::leak(Box::new(|_| true)),
-        shape: crate::items::Shape::Full,
-        flag_lacking: false,
-        preview_lacking: false,
-        read_unsaid: false,
-        own: Default::default(),
-        reread_folders: false,
-        needs_change_key: false,
-        recipients_unsaid: false,
-        one_at_a_time: crate::run::ONE_AT_A_TIME,
-        rows_at_a_time: crate::run::ONE_AT_A_TIME,
-        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
-        answered: false,
-        waits: 0,
-        sends: 0,
-        send_cap: usize::MAX,
-        route: None,
-        routes: Default::default(),
-        page: crate::run::PAGE,
-        page_said: false,
-        store: crate::folder::Store::Primary,
-        on_screen: &crate::run::no_folder,
-    };
+    let mut run = test_run(&client, &server);
     let (from, to) = (0, 2_000_000_000);
     let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from, to, ..Default::default() };
     let had = mailcraft_model::remote::EventsDownload { gone: vec!["s".to_owned()], ..Default::default() };

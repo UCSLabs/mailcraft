@@ -5463,8 +5463,11 @@ impl Mailbox {
             // repair renumbered it — checks are never skipped by the account renumber. A check
             // whose base names a surviving calendar, another account's, or none stays (#1270
             // review).)
+            // (Only a deletion's check has a saved copy by right. One of a made or changed event
+            // that a damaged file gave one stays, here and below: the deletion of a moved
+            // appointment's original waits on it, CodeRabbit on #3184.)
             self.event_checks.retain(|check| {
-                !check.base.as_deref().is_some_and(|b| {
+                check.kind != crate::remote::EventChangeKind::Delete || !check.base.as_deref().is_some_and(|b| {
                     let owner = if b.origin.account == 0 { check.account } else { b.origin.account };
                     (b.origin.account == 0 || b.origin.account == check.account)
                         && removed.contains(&b.calendar)
@@ -7583,7 +7586,8 @@ impl Mailbox {
                     && stale_accts.get(&b.calendar).is_some_and(|s| s.contains(&acc))
             };
             self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)) || names_gone(c)));
-            self.event_checks.retain(|c| !c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)));
+            self.event_checks
+                .retain(|c| c.kind != crate::remote::EventChangeKind::Delete || !c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)));
         }
         // (A mirror saved with the number 0 — the number of the appointments kept on this
         // computer: its cached events share that number with the mailbox's own and no calendar
@@ -7638,7 +7642,8 @@ impl Mailbox {
                 b.calendar == 0 && (b.origin.account == 0 || b.origin.account == acc) && going.contains(&acc)
             };
             self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)) || names_gone(c)));
-            self.event_checks.retain(|c| !c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)));
+            self.event_checks
+                .retain(|c| c.kind != crate::remote::EventChangeKind::Delete || !c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)));
         }
         // (Numbers an orphan appointment still names, which no calendar of the file has: a
         // renumbered calendar must not take such a number, or a stale mirror's purge would
