@@ -1090,7 +1090,10 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
             }
         }
         let hold = |change: &mut ContactChange| {
-            change.attempts = change.attempts.saturating_add(1);
+            // How often a server failed to say the addresses is counted from the first time it did:
+            // one that couldn't be reached before said nothing of them (CodeRabbit on #3473).
+            let first_unsaid = outcome.error == ADDRESSES_UNSAID && change.error != ADDRESSES_UNSAID;
+            change.attempts = if first_unsaid { 1 } else { change.attempts.saturating_add(1) };
             change.next_try = now.saturating_add(wait_after(change.attempts, outcome.retry_after));
             change.error.clone_from(&outcome.error);
         };

@@ -505,7 +505,7 @@ pub struct ContactOp {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub known_phones: Vec<Labeled>,
     /// For a change that waited for [`ADDRESSES_UNSAID`] when it was last tried: how many times in a
-    /// row it was tried and didn't get through. 0 for any other.
+    /// row the server failed to say them. 0 for any other.
     #[serde(skip_serializing_if = "is_zero")]
     pub addresses_unsaid: u32,
 }

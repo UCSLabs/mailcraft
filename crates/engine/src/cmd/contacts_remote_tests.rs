@@ -206,7 +206,8 @@ fn only_a_server_that_fails_to_say_the_addresses_counts_toward_sending_a_change_
     };
     run(&mut s, "people.edit", json!({"id": who, "addresses": [{"label": "work", "street": "1 Navy Yard"}]}));
     let (away, unsaid) = ("the server couldn't be reached", super::ADDRESSES_UNSAID);
-    assert_eq!([away, away, away, unsaid, unsaid, away, unsaid].map(|error| tried(&mut s, error)), [0, 0, 0, 0, 4, 5, 0]);
+    let after = [away, away, away, unsaid, unsaid, away, unsaid, unsaid, unsaid, away].map(|error| tried(&mut s, error));
+    assert_eq!(after, [0, 0, 0, 0, 1, 2, 0, 1, 2, 3]);
     run(&mut s, "people.edit", json!({"id": who, "last": "Marsh"}));
     assert_eq!(tried(&mut s, unsaid), 0);
 }
