@@ -26438,8 +26438,8 @@ msgstr "Zítra"
 #. interface
 #: crates/ui-egui/src/compose/over_limit.rs
 #, fuzzy
-msgid "Too large for this account's mail server: {size} of {limit}"
-msgstr "Příliš velké pro poštovní server tohoto účtu: {size} z {limit}"
+msgid "Too large for this account: {size} when sent, limit {limit}"
+msgstr "Příliš velké pro tento účet: při odeslání {size}, limit {limit}"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs

@@ -48,10 +48,10 @@ pub(super) fn now(app: &mut MailApp) -> OverLimit {
     over
 }
 
-/// The fact, short: `Too large for this account's mail server: 62.0 MB of 50.0 MB`.
+/// The fact, short: `Too large for this account: 62.0 MB when sent, limit 50.0 MB`.
 pub(super) fn said(over: Over) -> String {
     let (size, limit) = mailcraft_model::size_labels_apart(crate::i18n::current(), over.size, over.limit);
-    crate::i18n::fmt(tl!("Too large for this account's mail server: {size} of {limit}"), &[("size", &size), ("limit", &limit)])
+    crate::i18n::fmt(tl!("Too large for this account: {size} when sent, limit {limit}"), &[("size", &size), ("limit", &limit)])
 }
 
 /// The warning mark, centred at `at`.

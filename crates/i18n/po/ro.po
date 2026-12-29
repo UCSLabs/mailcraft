@@ -26436,8 +26436,8 @@ msgstr "Mâine"
 #. interface
 #: crates/ui-egui/src/compose/over_limit.rs
 #, fuzzy
-msgid "Too large for this account's mail server: {size} of {limit}"
-msgstr "Prea mare pentru serverul de e-mail al acestui cont: {size} din {limit}"
+msgid "Too large for this account: {size} when sent, limit {limit}"
+msgstr "Prea mare pentru acest cont: {size} la trimitere, limita {limit}"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs

@@ -26378,8 +26378,8 @@ msgstr "Amanhã"
 #. interface
 #: crates/ui-egui/src/compose/over_limit.rs
 #, fuzzy
-msgid "Too large for this account's mail server: {size} of {limit}"
-msgstr "Grande demais para o servidor de e-mail desta conta: {size} de {limit}"
+msgid "Too large for this account: {size} when sent, limit {limit}"
+msgstr "Grande demais para esta conta: {size} no envio, limite {limit}"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs

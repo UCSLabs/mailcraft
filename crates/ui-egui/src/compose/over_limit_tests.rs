@@ -76,7 +76,7 @@ fn a_file_over_the_limit_is_marked_and_says_so() {
     writing(&mut h, Some(10), &[("East entrance.mp4", 9), ("Plans.pdf", 1)]);
     assert_eq!(marked(&h, 2), (vec![true, false], false));
     assert!(facts(&h).is_empty(), "no sentence in the window");
-    let fact = "Too large for this account's mail server: 12.3 MB of 10.0 MB";
+    let fact = "Too large for this account: 12.3 MB when sent, limit 10.0 MB";
     let chip = at(&h, "draftAttachmentTooLarge", 0).unwrap();
     point(&mut h, chip.center());
     assert_eq!(facts(&h), [format!("{fact}\nDouble-click to open East entrance.mp4")]);
@@ -98,7 +98,7 @@ fn files_over_it_together_have_one_box_round_them() {
     for n in 0..3 {
         assert!(all.contains_rect(at(&h, "draftAttachment", n).unwrap()), "{n}");
     }
-    let fact = "Too large for this account's mail server: 12.3 MB of 10.0 MB";
+    let fact = "Too large for this account: 12.3 MB when sent, limit 10.0 MB";
     point(&mut h, all.left_center() + egui::vec2(10.0, 0.0));
     assert_eq!(facts(&h), [fact]);
     let read = |h: &Harness<'_, MailApp>| h.query_all_by_label_contains(fact).filter(|n| n.accesskit_node().label().as_deref() == Some(fact)).count();

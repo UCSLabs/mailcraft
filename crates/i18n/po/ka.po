@@ -26379,8 +26379,8 @@ msgstr "ხვალ"
 #. interface
 #: crates/ui-egui/src/compose/over_limit.rs
 #, fuzzy
-msgid "Too large for this account's mail server: {size} of {limit}"
-msgstr "ზედმეტად დიდია ამ ანგარიშის საფოსტო სერვერისთვის: {size} / {limit}"
+msgid "Too large for this account: {size} when sent, limit {limit}"
+msgstr "ზედმეტად დიდია ამ ანგარიშისთვის: გაგზავნისას {size}, ზღვარი {limit}"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs
