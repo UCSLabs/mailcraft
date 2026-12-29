@@ -69,6 +69,10 @@ const ALLOWED_PHRASES: &[(&str, &str)] = &[
     ("Add to Outlook", "sends a category kept on this computer only to the mailbox's server (#661)"),
     ("Outlook's colours", "the 25 colours a category takes on the mailbox's server (#661)"),
     ("what you see in Outlook", "an account kept in step through Microsoft Graph shows the same mail"),
+    ("Outlook features on our list", "File › About: what the count of features is a count of"),
+    ("Microsoft 365, mailbox, office", "words the search in File › Options finds a setting by, never shown"),
+    ("Office 365, Outlook, client ID", "words the search in File › Options finds a setting by, never shown"),
+    ("office, day, start, end", "words the search in File › Options finds the working hours by, never shown"),
     ("Out of Office", "the plain phrase for being away, a show-as state, not a product"),
 ];
 

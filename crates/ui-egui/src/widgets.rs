@@ -539,22 +539,6 @@ pub fn color_swatch_in(
     picked
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keys_read_like_the_platform() {
-        if cfg!(target_os = "macos") {
-            assert_eq!(key_text("Mod+Shift+R"), "⌘⇧R");
-        } else {
-            assert_eq!(key_text("Mod+Shift+R"), "Ctrl+Shift+R");
-            assert_eq!(key_text("ArrowDown"), "Down");
-        }
-        assert_eq!(key_text(""), "");
-    }
-}
-
 // ---- the controls of a page of settings (File › Options) ----
 
 /// The size of the text in the controls below, and beside them.
@@ -750,4 +734,20 @@ pub(crate) fn unfold_button(ui: &mut Ui, name: &str, text: &str, open: bool) -> 
     ui.ctx().accesskit_node_builder(resp.id, |node| node.set_expanded(open));
     focus_ring(ui, &resp, r, radius, &t);
     resp
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_read_like_the_platform() {
+        if cfg!(target_os = "macos") {
+            assert_eq!(key_text("Mod+Shift+R"), "⌘⇧R");
+        } else {
+            assert_eq!(key_text("Mod+Shift+R"), "Ctrl+Shift+R");
+            assert_eq!(key_text("ArrowDown"), "Down");
+        }
+        assert_eq!(key_text(""), "");
+    }
 }
