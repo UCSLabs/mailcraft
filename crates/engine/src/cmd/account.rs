@@ -4164,6 +4164,10 @@ fn jobs_given_up(
     // would be left an ordinary follower of the view and pull it down on the next run. A holder
     // for another person's mailbox is not the account's own and still takes the job (#1863), as
     // does a real folder of the account's own that the listing names at the path.
+    // (A run may have no namespaces to tell by, #3485: Gmail has no other person's mailboxes, so a
+    // holder there is the account's own all the same. Elsewhere it stays unknown.)
+    let gmail = mb.account(account).is_some_and(mailcraft_model::Account::is_gmail);
+    let own = |remote: &str| namespaces.map_or(gmail, |ns| ns.own(remote));
     let mut own_holder: HashSet<&str> = HashSet::new();
     let mut real: HashSet<&str> = HashSet::new();
     for f in listed {
@@ -4172,7 +4176,7 @@ fn jobs_given_up(
             doing.entry(f.kind).or_insert(f.remote.as_str());
         }
         if f.holds_only {
-            if namespaces.is_some_and(|ns| ns.own(&f.remote)) {
+            if own(&f.remote) {
                 own_holder.insert(f.remote.as_str());
             }
         } else {
