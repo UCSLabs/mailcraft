@@ -1346,10 +1346,11 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
             run.out.namespaces = namespaces_said(&namespaces);
             (Others::of(&namespaces), namespaces.personal.into_iter().next())
         }
-        // As a server without NAMESPACE: every folder listed is taken for the account's own.
+        // As a server without NAMESPACE: every folder listed is taken for the account's own, but
+        // whose one is isn't known.
         Err(ProtoError::Rejected(_)) => {
             log::debug!("NAMESPACE refused: without the server's namespaces, every folder listed is taken as the account's own, as before");
-            (Others::default(), None)
+            (Others::unsaid(), None)
         }
         Err(e) => {
             let alive = run.failed(said!("Couldn't ask the server which folders are other people's"), &e.into());
@@ -1413,14 +1414,19 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     for f in run.out.listed.iter_mut().filter(|f| f.theirs) {
         f.place = places.get(f.remote.as_str()).cloned().or_else(|| others.place_of(&f.remote));
     }
-    // Those that were a shared mailbox's Deleted Items when the run was asked for, and aren't now.
+    // (Not when the list itself was cut at its caps, #2208: what it left out may be there.)
+    let listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS && dropped == 0;
+    run.out.listed_all = listed_all;
+    // Those that were a shared mailbox's Deleted Items when the run was asked for, and aren't now, or
+    // aren't there: the mailbox here says what becomes of the mail that waits to go into one.
     let no_longer = |f: &&FolderState| {
         request.shared_bins.contains(&f.id)
-            && places.get(f.remote.as_str()).is_some_and(|p| !p.owner.trim().is_empty() && p.job != FolderKind::Deleted)
+            && match places.get(f.remote.as_str()) {
+                Some(p) => !p.owner.trim().is_empty() && p.job != FolderKind::Deleted,
+                None => listed_all && !run.out.listed.iter().any(|there| there.remote == f.remote && !there.holds_only),
+            }
     };
     let no_longer_bins: HashSet<Id> = request.folders.iter().filter(no_longer).map(|f| f.id).collect();
-    // (Not when the list itself was cut at its caps, #2208: what it left out may be there.)
-    run.out.listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS && dropped == 0;
     run.out.created.extend(made.created.iter().cloned());
     if !run.out.listed.is_empty() {
         let found = if run.out.listed.len() == 1 { 1 } else { plan.len().min(MAX_FOLDERS) };

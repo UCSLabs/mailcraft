@@ -21,6 +21,7 @@ use mailcraft_model::{
 };
 use serde_json::{Map, Value, json};
 
+use super::gone_folders::GONE_AFTER;
 use super::sync_progress::{self, Piece};
 use super::{bad, fail};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
@@ -2825,7 +2826,9 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     if !result.listed.is_empty() {
         let bins = shared_bins(mb, account);
         mark_unlisted(mb, account, result);
-        sent_copies_follow_shared_sent_items(mb, account, &mut on_server);
+        sent_copies_follow_shared_sent_items(mb, account);
+        // (Of those moved on here meanwhile too, whose own place stays.)
+        on_server.expect_sent_copies(mb, account);
         told |= deletions_follow_shared_bins(mb, account, &bins, lang, &mut result.errors);
     }
     if result.listed_all {
@@ -2900,20 +2903,21 @@ struct Counts {
     took: Vec<Id>,
 }
 
-/// Rules that couldn't move messages where they say, each with how many and why (of the first).
-pub(super) type RefusedRules = Vec<(String, usize, String)>;
+/// Rules that couldn't move messages where they say, by their ids (two may have one name), each with
+/// its name, how many and why (of the first).
+pub(super) type RefusedRules = Vec<(Id, String, usize, String)>;
 
-/// Another message `rule` couldn't move, in `refused`.
-pub(super) fn rule_refused(refused: &mut RefusedRules, rule: String, why: String) {
-    match refused.iter_mut().find(|(name, ..)| *name == rule) {
-        Some((_, count, _)) => *count = count.saturating_add(1),
-        None => refused.push((rule, 1, why)),
+/// Another message the rule `rule`, called `name`, couldn't move, in `refused`.
+pub(super) fn rule_refused(refused: &mut RefusedRules, (rule, name, why): (Id, String, String)) {
+    match refused.iter_mut().find(|(id, ..)| *id == rule) {
+        Some((_, _, count, _)) => *count = count.saturating_add(1),
+        None => refused.push((rule, name, 1, why)),
     }
 }
 
 /// The line that tells the owner of each of `refused`.
 pub(super) fn refused_rules_said(refused: RefusedRules, lang: mailcraft_i18n::Lang) -> Vec<String> {
-    let said = |(rule, count, why): (String, usize, String)| {
+    let said = |(_, rule, count, why): (Id, String, usize, String)| {
         let n = u64::try_from(count).unwrap_or(u64::MAX);
         let text =
             lang.tn(n, "The rule \"{rule}\" couldn't move {n} message: {why}", "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}");
@@ -2965,11 +2969,9 @@ impl OnServer {
         !id.is_empty() && self.had.get_or_insert_with(|| message_ids(mb, account)).contains(id)
     }
 
-    /// Work out `expected`, `placing` and `leaving`, once the finished changes are taken in.
-    fn expect(&mut self, mb: &Mailbox, account: Id) {
-        for m in mb.messages.values().filter(|m| m.account == account && m.uid == 0 && m.synced.is_some()) {
-            self.expected.entry(m.folder).or_default().push(m.id);
-        }
+    /// The copies of sent messages in `expected`: once the finished changes are taken in, and again
+    /// once the list is, which may say that another folder is for them (#1660).
+    fn expect_sent_copies(&mut self, mb: &Mailbox, account: Id) {
         // The copy of a sent message waiting to go up is looked for in Sent Items (a shared
         // mailbox's, for one sent as its address, #1660), wherever the message is here now: moved
         // on meanwhile, it follows the copy ([`matched`], #2657).
@@ -2986,6 +2988,14 @@ impl OnServer {
                 expected.push(id);
             }
         }
+    }
+
+    /// Work out `expected`, `placing` and `leaving`, once the finished changes are taken in.
+    fn expect(&mut self, mb: &Mailbox, account: Id) {
+        for m in mb.messages.values().filter(|m| m.account == account && m.uid == 0 && m.synced.is_some()) {
+            self.expected.entry(m.folder).or_default().push(m.id);
+        }
+        self.expect_sent_copies(mb, account);
         for q in &mb.queued {
             if let Queued::PlaceMessage { account: a, message, marker, .. } = q
                 && *a == account
@@ -3270,9 +3280,8 @@ fn awaited_shared_sent_items(mb: &Mailbox, account: Id) -> HashMap<String, Strin
 
 /// The sent messages whose copy waits to go into a shared mailbox's Sent Items lie in the folder
 /// that is that now, when the one they lie in went from the server's list: renamed there, it took
-/// a copy an earlier run may have put there along, which is looked for among what comes down there.
-/// They are otherwise as they were.
-fn sent_copies_follow_shared_sent_items(mb: &mut Mailbox, account: Id, on_server: &mut OnServer) {
+/// a copy an earlier run may have put there along. They are otherwise as they were.
+fn sent_copies_follow_shared_sent_items(mb: &mut Mailbox, account: Id) {
     for id in waiting_sent_copies(mb, account) {
         if !shared_copy_waits(mb, account, id) {
             continue;
@@ -3287,24 +3296,22 @@ fn sent_copies_follow_shared_sent_items(mb: &mut Mailbox, account: Id, on_server
         if let Ok(m) = mb.message_mut(id) {
             (m.placed, m.synced) = (placed, synced);
         }
-        let expected = on_server.expected.entry(now).or_default();
-        if !expected.contains(&id) {
-            expected.push(id);
-        }
     }
 }
 
-/// The folders that are the Deleted Items of a mailbox shared with `account`, each with whose.
+/// The folders that are the Deleted Items of a mailbox shared with `account`, each with whose: also
+/// one that went from the server's list since, for the mail that waits to go into it.
 fn shared_bins(mb: &Mailbox, account: Id) -> HashMap<Id, String> {
-    let bins = mb.folders.iter().filter(|f| f.account == account && f.is_bin() && !f.unlisted);
+    let bins = mb.folders.iter().filter(|f| f.account == account && f.is_bin());
     bins.filter_map(|f| f.owner().map(|owner| (f.id, owner.to_string()))).collect()
 }
 
 /// Mail deleted here in a shared mailbox, whose server wasn't told yet, goes where that mailbox's
 /// deleted mail goes now that the server's list was taken in (`bins`: what [`shared_bins`] said
 /// before): into the folder that is its Deleted Items since, or, when it has none any more, back
-/// where it was, and the owner is told, once for each mailbox (#1660). When the folder only went
-/// from the list and no other took its place, it waits. Mail put there from elsewhere stays there.
+/// where it was, and the owner is told, once for each mailbox (#1660). A folder that went from the
+/// list with no other in its place is waited for until as many listings left it out as take any
+/// folder for gone ([`GONE_AFTER`]). Mail put there from elsewhere stays there.
 /// Returns whether any went elsewhere.
 fn deletions_follow_shared_bins(
     mb: &mut Mailbox,
@@ -3313,7 +3320,8 @@ fn deletions_follow_shared_bins(
     lang: mailcraft_i18n::Lang,
     said: &mut Vec<String>,
 ) -> bool {
-    let now = shared_bins(mb, account);
+    let mut now = shared_bins(mb, account);
+    now.retain(|bin, _| mb.folder(*bin).is_some_and(|f| !f.unlisted));
     if bins.keys().all(|bin| now.contains_key(bin)) {
         return false;
     }
@@ -3337,7 +3345,7 @@ fn deletions_follow_shared_bins(
     for (id, from, was) in astray {
         let Some(owner) = bins.get(&was) else { continue };
         let there = mb.shared_folder(account, owner, FolderKind::Deleted);
-        if there.is_none() && mb.folder(was).is_none_or(|f| f.unlisted) {
+        if there.is_none() && mb.folder(was).is_none_or(|f| f.unlisted && f.unlisted_runs < GONE_AFTER) {
             continue;
         }
         any |= mb.move_message(id, there.unwrap_or(from)).is_ok();
@@ -4812,7 +4820,8 @@ fn jobs_given_up(
 ///
 /// A listing that doesn't say whose mailbox a folder is in (the server refused its NAMESPACE, or
 /// the answer was read in part) leaves what an earlier one said (#1660): else what waits to go into
-/// a shared mailbox would go elsewhere for one bad answer. And while the copy of a sent message
+/// a shared mailbox would go elsewhere for one bad answer; and what was the account's own, or
+/// nobody's, isn't somebody's for it. And while the copy of a sent message
 /// waits to go into a shared mailbox's Sent Items, that folder stays it, should the server call
 /// another that now: a copy an earlier run may have put there is looked for there alone, so in
 /// another folder it would be put a second time.
@@ -4840,8 +4849,12 @@ fn mark_unlisted(mb: &mut Mailbox, account: Id, result: &SyncResult) {
     for f in mb.folders.iter_mut().filter(|f| f.account == account && !f.remote.is_empty()) {
         let there = named.get(f.remote.as_str()).or_else(|| groups.get(f.remote.as_str()).filter(|_| f.holds_only)).cloned();
         if let Some((theirs, mut place)) = there {
-            if theirs && unsaid(&place) && f.owner().is_some() {
-                place = f.shared_place.take();
+            // What an earlier listing said: its owner stays, and that it has none does while the
+            // server's namespaces aren't known.
+            let known = if f.theirs == Some(false) { Some(mailcraft_model::SharedPlace::default()) } else { f.shared_place.clone() };
+            let known = known.filter(|_| f.owner().is_some() || result.namespaces.is_none());
+            if theirs && unsaid(&place) && known.is_some() {
+                place = known;
             } else if let Some(p) = &mut place {
                 if awaited.contains_key(&f.remote) {
                     p.job = FolderKind::Sent;
@@ -5058,8 +5071,8 @@ fn take_in(
             // older mail, mail moved in on another device), but don't copy it or show an alert for
             // it (#566).
             if inbox != sorted {
-                for (rule, why) in mb.apply_imap_rules_told(id, fresh, reset, clock) {
-                    rule_refused(&mut counts.refused, rule, why);
+                for problem in mb.apply_imap_rules_told(id, fresh, reset, clock) {
+                    rule_refused(&mut counts.refused, problem);
                 }
             }
             // A list or a rule that moved it away has noted the move.

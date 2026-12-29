@@ -2278,6 +2278,14 @@ msgid_plural "And {n} more links like it."
 msgstr[0] "E mais {n} link como este."
 msgstr[1] "E mais {n} links como este."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "And {n} more rule."
+msgid_plural "And {n} more rules."
+msgstr[0] "E mais {n} regra."
+msgstr[1] "E mais {n} regras."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -11348,8 +11356,8 @@ msgstr "O MailCraft ainda não pode entrar neste servidor assim (ele quer Kerber
 #. what a command says
 #: crates/model/src/shared_folders.rs
 #, fuzzy
-msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr "O MailCraft ainda não consegue saber de quem é a caixa compartilhada em que este email está, então ele fica onde está até o próximo Enviar/Receber"
+msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
+msgstr "O MailCraft não consegue saber de quem é a caixa compartilhada em que este email está, então ele fica onde está"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt

@@ -125,20 +125,20 @@ fn another_users_folders_are_told_by_the_namespace() {
 }
 
 /// A server that parts the levels with a `.` spells an address across two of them: nobody's
-/// folders are taken for those of another whose address begins the same.
+/// folders are taken for those of another whose address begins the same, nor for nobody's.
 #[test]
-fn an_address_the_levels_cut_in_two_is_nobodys() {
+fn whose_a_folder_is_isnt_known_when_the_levels_cut_the_address_in_two() {
     let ns = Namespaces { personal: vec![space("", '.')], other_users: vec![space("user.", '.')], ..Default::default() };
     let dotted = |name: &str| Mailbox { delimiter: Some('.'), ..mailbox(name, &[]) };
     let list = [dotted("user.ann@example.org.Trash"), dotted("user.ann@example.com.Trash"), dotted("user.bob.Trash")];
     let found: Vec<(String, FolderKind)> = placed(&list, &ns).into_iter().map(|(_, owner, job)| (owner, job)).collect();
-    assert_eq!(found, [(String::new(), FolderKind::Custom), (String::new(), FolderKind::Custom), ("bob".into(), FolderKind::Deleted)]);
+    assert_eq!(found, [("bob".into(), FolderKind::Deleted)]);
 }
 
-/// A prefix others' mailboxes share with everyone's is nobody's; and from an answer read in part,
-/// a folder that is in no namespace it has is not known.
+/// Whose a folder is isn't known under a prefix others' mailboxes share with everyone's, nor from
+/// an answer read in part: neither a wrong owner's nor nobody's.
 #[test]
-fn what_the_server_doesnt_say_for_sure_is_nobodys_or_not_known() {
+fn what_the_server_doesnt_say_for_sure_is_not_known() {
     let list = [mailbox("Shared/ann@example.org/Sent", &[])];
     let both = Namespaces {
         personal: vec![space("", '/')],
@@ -146,9 +146,13 @@ fn what_the_server_doesnt_say_for_sure_is_nobodys_or_not_known() {
         shared: vec![space("Shared/", '/')],
         incomplete: false,
     };
-    assert_eq!(placed(&list, &both), [("Shared/ann@example.org/Sent".to_string(), String::new(), FolderKind::Custom)]);
+    assert_eq!(placed(&list, &both), []);
     let part = Namespaces { personal: vec![space("", '/')], incomplete: true, ..Default::default() };
     assert_eq!(placed(&list, &part), []);
+    // The namespace left out may be a longer one, in which `region` is no owner.
+    let list_cut = [mailbox("Users/region/team@example.org/Trash", &[]), mailbox("Users/bob/Trash", &[])];
+    let cut = Namespaces { personal: vec![space("", '/')], other_users: vec![space("Users/", '/')], incomplete: true, ..Default::default() };
+    assert_eq!(placed(&list_cut, &cut), []);
     assert_eq!(placed(&list, &Namespaces::default()), [("Shared/ann@example.org/Sent".to_string(), String::new(), FolderKind::Custom)]);
 }
 
@@ -165,4 +169,31 @@ fn owners_are_told_apart_as_the_mailbox_here_does() {
     ];
     let jobs: Vec<FolderKind> = placed(&list, &ns).into_iter().map(|(.., job)| job).collect();
     assert_eq!(jobs, [FolderKind::Deleted, FolderKind::Deleted, FolderKind::Deleted, FolderKind::Custom]);
+}
+
+/// The longest namespace a folder is in says whose it is (#1660): one everyone shares inside the
+/// other users' has no owner, and no level of it is one.
+#[test]
+fn a_shared_namespace_inside_the_other_users_is_nobodys() {
+    let ns = Namespaces {
+        personal: vec![space("", '/')],
+        other_users: vec![space("Users/", '/')],
+        shared: vec![space("Users/Public/", '/')],
+        ..Default::default()
+    };
+    let list = [mailbox("Users/Public/Team/Trash", &["\\Trash"]), mailbox("Users/ann/Trash", &[])];
+    let found: Vec<(String, FolderKind)> = placed(&list, &ns).into_iter().map(|(_, owner, job)| (owner, job)).collect();
+    assert_eq!(found, [(String::new(), FolderKind::Custom), ("ann".into(), FolderKind::Deleted)]);
+}
+
+/// Other users' mailboxes without levels say no owner; a prefix that isn't plain ASCII does, as
+/// the folders' names are spelt here.
+#[test]
+fn an_owner_is_read_where_the_levels_say_one() {
+    let flat = Namespace { prefix: "~".into(), delimiter: None };
+    let ns = Namespaces { personal: vec![space("", '/')], other_users: vec![flat, space("Geteilte Postf&AOQ-cher/", '/')], ..Default::default() };
+    let shared = Mailbox { raw: "Geteilte Postf&AOQ-cher/ann/Trash".into(), ..mailbox("Geteilte Postf\u{e4}cher/ann/Trash", &[]) };
+    let list = [Mailbox { delimiter: None, ..mailbox("~ann", &[]) }, shared];
+    let found: Vec<(String, FolderKind)> = placed(&list, &ns).into_iter().map(|(_, owner, job)| (owner, job)).collect();
+    assert_eq!(found, [("ann".to_string(), FolderKind::Deleted)]);
 }

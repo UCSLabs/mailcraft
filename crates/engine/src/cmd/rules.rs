@@ -874,8 +874,8 @@ fn run_on(s: &mut Session, folder: Id, running: Running) -> (usize, RefusedRules
                 Running::One(rule) => s.mailbox.run_rule_told(*id, rule, &clock),
                 _ => s.mailbox.run_rules_among(*id, |r| running.takes(r), &clock),
             };
-            for (rule, why) in problems {
-                rule_refused(&mut refused, rule, why);
+            for problem in problems {
+                rule_refused(&mut refused, problem);
             }
             if let Some(brought) = brought {
                 let_go_of_header(s, *id, brought);

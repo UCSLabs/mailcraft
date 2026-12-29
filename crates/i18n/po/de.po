@@ -2193,6 +2193,14 @@ msgid_plural "And {n} more links like it."
 msgstr[0] "Und {n} weiterer Link dieser Art."
 msgstr[1] "Und {n} weitere Links dieser Art."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "And {n} more rule."
+msgid_plural "And {n} more rules."
+msgstr[0] "Und {n} weitere Regel."
+msgstr[1] "Und {n} weitere Regeln."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."
@@ -10810,8 +10818,8 @@ msgstr "MailCraft kann sich derzeit auf diesem Weg noch nicht bei diesem Server 
 #. what a command says
 #: crates/model/src/shared_folders.rs
 #, fuzzy
-msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr "MailCraft kann noch nicht feststellen, in wessen freigegebenem Postfach sich diese E-Mail befindet, daher bleibt sie bis zum nächsten Senden/Empfangen, wo sie ist"
+msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
+msgstr "MailCraft kann nicht feststellen, in wessen freigegebenem Postfach sich diese E-Mail befindet, daher bleibt sie, wo sie ist"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt

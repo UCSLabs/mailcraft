@@ -2281,6 +2281,14 @@ msgid_plural "And {n} more links like it."
 msgstr[0] "Ve bunun gibi {n} bağlantı daha."
 msgstr[1] "Ve bunun gibi {n} bağlantı daha."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "And {n} more rule."
+msgid_plural "And {n} more rules."
+msgstr[0] "Ve {n} kural daha."
+msgstr[1] "Ve {n} kural daha."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -11353,8 +11361,8 @@ msgstr "MailCraft bu sunucuda henüz bu şekilde oturum açamıyor (Kerberos ist
 #. what a command says
 #: crates/model/src/shared_folders.rs
 #, fuzzy
-msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr "MailCraft bu postanın kimin paylaşılan posta kutusunda olduğunu henüz belirleyemiyor, bu nedenle posta bir sonraki Gönder/Al işlemine kadar olduğu yerde kalıyor"
+msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
+msgstr "MailCraft bu postanın kimin paylaşılan posta kutusunda olduğunu belirleyemiyor, bu nedenle posta olduğu yerde kalıyor"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt

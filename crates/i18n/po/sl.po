@@ -2290,6 +2290,16 @@ msgstr[1] "In še {n} podobni povezavi."
 msgstr[2] "In še {n} podobne povezave."
 msgstr[3] "In še {n} podobnih povezav."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "And {n} more rule."
+msgid_plural "And {n} more rules."
+msgstr[0] "In še {n} pravilo."
+msgstr[1] "In še {n} pravili."
+msgstr[2] "In še {n} pravila."
+msgstr[3] "In še {n} pravil."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -11396,8 +11406,8 @@ msgstr "MailCraft se v ta strežnik tako še ne more prijaviti (zahteva Kerberos
 #. what a command says
 #: crates/model/src/shared_folders.rs
 #, fuzzy
-msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
-msgstr "MailCraft še ne more ugotoviti, v čigavem nabiralniku v skupni rabi je ta pošta, zato ostane, kjer je, do naslednjega Pošlji/prejmi"
+msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
+msgstr "MailCraft ne more ugotoviti, v čigavem nabiralniku v skupni rabi je ta pošta, zato ostane, kjer je"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
