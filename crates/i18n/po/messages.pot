@@ -12974,8 +12974,8 @@ msgstr ""
 msgid "Out of Office"
 msgstr ""
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 msgid "Outbox"
 msgstr ""
 

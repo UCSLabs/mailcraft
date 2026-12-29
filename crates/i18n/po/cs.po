@@ -15671,8 +15671,8 @@ msgstr "Jinak začínají v podokně čtení, odkud je Otevřít samostatně př
 msgid "Out of Office"
 msgstr "Mimo kancelář"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Pošta k odeslání"

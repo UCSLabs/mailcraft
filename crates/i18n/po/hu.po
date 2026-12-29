@@ -15622,8 +15622,8 @@ msgstr "Különben az olvasótáblán kezdik, ahol a Pop Out a saját ablakukba 
 msgid "Out of Office"
 msgstr "Házon kívül"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Postázandó üzenetek"

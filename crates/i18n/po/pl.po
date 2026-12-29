@@ -15672,8 +15672,8 @@ msgstr "W przeciwnym razie otwierają się w okienku czytania, gdzie Otwórz w o
 msgid "Out of Office"
 msgstr "Poza biurem"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Skrzynka nadawcza"
