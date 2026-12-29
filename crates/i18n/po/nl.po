@@ -15317,8 +15317,8 @@ msgstr "Anders toont een melding de afzender en het onderwerp, nooit de berichtt
 msgid "Out of Office"
 msgstr "Niet aanwezig"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Postvak UIT"

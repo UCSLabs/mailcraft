@@ -15702,8 +15702,8 @@ msgstr "否则，通知会显示发件人和主题，但绝不显示邮件正文
 msgid "Out of Office"
 msgstr "外出"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "发件箱"

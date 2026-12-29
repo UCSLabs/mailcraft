@@ -15737,8 +15737,8 @@ msgstr "Aksi durumda bildirimde yalnızca gönderen ve konu gösterilir; ileti m
 msgid "Out of Office"
 msgstr "İş Yeri Dışında"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Giden Kutusu"

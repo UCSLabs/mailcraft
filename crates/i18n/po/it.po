@@ -15711,8 +15711,8 @@ msgstr "Altrimenti una notifica mostra il mittente e l’oggetto, mai il testo d
 msgid "Out of Office"
 msgstr "Fuori sede"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Posta in uscita"

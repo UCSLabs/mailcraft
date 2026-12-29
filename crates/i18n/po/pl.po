@@ -15760,8 +15760,8 @@ msgstr "W przeciwnym razie powiadomienie pokazuje nadawcę i temat, nigdy treśc
 msgid "Out of Office"
 msgstr "Poza biurem"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Skrzynka nadawcza"

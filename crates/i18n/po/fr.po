@@ -15228,8 +15228,8 @@ msgstr "Sinon, une notification affiche l’expéditeur et l’objet, jamais le 
 msgid "Out of Office"
 msgstr "Absent du bureau"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Boîte d'envoi"

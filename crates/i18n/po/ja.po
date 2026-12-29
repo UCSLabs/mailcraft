@@ -15707,8 +15707,8 @@ msgstr "それ以外の場合、通知には差出人と件名が表示され、
 msgid "Out of Office"
 msgstr "外出中"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "送信トレイ"

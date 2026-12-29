@@ -15759,8 +15759,8 @@ msgstr "Jinak oznámení ukazuje odesílatele a předmět, nikdy text zprávy an
 msgid "Out of Office"
 msgstr "Mimo kancelář"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Pošta k odeslání"

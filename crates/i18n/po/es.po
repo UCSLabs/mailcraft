@@ -15719,8 +15719,8 @@ msgstr "De lo contrario, una notificación muestra el remitente y el asunto, nun
 msgid "Out of Office"
 msgstr "Fuera de la oficina"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Bandeja de salida"
