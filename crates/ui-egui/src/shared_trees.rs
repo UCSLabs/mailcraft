@@ -88,7 +88,7 @@ impl MailApp {
         // (The first of the colours, blue, is the window's own accent unless the owner chose
         // another, which the accounts' own folders are drawn in: it is taken too.)
         let window = ACCOUNT_COLORS.first().copied();
-        let accounts = self.session.mailbox.accounts.iter().filter_map(|a| a.color).chain(window);
+        let accounts = self.session.mailbox.account_rows().into_iter().filter_map(|a| a.color).chain(window);
         // How many have each, of those here and of all there were.
         let mut taken = [(0usize, 0usize); ACCOUNT_COLORS.len()];
         for color in accounts.chain(all.mailboxes.iter().filter_map(|m| kept.get(&m.id).copied())) {

@@ -717,10 +717,14 @@ fn send_receive_signs_in_first_for_an_account_without_a_password() {
     let (synced2, refuse2, error2) = (synced.clone(), refuse.clone(), error.clone());
     a.services.sync = Some(Box::new(move |req: SyncRequest| {
         synced2.lock().unwrap().push((req.access_token.to_string(), req.password.to_string()));
-        let mut errors = if refuse2.load(Ordering::Relaxed) { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
-        errors.extend(error2.lock().unwrap().take());
+        let refused = refuse2.load(Ordering::Relaxed);
+        let mut errors = if refused { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
+        // (The run says a refusal itself, as `mailcraft-net` does: a token let go of part-way too.)
+        let ended = error2.lock().unwrap().take();
+        let spent = ended.as_deref().is_some_and(|e| e.contains("AccessTokenExpired"));
+        errors.extend(ended);
         let (tx, rx) = mpsc::channel();
-        tx.send(SyncResult { account: req.account.id, errors, ..Default::default() }).unwrap();
+        tx.send(SyncResult { account: req.account.id, errors, auth_refused: Some(refused || spent), ..Default::default() }).unwrap();
         rx
     }));
     let (asked2, answer2, waiting2) = (asked.clone(), answer.clone(), waiting.clone());
@@ -875,9 +879,11 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
         let (synced, refuse) = (synced.clone(), refuse.clone());
         a.services.sync = Some(Box::new(move |req: SyncRequest| {
             synced.lock().unwrap().push((req.password.to_string(), req.access_token.to_string()));
-            let errors = if refuse.load(Ordering::Relaxed) { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
+            let refused = refuse.load(Ordering::Relaxed);
+            let errors = if refused { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
             let (tx, rx) = mpsc::channel();
-            tx.send(SyncResult { account: req.account.id, errors, ..Default::default() }).unwrap();
+            // (The run says the refusal itself, as `mailcraft-net` does.)
+            tx.send(SyncResult { account: req.account.id, errors, auth_refused: Some(refused), ..Default::default() }).unwrap();
             rx
         }));
         let renewals = renewals.clone();
@@ -2211,6 +2217,14 @@ fn opening_a_damaged_mailbox_file_says_what_was_left_out() {
     assert_eq!(said(json!({"lostSaves": 0, "unfinished": 0, "unavailable": 0})), None);
 }
 
+#[test]
+fn a_copy_of_the_mailbox_that_is_not_whole_says_so() {
+    let said = |v: Value| crate::feedback("file.saveAs", &v);
+    assert_eq!(said(json!({"copy": true, "unavailable": 1})).as_deref(), Some("The copy is not complete: 1 file of the mailbox couldn't be read"));
+    assert_eq!(said(json!({"copy": true, "unavailable": 3})).as_deref(), Some("The copy is not complete: 3 files of the mailbox couldn't be read"));
+    assert_eq!(said(json!({"copy": true, "unavailable": 0, "held": 0})), None);
+}
+
 /// R3 spec S30: mail imported for a Microsoft account goes to a local folder, and the status bar
 /// says how it gets into the account: moved there, it is put on the server by the next run (#451).
 #[test]
@@ -2250,6 +2264,15 @@ fn mail_put_into_a_microsoft_account_says_its_headers_stay_behind() {
     assert_eq!(drafts, "Imported 2 messages into Drafts on this computer: a draft stays on this computer until it is sent");
     let mail = said("file.import", json!({"messages": 2, "local": true, "drafts": false})).unwrap();
     assert!(mail.ends_with("move it into the account to put it on Microsoft's server"), "{mail}");
+}
+
+/// Run Rules Now over mail a rule couldn't delete: the status bar says why (#1660).
+#[test]
+fn rules_run_now_say_in_the_status_bar_what_they_couldnt_move() {
+    let said = |v: Value| crate::feedback("rules.run", &v).unwrap();
+    assert_eq!(said(json!({"matched": 2})), "2 messages changed");
+    assert_eq!(said(json!({"matched": 0, "refused": ["Why not.", "Nor this."]})), "0 messages changed. Why not. Nor this.");
+    assert_eq!(crate::feedback("mail.markAllRead", &json!({"changed": 1})).as_deref(), Some("1 message changed"));
 }
 
 /// A search says so over the list: how many it found and where; ✕ or Esc ends it (#115).

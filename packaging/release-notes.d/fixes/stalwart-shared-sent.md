@@ -1,1 +1,0 @@
-- When the connection was lost just as the copy of a sent message, or mail moved in from another account, reached its folder, the next Send/Receive put a second copy there on a server whose searches don't find a message by its Message-ID, as Stalwart's don't ([#1660](https://github.com/GITHUB_REPOSITORY/issues/1660)).

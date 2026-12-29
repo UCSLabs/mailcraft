@@ -467,3 +467,32 @@ fn an_agent_is_asked_before_it_reacts_and_must_name_the_message() {
     let said = describe(&s, "mail.react", &params);
     assert!(said.contains(THUMBS_UP) && said.contains("Plans"), "{said}");
 }
+
+/// #1660: a colleague's answer with the same emoji, in the Sent Items of a shared mailbox, isn't
+/// the owner's reaction; the owner's own, back from the server, is.
+#[test]
+fn a_colleagues_emoji_in_a_shared_sent_items_doesnt_stand_in_the_way() {
+    let answer = |account: Id, folder: Id, from: &str| Message {
+        account,
+        folder,
+        from: Address::new("", from),
+        in_reply_to: "plans@example.org".into(),
+        body: Body { text: THUMBS_UP.into(), html: None },
+        ..Default::default()
+    };
+    let (mut s, a, original) = imap();
+    let team = mailcraft_model::SenderAddress { email: "team@mail.example".into(), kind: mailcraft_model::SenderKind::SendAs, ..Default::default() };
+    s.mailbox.account_mut(a).unwrap().sender_addresses = vec![team];
+    let shared = s.mailbox.add_folder(a, None, "Sent of the team").unwrap();
+    let f = s.mailbox.folder_mut(shared).unwrap();
+    (f.remote, f.theirs) = ("Shared/team/Sent".into(), Some(true));
+    f.shared_place = Some(mailcraft_model::SharedPlace { owner: "team@mail.example".into(), job: FolderKind::Sent });
+    assert!(s.mailbox.files_sent_mail(s.mailbox.folder(shared).unwrap()));
+    s.mailbox.add_message(answer(a, shared, "team@mail.example")).unwrap();
+    react(&mut s, original, THUMBS_UP).unwrap();
+    assert!(react(&mut s, original, THUMBS_UP).unwrap_err().to_string().contains("already reacted"), "waiting in the Outbox");
+    let (mut s, a, original) = imap();
+    let own = s.mailbox.folder_of_kind(a, FolderKind::Sent).unwrap();
+    s.mailbox.add_message(answer(a, own, "ada@mail.example")).unwrap();
+    assert!(react(&mut s, original, THUMBS_UP).unwrap_err().to_string().contains("already reacted"), "back from the server");
+}

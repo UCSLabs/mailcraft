@@ -151,3 +151,18 @@ fn what_the_server_doesnt_say_for_sure_is_nobodys_or_not_known() {
     assert_eq!(placed(&list, &part), []);
     assert_eq!(placed(&list, &Namespaces::default()), [("Shared/ann@example.org/Sent".to_string(), String::new(), FolderKind::Custom)]);
 }
+
+/// Two owners the mailbox here tells apart (it compares ASCII letters whatever their case, and no
+/// others) each have a folder for a job (#1660).
+#[test]
+fn owners_are_told_apart_as_the_mailbox_here_does() {
+    let ns = Namespaces { personal: vec![space("", '/')], other_users: vec![space("Users/", '/')], ..Default::default() };
+    let list = [
+        mailbox("Users/\u{c4}nne/Trash", &[]),
+        mailbox("Users/\u{e4}nne/Trash", &[]),
+        mailbox("Users/Bob/Trash", &[]),
+        mailbox("Users/bob/Deleted Items", &[]),
+    ];
+    let jobs: Vec<FolderKind> = placed(&list, &ns).into_iter().map(|(.., job)| job).collect();
+    assert_eq!(jobs, [FolderKind::Deleted, FolderKind::Deleted, FolderKind::Deleted, FolderKind::Custom]);
+}

@@ -52,8 +52,11 @@ struct Known {
     /// against it is worked out again.
     generation: u64,
     /// The owner's accounts as they were last read (address, name, shared), each followed by
-    /// its aliases under the owner's name on it (not its send-as addresses, #1313) ([`FactsBuilder::accounts`]).
+    /// its aliases under the owner's name on it (not its send-as addresses, #1313), then what its
+    /// server says its mailbox takes mail at ([`FactsBuilder::accounts`]).
     accounts: Vec<(String, String, bool)>,
+    /// The domains the owner added to their organisation, as they were last read.
+    organisation_domains: Vec<String>,
 }
 
 impl Known {
@@ -77,10 +80,15 @@ impl Known {
             .flat_map(|a| {
                 let own = std::iter::once((a.email.trim().to_lowercase(), a.display_name.clone(), a.is_shared()));
                 own.chain(a.aliases().map(|s| (s.email.trim().to_lowercase(), a.display_name.clone(), false)))
+                    .chain(a.server_addresses().map(|address| (address.trim().to_lowercase(), a.display_name.clone(), a.is_shared())))
             })
             .collect();
         if accounts != self.accounts {
             self.accounts = accounts;
+            self.changed();
+        }
+        if mailbox.organisation_domains != self.organisation_domains {
+            self.organisation_domains = mailbox.organisation_domains.clone();
             self.changed();
         }
         let same = self.contacts.len() == mailbox.contacts.len()
@@ -98,8 +106,10 @@ impl Known {
             self.of_contacts = self.contact_names.iter().map(|(address, _)| address.clone()).collect();
             self.changed();
         }
+        // (Not a shared mailbox's Sent Items, #1660: what colleagues wrote lies there under the same
+        // address, and nothing in a message there says which of them sent it.)
         let outgoing: HashSet<Id> =
-            mailbox.folders.iter().filter(|f| f.kind == FolderKind::Outbox || mailbox.files_sent_mail(f)).map(|f| f.id).collect();
+            mailbox.folders.iter().filter(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox)).map(|f| f.id).collect();
         // Other folders the mail went out from: every chunk read again.
         if outgoing != self.outgoing {
             self.outgoing = outgoing;
@@ -240,8 +250,9 @@ impl SenderChecks {
             return facts.clone();
         }
         let known = &self.known;
-        let mut b =
-            FactsBuilder::default().accounts_by(known.accounts.iter().map(|(address, name, shared)| (address.as_str(), name.as_str(), *shared)));
+        let mut b = FactsBuilder::default()
+            .accounts_by(known.accounts.iter().map(|(address, name, shared)| (address.as_str(), name.as_str(), *shared)))
+            .organisation_domains(known.organisation_domains.iter().map(String::as_str));
         for (address, name) in &known.contact_names {
             b.known(address, name);
         }
@@ -369,10 +380,12 @@ impl Session {
             return warnings;
         }
         let facts = checks.facts();
-        let kind = self.mailbox.folder(m.folder).map(|f| if self.mailbox.files_sent_mail(f) { FolderKind::Sent } else { f.kind });
+        // (A shared mailbox's Sent Items is as any folder here, #1660: others can put mail into it, so
+        // lying there says nothing of who wrote it.)
+        let kind = self.mailbox.folder(m.folder).map(|f| f.kind);
         let body = links.then(|| m.body.html.as_deref().map(links_in_every_look)).flatten();
         let pairs = body.as_ref().map(|(pairs, _)| pairs.iter().map(|(text, href)| (text.as_str(), href.as_str())));
-        let mut warnings = sender_warnings::check(m, account, kind, &facts, pairs);
+        let mut warnings = sender_warnings::check(m, self.mailbox.receiver(m.account), kind, &facts, pairs);
         // A look not checked may hold a link that goes somewhere else (AU3-14): said, before the
         // External tag, where the links are judged at all.
         if body.as_ref().is_some_and(|(_, every)| !every)
@@ -395,6 +408,10 @@ impl Session {
 #[cfg(test)]
 #[path = "sender_warnings_follow_tests.rs"]
 mod follow_tests;
+
+#[cfg(test)]
+#[path = "sender_warnings_shared_tests.rs"]
+mod shared_tests;
 
 #[cfg(test)]
 #[path = "sender_warnings_known_tests.rs"]

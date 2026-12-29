@@ -195,7 +195,13 @@ fn arrived_for(mb: &Mailbox, waiting: &[&Message], oldest: Id) -> Vec<Id> {
         }
     }
     // Looked up once: a run may bring thousands of messages.
-    let kinds: HashMap<Id, FolderKind> = mb.folders.iter().map(|f| (f.id, if f.is_bin() { FolderKind::Deleted } else { f.kind })).collect();
+    // (A shared mailbox's Deleted Items and Sent Items count as the account's own, #1660.)
+    let kind = |f: &mailcraft_model::Folder| match f.kind {
+        _ if f.is_bin() => FolderKind::Deleted,
+        _ if mb.files_sent_mail(f) => FolderKind::Sent,
+        kind => kind,
+    };
+    let kinds: HashMap<Id, FolderKind> = mb.folders.iter().map(|f| (f.id, kind(f))).collect();
     let snoozed: HashMap<Id, Option<Id>> = mb.accounts.iter().map(|a| (a.id, mb.snoozed_folder(a.id))).collect();
     let emails: HashMap<Id, &str> = mb.accounts.iter().map(|a| (a.id, a.email.trim())).collect();
     let after_id = |id: Id| mb.message(id).and_then(|m| m.snooze).map_or(Id::MAX, |z| z.after_id);

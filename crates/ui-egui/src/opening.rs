@@ -907,8 +907,7 @@ pub(crate) fn copy_before_replacing(app: &mut MailApp, id: &str, mut params: Val
         map.remove("downloadStored");
     }
     let ask = replace_kept_question(app);
-    app.set_dialog(Some(crate::dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) }));
-    Ok(json!({"pending": "confirm"}))
+    app.ask_in(Some(crate::dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) }), "confirm")
 }
 
 /// The answer to File › New or File › Open's second step: what is stored must still be the copy.

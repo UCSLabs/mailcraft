@@ -85,7 +85,8 @@ impl Others {
                     && !path.is_empty()
                     && let Some(place) = places.get_mut(mailbox.name.as_str())
                     && place.job == FolderKind::Custom
-                    && taken.insert((owner.to_lowercase(), job))
+                    // (Two spellings are one owner as the mailbox here compares them: ASCII letters alone.)
+                    && taken.insert((owner.trim().to_ascii_lowercase(), job))
                 {
                     place.job = job;
                 }
