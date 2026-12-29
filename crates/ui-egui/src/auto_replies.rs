@@ -500,18 +500,13 @@ impl MailApp {
 
     /// The one question is put: a change that waits for it is being asked about.
     pub(crate) fn auto_replies_sync_asking(&mut self, account: Id) {
-        let driver = &mut self.session.driver.auto_replies;
-        if matches!(driver.perm.get(&account), Some(Permission::Needed | Permission::Declined | Permission::Refused(_))) {
-            driver.asking(account);
-        }
+        Permission::asked(&mut self.session.driver.auto_replies.perm, account);
     }
 
     /// The one question went away unanswered: the change that waited for it is dropped, and said.
     pub(crate) fn auto_replies_sync_not_now(&mut self, account: Id) {
         let driver = &mut self.session.driver.auto_replies;
-        if matches!(driver.perm.get(&account), Some(Permission::Needed | Permission::Asking)) {
-            driver.answered_no(account, Permission::Declined);
-        }
+        Permission::not_now(&mut driver.perm, account);
         if driver.drop_held(account) {
             self.status(Unchanged::NotAllowed.said());
         }
@@ -522,9 +517,7 @@ impl MailApp {
     /// before.
     pub(crate) fn auto_replies_sync_waits(&mut self, account: Id) {
         let driver = &mut self.session.driver.auto_replies;
-        if driver.perm.get(&account) == Some(&Permission::Asking) {
-            driver.needed(account);
-        }
+        Permission::waits_again(&mut driver.perm, account);
         if driver.drop_held(account) {
             self.status(Unchanged::Failed(tl!("you signed in as somebody else").to_string()).said());
         }
@@ -534,9 +527,7 @@ impl MailApp {
     /// dropped.
     pub(crate) fn auto_replies_sync_refused(&mut self, account: Id, why: &str) {
         let driver = &mut self.session.driver.auto_replies;
-        if matches!(driver.perm.get(&account), Some(Permission::Needed | Permission::Asking | Permission::Declined)) {
-            driver.answered_no(account, Permission::Refused(why.to_string()));
-        }
+        Permission::said_no(&mut driver.perm, account, why);
         driver.drop_held(account);
     }
 

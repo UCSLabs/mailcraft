@@ -154,11 +154,6 @@ impl AutoRepliesDriver {
         self.perm.insert(account, Permission::Asking);
     }
 
-    /// The owner is to be asked about `account`.
-    pub fn needed(&mut self, account: Id) {
-        self.perm.insert(account, Permission::Needed);
-    }
-
     /// The change that goes once `account`'s owner allows it.
     pub fn hold(&mut self, account: Id, change: AutoReplies) {
         self.held.insert(account, change);

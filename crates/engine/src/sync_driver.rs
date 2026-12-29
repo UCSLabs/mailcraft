@@ -47,6 +47,8 @@ pub mod offline;
 #[cfg(test)]
 mod offline_tests;
 #[cfg(test)]
+mod permission_tests;
+#[cfg(test)]
 mod reset_tests;
 pub mod round;
 #[cfg(test)]
@@ -297,6 +299,37 @@ impl Permission {
             Some(Permission::Needed | Permission::Asking | Permission::Declined | Permission::Refused(_)) => true,
             Some(Permission::SignInOver(over)) => !refresh.is_some_and(|r| !r.is_empty() && fingerprint(r) != *over),
             _ => false,
+        }
+    }
+
+    /// The question is put to `account`'s owner: what waits for it, went unanswered or was refused
+    /// is being asked about.
+    pub fn asked(perm: &mut HashMap<Id, Permission>, account: Id) {
+        Self::moved(perm, account, Permission::Asking, |p| matches!(p, Permission::Needed | Permission::Declined | Permission::Refused(_)));
+    }
+
+    /// The question went away unanswered: nobody is asked again by itself.
+    pub fn not_now(perm: &mut HashMap<Id, Permission>, account: Id) {
+        Self::moved(perm, account, Permission::Declined, |p| matches!(p, Permission::Needed | Permission::Asking));
+    }
+
+    /// What was asked said nothing of this account (somebody else signed in): it waits as it did.
+    pub fn waits_again(perm: &mut HashMap<Id, Permission>, account: Id) {
+        Self::moved(perm, account, Permission::Needed, |p| matches!(p, Permission::Asking));
+    }
+
+    /// Asked, and no: `why`, in a few words.
+    pub fn said_no(perm: &mut HashMap<Id, Permission>, account: Id, why: &str) {
+        Self::moved(perm, account, Permission::Refused(why.to_string()), |p| {
+            matches!(p, Permission::Needed | Permission::Asking | Permission::Declined)
+        });
+    }
+
+    /// Where `account` stands becomes `to`, if it stands at one of those it may come `from`: what
+    /// is given, kept by the organisation or not known stays as it is.
+    fn moved(perm: &mut HashMap<Id, Permission>, account: Id, to: Permission, from: impl FnOnce(&Permission) -> bool) {
+        if let Some(p) = perm.get_mut(&account).filter(|p| from(p)) {
+            *p = to;
         }
     }
 }

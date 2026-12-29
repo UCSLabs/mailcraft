@@ -255,31 +255,23 @@ impl MailApp {
     /// The one question is put ([`crate::server_sync`]): the to-dos that wait for it are being
     /// asked about.
     pub(crate) fn tasks_sync_asking(&mut self, account: Id) {
-        if matches!(self.session.driver.tasks.perm.get(&account), Some(Permission::Needed | Permission::Declined | Permission::Refused(_))) {
-            self.session.driver.tasks.perm.insert(account, Permission::Asking);
-        }
+        Permission::asked(&mut self.session.driver.tasks.perm, account);
     }
 
     /// The one question went away unanswered: the to-dos stay here, and nobody is asked again by
     /// itself (File › Info has Ask again).
     pub(crate) fn tasks_sync_not_now(&mut self, account: Id) {
-        if matches!(self.session.driver.tasks.perm.get(&account), Some(Permission::Needed | Permission::Asking)) {
-            self.session.driver.tasks.perm.insert(account, Permission::Declined);
-        }
+        Permission::not_now(&mut self.session.driver.tasks.perm, account);
     }
 
     /// The page signed in somebody else: the to-dos wait as they did.
     pub(crate) fn tasks_sync_waits(&mut self, account: Id) {
-        if self.session.driver.tasks.perm.get(&account) == Some(&Permission::Asking) {
-            self.session.driver.tasks.perm.insert(account, Permission::Needed);
-        }
+        Permission::waits_again(&mut self.session.driver.tasks.perm, account);
     }
 
     /// Asked, and no: why, in a few words.
     pub(crate) fn tasks_sync_refused(&mut self, account: Id, why: &str) {
-        if matches!(self.session.driver.tasks.perm.get(&account), Some(Permission::Needed | Permission::Asking | Permission::Declined)) {
-            self.session.driver.tasks.perm.insert(account, Permission::Refused(why.to_string()));
-        }
+        Permission::said_no(&mut self.session.driver.tasks.perm, account, why);
     }
 
     /// The owner allowed it on Microsoft's page: the next job finds out, and a refusal right after
@@ -290,14 +282,8 @@ impl MailApp {
 
     /// The to-dos' part of File › Info's line about keeping in step with Outlook.
     pub(crate) fn tasks_sync_part(&self, account: Id) -> Option<(String, bool, crate::server_sync::Perm)> {
-        use crate::server_sync::Perm;
         let (line, again) = self.tasks_line(account)?;
-        let perm = match self.session.driver.tasks.perm.get(&account) {
-            Some(Permission::Asking) => Perm::Asking,
-            Some(Permission::Given) | None => Perm::Fine,
-            Some(_) => Perm::Waits,
-        };
-        Some((line, again, perm))
+        Some((line, again, crate::server_sync::Perm::of(self.session.driver.tasks.perm.get(&account))))
     }
 
     /// What File › Info says under an account's card about its tasks, and whether there is a way
