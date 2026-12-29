@@ -204,7 +204,7 @@ pub fn shown_ids_within(html: &str, budget: &mut ShownBudget<'_>) -> Option<Show
     if let Some(ids) = remembered_ids::get(&key) {
         return Some(ids);
     }
-    if read > budget.work {
+    if read > budget.work || (budget.out_of_time)() {
         return None;
     }
     let (ids, looks) = ids_of(html, sources);
@@ -390,7 +390,7 @@ impl Message {
             return Some(mailcraft_html::Shown { text, withheld });
         }
         if let Some(b) = &budget
-            && read > b.work
+            && (read > b.work || (b.out_of_time)())
         {
             return None;
         }

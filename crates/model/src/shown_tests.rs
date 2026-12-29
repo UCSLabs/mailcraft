@@ -518,6 +518,16 @@ fn a_body_is_worked_out_only_within_its_budget() {
     let shown = m.shown_within(&mut budget).unwrap();
     assert!(shown.text.contains("invoice"));
     assert!(u64::MAX - budget.work >= 3 * html.len() as u64, "each of the three looks counted");
+    // Deadline expiring after the entry check still prevents layout on a cache miss.
+    let late = sized(66, "invoice", "budget-late");
+    let calls = std::cell::Cell::new(0u8);
+    let expired_midway = || {
+        let n = calls.get();
+        calls.set(n + 1);
+        n > 0
+    };
+    assert!(late.shown_within(&mut ShownBudget { work: u64::MAX, out_of_time: &expired_midway }).is_none());
+    assert_eq!(remembered::worked(), before + 1, "late deadline skips layout");
     // Remembered: free from now on, even with zero work budget, but still stops when out of time.
     assert!(m.shown_within(&mut ShownBudget::none()).is_some());
     assert!(m.shown_within(&mut ShownBudget { work: u64::MAX, out_of_time: &out }).is_none());
@@ -538,6 +548,16 @@ fn shown_ids_within_skips_hashing_when_out_of_budget_or_time() {
     let mut budget = ShownBudget::of(u64::MAX);
     assert!(crate::shown::shown_ids_within(&html, &mut budget).unwrap().shows("logo-budget-ids@a.example"));
     assert!(crate::shown::shown_ids_within(&html, &mut ShownBudget::none()).is_some());
+    // Deadline expiring after the entry check still prevents layout on a cache miss.
+    let late_html = format!("<p>{}</p><img src=\"cid:logo-late@a.example\">", "b".repeat(2050));
+    let calls = std::cell::Cell::new(0u8);
+    let expired_midway = || {
+        let n = calls.get();
+        calls.set(n + 1);
+        n > 0
+    };
+    assert!(crate::shown::shown_ids_within(&late_html, &mut ShownBudget { work: u64::MAX, out_of_time: &expired_midway }).is_none());
+    assert!(crate::shown::shown_ids_within(&late_html, &mut ShownBudget::none()).is_none());
 }
 
 #[test]
