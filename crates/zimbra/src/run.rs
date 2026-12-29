@@ -600,6 +600,9 @@ pub async fn fetch_messages<E: HttpExchange>(
             if let Error::Busy(seconds) = e {
                 out.busy_for = Some(seconds);
             }
+            // (A wanted code counts as refused here as a turned-down password does: the fetch
+            // waits for the owner's next Send/Receive either way. Neither costs the password.)
+            out.auth_refused = matches!(e, Error::AuthRefused | Error::TwoFactor);
             out.offline = matches!(e, Error::Transport(TransportError::Unreachable | TransportError::TimedOut));
             out.errors.push(format!("Couldn't download messages from the Zimbra server while {}: {e}", phase.text()));
         }

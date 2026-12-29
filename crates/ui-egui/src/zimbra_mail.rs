@@ -68,6 +68,14 @@ fn trust_of(kept: &str) -> Option<(String, String)> {
     (!token.is_empty()).then(|| (token.to_string(), device.to_string()))
 }
 
+/// Whether a trusted-device token the sign-in of `before` brought is kept for the account as
+/// `after`: the same sign-in still, whose trusted device is kept under the same name. A server
+/// or user name changed meanwhile is not given it.
+fn trust_is_its_own(before: &mailcraft_model::Account, after: &mailcraft_model::Account) -> bool {
+    mailcraft_host::job_sign_in::same_sign_in_identity(before, after)
+        && mailcraft_host::secrets::secret_key("trust", before) == mailcraft_host::secrets::secret_key("trust", after)
+}
+
 impl MailApp {
     /// The password a job of the Zimbra account `account` goes with, when one is at hand: the one
     /// typed this session, or else the one the operating system was asked to remember.
@@ -95,8 +103,7 @@ impl MailApp {
             self.jmap_refused.remove(&account);
         }
         let Some(secret) = self.zimbra_secret(account) else {
-            self.dialog = dialogs::Dialog::open("password", self, &json!({"account": account}));
-            return Ok(json!({"pending": "password"}));
+            return self.ask_in(dialogs::Dialog::open("password", self, &json!({"account": account})), "password");
         };
         let request = self.session.run("sync.zimbraRequest", &json!({"account": account, "background": quiet})).map_err(|e| e.to_string())?;
         let mut request: ZimbraMailRequest = serde_json::from_value(request).map_err(|e| e.to_string())?;
@@ -110,8 +117,11 @@ impl MailApp {
         let job =
             ZimbraJob { request, secret: secret.clone().into(), code, trusted, trust: trust.clone(), cancel: self.services.sync_cancel.begin() };
         let pieces = run(job);
-        (self.sync_refused, self.sync_password) = (false, Some(secret.into()));
-        self.zimbra_trust = Some((account, trust));
+        (self.sync_refused, self.sync_password, self.sync_password_kept) = (false, Some(secret.into()), false);
+        // The account as the sign-in that starts the run knows it: what it brings to keep is
+        // stored only for that sign-in still (the trusted-device token goes with it, never to a
+        // server or sign-in the account is changed to meanwhile).
+        self.zimbra_trust = self.session.mailbox.account(account).cloned().map(|a| (account, trust, a));
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
         self.sync_rx = Some(MailRun::Zimbra { account, opening: self.session.openings(), pieces });
         self.session.sync_progress.phase(account, SyncPhase::Folders);
@@ -130,7 +140,10 @@ impl MailApp {
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => {
                     log::warn!("zimbra mail: the run stopped without its last piece (its thread ended early)");
-                    (self.sync_rx, self.sync_refused, self.sync_password, self.zimbra_trust) = (None, false, None, None);
+                    self.logged_problems.end_run(account, "mail");
+                    self.session.end_run_unfinished(account);
+                    self.session.sync_progress.end(account, true);
+                    (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password, self.zimbra_trust) = (None, None, false, None, None);
                     self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
                     return;
                 }
@@ -178,10 +191,17 @@ impl MailApp {
             if let Some((whose, _, true, quiet)) = self.sync_run.take() {
                 self.session.driver.round.queue.push_front((whose, quiet));
             }
-            // What the sign-in brought to be kept: this computer is trusted from now on.
-            let brought =
-                self.zimbra_trust.take().filter(|(whose, _)| *whose == account).and_then(|(_, slot)| slot.lock().ok().and_then(|mut t| t.take()));
-            if let Some((token, device)) = brought {
+            // What the sign-in brought to be kept: this computer is trusted from now on — the
+            // sign-in that started the run's is, never another the account is changed to
+            // meanwhile: a token brought for one server is not kept for the next (#1540 review).
+            let brought = self
+                .zimbra_trust
+                .take()
+                .filter(|(whose, _, _)| *whose == account)
+                .and_then(|(_, slot, before)| slot.lock().ok().and_then(|mut t| t.take()).map(|brought| (before, brought)));
+            if let Some((before, (token, device))) = brought
+                && self.session.mailbox.account(account).is_some_and(|after| trust_is_its_own(&before, after))
+            {
                 self.remember("trust", account, &trust_text(&token, &device));
             }
             if std::mem::take(&mut self.sync_refused) {
@@ -204,7 +224,7 @@ impl MailApp {
                     store.delete(&key);
                     self.secret_cache.remove(&key);
                 }
-                self.dialog = dialogs::Dialog::open("zimbraCode", self, &json!({"account": account}));
+                self.set_dialog(dialogs::Dialog::open("zimbraCode", self, &json!({"account": account})));
             } else if untrusted {
                 self.jmap_refused.insert(account);
             } else if whole {
