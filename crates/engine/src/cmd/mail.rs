@@ -5,6 +5,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+use mailcraft_model::digital_signature::Why;
 use mailcraft_model::{FlagStatus, FolderKind, Id, Queued, ThreadKey};
 use serde_json::{Value, json};
 
@@ -789,8 +790,13 @@ fn signature_for_agent(s: &mut Session, id: Id) -> Value {
     }
     let Some(d) = s.digital_signature(id) else { return Value::Null };
     let mut v = d.for_agent(id);
-    if let (Some(part), Some(o)) = (s.digital_signature_part(id), v.as_object_mut()) {
+    let Some(o) = v.as_object_mut() else { return v };
+    if let Some(part) = s.digital_signature_part(id) {
         o.insert("signaturePart".into(), json!(part));
+    }
+    // (Said only where it can: a server known not to have them isn't asked again, #3172.)
+    if let Some(why) = d.why.filter(|why| *why == Why::NoOriginal && s.can_check_again(id)) {
+        o.insert("whyText".into(), json!(format!("{}; Check again downloads them", why.english())));
     }
     v
 }

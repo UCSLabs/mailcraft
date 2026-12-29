@@ -37,9 +37,9 @@ pub fn parse_fetched(bytes: &[u8]) -> Message {
 /// `m`, just read from `bytes`: when it has a part like a Digitally signed or Encrypted message's
 /// and isn't one (a signature sent along as a file, or left by a mailing list that took the message
 /// apart), its server has no other bytes for it ([`Message::original_asked`]), and Check again never
-/// downloads them for nothing.
+/// downloads them for nothing. (Not of one too large to keep, which may well be signed.)
 fn known_unprotected(mut m: Message, bytes: &[u8]) -> Message {
-    m.original_asked = m.original.is_none() && bytes.len() <= mime::MAX_ORIGINAL && m.looks_protected();
+    m.original_asked = m.original.is_none() && m.looks_protected() && mime::fits_original(bytes);
     m
 }
 

@@ -179,8 +179,8 @@ impl Attachment {
 /// own limit against this one), so that one that came down whole can be checked and opened.
 pub const MAX_ORIGINAL: usize = 160 << 20;
 
-/// The most bytes of originals a mailbox keeps in all where they are only in memory (#30,
-/// [`crate::Messages::limit_originals`]): past it, a message that comes in is kept without its
+/// The most bytes of originals a mailbox keeps in memory in all, and altogether where it isn't
+/// kept in a file (#30, [`crate::Messages::limit_originals`]): past it, a message that comes in is kept without its
 /// original, as one read before they were kept, and Check again (`mail.checkAgain`) can fetch it
 /// once there is room.
 pub const MAX_ORIGINALS: u64 = 1 << 30;

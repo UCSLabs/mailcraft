@@ -48,10 +48,12 @@ pub struct Messages {
 /// with the same messages are equal whatever each has worked out.
 #[derive(Clone, Default)]
 struct Originals {
-    per_chunk: BTreeMap<Id, u64>,
+    /// (All of them, and those whose bytes are in memory: here and in `total`.)
+    per_chunk: BTreeMap<Id, (u64, u64)>,
     stale: std::collections::BTreeSet<Id>,
-    total: u64,
-    /// Whether they are held to [`crate::MAX_ORIGINALS`] ([`Messages::limit_originals`]).
+    total: (u64, u64),
+    /// Whether all of them count against [`crate::MAX_ORIGINALS`], or only those in memory
+    /// ([`Messages::limit_originals`]).
     limited: bool,
 }
 
@@ -80,27 +82,34 @@ impl Messages {
     /// kept outside it: a running total, brought up to date for the chunks changed since it was
     /// last asked for.
     pub fn originals_size(&mut self) -> u64 {
+        self.originals_held().0
+    }
+
+    /// [`Messages::originals_size`], and how much of it is in memory.
+    fn originals_held(&mut self) -> (u64, u64) {
         let o = &mut self.originals;
         for key in std::mem::take(&mut o.stale) {
-            let share = self
-                .chunks
-                .get(&key)
-                .map_or(0, |c| c.values().filter_map(|m| m.original.as_ref()).map(crate::Original::size).fold(0u64, u64::saturating_add));
-            let was = if share == 0 { o.per_chunk.remove(&key) } else { o.per_chunk.insert(key, share) };
-            o.total = o.total.saturating_sub(was.unwrap_or(0)).saturating_add(share);
+            let originals = self.chunks.get(&key).into_iter().flat_map(|c| c.values()).filter_map(|m| m.original.as_ref());
+            let share = originals.fold((0u64, 0u64), |(all, here), o| (all.saturating_add(o.size()), here.saturating_add(o.data.len() as u64)));
+            let was = if share.0 == 0 { o.per_chunk.remove(&key) } else { o.per_chunk.insert(key, share) }.unwrap_or_default();
+            o.total = (o.total.0.saturating_sub(was.0).saturating_add(share.0), o.total.1.saturating_sub(was.1).saturating_add(share.1));
         }
         o.total
     }
 
-    /// Hold the originals to [`crate::MAX_ORIGINALS`] in all, or not: only where they stay in
-    /// memory. The program says which before each command, by where the mailbox is kept.
+    /// Hold the originals to [`crate::MAX_ORIGINALS`] in all (`limited`: they all stay in memory),
+    /// or only those in memory: the others are stored beside the mailbox file, as those are once
+    /// it is saved, but not while it can't be. The program says which before each command, by
+    /// where the mailbox is kept.
     pub fn limit_originals(&mut self, limited: bool) {
         self.originals.limited = limited;
     }
 
     /// Whether an original of `size` more bytes can be kept beside those held.
     pub fn room_for_original(&mut self, size: u64) -> bool {
-        !self.originals.limited || self.originals_size().saturating_add(size) <= crate::MAX_ORIGINALS
+        let (all, in_memory) = self.originals_held();
+        let held = if self.originals.limited { all } else { in_memory };
+        held.saturating_add(size) <= crate::MAX_ORIGINALS
     }
 
     /// The chunks, in order: for an index of the messages that follows the map chunk by chunk

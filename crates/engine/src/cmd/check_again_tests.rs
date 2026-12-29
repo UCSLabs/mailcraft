@@ -476,6 +476,8 @@ fn a_server_without_the_bytes_is_asked_once_and_not_offered_again() {
         let (mut s, id) = read_before(kind, APART);
         assert!(s.can_check_again(id), "{kind:?}");
         assert_eq!(s.digital_signature(id).and_then(|d| d.why), Some(Why::NoOriginal), "{kind:?}");
+        let said = s.run("mail.digitalSignature", &json!({"id": id})).unwrap()["digitalSignature"]["whyText"].to_string();
+        assert!(said.contains("aren't on this computer; Check again downloads them"), "{kind:?}: {said}");
         s.run("mail.checkAgain", &json!({"id": id})).unwrap();
         let account = s.mailbox.message(id).unwrap().account;
         if kind == AccountKind::Imap {

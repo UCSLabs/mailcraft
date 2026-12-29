@@ -4726,7 +4726,7 @@ fn take_in(
     } else {
         // (Or one moved out of the account, asked for from the copy it came from, #30.)
         let moved_out = super::imap_again::moved_out(mb, account);
-        let again = super::imap_again::take_in(mb, &mut delta, clock.now, |uid| {
+        let again = super::imap_again::take_in(mb, account, &mut delta, clock.now, |uid| {
             on_server.by_uid.get(&(folder, uid)).or_else(|| moved_out.get(&(folder, uid))).copied()
         });
         counts.took.extend(again);

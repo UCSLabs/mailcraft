@@ -852,3 +852,27 @@ fn a_senders_results_below_an_intake_hop_that_was_left_out_do_not_vouch() {
     assert!(cut.headers_cut && hops(&cut) == 1, "the server's hop is the one left out");
     assert!(!mailcraft_model::auth_results::vouched(Some(&account), &cut));
 }
+
+/// A signed message in LF lines whose bytes, in the CRLF lines they are kept in, are more than are
+/// kept of any: it isn't taken for one that was never signed (#3172).
+#[test]
+fn a_signed_message_too_large_only_in_crlf_lines_isnt_said_to_be_unsigned() {
+    let signed = |lines: usize| {
+        let mut m = b"From: a@example.org\nMIME-Version: 1.0\nContent-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=q\n\n--q\nContent-Type: application/octet-stream; name=a.bin\nContent-Transfer-Encoding: base64\n\nQQ==".to_vec();
+        m.resize(m.len() + lines, b'\n');
+        m.extend_from_slice(
+            b"--q\nContent-Type: application/pkcs7-signature; name=smime.p7s\nContent-Transfer-Encoding: base64\n\nZHVtbXk=\n--q--\n",
+        );
+        m
+    };
+    let read = |bytes: &[u8]| {
+        let m = crate::parse_fetched(bytes);
+        assert!(m.looks_protected());
+        (m.has_original(), m.original_asked)
+    };
+    assert_eq!(read(&signed(1)), (true, false));
+    // (Every byte of its padding a line: in CRLF lines, twice as large.)
+    let large = signed(mailcraft_mime::MAX_ORIGINAL / 2);
+    assert!(large.len() < mailcraft_mime::MAX_ORIGINAL);
+    assert_eq!(read(&large), (false, false));
+}

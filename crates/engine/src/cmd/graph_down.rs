@@ -1092,6 +1092,8 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     let mut read = crate::mime::parse_fetched_unmarked(mime);
     // What came brought no original (#30): the server's copy isn't protected either.
     let brought = read.original.is_some();
+    // Not known of this copy alone while the one it is being moved out of may hold them.
+    let another = check_again::another_copy(mb, here, account);
     // Within what the mailbox keeps of originals in all (#30), counting the one it replaces.
     let replaced = mb.message(here).and_then(|m| m.original.as_ref()).map_or(0, mailcraft_model::Original::size);
     // (No room for it: how much room it needs, which there must be before it is asked again.)
@@ -1116,7 +1118,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     // since ([`Message::stale`], #566): what came is then taken whole, as any fetch's answer is,
     // and not left the old version with no fetch to come.
     if alone && std::mem::take(&mut m.original_wanted) {
-        m.original_asked = !brought;
+        m.original_asked = !brought && (m.original_asked || !another);
         if no_room > 0 {
             m.original_no_room = no_room;
         }
@@ -1198,7 +1200,9 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     if read.original.is_some() {
         m.original = read.original;
     }
-    m.original_asked = !brought && (m.original_asked || read.original_asked);
+    // (Of one whose bytes are still named here, only an ask for them says that its server has none:
+    // the copy it is being moved out of may be the last that has them, and goes by this.)
+    m.original_asked = !brought && (m.original_asked || (read.original_asked && m.original.is_none()));
     m.parts_removed = false;
     (m.headers, m.header_block, m.fresh_stamps, m.hops_kept, m.results_ends_kept, m.results_asides_kept) =
         (read.headers, read.header_block, read.fresh_stamps, read.hops_kept, read.results_ends_kept, read.results_asides_kept);

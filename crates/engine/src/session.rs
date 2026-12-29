@@ -6661,7 +6661,7 @@ impl Session {
     /// [`Session::run`] on the message being written that is current now.
     pub(crate) fn run_here(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
         // (The bytes signed and Encrypted messages came as are stored beside the mailbox file, as
-        // attachments are; in the browser, and before there is a file, they stay in memory, #2936.)
+        // attachments are; in the browser, and before there is a file, all stay in memory, #2936.)
         self.mailbox.messages.limit_originals(cfg!(target_arch = "wasm32") || self.path.is_none());
         self.ask_for_lost_originals();
         // (Before the outermost command, as its own change: a command that only reads changes

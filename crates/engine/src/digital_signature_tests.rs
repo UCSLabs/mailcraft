@@ -719,4 +719,7 @@ fn a_signed_html_message_without_its_bytes_says_it_cant_be_checked() {
     let d = s.digital_signature(id).unwrap();
     assert_eq!((d.verdict, d.why, d.coverage), (Verdict::Unchecked, Some(Why::NoOriginal), Coverage::Part));
     assert!(d.signer.is_none());
+    // Nor is an agent told to have them downloaded where no server has them.
+    let said = s.run("mail.digitalSignature", &json!({"id": id})).unwrap();
+    assert_eq!(said["digitalSignature"]["whyText"], "the bytes the message came as aren't on this computer");
 }

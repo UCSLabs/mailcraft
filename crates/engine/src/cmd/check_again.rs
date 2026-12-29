@@ -256,6 +256,13 @@ fn asked_of_own(kind: Option<AccountKind>, m: &Message) -> bool {
     }
 }
 
+/// Whether the copy message `id` is being moved out of ([`source_copy`]) is on another account's
+/// server than `account`'s: that copy may hold the bytes it came as (#30), so what `account`
+/// gives of the message never says that there are none.
+pub(crate) fn another_copy(mb: &Mailbox, id: Id, account: Id) -> bool {
+    source_copy(mb, id).is_some_and(|(from, _)| from != account)
+}
+
 /// Whether the copy message `id` is being moved out of may hold the bytes it came as (#30)
 /// when nothing here does: a server has it ([`source_copy`]), and wasn't asked for them yet
 /// ([`Message::original_asked`]). That copy stays until it has been.

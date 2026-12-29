@@ -213,13 +213,18 @@ fn canonical(bytes: &[u8]) -> Vec<u8> {
 /// ([`PLACE_HEADER`]) is not kept.
 pub fn parse_fetched(bytes: &[u8]) -> Message {
     let mut message = parse(bytes);
-    // (Measured in CRLF lines before anything is made of it: no more than the cap is ever held.)
-    let bare = bytes.windows(2).filter(|w| matches!(w, [before, b'\n'] if *before != b'\r')).count();
-    let bare = bare.saturating_add(usize::from(bytes.first() == Some(&b'\n')));
-    if bytes.len().saturating_add(bare) <= MAX_ORIGINAL && is_protected(bytes) {
+    if fits_original(bytes) && is_protected(bytes) {
         message.original = Some(Arc::new(canonical(without_place(bytes)))).filter(|o| !o.is_empty());
     }
     message
+}
+
+/// Whether the message `bytes` is no larger than is kept of one ([`MAX_ORIGINAL`]), measured in CRLF
+/// lines, as it would be kept, before anything is made of it.
+pub fn fits_original(bytes: &[u8]) -> bool {
+    let bare = bytes.windows(2).filter(|w| matches!(w, [before, b'\n'] if *before != b'\r')).count();
+    let bare = bare.saturating_add(usize::from(bytes.first() == Some(&b'\n')));
+    bytes.len().saturating_add(bare) <= MAX_ORIGINAL
 }
 
 /// `bytes` with every line ending in CRLF: a bare LF becomes CRLF, what is already CRLF stays.
