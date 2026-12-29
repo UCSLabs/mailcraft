@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::client::Client;
-use crate::error::Error;
+use crate::error::{DEFAULT_BACK_OFF_MS, Error};
 use crate::http::HttpExchange;
 use crate::reply::{Message, Reply};
 use crate::soap::{Element, MESSAGES, TYPES};
@@ -65,16 +65,15 @@ impl GetMailTips {
             .child(Element::new("m:MailTipsRequested").text("InvalidRecipient"))
     }
 
-    /// Those of the addresses asked about that the answer says somebody has, in lower case. One it
-    /// says nobody has, says nothing of, or didn't get to in time (`PendingMailTips`) isn't one,
-    /// nor is one that wasn't asked about.
-    pub fn answer(&self, reply: &Reply) -> Result<HashSet<String>, Error> {
+    /// What the answer says of the addresses asked about. One that wasn't asked about, or that it
+    /// says nothing of, is in neither set.
+    pub fn answer(&self, reply: &Reply) -> Result<MailTips, Error> {
         let response = reply.response("GetMailTips").ok_or(Error::Unexpected)?;
         // (The answer has a class and a code of its own: `ErrorMailTipsDisabled`.)
         Message::read(response)?.ok()?;
         let all = response.child_in(MESSAGES, "ResponseMessages").ok_or(Error::Unexpected)?;
         let asked: HashSet<String> = self.recipients.iter().map(|r| r.to_lowercase()).collect();
-        let mut exist = HashSet::new();
+        let mut said = MailTips::default();
         for child in all.children.iter().filter(|child| child.is(MESSAGES, "MailTipsResponseMessageType")).take(MAX_RECIPIENTS) {
             // (Refused for one address: nothing is said of that one.)
             let Ok(node) = Message::read(child).and_then(|message| message.ok()) else { continue };
@@ -84,17 +83,39 @@ impl GetMailTips {
             let email = email.to_lowercase();
             // (A list of the schema's names, with spaces between them.)
             let pending = text("PendingMailTips").split_whitespace().any(|tip| tip == "InvalidRecipient");
-            if !pending && matches!(text("InvalidRecipient"), "false" | "0") && asked.contains(&email) {
-                exist.insert(email);
+            if !asked.contains(&email) {
+                continue;
+            }
+            if pending {
+                said.pending.insert(email);
+            } else if matches!(text("InvalidRecipient"), "false" | "0") {
+                said.exist.insert(email);
             }
         }
-        Ok(exist)
+        Ok(said)
+    }
+}
+
+/// What a server said of the addresses it was asked about, in lower case.
+#[derive(Default, PartialEq, Eq)]
+pub struct MailTips {
+    /// Somebody has them.
+    pub exist: HashSet<String>,
+    /// It didn't get to them in time (`PendingMailTips`): nothing is known of them yet.
+    pub pending: HashSet<String>,
+}
+
+/// Counts only.
+impl std::fmt::Debug for MailTips {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MailTips").field("exist", &self.exist.len()).field("pending", &self.pending.len()).finish()
     }
 }
 
 /// Which of `addresses` the server says somebody has, in lower case, asked for `sender`: a few
 /// requests one after another, until `stop`. The first thing that goes wrong ends it, a busy server
-/// too, which isn't asked again: what was said before comes with it.
+/// too, which isn't asked again: what was said before comes with it. A server that didn't get to one
+/// of them in time counts as busy, once all have been asked about: it hasn't said that nobody has it.
 pub async fn which_exist<E: HttpExchange>(
     client: &Client,
     exchange: &E,
@@ -103,6 +124,7 @@ pub async fn which_exist<E: HttpExchange>(
     stop: &AtomicBool,
 ) -> (HashSet<String>, Option<Error>) {
     let mut exist = HashSet::new();
+    let mut late = false;
     for some in addresses.chunks(EACH) {
         if stop.load(Ordering::Relaxed) {
             break;
@@ -119,10 +141,13 @@ pub async fn which_exist<E: HttpExchange>(
             Ok(said) => said,
             Err(error) => return (exist, Some(error)),
         };
-        let says_nothing = |address: &str| domain_of(address).is_none_or(|domain| said.contains(&format!("{NOBODY}@{domain}")));
-        exist.extend(some.iter().map(|a| a.to_lowercase()).filter(|a| said.contains(a) && !says_nothing(a)));
+        late |= !said.pending.is_empty();
+        // (Nor is anything taken of a domain whose made-up address it didn't get to.)
+        let of_all = |nobody: &String| said.exist.contains(nobody) || said.pending.contains(nobody);
+        let says_nothing = |address: &str| domain_of(address).is_none_or(|domain| of_all(&format!("{NOBODY}@{domain}")));
+        exist.extend(some.iter().map(|a| a.to_lowercase()).filter(|a| said.exist.contains(a) && !says_nothing(a)));
     }
-    (exist, None)
+    (exist, late.then_some(Error::Busy { back_off_ms: DEFAULT_BACK_OFF_MS }))
 }
 
 fn domain_of(address: &str) -> Option<String> {

@@ -274,6 +274,8 @@ pub struct State {
     pub directory: Vec<crate::standin_directory::Person>,
     /// The domains the server takes all mail of: `GetMailTips` says anybody there exists.
     pub takes_all: Vec<String>,
+    /// The addresses `GetMailTips` doesn't get to in time (`PendingMailTips`).
+    pub tips_pending: Vec<String>,
     /// How the Offline Address Book is published ([`crate::standin_oab`]).
     pub oab: crate::standin_oab::Publishing,
     /// The mailbox's automatic replies (#2110), for `GetUserOofSettings` and `SetUserOofSettings`
@@ -377,6 +379,7 @@ impl Default for State {
             versions: Vec::new(),
             directory: Vec::new(),
             takes_all: Vec::new(),
+            tips_pending: Vec::new(),
             oab: crate::standin_oab::Publishing::default(),
             oof: crate::standin_oof::Oof::default(),
         }

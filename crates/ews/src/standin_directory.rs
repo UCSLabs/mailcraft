@@ -113,9 +113,10 @@ impl State {
                 || self.takes_all.iter().any(|domain| email.rsplit_once('@').is_some_and(|(_, at)| at.eq_ignore_ascii_case(domain)));
             messages.push_str(&format!(
                 "<m:MailTipsResponseMessageType ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:MailTips><t:RecipientAddress>\
-                 <t:EmailAddress>{}</t:EmailAddress><t:RoutingType>SMTP</t:RoutingType></t:RecipientAddress><t:PendingMailTips></t:PendingMailTips>\
+                 <t:EmailAddress>{}</t:EmailAddress><t:RoutingType>SMTP</t:RoutingType></t:RecipientAddress><t:PendingMailTips>{}</t:PendingMailTips>\
                  <t:InvalidRecipient>{}</t:InvalidRecipient></m:MailTips></m:MailTipsResponseMessageType>",
                 escape(&email),
+                if self.tips_pending.iter().any(is) { "InvalidRecipient" } else { "" },
                 !known
             ));
         }
