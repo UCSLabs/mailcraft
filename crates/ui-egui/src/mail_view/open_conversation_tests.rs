@@ -201,6 +201,40 @@ fn delete_during_a_search_asks_about_what_the_search_found() {
     assert_eq!([kind(&w, newer), kind(&w, older), kind(&w, reply)], [Some(FolderKind::Deleted); 3]);
 }
 
+/// #3393: a search that looks in Deleted Items lists a deleted message of the conversation too.
+/// Delete leaves that one alone, and asks about the others as it does without it.
+#[test]
+fn delete_of_a_conversation_found_with_a_deleted_message_asks_about_the_others() {
+    let found = || {
+        let (mut w, newer, older, reply) = release_checklist();
+        w.state_mut().execute("mail.delete", json!({"ids": [reply]})).unwrap();
+        w.state_mut().execute("file.options", json!({"searchDeleted": true})).unwrap();
+        w.state_mut().execute("view.search", json!({"query": "checklist", "scope": "everywhere"})).unwrap();
+        w.run_steps(3);
+        let row = w.state_mut().session.rows().iter().find(|r| r.members.contains(&newer)).cloned().unwrap();
+        assert!(row.members.len() == 3 && row.members.contains(&reply), "{:?}", row.members);
+        (w, row.id, newer, older, reply)
+    };
+    let (mut w, row, newer, older, reply) = found();
+    click(&mut w, "message", row);
+    testing::key(&mut w, Key::Delete);
+    w.run_steps(3);
+    assert_eq!(question(&w), "This deletes the conversation from Inbox: its 2 messages there go to Deleted Items.");
+    assert_eq!([kind(&w, newer), kind(&w, older)], [Some(FolderKind::Inbox); 2], "nothing goes before the answer");
+    click(&mut w, "questionAction", 0);
+    assert_eq!([kind(&w, newer), kind(&w, older), kind(&w, reply)], [Some(FolderKind::Deleted); 3]);
+    // Open, and each of the others picked by its own row: no question.
+    let (mut w, row, newer, older, _) = found();
+    click(&mut w, "conversationArrow", row);
+    w.state_mut().execute("mail.select", json!({"id": newer, "copy": 1})).unwrap();
+    w.state_mut().execute("mail.select", json!({"id": older, "extend": true})).unwrap();
+    w.run_steps(3);
+    testing::key(&mut w, Key::Delete);
+    w.run_steps(3);
+    assert_eq!(testing::dialog(&w), None);
+    assert_eq!([kind(&w, newer), kind(&w, older)], [Some(FolderKind::Deleted); 2]);
+}
+
 #[test]
 fn delete_with_the_reply_picked_as_well_asks_about_every_message_and_says_none_stays() {
     let (mut w, newer, older, reply) = release_checklist();

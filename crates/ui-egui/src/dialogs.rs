@@ -1070,17 +1070,23 @@ fn conversation_question(app: &MailApp, ids: &[u64]) -> Option<Question> {
     let account = |r: &mailcraft_engine::list::Row| mb.message(r.id).map(|m| m.account);
     // A conversation is asked about when its row goes: not when each of its messages was picked
     // by its own row under it, the conversation open.
-    let by_rows = |r: &mailcraft_engine::list::Row| r.open && !s.picked_whole(r) && r.members.iter().all(|id| s.sel.messages.contains(id));
-    let asking: Vec<&mailcraft_engine::list::Row> = rows
+    let by_rows = |r: &mailcraft_engine::list::Row, taken: &[Id]| r.open && !s.picked_whole(r) && taken.iter().all(|id| s.sel.messages.contains(id));
+    // Each with what Delete takes of it: not the deleted messages a search lists with the others
+    // (#3393).
+    let (asking, taken): (Vec<&mailcraft_engine::list::Row>, Vec<usize>) = rows
         .iter()
-        .filter(|r| r.under.is_none() && r.members.len() > 1 && r.members.iter().all(|id| picked.contains(id)) && !by_rows(r))
+        .filter(|r| r.under.is_none() && r.members.len() > 1 && r.members.iter().any(|id| picked.contains(id)))
         .filter(|r| account(r).is_some_and(|a| mb.asks_before_deleting_conversation(a)))
-        .collect();
+        .filter_map(|r| {
+            let taken = s.taken_of(&r.members);
+            (taken.len() > 1 && taken.iter().all(|id| picked.contains(id)) && !by_rows(r, &taken)).then_some((r, taken.len()))
+        })
+        .unzip();
     if asking.is_empty() {
         return None;
     }
     // Every message that goes is counted: one conversation's alone, or all that is selected.
-    let one = asking.len() == 1 && picked.len() == asking.iter().map(|r| r.members.len()).sum::<usize>();
+    let one = asking.len() == 1 && picked.len() == taken.iter().sum::<usize>();
     let n = picked.len();
     // Whole conversations only when nothing of them in the folder in view stays: a tab or a search
     // lists some of their messages, and may list them from other folders.
