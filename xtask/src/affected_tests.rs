@@ -135,7 +135,7 @@ fn the_label_and_every_other_event_run_everything() {
     let p = plan("pull_request", true, Some(&files(&["crates/ui-egui/src/a.rs"])), &workspace());
     assert!(p.full.as_deref().is_some_and(|r| r.contains("full-ci")));
     assert_eq!(p.matrix(), NO_MACOS);
-    for event in ["push", "schedule", "workflow_dispatch"] {
+    for event in ["push", "schedule"] {
         let p = plan(event, false, None, &workspace());
         assert!(p.full.as_deref().is_some_and(|r| r.contains(event)), "{event}");
         assert_eq!(p.filter(), "");

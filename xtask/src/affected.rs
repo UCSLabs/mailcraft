@@ -202,7 +202,7 @@ pub fn plan(event: &str, label: bool, changed: Option<&[String]>, packages: &[Pa
     // the organisation, so one busy repository must not hold up another's release. The merge
     // queue runs the whole suite on every system before anything reaches main; pull requests and
     // the push to main run on Linux and Windows.
-    if event == "merge_group" {
+    if matches!(event, "merge_group" | "workflow_dispatch") {
         return Plan { macos: true, ..full("a merge_group run, on every system".into(), true) };
     }
     if event != "pull_request" {
