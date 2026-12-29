@@ -989,6 +989,8 @@ struct Look {
 /// The one extended property an event may be asked for with (`$expand`), and how its id is written
 /// in the answer.
 const SIGNAL_TIME: &str = "singleValueExtendedProperties($filter=id eq 'SystemTime {00062008-0000-0000-C000-000000000046} Id 0x8560')";
+/// When a series reminds that has no reminder to come: the year 4501 ([MS-OXORMDR] 3.1.4.6.2).
+const NEVER: Timestamp = 79_870_665_600;
 const SIGNAL_TIME_ID: &str = "SystemTime {00062008-0000-0000-c000-000000000046} Id 0x8560";
 
 impl State {
@@ -2670,7 +2672,7 @@ impl State {
                     });
                     match (until, next) {
                         (None, None) if original.is_none() => event.reminder_on = false,
-                        (until, next) => event.signal = until.into_iter().chain(next).min(),
+                        (until, next) => event.signal = until.into_iter().chain(next).min().or(Some(NEVER)),
                     }
                 }
                 self.reminders.push(match until {

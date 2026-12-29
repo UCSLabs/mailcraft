@@ -910,6 +910,11 @@ pub fn due_reminders(s: &Session, now: mailcraft_time::DateTime) -> Vec<Reminder
 
 /// [`due_reminders`] with those that rest among them, however many there are.
 pub(crate) fn all_due(s: &Session, now: mailcraft_time::DateTime) -> Vec<Reminder> {
+    due_of(s, now, &|_| true)
+}
+
+/// [`all_due`] of the events that `of` says.
+pub(crate) fn due_of(s: &Session, now: mailcraft_time::DateTime, of: &dyn Fn(&mailcraft_model::Event) -> bool) -> Vec<Reminder> {
     // A reminder is at most four weeks ahead of its event.
     let (from, to) = (now.date.add_days(-1), now.date.add_days(29));
     let mut due: Vec<Reminder> = Vec::new();
@@ -921,8 +926,8 @@ pub(crate) fn all_due(s: &Session, now: mailcraft_time::DateTime) -> Vec<Reminde
     // Only the owner's own calendars remind (#70): not a shared mailbox's, not one somebody shares.
     let not_theirs: std::collections::HashSet<mailcraft_model::Id> =
         s.mailbox.calendars.iter().filter(|c| !super::remote::is_own_calendar(&s.mailbox, c)).map(|c| c.id).collect();
-    let put_off = super::calendar_reminders::put_off(s);
-    for e in s.mailbox.events.values() {
+    let put_off = super::calendar_reminders::put_off(s, of);
+    for e in s.mailbox.events.values().filter(|e| of(e)) {
         let Some(ahead) = e.reminder_minutes else { continue };
         if e.cancelled || not_theirs.contains(&e.calendar) {
             continue;
@@ -991,7 +996,7 @@ pub fn upcoming_reminders(s: &Session, now: mailcraft_time::Timestamp, limit: us
     let (from, to) = (today.add_days(-1), today.add_days(29));
     let not_theirs: std::collections::HashSet<mailcraft_model::Id> =
         s.mailbox.calendars.iter().filter(|c| !super::remote::is_own_calendar(&s.mailbox, c)).map(|c| c.id).collect();
-    let put_off = super::calendar_reminders::put_off(s);
+    let put_off = super::calendar_reminders::put_off(s, &|_| true);
     let mut found: Vec<Upcoming> = Vec::new();
     for e in s.mailbox.events.values() {
         let Some(ahead) = e.reminder_minutes else { continue };

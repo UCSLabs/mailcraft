@@ -4,7 +4,7 @@
 //! written out by hand, as `mailcraft-net` brings it from Microsoft Graph; everyone and everything
 //! is invented.
 
-use mailcraft_model::remote::{EventResult, EventsDownload, RemoteEvent};
+use mailcraft_model::remote::{EventCheck, EventResult, EventsDownload, RemoteEvent};
 use mailcraft_model::remote_reminders::{MAX_REMINDERS_SETTLED, ReminderAction, ReminderDo, ReminderState};
 use mailcraft_model::{Freq, Id, Mailbox, Recurrence};
 use mailcraft_time::Timestamp;
@@ -548,5 +548,113 @@ fn a_monthly_or_yearly_reminder_dismissed_in_outlook_is_dismissed() {
         apply_events(&mut s, &said).unwrap();
         assert_eq!(due(&s), ["Budget review"], "{freq:?}");
         assert_eq!(s.mailbox.reminders_settled.iter().map(|kept| kept.action).collect::<Vec<_>>(), [ReminderDo::Dismiss], "{freq:?}");
+    }
+}
+
+/// The second look at #3505: an answer that is held back for a day must not have the whole calendar
+/// looked through at every frame. Held against one look at everything that is due.
+#[test]
+fn asking_what_waits_doesnt_work_out_every_reminder() {
+    let Rig { mut s, account, once, series, .. } = every_day(15);
+    crowd(&mut s, once, 1_500);
+    crowd(&mut s, series, 500);
+    run(&mut s, "calendar.dismissReminder", standup_on(series, 13));
+    assert_eq!(goes_up(&s, account), [], "held, today's is due");
+    let best = |look: &dyn Fn()| {
+        let once = |_| {
+            let begun = std::time::Instant::now();
+            look();
+            begun.elapsed()
+        };
+        (0..5).map(once).min().unwrap()
+    };
+    let all = best(&|| {
+        let _ = std::hint::black_box(due_reminders(&s, s.local_now()));
+    });
+    let waiting = best(&|| {
+        let _ = std::hint::black_box(events_waiting(&s, account));
+    });
+    println!("everything that is due: {all:?}, what waits: {waiting:?}");
+    assert!(waiting * 4 < all, "{waiting:?} of {all:?}");
+}
+
+/// `n` more events of the server like `event`.
+fn crowd(s: &mut Session, event: Id, n: u64) {
+    let like = s.mailbox.event(event).unwrap().clone();
+    for id in (1..=n).map(|more| 1_000_000 * event + more) {
+        let mut one = like.clone();
+        (one.id, one.uid, one.origin.id) = (id, format!("more-{id}"), format!("AAMkMore-{id}="));
+        s.mailbox.events.insert(id, std::sync::Arc::new(one));
+    }
+}
+
+/// The second look at #3505: should a server keep the time an older one was snoozed to here, though
+/// today's comes up before that, it is no word about today's.
+#[test]
+fn a_snooze_of_yesterdays_doesnt_put_off_todays() {
+    let Rig { mut s, account, series, .. } = every_day(15);
+    s.clock.now = Some(at(10, 14, 12, 35));
+    let mut snooze = standup_on(series, 13);
+    snooze["minutes"] = json!(30);
+    run(&mut s, "calendar.snoozeReminder", snooze);
+    assert_eq!(goes_up(&s, account), [(13, false)]);
+    let told = answer(&s, account, EventResult::Done);
+    apply_event_outcomes(&mut s, &told).unwrap();
+    s.clock.now = Some(now());
+    let state = ReminderState { read_at: now(), ..says(SERIES, at(10, 14, 13, 5)) };
+    apply_events(&mut s, &EventsDownload { reminders: vec![state], ..daily(account, 15) }).unwrap();
+    assert_eq!(standups(&s), [14]);
+}
+
+/// CodeRabbit on #3505: in the hour the clocks show twice, the second half past one is another
+/// instant than the first.
+#[test]
+fn a_reminder_in_the_repeated_hour_rests_too() {
+    let start = at(11, 1, 6, 30);
+    let night = |s: &Session| due(s).contains(&"Night shift".to_string());
+    for outlook in [false, true] {
+        let Rig { s, account, .. } = rig();
+        let mut s = Session::in_zone(s.mailbox.clone(), start - 600, mailcraft_time::Zone::named("America/New_York").unwrap());
+        let event = RemoteEvent {
+            id: "AAMkNight-1=".into(),
+            title: "Night shift".into(),
+            start,
+            end: start + 1_800,
+            reminder_minutes: Some(15),
+            ..Default::default()
+        };
+        let mut said = EventsDownload { to: at(11, 30, 0, 0), events: vec![event], ..october(account, None) };
+        apply_events(&mut s, &said).unwrap();
+        let kept = s.mailbox.events.values().find(|e| e.title == "Night shift").unwrap();
+        assert!(kept.start_repeated, "{kept:?}");
+        assert!(night(&s));
+        if outlook {
+            // As it was set, it stays.
+            said.reminders = vec![ReminderState { read_at: start - 600, ..says("AAMkNight-1=", start - 900) }];
+            apply_events(&mut s, &said).unwrap();
+            assert!(night(&s) && s.mailbox.reminders_settled.is_empty());
+            said.reminders = vec![ReminderState { read_at: start - 599, ..says("AAMkNight-1=", start + 600) }];
+            apply_events(&mut s, &said).unwrap();
+        } else {
+            let event = kept.id;
+            run(&mut s, "calendar.snoozeReminder", json!({"event": event, "minutes": 20}));
+        }
+        assert!(!night(&s), "{outlook}");
+        s.clock.now = Some(start + 600);
+        assert!(night(&s), "{outlook}");
+    }
+}
+
+/// CodeRabbit on #3505: a change the server said yes to after it was asked is newer than its answer.
+#[test]
+fn an_answer_from_before_a_change_went_up_is_left() {
+    for (remote, series, event, taken) in [(ONCE, "", 0, false), ("", ONCE, 0, false), ("", "", 1, false), ("AAMkElse-1=", "", 0, true)] {
+        let Rig { mut s, account, once, .. } = rig();
+        let check = EventCheck { account, remote: remote.into(), series: series.into(), event: event * once, made: now() + 5, ..Default::default() };
+        s.mailbox.event_checks.push(check);
+        assert_eq!(super::take_in_states(&mut s, account, &[says(ONCE, now() + 600)]), taken, "{remote} {series} {event}");
+        assert_eq!(due(&s).len(), if taken { 1 } else { 2 });
+        let later = ReminderState { read_at: now() + 6, ..says(ONCE, now() + 700) };
+        assert!(super::take_in_states(&mut s, account, &[later]), "asked since");
     }
 }

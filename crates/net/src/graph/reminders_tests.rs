@@ -7,7 +7,7 @@ use mailcraft_model::remote::{EventChangeKind, EventFields, EventOp, EventResult
 use mailcraft_model::remote_reminders::{ReminderAction, ReminderDo, ReminderOutcome};
 use serde_json::json;
 
-use super::standin::{StandIn, TOKEN};
+use super::standin::{CalendarAccess, StandIn, TOKEN};
 use super::{EventOptions, EventsQuery, events_in_at, push_events_at};
 
 /// Wednesday 2026-10-14, 13:00 UTC.
@@ -340,6 +340,23 @@ fn a_dismissal_moves_a_series_to_the_next_reminder_still_to_come() {
     assert_eq!(states(&server, &[&tomorrow.series]), [(tomorrow.series.clone(), NOW + 2 * 86_400 - 900)]);
 }
 
+/// With none still to come, a series reminds in the year 4501, which is never.
+#[test]
+fn the_last_ones_dismissal_leaves_no_reminder_to_come() {
+    let (server, tomorrow) = standup();
+    {
+        let mut state = server.state();
+        state.now = NOW + 86_400 + 60;
+        let series = state.events.iter_mut().find(|e| e.id == tomorrow.series).unwrap();
+        (series.reminder_on, series.reminder_minutes) = (true, 15);
+        series.recurrence = Some(
+            json!({"pattern": {"type": "daily", "interval": 1}, "range": {"type": "numbered", "startDate": "2026-10-14", "numberOfOccurrences": 2}}),
+        );
+    }
+    push_events_at(&server.url(), TOKEN, &upload(vec![tomorrow.clone()]), &EventOptions::default());
+    assert_eq!(states(&server, &[&tomorrow.series]), [(tomorrow.series.clone(), 79_870_665_600)]);
+}
+
 /// A server that asks for a pause, or can't be reached, isn't asked for the rest: together, for one
 /// of those asked together, or one by one.
 #[test]
@@ -416,12 +433,25 @@ fn nobody_elses_events_are_asked_when_they_remind() {
     let server = StandIn::start().unwrap();
     let main = server.state().main_calendar();
     let budget = server.state().add_event(&main, "Budget review", NOW);
+    for address in ["team@example.org", "bo@example.org"] {
+        let mut state = server.state();
+        state.add_other(address, true);
+        let theirs = state.add_other_calendar(address, "Calendar", true);
+        state.add_other_event(address, &theirs, "Rota", NOW, "busy");
+        state.share_calendars(address, CalendarAccess::Open);
+    }
+    let asked = |server: &StandIn| server.state().requests.iter().filter(|asked| asked.target.contains("singleValueExtendedProperties")).count();
     for query in [
         EventsQuery { shared: "team@example.org".into(), ..Default::default() },
         EventsQuery { calendar: mailcraft_model::remote::opened_id("bo@example.org"), ..Default::default() },
     ] {
         let query = EventsQuery { from: NOW, to: NOW + 86_400, reminders: vec![budget.clone()], ..query };
-        let _ = events_in_at(&server.url(), TOKEN, &query);
+        let read = events_in_at(&server.url(), TOKEN, &query).unwrap();
+        assert_eq!(read.events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Rota"], "it was read");
+        assert!(read.reminders.is_empty());
     }
-    assert!(server.state().requests.iter().all(|asked| !asked.target.contains("singleValueExtendedProperties")));
+    assert_eq!(asked(&server), 0);
+    // (The owner's own is asked, so the count would tell.)
+    states(&server, &[&budget]);
+    assert_eq!(asked(&server), 1);
 }

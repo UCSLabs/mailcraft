@@ -127,7 +127,12 @@ fn what_was_done_in_outlook_empties_the_window_and_a_snooze_brings_it_back() {
     let Rig { mut app, served, local } = rig();
     let ctx = egui::Context::default();
     super::tick(&mut app, &ctx);
-    let told = app.reminders.announced.len();
+    // How often it was told of, as it is now.
+    let announced = |app: &MailApp| {
+        let key = super::key(app, served, "2026-10-14T09:00:00");
+        app.reminders.announced.iter().filter(|one| one.starts_with(&key)).count()
+    };
+    assert_eq!(announced(&app), 1);
     let now = app.session.now();
     let account = app.session.mailbox.event(served).unwrap().origin.account;
     let showing = |app: &MailApp| app.reminders.showing.iter().map(|r| r.event).collect::<Vec<_>>();
@@ -140,20 +145,19 @@ fn what_was_done_in_outlook_empties_the_window_and_a_snooze_brings_it_back() {
         super::tick(app, &ctx);
     };
     says(&mut app, now + 300, now);
-    assert_eq!(showing(&app), [local]);
-    assert_eq!(app.reminders.announced.len(), told);
+    assert_eq!((showing(&app), announced(&app)), (vec![local], 0));
+    // Set anew there, it is told of once more, though it is back as it was at first.
+    says(&mut app, at(14, 12, 45), now + 1);
+    assert_eq!((showing(&app).len(), announced(&app)), (2, 1));
+    says(&mut app, now + 300, now + 2);
+    assert_eq!((showing(&app), announced(&app)), (vec![local], 0));
     app.session.clock.now = Some(now + 300);
     says(&mut app, now + 300, now + 300);
     assert_eq!(showing(&app).len(), 2);
-    assert_eq!(app.reminders.announced.len(), told + 1, "told of again, once");
+    assert_eq!(announced(&app), 1, "told of again, once");
     says(&mut app, now + 300, now + 301);
-    assert_eq!(app.reminders.announced.len(), told + 1);
+    assert_eq!(announced(&app), 1);
     // Closing the window puts it off once more, and it is told of when that is over too.
-    let announced = |app: &MailApp| {
-        let key = super::key(app, served, "2026-10-14T09:00:00");
-        app.reminders.announced.iter().filter(|one| one.starts_with(&key)).count()
-    };
-    assert!(announced(&app) > 0);
     super::lock(&app.reminders.shared).actions.push(super::Action::Close);
     super::apply(&mut app, &ctx);
     assert_eq!((showing(&app).len(), announced(&app)), (0, 0));

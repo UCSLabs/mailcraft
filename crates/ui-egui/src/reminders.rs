@@ -216,6 +216,12 @@ fn refresh(app: &mut MailApp) {
         })
         .collect();
     app.reminders.mail = mail_rows(app);
+    // One that no longer shows is told of again should it come back: put off here, or dismissed in
+    // Outlook and set anew there. (With when it was put off until, or without: see [`tick`]. The
+    // messages' keys go where those are put off.)
+    let keys: Vec<String> = app.reminders.showing.iter().map(|r| key_of(app, r)).collect();
+    let shows = |told: &str| keys.iter().any(|key| told.strip_prefix(key.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')));
+    app.reminders.announced.retain(|told| told.starts_with('m') || shows(told));
 }
 
 /// What a follow-up reminder is known by in [`State::announced`].
@@ -347,10 +353,7 @@ fn put_off(app: &mut MailApp, one: Option<(u64, &str)>, minutes: u64) -> usize {
     let keys: Vec<String> =
         named.iter().filter(|(event, start)| !rests(*event, start)).map(|(event, occurrence)| key(app, *event, occurrence)).collect();
     for k in keys {
-        // Due again once the time is up: told of again then.
-        // (Also when it was back from a Snooze: see [`tick`].)
-        let back = format!("{k}/");
-        app.reminders.announced.retain(|told| *told != k && !told.starts_with(&back));
+        // Due again once the time is up: told of again then ([`refresh`]).
         app.reminders.snoozed.insert(k, until);
     }
     // The messages' are put off in the mailbox file, so that it survives a restart. Not by an
