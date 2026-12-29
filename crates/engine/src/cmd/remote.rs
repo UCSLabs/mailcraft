@@ -1131,7 +1131,7 @@ pub(super) fn shown_whole(raw: &str, e: &Event) -> bool {
 }
 
 /// [`writable`] for an event about to be made in `calendar`: also a CalDAV calendar new events
-/// may go into ([`dav_addable`]), while changes go up at all ([`Session::dav_writes_on`]):
+/// may go into ([`dav_addable`]), while its account's changes go up ([`Session::sends_calendar_changes`]):
 /// otherwise nothing would send the change, so it is refused.
 pub(crate) fn writable_for_new(s: &Session, calendar: Id) -> Result<(), CmdError> {
     writable_for_new_of(s, calendar, 0)
@@ -1143,11 +1143,26 @@ pub(crate) fn writable_for_new_of(s: &Session, calendar: Id, account: Id) -> Res
     if !dav_addable_of(&s.mailbox, calendar, account) {
         return writable_of(&s.mailbox, calendar, account);
     }
-    if s.dav_writes_on() {
+    let Some(c) = row_of(&s.mailbox, calendar, account) else { return Ok(()) };
+    if s.sends_calendar_changes(c.origin.account) {
         return Ok(());
     }
-    let name = row_of(&s.mailbox, calendar, account).map(|c| c.name.as_str()).unwrap_or_default();
-    Err(failed!("The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet.", name = name))
+    if !s.dav_enabled {
+        return Err(failed!(
+            "The calendar \"{name}\" can only be read: calendar servers are only used in the desktop app, and not when it is started with them off.",
+            name = c.name
+        ));
+    }
+    if !s.dav_may_send() {
+        return Err(failed!(
+            "The calendar \"{name}\" can only be read: MailCraft was started so that nothing is sent to calendar servers.",
+            name = c.name
+        ));
+    }
+    Err(failed!(
+        "Changes to the calendar \"{name}\" aren't sent to its server, so it can only be read: File › Info › Calendars and Contacts turns sending on for this account.",
+        name = c.name
+    ))
 }
 
 /// Whether the calendar `c` is a Microsoft 365 group's, opened by its address (#2353): the account
@@ -1638,6 +1653,30 @@ pub(crate) fn own_alone_without(mailbox: &Mailbox, going: impl Fn(&Calendar) -> 
     rows().find(|c| own(c) && !others.contains(&c.id)).map(|c| c.id)
 }
 
+/// [`own_home`], and one made anyway where the table has no room for it: for what the owner
+/// wrote, which needs a calendar whatever [`MAX_CALENDARS`] says.
+fn own_calendar_or_new(mailbox: &mut Mailbox) -> Id {
+    own_home(mailbox).unwrap_or_else(|| new_own_calendar(mailbox))
+}
+
+/// A new calendar of the mailbox's own.
+fn new_own_calendar(mailbox: &mut Mailbox) -> Id {
+    let (calendar, color) = (mailbox.alloc_id(), super::calendar::next_color(mailbox));
+    mailbox.calendars.push(Calendar { id: calendar, name: LOCAL_CALENDAR.into(), color, visible: true, ..Default::default() });
+    calendar
+}
+
+/// The owner's version `event` of one whose server keeps another stays as an event of its own in
+/// a calendar of the mailbox's own (#209, spec C6): what the owner wrote is never thrown away.
+/// The calendar's name.
+pub(super) fn keep_copy(mailbox: &mut Mailbox, event: &Event) -> String {
+    let calendar = own_calendar_or_new(mailbox);
+    // (Another event than the server's: with its UID, a later invitation or move would take it for that one.)
+    let copy = Event { id: 0, calendar, origin: Origin::default(), uid: String::new(), categories_cut: false, ..event.clone() };
+    let _ = mailbox.add_event(copy);
+    mailbox.calendar(calendar).map(|c| c.name.clone()).unwrap_or_default()
+}
+
 /// Take an event that can't be on a server out of the server's calendar and keep it in one of
 /// the mailbox's own (made when there is none): what the owner wrote is never thrown away.
 /// Whether it is kept so. One whose number another calendar has too ([`own_alone`]) is taken only
@@ -1663,11 +1702,7 @@ pub(crate) fn own_home(mailbox: &mut Mailbox) -> Option<Id> {
     let any = mailbox.calendars.iter().find(|c| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed()).map(|c| c.id);
     match own_alone(mailbox) {
         Some(own) => Some(own),
-        None if mailbox.calendars.len() < MAX_CALENDARS => {
-            let (calendar, color) = (mailbox.alloc_id(), super::calendar::next_color(mailbox));
-            mailbox.calendars.push(Calendar { id: calendar, name: LOCAL_CALENDAR.into(), color, visible: true, ..Default::default() });
-            Some(calendar)
-        }
+        None if mailbox.calendars.len() < MAX_CALENDARS => Some(new_own_calendar(mailbox)),
         None => any,
     }
 }

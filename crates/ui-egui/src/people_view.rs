@@ -1147,9 +1147,18 @@ fn card_places(app: &MailApp, ui: &mut Ui, c: &Contact) {
             // it is stored, not as it is shown.
             match web_target(site) {
                 Some(url) => {
-                    let (label, tip) = marked("", &one_line(&url, 300), why);
-                    if field(ui, "web", &shown, &label, true).on_hover_text(tip).clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                    let rules = crate::links::Rules::new(app.ui.remove_tracking_codes);
+                    let clean = rules.clean(&url);
+                    let said = match &clean {
+                        Some(clean) => format!("{}\n{}", one_line(clean, 300), crate::links::removed()),
+                        None => one_line(&url, 300),
+                    };
+                    let (label, tip) = marked("", &said, why);
+                    let response = field(ui, "web", &shown, &label, true).on_hover_text(tip);
+                    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &shown));
+                    crate::links::menu(&response, &url, &rules);
+                    if response.clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(clean.unwrap_or(url)));
                     }
                 }
                 None => {
