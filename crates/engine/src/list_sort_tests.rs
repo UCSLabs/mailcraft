@@ -29,6 +29,7 @@ fn reference(mb: &Mailbox, shown: &mut [&Message], sort: SortBy, desc: bool) {
             SortBy::Categories => when(b).cmp(&when(a)),
             SortBy::Attachments => sorts_with_files(a).cmp(&sorts_with_files(b)).then(when(a).cmp(&when(b))),
             SortBy::Flag => flag(a).cmp(&flag(b)).then(when(a).cmp(&when(b))),
+            SortBy::Read => (!a.read).cmp(&!b.read).then(when(a).cmp(&when(b))),
         };
         let key = if desc && sort != SortBy::Categories { key.reverse() } else { key };
         b.pinned.cmp(&a.pinned).then(key).then(b.id.cmp(&a.id))
@@ -55,7 +56,7 @@ fn every_arrangement_lists_in_the_order_comparing_messages_gives() {
         m.importance = if i % 3 == 0 { Importance::High } else { Importance::Normal };
         m.flag = [FlagStatus::None, FlagStatus::Flagged, FlagStatus::Complete][i % 3];
     }
-    for sort in ["date", "from", "subject", "size", "importance", "attachments", "flag"] {
+    for sort in ["date", "from", "subject", "size", "importance", "attachments", "flag", "read"] {
         for descending in [false, true] {
             s.run("view.sort", &json!({"by": sort, "descending": descending})).unwrap();
             let listed: Vec<_> = s.rows().iter().map(|r| r.id).collect();

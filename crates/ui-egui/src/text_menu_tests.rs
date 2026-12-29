@@ -250,6 +250,8 @@ fn the_bodys_menu_cuts_copies_and_pastes_as_its_keys_do() {
     assert_eq!(plain(&h), "Bold for Friday");
     let body = h.state().session.compose.as_ref().unwrap().body.clone();
     assert!(body.text().paragraphs()[0].runs.iter().any(|r| r.style.bold && r.text == "Bold"));
+    // (A paste that brings a look of its own puts a bar under the Subject, which moves the body down.)
+    let start = body_start(&h);
     // Else its text. A right click away from the selection puts the caret where it was.
     {
         let mut held = board.0.borrow_mut();
@@ -499,7 +501,7 @@ fn a_password_field_offers_paste_alone() {
     a.session.driver.set_auto_sync(false);
     let r = a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}));
     let account = r.unwrap()["id"].as_u64().unwrap();
-    a.dialog = Some(Dialog::Password { account, password: String::new(), shown: false, outgoing: false });
+    a.dialog = Some(Dialog::Password { account, password: String::new().into(), shown: false, outgoing: false });
     let mut h = window(a);
     settle(&mut h, 2);
     frame(&mut h, vec![Event::Text("typed first".into())]);
@@ -1640,7 +1642,7 @@ fn pasted(into: Into, board: &Board, menu: bool) -> (String, Option<Selection>, 
             let account = a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"]
                 .as_u64()
                 .unwrap();
-            a.dialog = Some(Dialog::Password { account, password: String::new(), shown: false, outgoing: false });
+            a.dialog = Some(Dialog::Password { account, password: String::new().into(), shown: false, outgoing: false });
             let mut h = window(a);
             settle(&mut h, 2);
             if menu {
@@ -1653,9 +1655,9 @@ fn pasted(into: Into, board: &Board, menu: bool) -> (String, Option<Selection>, 
             settle(&mut h, 3);
             let password = match &h.state().dialog {
                 Some(Dialog::Password { password, .. }) => password.clone(),
-                _ => String::from("(no dialog)"),
+                _ => String::from("(no dialog)").into(),
             };
-            (password, None, 0)
+            (password.to_string(), None, 0)
         }
     }
 }
@@ -1763,7 +1765,7 @@ fn a_dialog_leaves_the_keyboard_to_its_fields_menu() {
             _ => {
                 let r = a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}));
                 (
-                    Dialog::Password { account: r.unwrap()["id"].as_u64().unwrap(), password: String::new(), shown: false, outgoing: false },
+                    Dialog::Password { account: r.unwrap()["id"].as_u64().unwrap(), password: String::new().into(), shown: false, outgoing: false },
                     Role::PasswordInput,
                 )
             }

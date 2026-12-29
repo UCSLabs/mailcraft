@@ -24,6 +24,8 @@ pub const PAGES: &[(&str, &str, &str)] = &[
 /// File's column in the card look: its width, a page's row, and the size of the names.
 const CARD_COLUMN_W: f32 = 232.0;
 const CARD_ROW_H: f32 = 34.0;
+/// The height of the Exit footer at the foot of the column.
+const EXIT_FOOT: f32 = 46.0;
 
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
@@ -56,30 +58,87 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
             let _ = app.run("ui.backstage", json!({"value": false}));
         }
         ui.add_space(10.0);
-        for (code, label, icon) in PAGES {
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
-            let active = app.ui.backstage_page == *code;
-            if active {
-                ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.accent_soft);
-            } else if resp.hovered() {
-                ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.hover);
+        // The pages stand above the Exit footer, 36 points a row; when the column is too short for
+        // them (the smallest window at a large interface size) the rows come closer, and below
+        // that the list scrolls, so the footer is never covered (#3375). Exit is added after them,
+        // so Tab reaches Back and the pages before it.
+        let foot = if cfg!(target_arch = "wasm32") { 0.0 } else { EXIT_FOOT + 2.0 };
+        let pages_h = (ui.available_height() - foot).max(0.0);
+        let n = PAGES.len() as f32;
+        let row_h = ((pages_h - 2.0 * (n - 1.0)) / n).clamp(26.0, 36.0);
+        egui::ScrollArea::vertical().max_height(pages_h).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+            for (code, label, icon) in PAGES {
+                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), row_h), Sense::click());
+                if resp.gained_focus() {
+                    resp.scroll_to_me(None);
+                }
+                // Where the item is, for the window's own clicking and the tests (#3375): only the
+                // part the scroll viewport shows, so a row scrolled out of sight is not recorded
+                // with a centre that lands on the Exit footer and quits the app when clicked by name.
+                let visible = r.intersect(ui.clip_rect());
+                if visible.is_positive() {
+                    app.hit.add_key(format!("backstagePage_{code}"), visible);
+                }
+                let active = app.ui.backstage_page == *code;
+                if active {
+                    ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.accent_soft);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.hover);
+                }
+                let ink = if active { t.accent_soft_text } else { ink };
+                if active {
+                    let mark = if crate::rtl::is_rtl() { r.max.x - 11.0 } else { r.min.x + 8.0 };
+                    ui.painter().rect_filled(Rect::from_min_size(pos2(mark, r.center().y - 9.0), vec2(3.0, 18.0)), 1.5, t.backstage_mark);
+                }
+                icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 28.0), r.center().y), vec2(16.0, 16.0)), icon, ink, ink);
+                ui.painter().text(
+                    pos2(crate::rtl::x_at(r, 48.0), r.center().y),
+                    crate::rtl::anchor(),
+                    tl!(label),
+                    if active { semibold(13.0) } else { regular(13.0) },
+                    ink,
+                );
+                if resp.clicked() {
+                    let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
+                }
             }
-            let ink = if active { t.accent_soft_text } else { ink };
-            if active {
-                let mark = if crate::rtl::is_rtl() { r.max.x - 11.0 } else { r.min.x + 8.0 };
-                ui.painter().rect_filled(Rect::from_min_size(pos2(mark, r.center().y - 9.0), vec2(3.0, 18.0)), 1.5, t.backstage_mark);
-            }
-            icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 28.0), r.center().y), vec2(16.0, 16.0)), icon, ink, ink);
-            ui.painter().text(
-                pos2(crate::rtl::x_at(r, 48.0), r.center().y),
-                crate::rtl::anchor(),
-                tl!(label),
-                if active { semibold(13.0) } else { regular(13.0) },
-                ink,
+        });
+        // Exit at the foot of the column, as Outlook's File has it (#3375): it quits MailCraft,
+        // where the close button hides it to the system tray when that is on, so leaving no longer
+        // means finding the tray icon. A browser page has no app to quit, so the browser build
+        // has no Exit item.
+        if !cfg!(target_arch = "wasm32") {
+            egui::Panel::bottom("backstage_exit").exact_size(EXIT_FOOT).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(
+                ui,
+                |ui| {
+                    ui.add_space(8.0);
+                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+                    if resp.hovered() {
+                        ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 5.0, ink.linear_multiply(0.14));
+                    }
+                    if resp.has_focus() {
+                        ui.painter().rect_stroke(r.shrink2(vec2(8.0, 2.0)), 5.0, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Inside);
+                    }
+                    icons::paint(
+                        ui.painter(),
+                        Rect::from_center_size(pos2(crate::rtl::x_at(r, 28.0), r.center().y), vec2(16.0, 16.0)),
+                        "exit",
+                        ink,
+                        ink,
+                    );
+                    ui.painter().text(pos2(crate::rtl::x_at(r, 48.0), r.center().y), crate::rtl::anchor(), tl!("Exit"), semibold(13.0), ink);
+                    // For tests and the window's own clicking: where the item stands (#3375).
+                    app.hit.add("backstageExit", 0, r);
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Exit")));
+                    if resp.clicked() {
+                        // The app's own quit, as the tray icon's Quit and the control channel's
+                        // `app.quit` ask it: through the questions about what is being written,
+                        // and never a hide to the tray.
+                        app.quit_requested = true;
+                    }
+                },
             );
-            if resp.clicked() {
-                let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
-            }
         }
     });
     egui::CentralPanel::default()
@@ -130,49 +189,79 @@ fn card_show(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             nav.exact_size(CARD_COLUMN_W + f32::from(gap)).resizable(false).show_separator_line(false).frame(t.card(t.panel, margin)).show(
                 ui,
                 |ui| {
-                    let full = ui.max_rect();
+                    let whole = ui.max_rect();
                     ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
-                    ui.add_space(16.0);
-                    // Options has a column of its own: its pages, under the arrow back to File's.
-                    if app.ui.backstage_page == "options" {
-                        options_column(app, ui, t, full);
-                        return;
-                    }
-                    // File, and the arrow back to the mailbox.
-                    let (r, resp) = ui.allocate_exact_size(vec2(full.width(), 30.0), Sense::click());
-                    let back = r.shrink2(vec2(10.0, 0.0));
-                    app.hit.add("backstageBack", 0, back);
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Back")));
-                    if resp.hovered() {
-                        ui.painter().rect_filled(back, f32::from(t.control_radius), t.hover);
-                    }
-                    back_heading(ui, t, back, tl!("File"));
-                    if resp.on_hover_text(tl!("Back")).clicked() {
-                        let _ = app.run("ui.backstage", json!({"value": false}));
-                    }
-                    ui.add_space(12.0);
-                    for (code, label, icon) in PAGES {
-                        let active = app.ui.backstage_page == *code;
-                        // (Options opens a column of its own: its row says so.)
-                        if card_row(ui, t, icon, tl!(label), active, *code == "options") {
-                            let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
-                        }
-                    }
-                    ui.add_space(10.0);
-                    ui.painter().hline(full.min.x + 16.0..=full.max.x - 16.0, ui.cursor().min.y, Stroke::new(1.0, t.border_faint));
-                    ui.add_space(10.0);
-                    // What a tester looks for (D1), on the column of File.
-                    if card_row(ui, t, "report", tl!("Report a Problem"), false, false) {
-                        let _ = app.run("ui.reportProblem", json!({}));
-                    }
-                    if card_row(ui, t, "copy", tl!("Copy Diagnostics"), false, false) {
-                        let _ = app.run("ui.copyDiagnostics", json!({}));
+                    let foot = if cfg!(target_arch = "wasm32") { 0.0 } else { EXIT_FOOT };
+                    let rows = Rect::from_min_max(whole.min, pos2(whole.max.x, (whole.max.y - foot).max(whole.min.y)));
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rows), |ui| card_column(app, ui, t, rows));
+                    // Exit at its foot, as Classic Light's File has it (#3375), on Options' column too;
+                    // after the rows, so that Tab comes to it last. The browser has nothing to quit.
+                    if foot > 0.0 {
+                        let at = Rect::from_min_max(pos2(whole.min.x, rows.max.y), whole.max);
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                            ui.add_space((EXIT_FOOT - CARD_ROW_H) / 2.0);
+                            let resp = card_row(ui, t, "exit", tl!("Exit"), false, false);
+                            app.hit.add("backstageExit", 0, resp.rect);
+                            if resp.clicked() {
+                                app.quit_requested = true;
+                            }
+                        });
                     }
                 },
             );
             egui::CentralPanel::default()
                 .frame(t.card(t.surface, egui::Margin::ZERO).inner_margin(egui::Margin { left: 40, right: 32, top: 28, bottom: 16 }))
                 .show(ui, |ui| page(app, ui, t));
+        }
+    });
+}
+
+/// The rows of File's column in the card look, within `full`: File and the arrow back to the
+/// mailbox, the pages, Report a Problem and Copy Diagnostics; or Options' own.
+fn card_column(app: &mut MailApp, ui: &mut Ui, t: &Tokens, full: Rect) {
+    ui.add_space(16.0);
+    // Options has a column of its own: its pages, under the arrow back to File's.
+    if app.ui.backstage_page == "options" {
+        options_column(app, ui, t, full);
+        return;
+    }
+    // File, and the arrow back to the mailbox.
+    let (r, resp) = ui.allocate_exact_size(vec2(full.width(), 30.0), Sense::click());
+    let back = r.shrink2(vec2(10.0, 0.0));
+    app.hit.add("backstageBack", 0, back);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Back")));
+    if resp.hovered() {
+        ui.painter().rect_filled(back, f32::from(t.control_radius), t.hover);
+    }
+    back_heading(ui, t, back, tl!("File"));
+    if resp.on_hover_text(tl!("Back")).clicked() {
+        let _ = app.run("ui.backstage", json!({"value": false}));
+    }
+    ui.add_space(12.0);
+    // They scroll under Back when the window is too short for them all, so none is out of reach.
+    egui::ScrollArea::vertical().id_salt("file_pages").auto_shrink([false, false]).show(ui, |ui| {
+        for (code, label, icon) in PAGES {
+            let active = app.ui.backstage_page == *code;
+            // (Options opens a column of its own: its row says so.)
+            let resp = card_row(ui, t, icon, tl!(label), active, *code == "options");
+            // (Where it can be clicked: in view.)
+            let seen = resp.rect.intersect(ui.clip_rect());
+            if seen.is_positive() {
+                app.hit.add_key(format!("backstagePage_{code}"), seen);
+            }
+            if resp.clicked() {
+                let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
+            }
+        }
+        ui.add_space(10.0);
+        ui.painter().hline(full.min.x + 16.0..=full.max.x - 16.0, ui.cursor().min.y, Stroke::new(1.0, t.border_faint));
+        ui.add_space(10.0);
+        // What a tester looks for (D1), on the column of File.
+        if card_row(ui, t, "report", tl!("Report a Problem"), false, false).clicked() {
+            let _ = app.run("ui.reportProblem", json!({}));
+        }
+        if card_row(ui, t, "copy", tl!("Copy Diagnostics"), false, false).clicked() {
+            let _ = app.run("ui.copyDiagnostics", json!({}));
         }
     });
 }
@@ -211,7 +300,7 @@ fn options_column(app: &mut MailApp, ui: &mut Ui, t: &Tokens, full: Rect) {
     egui::ScrollArea::vertical().id_salt("options_pages").auto_shrink([false, false]).show(ui, |ui| {
         for (n, (code, label, icon)) in OPTION_PAGES.iter().enumerate() {
             let before = ui.cursor().min.y;
-            if card_row(ui, t, icon, tl!(label), *code == now, false) {
+            if card_row(ui, t, icon, tl!(label), *code == now, false).clicked() {
                 let _ = app.run("ui.backstage", json!({"value": true, "page": "options", "section": code}));
             }
             // (Where it can be clicked: in view.)
@@ -240,7 +329,7 @@ pub(crate) fn options_page(app: &MailApp) -> &'static str {
 /// A row of File's column in the card look, `active` for the page in view; `menu` for one that
 /// opens a column of its own (Options), which a chevron at its right end says. Whether it was
 /// clicked.
-fn card_row(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, active: bool, menu: bool) -> bool {
+fn card_row(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, active: bool, menu: bool) -> egui::Response {
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), CARD_ROW_H), Sense::hover());
     let r = row.shrink2(vec2(10.0, 0.0));
     let resp = ui.interact(r, ui.scope_id().with(("backstage_row", label)), Sense::click());
@@ -272,7 +361,13 @@ fn card_row(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, active: bool, menu
             resp.clone().on_hover_text(tl!("Opens the pages of Options"));
         }
     }
-    resp.clicked()
+    if resp.gained_focus() {
+        resp.scroll_to_me(None);
+    }
+    if resp.has_focus() {
+        ui.painter().rect_stroke(r, radius, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Inside);
+    }
+    resp
 }
 
 fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
@@ -952,7 +1047,7 @@ fn info_accounts(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcra
 fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model::Account, indent: f32) {
     // Which account new mail is written from, and the way to choose another (#775): with two
     // accounts of the owner's at least, on each that can be the default.
-    let own_accounts = app.session.mailbox.accounts.iter().filter(|o| !o.is_shared()).count();
+    let own_accounts = app.session.mailbox.accounts_in_order().iter().filter(|o| !o.is_shared()).count();
     if own_accounts > 1 {
         let mb = &app.session.mailbox;
         let line = if mb.default_account().is_some_and(|d| d.id == a.id) {
@@ -1107,6 +1202,7 @@ fn info_rest(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcraft_m
         };
         ui.label(egui::RichText::new(place).color(t.text_dim));
     }
+    crate::mailbox_encryption::section(app, ui, t);
     if app.enabled("ui.downloadStoredMailbox")
         && tile(ui, "export", tl!("Download the Stored Mailbox"), tl!("What is kept in this browser now, as it is"), t)
         && let Err(e) = app.run("ui.downloadStoredMailbox", json!({}))
@@ -2128,11 +2224,16 @@ fn mail_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let label = |w: AfterRemoval| match w {
             AfterRemoval::Below => tl!("Go to the message below"),
             AfterRemoval::Above => tl!("Go to the message above"),
+            AfterRemoval::Heading => tl!("Go on the way I was going"),
         };
         let current = prefs.after_removal;
         let combo = egui::ComboBox::from_id_salt("opt_after_removal").selected_text(label(current)).show_ui(ui, |ui| {
-            for (w, code) in [(AfterRemoval::Below, "below"), (AfterRemoval::Above, "above")] {
-                if ui.selectable_label(w == current, label(w)).clicked() {
+            for (w, code) in [(AfterRemoval::Heading, "heading"), (AfterRemoval::Below, "below"), (AfterRemoval::Above, "above")] {
+                let mut choice = ui.selectable_label(w == current, label(w));
+                if w == AfterRemoval::Heading {
+                    choice = choice.on_hover_text(tl!("The message above after Up, below after Down; below after a click"));
+                }
+                if choice.clicked() {
                     set(app, json!({"afterRemoval": code}));
                 }
             }
@@ -2172,6 +2273,10 @@ fn mail_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         quote = !quote;
         set(app, json!({"quoteOnReply": quote}));
     }
+    let edit_original = prefs.edit_original;
+    if toggle(ui, tl!("Edit the original message in replies and forwards as part of my text"), edit_original, "").1 {
+        set(app, json!({"editOriginal": !edit_original}));
+    }
     let lists = prefs.auto_lists;
     let tip = tl!("Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back.");
     if toggle(ui, tl!("Automatic bulleted and numbered lists"), lists, tip).1 {
@@ -2193,6 +2298,39 @@ fn mail_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if changed {
         let _ = app.run("ui.repliesInWindow", json!({"value": !in_window}));
     }
+    let mut tidy = app.ui.remove_tracking_codes;
+    let switch = ui.checkbox(&mut tidy, tl!("Remove tracking codes from links I open or copy")).on_hover_text(tl!(
+        "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+    ));
+    app.hit.add("optionRemoveTrackingCodes", 0, switch.rect);
+    if switch.changed() {
+        let _ = app.run("ui.removeTrackingCodes", json!({"value": tidy}));
+    }
+    row(ui, tl!("Dates in the message list"), |ui| {
+        use mailcraft_engine::ListDates;
+        let (cur, today) = (app.session.prefs.list_dates, app.session.local_now());
+        let example = |what: &str, shown: String| crate::i18n::fmt(what, &[("example", &shown)]);
+        let day = crate::dates::numeric(today.date);
+        let time = crate::dates::clock(today, app.session.prefs.twelve_hour);
+        let name = |d: ListDates| match d {
+            ListDates::Auto => tl!("Automatic (as short as possible)").to_string(),
+            ListDates::Date => example(tl!("Whole date ({example})"), day.clone()),
+            ListDates::DateTime => example(tl!("Whole date and time ({example})"), format!("{day} {time}")),
+        };
+        let combo = egui::ComboBox::from_id_salt("opt_list_dates").selected_text(name(cur)).show_ui(ui, |ui| {
+            for (d, code) in [(ListDates::Auto, "auto"), (ListDates::Date, "date"), (ListDates::DateTime, "dateTime")] {
+                if ui.selectable_label(d == cur, name(d)).clicked() {
+                    let _ = app.run("file.options", json!({"listDates": code}));
+                }
+            }
+        });
+        // (Its name for a screen reader, as in `choice_row`.)
+        combo.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Dates in the message list"));
+            info.current_text_value = Some(name(cur));
+            info
+        });
+    });
     row(ui, tl!("Preview lines in the message list"), |ui| {
         egui::ComboBox::from_id_salt("opt_preview").selected_text(prefs.preview_lines.to_string()).show_ui(ui, |ui| {
             for n in 0u8..=3 {
@@ -2237,6 +2375,7 @@ fn mail_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     });
     // (Whose Favorites the folder pane shows, for an account that signs in with Microsoft.)
     crate::favorites_sync::options(app, ui, t);
+    crate::organisation::options(app, ui, t);
 }
 
 /// Options › Privacy: pictures in mail, sender images, and what attachments show.
@@ -2260,6 +2399,17 @@ fn accounts_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     // Said in the status bar once; kept in sight here for as long as the session lasts.
     if remember && let Some(trouble) = app.secrets_trouble {
         ui.label(egui::RichText::new(crate::store_trouble_notice(trouble)).color(t.text_dim));
+    } else if let Some(said) = app.kept_notice() {
+        ui.label(egui::RichText::new(said).color(t.text_dim));
+        ui.horizontal(|ui| {
+            if ui.button(tl!("Remove Sign-ins")).clicked() {
+                let _ = app.run("ui.rememberSignIn", json!({"value": false}));
+            }
+            // (For entries that aren't there any more, or in a store that is gone.)
+            if ui.button(tl!("Stop Tracking")).on_hover_text(crate::names_forgotten()).clicked() {
+                let _ = app.run("ui.rememberSignIn", json!({"forgetNames": true}));
+            }
+        });
     }
     let prefs = app.session.prefs.clone();
     row(ui, tl!("Send and receive automatically"), |ui| {

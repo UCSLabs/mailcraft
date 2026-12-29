@@ -200,8 +200,8 @@ fn a_run_called_off_before_it_begins_sends_nothing() {
 
 #[test]
 fn a_server_nobody_answers_at_is_said_and_ends_the_run() {
-    // A port that was free a moment ago: nobody listens there.
-    let port = TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
+    // A port nobody listens on.
+    let (port, _held) = crate::test_ports::refusing_port();
     let session = format!("http://127.0.0.1:{port}/jmap/session");
     let pieces = run(&run_request(&session, "ada@example.org", true), TOKEN, &Arc::new(AtomicBool::new(false)));
     assert_eq!(pieces.len(), 1);
@@ -664,7 +664,7 @@ fn a_job_on_hold_sends_nothing_and_shows_what_is_kept() {
         email: String::new(),
         session: served.session.clone(),
         bearer: true,
-        secret: String::new(),
+        secret: String::new().into(),
         url: WEB.into(),
         keep: true,
         hold: Some(NoPicture::Refused),

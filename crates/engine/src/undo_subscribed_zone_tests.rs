@@ -10,7 +10,8 @@
 //! to London (and on to Tokyo); and one on the last day a date can name, at times the step's clock
 //! can't show, in a session set from an hour ahead of UTC to UTC, and again, selected, in one set
 //! from fourteen hours ahead of UTC to twelve behind, where the selection must be dated by the day
-//! the event is put back on.
+//! the event is put back on. And the redo an undo after a move leaves doesn't count the subscribed
+//! calendar's events among those it changes.
 
 use mailcraft_model::{Event, Id};
 use mailcraft_time::{Date, DateTime, Timestamp, Zone, format_iso_utc};
@@ -420,4 +421,25 @@ fn an_undo_or_redo_after_a_move_dates_a_selected_subscribed_event_by_the_day_it_
         assert_eq!(s.mailbox.event(quarter).map(|e| e.start.date), Some(day), "{label}: the event's day");
         assert_eq!((s.sel.event, s.sel.event_day), (Some(quarter), Some(day)), "{label}: the selection");
     }
+}
+
+#[test]
+fn an_undo_after_a_move_leaves_a_subscribed_calendars_events_out_of_what_its_redo_changes() {
+    // The undo puts the file's events back by the step's clock only for the settle that follows
+    // to move them: they are now's, never the redo's to put back, and must not count among the
+    // events the redo changes (Martin's note on #2731). The appointment the undo took away does.
+    let (mut s, calendar) = subscribed(&[MATCH_ONE, TRAINING, CLUB_NIGHT]);
+    let theirs: Vec<Id> = s.mailbox.events.values().filter(|e| e.calendar == calendar).map(|e| e.id).collect();
+    assert_eq!(theirs.len(), 3, "the file's events");
+    lunch(&mut s);
+    let made = called(&s, "Lunch here").id;
+    s.clock.zone = Zone::named("Europe/London");
+    s.settle_zone();
+    assert_eq!(s.mailbox.zone, "Europe/London");
+    run(&mut s, "edit.undo", json!({}));
+    assert!(!has_lunch(&s), "the undo left the appointment");
+    let redo = &s.redo.last().unwrap().touched;
+    let counted: Vec<&Id> = theirs.iter().filter(|id| redo.changed_events.contains(id)).collect();
+    assert!(counted.is_empty(), "the redo counts the subscribed calendar's events {counted:?} as its own");
+    assert!(redo.changed_events.contains(&made), "the redo doesn't count the appointment as its own");
 }

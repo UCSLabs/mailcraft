@@ -458,6 +458,43 @@ fn a_held_enter_types_new_lines_in_a_message() {
     assert_eq!(h.state().session.compose.as_ref().map(|c| c.body.plain()).unwrap_or_default(), "Hi\n\n\n\nthere");
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn option_s_types_polish_text_in_the_macos_composer_without_sending() {
+    use egui::{Event, Modifiers, os::OperatingSystem};
+
+    for pop_out in [false, true] {
+        let mut h = window("view.mail");
+        h.ctx.set_os(OperatingSystem::Mac);
+        run(&mut h, "mail.new", json!({"to": "ada@example.org", "subject": "Polish shortcut"}));
+        if pop_out {
+            run(&mut h, "compose.popOut", json!({}));
+            assert_eq!(windows(&h).len(), 1);
+        }
+        run(&mut h, "compose.set", json!({"body": ""}));
+        h.state_mut().want_body_focus();
+        h.run_steps(3);
+        assert!(crate::compose::editor::has_focus(&h.ctx), "pop-out {pop_out}");
+
+        h.input_mut().events.push(Event::Key { key: Key::S, physical_key: Some(Key::S), pressed: true, repeat: false, modifiers: Modifiers::ALT });
+        h.run_steps(3);
+        assert!(h.state().session.compose.is_some(), "Option+S leaves the draft open, pop-out {pop_out}");
+        testing::text(&mut h, "ś");
+        assert_eq!(h.state().session.compose.as_ref().unwrap().body.plain(), "ś");
+
+        h.input_mut().events.push(Event::Key {
+            key: Key::Enter,
+            physical_key: Some(Key::Enter),
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND | Modifiers::MAC_CMD,
+        });
+        h.run_steps(3);
+        assert!(h.state().session.compose.is_none(), "Send still works on pop-out {pop_out}");
+        assert!(h.state().session.mailbox.messages.values().any(|m| m.subject == "Polish shortcut" && !m.draft));
+    }
+}
+
 /// A held Enter in New Contact's name saves one contact and closes the dialog, and its repeats
 /// open nothing after it.
 #[test]
@@ -1392,4 +1429,31 @@ fn the_search_list_keeps_its_enter_and_escape() {
         testing::key(&mut h, Key::Escape);
         assert_eq!(search(&h), "", "{how}: the next Escape clears it");
     }
+}
+
+/// Recurrence on the ribbon opens the selected task with its recurrence editor (#3122): Escape
+/// closes the editor alone, and Enter in it is its OK, not the form's.
+#[test]
+fn the_recurrence_editor_of_a_task_has_the_keys() {
+    let mut h = window("view.tasks");
+    let id = h.state_mut().session.run("tasks.new", &json!({"title": "Water the plants", "due": "2026-10-16"})).unwrap()["id"].clone();
+    run(&mut h, "tasks.select", json!({"id": id}));
+    let editing = |h: &Window| matches!(&h.state().dialog, Some(Dialog::Form(form)) if form.modal());
+    for (how, press) in PRESSES {
+        h.state_mut().run("tasks.recurrence", json!({})).unwrap();
+        h.run_steps(3);
+        assert!(editing(&h), "{how}: the editor is open");
+        assert!(h.query_all_by_label("Task Recurrence").next().is_some() && h.query_all_by_label("Time").next().is_none(), "{how}");
+        press(&mut h, Key::Escape);
+        assert!(!editing(&h) && dialog(&h) == Some("editTask"), "{how}: the form stays");
+        press(&mut h, Key::Escape);
+        assert_eq!(dialog(&h), None, "{how}");
+    }
+    h.state_mut().run("tasks.recurrence", json!({})).unwrap();
+    h.run_steps(3);
+    PRESSES[0].1(&mut h, Key::Enter);
+    let repeats = |h: &Window| h.state().session.mailbox.task(id.as_u64().unwrap()).unwrap().repeat.is_some();
+    assert!(!editing(&h) && dialog(&h) == Some("editTask") && !repeats(&h), "nothing is saved yet");
+    PRESSES[0].1(&mut h, Key::Enter);
+    assert!(dialog(&h).is_none() && repeats(&h));
 }

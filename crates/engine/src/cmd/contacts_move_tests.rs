@@ -11,7 +11,7 @@ use mailcraft_model::contact_sync::{
     ContactChangeKind, ContactOp, ContactOutcome, ContactResult, ContactsUpload, ContactsUploaded, FolderOwner, RemoteContactFolder,
 };
 use mailcraft_model::remote::{ContactsDownload, RemoteContact};
-use mailcraft_model::{Id, Labeled};
+use mailcraft_model::{Id, Labeled, PostalAddress};
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -652,4 +652,21 @@ fn undo_while_the_sources_delete_is_on_its_way_holds_the_new_ones_delete_until_i
     r.answer(r.ada, &op, ContactResult::Refused, "");
     assert_eq!(r.places("Bo"), vec![eve_main]);
     assert!(r.due(r.eve).is_empty());
+}
+
+/// #3036: which of the old server's address entries each address was says nothing of the new
+/// server's: a moved contact's addresses keep their text and lose that.
+#[test]
+fn a_moved_contacts_addresses_forget_which_server_entry_they_were() {
+    let mut r = Rig::new();
+    let bo = r.called("Bo");
+    let home = PostalAddress { label: "home".into(), street: "1 Mill Lane".into(), key: "a1".into(), ..Default::default() };
+    r.s.mailbox.contact_mut(bo).unwrap().addresses = vec![home.clone()];
+    let (eve_main, team) = (r.main(r.eve), r.team());
+    let moved = r.mv(&[bo], eve_main)["moved"][0]["id"].as_u64().unwrap();
+    assert_eq!(r.s.mailbox.contact(moved).unwrap().addresses, [PostalAddress { key: String::new(), ..home.clone() }]);
+    let gus = run(&mut r.s, "people.new", json!({"first": "Gus", "folder": 0}))["id"].as_u64().unwrap();
+    r.s.mailbox.contact_mut(gus).unwrap().addresses = vec![home.clone()];
+    r.mv(&[gus], team);
+    assert_eq!(r.s.mailbox.contact(gus).unwrap().addresses, [PostalAddress { key: String::new(), ..home }]);
 }
