@@ -2478,7 +2478,8 @@ impl Session {
     /// The clock the rules run by: now, in the zone the calendar is shown in, with a flag a rule
     /// sets falling due at the end of the working day.
     pub fn rule_clock(&self) -> mailcraft_model::RuleClock {
-        mailcraft_model::RuleClock { now: self.now(), zone: self.zone(), due_at: crate::cmd::calendar_settings::flag_ends(self) }
+        let (now, zone) = (self.now(), self.zone());
+        mailcraft_model::RuleClock { now, zone, due_at: crate::cmd::calendar_settings::flag_ends(self, zone.wall(now).date) }
     }
 
     /// The offset at `ts` of the zone the calendar is shown in, in minutes east of UTC.

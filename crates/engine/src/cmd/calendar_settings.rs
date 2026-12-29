@@ -461,9 +461,8 @@ pub fn day_start(s: &Session, date: Date) -> DateTime {
     DateTime::at_midnight(date).add_minutes(work_hours_on(s, date).start_on(date.weekday()))
 }
 
-/// When work ends on each day a rule's flag can fall due on, in minutes.
-pub fn flag_ends(s: &Session) -> [u16; 4] {
-    let today = s.today();
+/// When work ends on each day a rule's flag can fall due on, counted from `today`, in minutes.
+pub fn flag_ends(s: &Session, today: Date) -> [u16; 4] {
     mailcraft_model::FlagDue::ALL.map(|due| u16::try_from(day_end(s, due.day(today)).minutes_of_day()).unwrap_or(0))
 }
 
@@ -484,23 +483,37 @@ fn mailbox_hours(s: &Session, date: Date) -> Option<WorkHours> {
     // when only one of the two zones changes its clocks); else the offset a host gave; else
     // the times are taken as they are.
     // The start and the end are each looked up: the clocks may change in the night between them.
+    // Where they are put back meanwhile, the hour shown twice can part the work in two.
     let theirs = mailcraft_time::Zone::named(&hours.zone).or_else(|| mailcraft_time::Zone::fixed(hours.offset?));
+    let theirs = theirs.filter(|zone| *zone != s.zone());
     let here = |day: Date| {
-        let at = |minutes: u16| {
-            let there = DateTime::at_midnight(day).add_minutes(i64::from(minutes));
-            theirs.map_or(there, |zone| s.wall_at(zone.instant(there)))
-        };
-        let (start, end) = (at(hours.start), at(hours.end));
-        let from = i64::from(start.minutes_of_day());
-        (start.date.weekday(), from, from + start.minutes_until(end))
+        let there = |minutes: u16| DateTime::at_midnight(day).add_minutes(i64::from(minutes));
+        let Some(zone) = theirs else { return vec![(day.weekday(), i64::from(hours.start), i64::from(hours.end))] };
+        let (begins, ends) = (zone.instant(there(hours.start)), zone.instant(there(hours.end)));
+        let start = s.wall_at(begins);
+        let (day, from) = (start.date.weekday(), i64::from(start.minutes_of_day()));
+        let shown = |minutes: i64| from + start.minutes_until(s.wall_at(begins.saturating_add(minutes * 60)));
+        let long = (ends - begins).div_euclid(60);
+        let (end, again) = (shown(long), from + long - shown(long));
+        if again <= 0 {
+            return vec![(day, from, end)];
+        }
+        // The minute the clocks are put back at, `again` minutes.
+        let (mut before, mut after) = (0, long);
+        while after - before > 1 {
+            let middle = i64::midpoint(before, after);
+            if shown(middle) < from + middle { after = middle } else { before = middle }
+        }
+        let (until, then) = (from + after, from + after - again);
+        if from <= end { vec![(day, from.min(then).max(0), until.max(end))] } else { vec![(day, then.max(0), end), (day, from, until)] }
     };
     // (Work that starts there on Monday morning may start here on Sunday evening.)
     let around = (-3..=3).map(|n| date.add_days(n)).filter(|day| hours.days.contains(&day.weekday()));
-    let mut each: Vec<(Weekday, i64, i64)> = around.map(here).collect();
+    let mut each: Vec<(Weekday, i64, i64)> = around.flat_map(here).collect();
     each.sort();
     let mut days: Vec<Weekday> = each.iter().map(|(day, ..)| *day).collect();
     days.dedup();
-    let (_, start, end) = here(date);
+    let (_, start, end) = here(date).into_iter().max_by_key(|(_, start, end)| end - start)?;
     Some(WorkHours { days, start, end: end.min(DAY_MINUTES), each, from_mailbox: true })
 }
 

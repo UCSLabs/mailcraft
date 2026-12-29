@@ -745,11 +745,14 @@ pub fn calendar_range(s: &Session) -> (mailcraft_time::Date, mailcraft_time::Dat
             // The first to the last working day of the week in view, as the week is counted
             // (Monday to Friday; Sunday to Thursday where those are the working days and the
             // week starts on Sunday). The working days are the ones in effect: the mailbox's
-            // own, or the local options'.
+            // own, or the local options', as they are on each day itself.
             let start = d.start_of_week(s.prefs.week_start);
             let first = i64::from(s.prefs.week_start.index());
-            let days: Vec<i64> =
-                super::calendar_settings::work_hours_on(s, d).worked().iter().map(|w| (i64::from(w.index()) - first).rem_euclid(7)).collect();
+            let worked = |start: mailcraft_time::Date| -> Vec<i64> {
+                let on = |day: mailcraft_time::Date| super::calendar_settings::work_hours_on(s, day).worked().contains(&day.weekday());
+                (0..7).filter(|day| on(start.add_days(*day))).collect()
+            };
+            let days = worked(start);
             // A week that starts in the middle of the working days (on Wednesday, say, with Monday
             // to Friday): the run of them around the date, not the days off between its two ends.
             // On a day off, the run before it.
@@ -759,9 +762,9 @@ pub fn calendar_range(s: &Session) -> (mailcraft_time::Date, mailcraft_time::Dat
             {
                 // (From the date, not the week's start, which the calendar's first day can cut short.)
                 let today = (i64::from(d.weekday().index()) - first).rem_euclid(7);
-                let run = if today > off { off + 1 } else { off - 6 } - today;
-                let last = (0..off).rev().find(|day| days.contains(day)).unwrap_or(0);
-                return (d.add_days(run), d.add_days(run + 6 - off + last));
+                let run = d.add_days(if today > off { off + 1 } else { off - 6 } - today);
+                let days = worked(run);
+                return (run.add_days(days.first().copied().unwrap_or(0)), run.add_days(days.last().copied().unwrap_or(0)));
             }
             match (days.iter().min(), days.iter().max()) {
                 (Some(lo), Some(hi)) => (start.add_days(*lo), start.add_days(*hi)),

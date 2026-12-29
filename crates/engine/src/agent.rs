@@ -1038,6 +1038,8 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         return base;
     }
     match id {
+        // Whose working hours count: they say when a rule's flag falls due, too (#2831).
+        "view.workHours" if params.get("own").is_some_and(|own| !own.is_null()) => Access::Owner(Class::Settings),
         // Undoing can put back the accounts, rules or signatures of before.
         "edit.undo" | "edit.redo" => s.undo_reverts(id == "edit.redo").map_or(Access::Safe, Access::Owner),
         // Saving or sending the appointment in a window runs later, as the owner, and the

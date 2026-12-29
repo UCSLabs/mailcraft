@@ -228,3 +228,75 @@ fn a_day_begins_with_its_own_work() {
     assert_eq!((work.begins_on(Weekday::Mon), work.begins_on(Weekday::Tue)), (Some(1200), None));
     assert_eq!((work.on(Weekday::Mon), work.spans(Weekday::Tue)), ((0, 360), vec![(0, 360)]));
 }
+
+/// Berlin on a day of October 2027, whose clocks are put back on Sunday the 31st, with a mailbox
+/// that works from `start` to `end` by UTC on `days`.
+fn berlin(days: &[Weekday], start: u16, end: u16) -> Session {
+    // Friday 2027-10-29 12:00 UTC.
+    let now = 1_824_811_200;
+    let mut s = Session::in_zone(crate::sample::mailbox(now, 0), now, mailcraft_time::Zone::named("Europe/Berlin").unwrap());
+    let email = s.mailbox.accounts.first().unwrap().email.clone();
+    s.prefs.mailbox_hours = Some(MailboxHours { email, days: days.to_vec(), start, end, zone: "UTC".into(), ..Default::default() });
+    s
+}
+
+/// Where the clocks are put back during work, the hour shown twice is worked as often as it is.
+#[test]
+fn work_goes_on_while_the_clocks_are_put_back() {
+    let sunday = Date::new(2027, 10, 31).unwrap();
+    // 00:45 to 01:15 UTC is 02:45 to 03:00, then 02:00 to 02:15; to 01:50 it is up to 02:50 again.
+    for (start, end, spans) in [
+        (45, 75, vec![(120, 135), (165, 180)]),
+        (45, 110, vec![(120, 180)]),
+        (45, 180, vec![(120, 240)]),
+        (0, 30, vec![(120, 150)]),
+        (0, 180, vec![(120, 240)]),
+        (60, 90, vec![(120, 150)]),
+        (480, 1020, vec![(540, 1080)]),
+    ] {
+        let s = berlin(&[Weekday::Sun], start, end);
+        assert_eq!(work_hours_on(&s, sunday).spans(Weekday::Sun), spans, "{start} {end}");
+    }
+    // In the mailbox's own zone they are the hours it says.
+    let mut s = berlin(&[Weekday::Sun], 150, 210);
+    s.prefs.mailbox_hours.as_mut().unwrap().zone = "Europe/Berlin".into();
+    assert_eq!(work_hours_on(&s, sunday).spans(Weekday::Sun), [(150, 210)]);
+}
+
+/// A Work Week shows the days worked in it, not those of the days around the date.
+#[test]
+fn a_work_week_goes_by_its_own_dates() {
+    use Weekday::{Fri, Mon, Sun, Thu, Tue, Wed};
+    // 22:30 UTC is half past midnight the next day, and the same evening once the clocks are back.
+    let mut s = berlin(&[Sun, Mon, Tue, Wed, Thu, Fri], 1350, 1380);
+    s.prefs.week_start = Mon;
+    for day in 25..=31 {
+        s.run("view.goToDate", &json!({"date": format!("2027-10-{day}")})).unwrap();
+        s.run("view.workWeek", &json!({})).unwrap();
+        let (from, to) = crate::cmd::view::calendar_range(&s);
+        assert_eq!((from.iso(), to.iso()), ("2027-10-25".to_string(), "2027-10-31".to_string()), "{day}");
+    }
+}
+
+/// An agent reads whose working hours count; which ones do is the owner's to say.
+#[test]
+fn an_agent_asks_before_it_changes_whose_hours_count() {
+    use crate::agent::{Access, Class, classify};
+    let s = session();
+    for params in [json!({}), json!({"own": null})] {
+        assert_eq!(classify(&s, "view.workHours", &params), Access::Safe, "{params}");
+    }
+    for params in [json!({"own": true}), json!({"own": false}), json!({"own": "yes"})] {
+        assert_eq!(classify(&s, "view.workHours", &params), Access::Owner(Class::Settings), "{params}");
+    }
+}
+
+/// The ends of a rule's days are counted from the same moment as the days are.
+#[test]
+fn a_rules_clock_is_of_one_day() {
+    let mut s = session();
+    options(&mut s, json!({"workHours": {"thu": ["08:00", "13:30"], "fri": ["08:00", "15:00"]}})).unwrap();
+    let thursday = Date::new(2026, 10, 15).unwrap();
+    assert_eq!(flag_ends(&s, thursday), [810, 900, 900, 900]);
+    assert_eq!(flag_ends(&s, thursday.add_days(1)), [900, 1020, 900, 900]);
+}
