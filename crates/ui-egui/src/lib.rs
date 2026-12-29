@@ -115,6 +115,7 @@ mod close_to_tray_tests;
 pub mod compose;
 #[cfg(test)]
 mod confirm_ids_tests;
+mod contact_pictures;
 pub mod control;
 #[cfg(test)]
 mod copy_to_folder_tests;
@@ -3043,6 +3044,8 @@ pub struct MailApp {
     pub(crate) unsubscribing: reading::unsubscribe::Unsubscribing,
     /// The pictures of the senders in the message list, as far as they have come.
     pub(crate) sender_images: sender_images::SenderImages,
+    /// Contacts' own pictures, decoded ([`contact_pictures`]).
+    pub(crate) contact_pictures: contact_pictures::ContactPictures,
     /// Letting go of memory while the main window is out of sight ([`out_of_sight`]).
     pub(crate) out_of_sight: out_of_sight::OutOfSight,
     /// The text selected in the messages that are being read, in the pane and in windows.
@@ -3348,6 +3351,7 @@ impl MailApp {
             print_job: None,
             unsubscribing: Default::default(),
             sender_images: Default::default(),
+            contact_pictures: Default::default(),
             out_of_sight: Default::default(),
             text_selection: Default::default(),
             ran: (0, String::new(), Ok(Value::Null)),
@@ -3746,13 +3750,15 @@ impl MailApp {
             };
             let dialog = dialogs::open_dialog(self, name, &asked);
             let asked = self.ask_in(dialog, name)?;
-            // Folder Properties asks the engine first: when the engine refuses, there is no
+            // Folder Properties (Task Recurrence too) asks the engine first: when the engine refuses, there is no
             // dialog, and the command runs below so that the refusal is said as any command's is.
             // Forward likewise: for an item of a public folder the dialog stays shut (it is only
             // read here), and the command's own refusal is said instead of a silent nothing
             // (#1270 review). So does the Public Folders dialog for an account that can't show
             // any (#1270 review).
-            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting" | "publicFolders") {
+            if self.dialog.is_some()
+                || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting" | "publicFolders" | "taskRecurrence")
+            {
                 return Ok(asked);
             }
         }

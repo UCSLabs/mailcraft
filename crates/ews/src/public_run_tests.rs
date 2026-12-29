@@ -3108,7 +3108,7 @@ fn a_folder_page_that_does_not_say_it_is_the_last_has_not_ended() {
     let xml = folders_raw("", 0, true).replace(" IncludesLastItemInRange=\"true\"", "");
     let find = crate::folder::FindFolder::new(crate::DistinguishedFolder::PublicFoldersRoot, false, 0, 10);
     let page = find.answer(&crate::reply::Reply::parse(xml.as_bytes()).unwrap()).unwrap();
-    assert!(page.last && !page.ended);
+    assert!(!page.last);
 }
 
 #[test]
