@@ -27613,8 +27613,8 @@ msgstr "Les comptes Zimbra ne peuvent pas encore envoyer de courrier : cette par
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · pas encore synchronisé : cette partie n'est pas encore faite"
+msgid "Zimbra {host}"
+msgstr "Zimbra {host}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -33035,6 +33035,12 @@ msgstr "{line} · n'ont pas pu être lus lors de la dernière exécution : {fold
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "{line} · the server's certificate isn't trusted by this computer"
+msgstr "{line} · cet ordinateur ne fait pas confiance au certificat du serveur"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · le certificat du serveur attend votre décision"
 
@@ -35133,6 +35139,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · pas encore synchronisé : cette partie n'est pas encore faite"
 
 #~ msgid "+ action"
 #~ msgstr "+ action"

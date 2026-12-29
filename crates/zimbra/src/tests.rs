@@ -11,7 +11,7 @@ use mailcraft_model::sync::{ZimbraFetchRequest, ZimbraMailRequest, ZimbraMailRes
 use crate::auth::Credentials;
 use crate::http::Secret;
 use crate::standin::{CODE, DEVICE, PASSWORD, StandIn, TOKEN, TRUSTED, USER, block_on};
-use crate::{Trust, fetch_messages, sync_mail};
+use crate::{Trust, fetch_messages, revoke_trust, sync_mail};
 
 const URL: &str = "http://127.0.0.1:7070";
 
@@ -965,6 +965,9 @@ fn failed_full_fetches_keep_phase_offline_backoff_and_size_handling() {
             assert!(got.fetched.is_empty() && got.missing.is_empty());
             assert_eq!(got.offline, matches!(failure, InjectedFailure::Transport(TransportError::TimedOut)));
             assert_eq!(got.busy_for, matches!(failure, InjectedFailure::Busy).then_some(120));
+            // A sign-in the server turns down costs it its standing; the same refusal on a body
+            // download is a retryable failure of the fetch alone and marks nothing.
+            assert_eq!(got.auth_refused, operation == "AuthRequest" && matches!(failure, InjectedFailure::Fault("service.AUTH_EXPIRED")));
             let too_large = operation == "MIME" && matches!(failure, InjectedFailure::Transport(TransportError::BodyTooLarge));
             if too_large {
                 assert_eq!(got.too_large.as_slice(), std::slice::from_ref(&id));
@@ -1346,4 +1349,79 @@ fn a_deltas_messages_are_split_by_bytes_in_order() {
     let ids: Vec<String> = parts.iter().flatten().map(|m| m.server.id.clone()).collect();
     assert_eq!(ids, (0..10).map(|n| n.to_string()).collect::<Vec<_>>());
     assert_eq!(crate::run::by_bytes(Vec::new()).len(), 1);
+}
+
+/// What each request's body and Cookie field were, in order (a test reads back the secrets it
+/// sent; nothing else does).
+struct Shown {
+    server: StandIn,
+    shown: std::cell::RefCell<Vec<(String, Option<String>)>>,
+}
+
+impl crate::http::HttpExchange for Shown {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        self.shown.borrow_mut().push((String::from_utf8_lossy(request.body()).into_owned(), request.field("Cookie").map(str::to_string)));
+        self.server.exchange(request).await
+    }
+}
+
+/// A sign-in that carries a trusted device: the password, the token and the device id.
+fn trusted() -> Credentials {
+    Credentials { password: Secret::new(PASSWORD), trusted: Some((Secret::new(TRUSTED), DEVICE.into())), ..Credentials::default() }
+}
+
+#[test]
+fn a_trusted_device_is_given_back_and_no_longer_stands_in_for_a_code() {
+    let server = Shown { server: StandIn::new(), shown: std::cell::RefCell::new(Vec::new()) };
+    server.server.state.borrow_mut().two_factor = true;
+    let done = block_on(revoke_trust(&server, URL, "", USER, &trusted(), &AtomicBool::new(false))).unwrap();
+    assert_eq!(done, Ok(()));
+    assert_eq!(server.server.state.borrow().log, ["AuthRequest", "RevokeTrustedDeviceRequest"]);
+    // The revoke request carries the trusted token as the element and as the one cookie a SOAP
+    // request may have — no password, and the sign-in token never a cookie.
+    let shown = server.shown.borrow();
+    assert_eq!(shown.len(), 2);
+    let (body, cookie) = &shown[1];
+    assert!(body.contains(TRUSTED) && body.contains("\"trustedToken\"") && !body.contains("\"password\""), "{body}");
+    let want = format!("ZM_TRUST_TOKEN={TRUSTED}");
+    assert_eq!(cookie.as_deref(), Some(want.as_str()));
+    assert!(!cookie.as_deref().unwrap_or_default().contains("ZM_AUTH_TOKEN") && shown[0].1.is_none());
+    drop(shown);
+    // A sign-in after it finds no trust: the code is wanted again.
+    let (pieces, _) = run_with(&server.server, &request("0"), &trusted());
+    assert!(whole(&pieces).code_needed && !whole(&pieces).auth_refused);
+}
+
+#[test]
+fn giving_back_without_a_trusted_device_sends_nothing() {
+    let server = StandIn::new();
+    let done = block_on(revoke_trust(&server, URL, "", USER, &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+    assert_eq!(done, Ok(()));
+    assert!(server.state.borrow().log.is_empty());
+}
+
+#[test]
+fn a_refused_password_gives_nothing_back() {
+    let server = StandIn::new();
+    server.state.borrow_mut().two_factor = true;
+    let credentials =
+        Credentials { password: Secret::new("not-the-password"), trusted: Some((Secret::new(TRUSTED), DEVICE.into())), ..Credentials::default() };
+    let done = block_on(revoke_trust(&server, URL, "", USER, &credentials, &AtomicBool::new(false))).unwrap();
+    assert_eq!(done, Err(crate::Error::AuthRefused));
+    assert_eq!(server.state.borrow().log, ["AuthRequest"]);
+}
+
+#[test]
+fn a_broken_answer_to_giving_back_the_trust_is_an_error_not_a_crash() {
+    for failure in [
+        InjectedFailure::Unreadable,
+        InjectedFailure::Fault("service.FAILURE"),
+        InjectedFailure::Busy,
+        InjectedFailure::Transport(crate::http::TransportError::BodyTooLarge),
+    ] {
+        let server = FailsAt { server: StandIn::new(), operation: "RevokeTrustedDeviceRequest", failure };
+        server.server.state.borrow_mut().two_factor = true;
+        let done = block_on(revoke_trust(&server, URL, "", USER, &trusted(), &AtomicBool::new(false))).unwrap();
+        assert!(done.is_err(), "{}", failure.error());
+    }
 }

@@ -23434,7 +23434,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
+msgid "Zimbra {host}"
 msgstr ""
 
 #. interface
@@ -27976,6 +27976,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "{line} · couldn't be read in the last run: {folders}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "{line} · the server's certificate isn't trusted by this computer"
 msgstr ""
 
 #. interface

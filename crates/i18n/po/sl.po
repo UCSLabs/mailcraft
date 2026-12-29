@@ -28391,8 +28391,8 @@ msgstr "Računi Zimbra še ne morejo pošiljati pošte: ta del še ni izdelan"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · še ni sinhronizirano: ta del še ni izdelan"
+msgid "Zimbra {host}"
+msgstr "Zimbra {host}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -33857,6 +33857,12 @@ msgstr "{line} · v zadnjem zagonu ni bilo mogoče prebrati: {folders}"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "{line} · the server's certificate isn't trusted by this computer"
+msgstr "{line} · ta računalnik ne zaupa potrdilu strežnika"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · potrdilo strežnika čaka na vašo odločitev"
 
@@ -36275,6 +36281,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · še ni sinhronizirano: ta del še ni izdelan"
 
 #, fuzzy
 #~ msgid "+ action"

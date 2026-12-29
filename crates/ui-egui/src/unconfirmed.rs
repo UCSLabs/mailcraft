@@ -64,6 +64,7 @@ pub(crate) struct Held {
     ews_resolve: Option<Box<dyn Fn(crate::check_names::EwsResolveJob) -> Receiver<mailcraft_model::sync::EwsResolveResult>>>,
     zimbra: Option<Box<dyn Fn(crate::zimbra_mail::ZimbraJob) -> Receiver<mailcraft_model::sync::ZimbraMailResult>>>,
     zimbra_fetch: Option<Box<dyn Fn(crate::zimbra_mail::ZimbraFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
+    zimbra_revoke: Option<Box<dyn Fn(crate::zimbra_mail::ZimbraRevokeJob)>>,
     ews_auto_replies: Option<Box<dyn Fn(crate::auto_replies::EwsAutoRepliesJob) -> Receiver<crate::auto_replies::AutoRepliesResult>>>,
 }
 
@@ -263,6 +264,7 @@ impl MailApp {
             ews_resolve: s.ews_resolve.take(),
             zimbra: s.zimbra.take(),
             zimbra_fetch: s.zimbra_fetch.take(),
+            zimbra_revoke: s.zimbra_revoke.take(),
             ews_auto_replies: s.ews_auto_replies.take(),
         };
     }
@@ -288,6 +290,7 @@ impl MailApp {
         s.ews_resolve = held.ews_resolve.or(s.ews_resolve.take());
         s.zimbra = held.zimbra.or(s.zimbra.take());
         s.zimbra_fetch = held.zimbra_fetch.or(s.zimbra_fetch.take());
+        s.zimbra_revoke = held.zimbra_revoke.or(s.zimbra_revoke.take());
         s.ews_auto_replies = held.ews_auto_replies.or(s.ews_auto_replies.take());
     }
 

@@ -1510,6 +1510,7 @@ fn services(
         ews_fetch: Some(Box::new(move |job| ews_runner::run_fetch(job, &ews_fetch_ctx))),
         zimbra: Some(Box::new(move |job| zimbra_runner::run_mail(job, &zimbra_ctx))),
         zimbra_fetch: Some(Box::new(move |job| zimbra_runner::run_fetch(job, &zimbra_fetch_ctx))),
+        zimbra_revoke: Some(Box::new(zimbra_runner::run_revoke)),
         // Its calendar alone, for the days the owner went to (#1274).
         ews_calendar: Some(Box::new(move |job| ews_runner::run_calendar(job, &ews_calendar_ctx))),
         ews_setup: Some(Box::new(move |job| ews_setup::run_setup(job, &ews_setup_ctx))),

@@ -28323,8 +28323,8 @@ msgstr "Účty Zimbra zatím nemohou odesílat poštu: tato část ještě není
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · dosud není synchronizováno: tato část ještě není hotová"
+msgid "Zimbra {host}"
+msgstr "Zimbra {host}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -33779,6 +33779,12 @@ msgstr "{line} · při posledním běhu nešlo přečíst: {folders}"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "{line} · the server's certificate isn't trusted by this computer"
+msgstr "{line} · tento počítač nedůvěřuje certifikátu serveru"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · certifikát serveru vyžaduje vaše rozhodnutí"
 
@@ -36040,6 +36046,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · dosud není synchronizováno: tato část ještě není hotová"
 
 #, fuzzy
 #~ msgid "+ action"

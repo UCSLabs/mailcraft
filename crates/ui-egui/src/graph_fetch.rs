@@ -75,7 +75,8 @@ pub struct Fetching {
     /// What the background brought that isn't taken in yet, under which opening: taken in a few
     /// messages at a time over the next frames ([`MailApp::take_in_leftover`]).
     leftover: Option<(u64, GraphFetchResult)>,
-    /// The secret an IMAP account's fetch under way signs in with: what its server says is about that one.
+    /// The secret an IMAP or a Zimbra account's fetch under way signs in with: what its server
+    /// says is about that one.
     pub(crate) with: std::collections::HashMap<SignInFor, mailcraft_model::secret::Secret>,
 }
 
@@ -130,13 +131,18 @@ enum Way {
     Graph(String),
     Jmap(String),
     Ews(String),
-    Zimbra(String, Option<(String, String)>),
+    Zimbra(mailcraft_model::secret::Secret, Option<(mailcraft_model::secret::Secret, String)>),
     Imap(String),
 }
 
 impl Way {
-    fn imap_secret(&self) -> Option<mailcraft_model::secret::Secret> {
-        if let Way::Imap(secret) = self { Some(secret.as_str().into()) } else { None }
+    /// What a fetch of an IMAP or a Zimbra account signs in with (its password).
+    fn secret(&self) -> Option<mailcraft_model::secret::Secret> {
+        match self {
+            Way::Imap(secret) => Some(secret.as_str().into()),
+            Way::Zimbra(secret, _) => Some(secret.clone()),
+            _ => None,
+        }
     }
 }
 
@@ -290,7 +296,7 @@ impl MailApp {
             return false;
         };
         let cancel = Arc::new(AtomicBool::new(false));
-        let with = way.imap_secret();
+        let with = way.secret();
         let Some(answer) = self.hand_over(account, way, messages, 1, cancel.clone()) else { return false };
         self.fetch_begins(account, SignInFor::Owner, with);
         // What these take the place of is called off: nobody waits for it now. The message open
@@ -341,7 +347,7 @@ impl MailApp {
                     |m| mailcraft_engine::cmd::zimbra_mail::zimbra_fetch_request(&self.session, account, m, most).ok(),
                     |r| &mut r.ids,
                 )?;
-                Some(fetch(crate::zimbra_mail::ZimbraFetchJob { request, secret: secret.into(), trusted, cancel }))
+                Some(fetch(crate::zimbra_mail::ZimbraFetchJob { request, secret, trusted, cancel }))
             }
             Way::Imap(secret) => {
                 let fetch = self.services.imap_fetch.as_ref()?;
@@ -401,7 +407,7 @@ impl MailApp {
             } else {
                 BATCH
             };
-            let with = way.imap_secret();
+            let with = way.secret();
             let Some(answer) = self.hand_over(account, way, &[], most, cancel.clone()) else { continue };
             self.fetch_begins(account, SignInFor::Background, with);
             self.fetching.cancel = cancel;
@@ -549,8 +555,13 @@ impl MailApp {
         // A Zimbra fetch refused at sign-in: the account is marked so no fetch goes back by
         // itself until Send/Receive — but the password and trusted device are kept: a code the
         // server wants is not a wrong password, and the next run the owner asks for sorts it out.
+        // Only a refusal of the sign-in the fetch went with counts: one an older password's
+        // fetch brings back late costs the new one nothing.
         if result.auth_refused && self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Zimbra) {
-            self.jmap_refused.insert(account);
+            let current = with.as_ref().is_some_and(|with| self.zimbra_secret(account).is_none_or(|now| now == *with));
+            if current {
+                self.jmap_refused.insert(account);
+            }
         }
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
         let password = a.oauth.is_none();

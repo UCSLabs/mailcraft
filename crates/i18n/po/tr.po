@@ -28260,8 +28260,8 @@ msgstr "Zimbra hesapları henüz e-posta gönderemiyor: bu bölüm henüz geliş
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · henüz eşitlenmiyor: bu bölüm henüz geliştirilmedi"
+msgid "Zimbra {host}"
+msgstr "Zimbra {host}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -33706,6 +33706,12 @@ msgstr "{line} · son çalıştırmada okunamadı: {folders}"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "{line} · the server's certificate isn't trusted by this computer"
+msgstr "{line} · bu bilgisayar sunucu sertifikasına güvenmiyor"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · sunucu sertifikası onayınızı gerektiriyor"
 
@@ -35810,6 +35816,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · henüz eşitlenmiyor: bu bölüm henüz geliştirilmedi"
 
 #, fuzzy
 #~ msgid "+ action"

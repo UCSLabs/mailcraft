@@ -28258,8 +28258,8 @@ msgstr "חשבונות Zimbra עדיין אינם יכולים לשלוח דוא
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · עדיין לא מסונכרן: חלק זה עדיין לא נבנה"
+msgid "Zimbra {host}"
+msgstr "Zimbra {host}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -33704,6 +33704,12 @@ msgstr "{line} · לא ניתן היה לקרוא בהרצה האחרונה: {fo
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "{line} · the server's certificate isn't trusted by this computer"
+msgstr "{line} · המחשב אינו נותן אמון בתעודת השרת"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · תעודת השרת ממתינה להחלטה"
 
@@ -35808,6 +35814,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · עדיין לא מסונכרן: חלק זה עדיין לא נבנה"
 
 #, fuzzy
 #~ msgid "+ action"

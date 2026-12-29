@@ -28187,8 +28187,8 @@ msgstr "Zimbra アカウントではまだメールを送信できません。�
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · まだ同期されていません。この部分はまだ作られていません"
+msgid "Zimbra {host}"
+msgstr "Zimbra {host}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -33623,6 +33623,12 @@ msgstr "{line} · 前回の実行で読み取れませんでした: {folders}"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "{line} · the server's certificate isn't trusted by this computer"
+msgstr "{line} · サーバーの証明書はこのコンピューターで信頼されていません"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · サーバーの証明書について確認が必要です"
 
@@ -35570,6 +35576,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · まだ同期されていません。この部分はまだ作られていません"
 
 #, fuzzy
 #~ msgid "+ action"
