@@ -864,7 +864,17 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     };
     let detached = |other: &Event| match (&invitation.instance, other.origin.original) {
         (Some((written, day)), Some(at)) => {
-            recurrence_instant(written, event, &remote::offset_of(s)) == Some(at) || (other.all_day && DateTime::from_timestamp(at, 0).date == *day)
+            let named = recurrence_instant(written, event, &remote::offset_of(s));
+            // (A time in UTC doesn't say which day it is where the meeting is. A whole day is kept
+            // as midnight UTC of its day there ([`remote::original_instant`]), so a midnight of a
+            // zone from -11 to +13 hours names it, CodeRabbit on #3243.)
+            let kept = DateTime::from_timestamp(at, 0);
+            let utc = written.trim_end().ends_with(['Z', 'z']);
+            let same_day = match named.filter(|_| utc && kept.seconds_of_day() == 0) {
+                Some(named) => (-13 * 3600..11 * 3600).contains(&named.saturating_sub(at)),
+                None => kept.date == *day,
+            };
+            named == Some(at) || (other.all_day && same_day)
         }
         _ => true,
     };

@@ -770,13 +770,19 @@ fn a_whole_day_that_names_no_series_is_told_by_its_day() {
         let hours = RemoteEvent { original: Some(at(15, 14)), ..remote };
         assert_eq!(crate::cmd::remote::event_from_remote(&hours, "", &|_| 0).origin.original, Some(at(15, 14)));
         let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
-        let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1\r\nSUMMARY:Fair\r\n\
-             RECURRENCE-ID;VALUE=DATE:20261015\r\nDTSTART;VALUE=DATE:20261016\r\nDTEND;VALUE=DATE:20261017\r\n\
-             ORGANIZER;CN=Org:mailto:bo@example.org\r\nATTENDEE;CN=Ada:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-        s.mailbox.message_mut(request).unwrap().attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.as_bytes().to_vec())];
-        let info = run(&mut s, "calendar.invitation", json!({"message": request}));
-        let conflicts = info["conflicts"].as_array().unwrap().iter().filter(|o| o["id"] == public).count();
-        assert_eq!(conflicts, beside, "named by the evening of the {had}th: {info}");
+        // Named by its date, or by the time that is midnight where the meeting is (CodeRabbit on
+        // #3243).
+        for named in ["RECURRENCE-ID;VALUE=DATE:20261015", "RECURRENCE-ID:20261014T220000Z"] {
+            let ics = format!(
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1\r\nSUMMARY:Fair\r\n\
+                 {named}\r\nDTSTART;VALUE=DATE:20261016\r\nDTEND;VALUE=DATE:20261017\r\n\
+                 ORGANIZER;CN=Org:mailto:bo@example.org\r\nATTENDEE;CN=Ada:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            );
+            s.mailbox.message_mut(request).unwrap().attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.as_bytes().to_vec())];
+            let info = run(&mut s, "calendar.invitation", json!({"message": request}));
+            let conflicts = info["conflicts"].as_array().unwrap().iter().filter(|o| o["id"] == public).count();
+            assert_eq!(conflicts, beside, "named by the evening of the {had}th, {named}: {info}");
+        }
     }
 }
 
