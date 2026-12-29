@@ -297,21 +297,26 @@ fn of_two_lists_held_for_the_credential_store_the_second_keeps_its_turn() {
     assert_eq!((started.borrow().len(), a.session.driver.round.queue.len()), (1, 0));
 }
 
-/// Three Lists held for the store: one can start, and the others wait in the order they were pressed in
-/// (CodeRabbit on #1270).
+/// Three Lists held for the store: one can start, and the others wait in the order they were pressed in,
+/// also when one of them already had a turn in line (CodeRabbit on #1270).
 #[test]
 fn lists_held_for_the_credential_store_keep_their_order() {
-    let (mut a, [first, second], started) = two_that_need_the_store();
-    let mut third = a.session.mailbox.account(second).unwrap().clone();
-    third.id = 78;
-    third.email = "third@example.org".into();
-    a.session.mailbox.accounts.push(third);
-    a.session.public_folders.insert(78, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 6, ..Default::default() });
-    for account in [first, second, 78, second] {
-        assert_eq!(a.start_sync(&serde_json::json!({"account": account})).unwrap()["pending"], "secrets");
+    for has_turn in [false, true] {
+        let (mut a, [first, second], started) = two_that_need_the_store();
+        let mut third = a.session.mailbox.account(second).unwrap().clone();
+        third.id = 78;
+        third.email = "third@example.org".into();
+        a.session.mailbox.accounts.push(third);
+        a.session.public_folders.insert(78, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 6, ..Default::default() });
+        // (A turn nobody asked for, which the owner's List makes his.)
+        a.session.driver.round.queue.extend(has_turn.then_some((second, true)));
+        for account in [first, second, 78, second] {
+            assert_eq!(a.start_sync(&serde_json::json!({"account": account})).unwrap()["pending"], "secrets");
+        }
+        crate::secret_read_tests::settle(&mut a);
+        assert_eq!(started.borrow().len(), 1, "has_turn {has_turn}");
+        assert_eq!(a.session.driver.round.queue, [(second, false), (78, false)], "has_turn {has_turn}");
     }
-    crate::secret_read_tests::settle(&mut a);
-    assert_eq!((started.borrow().len(), a.session.driver.round.round()), (1, vec![second, 78]));
 }
 
 /// Two accounts held for a store that has neither password: the question for the first stays, and the
