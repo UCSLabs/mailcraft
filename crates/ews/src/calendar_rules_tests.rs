@@ -905,6 +905,7 @@ fn test_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, server:
         rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
+        book_stood: Vec::new(),
         answered: false,
         sends: 0,
         send_cap: usize::MAX,

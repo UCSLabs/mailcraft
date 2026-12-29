@@ -481,6 +481,7 @@ pub(crate) async fn sync_directory_after<E: HttpExchange>(
         rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
+        book_stood: Vec::new(),
         page: crate::run::PAGE,
         page_said: false,
         waits: 0,
@@ -1368,7 +1369,9 @@ impl<E: HttpExchange> Run<'_, E> {
         // gone rows move out here if a later request stops the book (#1270 review round 34).)
         let mut stop_contacts: Vec<RemoteContact> = Vec::new();
         let mut stop_gone: Vec<String> = Vec::new();
-        let main = self.read_contacts_whole_reporting(&ids, room, false, false, &mut stop_gone, &mut Vec::new(), &mut stop_contacts, &mut 0u32).await;
+        let mut stood = Vec::new();
+        let main = self.read_contacts_whole_reporting(&ids, room, false, false, &mut stop_gone, &mut stood, &mut stop_contacts, &mut 0u32).await;
+        self.book_stood = stood;
         let (contacts, whole, cut, _hole, missing) = match main {
             Ok(read) => read,
             Err(Asked::Stop(stop)) => {

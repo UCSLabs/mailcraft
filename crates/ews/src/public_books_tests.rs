@@ -36,6 +36,8 @@ struct Books {
     lists_once: bool,
     /// Once this book's list was asked for again, the sign-in is turned down for its contacts.
     stops_again: Option<&'static str>,
+    /// One of `gone` that is there after all once this book's list was asked for again.
+    comes_back: Option<(&'static str, String)>,
     /// Each request's body, with the mailbox its routing fields name.
     asked: Mutex<Vec<(Option<String>, String)>>,
 }
@@ -54,12 +56,18 @@ impl Books {
             grows: false,
             lists_once: false,
             stops_again: None,
+            comes_back: None,
             asked: Mutex::default(),
         }
     }
 
     fn asked(&self) -> Vec<(Option<String>, String)> {
         self.asked.lock().unwrap().clone()
+    }
+
+    fn listed_twice(&self, book: &str) -> bool {
+        let list = |asked: &str| asked.contains("<m:FindItem") && asked.contains(&format!("Id=\"{book}\""));
+        self.asked().iter().filter(|(_, asked)| list(asked)).count() > 1
     }
 
     fn answer(&self, body: &str) -> String {
@@ -80,7 +88,8 @@ impl Books {
             .iter()
             .chain(&stranger)
             .map(|id| {
-                if self.gone.contains(*id) {
+                let back = self.comes_back.as_ref().is_some_and(|(book, back)| back == id && self.listed_twice(book));
+                if self.gone.contains(*id) && !back {
                     return error_message("GetItem", "ErrorItemNotFound");
                 }
                 if self.refuses.contains(id) {
@@ -107,10 +116,7 @@ impl HttpExchange for Books {
         let answer = self.answer(&body);
         let named: Vec<&str> = body.split("Id=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
         let stops_list = self.stops_list.is_some_and(|from| body.contains("<m:FindItem") && listed_from(&body) >= from);
-        let listed_twice = |book: &str| {
-            self.asked().iter().filter(|(_, asked)| asked.contains("<m:FindItem") && asked.contains(&format!("Id=\"{book}\""))).count() > 1
-        };
-        let stops_again = body.contains("<m:GetItem") && self.stops_again.is_some_and(listed_twice);
+        let stops_again = body.contains("<m:GetItem") && self.stops_again.is_some_and(|book| self.listed_twice(book));
         let stops = stops_list || stops_again || self.stops.is_some_and(|stops| named == [stops]);
         self.asked.lock().unwrap().push((request.field("X-PublicFolderMailbox").map(str::to_owned), body));
         Ok(HttpResponse::new(if stops { 401 } else { 200 }, answer.into_bytes()))
@@ -248,6 +254,26 @@ fn a_second_read_that_is_stopped_keeps_what_the_first_was_told_is_gone() {
     gone.sort();
     assert_eq!((big.complete, &big.gone), (false, &gone));
     assert_eq!(out.contacts.len(), 2, "each book is told once");
+}
+
+/// One the first read was told is gone and the second is answered with is there, also where there
+/// is no room for its copy (CodeRabbit on #3243).
+#[test]
+fn a_contact_the_second_read_is_answered_with_is_not_gone() {
+    // (It is bigger than all the room; the others of its batch stay gone.)
+    let back = "z".repeat(1_000);
+    let mut gone = ids("gone", crate::directory::GET_BATCH - 1);
+    let listed: Vec<String> = [back.clone()].into_iter().chain(gone.iter().cloned()).chain(["b".repeat(600)]).collect();
+    let named: Vec<&str> = gone.iter().map(String::as_str).chain([back.as_str()]).collect();
+    let mut server = Books::new(vec![("pf-big", listed), ("pf-a", Vec::new())], &named, 512);
+    server.comes_back = Some(("pf-big", back.clone()));
+    let request = EwsDirectoryRequest { public: vec![book("pf-big"), book("pf-a")], ..request() };
+    let out = read(&server, &request, &mut ContactsRoom::sized(100, 2_000), &[], 0);
+    let big = of(&out, "pf-big");
+    gone.sort();
+    assert_eq!((big.complete, &big.gone), (false, &gone), "{:?}", out.errors);
+    // (Asked for by the first read, in its batch and by itself, and by the second again.)
+    assert!(server.asked().iter().filter(|(_, body)| body.contains("<m:GetItem") && body.contains(&back)).count() > 2);
 }
 
 /// A run that holds all it may asks nothing more of the server: each book is told as unread, and

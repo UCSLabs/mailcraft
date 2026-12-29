@@ -784,12 +784,16 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let before = out.contacts.len();
+            self.book_stood.clear();
             let answer = self.read_public_book(request, id, picked, room.share(1), out, room).await;
             // (What this read brought stands where the empty one did.)
             if out.contacts.len() > before {
                 // (What the first read was told is gone stays said, also where this one was
                 // stopped before it got so far (CodeRabbit on #3243).)
-                let told = out.contacts.get_mut(place).map(|d| std::mem::take(&mut d.gone)).unwrap_or_default();
+                // (Not one the server has answered with since, whether there was room for it or not.)
+                let stood: std::collections::HashSet<String> = std::mem::take(&mut self.book_stood).into_iter().collect();
+                let mut told = out.contacts.get_mut(place).map(|d| std::mem::take(&mut d.gone)).unwrap_or_default();
+                told.retain(|id| !stood.contains(id));
                 out.contacts.swap_remove(place);
                 if let Some(again) = out.contacts.get_mut(place) {
                     again.gone.extend(told);

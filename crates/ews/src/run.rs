@@ -240,6 +240,9 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// wasn't whole: the stop takes the read's answer with it, and this is still to be said (CodeRabbit
     /// on #3243).
     pub(crate) stopped_with_hole: bool,
+    /// The contacts the server answered with in the last book read, kept or not: one a read was
+    /// told is gone before isn't, if it is among them (CodeRabbit on #3243).
+    pub(crate) book_stood: Vec<String>,
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
@@ -286,6 +289,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             rows_at_a_time: crate::run::ONE_AT_A_TIME,
             confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
             stopped_with_hole: false,
+            book_stood: Vec::new(),
             store: Store::Primary,
             on_screen: &no_folder,
             page: PAGE,

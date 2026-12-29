@@ -4005,6 +4005,42 @@ fn an_ordinary_book_beyond_its_cap_does_not_take_the_number_behind_a_picked_mirr
     assert_eq!(mb.contact_folders.iter().filter(|f| f.account == 7).count(), MAX_CONTACT_FOLDERS, "Ada's books hold their cap");
 }
 
+/// A book beyond its account's cap under the number of another account's public book: a contact of
+/// it is kept on this computer, also one that names the number the renumbering has only now given
+/// its account (CodeRabbit on #3243).
+#[test]
+fn a_contact_of_a_book_beyond_the_cap_leaves_another_accounts_public_book() {
+    use crate::contact_sync::{ContactFolder, FolderOwner, MAX_CONTACT_FOLDERS};
+    use crate::{PublicFolder, PublicFolderKind};
+    let damaged = |named: Id| {
+        let mut mb = Mailbox::default();
+        let ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+        let mut bob = Account { id: 8, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+        bob.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+        mb.accounts.push(ada);
+        mb.accounts.push(bob);
+        mb.contact_folders.push(ContactFolder { id: 50, account: 8, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+        for n in 0..MAX_CONTACT_FOLDERS {
+            let remote = format!("own-{n}");
+            mb.contact_folders.push(ContactFolder { id: 100 + n as Id, account: OUT_OF_RANGE, remote, ..Default::default() });
+        }
+        mb.contact_folders.push(ContactFolder { id: 50, account: OUT_OF_RANGE, remote: "own-last".into(), ..Default::default() });
+        let c =
+            mb.add_contact(Contact { folder: 50, origin: Origin { account: named, id: "c-1".into(), ..Default::default() }, ..Default::default() });
+        mb.repair();
+        let number = mb.accounts.first().expect("Ada stands").id;
+        (mb, number, c)
+    };
+    // (By the file's number, and by the one the repair gives out, whoever it names.)
+    let (_, number, _) = damaged(OUT_OF_RANGE);
+    for named in [OUT_OF_RANGE, number] {
+        let (mb, now, c) = damaged(named);
+        assert_eq!(now, number);
+        let c = mb.contact(c).expect("the contact stands");
+        assert!(c.folder == 0 && c.origin.is_local(), "naming {named}: on this computer: {} {:?}", c.folder, c.origin);
+    }
+}
+
 /// An ordinary book takes a mirror's number, and a second one of the mirror's own account is refused
 /// under it: a contact of that account may be of the refused book, so it is kept on this computer,
 /// not filed in the other account's book, whichever was saved first (CodeRabbit on #3243).

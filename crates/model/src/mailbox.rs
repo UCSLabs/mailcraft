@@ -5846,23 +5846,22 @@ impl Mailbox {
         // (A contact of a public book that names the account by the number the renumbering has only
         // now given it was some other account's: left there, it would be taken for the mirror's own
         // at the next load, and go with the book. It is kept on this computer, as one whose folder
-        // is gone (CodeRabbit on #3243). So is one that may as well be of the account's own book that
-        // was dropped under the public one's number: nothing says which of the two it was in.)
+        // is gone (CodeRabbit on #3243). So is one of an account whose own book was dropped under the
+        // public one's number: of the public book's account nothing says which of the two it was in,
+        // and another account's has no business in it.)
         let public = self.public_books();
         let public_of: HashMap<Id, Id> = public.iter().copied().collect();
         let crowded_numbers: HashSet<Id> = crowded.iter().map(|(id, _)| *id).collect();
         let astray = |c: &Contact| {
-            let Some(account) = public_of.get(&c.folder) else { return false };
+            if !public_of.contains_key(&c.folder) {
+                return false;
+            }
             if kept_apart_contacts.contains(&c.id) {
-                return public.contains(&(c.folder, c.origin.account));
+                return public.contains(&(c.folder, c.origin.account)) || crowded.contains(&(c.folder, c.origin.account));
             }
             let names = meant(c.origin.account, at_old_contacts.contains(&c.id));
             // (One that names no account may be of any that had a book there.)
-            if names == 0 {
-                !c.origin.id.is_empty() && crowded_numbers.contains(&c.folder)
-            } else {
-                names == *account && crowded.contains(&(c.folder, names))
-            }
+            if names == 0 { !c.origin.id.is_empty() && crowded_numbers.contains(&c.folder) } else { crowded.contains(&(c.folder, names)) }
         };
         let gone = |c: &Contact| c.folder != 0 && !folders.contains(&c.folder);
         // (Where a mirror was dropped too, a contact of an account whose own book was refused under
