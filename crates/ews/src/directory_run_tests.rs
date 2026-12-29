@@ -3546,6 +3546,10 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
         InItsOwnWay,
         /// The first request, and the first for each contact by itself: the server fails just then.
         JustThen,
+        /// Each, in its own way, and asked once more it answers with a contact nobody asked for.
+        WithAnother,
+        /// The same, and the answer of several can't be used at all.
+        NothingThenAnother,
         /// The whole request, with an answer that can't be used.
         WithNothing,
     }
@@ -3567,14 +3571,17 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
             if body.contains("<m:GetItem") {
                 let asked: Vec<usize> = (1..=LISTED).filter(|n| body.contains(&format!(r#"Id="c-{n}""#))).collect();
                 let parts = body.contains("<t:IndexedFieldURI");
-                let first = {
+                let (first, once_more) = {
                     let mut counts = self.asked.lock().unwrap();
                     if parts { &mut counts.0 } else { &mut counts.1 }.push(asked.len());
-                    counts.0.len() == 1 || asked.len() == 1 && counts.0.len() == counts.1.len() * 2 + 2
+                    let (with, without) = (counts.0.len(), counts.1.len() * 2);
+                    (with == 1 || asked.len() == 1 && with == without + 2, asked.len() == 1 && with == without + 1)
                 };
                 let for_good = matches!(self.refuses, Refuses::OneForGood | Refuses::OneForGoodThenAlone);
+                let another = matches!(self.refuses, Refuses::WithAnother | Refuses::NothingThenAnother);
+                let nothing = self.refuses == Refuses::WithNothing || self.refuses == Refuses::NothingThenAnother && asked.len() > 1;
                 let later = self.refuses == Refuses::OneForGoodThenAlone && !asked.contains(&1) && asked.len() > 1;
-                if !parts && (for_good || self.refuses == Refuses::Two && asked.len() > 1) || later || parts && self.refuses == Refuses::WithNothing {
+                if !parts && (for_good || self.refuses == Refuses::Two && asked.len() > 1) || later || parts && nothing {
                     return reply(200, crate::standin::response("GetFolder", ""));
                 }
                 if parts && self.refuses == Refuses::Request {
@@ -3595,8 +3602,11 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
                         Refuses::JustThen => first,
                         _ => true,
                     };
+                    if parts && once_more && another {
+                        return one("GetItem", r#"<m:Items><t:Contact><t:ItemId Id="c-99" ChangeKey="k-99"/></t:Contact></m:Items>"#);
+                    }
                     if parts && refused {
-                        let own_way = matches!(self.refuses, Refuses::InItsOwnWay | Refuses::JustThen);
+                        let own_way = another || matches!(self.refuses, Refuses::InItsOwnWay | Refuses::JustThen);
                         let code = if own_way { "ErrorCorruptData" } else { "ErrorInvalidPropertyRequest" };
                         return crate::standin::error_message("GetItem", code);
                     }
@@ -3629,6 +3639,9 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
         (Refuses::OneForGood, LISTED - 1, vec![BATCH, 1, rest], vec![1, 1]),
         (Refuses::OneForGoodThenAlone, LISTED - 1, alone(&[BATCH, 1, rest], rest), vec![1, 1]),
         (Refuses::InItsOwnWay, LISTED, own_way().0, own_way().1),
+        // (The other one may be a contact the listing left out: nothing goes for not being listed.)
+        (Refuses::WithAnother, LISTED, own_way().0, own_way().1),
+        (Refuses::NothingThenAnother, LISTED, own_way().0, own_way().1),
         (Refuses::WithNothing, LISTED, own_way().0, own_way().1),
         (Refuses::JustThen, LISTED, alone(&[BATCH], 2 * BATCH).into_iter().chain([rest]).collect(), alone(&[], BATCH)),
     ] {
@@ -3647,11 +3660,9 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
         names.sort();
         names.dedup();
         assert!(names.iter().all(|(id, name)| id.replace("c-", "P ") == *name), "{refuses:?}: {names:?}");
-        assert_eq!(
-            (names.len(), result.contacts[0].complete),
-            (read, !matches!(refuses, Refuses::OneForGood | Refuses::OneForGoodThenAlone)),
-            "{refuses:?}"
-        );
+        let another = matches!(refuses, Refuses::WithAnother | Refuses::NothingThenAnother);
+        let whole = !another && !matches!(refuses, Refuses::OneForGood | Refuses::OneForGoodThenAlone);
+        assert_eq!((names.len(), result.contacts[0].complete), (read, whole), "{refuses:?}");
         assert_eq!(*server.asked.lock().unwrap(), (with, without), "{refuses:?}");
         let addresses = result.contacts.iter().flat_map(|list| &list.contacts).filter(|c| !c.addresses.is_empty()).count();
         assert!(refuses != Refuses::JustThen || addresses == LISTED, "{addresses}");
@@ -3762,6 +3773,84 @@ fn an_address_taken_away_is_deleted_where_the_server_cant_say_what_it_has() {
             let gone = sent.map_or(0, |sent| uris_under(sent, "DeleteItemField", key).len());
             assert_eq!(gone, if deleted.contains(&key) { 5 } else { 4 * usize::from(key == stays) }, "{n} {key}: {sent:?}");
         }
+    }
+}
+
+/// #3464: a server that fails when it is asked for the parts of a postal address, and gives the
+/// contact without them, may leave out an address it has. A change of the addresses isn't written
+/// over that: it waits, and is tried again. A server that refuses the parts in a way of its own is
+/// told in the end, and one that says so at once. What it failed for with other contacts doesn't
+/// count: each change asks for its own (CodeRabbit on #3473).
+#[test]
+fn an_address_change_waits_while_the_server_fails_to_say_which_it_has() {
+    use mailcraft_model::PostalAddress;
+    use mailcraft_model::contact_sync::ContactResult::{Done, Failed};
+    use mailcraft_model::contact_sync::{ContactChangeKind, ContactField, ContactOp, ContactsUpload};
+
+    use super::rules_tests::{Script, ok};
+
+    let row = |code: &str| crate::standin::response("GetItem", &crate::standin::error_message("GetItem", code));
+    let (fails, refuses) = (row("ErrorCorruptData"), row("ErrorInvalidPropertyRequest"));
+    let contact = |has: &str| {
+        let has = format!(r#"<t:PhysicalAddresses>{has}</t:PhysicalAddresses>"#);
+        ok("GetItem", &format!(r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-1"/>{has}</t:Contact>"#))
+    };
+    let (none, unseen) = (contact(""), contact(r#"<t:Entry Key="Business"><t:Street>2 Mill Lane</t:Street></t:Entry>"#));
+    let saved = ok("UpdateItem", r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-2"/></t:Contact>"#);
+    let without = [&fails, &none, &fails];
+    let told = [&fails, &none, &fails, &saved];
+    let faults = crate::standin::envelope(
+        r#"<s:Fault><faultcode xmlns:a="http://schemas.microsoft.com/exchange/services/2006/types">a:ErrorInvalidPropertyRequest</faultcode><faultstring xml:lang="en-US">no</faultstring><detail><e:ResponseCode xmlns:e="http://schemas.microsoft.com/exchange/services/2006/errors">ErrorInvalidPropertyRequest</e:ResponseCode></detail></s:Fault>"#,
+    );
+    // What the server answers, how often each change was tried before, and what comes of each.
+    let cases = [
+        (without.to_vec(), 0, vec![Failed]),
+        (without.to_vec(), UNSAID_TRIES - 1, vec![Failed]),
+        (told.to_vec(), UNSAID_TRIES, vec![Done]),
+        (vec![&fails, &none, &unseen], 0, vec![Failed]),
+        (vec![&fails, &none, &refuses, &saved], 0, vec![Done]),
+        (vec![&fails, &none, &faults, &saved], 0, vec![Done]),
+        (vec![&refuses, &none, &saved], 0, vec![Done]),
+        // The third change's contact has an address that isn't known here.
+        (without.iter().chain(&without).copied().chain([&unseen]).collect(), 0, vec![Failed; 3]),
+        (told.iter().chain(&told).copied().chain([&unseen]).collect(), UNSAID_TRIES, vec![Done, Done, Failed]),
+    ];
+    for (n, (answers, addresses_unsaid, wanted)) in cases.into_iter().enumerate() {
+        let op = ContactOp {
+            kind: ContactChangeKind::Change,
+            contact: 8,
+            remote: "c-1".into(),
+            known_addresses: Some(Vec::new()),
+            fields: [ContactField::Addresses].into(),
+            values: RemoteContact {
+                change_key: "k-1".into(),
+                addresses: vec![PostalAddress { label: "work".into(), street: "1 Navy Yard".into(), ..Default::default() }],
+                ..Default::default()
+            },
+            addresses_unsaid,
+            ..Default::default()
+        };
+        let answers: Vec<String> = answers.into_iter().cloned().collect();
+        let server = Script::new(&answers);
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            contact_changes: Some(ContactsUpload { account: 1, email: "ada@example.org".into(), ops: vec![op; wanted.len()] }),
+            ..Default::default()
+        };
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+        let outcomes = result.contacts_uploaded.expect("the changes were looked at").outcomes;
+        assert_eq!(outcomes.iter().map(|o| o.result).collect::<Vec<_>>(), wanted, "{n}");
+        // (The owner, and the next run, are told why it waits.)
+        let unsaid = n < 2 || n == 7;
+        assert_eq!(outcomes[0].error == mailcraft_model::contact_sync::ADDRESSES_UNSAID, unsaid, "{n}: {outcomes:?}");
+        let asked = server.asked();
+        let sent = asked.iter().filter(|body| body.contains("<m:UpdateItem")).count();
+        assert_eq!(sent, wanted.iter().filter(|result| **result == Done).count(), "{n}");
+        // Each change's own contact is asked for with the parts, whatever came of the others.
+        assert!(wanted.len() == 1 || asked.last().unwrap().contains("<t:IndexedFieldURI"), "{n}");
     }
 }
 

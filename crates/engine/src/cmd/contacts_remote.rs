@@ -40,9 +40,9 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::contact_sync::{
-    ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactOp, ContactResult, ContactsUpload, ContactsUploaded, EWS_CONTACT_READER,
-    LONGEST_WAIT, MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, addresses_merged, delta, in_their_order, keep_unsent, same_value,
-    wait_after, waiting_of, with_addresses_that_came, with_ews_addresses_that_came,
+    ADDRESSES_UNSAID, ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactOp, ContactResult, ContactsUpload, ContactsUploaded,
+    EWS_CONTACT_READER, LONGEST_WAIT, MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, addresses_merged, delta, in_their_order,
+    keep_unsent, same_value, wait_after, waiting_of, with_addresses_that_came, with_ews_addresses_that_came,
 };
 use mailcraft_model::remote::{ContactsDownload, MAX_CONTACTS, RemoteContact, clean_key};
 use mailcraft_model::sync::JmapContactPlace;
@@ -966,6 +966,7 @@ pub fn contact_upload(s: &Session, account: Id) -> Result<ContactsUpload, CmdErr
             known_addresses: known(ContactField::Addresses).map(|base| base.addresses.clone()),
             known_emails: known(ContactField::Emails).map(|base| base.emails.clone()).unwrap_or_default(),
             known_phones: known(ContactField::Phones).map(|base| base.phones.clone()).unwrap_or_default(),
+            addresses_unsaid: if change.error == ADDRESSES_UNSAID { change.attempts } else { 0 },
         });
     }
     Ok(ContactsUpload { ops, ..Default::default() }.for_account(owner))

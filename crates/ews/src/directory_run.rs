@@ -23,7 +23,8 @@ use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::contact_sync::{
-    ContactChangeKind, ContactField, ContactOp, ContactOutcome, ContactResult, ContactsUploaded, FolderOwner, MAIN_FOLDER_NAME, RemoteContactFolder,
+    ADDRESSES_UNSAID, ContactChangeKind, ContactField, ContactOp, ContactOutcome, ContactResult, ContactsUploaded, FolderOwner, MAIN_FOLDER_NAME,
+    RemoteContactFolder,
 };
 use mailcraft_model::remote::{
     CalendarsDownload, ContactsDownload, EventChangeKind, EventOp, EventOutcome, EventResult, EventsDownload, EventsUploaded, RemoteCalendar,
@@ -1298,9 +1299,7 @@ impl<E: HttpExchange> Run<'_, E> {
         if self.address_parts.refused < PARTS_REFUSED {
             match self.ask(&get.element(), &|reply| get.answer(reply).map(|rows| (rows, get.carries_extra(reply)))).await {
                 Ok((rows, extra)) => (got.rows, got.extra) = (rows, extra),
-                Err(Asked::Code(
-                    ResponseCode::InvalidPropertyRequest | ResponseCode::InvalidPropertyForOperation | ResponseCode::SchemaValidation,
-                )) => self.address_parts.refused = PARTS_REFUSED,
+                Err(asked) if refuses_parts(&asked) => self.address_parts.refused = PARTS_REFUSED,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(asked) if alone => {
                     got.rows.push(Failed);
@@ -1312,7 +1311,7 @@ impl<E: HttpExchange> Run<'_, E> {
         if self.address_parts.refused >= PARTS_REFUSED {
             let get = get.without_address_parts();
             let (rows, extra) = self.ask(&get.element(), &|reply| get.answer(reply).map(|rows| (rows, get.carries_extra(reply)))).await?;
-            return Ok(AskedContacts { rows, extra, parts: false, stop: None });
+            return Ok(AskedContacts { rows, extra, ..Default::default() });
         }
         self.address_parts.given |= got.rows.iter().any(|row| matches!(row, Item(_)));
         let refused = |row: &directory::GotContact| *row == PartsRefused || alone && !got.extra && *row == Failed;
@@ -1327,18 +1326,21 @@ impl<E: HttpExchange> Run<'_, E> {
             match self.ask(&without.element(), &|reply| without.answer(reply).map(|rows| (rows, without.carries_extra(reply)))).await {
                 Ok((rows, extra)) => {
                     let came = alone && rows.iter().any(|row| matches!(row, Item(_)));
-                    if came && !got.rows.contains(&PartsRefused) {
+                    got.unsaid = came && !got.rows.contains(&PartsRefused);
+                    if got.unsaid {
                         match self.ask(&get.element(), &|reply| get.answer(reply).map(|rows| (rows, get.carries_extra(reply)))).await {
                             Ok((rows, more)) if rows.iter().any(|row| matches!(row, Item(_))) => {
                                 self.address_parts.given = true;
-                                return Ok(AskedContacts { rows, extra: got.extra || extra || more, parts: true, stop: None });
+                                return Ok(AskedContacts { rows, extra: got.extra || extra || more, parts: true, ..Default::default() });
                             }
+                            Ok((rows, more)) => (got.extra, got.unsaid) = (got.extra || more, !rows.contains(&PartsRefused)),
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                            _ => {}
+                            Err(asked) => got.unsaid = !refuses_parts(&asked),
                         }
                     }
                     if came && !self.address_parts.given {
                         self.address_parts.refused = self.address_parts.refused.saturating_add(1);
+                        self.address_parts.unsaid |= got.unsaid;
                     }
                     let mut rows = rows.into_iter();
                     for row in got.rows.iter_mut().filter(|row| **row == PartsRefused || alone) {
@@ -1363,9 +1365,21 @@ impl<E: HttpExchange> Run<'_, E> {
 
     /// The postal addresses the server has now of the contact `op` changes those of. The change is
     /// put off when one of them isn't known here, for it would be written over unseen (#3464): the
-    /// read that follows brings it, and the owner's list then has it too.
+    /// read that follows brings it, and the owner's list then has it too. So is one of a contact
+    /// that came only without the parts, and the server didn't say why: it may have failed just
+    /// then, and have an address it leaves out. A server that refuses them in a way of its own does
+    /// so again when the change is tried again, and gets it after [`UNSAID_TRIES`] (CodeRabbit on
+    /// #3473).
     async fn addresses_there(&mut self, op: &ContactOp) -> Result<Vec<mailcraft_model::PostalAddress>, Asked> {
+        // (What other contacts came without says nothing of this one, unless the server said why.)
+        if std::mem::take(&mut self.address_parts.unsaid) {
+            self.address_parts.refused = 0;
+        }
         let mut got = self.ask_contacts(&[(op.remote.clone(), String::new())]).await?;
+        if got.unsaid && op.addresses_unsaid < UNSAID_TRIES {
+            log::info!("ews contacts: the parts of a contact's postal addresses couldn't be read; the change of them waits");
+            return Err(Asked::Code(ResponseCode::Other(ADDRESSES_UNSAID.to_owned())));
+        }
         let mut theirs = match got.rows.pop() {
             Some(directory::GotContact::Item(contact)) => contact.addresses,
             Some(directory::GotContact::Gone) => return Err(Asked::Code(ResponseCode::ItemNotFound)),
@@ -1627,7 +1641,9 @@ impl<E: HttpExchange> Run<'_, E> {
                             *budget = left;
                             tried = true;
                             match self.ask_contacts(&[(id.clone(), String::new())]).await {
-                                Ok(AskedContacts { rows, .. }) => {
+                                Ok(AskedContacts { rows, extra, .. }) => {
+                                    // (One nobody asked for came with it: as above.)
+                                    whole &= !extra;
                                     any |= rows.iter().any(|item| !matches!(item, directory::GotContact::Failed));
                                     for item in rows {
                                         match item {
@@ -1722,7 +1738,9 @@ impl<E: HttpExchange> Run<'_, E> {
                         };
                         *budget = left;
                         match self.ask_contacts(&[(id.clone(), String::new())]).await {
-                            Ok(AskedContacts { rows: items, .. }) => {
+                            Ok(AskedContacts { rows: items, extra, .. }) => {
+                                // (One nobody asked for came with it: as in a batch.)
+                                whole &= !extra;
                                 any |= items.iter().any(|item| !matches!(item, directory::GotContact::Failed));
                                 for item in items {
                                     match item {
@@ -2490,6 +2508,16 @@ const NEAR_DAY: i64 = 12 * 3_600 - 1;
 /// them, for the rest of the run to do without them ([`Run::ask_contacts`]).
 const PARTS_REFUSED: u8 = 2;
 
+/// How often a change of a contact's postal addresses is tried before the server is taken to refuse
+/// their parts, though it never said so ([`Run::addresses_there`]).
+const UNSAID_TRIES: u32 = 3;
+
+/// Whether the server refused a whole request for a property it was asked for.
+fn refuses_parts(asked: &Asked) -> bool {
+    use ResponseCode::{InvalidPropertyForOperation, InvalidPropertyRequest, SchemaValidation};
+    matches!(asked, Asked::Code(InvalidPropertyRequest | InvalidPropertyForOperation | SchemaValidation))
+}
+
 /// What came of asking for contacts ([`Run::ask_contacts`]).
 #[derive(Default)]
 struct AskedContacts {
@@ -2499,6 +2527,8 @@ struct AskedContacts {
     extra: bool,
     /// Every one that came was asked for with the parts of its postal addresses.
     parts: bool,
+    /// The one asked for came only without them, and the server didn't say that it refuses them.
+    unsaid: bool,
     /// The run was stopped before those the server refused the parts of were read without them.
     stop: Option<Stop>,
 }
@@ -2608,6 +2638,7 @@ fn refusal_contact(mut outcome: ContactOutcome, asked: Asked) -> ContactOutcome 
         ) => (ContactResult::Failed, "the server couldn't do it just now"),
         // (Not a refusal: tried again once the read that follows brought it.)
         Asked::Code(ResponseCode::Other(why)) if why == UNSEEN_ADDRESS => (ContactResult::Failed, ""),
+        Asked::Code(ResponseCode::Other(why)) if why == ADDRESSES_UNSAID => (ContactResult::Failed, ADDRESSES_UNSAID),
         // Changed on the server since it was read: the server's version is kept, and the owner
         // told (the read that follows brings it).
         Asked::Code(ResponseCode::ChangeKeyRequired) => (ContactResult::Refused, CHANGED_THERE),

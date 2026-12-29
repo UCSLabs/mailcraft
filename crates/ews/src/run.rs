@@ -191,6 +191,8 @@ pub(crate) struct AddressParts {
     /// How many contacts came only without them, while none was given with them. From two on, or
     /// once the server said that it can't be asked for them, nothing is asked for them any more.
     pub(crate) refused: u8,
+    /// Of one of those counted the server didn't say why: it may have failed just then.
+    pub(crate) unsaid: bool,
     /// The address books with a contact whose change waits for an address not known here: they are
     /// read though nothing changed in them.
     pub(crate) unseen_in: HashSet<String>,

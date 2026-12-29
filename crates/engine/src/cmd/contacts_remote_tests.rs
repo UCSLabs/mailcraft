@@ -189,6 +189,28 @@ fn failures_back_off_and_a_new_sign_in_tries_again_at_once() {
     assert_eq!(upload(&mut s, account).ops.len(), 1);
 }
 
+/// #3464: how often a change was tried goes along only while it waits as the server failed to say
+/// which postal addresses the contact has. A server that couldn't be reached said nothing of that,
+/// and neither does what came of the change before the owner made another.
+#[test]
+fn only_a_server_that_fails_to_say_the_addresses_counts_toward_sending_a_change_of_them() {
+    let (mut s, account) = session();
+    let who = called(&s, "Bo");
+    let tried = |s: &mut Session, error: &str| {
+        super::retry_contact_changes(s, account);
+        let op = upload(s, account).ops.remove(0);
+        let outcome = ContactOutcome { op: op.clone(), result: ContactResult::Failed, error: error.into(), ..Default::default() };
+        let uploaded = ContactsUploaded { account, email: EMAIL.into(), outcomes: vec![outcome], ..Default::default() };
+        run(s, "sync.applyContactChanges", json!({"result": uploaded}));
+        op.addresses_unsaid
+    };
+    run(&mut s, "people.edit", json!({"id": who, "addresses": [{"label": "work", "street": "1 Navy Yard"}]}));
+    let (away, unsaid) = ("the server couldn't be reached", super::ADDRESSES_UNSAID);
+    assert_eq!([away, away, away, unsaid, unsaid, away, unsaid].map(|error| tried(&mut s, error)), [0, 0, 0, 0, 4, 5, 0]);
+    run(&mut s, "people.edit", json!({"id": who, "last": "Marsh"}));
+    assert_eq!(tried(&mut s, unsaid), 0);
+}
+
 #[test]
 fn a_download_while_a_change_waits_merges_field_by_field() {
     let (mut s, account) = session();

@@ -504,7 +504,15 @@ pub struct ContactOp {
     pub known_emails: Vec<Labeled>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub known_phones: Vec<Labeled>,
+    /// For a change that waited for [`ADDRESSES_UNSAID`] when it was last tried: how many times in a
+    /// row it was tried and didn't get through. 0 for any other.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub addresses_unsaid: u32,
 }
+
+/// Why a change of a contact's postal addresses waits when its server gives the contact, but fails
+/// to say which it has: one not known here would be written over (#3464).
+pub const ADDRESSES_UNSAID: &str = "the server couldn't say which postal addresses the contact has";
 
 /// Whether two e-mail addresses or phone numbers are the same one, whatever their labels.
 pub fn same_value(a: &Labeled, b: &Labeled) -> bool {
