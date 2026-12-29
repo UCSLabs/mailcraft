@@ -356,10 +356,8 @@ enum Parent {
 pub struct FoldersPage {
     /// The folders in it.
     pub folders: Vec<FolderInfo>,
-    /// There are no more folders after this page.
+    /// There are no more folders after this page, and the server said so itself.
     pub last: bool,
-    /// The server said so itself: not said, or said otherwise, is not `ended`.
-    pub ended: bool,
     /// How many folders the server put in the page, read or not: what the next page starts
     /// after, and more than `folders` when one couldn't be read.
     pub listed: usize,
@@ -459,15 +457,7 @@ impl FindFolder {
         }
         page.total = said.and_then(|total| total.trim().parse().ok());
         page.total_invalid = said.is_some() && page.total.is_none();
-        // (An `xs:boolean`: "0" says there is more, as "false" does.)
-        page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| {
-            let last = last.trim();
-            !(last.eq_ignore_ascii_case("false") || last == "0")
-        });
-        page.ended = root.attribute("IncludesLastItemInRange").is_some_and(|last| {
-            let last = last.trim();
-            last.eq_ignore_ascii_case("true") || last == "1"
-        });
+        page.last = crate::reply::includes_last(root.attribute("IncludesLastItemInRange"));
         Ok(page)
     }
 }

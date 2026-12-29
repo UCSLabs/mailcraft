@@ -1853,7 +1853,7 @@ fn a_deleted_event_goes_only_while_the_server_has_it_as_it_was_read() {
     let outcome = |name: &str| out.deleted.iter().find(|d| d.href.ends_with(name)).map(|d| d.outcome);
     assert_eq!(outcome("a.ics"), Some(mailcraft_model::DavGone::Deleted));
     assert_eq!(outcome("b.ics"), Some(mailcraft_model::DavGone::Changed));
-    assert_eq!(outcome("c.ics"), Some(mailcraft_model::DavGone::Deleted));
+    assert_eq!(outcome("c.ics"), Some(mailcraft_model::DavGone::Missing));
     assert!(s.body_of("work", "a.ics").is_none());
     assert!(s.body_of("work", "b.ics").is_some(), "what changed there stays");
 }
