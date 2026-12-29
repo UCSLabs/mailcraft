@@ -341,8 +341,8 @@ impl SecretWrites {
                 What::Keep(_) => {
                     unremoved.remove(&job.key);
                 }
-                // (What it removes is a refused sign-in, which no read brings back:
-                // `MailApp::is_refused_sign_in`.)
+                // (What it removes is a sign-in that was turned down, and only while the store still
+                // holds that one: where another came through meanwhile, a read is to bring it back.)
                 What::RemoveIf(..) => {}
             }
         }
@@ -367,7 +367,6 @@ impl MailApp {
     /// lets sign-ins be remembered.
     pub(crate) fn keep_in_store(&mut self, key: String, secret: &str, refresh_of: Option<Id>) {
         let Some(store) = self.services.secrets.clone() else { return };
-        self.no_longer_refused(&key, secret);
         self.secret_cache.insert(key.clone(), secret.into());
         // (A read of the store under way may bring the one from before.)
         if self.secret_read.is_some() {
@@ -388,6 +387,19 @@ impl MailApp {
         self.read_overtaken([&key], Overtaken::Gone);
         self.secret_writes.latest.remove(&key);
         self.secret_writes.ask(store, key, What::Remove);
+    }
+
+    /// Have the credential store forget `secret` under `key`, and only while it still holds exactly
+    /// that: a sign-in that came through meanwhile keeps its own. What is held in memory for it goes
+    /// with it. Whether the store had it isn't followed up — a removal of a turned-down sign-in is
+    /// what #1556's [`MailApp::ews_password_refused`] does outright, and a store that can't say it
+    /// forgot is left to say so itself.
+    pub(crate) fn forget_kept_secret(&mut self, key: String, secret: &str) {
+        if self.secret_cache.get(&key).is_some_and(|kept| **kept == *secret) {
+            self.secret_cache.remove(&key);
+        }
+        let Some(store) = self.services.secrets.clone() else { return };
+        self.secret_writes.remove_if(store, key, secret.into());
     }
 
     /// These entries are about to be removed (all of them for `None`): no write brings one back

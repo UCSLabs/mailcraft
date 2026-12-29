@@ -70,16 +70,11 @@ fn pending_sign_in(a: &mut MailApp, id: Id, refresh: String) -> (mpsc::Sender<Re
     (tx, a.signing_in.as_ref().unwrap().cancel.clone())
 }
 
-/// Wait for the store to have answered every removal the window asked of it in the background.
+/// Wait for the store to have answered every removal the window asked of it in the background,
+/// and for the read of it to have come in.
 fn forgotten(a: &mut MailApp) {
-    for _ in 0..2_000 {
-        a.secrets_tick();
-        if a.refused_sign_ins.is_empty() && a.secret_read.is_none() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
-    panic!("the store never answered the removal");
+    crate::secret_write::tests::settle(a);
+    crate::secret_read_tests::settle(a);
 }
 
 fn record_sync(a: &mut MailApp) -> Arc<Mutex<Vec<SyncRequest>>> {
@@ -531,8 +526,6 @@ fn google_security_revoked_refresh_keeps_a_newer_grant_the_store_holds() {
     }));
     a.begin_sign_in(first, owner.oauth.unwrap(), "one@example.org", "audit-refresh-spent-unique".into(), true, false).unwrap();
     a.poll_sign_in();
-    // The window thread asked the store nothing itself: the removal was still on its way.
-    assert!(!a.refused_sign_ins.is_empty());
     forgotten(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some("newer-window-refresh"), "a newer sign-in keeps its grant");
     assert!(!a.tokens.contains_key(&first));

@@ -42,7 +42,7 @@ use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::{EwsFetchRequest, EwsMailRequest, EwsMailResult, EwsScope, SyncPhase};
 use serde_json::{Value, json};
 
-use crate::refused_sign_in::RunSignIn;
+use crate::graph_fetch::SignedInWith;
 use crate::{MailApp, MailRun, dialogs};
 
 /// What the host is asked to run ([`crate::Services::ews`]).
@@ -265,33 +265,41 @@ impl MailApp {
 
     /// The server turned the password of `account` down: the next Send/Receive asks for it again,
     /// and no round by itself (nor a read of the calendar, [`crate::ews_calendar`]) goes back until
-    /// then. What the system remembers is no good either, when it is that one.
-    pub(crate) fn ews_password_refused(&mut self, account: Id) {
-        let refused = self.ews_secret(account).and_then(|now| self.ews_run_sign_in(account, &now));
-        self.ews_sign_in_refused(account, refused);
-    }
-
-    /// [`Self::ews_password_refused`], where the server turned `refused` down.
-    pub(crate) fn ews_sign_in_refused(&mut self, account: Id, refused: Option<RunSignIn>) {
+    /// then. What the system remembered is no good either. The window says so until a sign-in goes
+    /// through (#1556). `used` is the password that was turned down, when known: one the owner
+    /// typed since is kept for the next run, and none of the rest is so then
+    /// ([`MailApp::forget_password_turned_down`], whose answer this gives); the system's copy goes
+    /// all the same, which only ever holds one a server took before.
+    pub(crate) fn ews_password_refused(&mut self, account: Id, used: Option<&str>) -> bool {
+        // (An online archive's sign-in is its owner's, so the owner is the one marked, #1818.)
         let account = self.ews_credential_account(account);
-        self.passwords.remove(&account);
-        self.jmap_refused.insert(account);
-        self.ews_refused.insert(account);
-        // (What was read of the store isn't gone on with, whatever it is: the owner is asked.)
-        if let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key("password", a)) {
-            self.secret_cache.remove(&key);
+        let counts = self.forget_password_turned_down(account, used);
+        if counts {
+            self.note_sign_in_needed(account, true);
+            self.jmap_refused.insert(account);
+            self.ews_refused.insert(account);
         }
-        if let Some(refused) = refused {
-            self.forget_refused_sign_in(refused);
+        if let Some(a) = self.session.mailbox.account(account) {
+            let key = Self::secret_key("password", a);
+            // (Through the write queue, behind whatever waits to go to the store: a password this
+            // run accepted just before is written first and removed after, never left behind.)
+            self.remove_from_store(key);
         }
+        counts
     }
 
-    /// The server of `account` turned down `used`, the password a look-up went with: forgotten as
-    /// [`Self::ews_password_refused`] says, unless the owner has given another meanwhile, which is
-    /// kept.
-    pub(crate) fn ews_password_refused_with(&mut self, account: Id, used: &str) {
-        if self.ews_secret(account).as_deref() == Some(used) {
-            self.ews_password_refused(account);
+    /// Who a look-up of `account` that goes with the password `secret` signs in as: noted when it
+    /// starts, for [`Self::ews_password_refused_with`].
+    pub(crate) fn ews_signs_in_with(&self, account: Id, secret: &str) -> SignedInWith {
+        (self.signer(self.ews_credential_account(account)), secret.to_string())
+    }
+
+    /// The server of `account` turned down `used`, what a look-up went with: its password is
+    /// forgotten as [`Self::ews_password_refused`] says, unless the owner has given another
+    /// meanwhile, which is kept, or changed how the account signs in (#1556).
+    pub(crate) fn ews_password_refused_with(&mut self, account: Id, used: &SignedInWith) {
+        if self.ews_secret(account).as_deref() == Some(&*used.1) && self.ews_signs_in_with(account, &used.1) == *used {
+            self.ews_password_refused(account, Some(&used.1));
         }
     }
 
@@ -323,8 +331,7 @@ impl MailApp {
         // dialog says why it asks, and the status bar keeps Sign In Again if it is closed.)
         let Some(secret) = self.ews_secret(account) else {
             let dialog = dialogs::Dialog::open("password", self, &json!({"account": holder}));
-            self.set_dialog(dialog);
-            return Ok(json!({"pending": "password"}));
+            return self.ask_in(dialog, "password");
         };
         // The owner asked: a password turned down before is tried again.
         if !quiet {
@@ -397,7 +404,6 @@ impl MailApp {
         // called off, and the run reads the calendar itself (#1274).
         self.ews_calendar_stop();
         let sent = Some(secret.as_str().into());
-        let used = self.ews_run_sign_in(account, secret.as_str());
         // (Only a run of every folder reads the folder on screen next, `crate::ews_folder_look`.)
         let follows = request.scope == EwsScope::All && !request.inbox_pass && !request.push_only;
         // What it sends is marked so, on disk, before it leaves (AU3-26).
@@ -414,8 +420,9 @@ impl MailApp {
         self.session.driver.round.light_next.remove(&account);
         self.session.driver.round.push_only_next.remove(&account);
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
-        self.ews_run_password = used;
         self.sync_password_kept = false;
+        // (An online archive signs in as its owner, #1818.)
+        self.sync_signer = self.signer(holder);
         self.ews_run_said.clear();
         self.ews_run_follows = follows;
         self.ews_run_marks = (push_only, light_next);
@@ -563,21 +570,20 @@ impl MailApp {
                         self.archive_run_ended(account, false, &[]);
                     }
                     let then = self.folder_look_ended(account);
-                    // (The refusal goes with the run, and what it settled with it: a reload has no
-                    // other word that the browse isn't to be asked again with that password,
-                    // CodeRabbit on #1270.)
-                    // (And the password is forgotten as at a run's end, or the next round would
-                    // sign in with it again, CodeRabbit on #3184; not where another mailbox was
-                    // opened since, whose account of that number is another one.)
-                    if self.sync_refused {
+                    self.sync_rx = None;
+                    // A piece said the password was turned down before it stopped (#1556): it goes
+                    // as at a run's end, and the account is marked, so the next try asks again.
+                    if std::mem::take(&mut self.sync_refused) {
+                        // (The refusal goes with the run, and what it settled with it: a reload has no
+                        // other word that the browse isn't to be asked again with that password,
+                        // CodeRabbit on #1270.)
                         self.ews_browse_settled = None;
-                        if opening == self.session.openings() {
-                            let used = self.ews_run_password.take();
-                            self.ews_run_refused(account, used);
+                        if self.runs_sign_in(self.ews_credential_account(account)) {
+                            let used = self.sync_password.clone();
+                            self.ews_password_refused(account, used.as_deref());
                         }
                     }
-                    self.drop_ews_run_sign_in();
-                    (self.sync_rx, self.sync_refused, self.sync_password) = (None, false, None);
+                    self.sync_sign_in_over();
                     if quiet_look {
                         self.folder_look_quiet_end();
                     } else {
@@ -613,10 +619,10 @@ impl MailApp {
                     // (As it was asked for: an owner's run asks for the password again, and goes
                     // on as the owner's.)
                     let quiet = self.sync_run.as_ref().is_none_or(|(_, _, _, quiet)| *quiet);
-                    self.drop_ews_run_sign_in();
-                    (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password) = (None, None, false, None);
+                    (self.sync_rx, self.sync_run, self.sync_refused) = (None, None, false);
                     // (Another mailbox: nothing of the folder look is about it any more.)
                     let _ = self.folder_look_ended(account);
+                    self.sync_sign_in_over();
                     self.session.sync_status.clear();
                     if retry_browse {
                         self.session.driver.round.put_back(account, quiet);
@@ -625,10 +631,14 @@ impl MailApp {
                 }
                 continue;
             }
-            // (A refusal in the directory's own requests counts as soon as its piece is in: a reload
-            // before the run's last piece must not ask the browse again with that password,
-            // CodeRabbit on #1270.)
-            self.sync_refused |= piece.auth_refused || piece.directory.as_deref().is_some_and(|directory| directory.auth_refused);
+            // (A piece of a run for the address or server the account had before, edited while the
+            // run was under way, says nothing of its sign-in: the engine doesn't take it in either.)
+            let ours = self.runs_sign_in(self.ews_credential_account(account))
+                && mailcraft_engine::cmd::ews_mail::run_is_for(&self.session.mailbox, account, &piece.email, &piece.url, &piece.username);
+            // (And a refusal in the directory's own requests counts as soon as its piece is in: a
+            // reload before the run's last piece must not ask the browse again with that
+            // password, CodeRabbit on #1270.)
+            self.sync_refused |= ours && (piece.auth_refused || piece.directory.as_deref().is_some_and(|directory| directory.auth_refused));
             // New mail may be waiting to be fetched whole: the background looks again.
             if !piece.pages.is_empty() {
                 self.session.driver.fetch.wake();
@@ -637,7 +647,12 @@ impl MailApp {
             self.ews_run_trouble |= untrusted;
             // The server answered with its folders or its mail: it took the password (#802).
             if piece.server_answered() {
-                self.keep_accepted_password(self.ews_credential_account(account));
+                let holder = self.ews_credential_account(account);
+                self.keep_accepted_password(holder);
+                // (And the sign-in went through, #1556: an online archive's is its owner's.)
+                if ours && !self.sync_refused {
+                    self.note_sign_in_needed(holder, false);
+                }
             }
             // What File › Info says: how this run signed in, and a certificate that needs a say.
             if !piece.signed_in_with.is_empty() {
@@ -763,18 +778,21 @@ impl MailApp {
                 self.session.driver.round.queue.push_front((whose, quiet));
                 self.put_run_marks_back(whose);
             }
-            let used = self.ews_run_password.take();
-            let refused = std::mem::take(&mut self.sync_refused);
-            if refused {
-                // (Where the owner has given another since, the next run goes with that, and nothing
-                // is asked.)
-                if self.ews_run_refused(account, used) {
+            // (Only a refusal of the sign-in the account still has, #1556 review: one edited after
+            // the refusal came keeps its password and its mark.)
+            if std::mem::take(&mut self.sync_refused) {
+                if !self.runs_sign_in(self.ews_credential_account(account)) {
+                    log::info!("ews mail: the sign-in turned down was the one the account had before an edit; nothing forgotten");
+                } else {
+                    let used = self.sync_password.clone();
+                    let counts = self.ews_password_refused(account, used.as_deref());
                     // A run the owner asked for asks for the password again at once, rather than only
                     // say it was turned down (#971); a question already open (Add Account's last page,
                     // say) is left as it is, and the password is asked for once it is closed. A round
                     // by itself asks nothing: the status bar offers Sign In Again. (An online archive's
-                    // password is its owner's, #1818.)
+                    // password is its owner's, #1818. Not when another was typed meanwhile.)
                     let holder = self.ews_credential_account(account);
+                    let asked = asked && counts;
                     if asked && self.dialog.is_none() {
                         let dialog = dialogs::Dialog::open("password", self, &json!({"account": holder}));
                         self.set_dialog(dialog);
@@ -804,7 +822,7 @@ impl MailApp {
             if !push_only && !(restarts && stopped && !trouble) {
                 self.archive_run_ended(account, !trouble && !stopped, &said);
             }
-            self.sync_password = None;
+            self.sync_sign_in_over();
             self.note_pushed(account);
             if quiet_look {
                 self.folder_look_quiet_end();
