@@ -304,8 +304,12 @@ fn a_connection_cut_before_the_copy_went_up_leaves_it_waiting_for_the_shared_fol
 
 #[test]
 fn a_connection_cut_after_the_copy_went_up_makes_no_second_one() {
-    for uidplus in [true, false] {
-        let mut rig = Rig::with(|world| world.uidplus = uidplus);
+    // Also on a server whose searches find nothing by a Message-ID, as a Stalwart one's (#3021).
+    for (uidplus, blind) in [(true, false), (false, false), (true, true), (false, true)] {
+        let mut rig = Rig::with(|world| {
+            world.uidplus = uidplus;
+            world.search_blind_to = if blind { vec!["Message-ID".into()] } else { Vec::new() };
+        });
         let id = rig.send("Cut after");
         rig.imap.world().hang_up_after = Some("APPEND".into());
         rig.sync();
