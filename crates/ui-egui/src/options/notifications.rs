@@ -8,7 +8,13 @@ use serde_json::json;
 use super::{BASE, Kind, Section, Setting, run};
 
 const PAGE: Setting = Setting { page: Section::Notifications, ..BASE };
-const ALERTS: Setting = Setting { group: tl_later!("Desktop alerts"), shown: |app| app.services.alert.is_some(), ..PAGE };
+const ALERTS: Setting = Setting {
+    group: tl_later!("Desktop alerts"),
+    shown: |app| app.services.alert.is_some(),
+    // (Under any of them, as a search may show one alone.)
+    foot: Some(crate::alerts::option_trouble),
+    ..PAGE
+};
 
 pub(super) static SETTINGS: &[Setting] = &[
     Setting {
@@ -29,7 +35,6 @@ pub(super) static SETTINGS: &[Setting] = &[
         words: tl_later!("privacy, lock screen, shared screen, notification"),
         tip: tl_later!("Alerts say only that mail arrived or a reminder is due"),
         kind: Kind::Switch { on: |app| app.ui.private_titles, set: |app, on| run(app, "ui.privateTitles", json!({"value": on})) },
-        below: Some(crate::alerts::option_trouble),
         ..ALERTS
     },
     // The number on the Dock icon (#2859): the unread mail in the Inboxes of the owner's accounts.

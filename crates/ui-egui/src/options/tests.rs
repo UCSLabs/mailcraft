@@ -50,6 +50,18 @@ fn drawn(w: &mut Window) -> Vec<Drawn> {
 
 struct Quiet;
 
+/// A computer that has desktop alerts turned off.
+struct Barred;
+
+impl crate::alerts::AlertHost for Barred {
+    fn show(&self, _: &crate::alerts::DesktopAlert) -> Result<(), String> {
+        Ok(())
+    }
+    fn trouble(&self) -> Option<crate::alerts::AlertTrouble> {
+        Some(crate::alerts::AlertTrouble::TurnedOff)
+    }
+}
+
 impl crate::alerts::AlertHost for Quiet {
     fn show(&self, _: &crate::alerts::DesktopAlert) -> Result<(), String> {
         Ok(())
@@ -210,6 +222,8 @@ fn the_search_takes_words_in_any_case_and_order_with_or_without_accents() {
     assert_eq!(found("time zones second bar"), ["Second time zone in the time bar"]);
     assert!(found("graphite").contains(&"Accent"));
     assert!(found("24-hour").contains(&"Clock"));
+    // What a tooltip says.
+    assert_eq!(found("stronger edges"), ["High contrast"]);
     // Every word must match.
     assert!(found("contrast calendar").is_empty());
     assert!(found("zzzz").is_empty());
@@ -241,6 +255,23 @@ fn the_column_counts_the_hits_and_the_pages_with_none_are_left_out() {
         look_for(&mut w, nothing);
         assert!(w.query_all_by_label_contains("No settings found").next().is_some() || w.query_all_by_value("No settings found").next().is_some());
         assert_eq!((count(&w, Role::CheckBox), count(&w, Role::ComboBox)), (0, 0));
+    }
+}
+
+/// Why there are no desktop alerts is said once, also when a search shows one of their settings.
+#[test]
+fn what_is_in_the_way_of_alerts_is_said_under_any_of_them() {
+    let mut w = full();
+    w.state_mut().services.alert = Some(Box::new(Barred));
+    let notice = crate::alerts::AlertTrouble::TurnedOff.notice();
+    // (A text has a node for each of its lines too: how many places it is at.)
+    let said = |w: &Window| w.query_all_by_value(&notice).map(|n| n.rect().top().round() as i32).collect::<std::collections::BTreeSet<_>>().len();
+    open(&mut w, Section::Notifications);
+    assert_eq!(said(&w), 1);
+    for (text, switches) in [("new mail arrives", 1), ("reminders", 1)] {
+        look_for(&mut w, text);
+        assert!(count(&w, Role::CheckBox) >= switches, "{text}");
+        assert_eq!(said(&w), 1, "{text}");
     }
 }
 

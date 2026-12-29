@@ -35,7 +35,7 @@ mod security;
 pub(crate) mod tests;
 mod writing;
 
-pub(crate) use writing::SPELLING;
+pub(crate) use writing::{DICTIONARY, SPELLING};
 
 /// The widest a page of settings gets, however wide the window is: one column, its controls near
 /// their labels.
@@ -167,6 +167,9 @@ pub(crate) struct Setting {
     pub kind: Kind,
     /// What stands under it on its card: a list, a state, what is in the way.
     pub below: Option<fn(&mut MailApp, &mut Ui, &Tokens)>,
+    /// What stands at the foot of its group's card, once, whichever settings of the group are
+    /// shown: what is in the way of them all.
+    pub foot: Option<fn(&mut MailApp, &mut Ui, &Tokens)>,
 }
 
 /// How a setting is set.
@@ -233,6 +236,7 @@ const BASE: Setting = Setting {
     hit: "",
     kind: Kind::Said,
     below: None,
+    foot: None,
 };
 
 /// Every setting there is, page by page.
@@ -265,13 +269,14 @@ impl Setting {
         }
     }
 
-    /// Whether every word of `find` ([`wanted`]) is in one of its words: its label, its group,
-    /// its page, the words it is also looked for by, or a value it can have.
+    /// Whether every word of `find` ([`wanted`]) is in one of its words: its label, what its
+    /// tooltip says, its group, its page, the words it is also looked for by, or a value it can have.
     fn found(&self, app: &MailApp, find: &[String]) -> bool {
         if find.is_empty() {
             return true;
         }
         let mut has = words::words(&self.label(app));
+        has.extend(words::words(&self.tip(app)));
         for text in [self.group, self.page.label(), self.words] {
             if !text.is_empty() {
                 has.extend(words::words(tl!(text)));
@@ -428,6 +433,9 @@ fn card(app: &mut MailApp, ui: &mut Ui, group: &[&'static Setting], find: &[Stri
         for (i, setting) in group.iter().enumerate() {
             row(app, ui, setting, i == 0, find, t);
         }
+        if let Some(foot) = group.iter().find_map(|s| s.foot) {
+            draw_under(app, ui, foot, 0.0, egui::Id::unique(("setting foot", name)), t);
+        }
     });
     if app.options.reveal == Some(name) {
         app.options.reveal = None;
@@ -526,19 +534,24 @@ fn row(app: &mut MailApp, ui: &mut Ui, s: &Setting, first: bool, find: &[String]
         if s.on_heading {
             ui.add_space(5.0);
         }
-        let mut area = ui.available_rect_before_wrap();
-        if crate::rtl::is_rtl() {
-            area.max.x -= inset;
-        } else {
-            area.min.x += inset;
-        }
-        let used = ui.scope_builder(egui::UiBuilder::new().id_salt(key.with("below")).max_rect(area), |ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
-            crate::rtl::body(ui, |ui| below(app, ui, t));
-        });
-        if used.response.rect.height() > 1.0 {
-            ui.add_space(9.0);
-        }
+        draw_under(app, ui, below, inset, key.with("below"), t);
+    }
+}
+
+/// What `draw` draws under a setting, or at the foot of a card, `inset` from where a line starts.
+fn draw_under(app: &mut MailApp, ui: &mut Ui, draw: fn(&mut MailApp, &mut Ui, &Tokens), inset: f32, id: egui::Id, t: &Tokens) {
+    let mut area = ui.available_rect_before_wrap();
+    if crate::rtl::is_rtl() {
+        area.max.x -= inset;
+    } else {
+        area.min.x += inset;
+    }
+    let used = ui.scope_builder(egui::UiBuilder::new().id_salt(id).max_rect(area), |ui| {
+        ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
+        crate::rtl::body(ui, |ui| draw(app, ui, t));
+    });
+    if used.response.rect.height() > 1.0 {
+        ui.add_space(9.0);
     }
 }
 
@@ -619,6 +632,17 @@ pub(crate) fn unfolded(ui: &Ui, key: &'static str, short: bool) -> bool {
     ui.data(|d| d.get_temp::<bool>(egui::Id::unique(("unfolded", key)))).unwrap_or(short)
 }
 
+/// Whether the owner, or a command, has unfolded the list `key`.
+#[cfg(test)]
+pub(crate) fn unfolded_in(ctx: &egui::Context, key: &'static str) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(("unfolded", key)))).unwrap_or_default()
+}
+
+/// Unfold the list `key`, or fold it.
+pub(crate) fn set_unfolded(ctx: &egui::Context, key: &'static str, open: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("unfolded", key)), open));
+}
+
 /// The button that unfolds that list, called `name`, with `text` on it.
 pub(crate) fn unfold(ui: &mut Ui, key: &'static str, short: bool, name: &str, text: &str, tip: &str) {
     let open = unfolded(ui, key, short);
@@ -628,7 +652,7 @@ pub(crate) fn unfold(ui: &mut Ui, key: &'static str, short: bool, name: &str, te
         widgets::tip(resp, tip);
     }
     if clicked {
-        ui.data_mut(|d| d.insert_temp(egui::Id::unique(("unfolded", key)), !open));
+        set_unfolded(ui.ctx(), key, !open);
     }
 }
 

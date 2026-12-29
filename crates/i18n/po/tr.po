@@ -433,8 +433,9 @@ msgstr "12 ay"
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
+#, fuzzy
 msgid "12-hour"
-msgstr ""
+msgstr "12 saatlik"
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
@@ -498,8 +499,9 @@ msgstr "2. MailCraft onaylandıktan sonra buraya dönüp yeniden oturum açın."
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
+#, fuzzy
 msgid "24-hour"
-msgstr ""
+msgstr "24 saatlik"
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
@@ -985,8 +987,9 @@ msgstr "Bir resim indirilemedi."
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "A picture on the web tells its sender that you opened the message, and when."
-msgstr ""
+msgstr "Web üzerindeki bir resim, gönderene iletiyi açtığınızı ve ne zaman açtığınızı bildirir."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -1008,8 +1011,9 @@ msgstr "Önizleme, özgün dosyadaki bazı içerikleri atlayabilir."
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "A program on this computer opens the file, with your permissions"
-msgstr ""
+msgstr "Dosyayı bu bilgisayardaki bir program sizin izinlerinizle açar"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -1169,8 +1173,9 @@ msgstr "Bir web adresi, e-posta adresi, telefon numarası (tel:) veya ms-setting
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "A white page, with the colours the sender chose"
-msgstr ""
+msgstr "Gönderenin seçtiği renklerle beyaz bir sayfa"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -1226,8 +1231,9 @@ msgstr "{window} süresinden eski yaklaşık {size} boyutundaki posta bu bilgisa
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Above after Up, below after Down or a click"
-msgstr ""
+msgstr "Yukarı oktan sonra üstteki, Aşağı oktan veya tıklamadan sonra alttaki"
 
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
@@ -1343,8 +1349,9 @@ msgstr "Hesaplar"
 
 #. interface, name
 #: crates/ui-egui/src/options.rs
+#, fuzzy
 msgid "Accounts and sync"
-msgstr ""
+msgstr "Hesaplar ve eşitleme"
 
 #. interface, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -1818,8 +1825,9 @@ msgstr "Kimlik sağlayıcınızın alan adı dışındaki adresleri onaylayın v
 
 #. interface
 #: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
 msgid "Alerts say only that mail arrived or a reminder is due"
-msgstr ""
+msgstr "Uyarılar yalnızca posta geldiğini veya bir anımsatıcının zamanının geldiğini söyler"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -2401,8 +2409,9 @@ msgstr "Uygulama (istemci) kimliği"
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "Application IDs"
-msgstr ""
+msgstr "Uygulama kimlikleri"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/ribbon.rs
@@ -2604,8 +2613,9 @@ msgstr "Randevu Penceresi"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "Appointments and meetings"
-msgstr ""
+msgstr "Randevular ve toplantılar"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
@@ -2709,8 +2719,9 @@ msgstr "Alıcıların gördüğü gibi"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "As you type"
-msgstr ""
+msgstr "Yazarken"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3044,8 +3055,9 @@ msgstr "{name} için ek seçenekleri"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Attachment preview warnings"
-msgstr ""
+msgstr "Ek önizleme uyarıları"
 
 #. android, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/mail.rs crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/options/reading.rs
@@ -4049,8 +4061,9 @@ msgstr "Sertifikalar"
 
 #. interface
 #: crates/ui-egui/src/options/security.rs
+#, fuzzy
 msgid "Certificates and keys"
-msgstr ""
+msgstr "Sertifikalar ve anahtarlar"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -4806,8 +4819,9 @@ msgstr "Renk"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "Colours"
-msgstr ""
+msgstr "Renkler"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
@@ -5525,8 +5539,9 @@ msgstr "Ülke"
 
 #. interface
 #: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
 msgid "Counts your own Inboxes. macOS's notification settings can hide it too."
-msgstr ""
+msgstr "Kendi Gelen Kutularınızı sayar. macOS'un bildirim ayarları da bunu gizleyebilir."
 
 #. name
 #: crates/model/src/rich.rs
@@ -5596,8 +5611,9 @@ msgstr "Özel renk"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "Custom color as hex"
-msgstr ""
+msgstr "Onaltılık (hex) olarak özel renk"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
@@ -6277,8 +6293,9 @@ msgstr "Şu tarihten önce teslim etme:"
 
 #. interface
 #: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
 msgid "Dock"
-msgstr ""
+msgstr "Dock"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -6288,8 +6305,9 @@ msgstr "Yinelenmez"
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "Domains of your organisation"
-msgstr ""
+msgstr "Kuruluşunuzun etki alanları"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -6885,8 +6903,9 @@ msgstr "Görevi düzenle"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "Edit the original as part of my text"
-msgstr ""
+msgstr "Özgün iletiyi metnimin bir parçası olarak düzenle"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/ribbon.rs
@@ -7304,8 +7323,9 @@ msgstr "Bu telefonda saklanan her şey kaldırıldı."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Everything the interface does is a command: {commands} of them, for {done} of the {all} Outlook features on our list. The command line, the control channel and the MCP server run the same commands."
-msgstr ""
+msgstr "Arayüzün yaptığı her şey bir komuttur: Listemizdeki {all} Outlook özelliğinden {done} tanesi için {commands} komut vardır. Komut satırı, denetim kanalı ve MCP sunucusu da aynı komutları çalıştırır."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -7669,8 +7689,9 @@ msgstr "Yazı tipi bul"
 
 #. interface
 #: crates/ui-egui/src/options.rs
+#, fuzzy
 msgid "Find a setting"
-msgstr ""
+msgstr "Ayar bul"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -7898,8 +7919,9 @@ msgstr "Klasör adı"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Folder pane"
-msgstr ""
+msgstr "Klasör bölmesi"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -7949,8 +7971,9 @@ msgstr "Sistemi izle"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "Follow this computer's time zone"
-msgstr ""
+msgstr "Bu bilgisayarın saat dilimini izle"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs crates/ui-egui/src/reminders.rs
@@ -8008,8 +8031,9 @@ msgstr "Başka bir sağlayıcının aktarıcısı gibi kendi kullanıcı adını
 
 #. interface
 #: crates/ui-egui/src/options/security.rs
+#, fuzzy
 msgid "For checking Digital signatures. Collected from signed mail, or imported."
-msgstr ""
+msgstr "Dijital imzaları denetlemek içindir. İmzalı postalardan toplanır veya içe aktarılır."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -8043,8 +8067,9 @@ msgstr "Şimdilik otomatik yanıtlarınız değiştirilmez: {error}"
 
 #. interface
 #: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
 msgid "For reminders"
-msgstr ""
+msgstr "Anımsatıcılar için"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8054,8 +8079,9 @@ msgstr "Bu hesabın postalarının listede ve okuma bölmesindeki saatleri için
 
 #. interface
 #: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
 msgid "For your own Inboxes, while another window is in front"
-msgstr ""
+msgstr "Kendi Gelen Kutularınız için, önde başka bir pencere varken"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -8685,8 +8711,9 @@ msgstr "Google (yerleşik)"
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "Google Desktop"
-msgstr ""
+msgstr "Google Desktop"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -9198,8 +9225,9 @@ msgstr "Nasıl eklemek istersiniz?"
 
 #. interface
 #: crates/ui-egui/src/options/accent_picker.rs
+#, fuzzy
 msgid "Hue"
-msgstr ""
+msgstr "Renk tonu"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -9245,8 +9273,9 @@ msgstr "IMAP Alım İsteği"
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "IMAP accounts only. Others use Mail to keep offline, in File › Info."
-msgstr ""
+msgstr "Yalnızca IMAP hesapları içindir. Diğerleri Dosya › Bilgi içindeki Çevrimdışı tutulacak postalar ayarını kullanır."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9659,13 +9688,15 @@ msgstr "İçe aktarılıyor… {messages} / {total}"
 
 #. interface
 #: crates/ui-egui/src/security.rs
+#, fuzzy
 msgid "Import…"
-msgstr ""
+msgstr "İçe Aktar…"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "In Junk E-mail they are always shown by name"
-msgstr ""
+msgstr "Gereksiz E-posta klasöründe her zaman adlarıyla gösterilirler"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -9711,8 +9742,9 @@ msgstr "Tek tıkla"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "In replies and forwards"
-msgstr ""
+msgstr "Yanıtlarda ve iletmelerde"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -9734,8 +9766,9 @@ msgstr "Giden Kutusu'nda: zamanını bekliyor"
 
 #. interface
 #: crates/ui-egui/src/security.rs
+#, fuzzy
 msgid "In the desktop program only"
-msgstr ""
+msgstr "Yalnızca masaüstü programında"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -9901,8 +9934,9 @@ msgstr "Güncelleştirmeleri otomatik yükle"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "Instead of those in your Microsoft 365 mailbox"
-msgstr ""
+msgstr "Microsoft 365 posta kutunuzdakilerin yerine"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -10598,8 +10632,9 @@ msgstr "Saklanan ortak anahtar"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Kept for a month, so that the sender's server isn't asked again"
-msgstr ""
+msgstr "Gönderenin sunucusuna yeniden istek gönderilmemesi için bir ay saklanır"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs
@@ -10609,8 +10644,9 @@ msgstr "Saklandığı yer"
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "Kept in the system's credential store, never in the mailbox or its settings"
-msgstr ""
+msgstr "Sistemin kimlik bilgisi deposunda saklanır; posta kutusunda veya ayarlarında asla tutulmaz"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -10698,8 +10734,9 @@ msgstr "Dil"
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
+#, fuzzy
 msgid "Language and time"
-msgstr ""
+msgstr "Dil ve saat"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -11207,8 +11244,9 @@ msgstr "Bu Cihazda Tutulan Postalar"
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
+#, fuzzy
 msgid "Mail and reminders keep coming after you close the window. To quit, use the icon's menu."
-msgstr ""
+msgstr "Pencereyi kapattıktan sonra da posta ve anımsatıcılar gelmeye devam eder. Çıkmak için simgenin menüsünü kullanın."
 
 #. interface
 #: crates/ui-egui/src/close_to_tray.rs
@@ -11260,8 +11298,9 @@ msgstr "Başka bir posta kutusundaki postalar Giden Kutusu'na taşınamaz: bir s
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "Mail from these domains is not marked External"
-msgstr ""
+msgstr "Bu etki alanlarından gelen postalar Harici olarak işaretlenmez"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -11403,8 +11442,9 @@ msgstr "Rust ile sıfırdan yazılmış posta, takvim, kişiler ve görevler. ma
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
+#, fuzzy
 msgid "Mail, or what was open when MailCraft was closed"
-msgstr ""
+msgstr "Posta veya MailCraft kapatıldığında açık olan bölüm"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -12018,8 +12058,9 @@ msgstr "Okundu olarak işaretle"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Mark as read in the reading pane"
-msgstr ""
+msgstr "Okuma bölmesinde okundu olarak işaretle"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/ui-egui/src/mail_view.rs
@@ -12153,8 +12194,9 @@ msgstr "İleti Önizleme"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Message list"
-msgstr ""
+msgstr "İleti listesi"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -12194,8 +12236,9 @@ msgstr "Zaten o klasörde olan iletiler dışarıda bırakılır."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory, or in the system's credential store if you choose to remember them."
-msgstr ""
+msgstr "İletiler içlerindeki hiçbir şey çalıştırılmadan gösterilir ve bir iletinin web'de tuttuğu resimler yalnızca siz istediğinizde indirilir. Parolalar bellekte veya hatırlanmalarını seçerseniz sistemin kimlik bilgisi deposunda tutulur."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -12211,8 +12254,9 @@ msgstr "Gönderenden İletiler"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "Messages in the dark theme"
-msgstr ""
+msgstr "Koyu temada iletiler"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -12282,8 +12326,9 @@ msgstr "Microsoft 365 veya Outlook.com (yerleşik)"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "Microsoft 365, mailbox, office"
-msgstr ""
+msgstr "Microsoft 365, posta kutusu, ofis, iş yeri"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -13161,8 +13206,9 @@ msgstr "Gönderenin Etki Alanını Asla Engelleme"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Never changed on the server. Turned off, the ones you mark in MailCraft are shown."
-msgstr ""
+msgstr "Sunucuda hiçbir zaman değiştirilmez. Kapalıyken MailCraft'ta işaretledikleriniz gösterilir."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -13402,8 +13448,9 @@ msgstr "Yeni iletiler"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "New messages and replies"
-msgstr ""
+msgstr "Yeni iletiler ve yanıtlar"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt
@@ -13975,8 +14022,9 @@ msgstr "Bu adres için olağan konumlarda hiçbir sunucu yanıt vermedi. Ağ ba�
 
 #. interface
 #: crates/ui-egui/src/options.rs
+#, fuzzy
 msgid "No settings found"
-msgstr ""
+msgstr "Ayar bulunamadı"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs
@@ -14790,13 +14838,15 @@ msgstr "Açık"
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
+#, fuzzy
 msgid "On Wayland, this needs XWayland, a system tray and a restart of MailCraft."
-msgstr ""
+msgstr "Wayland'de bunun için XWayland, bir sistem tepsisi ve MailCraft'ın yeniden başlatılması gerekir."
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "On Windows, a horizontal mouse wheel does it too"
-msgstr ""
+msgstr "Windows'ta yatay fare tekerleği de bunu yapar"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -14926,8 +14976,9 @@ msgstr "Sunucu kabul ettikten sonra MailCraft onu, Dosya › Seçenekler'in izin
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
 msgid "Once you answer one, or remove a cancelled meeting, its message goes to Deleted Items"
-msgstr ""
+msgstr "Bir isteği yanıtladığınızda veya iptal edilen bir toplantıyı kaldırdığınızda iletisi Silinen Öğeler klasörüne gider"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -15375,8 +15426,9 @@ msgstr "Kendi Penceresinde Aç"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "Open in a new window"
-msgstr ""
+msgstr "Yeni pencerede aç"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -15554,8 +15606,9 @@ msgstr "Posta Eki Açılıyor"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Opening a message"
-msgstr ""
+msgstr "İleti açma"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -15847,8 +15900,9 @@ msgstr "Üst Üste Göster"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "PDF, images, open, viewer"
-msgstr ""
+msgstr "PDF, resimler, görseller, aç, görüntüleyici"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/password.rs
@@ -16370,8 +16424,9 @@ msgstr "Dosyayı Önizle"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Preview attachments"
-msgstr ""
+msgstr "Ekleri önizle"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -16399,8 +16454,9 @@ msgstr "Dosyaları yalnızca gönderene güvendiğinizde önizleyin."
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Preview lines"
-msgstr ""
+msgstr "Önizleme satırları"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -16616,8 +16672,9 @@ msgstr "Ortak klasör"
 
 #. interface
 #: crates/ui-egui/src/options/security.rs
+#, fuzzy
 msgid "Public keys"
-msgstr ""
+msgstr "Ortak anahtarlar"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -18071,8 +18128,9 @@ msgstr "S/MIME sertifikası"
 
 #. interface
 #: crates/ui-egui/src/options/security.rs
+#, fuzzy
 msgid "S/MIME, PGP, OpenPGP, signature, verify, fingerprint, import"
-msgstr ""
+msgstr "S/MIME, PGP, OpenPGP, imza, doğrula, parmak izi, içe aktar, açık anahtar, genel anahtar"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -18678,8 +18736,9 @@ msgstr "İkinci saat dilimi"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "Second time zone in the time bar"
-msgstr ""
+msgstr "Zaman çubuğunda ikinci saat dilimi"
 
 #. interface, name, ribbon location
 #: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
@@ -18933,8 +18992,9 @@ msgstr "Yanıt gönderilsin mi?"
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "Send and receive"
-msgstr ""
+msgstr "Gönderme ve alma"
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
@@ -19238,8 +19298,9 @@ msgstr "{folder} içindeki gönderenler"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Senders remembered for their pictures"
-msgstr ""
+msgstr "Resimleri için hatırlanan gönderenler"
 
 #. name
 #: crates/model/src/sync/progress.rs
@@ -19551,8 +19612,9 @@ msgstr "Birden çok metin: noktalı virgülle (;) ayırın. Herhangi birinin eş
 
 #. interface
 #: crates/ui-egui/src/options/accent_picker.rs
+#, fuzzy
 msgid "Shade"
-msgstr ""
+msgstr "Doygunluk ve parlaklık"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -19894,8 +19956,9 @@ msgstr "Daha az göster"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "Show messages on a light background"
-msgstr ""
+msgstr "İletileri açık arka plan üzerinde göster"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
@@ -20425,8 +20488,9 @@ msgstr "Oturum açıldı ancak Microsoft, MailCraft'ın {account} hesabının po
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "Signing in"
-msgstr ""
+msgstr "Oturum açma"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20550,8 +20614,9 @@ msgstr "Boyut"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "Size and movement"
-msgstr ""
+msgstr "Boyut ve hareket"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -20891,8 +20956,9 @@ msgstr "Başlangıç saati:"
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
+#, fuzzy
 msgid "Starting and closing"
-msgstr ""
+msgstr "Başlatma ve kapatma"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -21076,8 +21142,9 @@ msgstr "Sokak"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "Stronger text and edges"
-msgstr ""
+msgstr "Daha belirgin metinler ve kenarlıklar"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -21477,13 +21544,15 @@ msgstr "MailCraft geliştiricilerine neyin ters gittiğini GitHub üzerinden vey
 
 #. interface
 #: crates/ui-egui/src/sender_images.rs
+#, fuzzy
 msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
-msgstr ""
+msgstr "Gravatar'a gönderenin adresinin karma değerini, favicon.im'e ve Google'a ise alan adını bildirir. Gereksiz E-posta için asla yapılmaz."
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Tells them that you opened the message, and when. Only if your server confirms their domain, never in Junk E-mail."
-msgstr ""
+msgstr "İletiyi açtığınızı ve ne zaman açtığınızı onlara bildirir. Yalnızca sunucunuz etki alanlarını doğrularsa yapılır, Gereksiz E-posta klasöründe asla yapılmaz."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22761,8 +22830,9 @@ msgstr "Tam rapor şu konumda:"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "The greys of the dark theme"
-msgstr ""
+msgstr "Koyu temanın gri tonları"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -24784,8 +24854,9 @@ msgstr "Şu anki posta kutusu dosyasına uymuyorlar veya bir zamanlar uymadılar
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "They may still be in the system's credential store, in entries named MailCraft"
-msgstr ""
+msgstr "Hâlâ sistemin kimlik bilgisi deposunda, MailCraft adlı girdilerde bulunabilirler"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -26121,8 +26192,9 @@ msgstr "Zaman ölçeği"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "Time to undo, in the Outbox. Off sends with the next Send/Receive."
-msgstr ""
+msgstr "İletinin Giden Kutusu'nda beklediği ve geri alınabildiği süre. Kapalıyken bir sonraki Gönder/Al işleminde gönderilir."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/options/calendar.rs
@@ -26480,13 +26552,15 @@ msgstr "Kuruluşunuz tarafından kapatıldı"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
-msgstr ""
+msgstr "Kapalıyken yeni resimler asla diske yazılmaz. Zaten saklanmış olanlar siz temizleyene kadar kalır."
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "Turned off, they start in the reading pane"
-msgstr ""
+msgstr "Kapalıyken okuma bölmesinde açılırlar"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -26526,8 +26600,9 @@ msgstr "Tür"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "Type * or - for bullets, 1. or 1) for numbers, then a space"
-msgstr ""
+msgstr "Madde işaretleri için * veya -, numaralar için 1. veya 1) yazın, ardından bir boşluk bırakın"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -26633,8 +26708,9 @@ msgstr "Yazmayı Geri Al"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "Undo restores what you typed"
-msgstr ""
+msgstr "Geri Al, yazdığınızı geri getirir"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -27258,8 +27334,9 @@ msgstr "Hafta Numaraları"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "Week and hours"
-msgstr ""
+msgstr "Hafta ve saatler"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
@@ -27323,8 +27400,9 @@ msgstr "Sistem panosundaki öğe bu randevu değil"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "What is sent doesn't change"
-msgstr ""
+msgstr "Gönderilen değişmez"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -27492,8 +27570,9 @@ msgstr "MailCraft başladığında göster"
 
 #. interface
 #: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
 msgid "When new mail arrives"
-msgstr ""
+msgstr "Yeni posta geldiğinde"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
@@ -27557,8 +27636,9 @@ msgstr "Kartta anahtarın bulunduğu belirtilen yer: MailCraft bunu indirmez."
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "Where the system's setting can't be read, animations play"
-msgstr ""
+msgstr "Sistem ayarının okunamadığı yerlerde animasyonlar oynatılır"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -27778,8 +27858,9 @@ msgstr "Yanıtla Birlikte Not Yaz…"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "Write messages on a light background"
-msgstr ""
+msgstr "İletileri açık arka planda yaz"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -27825,8 +27906,9 @@ msgstr "İmzanızı yazın"
 
 #. interface, name
 #: crates/ui-egui/src/options.rs
+#, fuzzy
 msgid "Writing"
-msgstr ""
+msgstr "Yazma"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -28947,8 +29029,9 @@ msgstr "oturum açma sayfasında erişim reddedildi"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "accessibility, bold, readable"
-msgstr ""
+msgstr "erişilebilirlik, kalın, okunaklı, okunabilir"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -28976,18 +29059,21 @@ msgstr "en az bir alıcı ekleyin"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "add word, remove word, personal dictionary, spell check"
-msgstr ""
+msgstr "sözcük ekle, kelime ekle, sözcük kaldır, kelime sil, kişisel sözlük, yazım denetimi"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "alert, alarm, snooze, default"
-msgstr ""
+msgstr "uyarı, alarm, hatırlatıcı, ertele, varsayılan"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "always download pictures from, domains, images, trusted, exceptions"
-msgstr ""
+msgstr "resimleri her zaman indir, etki alanları, alan adları, resimler, görseller, güvenilen, özel durumlar, istisnalar"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -29119,13 +29205,15 @@ msgstr[1] "ve {n} tane daha, şimdi birleştirilmedi"
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "application ID, OAuth, Gmail, client ID"
-msgstr ""
+msgstr "uygulama kimliği, OAuth, Gmail, istemci kimliği, client ID"
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "application ID, OAuth, Office 365, Outlook, client ID"
-msgstr ""
+msgstr "uygulama kimliği, OAuth, Office 365, Outlook, istemci kimliği, client ID"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -29135,8 +29223,9 @@ msgstr "{date} tarihinde geldi"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "ask again, don't ask, restore"
-msgstr ""
+msgstr "yeniden sor, tekrar sor, bir daha sorma, geri yükle, sıfırla"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -29152,28 +29241,33 @@ msgstr "{index} numaralı ek, ekli bir ileti değil"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "autocorrect, autoformat, capital letters, upper case"
-msgstr ""
+msgstr "otomatik düzeltme, otomatik biçimlendirme, büyük harf, büyük harfe çevirme"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "autoformat, bullets, numbering"
-msgstr ""
+msgstr "otomatik biçimlendirme, madde işaretleri, numaralandırma, liste"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "avatar, photo, icon, logo, privacy"
-msgstr ""
+msgstr "avatar, profil resmi, fotoğraf, simge, logo, gizlilik"
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
+#, fuzzy
 msgid "background, keep running, quit, exit, minimise, minimize, notification area"
-msgstr ""
+msgstr "arka plan, çalışmaya devam et, çıkış, çık, kapat, simge durumuna küçült, bildirim alanı"
 
 #. interface
 #: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
 msgid "badge, number, app icon"
-msgstr ""
+msgstr "rozet, sayı, uygulama simgesi"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -29190,13 +29284,15 @@ msgstr "gövde {words} içerir"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "cache, disk, images, privacy, offline"
-msgstr ""
+msgstr "önbellek, disk, resimler, görseller, gizlilik, çevrimdışı"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "cache, disk, size, clear, delete, images"
-msgstr ""
+msgstr "önbellek, disk, boyut, temizle, sil, resimler, görseller"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs
@@ -29206,8 +29302,9 @@ msgstr "takvim"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "calendar week"
-msgstr ""
+msgstr "takvim haftası, hafta numarası"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs
@@ -29241,8 +29338,9 @@ msgstr "iptal edildi"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "capitals, spell check"
-msgstr ""
+msgstr "büyük harfler, yazım denetimi"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29264,8 +29362,9 @@ msgstr "kişi sunucusundaki kişilerde yapılan değişiklikler bu sürümde gö
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "check mail, refresh, interval, minutes, how often"
-msgstr ""
+msgstr "postayı denetle, e-posta kontrol, yenile, aralık, dakika, ne sıklıkla"
 
 #. what a command says
 #: crates/engine/src/cmd/send_later.rs
@@ -29317,8 +29416,9 @@ msgstr "e-postadan toplandı"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "color, blue, teal, violet, graphite, custom, hex"
-msgstr ""
+msgstr "renk, mavi, camgöbeği, turkuaz, mor, menekşe, grafit, özel, hex, onaltılık"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29376,13 +29476,15 @@ msgstr "{host} adresine ulaşılamadı: {reason}"
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "credentials, keychain, login, log in, stay signed in"
-msgstr ""
+msgstr "kimlik bilgileri, anahtar zinciri, keychain, giriş, oturum aç, oturumu açık tut"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "dark mode, night mode, light, color"
-msgstr ""
+msgstr "karanlık mod, koyu mod, gece modu, açık, renk"
 
 #. name
 #: crates/model/src/calendar.rs
@@ -29392,8 +29494,9 @@ msgstr "gün"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "delay, wait, unread, seconds"
-msgstr ""
+msgstr "gecikme, bekle, okunmamış, saniye"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29411,28 +29514,33 @@ msgstr[1] "{folder} klasörünü ve içindeki {n} iletiyi silmek ve Exchange'den
 
 #. interface
 #: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
 msgid "desktop alert, notification, popup, toast, banner, appointment, task"
-msgstr ""
+msgstr "masaüstü uyarısı, bildirim, açılır pencere, pop-up, banner, hatırlatıcı, randevu, görev"
 
 #. interface
 #: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
 msgid "desktop alert, notification, popup, toast, banner, sound"
-msgstr ""
+msgstr "masaüstü uyarısı, bildirim, açılır pencere, pop-up, banner, ses"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "dictionary, proofing"
-msgstr ""
+msgstr "sözlük, yazım denetleme, düzeltme"
 
 #. interface
 #: crates/ui-egui/src/options/security.rs
+#, fuzzy
 msgid "digital signatures and encryption, S/MIME, PGP, OpenPGP, GnuPG, sign, encrypt, decrypt, smartcard, import"
-msgstr ""
+msgstr "dijital imzalar ve şifreleme, S/MIME, PGP, OpenPGP, GnuPG, imzala, şifrele, şifre çöz, akıllı kart, içe aktar"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "digits, spell check"
-msgstr ""
+msgstr "rakamlar, sayılar, yazım denetimi"
 
 #. interface
 #: crates/ui-egui/src/compose_window.rs
@@ -29484,8 +29592,9 @@ msgstr "@{domain} alanındaki herkes"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
+#, fuzzy
 msgid "example.org"
-msgstr ""
+msgstr "example.org"
 
 #. what a command says
 #: crates/model/src/rich/body.rs
@@ -29495,8 +29604,9 @@ msgstr "beklenen ve değiştirilecek metin aynı satırda olmalıdır"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "favourites, Microsoft, folders"
-msgstr ""
+msgstr "sık kullanılanlar, favoriler, Microsoft, klasörler"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29530,8 +29640,9 @@ msgstr "birinci"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "first day of the week"
-msgstr ""
+msgstr "haftanın ilk günü"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29669,13 +29780,15 @@ msgstr "{words} adresinden"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "gesture, trackpad, touchpad, wheel"
-msgstr ""
+msgstr "hareket, dokunmatik yüzey, touchpad, trackpad, tekerlek"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "grid, slots, minutes, zoom"
-msgstr ""
+msgstr "ızgara, aralıklar, dakika, yakınlaştırma"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29727,18 +29840,21 @@ msgstr "icloud.com, me.com ve mac.com"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "images, photos, thumbnails, attached"
-msgstr ""
+msgstr "resimler, görseller, fotoğraflar, küçük resimler, ekli"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "images, remote, tracking, privacy"
-msgstr ""
+msgstr "resimler, görseller, uzak, izleme, takip, gizlilik"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "images, remote, tracking, privacy, external content"
-msgstr ""
+msgstr "resimler, görseller, uzak, izleme, takip, gizlilik, dış içerik, harici içerik"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29772,13 +29888,15 @@ msgstr "tamamlanmamış"
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "internal, external, colleagues, warning"
-msgstr ""
+msgstr "dahili, iç, harici, dış, iş arkadaşları, uyarı"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "invitation, accept, decline"
-msgstr ""
+msgstr "davet, kabul et, reddet"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -30136,8 +30254,9 @@ msgstr "{max} klasörden fazla"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "motion, movement, effects"
-msgstr ""
+msgstr "hareket, devinim, efektler"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30227,13 +30346,15 @@ msgstr "hiçbir zaman"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "next message, archive, selection"
-msgstr ""
+msgstr "sonraki ileti, arşivle, seçim"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "night mode, gray, color"
-msgstr ""
+msgstr "gece modu, gri, renk"
 
 #. what a command says
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -30711,13 +30832,15 @@ msgstr "her"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "office, day, start, end"
-msgstr ""
+msgstr "ofis, mesai, gün, başlangıç, bitiş"
 
 #. interface
 #: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
 msgid "offline, limit, keep, IMAP"
-msgstr ""
+msgstr "çevrimdışı, sınır, limit, sakla, IMAP"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30861,8 +30984,9 @@ msgstr "web'deki resimler indirilmez: resmi kaydedin ve dosyadan ekleyin"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "pop out, compose, new messages, replies, forwards"
-msgstr ""
+msgstr "ayrı pencere, oluştur, yeni iletiler, yanıtlar, iletmeler"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
@@ -30890,8 +31014,9 @@ msgstr "bir seferde en fazla {n} görev yazdırın"
 
 #. interface
 #: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
 msgid "privacy, lock screen, shared screen, notification"
-msgstr ""
+msgstr "gizlilik, kilit ekranı, paylaşılan ekran, ekran paylaşımı, bildirim"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30901,13 +31026,15 @@ msgstr "özel"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "quote, quoted text"
-msgstr ""
+msgstr "alıntı, alıntılanan metin"
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "quote, replies, forwards, inline"
-msgstr ""
+msgstr "alıntı, yanıtlar, iletmeler, satır içi"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -31180,8 +31307,9 @@ msgstr "boyut {min} KB ile {max} KB arasında"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "snippet, density, first lines, message list"
-msgstr ""
+msgstr "parça, özet, yoğunluk, ilk satırlar, ileti listesi"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
@@ -31203,13 +31331,15 @@ msgstr "MailCraft'ın orada sakladığı bir şey hâlâ duruyor olabilir: kilit
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "spell check, spellcheck, proofing, mistakes"
-msgstr ""
+msgstr "yazım denetimi, imla, düzeltme, yanlışlar, hatalar"
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
+#, fuzzy
 msgid "startup, launch, open"
-msgstr ""
+msgstr "başlangıç, başlat, aç"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -33417,13 +33547,15 @@ msgstr[1] "kez"
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
+#, fuzzy
 msgid "time format, am, pm"
-msgstr ""
+msgstr "saat biçimi, öö, ös, am, pm"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "time, year, format, received"
-msgstr ""
+msgstr "saat, yıl, biçim, alınma, alındı"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -33483,23 +33615,27 @@ msgstr "tek komut için çok fazla bayrak"
 
 #. interface
 #: crates/ui-egui/src/options/general.rs
+#, fuzzy
 msgid "translation, interface language"
-msgstr ""
+msgstr "çeviri, arayüz dili"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "travel, automatic"
-msgstr ""
+msgstr "seyahat, otomatik"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "travel, label, UTC"
-msgstr ""
+msgstr "seyahat, etiket, UTC"
 
 #. interface
 #: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
 msgid "travel, two time zones"
-msgstr ""
+msgstr "seyahat, iki saat dilimi"
 
 #. what a command says
 #: crates/engine/src/cmd/junk.rs
@@ -33509,8 +33645,9 @@ msgstr "someone@example.org gibi bir adres veya @example.org gibi bir etki alan�
 
 #. interface
 #: crates/ui-egui/src/options/writing.rs
+#, fuzzy
 msgid "undo send, delay, outbox, recall"
-msgstr ""
+msgstr "göndermeyi geri al, gecikme, giden kutusu, geri çağır"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
@@ -33520,8 +33657,9 @@ msgstr "beklenmeyen sunucu yanıtı: {reason}"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
+#, fuzzy
 msgid "unread, opened"
-msgstr ""
+msgstr "okunmamış, açılmış"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -33604,13 +33742,15 @@ msgstr "bir şey aranırken her grup bütün olarak gösterilir"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "white page, night mode, compose"
-msgstr ""
+msgstr "beyaz sayfa, gece modu, oluştur, yaz"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "white page, night mode, reading"
-msgstr ""
+msgstr "beyaz sayfa, gece modu, okuma"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -33761,8 +33901,9 @@ msgstr "sunucunuz"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
 msgid "zoom, scale, font size, bigger text, percent"
-msgstr ""
+msgstr "yakınlaştırma, ölçek, yazı tipi boyutu, daha büyük metin, yüzde"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs

@@ -614,7 +614,7 @@ pub(crate) fn drop_down_width<'a>(ui: &Ui, names: impl IntoIterator<Item = &'a s
 /// out what it offers. A value too long for it is cut, and whole in its tooltip, over `tip`.
 pub(crate) fn drop_down(
     ui: &mut Ui,
-    salt: impl egui::AsIdSalt,
+    key: impl egui::AsIdSalt,
     name: &str,
     shown: &str,
     width: f32,
@@ -627,7 +627,7 @@ pub(crate) fn drop_down(
     let resp = ui
         .allocate_ui_with_layout(vec2(width, CONTROL_H), layout, |ui| {
             drop_down_style(ui);
-            egui::ComboBox::from_id_salt(salt)
+            egui::ComboBox::from_id_salt(key)
                 .width(width)
                 .truncate()
                 .icon(chevron)

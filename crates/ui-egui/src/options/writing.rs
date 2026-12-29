@@ -122,7 +122,8 @@ fn languages(app: &MailApp) -> Vec<Choice> {
     all
 }
 
-const DICTIONARY: &str = "customDictionary";
+/// The list of the owner's own words, unfolded ([`super::set_unfolded`]).
+pub(crate) const DICTIONARY: &str = "customDictionary";
 
 /// How many words the owner has added, on the button that unfolds them.
 fn dictionary_count(app: &mut MailApp, ui: &mut Ui, row: &Row<'_>) {

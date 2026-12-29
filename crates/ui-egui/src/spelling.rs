@@ -295,6 +295,7 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
     if ui.add(egui::Button::new(tl!("Custom Dictionary…")).min_size(egui::vec2(190.0, 0.0))).clicked() {
         let _ = app.run("ui.backstage", json!({"value": true, "page": "options", "section": "writing"}));
         app.options.reveal = Some(crate::options::SPELLING);
+        crate::options::set_unfolded(ui.ctx(), crate::options::DICTIONARY, true);
         ui.close();
     }
     ui.separator();
