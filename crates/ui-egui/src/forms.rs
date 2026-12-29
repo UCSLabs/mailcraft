@@ -1588,7 +1588,7 @@ mod event {
     }
 
     /// The people an attendee line names, as it reads while nobody is typing in it: each by
-    /// name (the one on the line, or the one a contact with that address has), underlined when
+    /// name (the one on the line, or the one a contact of the owner's with that address has), underlined when
     /// it is somebody, and in red when it is neither an address nor a name that was found.
     fn names_job(s: &Session, line: &str, font: egui::FontId, t: &Tokens) -> egui::text::LayoutJob {
         let mut job = egui::text::LayoutJob::default();
@@ -1607,7 +1607,10 @@ mod event {
             let shown = |text: &str| crate::forms::kit::shown(text, 120);
             let mut name = shown(&who.name);
             if name.is_empty() && known && look_up {
-                name = s.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| c.shown_name(120)).unwrap_or_default();
+                // (Not from a public folder's address book: others may name whom they like
+                // there (#1263).)
+                let own = mailcraft_engine::cmd::contacts_remote::own_by_email(&s.mailbox, &who.email);
+                name = own.map(|c| c.shown_name(120)).unwrap_or_default();
             }
             if name.is_empty() {
                 name = shown(&who.email);

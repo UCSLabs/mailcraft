@@ -240,6 +240,11 @@ impl ContactsRoom {
         self.bytes = self.bytes.saturating_sub(before.bytes.saturating_sub(after.bytes));
     }
 
+    /// Whether this room has more of either than `other` had.
+    pub(crate) fn has_more_than(&self, other: &ContactsRoom) -> bool {
+        self.contacts > other.contacts || self.bytes > other.bytes
+    }
+
     /// A room of exact parts, for tests that need the run to run out at a known contact.
     #[cfg(test)]
     pub(crate) fn sized(contacts: usize, bytes: usize) -> ContactsRoom {
@@ -385,6 +390,9 @@ impl EventsRoom {
     fn restore(&mut self, event: &RemoteEvent) -> bool {
         let bytes = event_bytes(event);
         if self.events == 0 || bytes > self.bytes {
+            // (Cut for want of room, as a refused `spend` is: the calendar is read again with
+            // what the run has left (CodeRabbit on #3243).)
+            self.full = true;
             return false;
         }
         self.events = self.events.saturating_sub(1);

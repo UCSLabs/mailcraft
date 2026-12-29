@@ -4005,6 +4005,32 @@ fn an_ordinary_book_beyond_its_cap_does_not_take_the_number_behind_a_picked_mirr
     assert_eq!(mb.contact_folders.iter().filter(|f| f.account == 7).count(), MAX_CONTACT_FOLDERS, "Ada's books hold their cap");
 }
 
+/// An ordinary book takes a mirror's number, and a second one of the mirror's own account is refused
+/// under it: a contact of that account may be of the refused book, so it stays, as it does when the
+/// ordinary book was saved first (CodeRabbit on #3243).
+#[test]
+fn a_replaced_mirror_counts_among_the_rows_that_shared_its_number() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mirror = ContactFolder { id: 46, account: 8, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() };
+    let adas = ContactFolder { id: 46, account: 7, ..Default::default() };
+    let bobs = ContactFolder { id: 46, account: 8, remote: "own-b".into(), ..Default::default() };
+    for rows in [[&mirror, &adas, &bobs], [&adas, &mirror, &bobs]] {
+        let mut mb = Mailbox::default();
+        let ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+        let mut bob = Account { id: 8, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+        bob.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+        mb.accounts.push(ada);
+        mb.accounts.push(bob);
+        mb.contact_folders.extend(rows.into_iter().cloned());
+        let either =
+            mb.add_contact(Contact { folder: 46, origin: Origin { account: 8, id: "c-b1".into(), ..Default::default() }, ..Default::default() });
+        mb.repair();
+        assert_eq!(mb.contact_folders.iter().filter(|f| f.id == 46).map(|f| f.account).collect::<Vec<_>>(), [7]);
+        assert!(mb.contact(either).is_some(), "it may be of Bob's own book: kept");
+    }
+}
+
 /// The same with both books of one account: a contact under the number may be of either, and closing
 /// the public one would take it. It is kept on this computer (CodeRabbit on #3243).
 #[test]

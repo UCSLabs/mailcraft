@@ -367,16 +367,17 @@ fn dragged(drag: &Drag, delta: i64) -> (i64, i64) {
 }
 
 /// The name a row shows for somebody, as names are shown (#454): the one that came with the
-/// address, the one a contact with that address has (`look_up`: the contacts are looked through
-/// for it), or the address; a name that shows nothing is none.
+/// address, the one a contact of the owner's with that address has (`look_up`: the contacts are
+/// looked through for it), or the address; a name that shows nothing is none.
 fn name_of(app: &MailApp, who: &Address, look_up: bool) -> String {
     let shown = |text: &str| crate::forms::kit::shown(text, SHOWN_NAME);
     let name = shown(&who.name);
     if !name.is_empty() {
         return name;
     }
-    let contact =
-        || app.session.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| c.shown_name(SHOWN_NAME)).filter(|name| !name.is_empty());
+    // (Not from a public folder's address book: others may name whom they like there (#1263).)
+    let own = || mailcraft_engine::cmd::contacts_remote::own_by_email(&app.session.mailbox, &who.email);
+    let contact = || own().map(|c| c.shown_name(SHOWN_NAME)).filter(|name| !name.is_empty());
     look_up.then(contact).flatten().unwrap_or_else(|| shown(&who.email))
 }
 
@@ -738,6 +739,30 @@ mod tests {
 
     fn says(people: Vec<PersonSchedule>) -> FreeBusyResult {
         FreeBusyResult { schedule: Some(FreeBusy { from: MIDNIGHT, to: MIDNIGHT + 86_400, people }), ..Default::default() }
+    }
+
+    /// Others may name whom they like in a public folder's address book: a row doesn't show their
+    /// name for an address (CodeRabbit on #3243).
+    #[test]
+    fn a_row_is_not_named_from_a_public_book() {
+        use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+        let (mut app, _, _) = app();
+        let mailbox = &mut app.session.mailbox;
+        let account = mailbox.accounts[0].id;
+        mailbox.contact_folders.push(ContactFolder { id: 9_000, account, remote: "pf-1".into(), owner: FolderOwner::Public, ..Default::default() });
+        let mut contact = mailcraft_model::Contact {
+            display_name: "Head Office".into(),
+            emails: vec![mailcraft_model::Labeled::new("work", "zelda@outside.example")],
+            folder: 9_000,
+            origin: mailcraft_model::Origin { account, id: "c-1".into(), ..Default::default() },
+            ..Default::default()
+        };
+        mailbox.add_contact(contact.clone());
+        let who = Address::new("", "zelda@outside.example");
+        assert_eq!(name_of(&app, &who, true), "zelda@outside.example");
+        (contact.display_name, contact.folder, contact.origin) = ("Zelda".into(), 0, Default::default());
+        app.session.mailbox.add_contact(contact);
+        assert_eq!(name_of(&app, &who, true), "Zelda");
     }
 
     #[test]

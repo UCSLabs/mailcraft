@@ -32,7 +32,7 @@ use mailcraft_model::remote::{EventsDownload, RemoteCalendar};
 use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
 use mailcraft_model::{MAX_PUBLIC_FOLDERS, MAX_PUBLIC_LISTING, MAX_PUBLIC_NAME, PublicFolder, PublicFolderKind, Rights};
 
-use crate::directory_run::{ContactsRoom, CutCalendar, EventsRoom};
+use crate::directory_run::{BookLeft, ContactsRoom, CutCalendar, EventsRoom};
 use crate::error::ResponseCode;
 use crate::folder::{DistinguishedFolder, FindFolder, FolderId, FolderInfo};
 use crate::http::HttpExchange;
@@ -701,6 +701,32 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok(())
     }
 
+    /// Read one picked public address book with `share` of `room`, which is charged what it took.
+    async fn read_public_book(
+        &mut self,
+        request: &EwsDirectoryRequest,
+        id: FolderId,
+        picked: &PublicFolder,
+        share: ContactsRoom,
+        out: &mut EwsDirectoryResult,
+        room: &mut ContactsRoom,
+    ) -> Result<BookLeft, Asked> {
+        let folder = shown_folder(id, picked);
+        let book = RemoteContactFolder {
+            id: picked.id.clone(),
+            name: folder.display_name.clone(),
+            parent: String::new(),
+            owner: FolderOwner::Public,
+            writable: false,
+        };
+        let mut left = share;
+        self.route = self.routes.get(&picked.id).cloned();
+        let answer = self.read_book_into(request, &folder, book, None, &[], &mut left, out).await;
+        self.route = None;
+        room.take(&share, &left);
+        answer
+    }
+
     /// The public address books the owner picked, whole, beside the account's own: read-only, and
     /// named by the folder's id under an owner of their own, so none stands for one of the account's.
     async fn read_public_books(&mut self, request: &EwsDirectoryRequest, out: &mut EwsDirectoryResult, room: &mut ContactsRoom) -> Result<(), Asked> {
@@ -718,24 +744,17 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut cut = std::collections::BTreeSet::new();
         let mut short = std::collections::BTreeSet::new();
         let mut stopped = None;
+        // (Those the room cut before any contact came in, each with its download's place and the
+        // share it had.)
+        let mut empty = Vec::new();
         for (read, (at, picked)) in books.into_iter().enumerate() {
             let Some(id) = FolderId::new(&picked.id) else { continue };
-            let folder = shown_folder(id, picked);
-            let book = RemoteContactFolder {
-                id: picked.id.clone(),
-                name: folder.display_name.clone(),
-                parent: String::new(),
-                owner: FolderOwner::Public,
-                writable: false,
-            };
             let share = room.share(count.saturating_sub(read));
-            let mut left = share;
-            self.route = self.routes.get(&picked.id).cloned();
-            let answer = self.read_book_into(request, &folder, book, None, &[], &mut left, out).await;
-            self.route = None;
-            room.take(&share, &left);
-            match answer {
+            match self.read_public_book(request, id, picked, share, out, room).await {
                 Ok(rest) => {
+                    if rest.cut && out.contacts.last().is_some_and(|d| d.contacts.is_empty()) {
+                        empty.push((out.contacts.len().saturating_sub(1), at, picked, share));
+                    }
                     pending.extend(rest.pending.map(|(download, work)| (download, at, work)));
                     if rest.cut {
                         cut.insert(at);
@@ -752,6 +771,45 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 // (Its contacts stay as they were: there is no download to say otherwise.)
                 Err(_) => {
+                    out.errors
+                        .push("Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned());
+                }
+            }
+        }
+        // (One with a contact bigger than its share would get the same share at every run and hold
+        // nothing for good: it is read again with all that the others left (CodeRabbit on #3243).)
+        for (place, at, picked, share) in empty {
+            if stopped.is_some() || !room.has_more_than(&share) {
+                continue;
+            }
+            let Some(id) = FolderId::new(&picked.id) else { continue };
+            let before = out.contacts.len();
+            let answer = self.read_public_book(request, id, picked, room.share(1), out, room).await;
+            // (What this read brought stands where the empty one did.)
+            if out.contacts.len() > before {
+                out.contacts.swap_remove(place);
+                pending.retain(|(download, ..)| *download != place);
+                cut.remove(&at);
+                short.remove(&at);
+            }
+            match answer {
+                Ok(rest) => {
+                    pending.extend(rest.pending.map(|(_, work)| (place, at, work)));
+                    if rest.cut {
+                        cut.insert(at);
+                    } else if rest.short {
+                        short.insert(at);
+                    }
+                }
+                Err(Asked::Stop(stop)) => {
+                    if std::mem::take(&mut self.stopped_with_hole) {
+                        short.insert(at);
+                    }
+                    stopped = Some(stop);
+                }
+                // (What is said of it is why it couldn't be read now, not that it is too big.)
+                Err(_) => {
+                    cut.remove(&at);
                     out.errors
                         .push("Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned());
                 }

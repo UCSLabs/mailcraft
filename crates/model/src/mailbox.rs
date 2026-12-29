@@ -5745,6 +5745,12 @@ impl Mailbox {
                         public_held.insert((id, kept.account));
                         dropped_mirrors.insert(id);
                         mirror_accts.entry(id).or_default().insert(kept.account);
+                        // (A dropped row like any other: one more refused under the number
+                        // makes it shared, whichever of them was saved first (CodeRabbit on
+                        // #3243).)
+                        if !dropped_ids.insert(id) {
+                            shared_ids.insert(id);
+                        }
                         changed = true;
                         continue;
                     }

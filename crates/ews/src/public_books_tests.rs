@@ -32,6 +32,8 @@ struct Books {
     stops_list: Option<usize>,
     /// The list grows by one with each contact it goes on.
     grows: bool,
+    /// A book's list is given once: asked for again, it is turned down.
+    lists_once: bool,
     /// Each request's body, with the mailbox its routing fields name.
     asked: Mutex<Vec<(Option<String>, String)>>,
 }
@@ -39,7 +41,18 @@ struct Books {
 impl Books {
     fn new(books: Vec<(&'static str, Vec<String>)>, gone: &[&str], page: usize) -> Books {
         let gone = gone.iter().map(|id| (*id).to_owned()).collect();
-        Books { books, gone, page, stops: None, refuses: &[], stranger: None, stops_list: None, grows: false, asked: Mutex::default() }
+        Books {
+            books,
+            gone,
+            page,
+            stops: None,
+            refuses: &[],
+            stranger: None,
+            stops_list: None,
+            grows: false,
+            lists_once: false,
+            asked: Mutex::default(),
+        }
     }
 
     fn asked(&self) -> Vec<(Option<String>, String)> {
@@ -51,6 +64,10 @@ impl Books {
         if body.contains("<m:FindItem") {
             let Some((_, ids)) = self.books.iter().find(|(book, _)| named.contains(book)) else { return items_raw("", 0, true) };
             let offset = listed_from(body);
+            let listed = |asked: &str| asked.contains("<m:FindItem") && named.iter().any(|book| asked.contains(&format!("Id=\"{book}\"")));
+            if self.lists_once && offset == 0 && self.asked().iter().any(|(_, asked)| listed(asked)) {
+                return response("FindItem", &error_message("FindItem", "ErrorAccessDenied"));
+            }
             let page = &ids[offset.min(ids.len())..(offset + self.page).min(ids.len())];
             let rows: String = page.iter().map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
             return items_raw(&rows, u32::try_from(ids.len() + if self.grows { offset } else { 0 }).unwrap(), offset + self.page >= ids.len());
@@ -151,6 +168,60 @@ fn what_a_small_book_leaves_of_its_share_goes_to_a_bigger_one() {
     assert_eq!((big.contacts.len(), big.complete), (18, false), "all the small one left, and no more than the run holds");
     assert_eq!(out.errors.len(), 1, "{:?}", out.errors);
     assert!(out.errors[0].contains("1 address book(s)"), "{:?}", out.errors);
+}
+
+/// A contact bigger than its book's share: the book is read again with what the others left, so it
+/// doesn't stand empty for good, at this run or the next (CodeRabbit on #3243).
+#[test]
+fn a_contact_bigger_than_its_share_comes_in_with_what_the_others_left() {
+    let big = "b".repeat(600);
+    let server = Books::new(vec![("pf-big", vec![big.clone()]), ("pf-a", Vec::new()), ("pf-b", Vec::new()), ("pf-c", Vec::new())], &[], 512);
+    let public = vec![book("pf-big"), book("pf-a"), book("pf-b"), book("pf-c")];
+    // (By the next run it holds the contact and the others nothing; or they hold more than it does,
+    // and it is read first again.)
+    let others = |ids: &[&str]| ["pf-a", "pf-b", "pf-c"].map(|id| held(id, true, ids));
+    let first_again: Vec<BookHeld> = [held("pf-big", true, &[&big])].into_iter().chain(others(&["x", "y"])).collect();
+    for held_before in [None, Some(vec![held("pf-big", true, &[&big])]), Some(first_again)] {
+        let request = EwsDirectoryRequest { public: public.clone(), contact_held: held_before, ..request() };
+        let out = read(&server, &request, &mut ContactsRoom::sized(100, 4_000), &[], 0);
+        let read_book = of(&out, "pf-big");
+        assert_eq!((read_book.contacts.len(), read_book.complete), (1, true), "{:?}", out.errors);
+        assert_eq!(out.contacts.len(), 4, "each book is told once");
+        assert!(out.errors.is_empty(), "{:?}", out.errors);
+    }
+}
+
+/// The book read again still has its confirmation to come, and that is asked once: a contact held
+/// here that neither read's listing names goes (CodeRabbit on #3243).
+#[test]
+fn a_book_read_again_is_confirmed_once() {
+    let listed = vec!["b".repeat(600), "c".repeat(600), "d".repeat(600)];
+    let server = Books::new(vec![("pf-big", listed), ("pf-a", Vec::new()), ("pf-b", Vec::new()), ("pf-c", Vec::new())], &["gone-id"], 2);
+    let others = ["pf-a", "pf-b", "pf-c"].map(|id| held(id, true, &["x", "y"]));
+    let request = EwsDirectoryRequest {
+        public: vec![book("pf-big"), book("pf-a"), book("pf-b"), book("pf-c")],
+        contact_held: Some([held("pf-big", true, &["gone-id"])].into_iter().chain(others).collect()),
+        ..request()
+    };
+    let out = read(&server, &request, &mut ContactsRoom::sized(100, 5_000), &[], 8);
+    let big = of(&out, "pf-big");
+    assert_eq!((big.contacts.len(), big.complete), (3, true), "{:?}", out.errors);
+    assert_eq!(big.gone, ["gone-id"]);
+    assert_eq!(server.asked().iter().filter(|(_, body)| body.contains("Id=\"gone-id\"")).count(), 1);
+    assert_eq!(out.contacts.len(), 4, "each book is told once");
+}
+
+/// A book that can't be read the second time is said to be that, not too big for the run as well.
+#[test]
+fn a_book_that_cannot_be_read_again_is_told_of_once() {
+    let big = "b".repeat(600);
+    let mut server = Books::new(vec![("pf-big", vec![big]), ("pf-a", Vec::new())], &[], 512);
+    server.lists_once = true;
+    let request = EwsDirectoryRequest { public: vec![book("pf-big"), book("pf-a")], ..request() };
+    let out = read(&server, &request, &mut ContactsRoom::sized(100, 2_000), &[], 0);
+    assert!(!of(&out, "pf-big").complete);
+    assert_eq!(out.errors.len(), 1, "{:?}", out.errors);
+    assert!(out.errors[0].contains("may be gone"), "{:?}", out.errors);
 }
 
 /// A run that holds all it may asks nothing more of the server: each book is told as unread, and

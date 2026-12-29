@@ -67,8 +67,21 @@ fn each_folder_is_named_for_whose_it_is() {
     assert_eq!(name(shared), "bo@example.org's shared contacts");
     assert_eq!(folder_name(mailbox, 0), "On this computer");
     assert_eq!(folder_name(mailbox, 9_999_999), "On this computer");
-    // A person known by name is named.
+    // Not by what a public folder's address book calls that address, where others may name whom
+    // they like (CodeRabbit on #3243).
     let mut w = w;
+    let mailbox = &mut w.state_mut().session.mailbox;
+    let book = mailcraft_model::contact_sync::ContactFolder { id: 9_000, account: ada, remote: "pf-1".into(), ..Default::default() };
+    mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder { owner: FolderOwner::Public, ..book });
+    mailbox.add_contact(mailcraft_model::Contact {
+        display_name: "Head Office".into(),
+        emails: vec![mailcraft_model::Labeled::new("work", "bo@example.org")],
+        folder: 9_000,
+        origin: mailcraft_model::Origin { account: ada, id: "c-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    assert_eq!(folder_name(mailbox, mailbox.contact(shared).unwrap().folder), "bo@example.org's shared contacts");
+    // A person known by name is named.
     w.state_mut().execute("people.new", json!({"first": "Bo", "last": "Baker", "email": "bo@example.org", "folder": 0})).unwrap();
     let mailbox = &w.state().session.mailbox;
     assert_eq!(folder_name(mailbox, mailbox.contact(shared).unwrap().folder), "Bo Baker's shared contacts");

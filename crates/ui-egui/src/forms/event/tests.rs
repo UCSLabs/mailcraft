@@ -939,6 +939,31 @@ fn names_on_the_attendee_lines_are_checked_as_the_composer_checks_them() {
     assert!(names_job(&s, &junk, egui::FontId::default(), &t).text.chars().count() < 200_000);
 }
 
+/// Others may add whom they like to a public folder's address book, under any name: a line doesn't
+/// show their name for an address (CodeRabbit on #3243).
+#[test]
+fn an_attendee_is_not_named_from_a_public_book() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let mut s = session();
+    let account = s.mailbox.accounts[0].id;
+    s.mailbox.contact_folders.push(ContactFolder { id: 9_000, account, remote: "pf-1".into(), owner: FolderOwner::Public, ..Default::default() });
+    let mut contact = mailcraft_model::Contact {
+        display_name: "Head Office".into(),
+        emails: vec![mailcraft_model::Labeled::new("work", "zelda@outside.example")],
+        folder: 9_000,
+        origin: mailcraft_model::Origin { account, id: "c-1".into(), ..Default::default() },
+        ..Default::default()
+    };
+    s.mailbox.add_contact(contact.clone());
+    let t = crate::theme::Tokens::light();
+    let shown = |s: &Session| names_job(s, "zelda@outside.example", egui::FontId::default(), &t).text;
+    assert_eq!(shown(&s), "zelda@outside.example");
+    // One of the owner's own with that address names it.
+    (contact.display_name, contact.folder, contact.origin) = ("Zelda".into(), 0, Default::default());
+    s.mailbox.add_contact(contact);
+    assert_eq!(shown(&s), "Zelda");
+}
+
 #[test]
 fn one_occurrence_shows_on_its_own_day_and_is_saved_as_that_one() {
     let mut s = session();

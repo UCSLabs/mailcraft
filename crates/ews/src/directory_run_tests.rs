@@ -4776,3 +4776,16 @@ fn an_item_refused_in_one_calendar_leaves_the_next_its_confirmations() {
     let batch = directory::GET_BATCH;
     assert_eq!(*server.0.lock().unwrap(), [2, 1, 2, 1, 1, batch, 1, 2, 1, 1, batch, 1, 2], "how many items each request asked for");
 }
+
+/// A master that stepped aside and no longer fits leaves the room full, as a refused event does, so
+/// its calendar is read again with what the run has left (CodeRabbit on #3243).
+#[test]
+fn a_master_that_cannot_come_back_leaves_the_room_full() {
+    let small = RemoteEvent::default();
+    let big = RemoteEvent { title: "t".repeat(10_000), ..Default::default() };
+    let mut room = EventsRoom::for_tests(3, event_bytes(&small) * 2);
+    assert!(!room.spent());
+    assert!(!room.restore(&big), "it doesn't fit");
+    assert!(room.spent(), "so the run says it was full");
+    assert!(room.restore(&small), "one that fits still comes back");
+}

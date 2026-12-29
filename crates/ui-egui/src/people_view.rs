@@ -993,8 +993,9 @@ pub(crate) fn folder_name_in_account(mailbox: &Mailbox, folder: Id) -> String {
     }
 }
 
-/// Who `address` is, for a folder's name: the account (a shared mailbox) or the contact of that
-/// address by name, else the address.
+/// Who `address` is, for a folder's name: the account (a shared mailbox) or the contact of the
+/// owner's with that address by name, else the address. (Not from a public folder's address book:
+/// others may name whom they like there, #1263.)
 fn who(mailbox: &Mailbox, address: &str) -> String {
     let named = |name: &str| Some(one_line(name, 80)).filter(|n| !n.is_empty());
     mailbox
@@ -1002,7 +1003,7 @@ fn who(mailbox: &Mailbox, address: &str) -> String {
         .iter()
         .find(|a| a.email.trim().eq_ignore_ascii_case(address.trim()))
         .and_then(|a| named(&a.name))
-        .or_else(|| mailbox.contact_by_email(address).and_then(|c| named(&c.name())))
+        .or_else(|| mailcraft_engine::cmd::contacts_remote::own_by_email(mailbox, address).and_then(|c| named(&c.name())))
         .unwrap_or_else(|| one_line(address, 200))
 }
 
