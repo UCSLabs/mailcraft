@@ -25,6 +25,7 @@ use mailcraft_model::Message;
 
 use super::Place;
 use super::colors::Paper;
+use super::gif;
 use super::images::{self, Picture, Pictures, Remote};
 use super::layout::{Glue, ItemKind, Laid, PIECE_CHARS, PlaceholderItem, TextItem, TextLink, cut};
 use super::remote::Access;
@@ -91,6 +92,16 @@ impl Doc {
     /// The same for a body of a width and a theme (`env`): the message's `@media` is tested
     /// against it.
     pub fn of_in(message: &Message, can_download: bool, env: Env) -> Doc {
+        Doc::read(message, can_download, env, false)
+    }
+
+    /// The same as `place` shows it: where a message is read ([`Place::is_read`]), the addresses
+    /// its HTML has as ordinary text are links (#3259), as they are in a plain-text one.
+    fn at(place: Place, message: &Message, can_download: bool, env: Env) -> Doc {
+        Doc::read(message, can_download, env, place.is_read())
+    }
+
+    fn read(message: &Message, can_download: bool, env: Env, link_addresses: bool) -> Doc {
         let lists: Arc<[String]> = message.body.html.as_deref().map(mailcraft_html::media_lists).unwrap_or_default().into();
         let responsive = !lists.is_empty();
         let parsed = message.body.html.as_deref().map(|html| mailcraft_html::parse_in(html, &env));
@@ -99,7 +110,12 @@ impl Doc {
         let shows =
             |blocks: &[Block]| mailcraft_html::shows_html(blocks, &message.body.text, can_download, |src| images::attachment(message, src).is_some());
         let (blocks, sender_dark, from_text) = match parsed {
-            Some(read) if shows(&read.blocks) => (read.blocks, read.dark_design, false),
+            Some(mut read) if shows(&read.blocks) => {
+                if link_addresses {
+                    mailcraft_html::link_addresses(&mut read.blocks);
+                }
+                (read.blocks, read.dark_design, false)
+            }
             _ => (mailcraft_html::text_blocks(&message.body.text), false, true),
         };
         Doc { lists, responsive, sender_dark, from_text, ..Doc::from_blocks(blocks) }
@@ -222,9 +238,9 @@ struct Key {
     /// The colour of a link that names none ([`super::colors`]): it follows the accent, so
     /// choosing another accent lays out again.
     link: egui::Color32,
-    /// Whether kanji are drawn in their Japanese shapes ([`crate::theme::japanese_preferred`],
-    /// #1870): the faces change but not their generation, so turning it on or off lays out again.
-    japanese: bool,
+    /// Which region's shapes the Han characters are drawn in ([`crate::theme::cjk_preferred`],
+    /// #1870, #3358): the faces change but not their generation, so changing it lays out again.
+    cjk: Option<crate::theme::Cjk>,
     /// The display scale and the height of a line of text, as bits: the fonts or the zoom changed.
     scale: u32,
     line: u32,
@@ -318,9 +334,11 @@ impl Store {
         let index = match self.entries.iter().position(|e| e.place == place && shows(e)) {
             Some(index) => index,
             None => {
-                // The body may be known from the other place it is shown in.
-                let doc =
-                    self.entries.iter().find(|e| shows(e) && (!e.doc.responsive || e.look == Look::of(&e.doc.lists, env))).map(|e| e.doc.clone());
+                // The body may be known from the other place it is shown in, when both have the
+                // same links ([`Doc::at`]).
+                let known =
+                    |e: &Entry| e.place.is_read() == place.is_read() && shows(e) && (!e.doc.responsive || e.look == Look::of(&e.doc.lists, env));
+                let doc = self.entries.iter().find(|e| known(e)).map(|e| e.doc.clone());
                 // What was kept here of this message before it changed is of no use any more.
                 self.entries.retain(|e| e.place != place || e.message.id != message.id || message.id == 0);
                 let (kept, room) = match place {
@@ -341,7 +359,7 @@ impl Store {
                 {
                     self.made += usize::from(doc.is_none());
                 }
-                let doc = doc.unwrap_or_else(|| Arc::new(Doc::of_in(message, can_download, env)));
+                let doc = doc.unwrap_or_else(|| Arc::new(Doc::at(place, message, can_download, env)));
                 let look = Look::of(&doc.lists, env);
                 self.entries.push(Entry {
                     message: message.clone(),
@@ -413,7 +431,7 @@ impl Entry {
             Some(doc) => doc,
             None => {
                 made = 1;
-                let fresh = Arc::new(Doc::of_in(message, can_download, env));
+                let fresh = Arc::new(Doc::at(self.place, message, can_download, env));
                 // A look that has the blocks of the one in use keeps them, and what is laid out
                 // and selected in them.
                 if fresh.blocks == self.doc.blocks && fresh.sender_dark == self.doc.sender_dark { self.doc.clone() } else { fresh }
@@ -516,7 +534,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     let width = ((ui.available_width().min(super::MAX_TEXT_WIDTH) / WIDTH_STEP).floor() * WIDTH_STEP).max(1.0);
     // Links whose text names one place and which go to another wear a mark (#508); not in a
     // quote or a preview, which are the owner's own.
-    let flagged = if matches!(place, Place::Pane | Place::Window(_)) { super::warnings::mismatched(app, message) } else { Vec::new() };
+    let flagged = if place.is_read() { super::warnings::mismatched(app, message) } else { Vec::new() };
     let store = Store::of(&ctx);
     let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
     #[cfg(test)]
@@ -565,7 +583,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         light: light && Tokens::get(&ctx).dark,
         high_contrast: t.high_contrast,
         link: t.accent_text,
-        japanese: crate::theme::japanese_preferred(&ctx),
+        cjk: crate::theme::cjk_preferred(&ctx),
         scale: ctx.pixels_per_point().to_bits(),
         line: ctx.fonts_mut(|f| f.row_height(&regular(super::layout::BASE_SIZE))).to_bits(),
         remote: showing.then(|| entry.doc.remote.iter().filter(|url| matches!(pictures.remote_peek(url), Some(Remote::Ready(_)))).count()),
@@ -755,6 +773,8 @@ pub fn layouts_begun(ctx: &egui::Context) -> usize {
 struct Hover {
     /// Where a click leads.
     link: Option<Arc<str>>,
+    /// The link goes somewhere other than its text says ([`is_flagged`]).
+    flagged: bool,
     /// What to say besides: where a picture that is not shown would have come from.
     note: Option<String>,
 }
@@ -796,6 +816,8 @@ pub fn paint(
     let pointer = click.or(response.hover_pos());
     let mut hover = None;
     let mut on_picture = false;
+    // The GIF a click would play or stop, and whether it plays.
+    let mut gif_under = None;
     let mut pictures = None;
     // What is left of the copies of pictures behind boxes this frame may paint.
     let mut copies_left = super::backdrop::MAX_FRAME_TILES;
@@ -819,15 +841,15 @@ pub fn paint(
             ItemKind::Text(text) => {
                 let mut galley = ctx.fonts_mut(|f| f.layout_job((*text.job).clone()));
                 let at = pos2(rect.min.x + text.anchor, rect.min.y);
-                if let Some(link) = over.and_then(|p| link_under(text, &galley, p - at)) {
-                    hover = Some(Hover { link: Some(link), note: None });
+                if let Some(link) = over.and_then(|p| link_at(text, &galley, p - at)) {
+                    hover = Some(Hover { link: Some(Arc::clone(&link.url)), flagged: is_flagged(link, flagged), note: None });
                 }
                 if let (Some(marks), Some(part)) = (&marks, part(text.chars as usize)) {
                     marks.text(&mut galley, part);
                 }
                 if !flagged.is_empty() {
                     for link in &text.links {
-                        if super::warnings::is_mismatched(&link.url, flagged) {
+                        if is_flagged(link, flagged) {
                             for r in char_rects(&galley, &link.range) {
                                 painter.rect_stroke(
                                     r.translate(at.to_vec2()).expand(1.5),
@@ -839,6 +861,7 @@ pub fn paint(
                         }
                     }
                 }
+                text.raised.paint_under(&painter, at);
                 if let Some(halo) = text.halo {
                     // A thin edge round each letter over a picture (`TextItem::halo`).
                     for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-0.7, -0.7), (0.7, -0.7), (-0.7, 0.7), (0.7, 0.7)] {
@@ -850,6 +873,7 @@ pub fn paint(
                     crate::search_marks::tint_galley(&mut galley, ranges, t.find_highlight);
                 }
                 painter.galley(at, Arc::clone(&galley), t.text);
+                text.raised.paint_over(&painter, at);
                 paint_link_underlines(&painter, at, &galley, &text.links);
             }
             ItemKind::Picture(picture) => {
@@ -873,8 +897,22 @@ pub fn paint(
                     picture_seg = Some(item.seg as usize);
                     picture_hit = Some(picture);
                 }
-                if over.is_some() && (picture.link.is_some() || !picture.alt.is_empty()) {
-                    hover = Some(Hover { link: picture.link.clone(), note: (!picture.alt.is_empty()).then(|| picture.alt.clone()) });
+                // A GIF that moves has a circle saying so, and a click there plays it (#3227).
+                let plays = store.lock().unwrap_or_else(|e| e.into_inner()).plays(&picture.data);
+                // (In one that is a link, a click beside the circle still follows it.)
+                let on_gif = plays.zip(over).is_some_and(|(playing, at)| gif::takes(rect, playing && picture.link.is_none(), at));
+                if plays == Some(false) {
+                    gif::paint_circle(&painter, rect, on_gif);
+                }
+                if let Some(playing) = plays.filter(|_| on_gif) {
+                    gif_under = Some((picture.data.clone(), playing));
+                    hover = Some(Hover { link: None, flagged: false, note: Some(gif::tip(playing).to_string()) });
+                } else if over.is_some() && (picture.link.is_some() || !picture.alt.is_empty()) {
+                    hover = Some(Hover {
+                        link: picture.link.clone(),
+                        flagged: picture.link.as_deref().is_some_and(|url| super::warnings::is_mismatched(url, flagged)),
+                        note: (!picture.alt.is_empty()).then(|| picture.alt.clone()),
+                    });
                 }
             }
             ItemKind::Backdrop(behind) => {
@@ -903,7 +941,11 @@ pub fn paint(
                 }
                 on_picture |= over.is_some();
                 if over.is_some() {
-                    hover = Some(Hover { link: placeholder.link.clone(), note: Some(placeholder_note(placeholder, access, came.as_ref())) });
+                    hover = Some(Hover {
+                        link: placeholder.link.clone(),
+                        flagged: placeholder.link.as_deref().is_some_and(|url| super::warnings::is_mismatched(url, flagged)),
+                        note: Some(placeholder_note(placeholder, access, came.as_ref())),
+                    });
                 }
             }
         }
@@ -915,7 +957,7 @@ pub fn paint(
     if dragging {
         ctx.set_cursor_icon(egui::CursorIcon::Text);
     } else if response.hovered() {
-        if link.is_some() {
+        if link.is_some() || gif_under.is_some() {
             ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
         } else if !on_picture {
             ctx.set_cursor_icon(egui::CursorIcon::Text);
@@ -924,6 +966,10 @@ pub fn paint(
     // One click follows a link. A drag that began on it selected instead; so do the second and
     // third click of a row, and a click with Shift moves the end of what is selected.
     let followed = link.clone().filter(|_| click.is_some() && !ui.input(|i| i.modifiers.shift));
+    // A click on a GIF plays it or stops it; the second click of a double click is not another.
+    if let Some((data, _)) = gif_under.filter(|_| click.is_some() && !response.double_clicked() && !response.triple_clicked()) {
+        Pictures::of(&ctx).lock().unwrap_or_else(|e| e.into_inner()).play_or_stop(&ctx, &data);
+    }
     // The menu: Copy and Select All, and for the link it was asked for on, its address.
     let mut asked = None;
     if let Some(state) = state {
@@ -966,7 +1012,7 @@ pub fn paint(
             // A link is shown with where it really leads: the host it goes to, then the start of
             // its address, not a tracking address of a thousand characters over the message.
             if let Some(url) = &link {
-                if super::warnings::is_mismatched(url, flagged) {
+                if hover.flagged {
                     ui.label(egui::RichText::new(tl!("This link goes somewhere other than its text says.")).color(t.orange).strong());
                 }
                 ui.label(link_tip(url));
@@ -1061,9 +1107,11 @@ fn char_rects(galley: &egui::Galley, range: &std::ops::Range<usize>) -> Vec<Rect
 }
 
 /// Draw each link just below its glyphs' baseline. egui's underline follows the bottom of
-/// the line box, which includes the extra spacing of a message's line height.
+/// the line box, which includes the extra spacing of a message's line height. The spans of one
+/// link have one line on a row, under the lowest of them: it goes on under a superscript.
 pub(super) fn paint_link_underlines(painter: &egui::Painter, at: egui::Pos2, galley: &egui::Galley, links: &[TextLink]) {
     let mut links = links.iter().peekable();
+    let below = |g: &egui::epaint::text::Glyph| g.pos.y + (g.font_face_height * 0.10).max(1.0);
     let mut row_start = 0;
     for row in &galley.rows {
         if links.peek().is_none() {
@@ -1072,7 +1120,9 @@ pub(super) fn paint_link_underlines(painter: &egui::Painter, at: egui::Pos2, gal
         let row_end = row_start + row.glyphs.len();
         let origin = at + row.pos.to_vec2();
         let visible = painter.clip_rect().intersects(row.rect().translate(at.to_vec2()));
-        while let Some(link) = links.peek().filter(|link| link.range.start < row_end) {
+        // Where the last span's link ends, and the height of its line on this row.
+        let mut line: Option<(usize, &Arc<str>, f32)> = None;
+        while let Some(link) = links.peek().copied().filter(|link| link.range.start < row_end) {
             let from = link.range.start.saturating_sub(row_start);
             let to = link.range.end.min(row_end).saturating_sub(row_start);
             if visible
@@ -1080,7 +1130,21 @@ pub(super) fn paint_link_underlines(painter: &egui::Painter, at: egui::Pos2, gal
                 && let Some(glyphs) = row.glyphs.get(from..to)
                 && let (Some(first), Some(last)) = (glyphs.first(), glyphs.last())
             {
-                let y = glyphs.iter().map(|g| g.pos.y + (g.font_face_height * 0.10).max(1.0)).fold(0.0, f32::max);
+                let y = match line {
+                    Some((end, url, y)) if end == link.range.start && *url == link.url => y,
+                    _ => {
+                        let mut end = link.range.start;
+                        for next in links.clone().take_while(|next| next.underlined && next.url == link.url && next.range.start < row_end) {
+                            if next.range.start != end {
+                                break;
+                            }
+                            end = next.range.end;
+                        }
+                        let own = row.glyphs.get(from..end.min(row_end).saturating_sub(row_start)).unwrap_or(glyphs);
+                        own.iter().map(below).fold(0.0, f32::max)
+                    }
+                };
+                line = Some((link.range.end, &link.url, y));
                 painter.line_segment([origin + vec2(first.pos.x, y), origin + vec2(last.max_x(), y)], Stroke::new(1.0, link.ink));
             }
             if link.range.end > row_end {
@@ -1093,9 +1157,22 @@ pub(super) fn paint_link_underlines(painter: &egui::Painter, at: egui::Pos2, gal
 }
 
 /// The link of a laid-out text that a point (from the text's origin) is on.
-pub fn link_under(text: &TextItem, galley: &egui::Galley, point: egui::Vec2) -> Option<Arc<str>> {
+fn link_at<'a>(text: &'a TextItem, galley: &egui::Galley, point: egui::Vec2) -> Option<&'a TextLink> {
     let index = char_at(galley, point)?;
-    text.links.iter().find(|link| link.range.contains(&index)).map(|link| Arc::clone(&link.url))
+    text.links.iter().find(|link| link.range.contains(&index))
+}
+
+/// Where [`link_at`] leads, for tests.
+#[cfg(test)]
+pub fn link_under(text: &TextItem, galley: &egui::Galley, point: egui::Vec2) -> Option<Arc<str>> {
+    link_at(text, galley, point).map(|link| Arc::clone(&link.url))
+}
+
+/// Whether a link wears the mark of one that goes somewhere other than its text says: its address
+/// is one of `flagged`, and it is the sender's. One MailCraft made of an address in the text
+/// (#3259) says where it goes, though a link of the sender's to the same place may not.
+pub(super) fn is_flagged(link: &TextLink, flagged: &[String]) -> bool {
+    !link.found && super::warnings::is_mismatched(&link.url, flagged)
 }
 
 /// A list bullet: a disc, a ring or a square by the depth of the list, as in a browser.

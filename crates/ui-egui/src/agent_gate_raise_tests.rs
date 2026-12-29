@@ -363,6 +363,25 @@ fn windows_an_agent_opens_while_its_question_is_up_wait_for_the_answer() {
     assert_eq!((after.made, after.raised), (2, 0), "once answered, both open");
 }
 
+/// The calendar in a window of its own (#287) waits too, whether an agent or the owner opens it, and
+/// the main window, with the question, is asked forward in its stead.
+#[test]
+fn a_calendar_window_waits_for_the_question_too() {
+    for agent in [true, false] {
+        let mut h = host();
+        h.question();
+        h.post(agent, "view.newWindow", json!({"module": "calendar"}));
+        let up = h.passes(5);
+        assert_eq!(h.answered().unwrap_or_default()["ok"], true, "agent: {agent}");
+        assert_eq!((up.made, up.raised), (0, 1), "it isn't made over the question (agent: {agent})");
+        assert_eq!(h.app.asking.len(), 1);
+
+        answer(&mut h.app, false);
+        let after = h.passes(3);
+        assert_eq!((after.made, after.raised), (1, 0), "once answered, it opens (agent: {agent})");
+    }
+}
+
 /// The owner, in a message's window while an agent's question is up, starts a Reply there: its
 /// window, which would have come to the front with the keyboard over the main window, waits too,
 /// and the main window, with the question, is asked to come forward in its stead, once, so the

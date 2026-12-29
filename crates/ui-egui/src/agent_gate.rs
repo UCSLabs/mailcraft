@@ -7,13 +7,14 @@
 //! question over the window ("An agent wants to send …"), whose default answer is no. It runs
 //! only on the owner's yes; nobody's answer within [`WAIT_MS`] is a no, and one that waited behind
 //! another question and comes up with less left has [`LEAST_MS`] from then, up to [`LAST_MS`]. The
-//! main window, where the question is, is asked to come forward for each question, and no message
-//! or appointment window of its own is made while one is up, unless it has something to save or
-//! send, or keeps MailCraft from quitting (`windows::show_native`, #2233). The question is held for
-//! [`HOLD`] once it is on the screen, after the main window comes forward or gets the keyboard,
-//! and while keys and clicks keep coming, so that a run of keys meant for where the owner was
-//! working answers it neither yes nor no; after a second with none, the keys that answered it
-//! before do again. While a question is up, no input from the control channel reaches the window.
+//! main window, where the question is, is asked to come forward for each question, and no other
+//! window (a message's, an appointment's, the calendar's) is made while one is up, unless it has
+//! something to save or send, or keeps MailCraft from quitting (`windows::show_native`, #2233). The
+//! question is held for [`HOLD`] once it is on the screen, after the main window comes forward or
+//! gets the keyboard, and while keys and clicks keep coming, so that a run of keys meant for where
+//! the owner was working answers it neither yes nor no; after a second with none, the keys that
+//! answered it before do again. While a question is up, no input from the control channel reaches
+//! the window.
 //! Other agent commands still run, and the yes reaches only what the question showed
 //! ([`agent::bind`], kept in the question's own record with the windows as they were): what
 //! changed meanwhile makes it do nothing.
@@ -350,6 +351,10 @@ fn overwrites(app: &MailApp, id: &str, params: &Value) -> Option<String> {
     if matches!(id, "file.new" | "file.open") && app.waits_for_save() {
         return Some(format!("`{id}` would wait for the mailbox to be saved first; nothing was done. Try again in a moment"));
     }
+    // (A form is set aside while the command runs, so that the command itself wouldn't see it.)
+    if crate::windows::takes_the_dialog(app, id) {
+        return Some(format!("`{id}` would close the window that has a dialog open; nothing was done. Try again once the owner has closed it"));
+    }
     let item = changing_in_the_dialog(app)?;
     (matches!(id, "file.new" | "file.open") || crate::windows::takes_away(app, id, params, item)).then(|| {
         format!(
@@ -381,7 +386,7 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
         return err(e);
     }
     let said_yes = params.get("unsaved").is_some_and(|v| !v.is_null());
-    let asked = matches!(id, "ui.closeDialog" | "ui.dialog") && said_yes;
+    let asked = said_yes && (matches!(id, "ui.closeDialog" | "ui.dialog") || id == "ui.closeWindow" && crate::windows::closes_dialog(app, &params));
     let owners = match &app.dialog {
         Some(crate::dialogs::Dialog::Form(form)) if form.changed() && !asked => app.dialog.take(),
         _ => None,
@@ -398,6 +403,10 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
     app.session.only_shown = only;
     let owner = app.windows.dialog_for;
     let r = app.execute(id, params);
+    // (The owner said yes to this one already.)
+    if asked && id == "ui.dialog" && r.is_ok() {
+        app.show_next_dialog();
+    }
     app.session.agent = None;
     app.session.owner_changing = Vec::new();
     app.session.only_shown = None;
@@ -405,8 +414,8 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
         // The form was only set aside. A dialog the command opened is not shown, and the form
         // is still the one its window had open.
         let opened = app.dialog.replace(form);
-        if let Some(compose) = owner {
-            app.windows.claim_dialog(compose);
+        if let Some(owner) = owner {
+            app.windows.claim_dialog(owner);
         }
         if let Some(opened) = opened {
             return err(format!(
