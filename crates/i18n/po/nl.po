@@ -72,6 +72,11 @@ msgstr "„{name}” bevat wijzigingen die niet zijn opgeslagen. Wilt u deze ops
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "\"{name}\" is kept by the server of {who}. Changes made here are not sent back yet, so it can't be merged here."
 msgstr "„{name}” wordt bewaard door de server van {who}. Wijzigingen die hier worden gemaakt, worden nog niet teruggestuurd, dus die kan hier niet worden samengevoegd."
@@ -5136,6 +5141,11 @@ msgstr "{name} kon niet worden bijgewerkt: {why}. De huidige inhoud blijft."
 #, fuzzy
 msgid "Couldn't update: {why}. What it held stays."
 msgstr "Bijwerken is mislukt: {why}. De huidige inhoud blijft."
+
+#. command label
+#: crates/engine/src/cmd/people_exact.rs
+msgid "Count Exact Copies of Contacts"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -11376,6 +11386,11 @@ msgstr ""
 "samenvoegen"
 
 #. command label
+#: crates/engine/src/cmd/people_exact.rs
+msgid "Merge All Exact Copies"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/people_merge.rs
 msgid "Merge Contacts"
 msgstr "Contactpersonen samenvoegen"
@@ -11399,6 +11414,13 @@ msgid "Merge {n} Contact…"
 msgid_plural "Merge {n} Contacts…"
 msgstr[0] "{n} contactpersoon samenvoegen…"
 msgstr[1] "{n} contactpersonen samenvoegen…"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+msgid "Merge {n} Exact Copy"
+msgid_plural "Merge All {n} Exact Copies"
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -15176,7 +15198,7 @@ msgid "Pending development"
 msgstr "In ontwikkeling"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 msgid "People"
 msgstr "Personen"
 
@@ -21281,6 +21303,11 @@ msgid "The contacts couldn't be taken in: {error}"
 msgstr "De contactpersonen konden niet worden opgehaald: {error}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: a new contact can't be put there."
@@ -26013,6 +26040,11 @@ msgstr "Wat gekopieerd of geknipt is, heeft geen tijd om op geplakt te worden"
 msgid "What was cut has changed since; cut it again to paste it"
 msgstr "Wat geknipt is, is sindsdien veranderd; knip het opnieuw om het te plakken"
 
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+msgid "What was merged into {name} is back beside it."
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/start_view.rs
 #, fuzzy
@@ -28668,6 +28700,11 @@ msgid "no calendar with id {id}"
 msgstr "geen agenda met id {id}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_exact.rs
+msgid "no contact has an exact copy"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "no contact with id {id}"
@@ -29874,7 +29911,7 @@ msgid "the connection couldn't be set up"
 msgstr "de verbinding kon niet worden opgezet"
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
+#: crates/engine/src/cmd/contacts_merge.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "the contact is gone"
 msgstr "het contact is verdwenen"

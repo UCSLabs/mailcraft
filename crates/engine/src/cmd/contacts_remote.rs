@@ -34,6 +34,9 @@
 //! once. What fails for now waits, longer after each failure, and is in the mailbox file, so it
 //! outlives a restart.
 //!
+//! **Merged.** The deletion of a contact merged into another waits until the other's server has what
+//! the merge changed of it ([`super::contacts_merge`]).
+//!
 //! What only this computer keeps never goes up: whether a contact is a favourite, its keys,
 //! where it was imported from ([`ContactField`] names what does).
 
@@ -49,7 +52,7 @@ use mailcraft_model::{AccountChoice, Contact, Id, Mailbox, Origin};
 use serde_json::{Value, json};
 
 use super::remote::{Merged, contact_from_remote, owner};
-use super::{bad, fail};
+use super::{bad, contacts_merge, fail};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Most outcomes taken from one answer, and most lines said about them.
@@ -120,7 +123,11 @@ pub(crate) fn server_copy(mailbox: &Mailbox, id: Id) -> Option<Contact> {
 /// match; an entry that waits is a change to send, unless the server refused it. Refused, with a
 /// reason, when a new note would be one too many ([`MAX_CONTACT_CHANGES`]); nothing is changed then.
 pub(crate) fn note_contact(mailbox: &mut Mailbox, id: Id, server: Option<Contact>) -> Result<(), CmdError> {
-    let server = server.filter(|s| !s.origin.id.is_empty());
+    let mut server = server.filter(|s| !s.origin.id.is_empty());
+    // (The server's copy waits for nothing: what does is with the contact here.)
+    if let Some(s) = server.as_mut() {
+        s.merge_hold = None;
+    }
     let at = mailbox.contact_changes.iter().position(|c| c.contact == id);
     let here = mailbox.contact(id).cloned();
     // A new contact that was sent, and is gone here (undone, deleted) before its server's name for
@@ -134,7 +141,7 @@ pub(crate) fn note_contact(mailbox: &mut Mailbox, id: Id, server: Option<Contact
             .is_some_and(|c| c.kind == ContactChangeKind::Create && c.sent && (here.is_none() || (back && !c.place.is_empty())))
     {
         if let Ok(c) = mailbox.contact_mut(id) {
-            c.origin = Origin::default();
+            (c.origin, c.merge_hold) = (Origin::default(), None);
         }
         return Ok(());
     }
@@ -200,6 +207,7 @@ pub(crate) fn note_contact(mailbox: &mut Mailbox, id: Id, server: Option<Contact
             None => {}
         }
     }
+    contacts_merge::release(mailbox, id);
     Ok(())
 }
 
@@ -212,6 +220,7 @@ fn has_room(mailbox: &Mailbox) -> bool {
 /// folder may be changed and there is room: a contact its server doesn't change may never be read
 /// again, so this is done whenever a folder was read, or answers may have made room.
 fn note_waiting(mailbox: &mut Mailbox) {
+    contacts_merge::settle(mailbox);
     let noted: HashSet<Id> = mailbox.contact_changes.iter().map(|c| c.contact).collect();
     let waits = |c: &&Contact| {
         !c.waiting.is_empty() && !c.waiting.to_send().is_empty() && !noted.contains(&c.id) && home(mailbox, c.folder).is_some_and(|f| f.writable)
@@ -284,7 +293,10 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
             mailbox.contacts.remove(&id);
         }
     };
+    let mut unmerged: Vec<Id> = Vec::new();
     for id in touched.changed_contacts() {
+        contacts_merge::after_undo(mailbox, now, touched, *id);
+        let merged: Vec<Id> = mailbox.contact(*id).and_then(|c| c.merge_hold.as_deref()).into_iter().flat_map(|h| &h.copies).map(|c| c.id).collect();
         // Of a contact the step changed, only the fields it changed go back: what a server
         // changed since in the others, and the server's key for it, stay as they are now.
         if let (Some(fields), Some(cur)) = (touched.contact_fields(*id), now.contact(*id))
@@ -310,13 +322,22 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
         if differs && (shut(mailbox) || shut(now)) && !waits(now, *id) {
             keep(mailbox, *id);
             read_only_kept += 1;
+            unmerged.extend(merged);
         } else if note_contact(mailbox, *id, server_copy(now, *id)).is_err() {
             // No room to tell its server: this contact stays as it is now (with what waits for
             // it already), rather than undone here and not there.
             keep(mailbox, *id);
             no_room += 1;
+            unmerged.extend(merged);
         }
     }
+    // A merge done again that the kept contact couldn't take: nothing is merged into it.
+    for id in unmerged.into_iter().filter(|id| now.contact(*id).is_some()) {
+        keep(mailbox, id);
+        mailbox.contact_changes.retain(|n| n.contact != id);
+        mailbox.contact_changes.extend(now.contact_changes.iter().filter(|n| n.contact == id).cloned());
+    }
+    contacts_merge::tidy(mailbox);
     // A contact a move took away, back and to be made on its server again: the one the move made,
     // taken away now, is deleted from its server only once that is done, as the move held its own
     // deletion (#1144). So too when its deletion was waiting, and so may be on its way: an answer
@@ -407,6 +428,7 @@ fn keep_local(fresh: &mut Contact, old: &Contact, categories: bool) {
     fresh.imported.clone_from(&old.imported);
     fresh.imported_from.clone_from(&old.imported_from);
     fresh.moved_from = old.moved_from;
+    fresh.merge_hold.clone_from(&old.merge_hold);
     // And whether an agent made it, which the owner hasn't confirmed (#891): the server's word
     // doesn't, and a change of it mustn't make the contact trusted for pictures.
     fresh.by_agent = old.by_agent;
@@ -525,7 +547,7 @@ pub(super) fn kept_from(mailbox: &mut Mailbox, id: Id) -> Vec<String> {
 fn keep_unlisted(mailbox: &mut Mailbox, id: Id, folder: &str) -> Option<String> {
     let name = called(mailbox.contact(id));
     let c = mailbox.contact_mut(id).ok()?;
-    (c.folder, c.origin, c.moved_from, c.unlisted, c.waiting) = (0, Origin::default(), 0, 0, Default::default());
+    (c.folder, c.origin, c.moved_from, c.unlisted, c.waiting, c.merge_hold) = (0, Origin::default(), 0, 0, Default::default(), None);
     Some(said!("The server said it added {name} to {folder}, but doesn't have it: it is kept on this computer.", name, folder).to_string())
 }
 
@@ -744,6 +766,7 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         // (A second contact here under an id the server has once.)
         let twice: Vec<Id> = extra.into_iter().filter(|id| listed_here(id)).collect();
         for id in twice {
+            contacts_merge::copies_back(mailbox, id);
             if mailbox.remove_contact(id).is_ok() {
                 merged.removed += 1;
             }
@@ -788,8 +811,11 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 note.again = true;
             }
             merged.updated += 1;
-        } else if mailbox.remove_contact(id).is_ok() {
-            merged.removed += 1;
+        } else {
+            contacts_merge::copies_back(mailbox, id);
+            if mailbox.remove_contact(id).is_ok() {
+                merged.removed += 1;
+            }
         }
     }
     let position = delta(&download.delta);
@@ -1162,14 +1188,21 @@ pub(super) fn give_up(
                 applied.say(said!("{name} couldn't be moved to {folder}{why}: it stays in {from}.", name, folder, why, from).to_string());
                 return;
             }
+            let back = contacts_merge::copies_back(mailbox, change.contact);
             if let Ok(c) = mailbox.contact_mut(change.contact) {
                 (c.folder, c.origin, c.moved_from) = (0, Origin::default(), 0);
             }
             applied.say(said!("{name} couldn't be added to {folder}{why}: it is kept on this computer.", name, folder, why).to_string());
+            if back {
+                applied.say(unmerged_line(name));
+            }
         }
         ContactChangeKind::Change => {
             let Some(mut base) = change.base else { return };
             let name = called(mailbox.contact(change.contact));
+            // What was merged into it, and may be nowhere else now, comes back first.
+            let hold = mailbox.contact(change.contact).and_then(|c| c.merge_hold.as_deref());
+            let back = hold.is_some_and(|h| !outcome.op.fields.is_disjoint(&h.fields)) && contacts_merge::copies_back(mailbox, change.contact);
             // An entry kept here that was to take a place there stays here, and waits (#3113), and so
             // does one the change had no place for. It is tried again by itself only when the server's
             // copy isn't the one the change was made to.
@@ -1206,6 +1239,9 @@ pub(super) fn give_up(
                 .to_string(),
                 false => said!("The server didn't take the change to {name}{why}: it is as the server has it again.", name, why).to_string(),
             });
+            if back {
+                applied.say(unmerged_line(name));
+            }
         }
         ContactChangeKind::Delete => {
             let Some(base) = change.base else { return };
@@ -1214,6 +1250,11 @@ pub(super) fn give_up(
             applied.say(said!("The server didn't delete {name}{why}: it is back.", name, why).to_string());
         }
     }
+}
+
+/// Said when the contacts merged into `name` are back, as its server didn't take the merge.
+fn unmerged_line(name: String) -> String {
+    said!("What was merged into {name} is back beside it.", name).to_string()
 }
 
 /// Most lines said for contacts kept on this computer as their folder goes.
@@ -1274,12 +1315,14 @@ pub(crate) fn drop_gone_folders(mailbox: &mut Mailbox, account: Id, listed: &[Jm
             continue;
         }
         if !kept.contains(&id) {
+            contacts_merge::copies_back(mailbox, id);
             let _ = mailbox.remove_contact(id);
             continue;
         }
         let name = called(mailbox.contact(id));
         if let Ok(c) = mailbox.contact_mut(id) {
-            (c.folder, c.origin, c.moved_from) = (0, Origin::default(), 0);
+            // (With all that was merged into it: nothing waits for it.)
+            (c.folder, c.origin, c.moved_from, c.merge_hold) = (0, Origin::default(), 0, None);
         }
         // lean: a line each, the first few; the rest are kept as quietly.
         if lines.len() < MAX_KEPT_LINES {

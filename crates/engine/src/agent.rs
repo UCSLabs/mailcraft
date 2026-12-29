@@ -30,6 +30,7 @@ mod contact_move_tests;
 mod delete_form_tests;
 
 use crate::cmd::compose::{LEAVING, draft_gone};
+use crate::cmd::people_exact;
 use crate::{Session, p};
 
 /// What needs the owner, by kind. `--allow <class>` names them, but for [`Class::Leave`].
@@ -440,6 +441,7 @@ const SAFE: &[&str] = &[
     "people.email",
     "people.fromMessage",
     "people.findDuplicates",
+    "people.exactDuplicates",
     // A meeting as calendar.newMeeting ("send": true is asked about, `classify`); a message
     // opened for the owner to send.
     "people.meeting",
@@ -576,6 +578,8 @@ const DELETE: &[&str] = &[
     "people.delete",
     // A merge removes the contacts merged into the kept one.
     "people.merge",
+    // And one of all exact copies, those copies.
+    "people.mergeExact",
     // A move into another contacts folder (#1144) deletes the contacts where they were, on that
     // account's server too, once the new folder has them.
     "people.moveToFolder",
@@ -3483,6 +3487,14 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     format!("{} ({})", plural(others.len(), "{n} contact", "{n} contacts"), some(&others, 8))
                 },
                 name(p::id(params, "keep"))
+            )
+        }
+        "people.mergeExact" => {
+            let (people, copies) = people_exact::counts(&people_exact::find(s));
+            format!(
+                "merge the exact copies of {} and permanently delete {}, on their servers too; contacts don't go to Deleted Items",
+                plural(people, "{n} contact", "{n} contacts"),
+                plural(copies, "{n} copy", "{n} copies")
             )
         }
         "people.moveToFolder" => {

@@ -5,12 +5,16 @@
 //! contacts that are the same person (all of them at first), picks the one to keep and, for each
 //! field whose values differ, what it has; Merge runs `people.merge` (one undo step), Skip goes on
 //! to the next group. Nothing changes until Merge is clicked: Enter doesn't press it, since it
-//! deletes contacts.
+//! deletes contacts. Merge All Exact Copies, there while there are any, runs `people.mergeExact` and
+//! goes through the groups that are left.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use egui::{RichText, Ui, vec2};
+use mailcraft_engine::cmd::people_exact;
 use mailcraft_engine::cmd::people_merge::{self, Group, LISTS, Pick};
+use mailcraft_model::contact_sync::ContactChange;
 use mailcraft_model::{Contact, Id};
 use serde_json::{Value, json};
 
@@ -32,6 +36,60 @@ struct Worked {
     preview: Result<Contact, String>,
 }
 
+/// How long a frame may look through contacts servers' cards.
+const LOOK: std::time::Duration = std::time::Duration::from_millis(8);
+
+/// How many contacts have exact copies and how many those are, counted again only when the contacts
+/// or what waits to go to their servers changed: a count compares every one of them. The cards of a
+/// contacts server are files, looked at over as many frames as it takes.
+struct Exact {
+    rev: u64,
+    contacts: BTreeMap<Id, Arc<Contact>>,
+    waiting: Vec<ContactChange>,
+    search: people_exact::Search,
+    /// None until the count is through.
+    counted: Option<(usize, usize)>,
+}
+
+impl Exact {
+    fn new(app: &MailApp) -> Exact {
+        let mut exact = Exact { rev: 0, contacts: BTreeMap::new(), waiting: Vec::new(), search: people_exact::Search::default(), counted: None };
+        exact.start(app);
+        exact.go_on(app);
+        exact
+    }
+
+    fn start(&mut self, app: &MailApp) {
+        let now = &app.session.mailbox;
+        (self.rev, self.contacts, self.waiting) = (app.session.rev(), now.contacts.clone(), now.contact_changes.clone());
+        self.counted = None;
+        self.search.start(&app.session);
+    }
+
+    fn go_on(&mut self, app: &MailApp) {
+        let since = mailcraft_time::Stopwatch::start();
+        if self.search.go_on(&app.session, || since.so_far() < LOOK) {
+            self.counted = Some(people_exact::counts(self.search.found()));
+        }
+    }
+
+    /// Each frame. Whether the count is through.
+    fn refresh(&mut self, app: &MailApp) -> bool {
+        if self.rev != app.session.rev() {
+            self.rev = app.session.rev();
+            let now = &app.session.mailbox;
+            let same = self.contacts.len() == now.contacts.len() && self.contacts.values().zip(now.contacts.values()).all(|(a, b)| Arc::ptr_eq(a, b));
+            if !same || self.waiting != now.contact_changes {
+                self.start(app);
+            }
+        }
+        if self.counted.is_none() {
+            self.go_on(app);
+        }
+        self.counted.is_some()
+    }
+}
+
 pub struct MergeContacts {
     groups: Vec<Group>,
     /// Groups past those listed ([`people_merge::MAX_GROUPS`]).
@@ -50,6 +108,7 @@ pub struct MergeContacts {
     note: String,
     error: String,
     worked: Option<Worked>,
+    exact: Exact,
 }
 
 /// What a field is called.
@@ -114,6 +173,7 @@ impl MergeContacts {
             note,
             error: String::new(),
             worked: None,
+            exact: Exact::new(app),
         };
         d.go_to(0);
         Some(d)
@@ -215,6 +275,28 @@ impl MergeContacts {
         }
     }
 
+    /// Merge every exact copy there is, and start again with the groups that are left. When it can't
+    /// be done, `error` says why.
+    fn press_exact(&mut self, app: &mut MailApp) {
+        let people = self.exact.counted.unwrap_or_default().0;
+        match app.run("people.mergeExact", json!({})) {
+            Ok(_) => {
+                self.merged = self.merged.saturating_add(people);
+                (self.groups, self.more) = people_merge::find(&app.session.mailbox);
+                self.go_to(0);
+            }
+            Err(e) => self.error = e,
+        }
+    }
+
+    /// The button that merges every exact copy, while there are any; not beside contacts picked
+    /// together, which the window is about alone.
+    fn exact_button(&self, ui: &mut Ui) -> Option<egui::Response> {
+        let n = self.exact.counted.unwrap_or_default().1;
+        let label = || tln!(n as u64, "Merge {n} Exact Copy", "Merge All {n} Exact Copies");
+        (n > 0 && !self.picked).then(|| ui.add(egui::Button::new(label()).min_size(vec2(72.0, 26.0))))
+    }
+
     /// The dialog's contents; `true` when it is done. `enter` only closes the last page: it never
     /// merges.
     pub fn show(&mut self, app: &mut MailApp, ui: &mut Ui, enter: bool) -> bool {
@@ -224,6 +306,9 @@ impl MergeContacts {
     fn contents(&mut self, app: &mut MailApp, ui: &mut Ui, enter: bool) -> bool {
         let t = Tokens::get(ui.ctx());
         self.prune(app);
+        if !self.exact.refresh(app) {
+            ui.ctx().request_repaint();
+        }
         let Some(group) = self.groups.get(self.at).cloned() else {
             // Nothing (left) to merge.
             let text = if !self.note.is_empty() {
@@ -234,9 +319,20 @@ impl MergeContacts {
                 tl!("No two contacts share an e-mail address or a phone number.").to_string()
             };
             ui.label(text);
+            if !self.error.is_empty() {
+                ui.label(RichText::new(self.error.as_str()).color(t.red));
+            }
             ui.add_space(4.0);
-            let mut ok = enter;
-            button_row(ui, |ui| ok |= primary_button(ui, tl!("OK"), true).clicked());
+            let (mut ok, mut exact) = (enter, None);
+            button_row(ui, |ui| {
+                ok |= primary_button(ui, tl!("OK"), true).clicked();
+                exact = self.exact_button(ui);
+            });
+            if let Some(r) = exact.filter(|r| r.clicked()) {
+                r.surrender_focus();
+                self.press_exact(app);
+                return false;
+            }
             return ok;
         };
         // Which group, and what its contacts share.
@@ -335,7 +431,7 @@ impl MergeContacts {
         let can = mergeable && preview.is_ok();
         // Kept for the next frame.
         self.worked = Some(worked);
-        let (mut merge, mut skip, mut close) = (None, None, false);
+        let (mut merge, mut skip, mut exact, mut close) = (None, None, None, false);
         ui.add_space(4.0);
         // (Merge is a plain button: it deletes contacts, so Enter is not a way to it. Each group's
         // buttons are widgets of their own, so that the keyboard on one group's Merge is not on
@@ -348,12 +444,20 @@ impl MergeContacts {
                     skip = Some(ui.add(egui::Button::new(tl!("Skip")).min_size(vec2(72.0, 26.0))));
                 }
                 merge = Some(ui.add_enabled(can, egui::Button::new(tl!("Merge")).min_size(vec2(72.0, 26.0))));
+                exact = self.exact_button(ui);
             });
         });
         if close {
             return true;
         }
         let pressed = |r: &Option<egui::Response>| r.as_ref().is_some_and(egui::Response::clicked);
+        if pressed(&exact) {
+            for r in [&exact, &merge, &skip].into_iter().flatten() {
+                r.surrender_focus();
+            }
+            self.press_exact(app);
+            return false;
+        }
         let moved = if pressed(&merge) && self.press_merge(app) {
             if self.picked {
                 return true;

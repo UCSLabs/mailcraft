@@ -1,0 +1,1 @@
+- **Merge Duplicates** works for contacts kept on a server (CardDAV, Microsoft 365, Exchange, JMAP), and **Merge All Exact Copies** merges every contact that is there more than once with the same content, in one step.

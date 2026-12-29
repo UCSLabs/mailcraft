@@ -1,0 +1,389 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Contacts of a contacts server merged into one: the kept card's change goes first and the
+//! copies' deletions only once the server has it, whatever is lost, undone or restarted in between.
+
+use mailcraft_model::Contact;
+
+use super::*;
+
+/// The desk with these contacts besides Ada, each with an address of its own.
+fn people(name: &str, more: &[&str]) -> Desk {
+    let mut d = desk(name);
+    for who in more {
+        d.server.put(&format!("{BOOK}{who}.vcf"), &card(&format!("uid-{}", who.to_lowercase()), who));
+    }
+    d.server.merges = true;
+    d.read();
+    d
+}
+
+fn id_of(d: &Desk, name: &str) -> Id {
+    d.s.mailbox.contacts.values().find(|c| c.name() == name).map(|c| c.id).unwrap_or_else(|| panic!("no {name}"))
+}
+
+fn merge(d: &mut Desk, keep: &str, others: &[&str]) -> Id {
+    let kept = id_of(d, keep);
+    let others: Vec<Id> = others.iter().map(|o| id_of(d, o)).collect();
+    d.s.run("people.merge", &json!({"keep": kept, "others": others})).unwrap();
+    kept
+}
+
+fn emails(c: &Contact) -> Vec<&str> {
+    c.emails.iter().map(|e| e.value.as_str()).collect()
+}
+
+/// The program is closed and opened again: what the file says is all there is.
+fn restart(d: &mut Desk) {
+    let text = serde_json::to_string(&d.s.mailbox).unwrap();
+    let mut read: mailcraft_model::Mailbox = serde_json::from_str(&text).unwrap();
+    read.repair();
+    assert_eq!((&read.contacts, &read.contact_changes), (&d.s.mailbox.contacts, &d.s.mailbox.contact_changes));
+    d.s.mailbox = read;
+    d.s.history.clear();
+    d.s.dav_contacts = Default::default();
+}
+
+const CHANGE: DavWriteKind = DavWriteKind::Change;
+const DELETE: DavWriteKind = DavWriteKind::Delete;
+
+#[test]
+fn a_merge_changes_the_kept_card_first_and_deletes_the_copies_then() {
+    let mut d = people("merge", &["Ben", "Eve"]);
+    let kept = merge(&mut d, "Ada", &["Ben", "Eve"]);
+    assert_eq!(emails(d.s.mailbox.contact(kept).unwrap()), ["uid-ada@example.org", "uid-ben@example.org", "uid-eve@example.org"]);
+    assert_eq!(d.s.mailbox.contacts.len(), 1);
+    restart(&mut d);
+    assert_eq!(d.send(Wire::Fine), [CHANGE]);
+    assert!(d.s.mailbox.contact(kept).unwrap().merge_hold.is_none(), "nothing waits for it any more");
+    restart(&mut d);
+    assert_eq!(d.send(Wire::Fine), [DELETE, DELETE]);
+    let raw = d.server.one();
+    assert!(["uid-ada@", "uid-ben@", "uid-eve@"].iter().all(|m| raw.contains(m)) && raw.contains("PHOTO"), "{raw}");
+    d.settle();
+}
+
+#[test]
+fn no_copy_is_deleted_while_it_is_not_known_that_the_kept_card_arrived() {
+    for wire in [Wire::LostAnswer, Wire::Unread, Wire::LostWrite, Wire::Down] {
+        let mut d = people("merge-lost", &["Ben"]);
+        merge(&mut d, "Ada", &["Ben"]);
+        assert_eq!(d.send(wire), [CHANGE], "{wire:?}");
+        restart(&mut d);
+        // (Nor while the server can't be reached.)
+        assert!(!d.send(Wire::Down).contains(&DELETE), "{wire:?}");
+        assert_eq!(d.server.cards.len(), 2);
+        d.settle();
+        assert!(d.server.one().contains("uid-ben@") && d.server.one().contains("uid-ada@"), "{wire:?}");
+    }
+}
+
+#[test]
+fn a_refused_merge_brings_the_copies_back_and_says_so() {
+    let mut d = people("merge-refused", &["Ben"]);
+    let before = d.s.mailbox.contacts.clone();
+    // (What the owner changed of the copy and hasn't gone up yet comes back too, and goes.)
+    let ben = id_of(&d, "Ben");
+    d.s.run("people.edit", &json!({"id": ben, "nickname": "Benny"})).unwrap();
+    merge(&mut d, "Ada", &["Ben"]);
+    restart(&mut d);
+    assert_eq!(d.send(Wire::Refuses(507)), [CHANGE]);
+    assert_eq!(d.server.cards.len(), 2);
+    assert_eq!(d.s.mailbox.contacts[&d.ada()], before[&d.ada()]);
+    assert_eq!(d.s.mailbox.contact(ben).unwrap().nickname, "Benny");
+    assert_eq!(d.said.len(), 2, "{:?}", d.said);
+    assert!(d.said[0].contains("no room for it") && d.said[1] == "What was merged into \"Ada\" is back beside it.", "{:?}", d.said);
+    assert_eq!(d.send(Wire::Fine), [CHANGE]);
+    d.settle();
+    assert_eq!(d.count("Ben"), (1, 1));
+}
+
+#[test]
+fn a_copy_of_this_computer_is_back_when_the_server_refuses_the_kept_one() {
+    let mut d = people("merge-local", &[]);
+    let local = d.s.run("people.new", &json!({"displayName": "Cleo", "email": "cleo@example.org", "folder": 0})).unwrap()["id"].as_u64().unwrap();
+    let was = d.s.mailbox.contact(local).cloned();
+    merge(&mut d, "Ada", &["Cleo"]);
+    assert!(d.s.mailbox.contact(local).is_none());
+    restart(&mut d);
+    d.send(Wire::Refuses(403));
+    assert_eq!(d.s.mailbox.contact(local).cloned(), was);
+    d.settle();
+}
+
+#[test]
+fn a_kept_contact_of_this_computer_waits_for_no_server() {
+    let mut d = people("merge-here", &["Ben"]);
+    let kept = d.s.run("people.new", &json!({"displayName": "Cleo", "folder": 0})).unwrap()["id"].as_u64().unwrap();
+    merge(&mut d, "Cleo", &["Ada", "Ben"]);
+    assert_eq!(emails(d.s.mailbox.contact(kept).unwrap()).len(), 2);
+    assert_eq!(d.send(Wire::Fine), [DELETE, DELETE]);
+    assert!(d.server.cards.is_empty());
+}
+
+#[test]
+fn a_new_kept_contact_is_made_before_the_copies_go() {
+    let mut d = people("merge-new", &["Ben"]);
+    d.make();
+    merge(&mut d, "Cleo", &["Ada", "Ben"]);
+    assert_eq!(d.send(Wire::Down), [DavWriteKind::Create]);
+    restart(&mut d);
+    assert_eq!(d.send(Wire::Fine), [DavWriteKind::Create]);
+    assert_eq!(d.send(Wire::Fine), [DELETE, DELETE]);
+    d.settle();
+    // Refused, it is kept on this computer and the copies are back.
+    let mut d = people("merge-new-refused", &["Ben"]);
+    let kept = d.make();
+    merge(&mut d, "Cleo", &["Ada", "Ben"]);
+    assert_eq!(d.send(Wire::Refuses(403)), [DavWriteKind::Create]);
+    assert_eq!((d.s.mailbox.contact(kept).unwrap().folder, d.s.mailbox.contacts.len(), d.server.cards.len()), (0, 3, 2));
+    assert!(d.s.mailbox.contact_changes.is_empty());
+}
+
+#[test]
+fn undo_and_redo_keep_the_deletions_waiting() {
+    let mut d = people("merge-undo", &["Ben"]);
+    let before = d.s.mailbox.contacts.clone();
+    let kept = merge(&mut d, "Ada", &["Ben"]);
+    d.undo();
+    assert_eq!(d.s.mailbox.contacts, before);
+    assert!(d.s.mailbox.contact_changes.is_empty());
+    d.s.run("edit.redo", &json!({})).unwrap();
+    assert_eq!(d.send(Wire::Down), [CHANGE], "done again, it waits again");
+    // Another step undone meanwhile lets nothing go.
+    d.s.run("people.edit", &json!({"id": kept, "title": "Analyst"})).unwrap();
+    d.undo();
+    assert_eq!(d.send(Wire::Down), [CHANGE]);
+    assert_eq!(d.send(Wire::Fine), [CHANGE]);
+    // Undone between the two: the copy never went, and the card is as it was.
+    d.undo();
+    assert_eq!(d.s.mailbox.contacts.len(), 2);
+    d.settle();
+    assert_eq!((d.count("Ben"), d.server.cards.len()), ((1, 1), 2));
+    // Done again once the server had all of it, and undone after that: the copy is made again.
+    d.s.run("edit.redo", &json!({})).unwrap();
+    d.settle();
+    assert!(d.server.one().contains("uid-ben@"));
+    d.undo();
+    d.settle();
+    assert_eq!((d.count("Ben"), d.count("Ada")), ((1, 1), (1, 1)));
+}
+
+#[test]
+fn an_edit_undone_after_the_merge_went_through_waits_for_nothing() {
+    let mut d = people("merge-late", &["Ben"]);
+    let kept = merge(&mut d, "Ada", &["Ben"]);
+    // (While the merge waits.)
+    d.s.run("people.edit", &json!({"id": kept, "title": "Analyst"})).unwrap();
+    d.settle();
+    d.undo();
+    assert!(d.s.mailbox.contact(kept).unwrap().merge_hold.is_none(), "what was deleted there long ago isn't held");
+    d.send(Wire::Refuses(403));
+    assert_eq!(d.s.mailbox.contacts.len(), 1, "nor back");
+    d.settle();
+}
+
+#[test]
+fn a_kept_contact_merged_into_another_takes_what_waits_for_it_along() {
+    let mut d = people("merge-chain", &["Ben", "Eve"]);
+    merge(&mut d, "Ada", &["Ben"]);
+    let kept = merge(&mut d, "Eve", &["Ada"]);
+    assert_eq!(emails(d.s.mailbox.contact(kept).unwrap()).len(), 3);
+    restart(&mut d);
+    assert_eq!(d.send(Wire::Refuses(403)), [CHANGE]);
+    assert_eq!((d.s.mailbox.contacts.len(), d.server.cards.len()), (3, 3));
+    merge(&mut d, "Eve", &["Ada", "Ben"]);
+    d.settle();
+    assert!(["uid-ada@", "uid-ben@", "uid-eve@"].iter().all(|m| d.server.one().contains(m)));
+}
+
+#[test]
+fn a_merge_is_refused_for_an_address_book_that_can_only_be_read() {
+    let mut d = people("merge-read-only", &["Ben"]);
+    let book = DavCalendar { href: BOOK.into(), name: "People".into(), read_only: true, ..Default::default() };
+    d.take_in(DavDownload { listing: Some(DavListing { calendars: vec![book], complete: true, capped: false }), ..Default::default() });
+    let (ada, ben) = (id_of(&d, "Ada"), id_of(&d, "Ben"));
+    let local = d.s.run("people.new", &json!({"displayName": "Cleo", "folder": 0})).unwrap()["id"].as_u64().unwrap();
+    for (keep, other) in [(ada, ben), (local, ben), (ada, local)] {
+        let said = d.s.run("people.merge", &json!({"keep": keep, "others": [other]})).unwrap_err().to_string();
+        assert!(said.contains("can only be read") && said.contains("People"), "{said}");
+    }
+    let g = d.s.run("people.findDuplicates", &json!({"ids": [ada, ben]})).unwrap()["groups"][0].clone();
+    assert!(g["mergeable"] == json!(false) && g["locked"][0]["why"].as_str().unwrap().contains("only be read"), "{g}");
+    assert!(d.s.mailbox.contact_changes.is_empty());
+}
+
+/// A copy of the card of `who` under another address and UID, with `more` besides.
+fn copy(d: &mut Desk, who: &str, n: usize, more: &str) {
+    let raw = card(&format!("uid-{}", who.to_lowercase()), who).replace("UID:uid-", &format!("UID:copy{n}-"));
+    d.server.put(&format!("{BOOK}{who}-{n}.vcf"), &raw.replace("END:VCARD", &format!("{more}END:VCARD")));
+}
+
+fn exact(d: &mut Desk) -> (u64, u64) {
+    let v = d.s.run("people.exactDuplicates", &json!({})).unwrap();
+    (v["people"].as_u64().unwrap(), v["copies"].as_u64().unwrap())
+}
+
+#[test]
+fn exact_copies_go_at_once_and_a_card_that_says_more_is_none() {
+    let mut d = people("exact", &["Ben"]);
+    copy(&mut d, "Ada", 1, "");
+    copy(&mut d, "Ada", 2, "");
+    // The same in all that is shown, but not on their cards.
+    copy(&mut d, "Ada", 3, "X-SPOUSE:Gil\r\n");
+    copy(&mut d, "Ben", 1, "");
+    d.read();
+    assert_eq!(d.s.mailbox.contacts.len(), 6);
+    assert_eq!(exact(&mut d), (2, 3));
+    // One whose card isn't kept as its server has it can't be told to be one.
+    crate::dav_cards::Cards::open(d.s.path.as_deref().unwrap(), d.id).drop_one(&format!("{BOOK}Ada-2.vcf"));
+    assert_eq!(exact(&mut d), (2, 2));
+    d.server.put(&format!("{BOOK}Ada-2.vcf"), &d.server.cards[&format!("{BOOK}Ada-1.vcf")].1.clone());
+    d.read();
+    // The favourite stays, whatever its age; nothing of any card changes.
+    let second = d.s.mailbox.contacts.values().find(|c| c.origin.id.ends_with("Ada-2.vcf")).unwrap().id;
+    d.s.run("people.favorite", &json!({"id": second, "value": true})).unwrap();
+    let cards = d.server.cards.clone();
+    let before = d.s.mailbox.contacts.clone();
+    assert_eq!(d.s.run("people.mergeExact", &json!({})).unwrap(), json!({"people": 2, "copies": 3}));
+    assert!(d.s.mailbox.contact(second).is_some_and(|c| c.favorite && c.merge_hold.is_none()));
+    assert_eq!(exact(&mut d), (0, 0));
+    d.undo();
+    assert_eq!(d.s.mailbox.contacts, before);
+    d.s.run("edit.redo", &json!({})).unwrap();
+    assert_eq!(d.send(Wire::Fine), [DELETE, DELETE, DELETE]);
+    d.settle();
+    assert_eq!(d.server.cards.len(), 3);
+    assert!(d.server.cards.iter().all(|(href, card)| cards[href] == *card));
+    assert!(d.s.run("people.mergeExact", &json!({})).unwrap_err().to_string().contains("no contact has an exact copy"));
+}
+
+#[test]
+fn an_exact_copy_waits_for_what_its_kept_one_has_still_to_say() {
+    let mut d = people("exact-waiting", &[]);
+    copy(&mut d, "Ada", 1, "");
+    d.read();
+    // Both edited alike, and only the copy's edit is through.
+    let ids: Vec<Id> = d.s.mailbox.contacts.keys().copied().collect();
+    d.s.run("people.edit", &json!({"id": ids[1], "title": "Analyst"})).unwrap();
+    d.send(Wire::Fine);
+    d.s.run("people.edit", &json!({"id": ids[0], "title": "Analyst"})).unwrap();
+    assert_eq!(exact(&mut d), (1, 1));
+    d.s.run("people.mergeExact", &json!({})).unwrap();
+    assert_eq!(d.send(Wire::Down), [CHANGE]);
+    assert_eq!(d.send(Wire::Fine), [CHANGE]);
+    assert_eq!(d.send(Wire::Fine), [DELETE]);
+    assert!(d.server.one().contains("TITLE:Analyst"));
+}
+
+/// Merges, edits, undos, restarts and every way a request can end, in any order: no address of
+/// anybody's is ever nowhere here, and no card is deleted while it alone has one.
+#[test]
+fn whatever_happens_to_a_merge_no_address_is_lost() {
+    let wires = [Wire::Fine, Wire::Fine, Wire::LostAnswer, Wire::Unread, Wire::LostWrite, Wire::Down, Wire::Refuses(403)];
+    let marks = ["uid-ada@", "uid-ben@", "uid-eve@", "uid-gil@", "uid-dot@"];
+    let (mut held, mut back) = (0, 0);
+    for round in 1..=20u32 {
+        let mut seed = round * 13;
+        let mut next = |n: u32| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (seed >> 16) % n
+        };
+        let mut d = people("merge-any", &["Ben", "Eve", "Gil", "Dot"]);
+        d.server.moved_out = ["Ada", "Ben", "Eve", "Gil", "Dot"].map(str::to_string).into();
+        for step in 0..120 {
+            let at = format!("round {round}, step {step}");
+            let ids: Vec<Id> = d.s.mailbox.contacts.keys().copied().collect();
+            let pick = |n: u32| ids[n as usize % ids.len()];
+            match next(12) {
+                0 | 1 => {
+                    let (keep, other) = (pick(next(1_000)), pick(next(1_000)));
+                    if keep != other {
+                        let _ = d.s.run("people.merge", &json!({"keep": keep, "others": [other]}));
+                    }
+                }
+                2 => drop(d.s.run("people.edit", &json!({"id": pick(next(1_000)), "title": format!("v{step}")}))),
+                3 | 4 => drop(d.s.run("edit.undo", &json!({}))),
+                5 => drop(d.s.run("edit.redo", &json!({}))),
+                6 => restart(&mut d),
+                7 => [Desk::read, Desk::read_all][next(2) as usize](&mut d),
+                _ => {
+                    let (cards, notes) = (d.server.cards.clone(), d.s.mailbox.contact_changes.len());
+                    held += usize::from(!super::super::contacts_move::held_deletions(&d.s.mailbox).is_empty());
+                    let sent = d.send(wires[next(7) as usize]);
+                    assert!(sent.len() <= notes, "{at}");
+                    let here: Vec<&str> = d.s.mailbox.contacts.values().filter(|c| c.folder == 0).flat_map(|c| emails(c)).collect();
+                    for (_, raw) in cards.iter().filter(|(href, _)| !d.server.cards.contains_key(*href)).map(|(_, card)| card) {
+                        for mark in marks.iter().filter(|m| raw.contains(*m)) {
+                            let there = d.server.cards.values().any(|(_, raw)| raw.contains(mark)) || here.iter().any(|e| e.contains(mark));
+                            assert!(there, "{at}: {mark} went from the server");
+                        }
+                    }
+                }
+            }
+            back += usize::from(d.said.iter().any(|l| l.contains("is back beside it")));
+            d.said.clear();
+            d.sound();
+            for mark in marks {
+                assert!(d.s.mailbox.contacts.values().flat_map(|c| emails(c)).any(|e| e.contains(mark)), "{at}: {mark} is nowhere here");
+            }
+        }
+        for _ in 0..8 {
+            d.send(Wire::Fine);
+        }
+        d.read();
+        d.settle();
+        for mark in marks {
+            let there = d.server.cards.values().any(|(_, raw)| raw.contains(mark));
+            assert!(
+                there || d.s.mailbox.contacts.values().filter(|c| c.folder == 0).flat_map(|c| emails(c)).any(|e| e.contains(mark)),
+                "{round}: {mark}"
+            );
+        }
+    }
+    assert!(held > 20 && back > 5, "{held} {back}: what this is about happened");
+}
+
+/// 5,000 contacts of an address book, 336 people of them with 588 exact copies.
+#[test]
+fn a_large_address_book_is_counted_and_merged_in_no_time() {
+    let mut d = people("exact-large", &[]);
+    for i in 0..4_411usize {
+        let who = format!("P{i}");
+        d.server.put(&format!("{BOOK}{who}.vcf"), &card(&format!("uid-{who}"), &who));
+        for n in 0..(usize::from(i < 336) + usize::from(i < 252)) {
+            let raw = card(&format!("uid-{who}"), &who).replace("UID:uid-", &format!("UID:copy{n}-"));
+            d.server.put(&format!("{BOOK}{who}-{n}.vcf"), &raw);
+        }
+    }
+    d.read_all();
+    for _ in 0..40 {
+        if d.s.mailbox.contacts.len() < 5_000 {
+            d.read_all();
+        }
+    }
+    assert_eq!(d.s.mailbox.contacts.len(), 5_000);
+    let at = std::time::Instant::now();
+    assert_eq!(exact(&mut d), (336, 588));
+    let counted = at.elapsed();
+    let at = std::time::Instant::now();
+    d.s.run("people.mergeExact", &json!({})).unwrap();
+    let merged = at.elapsed();
+    let at = std::time::Instant::now();
+    d.undo();
+    let at_once = std::time::Instant::now();
+    let search = &mut crate::cmd::people_exact::Search::default();
+    search.start(&d.s);
+    println!("one pass over them without a card: {:?}", at_once.elapsed());
+    let (mut rounds, mut reads) = (1, 0);
+    while !search.go_on(&d.s, || {
+        reads += 1;
+        reads % 11 != 0
+    }) {
+        rounds += 1;
+    }
+    assert_eq!((crate::cmd::people_exact::counts(search.found()), rounds), ((336, 588), 93), "in pieces it is the same");
+    println!("5,000 contacts: counted in {counted:?}, merged in {merged:?}, undone in {:?}", at.elapsed());
+    assert_eq!(d.s.mailbox.contacts.len(), 5_000);
+    assert!((counted + merged).as_secs() < 20, "{counted:?} {merged:?}");
+}

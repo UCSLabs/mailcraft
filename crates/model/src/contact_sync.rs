@@ -405,7 +405,29 @@ pub struct Unsure {
     pub told: bool,
 }
 
+/// What waits for a merged contact ([`Contact::merge_hold`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MergeHold {
+    /// The fields the kept contact's server is to have first: what waited to go up of it after the
+    /// merge.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub fields: BTreeSet<ContactField>,
+    /// The contacts merged into it, as they were.
+    pub copies: Vec<Contact>,
+}
+
 impl ContactChange {
+    /// Whether what `hold` waits for is still to go up with this change of the kept contact, or may
+    /// not have arrived.
+    pub fn carries(&self, hold: &MergeHold) -> bool {
+        match self.kind {
+            ContactChangeKind::Create => true,
+            ContactChangeKind::Change => self.unsure.is_some() || !self.fields.is_disjoint(&hold.fields),
+            ContactChangeKind::Delete => false,
+        }
+    }
+
     /// Whether the contact is in the folder this is a note of. Where a new one isn't (deleted, or
     /// its move undone), the note is the record that what was sent of it isn't wanted.
     pub fn wanted(&self, mailbox: &crate::Mailbox) -> bool {

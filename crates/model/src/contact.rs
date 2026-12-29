@@ -244,6 +244,11 @@ pub struct Contact {
     /// have was not deleted there: it is kept here ([`crate::remote::ContactsDownload::read_at`]).
     #[serde(skip_serializing_if = "is_no_time")]
     pub unlisted: mailcraft_time::Timestamp,
+    /// The contacts merged into this one whose deletion from their servers waits until this one's
+    /// server has the merge; they are back if it won't have it. This computer's only: never sent or
+    /// shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merge_hold: Option<Box<crate::contact_sync::MergeHold>>,
 }
 
 fn is_no_time(at: &mailcraft_time::Timestamp) -> bool {

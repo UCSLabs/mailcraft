@@ -3863,6 +3863,7 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
         .filter(|event| event.origin.account == account)
         .partition(|event| event.origin.id.is_empty());
     let (made_here, events): (Vec<Id>, Vec<Id>) = (made_here.iter().map(|event| event.id).collect(), events.iter().map(|event| event.id).collect());
+    super::contacts_merge::account_goes(mailbox, account);
     // A contact made here that the server has no id for yet stays too, on this computer.
     let (contacts_made_here, contacts): (Vec<&Contact>, Vec<&Contact>) = mailbox
         .contacts
@@ -3874,7 +3875,8 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
         (contacts_made_here.iter().map(|contact| contact.id).collect(), contacts.iter().map(|contact| contact.id).collect());
     for id in &contacts_made_here {
         if let Ok(contact) = mailbox.contact_mut(*id) {
-            (contact.folder, contact.origin) = (0, Origin::default());
+            // (With all that was merged into it: nothing waits for it.)
+            (contact.folder, contact.origin, contact.merge_hold) = (0, Origin::default(), None);
         }
     }
     let folders_before = mailbox.contact_folders.len();

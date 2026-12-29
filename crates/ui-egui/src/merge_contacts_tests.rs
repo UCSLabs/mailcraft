@@ -192,3 +192,50 @@ fn unticking_a_contact_drops_the_fields_chosen_from_it() {
     d.leave_out(out);
     assert_eq!(d.picks.keys().collect::<Vec<_>>(), ["emails"]);
 }
+
+#[test]
+fn every_exact_copy_goes_with_one_click_and_the_groups_left_follow() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut app = app();
+    let same = |first: &str| Contact { first: first.into(), emails: vec![Labeled::new("work", "exact@dup.example")], ..Default::default() };
+    let copies: Vec<Id> = (0..3).map(|_| app.session.mailbox.add_contact(same("Rowan"))).collect();
+    let other = app.session.mailbox.add_contact(same("R."));
+    let before = app.session.mailbox.contacts.clone();
+    // Contacts picked together are merged alone.
+    let picked = MergeContacts::open(&app, &json!({"ids": copies})).unwrap();
+    assert!(picked.picked && picked.exact.counted == Some((1, 2)));
+    let mut h = window(app);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    assert_eq!(h.state().session.mailbox.contacts, before);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Merge All 2 Exact Copies").click();
+    h.run_steps(4);
+    let here = |h: &Harness<'static, MailApp>| h.state().session.mailbox.contacts.keys().copied().collect::<Vec<_>>();
+    assert!(here(&h).contains(&copies[0]) && here(&h).contains(&other) && !here(&h).contains(&copies[1]) && !here(&h).contains(&copies[2]));
+    assert!(h.query_by_label("Merge All 2 Exact Copies").is_none());
+    // The two that aren't the same are the group shown now; the keyboard merges neither.
+    assert_eq!(kept(&h), copies[0]);
+    for key in [egui::Key::Enter, egui::Key::Space] {
+        h.key_press(key);
+        h.run_steps(4);
+    }
+    assert!(here(&h).contains(&other));
+    h.state_mut().run("edit.undo", json!({})).unwrap();
+    h.run_steps(4);
+    assert_eq!(h.state().session.mailbox.contacts, before);
+    assert!(h.query_by_label("Merge All 2 Exact Copies").is_some(), "counted again");
+}
+
+#[test]
+fn copies_without_an_address_have_the_button_too() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut app = app();
+    for _ in 0..2 {
+        app.session.mailbox.add_contact(Contact { first: "Nameonly".into(), ..Default::default() });
+    }
+    let mut h = window(app);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Merge 1 Exact Copy").click();
+    h.run_steps(4);
+    assert_eq!(h.state().session.mailbox.contacts.values().filter(|c| c.first == "Nameonly").count(), 1);
+    assert!(matches!(h.state().dialog, Some(Dialog::MergeContacts(_))));
+}

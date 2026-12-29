@@ -166,15 +166,21 @@ fn move_to_folder(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"moved": moved, "folder": to, "skipped": skipped}))
 }
 
-/// The contacts whose deletion from a server waits for a move: those a contact still to be made
-/// on a server was moved from.
+/// The contacts whose deletion from a server waits: for a move, those a contact still to be made
+/// on a server was moved from; for a merge, those merged into a contact whose server doesn't have
+/// that yet ([`super::contacts_merge`]), and what waited for them.
 pub(crate) fn held_deletions(mailbox: &Mailbox) -> HashSet<Id> {
+    if !mailbox.contact_changes.iter().any(|n| n.kind == ContactChangeKind::Delete) {
+        return HashSet::new();
+    }
+    let merged = mailbox.contacts.values().filter_map(|c| c.merge_hold.as_deref()).flat_map(|hold| &hold.copies);
     mailbox
         .contact_changes
         .iter()
         .filter(|n| n.kind == ContactChangeKind::Create)
         .filter_map(|n| mailbox.contact(n.contact))
         .map(|c| c.moved_from)
+        .chain(merged.flat_map(|c| [c.id, c.moved_from]))
         .filter(|from| *from != 0)
         .collect()
 }

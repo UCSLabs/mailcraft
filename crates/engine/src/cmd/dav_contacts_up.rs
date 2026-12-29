@@ -167,6 +167,35 @@ fn kept_card(file: Option<&Path>, note: &ContactChange) -> Result<String, CmdErr
     file.and_then(|file| dav_cards::read(file, note.account, &note.remote, etag)).ok_or_else(|| fail(NO_CARD))
 }
 
+/// The card a contacts server has of a contact, as far as it is kept here: its account, address and
+/// ETag.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct KeptCard(Id, String, String);
+
+impl KeptCard {
+    /// The mark of what the card says that isn't shown here ([`details`]), for telling two alike;
+    /// `None` when it isn't kept here as its server has it, or can't be read. Reads its file.
+    pub fn rest(&self, s: &Session) -> Option<String> {
+        let raw = dav_cards::read(s.path.as_deref()?, self.0, &self.1, &self.2)?;
+        Some(rest(&raw)).filter(|mark| !mark.is_empty())
+    }
+}
+
+/// Which card of a contacts server is `c`'s: `Some(None)` for a contact no such server keeps, `None`
+/// for one still being sent, or whose server doesn't say which version it has.
+pub(super) fn card_kept(s: &Session, c: &Contact) -> Option<Option<KeptCard>> {
+    let Some(folder) = home(&s.mailbox, c.folder) else { return Some(None) };
+    if !s.mailbox.account(folder.account).is_some_and(mailcraft_model::Account::contacts_in_dav) {
+        return Some(None);
+    }
+    let noted = s.mailbox.contact_changes.iter().find(|n| n.contact == c.id);
+    if noted.is_some_and(|n| n.unsure.is_some() || n.kind != ContactChangeKind::Change) {
+        return None;
+    }
+    let etag = noted.and_then(|n| n.base.as_deref()).map_or(&c.origin.change_key, |base| &base.origin.change_key);
+    strong_entity_tag(etag).then(|| Some(KeptCard(folder.account, c.origin.id.clone(), etag.clone())))
+}
+
 /// The vCard version the address book takes alone, where it says so.
 fn only_version(mailbox: &Mailbox, account: Id, book: &str) -> Option<&'static str> {
     let collections = &mailbox.account(account)?.dav.as_ref()?.collections;
@@ -391,7 +420,8 @@ pub(super) fn writes(s: &mut Session, account: Id) -> Vec<DavWrite> {
                 // (As the card reads back: that is what the server has if it arrives.)
                 let card = read_back(&write.raw).unwrap_or_else(|| here.clone());
                 Unsure {
-                    sent: Some(Box::new(here)),
+                    // (What waits for it is with the contact alone.)
+                    sent: Some(Box::new(Contact { merge_hold: None, ..here })),
                     card: Some(Box::new(card)),
                     mark: mark(&write.raw),
                     rest: rest(&write.raw),

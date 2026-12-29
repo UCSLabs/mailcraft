@@ -50,6 +50,8 @@ struct Server {
     removed: std::collections::BTreeSet<String>,
     /// The names of contacts moved to this computer, which keeps only what is shown of them.
     moved_out: std::collections::BTreeSet<String>,
+    /// Contacts are merged, and that undone: the addresses of a card change.
+    merges: bool,
 }
 
 impl Server {
@@ -78,7 +80,7 @@ impl Server {
         let lines = |raw: &str| -> Vec<String> { raw.lines().map(str::to_string).collect() };
         let (sent, theirs) = (lines(&w.raw), self.cards.get(&w.href).filter(|(etag, _)| *etag == w.etag));
         if let (DavWriteKind::Change, Some((_, raw))) = (w.kind, theirs) {
-            let shown = ["TITLE:", "NOTE:", "NICKNAME:"];
+            let shown = ["TITLE:", "NOTE:", "NICKNAME:", if self.merges { "EMAIL" } else { "TITLE:" }];
             for line in lines(raw).iter().filter(|l| !shown.iter().any(|s| l.starts_with(s))) {
                 assert!(sent.contains(line), "{line} is gone from {}", w.raw);
             }
@@ -2028,3 +2030,6 @@ fn a_server_put_away_tells_of_contacts_and_events_that_waited() {
     assert_eq!(answer["lost"], json!(["Termin"]));
     assert_eq!(answer["messages"].as_array().map(Vec::len), Some(1), "{answer}");
 }
+
+#[path = "contacts_merge_dav_tests.rs"]
+mod contacts_merge_dav_tests;

@@ -60,6 +60,11 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/people_merge.rs
 msgid "\"{name}\" is kept by the server of {who}. Changes made here are not sent back yet, so it can't be merged here."
 msgstr ""
 
@@ -4389,6 +4394,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Couldn't update: {why}. What it held stays."
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/people_exact.rs
+msgid "Count Exact Copies of Contacts"
 msgstr ""
 
 #. interface
@@ -9722,6 +9732,11 @@ msgid ""
 msgstr ""
 
 #. command label
+#: crates/engine/src/cmd/people_exact.rs
+msgid "Merge All Exact Copies"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/people_merge.rs
 msgid "Merge Contacts"
 msgstr ""
@@ -9740,6 +9755,13 @@ msgstr ""
 #: crates/ui-egui/src/people_view.rs
 msgid "Merge {n} Contact…"
 msgid_plural "Merge {n} Contacts…"
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+msgid "Merge {n} Exact Copy"
+msgid_plural "Merge All {n} Exact Copies"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -12942,7 +12964,7 @@ msgid "Pending development"
 msgstr ""
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 msgid "People"
 msgstr ""
 
@@ -18134,6 +18156,11 @@ msgid "The contacts couldn't be taken in: {error}"
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 msgid "The contacts folder \"{name}\" can only be read: a new contact can't be put there."
 msgstr ""
@@ -22102,6 +22129,11 @@ msgstr ""
 msgid "What was cut has changed since; cut it again to paste it"
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+msgid "What was merged into {name} is back beside it."
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/start_view.rs
 msgid "What was open when it was closed"
@@ -24338,6 +24370,11 @@ msgid "no calendar with id {id}"
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/people_exact.rs
+msgid "no contact has an exact copy"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
 msgid "no contact with id {id}"
 msgstr ""
@@ -25349,7 +25386,7 @@ msgid "the connection couldn't be set up"
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
+#: crates/engine/src/cmd/contacts_merge.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs
 msgid "the contact is gone"
 msgstr ""
 
