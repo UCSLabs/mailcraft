@@ -101,12 +101,21 @@ fn every_main_view_is_in_the_pseudo_language() {
         app,
     );
     h.run_steps(4);
-    let views: [(&str, Value); 5] = [
+    let views: [(&str, Value); 14] = [
         ("view.mail", json!({})),
         ("view.calendar", json!({})),
         ("view.people", json!({})),
         ("view.tasks", json!({})),
         ("ui.backstage", json!({"value": true, "page": "options"})),
+        ("ui.backstage", json!({"value": true, "section": "appearance"})),
+        ("ui.backstage", json!({"value": true, "section": "reading"})),
+        ("ui.backstage", json!({"value": true, "section": "writing"})),
+        ("ui.backstage", json!({"value": true, "section": "calendar"})),
+        ("ui.backstage", json!({"value": true, "section": "accounts"})),
+        ("ui.backstage", json!({"value": true, "section": "security"})),
+        ("ui.backstage", json!({"value": true, "page": "info"})),
+        ("ui.backstage", json!({"value": true, "page": "open"})),
+        ("ui.backstage", json!({"value": true, "page": "signatures"})),
     ];
     let mut missed = BTreeSet::new();
     for (command, params) in views {

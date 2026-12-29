@@ -419,7 +419,12 @@ msgid "12 months"
 msgstr "12 luni"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
+msgid "12-hour"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "12-hour (3:05 PM)"
 msgstr "12 ore (3:05 PM)"
@@ -479,7 +484,12 @@ msgid "2. When they have approved MailCraft, come back here and sign in again."
 msgstr "2. După ce a aprobat MailCraft, reveniți aici și conectați-vă din nou."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
+msgid "24-hour"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "24-hour (15:05)"
 msgstr "24 de ore (15:05)"
@@ -937,17 +947,16 @@ msgstr "O parte a acestei chei este RSA (poate o subcheie pentru criptare), pe c
 msgid "A picture couldn't be downloaded."
 msgstr "O imagine nu a putut fi descărcată."
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "A picture on the web tells its sender that you opened the message, and when."
+msgstr ""
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "A picture on the web tells its sender that you opened the message, and when. Left off, pictures are downloaded only for the messages, senders and domains you say."
 msgstr "O imagine de pe web îi spune expeditorului că ați deschis mesajul și când. Cu opțiunea oprită, imaginile se descarcă doar pentru mesajele, expeditorii și domeniile pe care le alegeți."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
-msgstr "O imagine pe care ați cerut-o se păstrează o lună, ca recitirea mesajului să nu întrebe din nou serverul expeditorului. Nimic din ce se păstrează nu este rulat vreodată și este verificat ca o descărcare nouă înainte de afișare."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/ui-egui/src/account_setup.rs
@@ -960,6 +969,11 @@ msgstr "Un port este un număr de la 1 la 65535"
 #, fuzzy
 msgid "A preview may omit some content from the original file."
 msgstr "Previzualizarea poate omite o parte din conținutul fișierului original."
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "A program on this computer opens the file, with your permissions"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -1088,6 +1102,11 @@ msgid "A web address, an email address, a phone number (tel:) or another address
 msgstr "O adresă web, o adresă de e-mail, un număr de telefon (tel:) sau altă adresă, de exemplu ms-settings:network-vpn. Fără nimic selectat, adresa este inserată așa cum este."
 
 #. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "A white page, with the colours the sender chose"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
@@ -1139,6 +1158,11 @@ msgstr "Despre MailCraft"
 msgid "About {size} of mail older than {window} will be removed from this computer. It stays on the server."
 msgstr "Aproximativ {size} de e-mail mai vechi de {window} vor fi eliminate de pe acest computer. Rămân pe server."
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Above after Up, below after Down or a click"
+msgstr ""
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -1146,7 +1170,7 @@ msgid "Above the status bar"
 msgstr "Deasupra barei de stare"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Accent"
 msgstr "Accent"
@@ -1156,12 +1180,6 @@ msgstr "Accent"
 #, fuzzy
 msgid "Accent Colour"
 msgstr "Culoare de accent"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Accent colour as hex"
-msgstr "Culoare de accent ca hex"
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/ribbon.rs
@@ -1251,6 +1269,11 @@ msgstr "Semnătura contului"
 msgid "Accounts"
 msgstr "Conturi"
 
+#. interface, name
+#: crates/ui-egui/src/options.rs
+msgid "Accounts and sync"
+msgstr ""
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -1270,7 +1293,7 @@ msgid "Actual Size"
 msgstr "Dimensiune reală"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Add"
 msgstr "Adăugare"
@@ -1682,25 +1705,13 @@ msgid "After 5 seconds"
 msgstr "După 5 secunde"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."
-msgstr "După Trimite, un mesaj așteaptă atât în Mesaje de trimis și arată Anulare. Dezactivat îl trimite la următorul Trimitere/Primire."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "After moving or deleting"
 msgstr "După mutare sau ștergere"
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
-msgstr "După ce acceptați, acceptați provizoriu sau refuzați o invitație la întâlnire din e-mail ori scoateți din calendar o întâlnire anulată, mesajul ajunge în Elemente șterse. Cu opțiunea oprită, rămâne unde este și arată ce ați răspuns."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "After {n} second"
 msgid_plural "After {n} seconds"
@@ -1721,10 +1732,9 @@ msgid "Agree to the addresses outside your identity provider's domain, or enter 
 msgstr "Acceptați adresele din afara domeniului furnizorului de identitate sau introduceți altele"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
-#, fuzzy
-msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
-msgstr "Alertele spun doar că a sosit un e-mail sau că un memento este scadent. Pentru un ecran partajat sau pentru alerte afișate cât timp computerul este blocat."
+#: crates/ui-egui/src/options/notifications.rs
+msgid "Alerts say only that mail arrived or a reminder is due"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -1745,7 +1755,7 @@ msgid "Align Text"
 msgstr "Aliniere text"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/printing.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "All"
 msgstr "Toate"
@@ -2177,7 +2187,7 @@ msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in
 msgstr "Android a închis MailCraft cât timp pagina Microsoft era deschisă, deci autentificarea nu a putut fi finalizată. Nu a fost adăugat nimic."
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Animations"
 msgstr "Animații"
@@ -2260,8 +2270,8 @@ msgstr "Orice furnizor care oferă IMAP. Vă conectați cu o parolă sau cu o pa
 msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
 msgstr "Tot ce încă așteaptă să ajungă pe server pleacă primul: e-mailurile din Mesaje de trimis și marcajele și mutările făcute cât ați fost offline. Dacă MailCraft nu poate contacta serverul, schimbarea așteaptă până poate."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Appearance"
 msgstr "Aspect"
@@ -2271,6 +2281,11 @@ msgstr "Aspect"
 #, fuzzy
 msgid "Application (client) ID"
 msgstr "ID aplicație (client)"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+msgid "Application IDs"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/ribbon.rs
@@ -2464,6 +2479,11 @@ msgstr "Repetare programare"
 msgid "Appointment Window"
 msgstr "Fereastră programare"
 
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "Appointments and meetings"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
 #, fuzzy
@@ -2563,6 +2583,11 @@ msgstr "Ca file deasupra dosarului Mesaje primite"
 #, fuzzy
 msgid "As recipients see it"
 msgstr "Așa cum îl văd destinatarii"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "As you type"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -2787,13 +2812,13 @@ msgid "At most {n} requests by mail go at once."
 msgstr "Pot pleca cel mult {n} cereri prin e-mail odată."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "At once"
 msgstr "Imediat"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "At start time"
 msgstr "La ora de început"
@@ -2889,8 +2914,13 @@ msgstr "Opțiuni atașament"
 msgid "Attachment options for {name}"
 msgstr "Opțiuni atașament pentru {name}"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Attachment preview warnings"
+msgstr ""
+
 #. android, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/mail.rs crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/mail.rs crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Attachments"
 msgstr "Atașamente"
@@ -2950,7 +2980,7 @@ msgid "AutoArchive"
 msgstr "Arhivare automată"
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/options/general.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Automatic"
 msgstr "Automat"
@@ -2962,7 +2992,7 @@ msgid "Automatic (OAUTHBEARER, else XOAUTH2)"
 msgstr "Automat (OAUTHBEARER, altfel XOAUTH2)"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "Automatic (the language's)"
 msgstr "Automat (cel al limbii)"
@@ -2986,7 +3016,7 @@ msgid "Automatic Replies for {address}"
 msgstr "Răspunsuri automate pentru {address}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Automatic bulleted and numbered lists"
 msgstr "Liste automate cu marcatori și numerotate"
@@ -3130,7 +3160,7 @@ msgid "Available formats:"
 msgstr "Formate disponibile:"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Back"
 msgstr "Înapoi"
@@ -3238,7 +3268,7 @@ msgid "Blocked Senders"
 msgstr "Expeditori blocați"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Blue"
 msgstr "Albastru"
@@ -3400,7 +3430,7 @@ msgid "By mail"
 msgstr "Prin e-mail"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "Calendar"
@@ -3703,16 +3733,10 @@ msgid "Cancelled"
 msgstr "Anulat"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Capitalize the first word of sentences"
 msgstr "Scrie cu majusculă primul cuvânt din propoziție"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Capitalizes after you finish typing a word. Undo restores what you typed."
-msgstr "Majuscula este adăugată la terminarea cuvântului. Anularea restabilește textul tastat."
 
 #. interface, name
 #: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -3869,6 +3893,11 @@ msgstr "Centrare"
 #, fuzzy
 msgid "Certificates"
 msgstr "Certificate"
+
+#. interface
+#: crates/ui-egui/src/options/security.rs
+msgid "Certificates and keys"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -4148,7 +4177,7 @@ msgid "Check for new versions"
 msgstr "Verificare versiuni noi"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Check spelling as you type"
 msgstr "Verifică ortografia în timpul tastării"
@@ -4370,7 +4399,7 @@ msgid "Clean Up"
 msgstr "Curățare"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "Clear"
 msgstr "Golire"
@@ -4484,7 +4513,7 @@ msgid "Clipboard"
 msgstr "Clipboard"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "Clock"
 msgstr "Ceas"
@@ -4550,7 +4579,7 @@ msgid "Close this shared mailbox and remove the mail kept for it here. Nothing o
 msgstr "Închideți această cutie poștală partajată și eliminați e-mailurile păstrate aici pentru ea. Pe server nu se schimbă nimic."
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "Close to system tray"
 msgstr "Închidere în zona de notificare"
@@ -4614,6 +4643,11 @@ msgstr "Restrângere panglică"
 #, fuzzy
 msgid "Colour"
 msgstr "Culoare"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "Colours"
+msgstr ""
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
@@ -5295,6 +5329,11 @@ msgstr "Nu s-a putut actualiza: {why}. Conținutul existent rămâne."
 msgid "Country"
 msgstr "Țară"
 
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+msgid "Counts your own Inboxes. macOS's notification settings can hide it too."
+msgstr ""
+
 #. name
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -5356,13 +5395,18 @@ msgid "Custom Dictionary…"
 msgstr "Dicționar personalizat…"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/accent_picker.rs crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Custom color"
 msgstr "Culoare particularizată"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
+msgid "Custom color as hex"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Custom dictionary"
 msgstr "Dicționar personalizat"
@@ -5428,7 +5472,7 @@ msgid "Dark page in the dark theme"
 msgstr "Pagină închisă în tema închisă"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Dark theme"
 msgstr "Temă întunecată"
@@ -5588,7 +5632,7 @@ msgid "Default account"
 msgstr "Cont implicit"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Limba implicită a verificării ortografice"
@@ -5823,7 +5867,7 @@ msgid "Desktop Alerts"
 msgstr "Alerte pe desktop"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/notifications.rs
 #, fuzzy
 msgid "Desktop alerts"
 msgstr "Alerte pe desktop"
@@ -5899,18 +5943,6 @@ msgstr "Semnături digitale…"
 #, fuzzy
 msgid "Digital signature can't be checked"
 msgstr "Semnătura digitală nu poate fi verificată"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "Digital signatures and encryption"
-msgstr "Semnături digitale și criptare"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "Digital signatures are checked with these. They are collected from Digitally signed mail you receive, or imported here."
-msgstr "Semnăturile digitale se verifică cu acestea. Sunt colectate din e-mailurile semnate digital pe care le primiți sau importate aici."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -6049,6 +6081,11 @@ msgstr "Nu livra înainte de o dată și o oră"
 #, fuzzy
 msgid "Do not deliver before:"
 msgstr "Nu livra înainte de:"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+msgid "Dock"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -6279,13 +6316,13 @@ msgid "Download pictures in every message without asking, except in Junk E-mail.
 msgstr "Descărcați imaginile din orice mesaj fără să întrebe, mai puțin în E-mail nedorit. Întâi cere confirmarea; Fișier › Opțiuni o poate opri din nou."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Download pictures in mail automatically"
 msgstr "Descărcare automată imagini din e-mail"
 
 #. interface
-#: crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Download pictures in mail from people in my contacts"
 msgstr "Descarcă imaginile din mesajele de la persoanele din contactele mele"
@@ -6327,7 +6364,7 @@ msgid "Downloaded automatically"
 msgstr "Descărcate automat"
 
 #. interface
-#: crates/ui-egui/src/data_removal.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Downloaded pictures"
 msgstr "Imagini descărcate"
@@ -6650,10 +6687,9 @@ msgid "Edit task"
 msgstr "Editează sarcina"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Edit the original message in replies and forwards as part of my text"
-msgstr "Editați mesajul original în răspunsuri și redirecționări ca parte a textului meu"
+#: crates/ui-egui/src/options/writing.rs
+msgid "Edit the original as part of my text"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -6823,7 +6859,7 @@ msgid "Encryption"
 msgstr "Criptare"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "End"
 msgstr "Sfârșit"
@@ -6934,7 +6970,7 @@ msgid "Every message with this signature gets heavier by as much."
 msgstr "Fiecare mesaj cu această semnătură devine mai mare cu tot atât."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Every minute"
 msgstr "În fiecare minut"
@@ -6997,7 +7033,7 @@ msgstr[1] "La fiecare {n} minute"
 msgstr[2] "La fiecare {n} de minute"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Every {n} minutes"
 msgstr "La fiecare {n} minute"
@@ -7085,9 +7121,8 @@ msgstr "Tot ce era păstrat pe acest telefon a fost eliminat."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Everything the interface does is a command: {commands} of them, covering {percent}% of the feature catalog. The command line, the control channel and the MCP server run the same commands."
-msgstr "Tot ce face interfața este o comandă: {commands} în total, acoperind {percent}% din catalogul de funcții. Linia de comandă, canalul de control și serverul MCP rulează aceleași comenzi."
+msgid "Everything the interface does is a command: {commands} of them, for {done} of the {all} Outlook features on our list. The command line, the control channel and the MCP server run the same commands."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -7296,7 +7331,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Mai puțin de două dintre aceste contacte mai sunt aici, deci nu e nimic de îmbinat."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Fișier"
@@ -7436,6 +7471,11 @@ msgstr "Găsire oră"
 #, fuzzy
 msgid "Find a font"
 msgstr "Find a font"
+
+#. interface
+#: crates/ui-egui/src/options.rs
+msgid "Find a setting"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -7662,6 +7702,11 @@ msgid "Folder name"
 msgstr "Nume dosar"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Folder pane"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Folder {folder} ({n} of {of})"
@@ -7706,6 +7751,11 @@ msgid "Follow system"
 msgstr "Urmează sistemul"
 
 #. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "Follow this computer's time zone"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/alerts.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Follow up"
@@ -7742,12 +7792,6 @@ msgid "Font Size"
 msgstr "Dimensiune font"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
-msgstr "Pentru conturile IMAP. Conturile Microsoft și de server Exchange păstrează e-mailurile după E-mail păstrat offline, din Fișier › Informații."
-
-#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "For a mail server your organisation runs itself. MailCraft looks for the server from your address, or you can type its address in Server settings. Nothing is sent until you press Connect."
@@ -7766,10 +7810,9 @@ msgid "For a server that wants a user name and password of its own, such as anot
 msgstr "Pentru un server care cere propriul nume de utilizator și propria parolă, cum ar fi releul altui furnizor."
 
 #. interface
-#: crates/ui-egui/src/favorites_sync.rs
-#, fuzzy
-msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
-msgstr "Pentru un cont care se conectează cu Microsoft: dosarele pe care le țineți la Favorite în Outlook, în aceeași ordine. Sunt citite de pe server și nu sunt modificate niciodată acolo. Fără aceasta, se afișează favoritele marcate în MailCraft."
+#: crates/ui-egui/src/options/security.rs
+msgid "For checking Digital signatures. Collected from signed mail, or imported."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -7802,10 +7845,20 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Deocamdată, răspunsurile automate nu sunt modificate: {error}"
 
 #. interface
+#: crates/ui-egui/src/options/notifications.rs
+msgid "For reminders"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
 msgstr "Pentru orele e-mailurilor acestui cont în listă și în panoul de citire. Fără el, urmează Fișier › Opțiuni."
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+msgid "For your own Inboxes, while another window is in front"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -8118,7 +8171,7 @@ msgid "GNOME sign-in is unavailable."
 msgstr "Conectarea la GNOME nu este disponibilă."
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "General"
 msgstr "General"
@@ -8366,7 +8419,7 @@ msgid "Go back to version {version}"
 msgstr "Revenire la versiunea {version}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Go on the way I was going"
 msgstr "Continuă în aceeași direcție"
@@ -8390,13 +8443,13 @@ msgid "Go to the folder"
 msgstr "Salt la dosar"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Go to the message above"
 msgstr "Mergi la mesajul de deasupra"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Go to the message below"
 msgstr "Mergi la mesajul de dedesubt"
@@ -8437,6 +8490,11 @@ msgstr "Google"
 msgid "Google (built in)"
 msgstr "Google (încorporat)"
 
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+msgid "Google Desktop"
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -8444,7 +8502,7 @@ msgid "Google Desktop Application ID"
 msgstr "ID aplicație desktop Google"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Google Desktop application ID"
 msgstr "ID aplicație desktop Google"
@@ -8546,13 +8604,13 @@ msgid "Grab bag"
 msgstr "Diverse"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Graphite"
 msgstr "Grafit"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "Gravatar is asked for the sender's picture and told a hash of their address; else favicon.im, then Google, are asked for their website's icon and told the sender's domain. This tells those services whose pictures you look at. Only for the people you know (your contacts, and whoever you have written to) and the mail whose pictures you download, never for Junk E-mail, and a sender's picture only when your mail server confirms the mail is from them."
 msgstr "Gravatar este întrebat de imaginea expeditorului și primește un hash al adresei lui; altfel, favicon.im și apoi Google sunt întrebate de pictograma site-ului său și primesc domeniul expeditorului. Astfel aceste servicii află ale cui imagini vă uitați. Doar pentru persoanele pe care le cunoașteți (contactele dvs. și cei cărora le-ați scris) și pentru e-mailurile ale căror imagini le descărcați, niciodată pentru E-mail nedorit, iar imaginea unui expeditor doar când serverul de e-mail confirmă că mesajul e de la el."
@@ -8768,7 +8826,7 @@ msgid "Hide details"
 msgstr "Ascunde detaliile"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/options/notifications.rs
 #, fuzzy
 msgid "Hide names and subjects in desktop alerts and window titles"
 msgstr "Ascunde numele și subiectele în alertele pe desktop și în titlurile ferestrelor"
@@ -8828,7 +8886,7 @@ msgid "High Importance"
 msgstr "Importanță ridicată"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "High contrast"
 msgstr "Contrast ridicat"
@@ -8934,6 +8992,11 @@ msgid "How would you like to add it?"
 msgstr "Cum ai vrea să-l adaugi?"
 
 #. interface
+#: crates/ui-egui/src/options/accent_picker.rs
+msgid "Hue"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "I Have the Copy: Open It"
@@ -8974,6 +9037,11 @@ msgstr "Sunt administrator: îl aprob pentru organizația mea"
 #, fuzzy
 msgid "IMAP Fetch Request"
 msgstr "Cerere de preluare IMAP"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+msgid "IMAP accounts only. Others use Mail to keep offline, in File › Info."
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9137,13 +9205,13 @@ msgid "Ignore Once"
 msgstr "Ignorare o dată"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Ignore words in UPPERCASE"
 msgstr "Ignoră cuvintele cu MAJUSCULE"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Ignore words that contain numbers"
 msgstr "Ignoră cuvintele care conțin cifre"
@@ -9392,6 +9460,16 @@ msgid "Importing… {messages} of {total}"
 msgstr "Se importă… {messages} din {total}"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+msgid "Import…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "In Junk E-mail they are always shown by name"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "In Junk E-mail, preview an attachment from its menu."
@@ -9434,6 +9512,11 @@ msgid "In one click"
 msgstr "Cu un clic"
 
 #. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "In replies and forwards"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "In the Authorization header (client_secret_basic)"
@@ -9450,6 +9533,11 @@ msgstr "În Mesaje de trimis: este pe drum"
 #, fuzzy
 msgid "In the Outbox: it waits for its time"
 msgstr "În Mesaje de trimis: așteaptă ora lui"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+msgid "In the desktop program only"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -9518,7 +9606,7 @@ msgid "Include diagnostics"
 msgstr "Includeți diagnosticul"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Include the original message when replying"
 msgstr "Includeți mesajul original la răspuns"
@@ -9613,6 +9701,11 @@ msgstr "Instalare automată actualizări"
 msgid "Install updates automatically"
 msgstr "Instalați automat actualizările"
 
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "Instead of those in your Microsoft 365 mailbox"
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9632,13 +9725,13 @@ msgid "Interface Theme"
 msgstr "Tema interfeței"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Interface size"
 msgstr "Dimensiunea interfeței"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Interface theme"
 msgstr "Tema interfeței"
@@ -10108,12 +10201,6 @@ msgstr "Păstrează imaginile descărcate pe acest computer"
 msgid "Keep Mail Within This Device's Limits"
 msgstr "Păstrare e-mailuri în limitele acestui dispozitiv"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
-msgstr "Păstrați MailCraft în rulare pentru e-mailuri și mementouri când închideți fereastra. Faceți clic pe pictograma sa de lângă ceas pentru a o afișa din nou sau alegeți Ieșire din meniul pictogramei. Dacă nu este disponibilă o zonă de notificare, închiderea oprește MailCraft."
-
 #. command label
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -10151,7 +10238,7 @@ msgid "Keep data"
 msgstr "Păstrează datele"
 
 #. interface
-#: crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Keep downloaded pictures on this computer"
 msgstr "Păstrează imaginile descărcate pe acest computer"
@@ -10270,6 +10357,11 @@ msgstr "Sincronizare"
 msgid "Kept Public key"
 msgstr "Cheie publică păstrată"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Kept for a month, so that the sender's server isn't asked again"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -10277,10 +10369,9 @@ msgid "Kept in"
 msgstr "Păstrată în"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
-msgstr "Păstrată în depozitul de acreditări al sistemului, niciodată în cutia poștală sau în setările ei. Fără ea, vă conectați din nou de fiecare dată când pornește MailCraft."
+#: crates/ui-egui/src/options/accounts.rs
+msgid "Kept in the system's credential store, never in the mailbox or its settings"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -10355,16 +10446,21 @@ msgid "Keychain"
 msgstr "Keychain"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Label"
 msgstr "Etichetă"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/options/general.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Language"
 msgstr "Limbă"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+msgid "Language and time"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -10859,7 +10955,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Creat în alt program sau pe web, cu părți pe care MailCraft nu le poate afișa"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "E-mail"
@@ -10869,6 +10965,11 @@ msgstr "E-mail"
 #, fuzzy
 msgid "Mail Kept on This Device"
 msgstr "E-mailuri păstrate pe acest dispozitiv"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+msgid "Mail and reminders keep coming after you close the window. To quit, use the icon's menu."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/close_to_tray.rs
@@ -11057,10 +11158,9 @@ msgid "Mail, calendar, people and tasks, written from scratch in Rust. It runs n
 msgstr "E-mail, calendar, persoane și sarcini, scris de la zero în Rust. Rulează nativ pe macOS, Windows, Linux și BSD, precum și în browser."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
-msgstr "E-mail sau modulul deschis la închiderea MailCraft: E-mail, Calendar, Persoane sau Sarcini."
+#: crates/ui-egui/src/options/general.rs
+msgid "Mail, or what was open when MailCraft was closed"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -11643,12 +11743,6 @@ msgstr "Marcare cheie ca verificată"
 msgid "Mark Shown Message Read"
 msgstr "Marchează mesajul afișat ca citit"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Mark a message as read when it is opened in the reading pane"
-msgstr "Marcați un mesaj ca citit când este deschis în panoul de citire"
-
 #. command label, interface
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
@@ -11667,6 +11761,11 @@ msgstr "Marcare ca necitit"
 msgid "Mark as read"
 msgstr "Marcare ca citit"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Mark as read in the reading pane"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/ui-egui/src/mail_view.rs
 #, fuzzy
@@ -11680,7 +11779,7 @@ msgid "Mark as verified"
 msgstr "Marcare ca verificată"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Mark it as read"
 msgstr "Marcați-l ca citit"
@@ -11798,6 +11897,11 @@ msgstr "Detaliile mesajului"
 msgid "Message Preview"
 msgstr "Previzualizare mesaj"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Message list"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11836,9 +11940,8 @@ msgstr "Mesajele deja existente în acel folder sunt omise."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory only while the app is open."
-msgstr "Mesajele sunt afișate fără a rula nimic din ele, iar imaginile pe care un mesaj le ține pe web se descarcă doar când cereți. Parolele sunt păstrate în memorie doar cât timp aplicația e deschisă."
+msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory, or in the system's credential store if you choose to remember them."
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11851,6 +11954,11 @@ msgstr "Mesajele șterse din „{name}” sunt încă în „{trash}”"
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "Mesaje de la expeditor"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "Messages in the dark theme"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -11869,12 +11977,6 @@ msgstr "Mesajele din dosar, așa cum le-a numărat serverul la ultima Trimitere/
 #, fuzzy
 msgid "Messages in the folder itself"
 msgstr "Mesajele din dosarul propriu-zis"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Messages keep the colours their senders chose, on a white page, while the rest of the window stays dark."
-msgstr "Mesajele își păstrează culorile alese de expeditori, pe o pagină albă, iar restul ferestrei rămâne întunecat."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11895,13 +11997,13 @@ msgid "Messages on a Light Background"
 msgstr "Mesaje pe fundal deschis"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Messages to download per folder"
 msgstr "Mesaje de descărcat per dosar"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Microsoft"
 msgstr "Microsoft"
@@ -11924,6 +12026,11 @@ msgstr "E-mailul Microsoft 365 se adaugă drept cont Microsoft: vă conectați p
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 sau Outlook.com (încorporat)"
 
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "Microsoft 365, mailbox, office"
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -11943,7 +12050,7 @@ msgid "Microsoft answered: {words}"
 msgstr "Microsoft a răspuns: {words}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Microsoft application ID"
 msgstr "ID aplicație Microsoft"
@@ -12728,7 +12835,7 @@ msgid "Navy"
 msgstr "Bleumarin"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Needed for Outlook.com and Microsoft 365 accounts"
 msgstr "Necesar pentru conturile Outlook.com și Microsoft 365"
@@ -12768,6 +12875,11 @@ msgstr "Nu blocați niciodată expeditorul"
 #, fuzzy
 msgid "Never Block Sender's Domain"
 msgstr "Nu blocați niciodată domeniul expeditorului"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Never changed on the server. Turned off, the ones you mark in MailCraft are shown."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -12994,6 +13106,11 @@ msgstr "Mesaj nou"
 #, fuzzy
 msgid "New messages"
 msgstr "Mesaje noi"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "New messages and replies"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt
@@ -13558,6 +13675,11 @@ msgid "No server answered at the usual places for this address. Check the networ
 msgstr "Niciun server nu a răspuns în locurile obișnuite pentru această adresă. Verificați conexiunea la rețea sau scrieți adresa serverului în Setări server."
 
 #. interface
+#: crates/ui-egui/src/options.rs
+msgid "No settings found"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "No sign-in with Microsoft is under way"
@@ -13708,7 +13830,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Nu se potrivește niciunul sau se potrivesc mai multe contacte: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Niciunul"
@@ -14235,8 +14357,8 @@ msgstr "Nu s-a trimis nimic: cutia poștală a acestei file nu este păstrată �
 msgid "Notification buttons"
 msgstr "Butoanele notificărilor"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface, name, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Notifications"
 msgstr "Notificări"
@@ -14320,16 +14442,10 @@ msgid "Of these, the following keep their messages' text and attachments in the 
 msgstr "Dintre acestea, următoarele au textul și atașările mesajelor în folderul propriu al cutiei poștale: mutate singure, le pierd. Ca să le păstrați întregi, copiați mai întâi în altă parte tot folderul în care se află cutia poștală:"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options/writing.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Off"
 msgstr "Dezactivat"
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
-msgstr "Dezactivat: imaginile se păstrează doar în memorie și se descarcă din nou când sunt necesare, deci serverul lor poate vedea mai multe deschideri."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
@@ -14368,10 +14484,14 @@ msgid "On"
 msgstr "Pe"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
-msgstr "În Wayland, reporniți MailCraft după activarea acestei opțiuni. Sunt necesare un server X11/XWayland accesibil și o zonă de notificare."
+#: crates/ui-egui/src/options/general.rs
+msgid "On Wayland, this needs XWayland, a system tray and a restart of MailCraft."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "On Windows, a horizontal mouse wheel does it too"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -14498,6 +14618,11 @@ msgstr "După ce a funcționat, depozitul de acreditări al sistemului o păstre
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "După ce serverul o acceptă, MailCraft o păstrează în depozitul de acreditări al sistemului, așa cum permite Fișier › Opțiuni."
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "Once you answer one, or remove a cancelled meeting, its message goes to Deleted Items"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -14731,16 +14856,10 @@ msgid "Only used to fill in Microsoft's page for you."
 msgstr "Folosit doar pentru a completa pagina Microsoft în locul dvs."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Only when I ask"
 msgstr "Doar când cer"
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-#, fuzzy
-msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
-msgstr "Doar cât timp MailCraft nu este fereastra din față și doar pentru dosarele Mesaje primite ale propriilor conturi."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -14939,10 +15058,9 @@ msgid "Open in a Window of Its Own"
 msgstr "Deschidere în fereastră proprie"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Open new messages, replies and forwards in a new window"
-msgstr "Deschideți mesajele noi, răspunsurile și redirecționările într-o fereastră nouă"
+#: crates/ui-egui/src/options/writing.rs
+msgid "Open in a new window"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -15119,6 +15237,11 @@ msgid "Opening Mail Attachment"
 msgstr "Deschidere atașament de e-mail"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Opening a message"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Opening this message…"
@@ -15292,18 +15415,6 @@ msgstr "Calendarele altor persoane pot fi deschise sub un cont Microsoft de serv
 msgid "Otherwise a notification shows the sender and the subject, never the message text or its pictures. What shows on the lock screen follows the phone's own privacy setting."
 msgstr "Altfel, o notificare arată expeditorul și subiectul, niciodată textul mesajului sau imaginile lui. Ce apare pe ecranul de blocare urmează setarea de confidențialitate a telefonului."
 
-#. interface
-#: crates/ui-egui/src/reading/attachment_pictures.rs
-#, fuzzy
-msgid "Otherwise they are shown by their names. In Junk E-mail they are always shown by their names."
-msgstr "În caz contrar, sunt afișate cu numele lor. În Mesaje nedorite sunt afișate întotdeauna cu numele lor."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Otherwise they start in the reading pane, where Pop Out moves them into a window of their own."
-msgstr "Altfel, pornesc în panoul de citire, de unde Fereastră separată le mută într-o fereastră proprie."
-
 #. name
 #: crates/model/src/calendar.rs
 #, fuzzy
@@ -15417,6 +15528,11 @@ msgstr "Restant: termenul era {when}"
 #, fuzzy
 msgid "Overlay"
 msgstr "Suprapunere"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "PDF, images, open, viewer"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/password.rs
@@ -15730,8 +15846,8 @@ msgstr "Imagine lângă text"
 msgid "Picture size"
 msgstr "Dimensiune imagine"
 
-#. android, command label, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/picture.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/picture.rs crates/ui-egui/src/options/reading.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Pictures"
 msgstr "Imagini"
@@ -15753,18 +15869,6 @@ msgstr "Imaginile nu sunt incluse în mesajele text simplu. Comutați la HTML pe
 #, fuzzy
 msgid "Pictures from the web weren't printed."
 msgstr "Imaginile de pe web nu au fost tipărite."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Pictures in mail"
-msgstr "Imagini în e-mail"
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "Pictures in mail from an address in your contacts are downloaded without asking: that address exactly, only when your mail server confirms the message came from that address's domain (it can't confirm the address itself), and never in Junk E-mail. Each such sender's server learns that you opened the message, when, and from which internet address. A contact an agent made or gave an address to doesn't count until you edit it."
-msgstr "Imaginile din mesajele de la o adresă din contacte sunt descărcate fără confirmare doar dacă adresa coincide exact și serverul de e-mail confirmă domeniul expeditorului. Serverul nu poate confirma adresa propriu-zisă. Regula nu se aplică niciodată mesajelor nedorite. Serverul fiecărui astfel de expeditor află că ați deschis mesajul, când și de la ce adresă de internet. Un contact creat de un agent sau căruia agentul i-a adăugat o adresă este luat în considerare doar după ce îl editați."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/reading/remote.rs
@@ -15931,6 +16035,11 @@ msgid "Preview File"
 msgstr "Previzualizare fișier"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Preview attachments"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Preview attachments with local PdfCraft"
@@ -15955,10 +16064,9 @@ msgid "Preview files only when you trust the sender."
 msgstr "Previzualizați fișierele numai dacă aveți încredere în expeditor."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Preview lines in the message list"
-msgstr "Rânduri de previzualizare în lista de mesaje"
+#: crates/ui-egui/src/options/reading.rs
+msgid "Preview lines"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -16174,13 +16282,18 @@ msgid "Public folder"
 msgstr "Folder public"
 
 #. interface
+#: crates/ui-egui/src/options/security.rs
+msgid "Public keys"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Public keys kept ({n}):"
 msgstr "Chei publice păstrate ({n}):"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/options/security.rs
 #, fuzzy
 msgid "Public keys of other people"
 msgstr "Cheile publice ale altor persoane"
@@ -16311,8 +16424,8 @@ msgstr "Citiți acum din nou Favoritele din Outlook"
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "Citit cu conectarea lui {owner}, cât timp îl păstrați: persoana trebuie să-și fi partajat calendarul cu dvs. Se păstrează doar pe acest computer: nu va apărea în Outlook sau pe celelalte dispozitive. Microsoft vă întreabă o dată dacă permiteți ca MailCraft să citească calendarele altor persoane."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Reading"
 msgstr "Citire"
@@ -16584,7 +16697,7 @@ msgid "Remember Passwords and Sign-Ins"
 msgstr "Memorare parole și conectări"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Remember passwords and sign-ins on this computer"
 msgstr "Memorați parolele și conectările pe acest computer"
@@ -16620,7 +16733,7 @@ msgid "Reminder"
 msgstr "Memento"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Reminder for new appointments"
 msgstr "Memento pentru programări noi"
@@ -16648,7 +16761,7 @@ msgid "Reminders Window"
 msgstr "Fereastră mementouri"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "Eliminare"
@@ -16788,7 +16901,7 @@ msgid "Remove Shared Mailbox"
 msgstr "Eliminare cutie poștală partajată"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Remove Sign-ins"
 msgstr "Elimină conectările"
@@ -17569,6 +17682,11 @@ msgid "S/MIME certificate"
 msgstr "Certificat S/MIME"
 
 #. interface
+#: crates/ui-egui/src/options/security.rs
+msgid "S/MIME, PGP, OpenPGP, signature, verify, fingerprint, import"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "SHA-256 fingerprint"
@@ -18162,13 +18280,18 @@ msgid "Searching…"
 msgstr "Se caută…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Second time zone"
 msgstr "Al doilea fus orar"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "Second time zone in the time bar"
+msgstr ""
+
+#. interface, name, ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Security"
 msgstr "Securitate"
@@ -18418,7 +18541,12 @@ msgid "Send a response?"
 msgstr "Trimiteți un răspuns?"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
+msgid "Send and receive"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Send and receive automatically"
 msgstr "Trimitere și primire automate"
@@ -18717,6 +18845,11 @@ msgstr "Expeditori"
 #, fuzzy
 msgid "Senders in {folder}"
 msgstr "Expeditori în {folder}"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Senders remembered for their pictures"
+msgstr ""
 
 #. name
 #: crates/model/src/sync/progress.rs
@@ -19021,6 +19154,11 @@ msgstr "Cu poșta acestor destinatari au sosit mai multe chei diferite și nimic
 msgid "Several texts: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "Mai multe texte: separați-le cu punct și virgulă (;). Oricare dintre ele este suficient."
 
+#. interface
+#: crates/ui-egui/src/options/accent_picker.rs
+msgid "Shade"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -19290,13 +19428,7 @@ msgid "Show a desktop alert"
 msgstr "Afișați o alertă pe desktop"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
-#, fuzzy
-msgid "Show a desktop alert for reminders"
-msgstr "Afișați o alertă pe desktop pentru mementouri"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Show a desktop alert when new mail arrives"
 msgstr "Afișați o alertă pe desktop când sosește un e-mail nou"
@@ -19359,20 +19491,19 @@ msgstr "Afișare în calendar"
 msgid "Show in Groups"
 msgstr "Afișare în grupuri"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Show in the time bar"
-msgstr "Afișare în bara de timp"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
 msgid "Show less"
 msgstr "Afișați mai puțin"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "Show messages on a light background"
+msgstr ""
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Afișați mesajele pe fundal deschis în tema întunecată"
@@ -19408,13 +19539,13 @@ msgid "Show password"
 msgstr "Afișare parolă"
 
 #. interface
-#: crates/ui-egui/src/reading/attachment_pictures.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Show picture attachments as pictures"
 msgstr "Afișează atașamentele imagine ca imagini"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Show sender images from Gravatar, favicon.im and Google"
 msgstr "Afișați imaginile expeditorilor de la Gravatar, favicon.im și Google"
@@ -19432,7 +19563,7 @@ msgid "Show the Copy under Shared Calendars"
 msgstr "Afișați copia la Calendare partajate"
 
 #. interface
-#: crates/ui-egui/src/favorites_sync.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Show the Favorites from Outlook in the folder pane"
 msgstr "Afișați în panoul de dosare Favoritele din Outlook"
@@ -19468,7 +19599,7 @@ msgid "Show the picture at its own size"
 msgstr "Afișează imaginea la propria ei dimensiune"
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/options/notifications.rs
 #, fuzzy
 msgid "Show the unread count on the Dock icon"
 msgstr "Afișează numărul de mesaje necitite pe pictograma din Dock"
@@ -19504,7 +19635,7 @@ msgid "Show usernames, display names or real names"
 msgstr "Afișare nume de utilizator, nume afișate sau nume reale"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Afișați numerele săptămânilor în vizualizarea Lună și în navigatorul de date"
@@ -19891,6 +20022,11 @@ msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {acco
 msgstr "Conectat, dar Microsoft tot nu permite ca MailCraft să citească e-mailurile lui {account}. Încercați Trimitere/primire mai târziu."
 
 #. interface
+#: crates/ui-egui/src/options/accounts.rs
+msgid "Signing in"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in brought nothing back"
@@ -20009,6 +20145,11 @@ msgstr "Un singur rând"
 #, fuzzy
 msgid "Size"
 msgstr "Dimensiune"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "Size and movement"
+msgstr ""
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -20245,7 +20386,7 @@ msgid "Spam level (SCL)"
 msgstr "Nivel de spam (SCL)"
 
 #. interface, ribbon
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Spelling"
 msgstr "Ortografie"
@@ -20269,7 +20410,7 @@ msgid "Spelling is off for this message"
 msgstr "Verificarea ortografică este dezactivată pentru acest mesaj"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Spelling is unavailable on this platform"
 msgstr "Verificarea ortografică nu este disponibilă pe această platformă"
@@ -20293,7 +20434,7 @@ msgid "Stand this calendar beside the others"
 msgstr "Așezați acest calendar lângă celelalte"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Start"
 msgstr "Început"
@@ -20339,6 +20480,11 @@ msgstr "Reluare de la început"
 #, fuzzy
 msgid "Start time:"
 msgstr "Ora de început:"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+msgid "Starting and closing"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -20419,7 +20565,7 @@ msgid "Stop Encrypting This Mailbox…"
 msgstr "Oprire criptare cutie poștală…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop Tracking"
 msgstr "Nu mai urmări"
@@ -20515,10 +20661,9 @@ msgid "Street"
 msgstr "Stradă"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Stronger text and edges, in the light or the dark theme."
-msgstr "Text și margini mai pronunțate, în tema luminoasă sau întunecată."
+#: crates/ui-egui/src/options/appearance.rs
+msgid "Stronger text and edges"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -20646,20 +20791,14 @@ msgstr "Acțiune prin glisare"
 msgid "Swipe actions"
 msgstr "Acțiuni prin glisare"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Swipe horizontally over a message to run its chosen action. On Windows, a horizontal mouse wheel can also trigger it."
-msgstr "Glisați orizontal peste un mesaj pentru a rula acțiunea aleasă. În Windows, o poate declanșa și rotița orizontală a mausului."
-
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Swipe to the left"
 msgstr "Glisare la stânga"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Swipe to the right"
 msgstr "Glisare la dreapta"
@@ -20887,7 +21026,7 @@ msgid "Tasks: waiting for your permission"
 msgstr "Sarcini: se așteaptă permisiunea dvs."
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Teal"
 msgstr "Turcoaz"
@@ -20915,6 +21054,16 @@ msgstr "Întâlnire Teams"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "Spuneți-le autorilor MailCraft ce nu a mers, pe GitHub sau prin e-mail. Verificați raportul și îl trimiteți chiar dvs."
+
+#. interface
+#: crates/ui-egui/src/sender_images.rs
+msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Tells them that you opened the message, and when. Only if your server confirms their domain, never in Junk E-mail."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22175,10 +22324,9 @@ msgid "The full report is in:"
 msgstr "Raportul complet este în:"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-msgstr "Griurile în care este desenată tema întunecată: neutre sau cu nuanță albastră. Tema luminoasă rămâne neschimbată."
+#: crates/ui-egui/src/options/appearance.rs
+msgid "The greys of the dark theme"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -22329,12 +22477,6 @@ msgstr "Serverul listei a acceptat cererea. Mesajele pot înceta abia după cât
 #, fuzzy
 msgid "The lists not yet asked aren't asked; the one being asked still is."
 msgstr "Listele încă neîntrebate nu mai sunt întrebate; cea în curs tot este."
-
-#. interface
-#: crates/ui-egui/src/attachment_preview.rs
-#, fuzzy
-msgid "The local program receives the selected attachment and runs with your permissions."
-msgstr "Programul local primește atașamentul selectat și rulează cu permisiunile dvs."
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -22504,12 +22646,6 @@ msgstr "Contactul îmbinat ar avea mai multe certificate și chei decât poate p
 msgid "The merged contact's {field} would be too large ({now}, at most {max}), so the contacts aren't merged. Choose one contact's {field} for it, or shorten them first."
 msgstr "Câmpul {field} al contactului îmbinat ar fi prea mare ({now}, cel mult {max}), deci contactele nu se îmbină. Alegeți câmpul {field} al unui singur contact sau scurtați-le întâi."
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The message above after Up, below after Down; below after a click"
-msgstr "Mesajul de deasupra după Sus, cel de dedesubt după Jos; cel de dedesubt după un clic"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
@@ -22625,12 +22761,6 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Mesajul pe care îl scriați a fost salvat în Ciorne; un link a deschis unul nou"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
-msgstr "Mesajul pe care îl scrieți, semnătura sa și originalul de sub un răspuns sunt afișate pe o pagină albă, în timp ce restul ferestrei rămâne întunecat. Ce se trimite nu se schimbă."
-
-#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -22703,12 +22833,6 @@ msgid "The notes are too long to edit here."
 msgstr "Notele sunt prea lungi pentru a fi editate aici."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
-msgstr "Numărul de mesaje necitite din dosarele Mesaje primite ale propriilor conturi, pe pictograma MailCraft din Dock. Cutiile poștale partajate, e-mailurile de pe acest computer, Nedorit și celelalte dosare nu sunt numărate. Și setările de notificări din macOS pentru MailCraft îl pot ascunde."
-
-#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "The one in File › Options"
@@ -22721,7 +22845,7 @@ msgid "The one registered for MailCraft"
 msgstr "Cel înregistrat pentru MailCraft"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "The one this build came with"
 msgstr "Cel cu care a venit această versiune"
@@ -24136,6 +24260,11 @@ msgid "They don't fit the mailbox file there is now, or didn't once, and may hol
 msgstr "Nu se potrivesc cu fișierul actual al cutiei poștale, sau cândva nu s-au potrivit, și pot conține singura copie a unor mesaje, așa că pot fi doar puse deoparte."
 
 #. interface
+#: crates/ui-egui/src/options/accounts.rs
+msgid "They may still be in the system's credential store, in entries named MailCraft"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "They share {what}."
@@ -24520,7 +24649,7 @@ msgid "This computer's time"
 msgstr "Ora acestui computer"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "Cel al acestui computer, oriunde ar fi"
@@ -25449,13 +25578,18 @@ msgid "Time Zones"
 msgstr "Fusuri orare"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Time scale"
 msgstr "Scară timp"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
+msgid "Time to undo, in the Outbox. Off sends with the next Send/Receive."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Fus orar"
@@ -25467,7 +25601,7 @@ msgid "Time zone:"
 msgstr "Fus orar:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Time zones"
 msgstr "Fusuri orare"
@@ -25809,6 +25943,16 @@ msgid "Turned off by your organisation"
 msgstr "Dezactivat de organizația dvs."
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "Turned off, they start in the reading pane"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Turns {age} on {date}"
@@ -25843,6 +25987,11 @@ msgstr "Două sau mai multe dintre aceste conturi au aceeași adresă. Confirma�
 #, fuzzy
 msgid "Type"
 msgstr "Tip"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "Type * or - for bullets, 1. or 1) for numbers, then a space"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -25917,12 +26066,6 @@ msgid "Type your whole e-mail address."
 msgstr "Introduceți adresa de e-mail completă."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
-msgstr "Dacă scrieți * sau - și un spațiu la începutul unui rând, începe o listă cu marcatori, iar 1. sau 1) începe una numerotată. Anulare readuce ce ați scris."
-
-#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Under a folder on this computer:"
@@ -25951,6 +26094,11 @@ msgstr "Anulează trimiterea"
 #, fuzzy
 msgid "Undo Typing"
 msgstr "Anulare tastare"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "Undo restores what you typed"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -26295,7 +26443,7 @@ msgid "Use my own identity provider"
 msgstr "Utilizați propriul meu furnizor de identitate"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Use my own working hours"
 msgstr "Folosiți propriul program de lucru"
@@ -26305,12 +26453,6 @@ msgstr "Folosiți propriul program de lucru"
 #, fuzzy
 msgid "Use system setting"
 msgstr "Folosiți setarea sistemului"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
-msgstr "„Folosiți setarea sistemului” urmează efectele de animație din setările Windows. Acolo unde MailCraft nu poate citi încă setarea sistemului, animațiile se redau până când alegeți „Nu redați niciodată”."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26457,7 +26599,7 @@ msgid "View Source"
 msgstr "Vizualizare sursă"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Violet"
 msgstr "Violet"
@@ -26469,7 +26611,7 @@ msgid "Wait Before Sending"
 msgstr "Așteaptă înainte de trimitere"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Wait before sending"
 msgstr "Așteaptă înainte de trimitere"
@@ -26499,7 +26641,7 @@ msgid "Waiting"
 msgstr "În așteptare"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Waiting for MailCraft's Google registration"
 msgstr "Se așteaptă înregistrarea Google a MailCraft"
@@ -26577,7 +26719,12 @@ msgid "Week Numbers"
 msgstr "Numerele săptămânilor"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
+msgid "Week and hours"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Week starts on"
 msgstr "Săptămâna începe"
@@ -26635,6 +26782,11 @@ msgstr "Ce este păstrat acum în acest browser, așa cum este"
 #, fuzzy
 msgid "What is on the system's clipboard isn't this appointment"
 msgstr "Ce este în clipboardul sistemului nu este această programare"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "What is sent doesn't change"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -26783,10 +26935,15 @@ msgid "When"
 msgstr "Când"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "When MailCraft starts, show"
 msgstr "La pornirea MailCraft, afișează"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+msgid "When new mail arrives"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
@@ -26847,6 +27004,11 @@ msgstr "Unde sunt păstrate calendarele și contactele pentru {account}"
 #, fuzzy
 msgid "Where the card says the key is: MailCraft doesn't fetch it."
 msgstr "Acolo unde spune fișa că se află cheia: MailCraft nu o preia."
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "Where the system's setting can't be read, animations play"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -26915,22 +27077,10 @@ msgid "Windows keeps the certificate and its private key in your certificate sto
 msgstr "Windows păstrează certificatul și cheia lui privată în depozitul dvs. de certificate și vă întreabă înainte ca MailCraft să le folosească."
 
 #. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
-msgstr "Când este dezactivat, nimic din imaginile de pe web nu se scrie pe discul acestui computer. Se păstrează doar în memorie cât timp rulează MailCraft și se elimină când fereastra este ascunsă sau ștergeți imaginile. Apoi o imagine se descarcă din nou când este necesară, deci serverul ei poate vedea mai multe deschideri. Imaginile deja păstrate rămân până le ștergeți."
-
-#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Without it MailCraft starts with an empty mailbox that is kept nowhere, and leaves the encrypted one as it is."
 msgstr "Fără ea, MailCraft pornește cu o cutie poștală goală, care nu este păstrată nicăieri, și o lasă pe cea criptată așa cum este."
-
-#. interface
-#: crates/ui-egui/src/calendar_view.rs
-#, fuzzy
-msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
-msgstr "Fără aceasta, calendarul folosește programul de lucru al cutiei poștale Microsoft 365, după ce MailCraft are voie să-l citească. Până atunci se folosește cel de mai sus."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -26961,7 +27111,7 @@ msgid "Words, from:, to:, category:, on:…"
 msgstr "Cuvinte, from:, to:, category:, on:…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Words, separated by commas or spaces"
 msgstr "Cuvinte, separate prin virgule sau spații"
@@ -27035,7 +27185,7 @@ msgid "Working Offline"
 msgstr "Lucru offline"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Working hours"
 msgstr "Program de lucru"
@@ -27065,10 +27215,9 @@ msgid "Write a Note with the Response…"
 msgstr "Scrie o notă împreună cu răspunsul…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Write messages on a light background in the dark theme"
-msgstr "Scrie mesajele pe fundal deschis în tema întunecată"
+#: crates/ui-egui/src/options/appearance.rs
+msgid "Write messages on a light background"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -27111,6 +27260,11 @@ msgstr "Scrieți mesajul"
 #, fuzzy
 msgid "Write your signature"
 msgstr "Scrieți semnătura"
+
+#. interface, name
+#: crates/ui-egui/src/options.rs
+msgid "Writing"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -27347,7 +27501,7 @@ msgid "Your calendar: {day}"
 msgstr "Calendarul dvs.: {day}"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/options/security.rs
 #, fuzzy
 msgid "Your certificates and keys"
 msgstr "Certificatele și cheile dvs."
@@ -28197,6 +28351,11 @@ msgstr "o sarcină are nevoie de un titlu"
 msgid "access was refused on the sign-in page"
 msgstr "accesul a fost refuzat pe pagina de conectare"
 
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "accessibility, bold, readable"
+msgstr ""
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
@@ -28220,6 +28379,21 @@ msgstr "adăugați întâi un cont (Fișier › Adăugare cont)"
 #, fuzzy
 msgid "add at least one recipient"
 msgstr "adăugați cel puțin un destinatar"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "add word, remove word, personal dictionary, spell check"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "alert, alarm, snooze, default"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "always download pictures from, domains, images, trusted, exceptions"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -28348,10 +28522,25 @@ msgstr[1] "și încă {n}, neîmbinate acum"
 msgstr[2] "și încă {n}, neîmbinate acum"
 
 #. interface
+#: crates/ui-egui/src/options/accounts.rs
+msgid "application ID, OAuth, Gmail, client ID"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+msgid "application ID, OAuth, Office 365, Outlook, client ID"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "arrived {date}"
 msgstr "sosit {date}"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "ask again, don't ask, restore"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -28366,6 +28555,31 @@ msgid "attachment {index} isn't an attached message"
 msgstr "atașamentul {index} nu este un mesaj atașat"
 
 #. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "autocorrect, autoformat, capital letters, upper case"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "autoformat, bullets, numbering"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "avatar, photo, icon, logo, privacy"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+msgid "background, keep running, quit, exit, minimise, minimize, notification area"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+msgid "badge, number, app icon"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgctxt "between e-mail addresses"
@@ -28378,11 +28592,26 @@ msgstr "{others}, {last}"
 msgid "body contains {words}"
 msgstr "corpul conține {words}"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "cache, disk, images, privacy, offline"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "cache, disk, size, clear, delete, images"
+msgstr ""
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "calendar"
 msgstr "calendar"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "calendar week"
+msgstr ""
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
@@ -28403,6 +28632,11 @@ msgid "cancelled"
 msgstr "anulat"
 
 #. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "capitals, spell check"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "categorize it as {category}"
@@ -28419,6 +28653,11 @@ msgstr "categoria este {words}"
 #, fuzzy
 msgid "changes to contacts on a contacts server are not sent in this version"
 msgstr "modificările contactelor de pe un server de contacte nu sunt trimise în această versiune"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+msgid "check mail, refresh, interval, minutes, how often"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/send_later.rs
@@ -28467,6 +28706,11 @@ msgstr "închideți întâi o conversație: fiecare dintre cele 1.000 deschise a
 #, fuzzy
 msgid "collected from mail"
 msgstr "colectat din e-mailuri"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "color, blue, teal, violet, graphite, custom, hex"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28522,11 +28766,26 @@ msgstr "nu s-a putut deschide un port pe acest computer la care să revină cone
 msgid "couldn't reach {host}: {reason}"
 msgstr "{host} nu a putut fi contactat: {reason}"
 
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+msgid "credentials, keychain, login, log in, stay signed in"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "dark mode, night mode, light, color"
+msgstr ""
+
 #. name
 #: crates/model/src/calendar.rs
 #, fuzzy
 msgid "day"
 msgstr "zi"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "delay, wait, unread, seconds"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28541,6 +28800,31 @@ msgid_plural "delete the folder {folder} and the {n} messages in it and request 
 msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+msgid "desktop alert, notification, popup, toast, banner, appointment, task"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+msgid "desktop alert, notification, popup, toast, banner, sound"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "dictionary, proofing"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/security.rs
+msgid "digital signatures and encryption, S/MIME, PGP, OpenPGP, GnuPG, sign, encrypt, decrypt, smartcard, import"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "digits, spell check"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/compose_window.rs
@@ -28596,6 +28880,11 @@ msgid "expected and replacement must be on one line"
 msgstr "textul căutat și cel înlocuitor trebuie să fie pe o singură linie"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "favourites, Microsoft, folders"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "fifth"
@@ -28618,6 +28907,11 @@ msgstr "găsiți adresele de conectare ale furnizorului de identitate (Descoperi
 #, fuzzy
 msgid "first"
 msgstr "prima"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "first day of the week"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28747,6 +29041,16 @@ msgid "from {words}"
 msgstr "de la {words}"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "gesture, trackpad, touchpad, wheel"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "grid, slots, minutes, zoom"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "has an attachment"
@@ -28795,6 +29099,21 @@ msgid "icloud.com, me.com and mac.com"
 msgstr "icloud.com, me.com și mac.com"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "images, photos, thumbnails, attached"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "images, remote, tracking, privacy"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "images, remote, tracking, privacy, external content"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "importance is {level}"
@@ -28823,6 +29142,11 @@ msgstr "în {time}"
 #, fuzzy
 msgid "incomplete"
 msgstr "incomplet"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "invitation, accept, decline"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -29173,6 +29497,11 @@ msgid "more than {max} folders"
 msgstr "mai mult de {max} dosare"
 
 #. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "motion, movement, effects"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "move it to a folder"
@@ -29251,6 +29580,16 @@ msgstr "necesită cel puțin două cutii poștale (o cutie partajată se pune la
 #, fuzzy
 msgid "never"
 msgstr "niciodată"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "next message, archive, selection"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "night mode, gray, color"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -29709,6 +30048,16 @@ msgid "of every"
 msgstr "la fiecare"
 
 #. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "office, day, start, end"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+msgid "offline, limit, keep, IMAP"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "on"
@@ -29835,6 +30184,11 @@ msgstr "personal"
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "imaginile de pe web nu se descarcă: salvați imaginea și adăugați-o din fișier"
 
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "pop out, compose, new messages, replies, forwards"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
@@ -29860,10 +30214,25 @@ msgid "print at most {n} tasks at a time"
 msgstr "tipăriți cel mult {n} activități odată"
 
 #. interface
+#: crates/ui-egui/src/options/notifications.rs
+msgid "privacy, lock screen, shared screen, notification"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "private"
 msgstr "privat"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "quote, quoted text"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "quote, replies, forwards, inline"
+msgstr ""
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -30125,6 +30494,11 @@ msgstr "este necesară autentificarea"
 msgid "size is {min} KB to {max} KB"
 msgstr "dimensiunea este între {min} KB și {max} KB"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "snippet, density, first lines, message list"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
 #, fuzzy
@@ -30142,6 +30516,16 @@ msgstr "cineva@example.org sau @example.org"
 #, fuzzy
 msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr "ceva ce a păstrat MailCraft acolo poate fi încă acolo: deblocați-l dacă este blocat, căutați intrările cu numele MailCraft și ștergeți-le, dar păstrați-le pe cele cu „mailbox-key” în nume, dacă această listă nu spune că nu au putut fi eliminate: o cutie poștală poate avea încă nevoie de ele"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "spell check, spellcheck, proofing, mistakes"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+msgid "startup, launch, open"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -32304,6 +32688,11 @@ msgstr[1] "ori"
 msgstr[2] "de ori"
 
 #. interface
+#: crates/ui-egui/src/options/general.rs
+msgid "time format, am, pm"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "to {n} person"
@@ -32354,17 +32743,47 @@ msgstr "prea multe fișiere cu același nume"
 msgid "too many flags for one command"
 msgstr "prea multe marcaje pentru o singură comandă"
 
+#. interface
+#: crates/ui-egui/src/options/general.rs
+msgid "translation, interface language"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "travel, automatic"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "travel, label, UTC"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+msgid "travel, two time zones"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/junk.rs
 #, fuzzy
 msgid "type an address, such as someone@example.org, or a domain, such as @example.org"
 msgstr "scrieți o adresă, de exemplu cineva@example.org, sau un domeniu, de exemplu @example.org"
 
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+msgid "undo send, delay, outbox, recall"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
 #, fuzzy
 msgid "unexpected server response: {reason}"
 msgstr "răspuns neașteptat de la server: {reason}"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+msgid "unread, opened"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -32444,6 +32863,16 @@ msgstr "care își trimite e-mailurile: trimiteți acest mesaj din alt cont sau 
 #, fuzzy
 msgid "while something is searched for, every group shows whole"
 msgstr "în timpul unei căutări, fiecare grup este afișat întreg"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "white page, night mode, compose"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "white page, night mode, reading"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -32591,6 +33020,11 @@ msgstr "adresele furnizorului de identitate trebuie să înceapă cu https://"
 #, fuzzy
 msgid "your server"
 msgstr "serverul dvs."
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+msgid "zoom, scale, font size, bigger text, percent"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -34261,7 +34695,7 @@ msgid "{n} messages are being written already, the most there can be at once; se
 msgstr "Se scriu deja {n} mesaje, maximul posibil simultan; trimiteți, salvați sau închideți întâi unul"
 
 #. date and time, interface
-#: crates/i18n/src/date.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/reminders.rs
+#: crates/i18n/src/date.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "{n} minute"
 msgid_plural "{n} minutes"
@@ -34597,7 +35031,7 @@ msgid "{n} s"
 msgstr "{n} s"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "{n} second"
 msgid_plural "{n} seconds"
@@ -34750,7 +35184,7 @@ msgstr[1] "{n} săptămâni înainte"
 msgstr[2] "{n} de săptămâni înainte"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "{n} word"
 msgid_plural "{n} words"
@@ -35133,6 +35567,170 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
+#~ msgstr "O imagine pe care ați cerut-o se păstrează o lună, ca recitirea mesajului să nu întrebe din nou serverul expeditorului. Nimic din ce se păstrează nu este rulat vreodată și este verificat ca o descărcare nouă înainte de afișare."
+
+#, fuzzy
+#~ msgid "Accent colour as hex"
+#~ msgstr "Culoare de accent ca hex"
+
+#, fuzzy
+#~ msgid "After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."
+#~ msgstr "După Trimite, un mesaj așteaptă atât în Mesaje de trimis și arată Anulare. Dezactivat îl trimite la următorul Trimitere/Primire."
+
+#, fuzzy
+#~ msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
+#~ msgstr "După ce acceptați, acceptați provizoriu sau refuzați o invitație la întâlnire din e-mail ori scoateți din calendar o întâlnire anulată, mesajul ajunge în Elemente șterse. Cu opțiunea oprită, rămâne unde este și arată ce ați răspuns."
+
+#, fuzzy
+#~ msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
+#~ msgstr "Alertele spun doar că a sosit un e-mail sau că un memento este scadent. Pentru un ecran partajat sau pentru alerte afișate cât timp computerul este blocat."
+
+#, fuzzy
+#~ msgid "Capitalizes after you finish typing a word. Undo restores what you typed."
+#~ msgstr "Majuscula este adăugată la terminarea cuvântului. Anularea restabilește textul tastat."
+
+#, fuzzy
+#~ msgid "Digital signatures are checked with these. They are collected from Digitally signed mail you receive, or imported here."
+#~ msgstr "Semnăturile digitale se verifică cu acestea. Sunt colectate din e-mailurile semnate digital pe care le primiți sau importate aici."
+
+#, fuzzy
+#~ msgid "Edit the original message in replies and forwards as part of my text"
+#~ msgstr "Editați mesajul original în răspunsuri și redirecționări ca parte a textului meu"
+
+#, fuzzy
+#~ msgid "Everything the interface does is a command: {commands} of them, covering {percent}% of the feature catalog. The command line, the control channel and the MCP server run the same commands."
+#~ msgstr "Tot ce face interfața este o comandă: {commands} în total, acoperind {percent}% din catalogul de funcții. Linia de comandă, canalul de control și serverul MCP rulează aceleași comenzi."
+
+#, fuzzy
+#~ msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
+#~ msgstr "Pentru conturile IMAP. Conturile Microsoft și de server Exchange păstrează e-mailurile după E-mail păstrat offline, din Fișier › Informații."
+
+#, fuzzy
+#~ msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
+#~ msgstr "Pentru un cont care se conectează cu Microsoft: dosarele pe care le țineți la Favorite în Outlook, în aceeași ordine. Sunt citite de pe server și nu sunt modificate niciodată acolo. Fără aceasta, se afișează favoritele marcate în MailCraft."
+
+#, fuzzy
+#~ msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
+#~ msgstr "Păstrați MailCraft în rulare pentru e-mailuri și mementouri când închideți fereastra. Faceți clic pe pictograma sa de lângă ceas pentru a o afișa din nou sau alegeți Ieșire din meniul pictogramei. Dacă nu este disponibilă o zonă de notificare, închiderea oprește MailCraft."
+
+#, fuzzy
+#~ msgid "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
+#~ msgstr "Păstrată în depozitul de acreditări al sistemului, niciodată în cutia poștală sau în setările ei. Fără ea, vă conectați din nou de fiecare dată când pornește MailCraft."
+
+#, fuzzy
+#~ msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
+#~ msgstr "E-mail sau modulul deschis la închiderea MailCraft: E-mail, Calendar, Persoane sau Sarcini."
+
+#, fuzzy
+#~ msgid "Mark a message as read when it is opened in the reading pane"
+#~ msgstr "Marcați un mesaj ca citit când este deschis în panoul de citire"
+
+#, fuzzy
+#~ msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory only while the app is open."
+#~ msgstr "Mesajele sunt afișate fără a rula nimic din ele, iar imaginile pe care un mesaj le ține pe web se descarcă doar când cereți. Parolele sunt păstrate în memorie doar cât timp aplicația e deschisă."
+
+#, fuzzy
+#~ msgid "Messages keep the colours their senders chose, on a white page, while the rest of the window stays dark."
+#~ msgstr "Mesajele își păstrează culorile alese de expeditori, pe o pagină albă, iar restul ferestrei rămâne întunecat."
+
+#, fuzzy
+#~ msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
+#~ msgstr "În Wayland, reporniți MailCraft după activarea acestei opțiuni. Sunt necesare un server X11/XWayland accesibil și o zonă de notificare."
+
+#, fuzzy
+#~ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
+#~ msgstr "Doar cât timp MailCraft nu este fereastra din față și doar pentru dosarele Mesaje primite ale propriilor conturi."
+
+#, fuzzy
+#~ msgid "Otherwise they are shown by their names. In Junk E-mail they are always shown by their names."
+#~ msgstr "În caz contrar, sunt afișate cu numele lor. În Mesaje nedorite sunt afișate întotdeauna cu numele lor."
+
+#, fuzzy
+#~ msgid "Otherwise they start in the reading pane, where Pop Out moves them into a window of their own."
+#~ msgstr "Altfel, pornesc în panoul de citire, de unde Fereastră separată le mută într-o fereastră proprie."
+
+#, fuzzy
+#~ msgid "Pictures in mail from an address in your contacts are downloaded without asking: that address exactly, only when your mail server confirms the message came from that address's domain (it can't confirm the address itself), and never in Junk E-mail. Each such sender's server learns that you opened the message, when, and from which internet address. A contact an agent made or gave an address to doesn't count until you edit it."
+#~ msgstr "Imaginile din mesajele de la o adresă din contacte sunt descărcate fără confirmare doar dacă adresa coincide exact și serverul de e-mail confirmă domeniul expeditorului. Serverul nu poate confirma adresa propriu-zisă. Regula nu se aplică niciodată mesajelor nedorite. Serverul fiecărui astfel de expeditor află că ați deschis mesajul, când și de la ce adresă de internet. Un contact creat de un agent sau căruia agentul i-a adăugat o adresă este luat în considerare doar după ce îl editați."
+
+#, fuzzy
+#~ msgid "Stronger text and edges, in the light or the dark theme."
+#~ msgstr "Text și margini mai pronunțate, în tema luminoasă sau întunecată."
+
+#, fuzzy
+#~ msgid "Swipe horizontally over a message to run its chosen action. On Windows, a horizontal mouse wheel can also trigger it."
+#~ msgstr "Glisați orizontal peste un mesaj pentru a rula acțiunea aleasă. În Windows, o poate declanșa și rotița orizontală a mausului."
+
+#, fuzzy
+#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+#~ msgstr "Griurile în care este desenată tema întunecată: neutre sau cu nuanță albastră. Tema luminoasă rămâne neschimbată."
+
+#, fuzzy
+#~ msgid "The local program receives the selected attachment and runs with your permissions."
+#~ msgstr "Programul local primește atașamentul selectat și rulează cu permisiunile dvs."
+
+#, fuzzy
+#~ msgid "The message above after Up, below after Down; below after a click"
+#~ msgstr "Mesajul de deasupra după Sus, cel de dedesubt după Jos; cel de dedesubt după un clic"
+
+#, fuzzy
+#~ msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+#~ msgstr "Mesajul pe care îl scrieți, semnătura sa și originalul de sub un răspuns sunt afișate pe o pagină albă, în timp ce restul ferestrei rămâne întunecat. Ce se trimite nu se schimbă."
+
+#, fuzzy
+#~ msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+#~ msgstr "Numărul de mesaje necitite din dosarele Mesaje primite ale propriilor conturi, pe pictograma MailCraft din Dock. Cutiile poștale partajate, e-mailurile de pe acest computer, Nedorit și celelalte dosare nu sunt numărate. Și setările de notificări din macOS pentru MailCraft îl pot ascunde."
+
+#, fuzzy
+#~ msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
+#~ msgstr "Dacă scrieți * sau - și un spațiu la începutul unui rând, începe o listă cu marcatori, iar 1. sau 1) începe una numerotată. Anulare readuce ce ați scris."
+
+#, fuzzy
+#~ msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
+#~ msgstr "„Folosiți setarea sistemului” urmează efectele de animație din setările Windows. Acolo unde MailCraft nu poate citi încă setarea sistemului, animațiile se redau până când alegeți „Nu redați niciodată”."
+
+#, fuzzy
+#~ msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+#~ msgstr "Când este dezactivat, nimic din imaginile de pe web nu se scrie pe discul acestui computer. Se păstrează doar în memorie cât timp rulează MailCraft și se elimină când fereastra este ascunsă sau ștergeți imaginile. Apoi o imagine se descarcă din nou când este necesară, deci serverul ei poate vedea mai multe deschideri. Imaginile deja păstrate rămân până le ștergeți."
+
+#, fuzzy
+#~ msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
+#~ msgstr "Fără aceasta, calendarul folosește programul de lucru al cutiei poștale Microsoft 365, după ce MailCraft are voie să-l citească. Până atunci se folosește cel de mai sus."
+
+#, fuzzy
+#~ msgid "Digital signatures and encryption"
+#~ msgstr "Semnături digitale și criptare"
+
+#, fuzzy
+#~ msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+#~ msgstr "Dezactivat: imaginile se păstrează doar în memorie și se descarcă din nou când sunt necesare, deci serverul lor poate vedea mai multe deschideri."
+
+#, fuzzy
+#~ msgid "Open new messages, replies and forwards in a new window"
+#~ msgstr "Deschideți mesajele noi, răspunsurile și redirecționările într-o fereastră nouă"
+
+#, fuzzy
+#~ msgid "Pictures in mail"
+#~ msgstr "Imagini în e-mail"
+
+#, fuzzy
+#~ msgid "Preview lines in the message list"
+#~ msgstr "Rânduri de previzualizare în lista de mesaje"
+
+#, fuzzy
+#~ msgid "Show a desktop alert for reminders"
+#~ msgstr "Afișați o alertă pe desktop pentru mementouri"
+
+#, fuzzy
+#~ msgid "Show in the time bar"
+#~ msgstr "Afișare în bara de timp"
+
+#, fuzzy
+#~ msgid "Write messages on a light background in the dark theme"
+#~ msgstr "Scrie mesajele pe fundal deschis în tema întunecată"
 
 #, fuzzy
 #~ msgid "Marked as read"

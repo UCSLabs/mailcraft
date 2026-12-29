@@ -81,6 +81,11 @@ const PAIRS: &[Pair] = &[
     ("text on accent_soft", |t| t.text, |t| t.accent_soft, TEXT),
     ("text_dim on pill_quiet", |t| t.text_dim, |t| t.pill_quiet, TEXT),
     ("text_dim on accent_soft", |t| t.text_dim, |t| t.accent_soft, TEXT),
+    // The switches, the drop-downs and the cards of File › Options.
+    ("input_border on panel", |t| t.input_border, |t| t.panel, GRAPHIC),
+    ("input_border on input", |t| t.input_border, |t| t.input, GRAPHIC),
+    ("text_disabled on panel", |t| t.text_disabled, |t| t.panel, GRAPHIC),
+    ("text on a found word", |t| t.text, |t| t.panel.blend(crate::options::mark(t)), TEXT),
     ("backstage_ink on column", |t| t.backstage_ink, |t| t.backstage_column, TEXT),
     ("text_disabled on window", |t| t.text_disabled, |t| t.canvas, GRAPHIC),
 ];

@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Backstage (File): accounts and the mailbox, opening and exporting, options, About.
+//! Backstage (File): its pages (accounts and the mailbox, opening and exporting, signatures, About;
+//! the settings are `options`) and the column they are chosen in.
 
 use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_model::{AccountKind, Security};
-use mailcraft_time::Weekday;
 use serde_json::json;
 
 use crate::theme::{Tokens, regular, semibold};
@@ -19,77 +19,272 @@ pub const PAGES: &[(&str, &str, &str)] = &[
     ("about", "About", "help"),
 ];
 
+/// The column of pages, and what is left of it in a window too narrow for their names: their
+/// icons, each with its name in its tooltip.
+const COLUMN_W: f32 = 248.0;
+const ICONS_W: f32 = 48.0;
+/// The column with the row of modules at its foot is never narrower than that row needs.
+const FOOT_W: f32 = 164.0;
+/// Under this much room for the column and the page together, the column is the narrow one.
+const NARROW: f32 = 720.0;
+const ROW_H: f32 = 32.0;
+/// The widest the other pages than Options get.
+const PAGE_W: f32 = 760.0;
+
+/// File: its pages in a column where the folder pane is, and the one in view beside it. It is a
+/// place in the window as Mail and Calendar are (#3167): the title bar, the modules and the
+/// ribbon's tabs stay, with File the marked one, and another tab, a module or Escape leaves it.
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    let top = if app.integrated_titlebar { crate::chrome::MAC_TITLE_BAR } else { 0.0 };
-    // The column of pages: the accent with its ink on a light window; in the dark a neutral
-    // column, where the accent only marks the page in view.
-    let (column, ink) = (t.backstage_column, t.backstage_ink);
-    let nav = if crate::rtl::is_rtl() { egui::Panel::right("backstage_nav") } else { egui::Panel::left("backstage_nav") };
-    nav.exact_size(210.0).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(column)).show(ui, |ui| {
-        ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
-        ui.add_space(top + 10.0);
-        // Back to the mailbox.
-        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
-        if resp.hovered() {
-            ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 5.0, ink.linear_multiply(0.14));
+    let narrow = ui.available_width() < NARROW;
+    let width = match (narrow, crate::nav::foot_in_use(&app.session)) {
+        (false, _) => COLUMN_W,
+        (true, true) => FOOT_W,
+        (true, false) => ICONS_W,
+    };
+    let column = egui::Panel::left("file_pages").exact_size(width).resizable(false).show_separator_line(t.pane_rule);
+    column.frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
+        crate::nav::left_sheet(app, ui, &t, t.backstage_column);
+        pages(app, ui, &t, narrow);
+    });
+    let shown = egui::CentralPanel::default().frame(crate::nav::right_frame(&t, true)).show(ui, |ui| page(app, ui, &t, narrow));
+    crate::nav::sheet_right(ui.painter(), shown.response.rect, &t, true);
+}
+
+/// Leave File for what is behind it, as a module or a tab of the ribbon does.
+pub(crate) fn leave(app: &mut MailApp) {
+    app.ui.backstage = false;
+}
+
+/// `ui.backstage`: open File, or leave it, on a page of it; `section` is a page of Options.
+pub(crate) fn command(app: &mut MailApp, p: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let text = |key: &str| p.get(key).and_then(serde_json::Value::as_str);
+    let section = match text("section") {
+        Some(code) => {
+            let known = crate::options::Section::from_code(code).ok_or_else(|| format!("no page of Options \"{code}\""))?;
+            if !crate::options::sections(app).contains(&known) {
+                return Err(format!("Options has no \"{code}\" here"));
+            }
+            Some(known)
         }
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(pos2(crate::rtl::x_at(r, 28.0), r.center().y), vec2(18.0, 18.0)),
-            if crate::rtl::is_rtl() { "next" } else { "previous" },
-            ink,
-            ink,
-        );
-        ui.painter().text(pos2(crate::rtl::x_at(r, 48.0), r.center().y), crate::rtl::anchor(), tl!("Back"), semibold(13.5), ink);
-        if resp.clicked() {
-            let _ = app.run("ui.backstage", json!({"value": false}));
+        None => None,
+    };
+    let page = text("page").or(section.map(|_| "options"));
+    if let Some(page) = page {
+        if !PAGES.iter().any(|(code, _, _)| *code == page) {
+            return Err(format!("no File page \"{page}\""));
         }
+        if section.is_some() && page != "options" {
+            return Err(format!("`section` is a page of Options, not of \"{page}\""));
+        }
+    }
+    let was_open = app.ui.backstage;
+    app.ui.backstage = p.get("value").and_then(serde_json::Value::as_bool).unwrap_or(!app.ui.backstage);
+    // As in Outlook, File opens on Info, and Options on its first page; where one was is kept only
+    // while File stays open.
+    if app.ui.backstage && !was_open {
+        app.ui.backstage_page = "info".into();
+        app.options = crate::options::State::default();
+    }
+    if let Some(page) = page {
+        app.ui.backstage_page = page.to_string();
+        // Going to a page shows it, not what was looked for before.
+        crate::options::clear_find(app);
+    }
+    if let Some(section) = section {
+        app.options.section = section;
+    }
+    let mut said = json!({"value": app.ui.backstage, "page": app.ui.backstage_page});
+    if app.ui.backstage_page == "options"
+        && let Some(said) = said.as_object_mut()
+    {
+        said.insert("section".into(), app.options.section.code().into());
+    }
+    Ok(said)
+}
+
+/// The column: Find a setting, the pages of Options, then File's others.
+fn pages(app: &mut MailApp, ui: &mut Ui, t: &Tokens, narrow: bool) {
+    let icons_only = ui.available_width() < 100.0;
+    egui::ScrollArea::vertical().id_salt("file_pages").auto_shrink([false, false]).show(ui, |ui| {
+        ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
         ui.add_space(10.0);
-        for (code, label, icon) in PAGES {
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
-            let active = app.ui.backstage_page == *code;
-            if active {
-                ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.accent_soft);
-            } else if resp.hovered() {
-                ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.hover);
+        if !narrow {
+            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 0)).show(ui, |ui| crate::options::find_field(app, ui, t));
+        }
+        let mut rows = Rows { ids: Vec::new(), icons_only };
+        caption(ui, tl!("Options"), icons_only, t);
+        let on_options = app.ui.backstage_page == "options";
+        let searching = on_options && crate::options::searching(app);
+        for section in crate::options::sections(app) {
+            let hits = crate::options::hits(app, section).filter(|_| searching);
+            let look =
+                Look { icon: section.icon(), name: tl!(section.label()), on: on_options && !searching && app.options.section == section, hits };
+            if rows.show(app, ui, &look, t) {
+                let _ = app.run("ui.backstage", json!({"value": true, "page": "options", "section": section.code()}));
             }
-            let ink = if active { t.accent_soft_text } else { ink };
-            if active {
-                let mark = if crate::rtl::is_rtl() { r.max.x - 11.0 } else { r.min.x + 8.0 };
-                ui.painter().rect_filled(Rect::from_min_size(pos2(mark, r.center().y - 9.0), vec2(3.0, 18.0)), 1.5, t.backstage_mark);
-            }
-            icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 28.0), r.center().y), vec2(16.0, 16.0)), icon, ink, ink);
-            ui.painter().text(
-                pos2(crate::rtl::x_at(r, 48.0), r.center().y),
-                crate::rtl::anchor(),
-                tl!(label),
-                if active { semibold(13.0) } else { regular(13.0) },
-                ink,
-            );
-            if resp.clicked() {
+        }
+        caption(ui, tl!("File"), icons_only, t);
+        for (code, label, icon) in PAGES.iter().filter(|(code, ..)| *code != "options") {
+            let look = Look { icon, name: tl!(label), on: app.ui.backstage_page == *code, hits: None };
+            if rows.show(app, ui, &look, t) {
                 let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
             }
         }
+        rows.arrows(ui);
+        ui.add_space(8.0);
     });
-    egui::CentralPanel::default()
-        .frame(egui::Frame::NONE.fill(t.surface).inner_margin(egui::Margin { left: 36, right: 36, top: 24, bottom: 24 }))
-        .show(ui, |ui| {
-            ui.add_space(top);
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                // Never more than is on screen: egui would lay the page out wider and cut it off.
-                ui.set_max_width(ui.available_width().min(760.0));
-                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                // Hebrew: every line starts at the right edge.
-                crate::rtl::body(ui, |ui| match app.ui.backstage_page.as_str() {
-                    "open" => open(app, ui, &t),
-                    "options" => options(app, ui, &t),
-                    "signatures" => crate::signatures::page(app, ui, &t),
-                    "about" => about(app, ui, &t),
-                    _ => info(app, ui, &t),
-                });
-            });
+}
+
+/// The name over a part of the column; a line in its place where only icons fit.
+fn caption(ui: &mut Ui, text: &str, icons_only: bool, t: &Tokens) {
+    if icons_only {
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
+        ui.painter().hline(r.shrink2(vec2(10.0, 0.0)).x_range(), r.center().y, Stroke::new(1.0, t.border));
+        return;
+    }
+    ui.add_space(10.0);
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+    crate::theme::paint_clipped_from(
+        ui.painter(),
+        pos2(crate::rtl::x_at(r, 20.0), r.center().y),
+        r.width() - 28.0,
+        text,
+        semibold(12.0),
+        t.text_dim,
+        crate::rtl::is_rtl(),
+    );
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, text));
+}
+
+/// How a page's row in the column looks.
+struct Look<'a> {
+    icon: &'a str,
+    name: &'a str,
+    /// It is the page in view.
+    on: bool,
+    /// How many of its settings the search finds, while something is looked for.
+    hits: Option<usize>,
+}
+
+/// The rows of the column drawn so far, for the arrow keys.
+struct Rows {
+    ids: Vec<egui::Id>,
+    icons_only: bool,
+}
+
+impl Rows {
+    /// One row; whether it was chosen.
+    fn show(&mut self, app: &mut MailApp, ui: &mut Ui, look: &Look<'_>, t: &Tokens) -> bool {
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
+        app.hit.add("filePage", self.ids.len() as u64, r);
+        self.ids.push(resp.id);
+        let row = r.shrink2(vec2(6.0, 0.0));
+        if look.on {
+            ui.painter().rect_filled(row, 6.0, t.accent_soft);
+            let mark = pos2(crate::rtl::x_at(row, 3.5), row.center().y);
+            ui.painter().rect_filled(Rect::from_center_size(mark, vec2(3.0, 16.0)), 1.5, t.backstage_mark);
+        } else if resp.hovered() {
+            ui.painter().rect_filled(row, 6.0, t.hover);
+        }
+        if resp.has_focus() {
+            ui.painter().rect_stroke(row, 6.0, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Inside);
+            // The arrows go from page to page here ([`Rows::arrows`]), not to what is beside them.
+            let filter = egui::EventFilter { vertical_arrows: true, ..Default::default() };
+            ui.memory_mut(|m| m.set_focus_lock_filter(resp.id, filter));
+        }
+        // A page with nothing of what is looked for steps back.
+        let none = look.hits == Some(0);
+        let (ink, dim) = match (look.on, none) {
+            (true, _) => (t.accent_soft_text, t.accent_soft_text),
+            (false, true) => (t.text_dim, t.text_dim),
+            (false, false) => (t.backstage_ink, t.text_dim),
+        };
+        let icon_x = if self.icons_only { r.center().x } else { crate::rtl::x_at(r, 29.0) };
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, r.center().y), vec2(18.0, 18.0)), look.icon, dim, dim);
+        let count = look.hits.filter(|n| *n > 0).map(|n| n.to_string());
+        let mut cut = self.icons_only;
+        if !self.icons_only {
+            let mut room = r.width() - 48.0 - 14.0;
+            if let Some(count) = &count {
+                let at = pos2(crate::rtl::x_at(r, r.width() - 18.0), r.center().y);
+                let end = if crate::rtl::is_rtl() { egui::Align2::LEFT_CENTER } else { egui::Align2::RIGHT_CENTER };
+                room -= ui.painter().text(at, end, count, regular(12.0), t.text_dim).width() + 12.0;
+            }
+            let font = if look.on { semibold(13.0) } else { regular(13.0) };
+            cut = crate::theme::text_width(ui.painter(), look.name, &font, 0.0, ink) > room;
+            let at = pos2(crate::rtl::x_at(r, 48.0), r.center().y);
+            crate::theme::paint_clipped_from(ui.painter(), at, room, look.name, font, ink, crate::rtl::is_rtl());
+        }
+        let said = count.map_or_else(|| look.name.to_string(), |n| format!("{}: {n}", look.name));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, look.name));
+        ui.ctx().accesskit_node_builder(resp.id, |node| {
+            node.set_selected(look.on);
+            if look.hits.is_some_and(|n| n > 0) {
+                node.set_description(said.as_str());
+            }
         });
+        let resp = if cut { resp.on_hover_text(said) } else { resp };
+        resp.clicked()
+    }
+
+    /// Up and Down go from row to row, and Down goes from the search to the first.
+    fn arrows(&self, ui: &Ui) {
+        let focus = ui.memory(|m| m.focused());
+        let from_find = focus == Some(crate::options::find_id());
+        let at = self.ids.iter().position(|id| Some(*id) == focus);
+        if at.is_none() && !from_find {
+            return;
+        }
+        let pressed = |key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+        let to = if pressed(egui::Key::ArrowDown) {
+            at.map_or(Some(0), |at| at.checked_add(1))
+        } else if at.is_some() && pressed(egui::Key::ArrowUp) {
+            at.and_then(|at| at.checked_sub(1))
+        } else {
+            None
+        };
+        if let Some(id) = to.and_then(|to| self.ids.get(to)) {
+            ui.memory_mut(|m| m.request_focus(*id));
+        }
+    }
+}
+
+/// The page in view.
+fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens, narrow: bool) {
+    let options = app.ui.backstage_page == "options";
+    let (pad, widest) = (if narrow { 16.0 } else { 28.0 }, if options { crate::options::PAGE_W } else { PAGE_W });
+    // Each page is scrolled by itself, and what the search finds too.
+    let place = match (options, options && crate::options::searching(app)) {
+        (false, _) => app.ui.backstage_page.clone(),
+        (true, false) => app.options.section.code().to_string(),
+        (true, true) => "found".to_string(),
+    };
+    egui::ScrollArea::vertical().id_salt(("file_page", place)).auto_shrink([false, false]).show(ui, |ui| {
+        // Never more than is on screen: egui would lay the page out wider and cut it off. In
+        // Hebrew the page is at the right, and every line starts at its right edge.
+        let room = ui.available_rect_before_wrap();
+        let width = (room.width() - 2.0 * pad).clamp(40.0, widest);
+        let left = if crate::rtl::is_rtl() { room.max.x - pad - width } else { room.min.x + pad };
+        let area = Rect::from_min_size(pos2(left, room.min.y + 18.0), vec2(width, room.height().max(40.0)));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+            ui.set_max_width(width);
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            // (A narrow column has no room for the search: it is over the page.)
+            if narrow {
+                crate::options::find_field(app, ui, t);
+                ui.add_space(10.0);
+            }
+            crate::rtl::body(ui, |ui| match app.ui.backstage_page.as_str() {
+                "open" => open(app, ui, t),
+                "options" => crate::options::page(app, ui, t),
+                "signatures" => crate::signatures::page(app, ui, t),
+                "about" => about(app, ui, t),
+                _ => info(app, ui, t),
+            });
+            ui.add_space(24.0);
+        });
+    });
 }
 
 fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
@@ -754,722 +949,6 @@ fn open(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
 }
 
-/// A row of File › Options whose value is picked from a list, set by a `ui.*` command that takes
-/// `{"value": code}`.
-struct Choice<'a, T> {
-    /// The picker's egui id.
-    id: &'static str,
-    /// Its name in the hit map.
-    hit: &'static str,
-    command: &'static str,
-    all: &'a [T],
-    cur: T,
-}
-
-/// Draws `pick` after `label`; `names` gives each value's English name and its code.
-fn choice_row<T: Copy + PartialEq>(
-    app: &mut MailApp,
-    ui: &mut Ui,
-    label: &str,
-    hover: &str,
-    pick: Choice<'_, T>,
-    names: fn(T) -> (&'static str, &'static str),
-) {
-    let mut rect = egui::Rect::NOTHING;
-    row(ui, label, |ui| {
-        let shown = tl!(names(pick.cur).0).to_string();
-        let combo = egui::ComboBox::from_id_salt(pick.id).selected_text(shown.clone()).show_ui(ui, |ui| {
-            for &v in pick.all {
-                let (name, code) = names(v);
-                if ui.selectable_label(v == pick.cur, tl!(name)).clicked() {
-                    let _ = app.run(pick.command, json!({"value": code}));
-                }
-            }
-        });
-        // (Its name for a screen reader: the row's label is painted.)
-        combo.response.widget_info(|| {
-            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label);
-            info.current_text_value = Some(shown.clone());
-            info
-        });
-        rect = combo.response.rect;
-        combo.response.on_hover_text(hover);
-    });
-    app.hit.add(pick.hit, 0, rect);
-}
-
-/// A labelled row: the label on the left, the control after it.
-fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
-    crate::rtl::line(ui, |ui| {
-        let t = Tokens::get(ui.ctx());
-        // A label longer than the column, as a translation can be, pushes its control along.
-        let wide = ui.fonts_mut(|f| f.layout_no_wrap(label.to_string(), regular(12.5), t.text).size().x + 12.0).max(210.0);
-        let (r, _) = ui.allocate_exact_size(vec2(wide, 24.0), Sense::hover());
-        ui.painter().text(pos2(crate::rtl::x_at(r, 0.0), r.center().y), crate::rtl::anchor(), label, regular(12.5), t.text);
-        add(ui);
-    });
-}
-
-/// The accent choices: five swatches — four named and one of the owner's own colour, which opens a
-/// picker under it — the one in use marked with a ring and a tick, each reachable and pressable
-/// from the keyboard.
-fn accent_swatches(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    let cur = app.ui.accent;
-    let custom = app.ui.custom_accent;
-    for (i, a) in crate::theme::Accent::ALL.into_iter().enumerate() {
-        let name = match a {
-            crate::theme::Accent::Blue => tl!("Blue"),
-            crate::theme::Accent::Teal => tl!("Teal"),
-            crate::theme::Accent::Violet => tl!("Violet"),
-            crate::theme::Accent::Graphite => tl!("Graphite"),
-            crate::theme::Accent::Custom => tl!("Custom color"),
-        };
-        let ink = a.ink(t.dark, app.ui.high_contrast, custom);
-        // The swatch of a custom colour shows the colour itself, not the shade the theme fits it to.
-        let disc_color = if a == crate::theme::Accent::Custom { app.ui.custom_accent_color() } else { ink.accent };
-        // The tick reads on the disc: the ink of a preset is made for its accent, while a custom
-        // colour as chosen gets black or white, whichever stands out more on it.
-        let tick_color = if a == crate::theme::Accent::Custom { crate::theme::black_or_white_on(disc_color) } else { ink.on_accent };
-        let w = ui.fonts_mut(|f| f.layout_no_wrap(name.to_string(), regular(12.5), t.text).size().x) + 40.0;
-        let (r, resp) = ui.allocate_exact_size(vec2(w, 24.0), Sense::click());
-        app.hit.add("optionAccent", i as u64, r);
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, a == cur, name));
-        let on = a == cur;
-        if on || resp.hovered() {
-            ui.painter().rect_filled(r, 4.0, if on { t.checked } else { t.hover });
-        }
-        let disc = pos2(crate::rtl::x_at(r, 14.0), r.center().y);
-        ui.painter().circle_filled(disc, 7.0, disc_color);
-        if on {
-            ui.painter().circle_stroke(disc, 9.5, Stroke::new(1.5, t.text));
-            let tick = [disc + vec2(-3.5, 0.0), disc + vec2(-1.0, 3.0), disc + vec2(3.5, -3.0)];
-            ui.painter().add(egui::Shape::line(tick.to_vec(), Stroke::new(1.8, tick_color)));
-        }
-        ui.painter().text(pos2(crate::rtl::x_at(r, 28.0), r.center().y), crate::rtl::anchor(), name, regular(12.5), t.text);
-        if resp.has_focus() {
-            ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Inside);
-        }
-        if resp.clicked() {
-            let _ = app.run("ui.accent", json!({"accent": a.code()}));
-        }
-        // The owner's own colour opens a picker under the swatch, to change it while it is in use.
-        if a == crate::theme::Accent::Custom {
-            let popup_id = egui::Popup::default_response_id(&resp);
-            // A command can set another accent while the picker is open (the control channel, MCP),
-            // which no click closes it with: close it when Custom is no longer the accent.
-            if app.ui.accent != crate::theme::Accent::Custom && egui::Popup::is_id_open(ui.ctx(), popup_id) {
-                egui::Popup::close_id(ui.ctx(), popup_id);
-            }
-            let pid = ui.scope_id().with("accent-custom-picker");
-            let hex_id = pid.with("hex");
-            let sync_id = pid.with("sync");
-            let current = app.ui.custom_accent_color();
-            let shown = egui::Popup::from_toggle_button_response(&resp)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .accessible_name(tl!("Custom color"))
-                .show(|ui| {
-                    ui.set_min_width(240.0);
-                    // The working copy starts from the saved colour, and follows it when it changes
-                    // from outside while the picker is open (`sync` is the saved colour it reflects).
-                    let stale = ui.ctx().data_mut(|d| d.get_temp::<egui::Color32>(sync_id)).is_none_or(|s| s != current);
-                    let mut color = if stale { current } else { ui.ctx().data_mut(|d| d.get_temp::<egui::Color32>(pid)).unwrap_or(current) };
-                    let mut changed = egui::widgets::color_picker::color_picker_color32(ui, &mut color, egui::widgets::color_picker::Alpha::Opaque);
-                    // A hex field of our own, for a colour pasted in: applied once it parses. An
-                    // incomplete edit is kept while the saved colour has not changed.
-                    let mut text = if stale {
-                        crate::theme::hex_string(current)
-                    } else {
-                        ui.ctx().data_mut(|d| d.get_temp::<String>(hex_id)).unwrap_or_else(|| crate::theme::hex_string(color))
-                    };
-                    if changed {
-                        text = crate::theme::hex_string(color);
-                    }
-                    let hex = ui.add(egui::TextEdit::singleline(&mut text).desired_width(90.0).hint_text("#RRGGBB"));
-                    hex.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Accent colour as hex")));
-                    if hex.changed()
-                        && let Some(c) = crate::theme::parse_hex_color(&text)
-                    {
-                        color = c;
-                        changed = true;
-                    }
-                    ui.ctx().data_mut(|d| {
-                        d.insert_temp(pid, color);
-                        d.insert_temp(hex_id, text);
-                        d.insert_temp(sync_id, if changed { color } else { current });
-                    });
-                    if changed {
-                        let _ = app.run("ui.accent", json!({"accent": "custom", "color": crate::theme::hex_string(color)}));
-                    }
-                });
-            if shown.is_none() {
-                // Closed: drop the working copy, so the next open starts from the saved colour.
-                ui.ctx().data_mut(|d| {
-                    d.remove::<egui::Color32>(pid);
-                    d.remove::<String>(hex_id);
-                    d.remove::<egui::Color32>(sync_id);
-                });
-            }
-        }
-    }
-}
-
-/// File › Options › Spelling: as-you-type, the default language, the two ignore switches, and the
-/// custom dictionary. Every change is a command.
-fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    let show_spelling = egui::Id::unique("backstage-show-spelling");
-    if ui.ctx().data(|d| d.get_temp::<bool>(show_spelling).unwrap_or(false)) {
-        ui.scroll_to_rect(egui::Rect::from_min_size(ui.cursor().min, egui::vec2(1.0, 1.0)), Some(egui::Align::TOP));
-        ui.ctx().data_mut(|d| d.remove::<bool>(show_spelling));
-    }
-    let languages = {
-        let Some(host) = app.services.spelling.as_deref() else {
-            ui.label(tl!("Spelling is unavailable on this platform"));
-            return;
-        };
-        let mut languages = host.locales();
-        languages.sort_unstable();
-        languages.dedup();
-        languages
-    };
-    let mut as_you_type = app.ui.check_spelling_as_you_type;
-    let switch = ui.checkbox(&mut as_you_type, tl!("Check spelling as you type"));
-    app.hit.add("optionSpellingAsYouType", 0, switch.rect);
-    if switch.changed() {
-        let _ = app.run("ui.spelling", json!({"asYouType": as_you_type}));
-    }
-    let saved = app.ui.spelling_language.clone();
-    let offered = languages.iter().any(|tag| tag == &saved);
-    row(ui, tl!("Default spelling language"), |ui| {
-        let shown = if saved.is_empty() || !offered { tl!("Automatic").to_string() } else { crate::spelling::locale_name(&saved) };
-        let combo = egui::ComboBox::from_id_salt("opt_spelling_language").selected_text(shown.clone()).show_ui(ui, |ui| {
-            if ui.selectable_label(saved.is_empty() || !offered, tl!("Automatic")).clicked() {
-                let _ = app.run("ui.spelling", json!({"language": ""}));
-            }
-            for tag in &languages {
-                if ui.selectable_label(offered && tag == &saved, crate::spelling::locale_name(tag)).clicked() {
-                    let _ = app.run("ui.spelling", json!({"language": tag}));
-                }
-            }
-        });
-        combo.response.widget_info(|| {
-            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Default spelling language"));
-            info.current_text_value = Some(shown.clone());
-            info
-        });
-    });
-    let mut upper = app.ui.spelling_ignore_uppercase;
-    if ui.checkbox(&mut upper, tl!("Ignore words in UPPERCASE")).changed() {
-        let _ = app.run("ui.spelling", json!({"ignoreUppercase": upper}));
-    }
-    let mut numbers = app.ui.spelling_ignore_numbers;
-    if ui.checkbox(&mut numbers, tl!("Ignore words that contain numbers")).changed() {
-        let _ = app.run("ui.spelling", json!({"ignoreNumbers": numbers}));
-    }
-    ui.label(egui::RichText::new(tl!("Custom dictionary")).color(t.text));
-    let count = app.ui.custom_dictionary.len();
-    ui.label(tln!(count, "{n} word", "{n} words"));
-    if count > 0 {
-        egui::ScrollArea::vertical().id_salt("opt_spelling_dictionary").max_height(132.0).auto_shrink([false, true]).show_rows(
-            ui,
-            24.0,
-            count,
-            |ui, range| {
-                let shown: Vec<String> = range.filter_map(|index| app.ui.custom_dictionary.get(index).cloned()).collect();
-                for word in shown {
-                    crate::rtl::line(ui, |ui| {
-                        ui.add(egui::Label::new(word.clone()).truncate());
-                        if ui.button(tl!("Remove")).clicked() {
-                            let _ = app.run("ui.dictionary.remove", json!({"word": word}));
-                        }
-                    });
-                }
-            },
-        );
-    }
-    let draft_id = ui.scope_id().with("spelling_dict_draft");
-    let mut draft = ui.ctx().data(|data| data.get_temp::<String>(draft_id)).unwrap_or_default();
-    crate::rtl::line(ui, |ui| {
-        let edit = ui.add(egui::TextEdit::singleline(&mut draft).hint_text(tl!("Words, separated by commas or spaces")).desired_width(280.0));
-        let add = ui.button(tl!("Add"));
-        if add.clicked() || (edit.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id())) {
-            let pending: Vec<String> = crate::spelling::split_words(&draft).iter().map(|word| (*word).to_string()).collect();
-            draft = crate::spelling::words_not_added(app, pending).join(" ");
-        }
-    });
-    ui.ctx().data_mut(|data| data.insert_temp(draft_id, draft));
-}
-
-fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    heading(ui, tl!("Options"), t);
-    section(ui, tl!("General"), t);
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let mut on = app.ui.close_to_tray;
-        let switch = ui.checkbox(&mut on, tl!("Close to system tray")).on_hover_text(tl!(
-            "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
-        ));
-        app.hit.add("optionCloseToTray", 0, switch.rect);
-        if switch.changed() {
-            let _ = app.run("ui.closeToTray", json!({"value": on}));
-        }
-        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-        ui.label(tl!("On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."));
-    }
-    // The number on the Dock icon (#2859): the unread mail in the Inboxes of the owner's accounts.
-    #[cfg(target_os = "macos")]
-    {
-        let mut on = app.ui.dock_badge;
-        let switch = ui.checkbox(&mut on, tl!("Show the unread count on the Dock icon")).on_hover_text(tl!(
-            "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
-        ));
-        app.hit.add("optionDockBadge", 0, switch.rect);
-        if switch.changed() {
-            let _ = app.run("ui.dockBadge", json!({"value": on}));
-        }
-    }
-    // Mail, or what was open when MailCraft was closed (#1400).
-    let pick = Choice {
-        id: "opt_start_view",
-        hit: "optionStartView",
-        command: "ui.startView",
-        all: &crate::start_view::StartView::ALL,
-        cur: app.ui.start_view,
-    };
-    let hover = tl!("Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks.");
-    choice_row(app, ui, tl!("When MailCraft starts, show"), hover, pick, |s| (s.label(), s.code()));
-    row(ui, tl!("Clock"), |ui| {
-        let (chosen, twelve) = (app.session.prefs.clock_chosen, app.session.prefs.twelve_hour);
-        let now = (chosen == Some(true)).then_some(twelve);
-        let name = |c: Option<bool>| match c {
-            None => tl!("Automatic (the language's)"),
-            Some(true) => tl!("12-hour (3:05 PM)"),
-            Some(false) => tl!("24-hour (15:05)"),
-        };
-        egui::ComboBox::from_id_salt("opt_clock").selected_text(name(now)).show_ui(ui, |ui| {
-            for (c, code) in [(None, "auto"), (Some(true), "12"), (Some(false), "24")] {
-                if ui.selectable_label(c == now, name(c)).clicked() {
-                    let _ = app.run("file.options", json!({"clock": code}));
-                }
-            }
-        });
-    });
-    row(ui, tl!("Interface theme"), |ui| {
-        let cur = app.ui.theme;
-        egui::ComboBox::from_id_salt("opt_theme").selected_text(tl!(cur.label())).show_ui(ui, |ui| {
-            for a in crate::theme::Appearance::ALL {
-                if ui.selectable_label(a == cur, tl!(a.label())).clicked() {
-                    let _ = app.run("ui.theme", json!({"value": a.code()}));
-                }
-            }
-        });
-    });
-    // The greys of the dark theme (#1384): neutral, or tinted blue as before #1242.
-    let pick =
-        Choice { id: "opt_dark_style", hit: "optionDarkStyle", command: "ui.darkStyle", all: &crate::theme::DarkStyle::ALL, cur: app.ui.dark_style };
-    let hover = tl!("The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is.");
-    choice_row(app, ui, tl!("Dark theme"), hover, pick, |s| (s.label(), s.code()));
-    let pick =
-        Choice { id: "opt_animations", hit: "optionAnimations", command: "ui.animations", all: &crate::motion::Motion::ALL, cur: app.ui.animations };
-    let hover = tl!(
-        "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
-    );
-    choice_row(app, ui, tl!("Animations"), hover, pick, |m| (m.label(), m.code()));
-    let mut strong = app.ui.high_contrast;
-    if ui.checkbox(&mut strong, tl!("High contrast")).on_hover_text(tl!("Stronger text and edges, in the light or the dark theme.")).changed() {
-        let _ = app.run("ui.highContrast", json!({"on": strong}));
-    }
-    // The swatches wrap under the label in a narrow window rather than widening the page.
-    crate::rtl::line_wrapped(ui, |ui| {
-        let (r, _) = ui.allocate_exact_size(vec2(210.0, 24.0), Sense::hover());
-        ui.painter().text(pos2(crate::rtl::x_at(r, 0.0), r.center().y), crate::rtl::anchor(), tl!("Accent"), regular(12.5), t.text);
-        accent_swatches(app, ui, t);
-    });
-    let mut light = app.ui.light_messages;
-    if ui
-        .checkbox(&mut light, tl!("Show messages on a light background in the dark theme"))
-        .on_hover_text(tl!("Messages keep the colours their senders chose, on a white page, while the rest of the window stays dark."))
-        .changed()
-    {
-        let _ = app.run("ui.lightMessages", json!({"value": light}));
-    }
-    let mut light = app.ui.light_compose;
-    if ui
-        .checkbox(&mut light, tl!("Write messages on a light background in the dark theme"))
-        .on_hover_text(tl!("The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."))
-        .changed()
-    {
-        let _ = app.run("ui.lightCompose", json!({"value": light}));
-    }
-    row(ui, tl!("Language"), |ui| {
-        // Each language by its own name, so the owner finds theirs whatever the window speaks.
-        let name = |l: crate::i18n::Lang| l.picker_name();
-        let auto = app.ui.language == crate::i18n::AUTO;
-        let cur = app.language();
-        let shown = if auto { tl!("Automatic").to_string() } else { name(cur) };
-        egui::ComboBox::from_id_salt("opt_language").selected_text(shown).show_ui(ui, |ui| {
-            if ui.selectable_label(auto, tl!("Automatic")).clicked() {
-                let _ = app.run("ui.language", json!({"language": crate::i18n::AUTO}));
-            }
-            for l in crate::i18n::Lang::available() {
-                if ui.selectable_label(!auto && l == cur, name(l)).clicked() {
-                    let _ = app.run("ui.language", json!({"language": l.code()}));
-                }
-            }
-        });
-    });
-    row(ui, tl!("Interface size"), |ui| {
-        let cur = app.ui.interface_size.percent();
-        egui::ComboBox::from_id_salt("opt_size").selected_text(format!("{cur}%")).show_ui(ui, |ui| {
-            for p in crate::theme::InterfaceSize::PRESETS {
-                if ui.selectable_label(p == cur, format!("{p}%")).clicked() {
-                    let _ = app.run("ui.interfaceSize", json!({"value": p}));
-                }
-            }
-        });
-    });
-    let prefs = app.session.prefs.clone();
-    let set = |app: &mut MailApp, params: serde_json::Value| {
-        let _ = app.run("file.options", params);
-    };
-    section(ui, tl!("Mail"), t);
-    ui.label(tl!("Swipe horizontally over a message to run its chosen action. On Windows, a horizontal mouse wheel can also trigger it."));
-    for (direction, label, current) in
-        [("left", tl!("Swipe to the left"), app.ui.swipe_left), ("right", tl!("Swipe to the right"), app.ui.swipe_right)]
-    {
-        row(ui, label, |ui| {
-            let combo = egui::ComboBox::from_id_salt(("opt_swipe", direction)).selected_text(current.label()).show_ui(ui, |ui| {
-                for action in crate::swipe::Action::ALL {
-                    if ui.selectable_label(action == current, action.label()).clicked() {
-                        let _ = app.run("ui.swipeAction", json!({"direction": direction, "action": action.code()}));
-                    }
-                }
-            });
-            combo.response.widget_info(|| {
-                let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label);
-                info.current_text_value = Some(current.label().to_string());
-                info
-            });
-        });
-    }
-    let mut mark = prefs.mark_read_on_open;
-    if ui.checkbox(&mut mark, tl!("Mark a message as read when it is opened in the reading pane")).changed() {
-        set(app, json!({"markReadOnOpen": mark}));
-    }
-    row(ui, tl!("After moving or deleting"), |ui| {
-        use mailcraft_engine::AfterRemoval;
-        let label = |w: AfterRemoval| match w {
-            AfterRemoval::Below => tl!("Go to the message below"),
-            AfterRemoval::Above => tl!("Go to the message above"),
-            AfterRemoval::Heading => tl!("Go on the way I was going"),
-        };
-        let current = prefs.after_removal;
-        let combo = egui::ComboBox::from_id_salt("opt_after_removal").selected_text(label(current)).show_ui(ui, |ui| {
-            for (w, code) in [(AfterRemoval::Heading, "heading"), (AfterRemoval::Below, "below"), (AfterRemoval::Above, "above")] {
-                let mut choice = ui.selectable_label(w == current, label(w));
-                if w == AfterRemoval::Heading {
-                    choice = choice.on_hover_text(tl!("The message above after Up, below after Down; below after a click"));
-                }
-                if choice.clicked() {
-                    set(app, json!({"afterRemoval": code}));
-                }
-            }
-        });
-        combo.response.widget_info(|| {
-            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("After moving or deleting"));
-            info.current_text_value = Some(label(current).to_string());
-            info
-        });
-    });
-    // How long it stays in the pane first (#1757): greyed while nothing is marked.
-    ui.add_enabled_ui(mark, |ui| {
-        let label = tl!("Mark it as read");
-        let when = |n: u32| if n == 0 { tl!("At once").to_string() } else { tln!(n, "After {n} second", "After {n} seconds") };
-        row(ui, label, |ui| {
-            let mut choices = vec![0u32, 2, 5, 10, 30, 60];
-            if !choices.contains(&prefs.read_delay) {
-                choices.push(prefs.read_delay);
-                choices.sort_unstable();
-            }
-            let combo = egui::ComboBox::from_id_salt("opt_read_delay").selected_text(when(prefs.read_delay)).show_ui(ui, |ui| {
-                for n in choices {
-                    if ui.selectable_label(n == prefs.read_delay, when(n)).clicked() {
-                        set(app, json!({"readDelay": n}));
-                    }
-                }
-            });
-            combo.response.widget_info(|| {
-                let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, mark, label);
-                info.current_text_value = Some(when(prefs.read_delay));
-                info
-            });
-        });
-    });
-    let mut quote = prefs.quote_on_reply;
-    if ui.checkbox(&mut quote, tl!("Include the original message when replying")).changed() {
-        set(app, json!({"quoteOnReply": quote}));
-    }
-    let mut edit_original = prefs.edit_original;
-    if ui.checkbox(&mut edit_original, tl!("Edit the original message in replies and forwards as part of my text")).changed() {
-        set(app, json!({"editOriginal": edit_original}));
-    }
-    let mut lists = prefs.auto_lists;
-    if ui
-        .checkbox(&mut lists, tl!("Automatic bulleted and numbered lists"))
-        .on_hover_text(tl!(
-            "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
-        ))
-        .changed()
-    {
-        set(app, json!({"autoLists": lists}));
-    }
-    let mut capitalize = prefs.auto_capitalize;
-    if ui
-        .checkbox(&mut capitalize, tl!("Capitalize the first word of sentences"))
-        .on_hover_text(tl!("Capitalizes after you finish typing a word. Undo restores what you typed."))
-        .changed()
-    {
-        set(app, json!({"autoCapitalize": capitalize}));
-    }
-    let mut in_window = app.ui.replies_in_window;
-    let switch = ui
-        .checkbox(&mut in_window, tl!("Open new messages, replies and forwards in a new window"))
-        .on_hover_text(tl!("Otherwise they start in the reading pane, where Pop Out moves them into a window of their own."));
-    app.hit.add("optionRepliesInWindow", 0, switch.rect);
-    if switch.changed() {
-        let _ = app.run("ui.repliesInWindow", json!({"value": in_window}));
-    }
-    row(ui, tl!("Preview lines in the message list"), |ui| {
-        egui::ComboBox::from_id_salt("opt_preview").selected_text(prefs.preview_lines.to_string()).show_ui(ui, |ui| {
-            for n in 0u8..=3 {
-                if ui.selectable_label(n == prefs.preview_lines, n.to_string()).clicked() {
-                    set(app, json!({"previewLines": n}));
-                }
-            }
-        });
-    });
-    row(ui, tl!("Messages to download per folder"), |ui| {
-        egui::ComboBox::from_id_salt("opt_sync")
-            .selected_text(if prefs.sync_limit == 0 { tl!("All").to_string() } else { prefs.sync_limit.to_string() })
-            .show_ui(ui, |ui| {
-                for n in [100u32, 500, 2000, 10_000, 0] {
-                    if ui.selectable_label(n == prefs.sync_limit, if n == 0 { tl!("All").to_string() } else { n.to_string() }).clicked() {
-                        set(app, json!({"syncLimit": n}));
-                    }
-                }
-            })
-            .response
-            .on_hover_text(tl!("For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."));
-    });
-    // Undo Send (#950): how long a message waits in the Outbox after Send, so that it can still be taken back.
-    row(ui, tl!("Wait before sending"), |ui| {
-        let wait = |n: u8| match n {
-            0 => tl!("Off").to_string(),
-            // (A whole number of minutes from a minute on, #1799.)
-            n if n >= 60 && n % 60 == 0 => tln!(u64::from(n / 60), "{n} minute", "{n} minutes"),
-            n => tln!(u64::from(n), "{n} second", "{n} seconds"),
-        };
-        egui::ComboBox::from_id_salt("opt_wait_before_sending")
-            .selected_text(wait(prefs.undo_send()))
-            .show_ui(ui, |ui| {
-                for n in mailcraft_engine::Prefs::UNDO_SEND_CHOICES {
-                    if ui.selectable_label(n == prefs.undo_send(), wait(n)).clicked() {
-                        let _ = app.run("sync.waitBeforeSending", json!({"seconds": n}));
-                    }
-                }
-            })
-            .response
-            .on_hover_text(tl!("After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."));
-    });
-    // (Whose Favorites the folder pane shows, for an account that signs in with Microsoft.)
-    crate::favorites_sync::options(app, ui, t);
-    section(ui, tl!("Spelling"), t);
-    spelling_options(app, ui, t);
-    // Where the system can show them (not in the browser).
-    if app.services.alert.is_some() {
-        section(ui, tl!("Desktop alerts"), t);
-        crate::alerts::options(app, ui, t);
-    }
-    section(ui, tl!("Pictures in mail"), t);
-    crate::reading::remote::options(app, ui, t);
-    crate::sender_images::options(app, ui, t);
-    crate::reading::attachment_pictures::options(app, ui);
-    crate::attachment_preview::options(app, ui);
-    section(ui, tl!("Accounts"), t);
-    let mut remember = app.ui.remember_sign_in;
-    if ui
-        .checkbox(&mut remember, tl!("Remember passwords and sign-ins on this computer"))
-        .on_hover_text(tl!(
-            "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
-        ))
-        .changed()
-    {
-        let _ = app.run("ui.rememberSignIn", json!({"value": remember}));
-    }
-    // Said in the status bar once; kept in sight here for as long as the session lasts.
-    if remember && let Some(trouble) = app.secrets_trouble {
-        ui.label(egui::RichText::new(crate::store_trouble_notice(trouble)).color(t.text_dim));
-    } else if let Some(said) = app.kept_notice() {
-        ui.label(egui::RichText::new(said).color(t.text_dim));
-        ui.horizontal(|ui| {
-            if ui.button(tl!("Remove Sign-ins")).clicked() {
-                let _ = app.run("ui.rememberSignIn", json!({"value": false}));
-            }
-            // (For entries that aren't there any more, or in a store that is gone.)
-            if ui.button(tl!("Stop Tracking")).on_hover_text(crate::names_forgotten()).clicked() {
-                let _ = app.run("ui.rememberSignIn", json!({"forgetNames": true}));
-            }
-        });
-    }
-    row(ui, tl!("Microsoft application ID"), |ui| {
-        // What Microsoft knows this installation by when an account signs in on its page; an
-        // identifier from an app registration, not a secret.
-        let built_in = !app.services.microsoft_client_id.is_empty();
-        let mut id = app.ui.microsoft_client_id.clone();
-        let hint = if built_in { tl!("The one this build came with") } else { tl!("Needed for Outlook.com and Microsoft 365 accounts") };
-        let edit = egui::TextEdit::singleline(&mut id).hint_text(hint).desired_width(340.0);
-        if crate::text_menu::field(ui.add(edit)).changed() {
-            let _ = app.execute("ui.microsoftClientId", json!({"value": id.trim()}));
-        }
-    });
-    row(ui, tl!("Google Desktop application ID"), |ui| {
-        let mut id = app.ui.google_client_id.clone();
-        let hint = if app.services.google_client_id.is_empty() {
-            tl!("Waiting for MailCraft's Google registration")
-        } else {
-            tl!("The one this build came with")
-        };
-        if ui.add(egui::TextEdit::singleline(&mut id).hint_text(hint).desired_width(300.0)).changed() {
-            let _ = app.execute("ui.googleClientId", json!({"value": id.trim()}));
-        }
-    });
-    row(ui, tl!("Send and receive automatically"), |ui| {
-        let label = |n: u32| match n {
-            0 => tl!("Only when I ask").to_string(),
-            1 => tl!("Every minute").to_string(),
-            n => crate::i18n::fmt(tl!("Every {n} minutes"), &[("n", &n.to_string())]),
-        };
-        egui::ComboBox::from_id_salt("opt_sync_minutes").selected_text(label(prefs.sync_minutes)).show_ui(ui, |ui| {
-            for n in [1u32, 5, 15, 30, 60, 0] {
-                if ui.selectable_label(n == prefs.sync_minutes, label(n)).clicked() {
-                    set(app, json!({"syncMinutes": n}));
-                }
-            }
-        });
-    });
-    section(ui, tl!("Security"), t);
-    crate::security::options(app, ui, t);
-    section(ui, tl!("Calendar"), t);
-    row(ui, tl!("Week starts on"), |ui| {
-        egui::ComboBox::from_id_salt("opt_week").selected_text(tl!(prefs.week_start.name())).show_ui(ui, |ui| {
-            for d in Weekday::ALL {
-                if ui.selectable_label(d == prefs.week_start, tl!(d.name())).clicked() {
-                    set(app, json!({"weekStart": d.name()}));
-                }
-            }
-        });
-    });
-    row(ui, tl!("Working hours"), |ui| {
-        let hour = |h: u8| crate::dates::time(h % 24, 0, prefs.twelve_hour);
-        egui::ComboBox::from_id_salt("opt_work_start").selected_text(hour(prefs.work_start)).show_ui(ui, |ui| {
-            for h in 0u8..prefs.work_end.min(23) {
-                if ui.selectable_label(h == prefs.work_start, hour(h)).clicked() {
-                    set(app, json!({"workStart": h}));
-                }
-            }
-        });
-        ui.label("–");
-        egui::ComboBox::from_id_salt("opt_work_end").selected_text(hour(prefs.work_end)).show_ui(ui, |ui| {
-            for h in (prefs.work_start + 1)..=24 {
-                if ui.selectable_label(h == prefs.work_end, hour(h)).clicked() {
-                    set(app, json!({"workEnd": h}));
-                }
-            }
-        });
-    });
-    // (The mailbox's own working hours are the ones in effect unless this says otherwise.)
-    crate::calendar_view::work_hours_option(app, ui);
-    row(ui, tl!("Reminder for new appointments"), |ui| {
-        let label = |m: Option<u32>| match m {
-            None => tl!("None").to_string(),
-            Some(0) => tl!("At start time").to_string(),
-            Some(m) => crate::dates::duration(i64::from(m)),
-        };
-        egui::ComboBox::from_id_salt("opt_reminder").selected_text(label(prefs.default_reminder)).show_ui(ui, |ui| {
-            for m in [None, Some(0u32), Some(5), Some(10), Some(15), Some(30), Some(60)] {
-                if ui.selectable_label(m == prefs.default_reminder, label(m)).clicked() {
-                    set(app, json!({"defaultReminder": m}));
-                }
-            }
-        });
-    });
-    row(ui, tl!("Time scale"), |ui| {
-        // What one row of the calendar's hours stands for.
-        let current = mailcraft_engine::cmd::calendar_extra::time_scale(&app.session);
-        let label = |minutes: u8| tln!(minutes, "{n} minute", "{n} minutes");
-        egui::ComboBox::from_id_salt("opt_time_scale").selected_text(label(current)).show_ui(ui, |ui| {
-            for minutes in mailcraft_engine::cmd::calendar_extra::TIME_SCALES {
-                if ui.selectable_label(minutes == current, label(minutes)).clicked() {
-                    let _ = app.run("view.timeScale", json!({"minutes": minutes}));
-                }
-            }
-        });
-    });
-    let mut numbers = prefs.week_numbers;
-    if ui.checkbox(&mut numbers, tl!("Show week numbers in the Month view and the date navigator")).changed() {
-        let _ = app.run("view.weekNumbers", json!({"value": numbers}));
-    }
-    crate::reading::invitation_options(app, ui);
-    time_zones(app, ui, &prefs);
-}
-
-/// The time zone the calendar is shown in, and a second one for its time bar, each with a label
-/// for the bar: this computer's own zone unless another is chosen, as in Outlook's options.
-fn time_zones(app: &mut MailApp, ui: &mut Ui, prefs: &mailcraft_engine::Prefs) {
-    use mailcraft_time::Zone;
-    // What is typed into a zone's list, kept from frame to frame.
-    let typed = |ui: &Ui, key: &str| ui.data(|data| data.get_temp::<String>(egui::Id::unique(key))).unwrap_or_default();
-    let keep = |ui: &Ui, key: &str, text: String| ui.data_mut(|data| data.insert_temp(egui::Id::unique(key), text));
-    let label = |ui: &mut Ui, text: &str| {
-        let mut text = text.to_string();
-        let field = egui::TextEdit::singleline(&mut text).hint_text(tl!("Label")).desired_width(80.0).char_limit(24);
-        crate::text_menu::field(ui.add(field)).changed().then_some(text)
-    };
-    let follows = Zone::named(&prefs.time_zone).is_none();
-    row(ui, tl!("Time zone"), |ui| {
-        if let Some(text) = label(ui, &prefs.zone_label) {
-            let _ = app.run("view.timeZone", json!({"label": text}));
-        }
-        let mut query = typed(ui, "opt_zone_query");
-        if let Some(zone) = crate::zones::picker(ui, egui::Id::unique("opt_zone"), &app.session, app.session.zone(), &mut query, 250.0) {
-            let _ = app.run("view.timeZone", json!({"zone": zone.id()}));
-        }
-        keep(ui, "opt_zone_query", query);
-        let mut own = follows;
-        if ui.checkbox(&mut own, tl!("This computer's, wherever it goes")).changed() {
-            // (Unticked, the calendar stays in the zone it is in now, wherever the computer goes.)
-            let zone = if own { serde_json::Value::Null } else { json!(app.session.zone().id()) };
-            let _ = app.run("view.timeZone", json!({"zone": zone}));
-        }
-    });
-    let second = mailcraft_engine::cmd::zones::second_zone(&app.session);
-    row(ui, tl!("Second time zone"), |ui| {
-        let mut shown = second.is_some();
-        if ui.checkbox(&mut shown, tl!("Show in the time bar")).changed() {
-            let zone = if shown { json!("UTC") } else { serde_json::Value::Null };
-            let _ = app.run("view.timeZone", json!({"second": zone}));
-        }
-        let Some(second) = second else { return };
-        if let Some(text) = label(ui, &prefs.second_zone_label) {
-            let _ = app.run("view.timeZone", json!({"secondLabel": text}));
-        }
-        let mut query = typed(ui, "opt_second_zone_query");
-        if let Some(zone) = crate::zones::picker(ui, egui::Id::unique("opt_second_zone"), &app.session, second, &mut query, 250.0) {
-            let _ = app.run("view.timeZone", json!({"second": zone.id()}));
-        }
-        keep(ui, "opt_second_zone_query", query);
-    });
-}
-
 /// Everyone who has worked on MailCraft, on GitHub.
 pub(crate) const CONTRIBUTORS_LINK: &str = "https://github.com/UCSLabs/mailcraft/graphs/contributors";
 
@@ -1507,12 +986,12 @@ fn about(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     section(ui, tl!("What it is made of"), t);
     ui.label(tl!("The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."));
     section(ui, tl!("Your mail stays yours"), t);
-    ui.label(tl!("Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory only while the app is open."));
+    ui.label(tl!("Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory, or in the system's credential store if you choose to remember them."));
     section(ui, tl!("Scripts and agents"), t);
     let parity = mailcraft_engine::catalog::parity(&app.session.registry);
     ui.label(crate::i18n::fmt(
-        tl!("Everything the interface does is a command: {commands} of them, covering {percent}% of the feature catalog. The command line, the control channel and the MCP server run the same commands."),
-        &[("commands", &parity["commands"].to_string()), ("percent", &parity["percent"].to_string())],
+        tl!("Everything the interface does is a command: {commands} of them, for {done} of the {all} Outlook features on our list. The command line, the control channel and the MCP server run the same commands."),
+        &[("commands", &parity["commands"].to_string()), ("done", &parity["implemented"].to_string()), ("all", &parity["inScope"].to_string())],
     ));
     if ui.button(tl!("Search Commands")).clicked() {
         app.ui.backstage = false;

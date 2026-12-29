@@ -631,7 +631,7 @@ fn the_button_beside_the_notice_removes_what_stayed() {
         turn(&mut a, false);
         a.session.driver.set_auto_sync(false);
         a.execute("ui.theme", json!({"value": theme})).unwrap();
-        a.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+        a.execute("ui.backstage", json!({"value": true, "page": "options", "section": "accounts"})).unwrap();
         let mut w = egui_kittest::Harness::builder()
             .with_accessibility_check(false)
             .allow_missing_glyphs()

@@ -555,7 +555,7 @@ fn opening_does_not_credit_a_cid_whose_character_reference_was_not_decoded() {
     assert!(compose(&s).quote.as_ref().is_some_and(|q| q.html.contains("https://pics.example/chart.png")));
 }
 
-/// File › Options › Mail: edit the original in a reply or forward. Off unless the owner turns it on.
+/// File › Options › Writing: edit the original in a reply or forward. Off unless the owner turns it on.
 #[test]
 fn edit_original_option_defaults_off_and_can_be_toggled() {
     let mut s = session();

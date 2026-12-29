@@ -160,6 +160,7 @@ fn check_spelling_and_custom_dictionary_are_on_the_menu() {
     h.run_steps(3);
     assert!(h.state().ui.backstage);
     assert_eq!(h.state().ui.backstage_page, "options");
+    assert_eq!(h.state().options.section, crate::options::Section::Writing);
     h.state_mut().ui.backstage = false;
     h.run_steps(2);
     open_spelling_menu(&mut h);

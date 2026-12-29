@@ -23,7 +23,6 @@ use std::sync::{Arc, Mutex, Weak};
 
 use egui::{Rect, Ui, Vec2, pos2, vec2};
 use mailcraft_model::{Attachment, ContentRef, Message};
-use serde_json::json;
 
 use super::{Place, images};
 use crate::MailApp;
@@ -244,17 +243,8 @@ pub(super) fn tile(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a:
     });
 }
 
-/// File › Options: whether picture attachments are shown as pictures (`ui.attachmentPictures`).
-pub(crate) fn options(app: &mut MailApp, ui: &mut Ui) {
-    let mut on = app.ui.attachment_pictures;
-    let response = ui
-        .checkbox(&mut on, tl!("Show picture attachments as pictures"))
-        .on_hover_text(tl!("Otherwise they are shown by their names. In Junk E-mail they are always shown by their names."));
-    app.hit.add("attachmentPicturesOption", 0, response.rect);
-    if response.changed() {
-        let _ = app.run("ui.attachmentPictures", json!({"value": on}));
-    }
-}
+/// What the switch of File › Options for them (`ui.attachmentPictures`) is called in the hit map.
+pub(crate) const OPTION_HIT: &str = "attachmentPicturesOption";
 
 /// What became of one picture.
 enum State {

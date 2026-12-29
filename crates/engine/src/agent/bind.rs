@@ -180,7 +180,7 @@ pub fn object(id: &str) -> Option<Object> {
         // The Public keys kept (File › Options › Security, #30): the question names the key.
         | "keys.import"
         | "keys.remove"
-        // The custom dictionary (File › Options › Spelling).
+        // The custom dictionary (File › Options › Writing).
         | "ui.dictionary.add"
         | "ui.dictionary.remove"
         | "ui.dictionary.list" => Options,

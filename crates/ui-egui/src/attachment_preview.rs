@@ -212,23 +212,28 @@ pub(crate) fn available(app: &MailApp, id: Id, index: usize) -> bool {
             .is_some_and(|format| app.services.attachment_preview.as_ref().is_some_and(|host| host.supports(format)))
 }
 
-/// Show the opt-in control for the helpers this installation found.
-pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui) {
-    let Some(host) = &app.services.attachment_preview else { return };
-    let label = match (host.pdf, host.images) {
-        (true, true) => tl!("Preview attachments with local PdfCraft and PhotoCraft"),
-        (true, false) => tl!("Preview attachments with local PdfCraft"),
-        (false, true) => tl!("Preview attachments with local PhotoCraft"),
-        (false, false) => return,
-    };
-    let response = ui
-        .checkbox(&mut app.ui.attachment_previews, label)
-        .on_hover_text(tl!("The local program receives the selected attachment and runs with your permissions."));
-    app.hit.add("attachmentPreviewOption", 0, response.rect);
-    if response.changed() && !app.ui.attachment_previews {
+/// What File › Options calls the switch, by the programs there are here; none without one.
+pub(crate) fn option_label(app: &MailApp) -> Option<&'static str> {
+    let host = app.services.attachment_preview.as_ref()?;
+    match (host.pdf, host.images) {
+        (true, true) => Some(tl!("Preview attachments with local PdfCraft and PhotoCraft")),
+        (true, false) => Some(tl!("Preview attachments with local PdfCraft")),
+        (false, true) => Some(tl!("Preview attachments with local PhotoCraft")),
+        (false, false) => None,
+    }
+}
+
+/// That switch, set by the owner.
+pub(crate) fn set_option(app: &mut MailApp, on: bool) {
+    app.ui.attachment_previews = on;
+    if !on {
         app.attachment_preview = None;
     }
-    if !app.ui.attachment_preview_without_warning.is_empty() && ui.button(tl!("Restore attachment preview warnings")).clicked() {
+}
+
+/// The button that has the warnings the owner put away asked again.
+pub(crate) fn restore_warnings(app: &mut MailApp, ui: &mut egui::Ui, _: &crate::options::Row<'_>) {
+    if ui.button(tl!("Restore attachment preview warnings")).clicked() {
         app.ui.attachment_preview_without_warning.clear();
     }
 }

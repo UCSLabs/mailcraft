@@ -2036,17 +2036,9 @@ fn calendar_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, row: &CalendarRow, c
     }
 }
 
-/// The row of File › Options under the working hours: whether those are used even when the
-/// account's mailbox has its own, and what the mailbox has.
-pub(crate) fn work_hours_option(app: &mut MailApp, ui: &mut Ui) {
-    let t = Tokens::get(ui.ctx());
-    let mut own = app.session.prefs.own_work_hours;
-    let tip = tl!(
-        "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
-    );
-    if ui.checkbox(&mut own, tl!("Use my own working hours")).on_hover_text(tip).changed() {
-        let _ = app.run("view.workHours", json!({"own": own}));
-    }
+/// Under "Use my own working hours" in File › Options: the working hours the owner's Microsoft 365
+/// mailbox has, when it has been read.
+pub(crate) fn mailbox_hours(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let Some(theirs) = app.session.prefs.mailbox_hours.as_ref().and_then(|kept| kept.tidy()) else { return };
     let twelve = app.session.prefs.twelve_hour;
     let clock = |minutes: u16| crate::dates::time(u8::try_from(minutes / 60 % 24).unwrap_or(0), u8::try_from(minutes % 60).unwrap_or(0), twelve);
@@ -2062,7 +2054,7 @@ pub(crate) fn work_hours_option(app: &mut MailApp, ui: &mut Ui) {
     if !theirs.zone.is_empty() {
         said.push_str(&format!(" ({})", clip_text(&theirs.zone, 64)));
     }
-    ui.label(egui::RichText::new(said).font(regular(11.5)).color(t.text_dim));
+    crate::options::note(ui, &said, t);
 }
 
 // ---- header strip ----

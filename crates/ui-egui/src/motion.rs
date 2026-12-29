@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Animations (#1183): File › Options › General › Animations plays them, stops them, or follows
+//! Animations (#1183): File › Options › Appearance › Animations plays them, stops them, or follows
 //! the system's setting (Windows' Animation effects, read by the desktop app through
 //! [`crate::Services::animations_enabled`]; where the system says nothing, they play;
 //! while drawing in software, "system" stops them too). Off, egui's own

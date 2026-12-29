@@ -599,35 +599,13 @@ pub fn inspect(app: &MailApp, p: &Value) -> Value {
     })
 }
 
-/// File › Options: the two switches, and why alerts can't be shown when they can't.
-pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::Tokens) {
-    let mut mail = app.ui.alert_new_mail;
-    if ui
-        .checkbox(&mut mail, tl!("Show a desktop alert when new mail arrives"))
-        .on_hover_text(tl!("Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."))
-        .changed()
-    {
-        let _ = app.run("ui.desktopAlerts", json!({"newMail": mail}));
-    }
-    let mut reminders = app.ui.alert_reminders;
-    if ui.checkbox(&mut reminders, tl!("Show a desktop alert for reminders")).changed() {
-        let _ = app.run("ui.desktopAlerts", json!({"reminders": reminders}));
-    }
-    let mut private = app.ui.private_titles;
-    if ui
-        .checkbox(&mut private, tl!("Hide names and subjects in desktop alerts and window titles"))
-        .on_hover_text(tl!(
-            "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
-        ))
-        .changed()
-    {
-        let _ = app.run("ui.privateTitles", json!({"value": private}));
-    }
-    if let Some(host) = app.services.alert.as_ref() {
-        host.refresh();
-    }
-    if let Some(trouble) = app.services.alert.as_ref().and_then(|h| h.trouble()) {
-        ui.label(egui::RichText::new(trouble.notice()).color(t.text_dim));
+/// Under File › Options › Notifications' switches: why the system won't show alerts, when it won't.
+/// The system is asked again while the page is in view, as the owner may have changed its mind.
+pub(crate) fn option_trouble(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::Tokens) {
+    let Some(host) = app.services.alert.as_ref() else { return };
+    host.refresh();
+    if let Some(trouble) = host.trouble() {
+        crate::options::note(ui, &trouble.notice(), t);
     }
 }
 

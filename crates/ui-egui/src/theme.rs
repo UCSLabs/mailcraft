@@ -10,6 +10,7 @@ use mailcraft_model::rich::Built;
 mod accent;
 mod blue;
 mod classic;
+pub(crate) use accent::wheel;
 pub use accent::{
     Accent, AccentInk, DEFAULT_CUSTOM_COLOR, black_or_white_on, color_option, hex_string, lenient_bool, lenient_bool_on, parse_color_value,
     parse_hex_color,
@@ -21,7 +22,7 @@ pub use blue::DarkStyle;
 pub const APP_COLOR: Color32 = Color32::from_rgb(0x0B, 0x7F, 0xAB);
 pub const APP_INK: Color32 = Color32::from_rgb(0x08, 0x62, 0x88);
 
-/// The interface theme setting (File › Options › General): `System`, which follows the OS (or
+/// The interface theme setting (File › Options › Appearance): `System`, which follows the OS (or
 /// browser) light/dark appearance live and is what a new installation starts with, or a fixed
 /// light or dark palette. `ClassicLight` is a light palette of its own (#1203): a flat white page
 /// with square corners, capital tabs, File and the status bar in the accent, a bar on the selected
@@ -95,7 +96,7 @@ impl From<Appearance> for String {
     }
 }
 
-/// Interface size (File › Options › General, `ui.interfaceSize`), in percent: scales the ribbon,
+/// Interface size (File › Options › Appearance, `ui.interfaceSize`), in percent: scales the ribbon,
 /// menus, panes and dialogs on top of the display scale the system reports, through egui's zoom
 /// factor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]

@@ -494,13 +494,14 @@ fn options_says_which_pictures_this_build_can_show() {
         if !by_server {
             app.services.jmap_pictures = None;
         }
-        app.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+        app.execute("ui.backstage", json!({"value": true, "page": "options", "section": "reading"})).unwrap();
         harness.run_steps(6);
         for line in [
             "This build shows pictures only in an account whose server downloads them: in others they stay placeholders.",
             "This build can't download pictures: they stay placeholders.",
         ] {
-            assert_eq!(says(&harness, line), says_so == Some(line), "{direct} {by_server}: {line}");
+            let tip = crate::options::tests::tip(harness.state(), "Download pictures in mail automatically");
+            assert_eq!(tip.contains(line), says_so == Some(line), "{direct} {by_server}: {line}");
         }
     }
 }

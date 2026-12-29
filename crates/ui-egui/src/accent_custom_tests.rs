@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! File › Options › General › Accent: the fifth swatch, "Custom color", its picker with the hex
-//! field, and choosing another accent again (#1737).
+//! File › Options › Appearance › Accent: the fifth swatch, "Custom color", its picker, its
+//! code, and choosing another accent again (#1737).
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
@@ -10,10 +10,10 @@ use serde_json::json;
 use crate::people_view::testing::{self, Window};
 use crate::theme::Accent;
 
-/// The window on the sample mailbox, with File › Options open on General.
+/// The window on the sample mailbox, with File › Options open on Appearance.
 fn options_window() -> Window {
     let mut w = testing::window("view.mail");
-    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "appearance"})).unwrap();
     w.run_steps(5);
     w
 }
@@ -49,12 +49,19 @@ fn the_accent_row_has_five_swatches_and_the_fifth_opens_a_picker() {
     assert_eq!(w.state().ui.custom_accent_color(), crate::theme::DEFAULT_CUSTOM_COLOR);
 }
 
+/// The code beside the dot.
+fn code(w: &Window) -> egui_kittest::Node<'_> {
+    w.get_by_role_and_label(Role::TextInput, tl!("Custom color as hex"))
+}
+
 #[test]
-fn the_picker_takes_a_colour_from_its_hex_field_and_applies_it_at_once() {
+fn the_code_beside_the_dot_takes_a_colour_and_applies_it_at_once() {
     let mut w = options_window();
-    swatch(&w, tl!("Custom color")).click();
-    w.run_steps(4);
-    w.get_by_role_and_label(Role::TextInput, tl!("Accent colour as hex")).set_text_value_accesskit("#00FF88");
+    w.state_mut().execute("ui.accent", json!({"accent": "custom", "color": "#FF0000"})).unwrap();
+    w.run_steps(3);
+    code(&w).focus();
+    w.run_steps(2);
+    code(&w).set_text_value_accesskit("#00FF88");
     w.run_steps(4);
     assert_eq!(w.state().ui.accent, Accent::Custom);
     assert_eq!(w.state().ui.custom_accent, Some(egui::Color32::from_rgb(0x00, 0xFF, 0x88)));
@@ -64,9 +71,56 @@ fn the_picker_takes_a_colour_from_its_hex_field_and_applies_it_at_once() {
     assert_eq!(t.accent, want.accent);
     shot(&mut w, "options-custom-applied");
     // A colour that doesn't parse changes nothing.
-    w.get_by_role_and_label(Role::TextInput, tl!("Accent colour as hex")).set_text_value_accesskit("not a colour");
+    code(&w).set_text_value_accesskit("not a colour");
     w.run_steps(4);
     assert_eq!(w.state().ui.custom_accent, Some(egui::Color32::from_rgb(0x00, 0xFF, 0x88)));
+}
+
+/// The part of the window a slider of the open picker is in.
+fn slider(w: &Window, name: &str) -> egui::Rect {
+    w.get_by_role_and_label(Role::Slider, name).rect()
+}
+
+/// The hue the open picker is at, in degrees.
+fn hue(w: &Window) -> f64 {
+    use egui_kittest::kittest::NodeT as _;
+    w.get_by_role_and_label(Role::Slider, tl!("Hue")).accesskit_node().numeric_value().unwrap()
+}
+
+#[test]
+fn the_picker_sets_the_shade_and_the_hue_by_pointer_and_by_keyboard() {
+    let mut w = options_window();
+    w.state_mut().execute("ui.accent", json!({"accent": "custom", "color": "#0000FF"})).unwrap();
+    w.run_steps(3);
+    swatch(&w, tl!("Custom color")).click();
+    w.run_steps(4);
+    let picked = |w: &Window| w.state().ui.custom_accent.unwrap();
+    // Down to black and back up: the hue is kept, though black has none.
+    let shades = slider(&w, tl!("Shade"));
+    testing::click(&mut w, egui::pos2(shades.center().x, shades.max.y - 0.5), egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+    assert!(picked(&w).to_array()[..3].iter().all(|c| *c < 8), "{:?}", picked(&w));
+    assert!((hue(&w) - 240.0).abs() < 2.0, "{}", hue(&w));
+    testing::click(&mut w, egui::pos2(shades.max.x - 0.5, shades.min.y + 0.5), egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+    let [r, g, b, _] = picked(&w).to_array();
+    assert!(b > 245 && r < 12 && g < 12, "{r} {g} {b}");
+    // A third along the bar is green, and the code follows.
+    let hues = slider(&w, tl!("Hue"));
+    testing::click(&mut w, egui::pos2(hues.min.x + hues.width() / 3.0, hues.center().y), egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+    let [r, g, b, _] = picked(&w).to_array();
+    assert!(g > 245 && r < 12 && b < 12, "{r} {g} {b}");
+    assert_eq!(code(&w).value().as_deref(), Some(crate::theme::hex_string(picked(&w)).as_str()));
+    // The arrow keys move the one the keyboard is on.
+    w.get_by_role_and_label(Role::Slider, tl!("Hue")).focus();
+    w.run_steps(2);
+    let was = hue(&w);
+    testing::key(&mut w, egui::Key::ArrowRight);
+    w.run_steps(3);
+    assert!(hue(&w) > was, "{} after {was}", hue(&w));
+    assert!(egui::Popup::is_any_open(&w.ctx));
+    shot(&mut w, "options-custom-picked");
     // Escape closes the picker; the accent stays.
     testing::key(&mut w, egui::Key::Escape);
     w.run_steps(2);
@@ -107,13 +161,12 @@ fn a_command_that_switches_the_accent_away_closes_the_picker_too() {
 #[test]
 fn the_picker_starts_from_the_saved_colour_and_follows_external_changes() {
     let mut w = options_window();
-    w.state_mut().execute("ui.accent", json!({"accent": "custom", "color": "#FF0000"})).unwrap();
+    w.state_mut().execute("ui.accent", json!({"accent": "custom", "color": "#00FF00"})).unwrap();
     w.run_steps(3);
-    let hex_field = |w: &Window| w.get_by_role_and_label(Role::TextInput, tl!("Accent colour as hex")).value();
     // Open, close, change the colour through the command, open again: the picker shows the new one.
     swatch(&w, tl!("Custom color")).click();
     w.run_steps(4);
-    assert_eq!(hex_field(&w).as_deref(), Some("#FF0000"));
+    assert!((hue(&w) - 120.0).abs() < 1.0, "{}", hue(&w));
     testing::key(&mut w, egui::Key::Escape);
     w.run_steps(2);
     assert!(!egui::Popup::is_any_open(&w.ctx));
@@ -121,15 +174,10 @@ fn the_picker_starts_from_the_saved_colour_and_follows_external_changes() {
     w.run_steps(2);
     swatch(&w, tl!("Custom color")).click();
     w.run_steps(4);
-    assert!(egui::Popup::is_any_open(&w.ctx));
-    assert_eq!(hex_field(&w).as_deref(), Some("#0000FF"), "reopened on the colour the command set");
-    // A change from outside while the picker is open synchronizes the field too.
+    assert!((hue(&w) - 240.0).abs() < 1.0, "reopened on the colour the command set: {}", hue(&w));
+    // A change from outside while the picker is open is followed too.
     w.state_mut().execute("ui.accent", json!({"accent": "custom", "color": "#00FF00"})).unwrap();
     w.run_steps(4);
-    assert_eq!(hex_field(&w).as_deref(), Some("#00FF00"));
-    // An incomplete hex edit is kept while the saved colour has not changed.
-    w.get_by_role_and_label(Role::TextInput, tl!("Accent colour as hex")).set_text_value_accesskit("#12");
-    w.run_steps(4);
-    assert_eq!(hex_field(&w).as_deref(), Some("#12"));
-    assert_eq!(w.state().ui.custom_accent, Some(egui::Color32::from_rgb(0x00, 0xFF, 0x00)));
+    assert!((hue(&w) - 120.0).abs() < 1.0, "{}", hue(&w));
+    assert_eq!(code(&w).value().as_deref(), Some("#00FF00"));
 }

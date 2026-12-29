@@ -394,6 +394,9 @@ fn the_pages_fit_in_both_looks() {
         w.run_steps(4);
         let mut page = 0;
         let mut look = |w: &mut Window, button: &str| {
+            // (File's page scrolls under the ribbon's tabs.)
+            w.get_by_label(button).scroll_to_me();
+            w.run_steps(4);
             let (screen, at) = (w.ctx.content_rect(), w.get_by_label(button).rect());
             assert!(screen.contains_rect(at), "{theme} {button}: {at:?}");
             if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {

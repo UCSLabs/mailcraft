@@ -202,6 +202,8 @@ fn window_commands_validate() {
     assert!(a.execute("ui.interfaceSize", json!({"value": "big"})).is_err());
     assert!(a.execute("ui.backstage", json!({"page": "nowhere"})).is_err());
     assert_eq!(a.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap()["page"], "options");
+    assert!(a.execute("ui.backstage", json!({"section": "nowhere"})).is_err());
+    assert!(a.execute("ui.backstage", json!({"page": "info", "section": "reading"})).is_err());
     assert!(a.execute("ui.dialog", json!({"name": "no such dialog"})).is_err());
     assert!(a.execute("ui.attach", json!({})).is_err());
     // Without a host that has sockets, Send/Receive is off and says why.
@@ -2308,12 +2310,12 @@ fn signatures_are_in_file_once() {
     use egui_kittest::kittest::Queryable as _;
     let mut harness = window(app());
     harness.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "calendar"})).unwrap();
     harness.run_steps(3);
     assert!(harness.query_by_label_contains("Show week numbers").is_some());
-    // Neither the button nor the section's heading (File's list of pages is painted, not labelled).
+    // Neither the button nor the section's heading: only the page's own row in File's column.
     assert!(harness.query_by_label("Signatures…").is_none());
-    assert!(harness.query_by_label("Signatures").is_none());
+    assert_eq!(harness.query_all_by_label("Signatures").count(), 1);
     assert!(crate::backstage::PAGES.iter().any(|(page, ..)| *page == "signatures"));
     harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
     harness.run_steps(3);

@@ -867,122 +867,107 @@ fn size_label(bytes: u64) -> String {
     mailcraft_model::size_label_in(crate::i18n::current(), bytes.max(1024))
 }
 
-/// The rows of File › Options: the switch for all mail, the senders and the domains that are
-/// remembered, and what is kept of downloaded pictures on this computer.
-pub fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    let mut all = app.ui.download_pictures;
-    let tip = tl!(
-        "A picture on the web tells its sender that you opened the message, and when. Left off, pictures are downloaded only for the messages, senders and domains you say."
-    );
-    if ui.checkbox(&mut all, tl!("Download pictures in mail automatically")).on_hover_text(tip).changed() {
-        let _ = app.run("ui.downloadPicturesAutomatically", json!({"value": all}));
+/// Why pictures on the web can't be downloaded here, for the tooltips of File › Options.
+pub(crate) fn cant_download(app: &MailApp) -> Option<String> {
+    if app.services.pictures.is_some() {
+        return None;
     }
-    let mut contacts = app.ui.download_pictures_from_contacts;
-    let tip = tl!(
-        "Pictures in mail from an address in your contacts are downloaded without asking: that address exactly, only when your mail server confirms the message came from that address's domain (it can't confirm the address itself), and never in Junk E-mail. Each such sender's server learns that you opened the message, when, and from which internet address. A contact an agent made or gave an address to doesn't count until you edit it."
-    );
-    if ui
-        .add_enabled(!all, egui::Checkbox::new(&mut contacts, tl!("Download pictures in mail from people in my contacts")))
-        .on_hover_text(tip)
-        .changed()
-    {
-        let _ = app.run("ui.downloadPicturesFromContacts", json!({"value": contacts}));
-    }
-    if app.services.pictures.is_none() {
-        let what = if app.services.jmap_pictures.is_some() {
-            tl!("This build shows pictures only in an account whose server downloads them: in others they stay placeholders.")
-        } else {
-            tl!("This build can't download pictures: they stay placeholders.")
-        };
-        ui.label(egui::RichText::new(what).color(t.text_dim));
-    }
-    let senders: Vec<String> = app.ui.picture_senders.iter().take(MAX_SENDERS).map(|s| s.chars().take(MAX_SENDER_LEN).collect()).collect();
-    let domains: Vec<String> = app.ui.picture_domains.iter().take(MAX_DOMAINS).filter_map(|d| domain(d)).collect();
-    if senders.is_empty() && domains.is_empty() {
-        let none = tl!("No senders are remembered. \"Always download pictures from\" above a message adds its sender or its sender's domain here.");
-        ui.label(egui::RichText::new(none).color(t.text_dim));
+    let what = if app.services.jmap_pictures.is_some() {
+        tl!("This build shows pictures only in an account whose server downloads them: in others they stay placeholders.")
     } else {
-        remembered(app, ui, senders, domains);
-    }
-    // What the host keeps of them between runs, when it keeps anything.
-    let Some((count, bytes)) = app.services.picture_cache.as_ref().map(|kept| kept.usage()) else { return };
-    let mut keep = app.ui.keep_pictures;
-    let tip = tl!(
-        "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
-    );
-    if ui.checkbox(&mut keep, tl!("Keep downloaded pictures on this computer")).on_hover_text(tip).changed() {
-        let _ = app.run("ui.keepPictures", json!({"value": keep}));
-    }
-    if !keep {
-        ui.label(
-            egui::RichText::new(tl!(
-                "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
-            ))
-            .color(t.text_dim),
-        );
-    }
-    ui.horizontal(|ui| {
-        let kept = match count {
-            0 => tl!("No downloaded pictures are kept on this computer.").to_string(),
-            n => crate::i18n::fmt(
-                &tln!(n, "{n} downloaded picture is kept on this computer ({size}).", "{n} downloaded pictures are kept on this computer ({size})."),
-                &[("size", &size_label(bytes))],
-            ),
-        };
-        let tip = tl!(
-            "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
-        );
-        ui.label(kept).on_hover_text(tip);
-        if ui.add_enabled(count > 0, egui::Button::new(tl!("Clear")).small()).on_hover_text(tl!("Forget the pictures that are kept; they are downloaded again when you ask.")).clicked() {
-            let _ = app.run("ui.clearPictureCache", json!({}));
-        }
-    });
+        tl!("This build can't download pictures: they stay placeholders.")
+    };
+    Some(what.to_string())
+}
+
+/// The senders and the domains whose pictures are always downloaded, as File › Options lists them.
+fn remembered(app: &MailApp) -> (Vec<String>, Vec<String>) {
+    let senders = app.ui.picture_senders.iter().take(MAX_SENDERS).map(|s| s.chars().take(MAX_SENDER_LEN).collect()).collect();
+    let domains = app.ui.picture_domains.iter().take(MAX_DOMAINS).filter_map(|d| domain(d)).collect();
+    (senders, domains)
 }
 
 /// How many remembered senders and domains File › Options shows at a time.
 const PAGE: usize = 20;
 
-/// The remembered senders, then the domains, under a heading that folds them away, a page at a
-/// time: a long list doesn't push the rest of File › Options out of sight. It starts folded
-/// when it is longer than a page.
-fn remembered(app: &mut MailApp, ui: &mut Ui, senders: Vec<String>, domains: Vec<String>) {
+/// The list of them in File › Options, by its name in the memory of what is unfolded.
+const REMEMBERED: &str = "pictureSenders";
+
+/// How many there are, on the button that unfolds them; that there are none, in words.
+pub(crate) fn remembered_count(app: &mut MailApp, ui: &mut Ui, row: &crate::options::Row<'_>) {
+    let (senders, domains) = remembered(app);
     let total = senders.len().saturating_add(domains.len());
-    let heading = crate::i18n::fmt(tl!("Pictures are always downloaded from ({n}):"), &[("n", &total.to_string())]);
-    egui::CollapsingHeader::new(heading).id_salt("pictureSenders").default_open(total <= PAGE).show(ui, |ui| {
-        let pages = total.div_ceil(PAGE).max(1);
-        let id = egui::Id::unique("pictureSendersPage");
-        // (A removal can leave the page it was on empty.)
-        let mut page = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(pages - 1);
-        let rows = senders.into_iter().map(|s| (false, s)).chain(domains.into_iter().map(|d| (true, d)));
-        for (is_domain, name) in rows.skip(page.saturating_mul(PAGE)).take(PAGE) {
-            let (label, tip, remove) = if is_domain {
-                let everybody = crate::i18n::fmt(tl!("everybody at @{domain}"), &[("domain", &name)]);
-                (everybody, tl!("Ask before downloading pictures from this domain's senders again"), json!({"domain": name, "value": false}))
-            } else {
-                (name.clone(), tl!("Ask before downloading this sender's pictures again"), json!({"sender": name, "value": false}))
-            };
-            ui.horizontal(|ui| {
-                if ui.small_button(tl!("Remove")).on_hover_text(tip).clicked() {
-                    let _ = app.run("ui.alwaysDownloadPictures", remove);
-                }
-                ui.add(egui::Label::new(label).truncate());
-            });
-        }
-        if pages > 1 {
-            // Under each other when the page is too narrow for them side by side.
-            ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(page > 0, egui::Button::new(tl!("Previous")).small()).clicked() {
-                    page = page.saturating_sub(1);
-                }
-                let at = crate::i18n::fmt(tl!("Page {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &pages.to_string())]);
-                ui.label(at);
-                if ui.add_enabled(page + 1 < pages, egui::Button::new(tl!("Next")).small()).clicked() {
-                    page += 1;
-                }
-            });
-        }
-        ui.data_mut(|d| d.insert_temp(id, page));
-    });
+    if total == 0 {
+        let none = tl!("No senders are remembered. \"Always download pictures from\" above a message adds its sender or its sender's domain here.");
+        let resp = ui.label(egui::RichText::new(tl!("None")).color(row.t.text_dim)).on_hover_text(none);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{}: {}", row.label, tl!("None"))));
+        return;
+    }
+    let tip = crate::i18n::fmt(tl!("Pictures are always downloaded from ({n}):"), &[("n", &total.to_string())]);
+    crate::options::unfold(ui, REMEMBERED, total <= PAGE, row.label, &total.to_string(), crate::options::as_label(&tip));
+}
+
+/// The remembered senders, then the domains, a page at a time: a long list doesn't push the rest
+/// of File › Options out of sight. It starts folded when it is longer than a page.
+pub(crate) fn remembered_list(app: &mut MailApp, ui: &mut Ui, _: &Tokens) {
+    let (senders, domains) = remembered(app);
+    let total = senders.len().saturating_add(domains.len());
+    if total == 0 || !crate::options::unfolded(ui, REMEMBERED, total <= PAGE) {
+        return;
+    }
+    let pages = total.div_ceil(PAGE).max(1);
+    let id = egui::Id::unique("pictureSendersPage");
+    // (A removal can leave the page it was on empty.)
+    let mut page = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(pages - 1);
+    let rows = senders.into_iter().map(|s| (false, s)).chain(domains.into_iter().map(|d| (true, d)));
+    for (is_domain, name) in rows.skip(page.saturating_mul(PAGE)).take(PAGE) {
+        let (label, tip, remove) = if is_domain {
+            let everybody = crate::i18n::fmt(tl!("everybody at @{domain}"), &[("domain", &name)]);
+            (everybody, tl!("Ask before downloading pictures from this domain's senders again"), json!({"domain": name, "value": false}))
+        } else {
+            (name.clone(), tl!("Ask before downloading this sender's pictures again"), json!({"sender": name, "value": false}))
+        };
+        crate::rtl::line(ui, |ui| {
+            if ui.small_button(tl!("Remove")).on_hover_text(tip).clicked() {
+                let _ = app.run("ui.alwaysDownloadPictures", remove);
+            }
+            ui.add(egui::Label::new(label).truncate());
+        });
+    }
+    if pages > 1 {
+        // Under each other when the page is too narrow for them side by side.
+        crate::rtl::line_wrapped(ui, |ui| {
+            if ui.add_enabled(page > 0, egui::Button::new(tl!("Previous")).small()).clicked() {
+                page = page.saturating_sub(1);
+            }
+            let at = crate::i18n::fmt(tl!("Page {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &pages.to_string())]);
+            ui.label(at);
+            if ui.add_enabled(page + 1 < pages, egui::Button::new(tl!("Next")).small()).clicked() {
+                page += 1;
+            }
+        });
+    }
+    ui.data_mut(|d| d.insert_temp(id, page));
+}
+
+/// How many downloaded pictures are kept on this computer, in words.
+pub(crate) fn kept_said(app: &MailApp) -> String {
+    match app.services.picture_cache.as_ref().map(|kept| kept.usage()) {
+        None | Some((0, _)) => tl!("No downloaded pictures are kept on this computer.").to_string(),
+        Some((n, bytes)) => crate::i18n::fmt(
+            &tln!(n, "{n} downloaded picture is kept on this computer ({size}).", "{n} downloaded pictures are kept on this computer ({size})."),
+            &[("size", &size_label(bytes))],
+        ),
+    }
+}
+
+/// The button that forgets them.
+pub(crate) fn clear_kept(app: &mut MailApp, ui: &mut Ui, _: &crate::options::Row<'_>) {
+    let any = app.services.picture_cache.as_ref().is_some_and(|kept| kept.usage().0 > 0);
+    let tip = tl!("Forget the pictures that are kept; they are downloaded again when you ask.");
+    if ui.add_enabled(any, egui::Button::new(tl!("Clear"))).on_hover_text(tip).clicked() {
+        let _ = app.run("ui.clearPictureCache", json!({}));
+    }
 }
 
 /// The message a command is about: the one it names, else the one being read.

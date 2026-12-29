@@ -280,11 +280,7 @@ pub(crate) fn escape(app: &mut MailApp, ctx: &egui::Context) {
 /// The panel, when it is open, over the foot of the window on the right.
 pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
     let Some(panel) = app.sync_panel.clone() else { return };
-    // File's pages cover the window; a dialog has the window's attention.
-    if app.ui.backstage {
-        app.sync_panel = None;
-        return;
-    }
+    // A dialog has the window's attention.
     if app.dialog.is_some() {
         return;
     }

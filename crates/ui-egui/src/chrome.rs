@@ -151,10 +151,11 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
             ui.painter().rect_filled(advanced, 4.0, if open { t.pressed } else { t.hover });
         }
         icons::paint(ui.painter(), Rect::from_center_size(advanced.center(), vec2(15.0, 15.0)), "filter", t.text_dim, t.accent);
-        if aresp.clicked()
-            && let Err(e) = crate::advanced_search::set_open(app, !open)
-        {
-            app.say_refused("ui.advancedSearch", e);
+        if aresp.clicked() {
+            crate::backstage::leave(app);
+            if let Err(e) = crate::advanced_search::set_open(app, !open) {
+                app.say_refused("ui.advancedSearch", e);
+            }
         }
     }
     let panel = app.advanced_search.is_some();
@@ -218,6 +219,8 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
         resp.request_focus();
     }
     if resp.changed() {
+        // What it finds is in the module's list, not in File.
+        crate::backstage::leave(app);
         let text = app.search_text.clone();
         if mail_search {
             let _ = app.execute("view.search", json!({"query": text}));
@@ -229,8 +232,13 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     // either (#406), so nothing drawn after it does something with the same key (a selection in
     // the message being read stays). Only a press clears the search: the repeats of one that
     // closed a dialog leave it.
-    let pressed = focused && free && crate::keys::take_escape_in(ui.ctx(), ui.layer_id(), id);
-    if pressed {
+    let file = app.ui.backstage && app.dialog.is_none() && app.asking.is_empty() && app.data_removal.is_none();
+    let pressed = focused && (free || file) && crate::keys::take_escape_in(ui.ctx(), ui.layer_id(), id);
+    if pressed && file {
+        // In File there is no search to end: it is File that it leaves.
+        resp.surrender_focus();
+        crate::backstage::leave(app);
+    } else if pressed {
         app.search_text.clear();
         let _ = app.execute("view.clearSearch", json!({}));
         let _ = app.execute("people.search", json!({"query": ""}));
@@ -290,6 +298,7 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     egui::Popup::menu(&sresp).show(|ui| {
         for (scope, name, code) in scopes {
             if ui.selectable_label(scope == now, name).clicked() {
+                crate::backstage::leave(app);
                 let query = app.session.view.search.clone();
                 let _ = app.execute("view.search", json!({"query": query, "scope": code}));
                 ui.close();
@@ -552,7 +561,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
                         // Reading pane: right, bottom, off.
-                        if app.session.view.module == Module::Mail {
+                        if app.session.view.module == Module::Mail && !app.ui.backstage {
                             let pane = app.session.view.reading_pane;
                             for (icon, value, on, tip) in [
                                 ("list", "off", pane == Pane::Off, tl_later!("Reading pane off")),

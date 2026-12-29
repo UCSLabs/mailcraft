@@ -3005,7 +3005,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     if !tabs.contains(&app.ui.tab.as_str()) {
         app.ui.tab = "Home".into();
     }
-    let current = if app.ui.backstage { String::new() } else { app.ui.tab.clone() };
+    let current = if app.ui.backstage { "File".to_string() } else { app.ui.tab.clone() };
     // The tabs and the ribbon start beside the module bar, in line with the panes under them.
     if let Some((tab, double)) = strip(app, ui, &tabs, &current, egui::Id::unique("tabs")) {
         let _ = app.run("ui.tab", json!({"tab": tab}));
@@ -3013,7 +3013,8 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
             let _ = app.run("ui.collapseRibbon", json!({}));
         }
     }
-    if app.ui.ribbon_collapsed {
+    // File has its pages under the tabs, not commands.
+    if app.ui.ribbon_collapsed || app.ui.backstage {
         return;
     }
     let tab = describe(app);

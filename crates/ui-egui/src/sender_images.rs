@@ -39,7 +39,6 @@ use serde_json::{Value, json};
 
 use crate::MailApp;
 use crate::reading::images;
-use crate::theme::Tokens;
 
 /// Most addresses whose picture, or lack of one, is kept in memory (a picture is at most
 /// [`SIDE`] pixels a side, 64 KB): far more than a screen of rows shows, and those on screen
@@ -272,17 +271,10 @@ fn paint(ui: &Ui, center: egui::Pos2, radius: f32, texture: Option<egui::Texture
         .paint_at(ui, Rect::from_center_size(center, vec2(radius * 2.0, radius * 2.0)));
 }
 
-/// The row of File › Options, saying who is asked and what each is told.
-pub fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    let mut on = app.ui.sender_images;
-    if ui.checkbox(&mut on, tl!("Show sender images from Gravatar, favicon.im and Google")).changed() {
-        let _ = app.run("ui.senderImages", json!({"value": on}));
-    }
-    let said = tl!(
-        "Gravatar is asked for the sender's picture and told a hash of their address; else favicon.im, then Google, are asked for their website's icon and told the sender's domain. This tells those services whose pictures you look at. Only for the people you know (your contacts, and whoever you have written to) and the mail whose pictures you download, never for Junk E-mail, and a sender's picture only when your mail server confirms the mail is from them."
-    );
-    ui.label(egui::RichText::new(said).color(t.text_dim));
-}
+/// Who is asked for a sender's image, and what each is told: the tooltip of its switch in
+/// File › Options.
+pub(crate) const TOLD: &str =
+    tl_later!("Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail.");
 
 /// `ui.senderImages`; forgetting what is in memory when it is turned off.
 pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Result<Value, String>> {

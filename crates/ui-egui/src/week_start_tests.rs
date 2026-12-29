@@ -14,7 +14,7 @@ use crate::people_view::testing;
 fn any_day_can_be_the_first_of_the_week() {
     let mut w = testing::window("view.mail");
     w.set_size(egui::vec2(1280.0, 4000.0));
-    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "calendar"})).unwrap();
     w.run_steps(4);
     for day in Weekday::ALL {
         let now = w.state().session.prefs.week_start.name();

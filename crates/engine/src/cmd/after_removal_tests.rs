@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Which message is selected after the selected one leaves the list (#1604): the one below, as
-//! before, or, when the owner chose it in File › Options › Mail, the one above, or the way the
+//! before, or, when the owner chose it in File › Options › Reading, the one above, or the way the
 //! keyboard was going through the list.
 
 use mailcraft_model::{FolderKind, Id};

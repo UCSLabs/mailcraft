@@ -1086,13 +1086,6 @@ fn details(app: &MailApp, ui: &mut Ui, t: &Tokens, info: &Info, when: Option<&Wh
     }
 }
 
-/// The row of File › Options about meeting requests that were answered.
-pub(crate) fn options(app: &mut MailApp, ui: &mut Ui) {
-    let mut on = app.session.prefs.delete_answered_requests;
-    let tip = tl!(
-        "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
-    );
-    if ui.checkbox(&mut on, tl!("Delete meeting requests from the Inbox after responding")).on_hover_text(tip).changed() {
-        let _ = app.run("calendar.deleteAnsweredRequests", json!({"value": on}));
-    }
-}
+/// What File › Options calls the switch about meeting requests that were answered, and its tooltip.
+pub(crate) const DELETE_ANSWERED: &str = tl_later!("Delete meeting requests from the Inbox after responding");
+pub(crate) const DELETE_ANSWERED_TIP: &str = tl_later!("Once you answer one, or remove a cancelled meeting, its message goes to Deleted Items");

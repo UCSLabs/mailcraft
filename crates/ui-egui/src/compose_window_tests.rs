@@ -66,7 +66,7 @@ fn owner(harness: &mut Harness, command: &str, params: Value) -> Value {
     answer
 }
 
-/// A New Email of the owner's in a window of its own, as File › Options › Mail › Open new
+/// A New Email of the owner's in a window of its own, as File › Options › Writing › Open new
 /// messages, replies and forwards in a new window opens one: its message's id.
 fn new_window(harness: &mut Harness) -> u64 {
     let was = std::mem::replace(&mut harness.state_mut().ui.replies_in_window, true);
@@ -190,7 +190,7 @@ fn new_email_starts_in_the_reading_pane_and_pops_out_into_a_window() {
     let before = h.state().windows.len();
     let second = owner(&mut h, "mail.new", json!({}))["compose"].as_u64().unwrap();
     assert_eq!((h.state().windows.len(), pane(&h)), (before, Some(second)));
-    // File › Options › Mail › Open new messages, replies and forwards in a new window: a window.
+    // File › Options › Writing › Open new messages, replies and forwards in a new window: a window.
     h.state_mut().ui.replies_in_window = true;
     let third = owner(&mut h, "mail.new", json!({}))["compose"].as_u64().unwrap();
     assert_eq!(h.state().windows.len(), before + 1);
@@ -596,8 +596,8 @@ fn the_options_switch_opens_replies_and_forwards_in_a_window() {
     let reply = owner(&mut h, "mail.reply", json!({"id": message}))["compose"].as_u64().unwrap();
     assert_eq!((pane(&h), h.state().ui.tab.as_str()), (Some(reply), "Message"));
     script(&mut h, "compose.close", json!({"discard": true}));
-    // File › Options › Mail.
-    script(&mut h, "ui.backstage", json!({"value": true, "page": "options"}));
+    // File › Options › Writing.
+    script(&mut h, "ui.backstage", json!({"value": true, "page": "options", "section": "writing"}));
     let rect = h.state().hit.rect("optionRepliesInWindow", 0).expect("the switch in File › Options");
     click(&mut h, rect.center());
     assert!(h.state().ui.replies_in_window);

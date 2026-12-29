@@ -554,3 +554,200 @@ mod tests {
         assert_eq!(key_text(""), "");
     }
 }
+
+// ---- the controls of a page of settings (File › Options) ----
+
+/// The size of the text in the controls below, and beside them.
+pub(crate) const SETTING_TEXT: f32 = 13.0;
+/// The widest a drop-down of a setting gets.
+const DROP_DOWN_MAX: f32 = 260.0;
+/// How tall the controls of a setting are.
+const CONTROL_H: f32 = 26.0;
+const SWITCH: egui::Vec2 = egui::Vec2::new(38.0, 21.0);
+
+/// The ring around a painted control that has the keyboard.
+fn focus_ring(ui: &Ui, resp: &Response, r: Rect, radius: f32, t: &Tokens) {
+    if resp.has_focus() {
+        ui.painter().rect_stroke(r.expand(2.0), radius + 2.0, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Middle);
+    }
+}
+
+/// A switch, on or off, called `name` (what is written beside it is painted by the caller). For a
+/// screen reader and the keyboard it is a checkbox. In a right-to-left window its on side is left.
+pub(crate) fn switch(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let (r, mut resp) = ui.allocate_exact_size(SWITCH, Sense::click());
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    let (now, enabled) = (*on, ui.is_enabled());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, now, name));
+    let along = ui.ctx().animate_bool_responsive(resp.id, now);
+    let round = SWITCH.y / 2.0;
+    let edge = if resp.hovered() { t.text } else { t.input_border };
+    let (fill, edge) = (t.input.lerp_to_gamma(t.accent, along), if now && !resp.hovered() { t.accent } else { edge });
+    ui.painter().rect(r, round, fill, Stroke::new(1.5, edge), egui::StrokeKind::Inside);
+    let run = SWITCH.x - 2.0 * round;
+    let x = crate::rtl::x_at(r, round + run * along);
+    ui.painter().circle_filled(pos2(x, r.center().y), 6.0, t.input_border.lerp_to_gamma(t.on_accent, along));
+    focus_ring(ui, &resp, r, round, &t);
+    resp
+}
+
+/// How wide a drop-down is that shows the widest of `names`, within what a setting has room for.
+pub(crate) fn drop_down_width<'a>(ui: &Ui, names: impl IntoIterator<Item = &'a str>) -> f32 {
+    let widest = names.into_iter().map(|name| text_w(ui, name, SETTING_TEXT)).fold(0.0f32, f32::max);
+    (widest + 40.0).clamp(64.0, DROP_DOWN_MAX)
+}
+
+/// A drop-down `width` wide (see [`drop_down_width`]) called `name`, showing `shown`; `list` lays
+/// out what it offers. A value too long for it is cut, and whole in its tooltip, over `tip`.
+pub(crate) fn drop_down(
+    ui: &mut Ui,
+    salt: impl egui::AsIdSalt,
+    name: &str,
+    shown: &str,
+    width: f32,
+    tip: &str,
+    list: impl FnOnce(&mut Ui),
+) -> Response {
+    let width = width.min(ui.available_width()).max(40.0);
+    let cut = text_w(ui, shown, SETTING_TEXT) + 34.0 > width;
+    let layout = crate::rtl::leading_layout(egui::Align::Center);
+    let resp = ui
+        .allocate_ui_with_layout(vec2(width, CONTROL_H), layout, |ui| {
+            drop_down_style(ui);
+            egui::ComboBox::from_id_salt(salt)
+                .width(width)
+                .truncate()
+                .icon(chevron)
+                .selected_text(egui::RichText::new(shown).font(regular(SETTING_TEXT)))
+                .show_ui(ui, |ui| {
+                    list_style(ui);
+                    list(ui);
+                })
+                .response
+        })
+        .inner;
+    let enabled = ui.is_enabled();
+    resp.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, name);
+        info.current_text_value = Some(shown.to_string());
+        info
+    });
+    match (cut, tip.is_empty()) {
+        (true, true) => resp.on_hover_text(shown),
+        (true, false) => resp.on_hover_text(format!("{shown}\n{tip}")),
+        (false, false) => resp.on_hover_text(tip),
+        (false, true) => resp,
+    }
+}
+
+/// What a drop-down of a setting looks like, for one that is laid out elsewhere (a time zone's).
+pub(crate) fn drop_down_style(ui: &mut Ui) {
+    let spacing = ui.spacing_mut();
+    spacing.button_padding = vec2(10.0, 4.0);
+    spacing.interact_size.y = CONTROL_H;
+    spacing.icon_width = 12.0;
+}
+
+/// What the list of such a drop-down looks like: the value in use as a chosen segment does.
+pub(crate) fn list_style(ui: &mut Ui) {
+    let t = Tokens::get(ui.ctx());
+    let selection = &mut ui.visuals_mut().selection;
+    selection.bg_fill = t.accent_soft;
+    selection.stroke.color = t.accent_soft_text;
+}
+
+/// The mark of a drop-down: a chevron, which doesn't move when the list opens.
+pub(crate) fn chevron(ui: &Ui, r: Rect, look: &egui::style::WidgetVisuals, _open: bool) {
+    let c = r.center();
+    let line = vec![c + vec2(-3.75, -1.75), c + vec2(0.0, 2.0), c + vec2(3.75, -1.75)];
+    ui.painter().add(egui::Shape::line(line, Stroke::new(1.5, look.fg_stroke.color)));
+}
+
+/// One choice of [`segments`]: its name, its tooltip (empty for none), and whether it is the one.
+pub(crate) struct Segment<'a> {
+    pub name: &'a str,
+    pub tip: &'a str,
+    pub on: bool,
+}
+
+fn segment_width(ui: &Ui, name: &str) -> f32 {
+    // (In the heavier weight, so that choosing one moves none of them.)
+    ui.ctx().fonts_mut(|f| f.layout_no_wrap(name.to_string(), semibold(SETTING_TEXT), Color32::WHITE).size().x) + 24.0
+}
+
+/// How wide [`segments`] is with these names.
+pub(crate) fn segments_width<'a>(ui: &Ui, names: impl IntoIterator<Item = &'a str>) -> f32 {
+    names.into_iter().map(|name| segment_width(ui, name)).sum()
+}
+
+/// A few choices side by side in one frame, of which one is on: for a screen reader a group of
+/// radio buttons called `name`. The one clicked, by its place.
+pub(crate) fn segments(ui: &mut Ui, name: &str, items: &[Segment<'_>]) -> Option<usize> {
+    let t = Tokens::get(ui.ctx());
+    let radius = t.control_radius;
+    let enabled = ui.is_enabled();
+    let (all, _) = ui.allocate_exact_size(vec2(segments_width(ui, items.iter().map(|i| i.name)), CONTROL_H), Sense::hover());
+    let group = egui::UiBuilder::new().max_rect(all).accessibility_role(egui::Role::RadioGroup).accessibility_label(name);
+    let mut chosen = None;
+    let rtl = crate::rtl::is_rtl();
+    ui.scope_builder(group, |ui| {
+        ui.painter().rect_filled(all, f32::from(radius), t.input);
+        let mut at = 0.0;
+        let mut focused = None;
+        for (i, item) in items.iter().enumerate() {
+            let w = segment_width(ui, item.name);
+            let start = if rtl { all.max.x - at - w } else { all.min.x + at };
+            let r = Rect::from_min_size(pos2(start, all.min.y), vec2(w, all.height()));
+            let resp = ui.interact(r, ui.scope_id().with(i), Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, item.on, item.name));
+            // The first and the last keep the frame's corners.
+            let (first, last) = if rtl { (i + 1 == items.len(), i == 0) } else { (i == 0, i + 1 == items.len()) };
+            let corner = |own: bool| if own { radius } else { 0 };
+            let corners = CornerRadius { nw: corner(first), sw: corner(first), ne: corner(last), se: corner(last) };
+            if item.on || resp.hovered() {
+                ui.painter().rect_filled(r, corners, if item.on { t.accent_soft } else { t.hover });
+            }
+            if !first {
+                ui.painter().vline(r.min.x, r.y_range(), Stroke::new(1.0, t.border));
+            }
+            let (font, ink) = if item.on { (semibold(SETTING_TEXT), t.accent_soft_text) } else { (regular(SETTING_TEXT), t.text) };
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, item.name, font, ink);
+            if resp.has_focus() {
+                focused = Some((r, corners));
+            }
+            let resp = if item.tip.is_empty() { resp } else { resp.on_hover_text(item.tip) };
+            if resp.clicked() {
+                chosen = Some(i);
+            }
+            at += w;
+        }
+        ui.painter().rect_stroke(all, f32::from(radius), Stroke::new(1.0, t.input_border), egui::StrokeKind::Inside);
+        if let Some((r, corners)) = focused {
+            ui.painter().rect_stroke(r, corners, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Inside);
+        }
+    });
+    chosen
+}
+
+/// A button that unfolds a list under its row, with a chevron that says whether it is unfolded.
+/// `text` is written on it, `name` is what it is called.
+pub(crate) fn unfold_button(ui: &mut Ui, name: &str, text: &str, open: bool) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let (r, resp) = ui.allocate_exact_size(vec2(text_w(ui, text, SETTING_TEXT) + 38.0, CONTROL_H), Sense::click());
+    let radius = f32::from(t.control_radius);
+    let (fill, edge) = if resp.hovered() { (t.hover, t.text_dim) } else { (t.input, t.input_border) };
+    ui.painter().rect(r, radius, fill, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    ui.painter().text(pos2(crate::rtl::x_at(r, 10.0), r.center().y), crate::rtl::anchor(), text, regular(SETTING_TEXT), t.text);
+    let (c, way) = (pos2(crate::rtl::x_at(r, r.width() - 15.0), r.center().y), if open { -1.0 } else { 1.0 });
+    let line = vec![c + vec2(-3.75, -1.75 * way), c + vec2(0.0, 2.0 * way), c + vec2(3.75, -1.75 * way)];
+    ui.painter().add(egui::Shape::line(line, Stroke::new(1.5, t.text)));
+    let enabled = ui.is_enabled();
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{name}: {text}")));
+    ui.ctx().accesskit_node_builder(resp.id, |node| node.set_expanded(open));
+    focus_ring(ui, &resp, r, radius, &t);
+    resp
+}

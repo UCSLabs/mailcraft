@@ -682,21 +682,8 @@ pub(crate) fn show_dialog(app: &mut MailApp, ctx: &egui::Context, dialog: &mut S
     }
 }
 
-/// A heading within the page's section.
-fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
-    ui.add_space(6.0);
-    ui.label(RichText::new(text).font(semibold(13.0)).color(t.text));
-}
-
 fn dim(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.add(egui::Label::new(RichText::new(text).color(t.text_dim).size(11.5)).wrap());
-}
-
-/// File › Options › Security.
-pub(crate) fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    ui.label(RichText::new(tl!("Digital signatures and encryption")).font(semibold(13.5)).color(t.text));
-    own_keys(app, ui, t);
-    public_keys(app, ui, t);
 }
 
 /// Where one of the owner's keys is, in words (also Digital Signatures's list).
@@ -711,17 +698,45 @@ pub(crate) fn place_name(place: &KeyPlace) -> String {
     }
 }
 
-/// Your certificates and keys.
-fn own_keys(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    heading(ui, tl!("Your certificates and keys"), t);
+/// When the keys GnuPG trusts were last read, in words.
+fn gnupg_read(app: &MailApp) -> Option<String> {
+    let listing = app.security.listing.as_ref()?;
+    let at = app.security.gnupg_read.filter(|_| listing.gnupg == Gnupg::Found)?;
+    let when = crate::dates::list_label(at, app.session.now(), app.session.offset_at(at), app.session.prefs.twelve_hour);
+    Some(crate::i18n::fmt(
+        tl!("Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."),
+        &[("when", &when)],
+    ))
+}
+
+/// What the tooltip of the owner's certificates and keys says as things are: what this computer
+/// has no place for, and what signing works with.
+pub(crate) fn own_keys_said(app: &MailApp) -> Option<String> {
     if app.services.own_keys.is_none() {
-        dim(ui, no_host(), t);
+        return Some(no_host().to_string());
+    }
+    let listing = app.security.listing.as_ref()?;
+    let mut said = Vec::new();
+    if listing.gnupg == Gnupg::Missing {
+        said.push(tl!("GnuPG isn't installed: OpenPGP signing will work only with a key imported here.").to_string());
+    }
+    said.extend(gnupg_read(app));
+    if listing.smime == SmimePlace::None {
+        said.push(tl!("This system has no place MailCraft knows for S/MIME certificates with a private key.").to_string());
+    }
+    (!said.is_empty()).then(|| said.join("\n\n"))
+}
+
+/// Import… (a certificate or an OpenPGP key) and Refresh, at the end of their row.
+pub(crate) fn own_keys_controls(app: &mut MailApp, ui: &mut Ui, row: &crate::options::Row<'_>) {
+    if app.services.own_keys.is_none() {
+        ui.label(RichText::new(tl!("In the desktop program only")).color(row.t.text_dim)).on_hover_text(no_host());
         return;
     }
     if app.security.listing.is_none() {
         request_list(app);
     }
-    ui.horizontal_wrapped(|ui| {
+    let menu = ui.menu_button(tl!("Import…"), |ui| {
         if ui
             .button(tl!("Import a certificate (.p12)…"))
             .on_hover_text(tl!("An S/MIME certificate with its private key, in a .p12 or .pfx file"))
@@ -732,14 +747,24 @@ fn own_keys(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         if ui.button(tl!("Import an OpenPGP key (.asc)…")).on_hover_text(tl!("An OpenPGP secret key, protected by a passphrase")).clicked() {
             let _ = app.run("ui.importPrivateKey", json!({"format": "openpgp"}));
         }
-        let looking = app.security.listing_rx.is_some();
-        if ui.add_enabled(!looking, egui::Button::new(tl!("Refresh"))).on_hover_text(tl!("Look for your certificates and keys again")).clicked() {
-            let _ = app.run("ui.refreshOwnKeys", json!({}));
-        }
-        if looking {
-            crate::software::spinner(ui, ui.spacing().interact_size.y, None);
-        }
     });
+    app.hit.add("importOwnKey", 0, menu.response.rect);
+    let looking = app.security.listing_rx.is_some();
+    let again = crate::widgets::icon_button(ui, "sync", tl!("Look for your certificates and keys again"), 16.0, !looking);
+    again.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !looking, tl!("Refresh")));
+    if again.clicked() && !looking {
+        let _ = app.run("ui.refreshOwnKeys", json!({}));
+    }
+    if looking {
+        crate::software::spinner(ui, ui.spacing().interact_size.y, None);
+    }
+}
+
+/// The owner's certificates and keys, and what is in the way of them.
+pub(crate) fn own_keys_list(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    if app.services.own_keys.is_none() {
+        return;
+    }
     let now = app.session.now();
     let mut rows: Vec<OwnKey> = app.security.listing.as_ref().map(|l| l.keys.clone()).unwrap_or_default();
     rows.extend(app.ui.imported_keys.iter().map(|k| OwnKey {
@@ -759,33 +784,9 @@ fn own_keys(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         own_key_row(app, ui, i, key, t);
     }
     if let Some(listing) = &app.security.listing {
-        match &listing.gnupg {
-            Gnupg::Missing => dim(ui, tl!("GnuPG isn't installed: OpenPGP signing will work only with a key imported here."), t),
-            Gnupg::NotWorking(why) => dim(
-                ui,
-                &crate::i18n::fmt(
-                    tl!("GnuPG is installed but didn't answer ({why}): OpenPGP signing will work only with a key imported here."),
-                    &[("why", why)],
-                ),
-                t,
-            ),
-            Gnupg::Found | Gnupg::Unknown => {}
-        }
-        if let Some(at) = app.security.gnupg_read.filter(|_| listing.gnupg == Gnupg::Found) {
-            let when = crate::dates::list_label(at, now, app.session.offset_at(at), app.session.prefs.twelve_hour);
-            dim(
-                ui,
-                &crate::i18n::fmt(
-                    tl!(
-                        "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
-                    ),
-                    &[("when", &when)],
-                ),
-                t,
-            );
-        }
-        if listing.smime == SmimePlace::None {
-            dim(ui, tl!("This system has no place MailCraft knows for S/MIME certificates with a private key."), t);
+        if let Gnupg::NotWorking(why) = &listing.gnupg {
+            let said = tl!("GnuPG is installed but didn't answer ({why}): OpenPGP signing will work only with a key imported here.");
+            dim(ui, &crate::i18n::fmt(said, &[("why", why)]), t);
         }
         for line in listing.trouble.iter().take(8) {
             dim(ui, line, t);
@@ -844,42 +845,67 @@ fn own_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, key: &OwnKey, t: &Token
     });
 }
 
-/// Public keys of other people.
-fn public_keys(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    heading(ui, tl!("Public keys of other people"), t);
-    dim(ui, tl!("Digital signatures are checked with these. They are collected from Digitally signed mail you receive, or imported here."), t);
+/// The most kept keys the page lists.
+const MAX_LISTED: usize = 4_000;
+
+/// The list of kept keys in File › Options, by its name in the memory of what is unfolded.
+const PUBLIC_KEYS: &str = "publicKeys";
+
+fn public_keys_count(app: &MailApp) -> usize {
+    app.session.mailbox.public_keys.iter().map(|(_, keys)| keys.len()).sum::<usize>().min(MAX_LISTED)
+}
+
+/// Import a Public key…, and the button that unfolds the list of them.
+pub(crate) fn public_keys_controls(app: &mut MailApp, ui: &mut Ui, row: &crate::options::Row<'_>) {
     if ui.button(tl!("Import a Public key…")).on_hover_text(tl!("An X.509 certificate (.cer, .pem) or an OpenPGP Public key (.asc)")).clicked() {
         let _ = app.run("ui.importPublicKey", json!({}));
     }
-    let rows: Vec<(String, mailcraft_model::public_keys::PublicKey)> =
-        app.session.mailbox.public_keys.iter().flat_map(|(a, keys)| keys.iter().map(move |k| (a.to_string(), k.clone()))).take(4_000).collect();
-    if rows.is_empty() {
+    let total = public_keys_count(app);
+    if total > 0 {
+        let kept = crate::i18n::fmt(tl!("Public keys kept ({n}):"), &[("n", &total.to_string())]);
+        crate::options::unfold(ui, PUBLIC_KEYS, total <= PAGE, row.label, &total.to_string(), crate::options::as_label(&kept));
+    }
+}
+
+/// Public keys of other people, a page at a time.
+pub(crate) fn public_keys_list(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    let total = public_keys_count(app);
+    if total == 0 {
         dim(ui, tl!("No Public keys are kept yet."), t);
         return;
     }
-    let total = rows.len();
-    let heading = crate::i18n::fmt(tl!("Public keys kept ({n}):"), &[("n", &total.to_string())]);
-    egui::CollapsingHeader::new(heading).id_salt("publicKeys").default_open(total <= PAGE).show(ui, |ui| {
-        let pages = total.div_ceil(PAGE).max(1);
-        let id = egui::Id::unique("publicKeysPage");
-        let mut page = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(pages - 1);
-        for (i, (address, key)) in rows.iter().enumerate().skip(page.saturating_mul(PAGE)).take(PAGE) {
-            public_key_row(app, ui, i, address, key, t);
-        }
-        if pages > 1 {
-            ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(page > 0, egui::Button::new(tl!("Previous")).small()).clicked() {
-                    page = page.saturating_sub(1);
-                }
-                let at = crate::i18n::fmt(tl!("Page {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &pages.to_string())]);
-                ui.label(at);
-                if ui.add_enabled(page + 1 < pages, egui::Button::new(tl!("Next")).small()).clicked() {
-                    page += 1;
-                }
-            });
-        }
-        ui.data_mut(|d| d.insert_temp(id, page));
-    });
+    if !crate::options::unfolded(ui, PUBLIC_KEYS, total <= PAGE) {
+        return;
+    }
+    let pages = total.div_ceil(PAGE).max(1);
+    let id = egui::Id::unique("publicKeysPage");
+    let mut page = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(pages - 1);
+    let rows: Vec<(String, mailcraft_model::public_keys::PublicKey)> = app
+        .session
+        .mailbox
+        .public_keys
+        .iter()
+        .flat_map(|(a, keys)| keys.iter().map(move |k| (a.to_string(), k.clone())))
+        .take(MAX_LISTED)
+        .skip(page.saturating_mul(PAGE))
+        .take(PAGE)
+        .collect();
+    for (i, (address, key)) in rows.iter().enumerate() {
+        public_key_row(app, ui, page.saturating_mul(PAGE).saturating_add(i), address, key, t);
+    }
+    if pages > 1 {
+        crate::rtl::line_wrapped(ui, |ui| {
+            if ui.add_enabled(page > 0, egui::Button::new(tl!("Previous")).small()).clicked() {
+                page = page.saturating_sub(1);
+            }
+            let at = crate::i18n::fmt(tl!("Page {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &pages.to_string())]);
+            ui.label(at);
+            if ui.add_enabled(page + 1 < pages, egui::Button::new(tl!("Next")).small()).clicked() {
+                page += 1;
+            }
+        });
+    }
+    ui.data_mut(|d| d.insert_temp(id, page));
 }
 
 /// Whether a kept key is Verified, in words and a hue.

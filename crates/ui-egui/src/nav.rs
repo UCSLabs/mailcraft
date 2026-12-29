@@ -78,7 +78,8 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
         for (n, (m, icon, id)) in module_buttons().into_iter().enumerate() {
             let (r, resp) = ui.allocate_exact_size(vec2(RAIL_W, RAIL_PITCH), Sense::click());
             app.hit.add("module", n as u64, r);
-            let active = switch_active(&app.session, m, id);
+            // (File is in place of the module: none is in view.)
+            let active = switch_active(&app.session, m, id) && !app.ui.backstage;
             // Messages dragged over Calendar, Tasks or People are taken there (#873); Mail takes nothing.
             let takes = dropped_as(m).is_some();
             let dragged_over = takes && resp.dnd_hover_payload::<crate::mail_view::MessageDrag>().is_some();
@@ -104,6 +105,7 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
             }
             if crate::widgets::tip(resp, format!("{} ({sc})", tl!(switch_label(m, id)))).clicked() {
                 let _ = app.run(id, json!({}));
+                crate::backstage::leave(app);
             }
         }
         // What a .pst file's notes and journal entries will be read in: kept, with no view yet.
@@ -267,7 +269,7 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
             for (i, (m, icon, id)) in module_buttons().into_iter().enumerate() {
                 let r = Rect::from_min_size(pos2(room.min.x + each * i as f32, room.min.y), vec2(each, room.height()));
                 let resp = ui.interact(r, ui.scope_id().with(("module_foot", icon)), Sense::click());
-                let active = switch_active(&app.session, m, id);
+                let active = switch_active(&app.session, m, id) && !app.ui.backstage;
                 if active {
                     // (The first one starts after the pane's rounded corner, not on it.)
                     let start = if i == 0 { f32::from(SHEET_CORNER) } else { 4.0 };
@@ -297,6 +299,7 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
                 let sc = crate::widgets::shortcut_text(app, id);
                 if crate::widgets::tip(resp, format!("{name} ({sc})")).clicked() {
                     let _ = app.run(id, json!({}));
+                    crate::backstage::leave(app);
                 }
             }
         });

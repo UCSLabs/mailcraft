@@ -871,6 +871,35 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
         "next" | "forwardPeriod" => pen.line(&[(7.5, 4.5), (13.0, 10.0), (7.5, 15.5)]),
         "previous" | "back" => pen.line(&[(12.5, 4.5), (7.0, 10.0), (12.5, 15.5)]),
         // A bell: its dome an arc, its rim, and the clapper below.
+        // File › Options: the pages Appearance (a drop of colour), Reading (an open book) and
+        // Security (a shield).
+        "appearance" => {
+            pen.path()
+                .m(&pen, 10.0, 2.5)
+                .c(&pen, (12.75, 6.0), (15.0, 8.75), 15.0, 12.0)
+                .a(&pen, 10.0, 12.0, 5.0, 0.0, 180.0)
+                .c(&pen, (5.0, 8.75), (7.25, 6.0), 10.0, 2.5)
+                .draw_closed(&pen, c);
+            pen.arc(10.0, 12.0, 2.5, 100.0, 170.0, a);
+        }
+        "book" => {
+            pen.path().m(&pen, 10.0, 6.0).c(&pen, (8.0, 4.25), (5.0, 4.0), 2.5, 4.5).l(&pen, 2.5, 15.5).draw(&pen, c);
+            pen.path().m(&pen, 2.5, 15.5).c(&pen, (5.0, 15.0), (8.0, 15.25), 10.0, 17.0).draw(&pen, c);
+            pen.path().m(&pen, 10.0, 6.0).c(&pen, (12.0, 4.25), (15.0, 4.0), 17.5, 4.5).l(&pen, 17.5, 15.5).draw(&pen, c);
+            pen.path().m(&pen, 17.5, 15.5).c(&pen, (15.0, 15.0), (12.0, 15.25), 10.0, 17.0).draw(&pen, c);
+            pen.line_c(&[(10.0, 6.0), (10.0, 17.0)], a);
+        }
+        "shield" => {
+            pen.path()
+                .m(&pen, 10.0, 2.5)
+                .l(&pen, 16.5, 5.0)
+                .l(&pen, 16.5, 9.5)
+                .c(&pen, (16.5, 13.5), (13.5, 16.0), 10.0, 17.5)
+                .c(&pen, (6.5, 16.0), (3.5, 13.5), 3.5, 9.5)
+                .l(&pen, 3.5, 5.0)
+                .draw_closed(&pen, c);
+            pen.check(10.0, 10.0, 0.8, a);
+        }
         "reminder" | "bell" => {
             pen.path()
                 .m(&pen, 3.5, 14.5)
@@ -1472,6 +1501,9 @@ pub const NAMES: &[&str] = &[
     "forwardPeriod",
     "previous",
     "back",
+    "appearance",
+    "book",
+    "shield",
     "reminder",
     "bell",
     "private",

@@ -255,7 +255,7 @@ pub enum Pane {
 }
 
 /// Which message is selected after the one selected leaves the list (Archive, Delete, Move…;
-/// File › Options › Mail, #1604): the list's rows, whatever it is sorted by.
+/// File › Options › Reading, #1604): the list's rows, whatever it is sorted by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AfterRemoval {
@@ -638,7 +638,7 @@ pub struct Selection {
     /// or pick messages (#428). See [`Session::kept`]. Shared with the undo steps that hold it.
     #[serde(skip)]
     pub stays: Option<Arc<Stays>>,
-    /// Which way the keyboard last went through the list, for File › Options › Mail › After moving
+    /// Which way the keyboard last went through the list, for File › Options › Reading › After moving
     /// or deleting › the way I was going ([`Session::heading`]). Never saved.
     #[serde(skip)]
     pub(crate) heading: Option<Heading>,

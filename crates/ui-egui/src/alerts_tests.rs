@@ -401,7 +401,7 @@ fn only_options_lets_the_system_be_asked_again() {
     assert_eq!(*refreshed.lock().unwrap(), 0, "a read never asks");
     let t = crate::theme::Tokens::light();
     let ctx = egui::Context::default();
-    ctx.run_ui(egui::RawInput::default(), |ui| options(&mut app, ui, &t)).textures_delta.clear();
+    ctx.run_ui(egui::RawInput::default(), |ui| option_trouble(&mut app, ui, &t)).textures_delta.clear();
     assert_eq!(*refreshed.lock().unwrap(), 1);
 }
 

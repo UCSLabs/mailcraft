@@ -31,6 +31,11 @@ pub(crate) fn row(zone: Zone, now: Timestamp) -> String {
 /// own first, then the ones chosen lately, then west to east; what is typed into its field
 /// (`query`) narrows the list, to any zone there is. The zone that was picked, when one was.
 pub(crate) fn picker(ui: &mut Ui, id: egui::Id, s: &Session, current: Zone, query: &mut String, width: f32) -> Option<Zone> {
+    picker_called(ui, id, "", s, current, query, width)
+}
+
+/// [`picker`], called `name` for a screen reader (empty for no name of its own).
+pub(crate) fn picker_called(ui: &mut Ui, id: egui::Id, name: &str, s: &Session, current: Zone, query: &mut String, width: f32) -> Option<Zone> {
     let now = s.now();
     let t = Tokens::get(ui.ctx());
     let mut picked = None;
@@ -40,6 +45,7 @@ pub(crate) fn picker(ui: &mut Ui, id: egui::Id, s: &Session, current: Zone, quer
         .height(300.0)
         .selected_text(short(current, now))
         .truncate()
+        .icon(crate::widgets::chevron)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show_ui(ui, |ui| {
             ui.set_min_width(width.max(300.0));
@@ -53,6 +59,7 @@ pub(crate) fn picker(ui: &mut Ui, id: egui::Id, s: &Session, current: Zone, quer
             if zones.is_empty() {
                 ui.label(egui::RichText::new(tl!("No time zone is called that")).color(t.text_dim));
             }
+            crate::widgets::list_style(ui);
             for zone in zones {
                 if ui.selectable_label(zone == current, row(zone, now)).clicked() {
                     picked = Some(zone);
@@ -60,6 +67,14 @@ pub(crate) fn picker(ui: &mut Ui, id: egui::Id, s: &Session, current: Zone, quer
                 }
             }
         });
+    if !name.is_empty() {
+        shown.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, name);
+            info.current_text_value = Some(short(current, now));
+            info
+        });
+        shown.response.on_hover_text(short(current, now));
+    }
     let open = shown.inner.is_some();
     ui.data_mut(|data| data.insert_temp(id, open));
     if picked.is_some() || (!open && was_open) {

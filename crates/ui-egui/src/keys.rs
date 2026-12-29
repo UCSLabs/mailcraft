@@ -772,8 +772,15 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
     if !takes_commands(app) {
         // Escape closes File when it is on top: not when a dialog, a menu or a window is over
         // it, and not on the repeats of a held Escape (#393, #406).
-        if app.ui.backstage && take_escape(ctx, main_layer()) {
-            app.ui.backstage = false;
+        // In Options it first ends the search for a setting, from its field too.
+        if app.ui.backstage {
+            let alone = take_escape(ctx, main_layer());
+            let in_find = take_escape_in(ctx, main_layer(), crate::options::find_id());
+            if (alone || in_find) && crate::options::searching(app) {
+                crate::options::clear_find(app);
+            } else if alone || in_find {
+                app.ui.backstage = false;
+            }
         }
         return;
     }

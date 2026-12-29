@@ -303,6 +303,7 @@ mod opened_message;
 #[cfg(test)]
 mod opened_message_tests;
 pub mod opening;
+mod options;
 pub mod out_of_sight;
 #[cfg(test)]
 mod out_of_sight_tests;
@@ -1365,7 +1366,7 @@ pub struct UiState {
     /// High contrast: a stronger version of whichever theme is in use.
     #[serde(deserialize_with = "theme::lenient_bool")]
     pub high_contrast: bool,
-    /// File › Options › General › Animations (#1183): as the system says, on or off.
+    /// File › Options › Appearance › Animations (#1183): as the system says, on or off.
     pub animations: motion::Motion,
     /// Desktop: the close button hides the window while mail and reminders keep running.
     #[serde(deserialize_with = "theme::lenient_bool")]
@@ -1407,7 +1408,7 @@ pub struct UiState {
     /// Skip a word that contains a digit.
     #[serde(deserialize_with = "spelling::read_on")]
     pub spelling_ignore_numbers: bool,
-    /// File › Options › Mail, "Open new messages, replies and forwards in a new window" (#286):
+    /// File › Options › Writing, "Open in a new window" (#286):
     /// New Email, a reply or a forward the owner starts opens in a window of its own rather than
     /// in the reading pane. Off unless the owner turns it on; kept as `repliesInWindow`.
     pub replies_in_window: bool,
@@ -1704,7 +1705,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"name": string (signature; or "account": number for its default)} — desktop owner only; opens the system file picker"#,
     ),
     ("ui.tab", "Show Ribbon Tab", "Ribbon", r#"{"tab": "Home"|"Send / Receive"|"Folder"|"View"|"Help"}"#),
-    ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
+    (
+        "ui.backstage",
+        "File",
+        "Ribbon",
+        r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"signatures"|"about", "section"?: "general"|"appearance"|"reading"|"writing"|"notifications"|"calendar"|"accounts"|"security" (a page of Options)}"#,
+    ),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
     (
@@ -2048,7 +2054,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     (
         "ui.dockBadge",
         "Show the unread count on the Dock icon",
-        "File › Options › General",
+        "File › Options › Notifications",
         r#"{"value"?: bool (default: toggle)} — macOS: the number of unread messages in the Inboxes of your own server accounts (not shared mailboxes, online archives or local accounts) on MailCraft's icon in the Dock (on unless turned off); the switch is kept on other systems and shows nothing there. Answers the switch"#,
     ),
     (
@@ -2398,6 +2404,8 @@ pub struct MailApp {
     /// File › Signatures was on screen in the last frame: leaving it saves and closes the open
     /// signature.
     signatures_shown: bool,
+    /// Where File › Options is: its page, and what is looked for in it.
+    pub(crate) options: options::State,
     /// What File › Signatures last said of a picture (a refusal, or that it was made smaller).
     signature_note: Option<signatures::Note>,
     pub(crate) signature_file_preview: Option<(String, String, Result<mailcraft_model::Signature, String>)>,
@@ -2982,6 +2990,7 @@ impl MailApp {
             recipient_focus_wanted: None,
             signature_focus_wanted: false,
             signatures_shown: false,
+            options: options::State::default(),
             signature_note: None,
             signature_file_preview: None,
             signature_file_history: Default::default(),
@@ -4141,10 +4150,10 @@ impl MailApp {
             "ui.tab" => {
                 let Some(tab) = s("tab") else { return Some(Err("missing `tab`".into())) };
                 if tab == "File" {
-                    if !self.ui.backstage {
-                        self.ui.backstage_page = "info".into();
+                    // (File again, while it is open, leaves its page as it is.)
+                    if let Err(why) = backstage::command(self, &json!({"value": true})) {
+                        return Some(Err(why));
                     }
-                    self.ui.backstage = true;
                 } else if ribbon::tabs(self).contains(&tab) {
                     self.ui.tab = tab.to_string();
                     self.ui.backstage = false;
@@ -4154,21 +4163,7 @@ impl MailApp {
                 }
                 Ok(json!({"tab": self.ui.tab}))
             }
-            "ui.backstage" => {
-                let was_open = self.ui.backstage;
-                self.ui.backstage = b("value").unwrap_or(!self.ui.backstage);
-                // As in Outlook, File opens on Info; a page is kept only while it stays open.
-                if self.ui.backstage && !was_open {
-                    self.ui.backstage_page = "info".into();
-                }
-                if let Some(page) = s("page") {
-                    if !backstage::PAGES.iter().any(|(code, _, _)| *code == page) {
-                        return Some(Err(format!("no File page \"{page}\"")));
-                    }
-                    self.ui.backstage_page = page.to_string();
-                }
-                Ok(json!({"value": self.ui.backstage, "page": self.ui.backstage_page}))
-            }
+            "ui.backstage" => backstage::command(self, p),
             "ui.swipeAction" => {
                 let Some(action) = s("action").and_then(swipe::Action::from_code) else {
                     return Some(Err("`action` must be none, delete, archive, read or flag".into()));
@@ -8143,36 +8138,33 @@ impl MailApp {
         advanced_search::escape(self, &ctx);
         // Shortcuts first, so the frame shows what the key did.
         keys::global_shortcuts(self, &ctx);
-        if self.ui.backstage {
-            backstage::show(self, ui);
-        } else {
-            // The module bar stands beside the tabs and the ribbon, from under the title bar down
-            // to the status bar across the window's foot: both are laid out before the ribbon.
-            chrome::title_bar(self, ui);
-            chrome::sync_bar_rest(self, ui.ctx());
-            chrome::status_bar(self, ui);
-            // The question about checking for new versions, at the first starts: above the status bar.
-            updates::question(self, ui);
-            settings_notice::bar(self, ui);
-            microsoft_removed::bar(self, ui);
-            opening::stored_bar(self, ui);
-            software::bar(self, ui);
-            unconfirmed::bar(self, ui);
-            // Undo Send's wait is running: "Sending in 5 s · Undo".
-            send_later::undo_bar(self, ui);
-            nav::module_bar(self, ui);
-            ribbon::show(self, ui);
-            // The panes keep the ribbon's gap (8) from the window's left and right edges.
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(egui::Margin::symmetric(8, 0))).show(
-                ui,
-                |ui| match self.session.view.module {
-                    mailcraft_engine::Module::Mail => mail_view::show(self, ui),
-                    mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
-                    mailcraft_engine::Module::People => people_view::show(self, ui),
-                    mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
-                },
-            );
-        }
+        // The module bar stands beside the tabs and the ribbon, from under the title bar down
+        // to the status bar across the window's foot: both are laid out before the ribbon.
+        chrome::title_bar(self, ui);
+        chrome::sync_bar_rest(self, ui.ctx());
+        chrome::status_bar(self, ui);
+        // The question about checking for new versions, at the first starts: above the status bar.
+        updates::question(self, ui);
+        settings_notice::bar(self, ui);
+        microsoft_removed::bar(self, ui);
+        opening::stored_bar(self, ui);
+        software::bar(self, ui);
+        unconfirmed::bar(self, ui);
+        // Undo Send's wait is running: "Sending in 5 s · Undo".
+        send_later::undo_bar(self, ui);
+        nav::module_bar(self, ui);
+        ribbon::show(self, ui);
+        // The panes keep the ribbon's gap (8) from the window's left and right edges.
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(egui::Margin::symmetric(8, 0))).show(ui, |ui| {
+            match self.session.view.module {
+                // File, in place of the module (which its tabs and its rail go back to).
+                _ if self.ui.backstage => backstage::show(self, ui),
+                mailcraft_engine::Module::Mail => mail_view::show(self, ui),
+                mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
+                mailcraft_engine::Module::People => people_view::show(self, ui),
+                mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
+            }
+        });
         windows::compose_window::back(self, fronted);
         sync_panel::show(self, &ctx);
         // (Unless a window of the system has drawn it over itself.)
