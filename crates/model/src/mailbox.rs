@@ -1839,6 +1839,10 @@ pub struct Mailbox {
     /// server is yet to be told, oldest first ([`crate::remote_reminders::ReminderAction`], #2860).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub reminder_actions: Vec<crate::remote_reminders::ReminderAction>,
+    /// What became of changes a calendar or contacts server didn't take, in the words the owner was
+    /// told, until the owner clears them ([`crate::DavSaid`], #209).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub dav_said: Vec<crate::DavSaid>,
     /// To-dos deleted here that a Microsoft account's server (To Do) is yet to be told about,
     /// oldest first ([`crate::TaskGone`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
@@ -2074,6 +2078,7 @@ impl Default for Mailbox {
             pending: Vec::new(),
             event_changes: Vec::new(),
             reminder_actions: Vec::new(),
+            dav_said: Vec::new(),
             task_gone: Vec::new(),
             rule_gone: Vec::new(),
             shared_task_lists: BTreeMap::new(),
@@ -2421,6 +2426,7 @@ impl Mailbox {
         self.event_changes.retain(|change| !going.contains(&change.account));
         self.event_checks.retain(|check| !going.contains(&check.account));
         self.reminder_actions.retain(|action| !going.contains(&action.account));
+        self.dav_said.retain(|said| !going.contains(&said.account));
         self.task_gone.retain(|gone| !going.contains(&gone.account));
         self.rule_gone.retain(|gone| !going.contains(&gone.account));
         // The clear copies still looked for in its Drafts: nothing looks for them now, and each

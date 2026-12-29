@@ -85,6 +85,8 @@ pub mod dav_sync;
 #[cfg(test)]
 mod dav_sync_tests;
 #[cfg(test)]
+mod dav_two_way_tests;
+#[cfg(test)]
 mod default_account_tests;
 #[cfg(test)]
 mod delivery_receipt_tests;

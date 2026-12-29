@@ -10,6 +10,8 @@ fn server() -> DavServer {
         username: "ada".into(),
         trusted: "ab".repeat(32),
         separate_password: true,
+        send_calendars: Some(true),
+        send_contacts: Some(false),
         collections: vec![DavCollectionState {
             href: "https://dav.example.org/cal/ada/work/".into(),
             name: "Work".into(),
