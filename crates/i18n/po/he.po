@@ -2094,6 +2094,18 @@ msgid "Always play"
 msgstr "הפעלה תמיד"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a delivery receipt"
+msgstr "לבקש תמיד אישור מסירה"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a read receipt"
+msgstr "לבקש תמיד אישור קריאה"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs
 #, fuzzy
 msgid "An Agent Is Asking"
@@ -8000,6 +8012,18 @@ msgstr "לשרת שדורש שם משתמש וסיסמה משלו, כמו ממס
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
 msgstr "עבור חשבון שנכנס באמצעות Microsoft: התיקיות שמוגדרות תחת מועדפים ב־Outlook, באותו סדר. הן נקראות מהשרת ולעולם אינן משתנות שם. בלי אפשרות זו, יוצגו המועדפים שסומנו ב־MailCraft."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. MailCraft itself never answers such a request in mail you receive."
+msgstr "להודעות חדשות, לתשובות ולהעברות. אפשר לשנות זאת בכל הודעה תחת אפשרויות › מעקב. MailCraft עצמו לעולם אינו עונה על בקשה כזו בדואר שמתקבל."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. Not every mail server offers delivery receipts: you are told when a message goes without one."
+msgstr "להודעות חדשות, לתשובות ולהעברות. אפשר לשנות זאת בכל הודעה תחת אפשרויות › מעקב. לא כל שרת דואר מציע אישורי מסירה: מוצג על כך חיווי כשהודעה נשלחת בלי אישור כזה."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

@@ -146,6 +146,8 @@ mod dav_settings;
 mod dav_settings_tests;
 pub mod decrypting;
 #[cfg(test)]
+mod default_receipts_tests;
+#[cfg(test)]
 mod dialog_focus_tests;
 #[cfg(test)]
 mod dialog_report_tests;

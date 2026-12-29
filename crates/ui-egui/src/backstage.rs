@@ -1315,6 +1315,26 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     {
         set(app, json!({"autoCapitalize": capitalize}));
     }
+    let mut delivery = prefs.request_delivery_receipt;
+    if ui
+        .checkbox(&mut delivery, tl!("Always request a delivery receipt"))
+        .on_hover_text(tl!(
+            "For new messages, replies and forwards. Each can still be changed under Options › Tracking. Not every mail server offers delivery receipts: you are told when a message goes without one."
+        ))
+        .changed()
+    {
+        set(app, json!({"requestDeliveryReceipt": delivery}));
+    }
+    let mut read = prefs.request_read_receipt;
+    if ui
+        .checkbox(&mut read, tl!("Always request a read receipt"))
+        .on_hover_text(tl!(
+            "For new messages, replies and forwards. Each can still be changed under Options › Tracking. MailCraft itself never answers such a request in mail you receive."
+        ))
+        .changed()
+    {
+        set(app, json!({"requestReadReceipt": read}));
+    }
     let mut in_window = app.ui.replies_in_window;
     let switch = ui
         .checkbox(&mut in_window, tl!("Open new messages, replies and forwards in a new window"))

@@ -2089,6 +2089,18 @@ msgid "Always play"
 msgstr "始终播放"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a delivery receipt"
+msgstr "始终请求送达回执"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a read receipt"
+msgstr "始终请求已读回执"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs
 #, fuzzy
 msgid "An Agent Is Asking"
@@ -7981,6 +7993,18 @@ msgstr "适用于需要单独用户名和密码的服务器，例如其他提供
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
 msgstr "对于使用 Microsoft 登录的账户：按 Outlook 中的顺序显示“收藏夹”下的文件夹。它们从服务器读取，不会更改服务器上的内容。未开启时，显示在 MailCraft 中标记的收藏夹。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. MailCraft itself never answers such a request in mail you receive."
+msgstr "适用于新邮件、回复和转发。每封邮件仍可在“选项”›“追踪”下更改。MailCraft 自身从不答复所收邮件中的此类请求。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. Not every mail server offers delivery receipts: you are told when a message goes without one."
+msgstr "适用于新邮件、回复和转发。每封邮件仍可在“选项”›“追踪”下更改。并非所有邮件服务器都提供送达回执：邮件在没有回执的情况下发出时会告知您。"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

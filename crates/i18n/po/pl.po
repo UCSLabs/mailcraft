@@ -2099,6 +2099,18 @@ msgid "Always play"
 msgstr "Zawsze odtwarzaj"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a delivery receipt"
+msgstr "Zawsze żądaj potwierdzenia dostarczenia"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a read receipt"
+msgstr "Zawsze żądaj potwierdzenia odczytu"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs
 #, fuzzy
 msgid "An Agent Is Asking"
@@ -8017,6 +8029,18 @@ msgstr "Dla serwera, który wymaga własnej nazwy użytkownika i hasła, na przy
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
 msgstr "Dla konta logującego się przez Microsoft: foldery z Ulubionych w Outlooku, w tej samej kolejności. Są odczytywane z serwera i nigdy nie są tam zmieniane. Bez tego wyświetlane są ulubione oznaczone w MailCraft."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. MailCraft itself never answers such a request in mail you receive."
+msgstr "Dotyczy nowych wiadomości, odpowiedzi i wiadomości przekazywanych dalej. W każdej wiadomości można to zmienić w obszarze Opcje › Śledzenie. Sam MailCraft nigdy nie odpowiada na takie żądanie w odebranej poczcie."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. Not every mail server offers delivery receipts: you are told when a message goes without one."
+msgstr "Dotyczy nowych wiadomości, odpowiedzi i wiadomości przekazywanych dalej. W każdej wiadomości można to zmienić w obszarze Opcje › Śledzenie. Nie każdy serwer poczty oferuje potwierdzenia dostarczenia: pojawi się informacja, gdy wiadomość zostanie wysłana bez niego."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

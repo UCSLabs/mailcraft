@@ -2055,6 +2055,18 @@ msgid "Always play"
 msgstr "Altijd afspelen"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a delivery receipt"
+msgstr "Altijd een bezorgbevestiging aanvragen"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a read receipt"
+msgstr "Altijd een leesbevestiging aanvragen"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs
 #, fuzzy
 msgid "An Agent Is Asking"
@@ -7757,6 +7769,18 @@ msgstr "Voor een server die een eigen gebruikersnaam en wachtwoord wil, zoals de
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
 msgstr "Voor een account dat zich aanmeldt met Microsoft: de mappen die u onder favorieten in Outlook bewaart, in dezelfde volgorde. Ze worden van de server gelezen en daar nooit gewijzigd. Zonder dit worden de favorieten getoond die u in MailCraft markeert."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. MailCraft itself never answers such a request in mail you receive."
+msgstr "Voor nieuwe berichten, antwoorden en doorgestuurde berichten. Dit kan per bericht nog worden gewijzigd onder Opties › Bijhouden. MailCraft zelf beantwoordt zo’n verzoek in ontvangen e-mail nooit."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. Not every mail server offers delivery receipts: you are told when a message goes without one."
+msgstr "Voor nieuwe berichten, antwoorden en doorgestuurde berichten. Dit kan per bericht nog worden gewijzigd onder Opties › Bijhouden. Niet elke mailserver biedt bezorgbevestigingen: er wordt gemeld wanneer een bericht zonder is verzonden."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

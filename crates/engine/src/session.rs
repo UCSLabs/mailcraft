@@ -1245,6 +1245,13 @@ pub struct Prefs {
     pub auto_lists: bool,
     /// Capitalize the first word of a sentence in the message editor.
     pub auto_capitalize: bool,
+    /// A new message, a reply or a forward starts with Request a Delivery Receipt on (#2127); each
+    /// can still be changed. Off until the owner turns it on, as is the one below.
+    #[serde(skip_serializing_if = "is_false")]
+    pub request_delivery_receipt: bool,
+    /// The same for Request a Read Receipt.
+    #[serde(skip_serializing_if = "is_false")]
+    pub request_read_receipt: bool,
     /// Lines of body text under each message in the list (0–3).
     pub preview_lines: u8,
     /// The list has group headings (Today, Yesterday…; `view.groups`). Off: one continuous list.
@@ -1379,6 +1386,8 @@ impl Default for Prefs {
             edit_original: false,
             auto_lists: true,
             auto_capitalize: true,
+            request_delivery_receipt: false,
+            request_read_receipt: false,
             preview_lines: 1,
             show_groups: true,
             one_line: false,

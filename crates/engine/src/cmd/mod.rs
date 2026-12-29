@@ -86,6 +86,8 @@ mod dav_two_way_tests;
 #[cfg(test)]
 mod default_account_tests;
 #[cfg(test)]
+mod default_receipts_tests;
+#[cfg(test)]
 mod delivery_receipt_tests;
 pub mod device_limits;
 #[cfg(test)]

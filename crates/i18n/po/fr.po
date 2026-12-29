@@ -1850,6 +1850,18 @@ msgid "Always play"
 msgstr "Toujours lire"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a delivery receipt"
+msgstr "Toujours demander un accusé de réception"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a read receipt"
+msgstr "Toujours demander une confirmation de lecture"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs
 msgid "An Agent Is Asking"
 msgstr "Un agent demande"
@@ -7592,6 +7604,18 @@ msgstr "Pour un serveur qui demande son propre nom d'utilisateur et son propre m
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
 msgstr "Pour un compte qui se connecte avec Microsoft : les dossiers que vous gardez dans les Favoris d'Outlook, dans le même ordre. Ils sont lus sur le serveur et n'y sont jamais modifiés. Sans cette option, les favoris que vous marquez dans MailCraft sont affichés."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. MailCraft itself never answers such a request in mail you receive."
+msgstr "Pour les nouveaux messages, les réponses et les transferts. Chaque message peut encore être modifié sous Options › Suivi. MailCraft ne répond jamais à une telle demande dans le courrier reçu."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. Not every mail server offers delivery receipts: you are told when a message goes without one."
+msgstr "Pour les nouveaux messages, les réponses et les transferts. Chaque message peut encore être modifié sous Options › Suivi. Tous les serveurs de messagerie ne proposent pas les accusés de réception : vous êtes averti quand un message part sans."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

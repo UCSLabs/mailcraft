@@ -2096,6 +2096,18 @@ msgid "Always play"
 msgstr "Mindig játssz"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a delivery receipt"
+msgstr "Mindig kérjen kézbesítési visszaigazolást"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a read receipt"
+msgstr "Mindig kérjen olvasási visszaigazolást"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs
 #, fuzzy
 msgid "An Agent Is Asking"
@@ -7984,6 +7996,18 @@ msgstr "Olyan kiszolgálóhoz, amely saját felhasználónevet és jelszót kér
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
 msgstr "Egy Microsoft-nál bejelentkező fiókhoz: az Outlook kedvencei alatt található mappák ugyanabból a sorrendben kerülnek bemutatásra. A szerverről olvasnak, és soha nem változtattak meg ott. Enélkül a MailCraft-ban található kedvencek jelennek meg."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. MailCraft itself never answers such a request in mail you receive."
+msgstr "Új üzenetekhez, válaszokhoz és továbbításokhoz. Az egyes üzeneteknél ez továbbra is módosítható itt: Beállítások › Nyomon követés. A MailCraft maga soha nem válaszol ilyen kérésre a beérkező levelekben."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. Not every mail server offers delivery receipts: you are told when a message goes without one."
+msgstr "Új üzenetekhez, válaszokhoz és továbbításokhoz. Az egyes üzeneteknél ez továbbra is módosítható itt: Beállítások › Nyomon követés. Nem minden levelezőkiszolgáló kínál kézbesítési visszaigazolást: értesítést kap, ha egy üzenet enélkül megy el."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
