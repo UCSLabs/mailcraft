@@ -116,7 +116,7 @@ impl Doc {
                 }
                 (read.blocks, read.dark_design, false)
             }
-            _ => (mailcraft_html::text_blocks(&message.body.text), false, true),
+            _ => (mailcraft_html::mail_text_blocks(&message.body.text), false, true),
         };
         Doc { lists, responsive, sender_dark, from_text, ..Doc::from_blocks(blocks) }
     }

@@ -6,7 +6,8 @@
 //! scripts or load trackers. This crate never renders it. [`parse`] turns it into display
 //! [`Block`]s (paragraphs, headings, list items, quotes, pictures, tables) that a UI draws itself,
 //! and [`to_text`] turns it into plain text for search and plain-text replies.
-//! [`text_blocks`] and [`from_text`] do the same for plain-text bodies. [`preview`] and
+//! [`text_blocks`] and [`from_text`] do the same for plain-text bodies, and [`mail_text_blocks`]
+//! for the message a reader is shown. [`preview`] and
 //! [`text_preview`] give the first words of a message on one line, for a message list.
 //! [`quotable`] writes a message's HTML out again for the original under a reply or forward: its
 //! look, without anything that runs, embeds or tracks; [`quotable_with_pictures`] with the
@@ -33,6 +34,7 @@ mod copied;
 #[doc(hidden)]
 pub mod corpus;
 mod data;
+mod emphasis;
 mod entities;
 pub mod fonts;
 mod found;
@@ -72,6 +74,7 @@ pub use media::{Env, MAX_ENVS as MAX_MEDIA_ENVS, envs as media_envs, verdicts as
 pub fn media_lists(html: &str) -> Vec<String> {
     sheet::media_lists(html)
 }
+pub use emphasis::mail_text_blocks;
 pub use preview::{MAX_PREVIEW_CHARS, preview, text_preview};
 pub use quote::{WrittenPicture, quotable, quotable_in, quotable_with_pictures, signature_file_picture, signature_html, split_draft_quote};
 pub use shown::{MAX_PICTURES, MAX_STAND_IN_CHARS, Shown, Withheld, is_offered, shown, shown_counted, shown_text, shows_html, stand_in_label};
@@ -870,6 +873,8 @@ mod copied_tests;
 mod data_svg_tests;
 #[cfg(test)]
 mod data_tests;
+#[cfg(test)]
+mod emphasis_tests;
 #[cfg(test)]
 mod float_tests;
 #[cfg(test)]

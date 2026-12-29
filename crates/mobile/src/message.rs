@@ -55,7 +55,7 @@ fn read(message: &Message, env: &Env) -> (Vec<mailcraft_html::Block>, bool, bool
         Some(r) if mailcraft_html::shows_html(&r.blocks, &message.body.text, mailcraft_model::shown::CAN_DOWNLOAD, names_a_part) => {
             (r.blocks, r.dark_design, false)
         }
-        _ => (mailcraft_html::text_blocks(&message.body.text), false, true),
+        _ => (mailcraft_html::mail_text_blocks(&message.body.text), false, true),
     }
 }
 
