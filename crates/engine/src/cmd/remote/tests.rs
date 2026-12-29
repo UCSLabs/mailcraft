@@ -3033,6 +3033,42 @@ fn only_what_the_accounts_server_has_stands_for_an_appointment_that_is_moved() {
     }
 }
 
+/// A creation a server refused where no calendar of the mailbox's own had room leaves the
+/// appointment on the server's calendar with no change waiting: that calendar's place isn't taken
+/// without it (CodeRabbit on #3243).
+#[test]
+fn an_appointment_no_server_named_is_kept_from_a_calendar_that_gives_up_its_place() {
+    let (mut s, account, _, _, server) = served();
+    let made = Event { calendar: server, title: "Mine".into(), origin: Origin { account, ..Default::default() }, ..Default::default() };
+    let made = s.mailbox.add_event(made).unwrap();
+    let mut full = s.mailbox.clone();
+    full.calendars.retain(|c| c.id == server);
+    assert!(!super::can_give_up(&full, server), "nothing is here to take it");
+    assert!(super::can_give_up(&s.mailbox, server));
+    super::give_up_calendar(&mut s.mailbox, server);
+    let home = s.mailbox.event(made).expect("the appointment is kept").calendar;
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == home && c.is_own()), "{home}");
+}
+
+/// A damaged file can leave calendars of the mailbox's own under the number of the server's: what
+/// is moved to the account is still sent to its server (CodeRabbit on #3243).
+#[test]
+fn what_is_moved_to_the_account_is_sent_though_local_calendars_share_the_number() {
+    let (mut s, account, _, _, server) = served();
+    for name in ["One", "Two"] {
+        s.mailbox.calendars.push(mailcraft_model::Calendar { id: server, name: name.into(), visible: true, ..Default::default() });
+    }
+    let local = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: local, name: "Home".into(), visible: true, ..Default::default() });
+    let mine = s.mailbox.add_event(Event { calendar: local, title: "Lunch".into(), ..Default::default() }).unwrap();
+    run(&mut s, "calendar.moveToAccount", json!({"send": false}));
+    assert!(
+        s.mailbox.event_changes.iter().any(|c| c.event == mine && c.kind == EventChangeKind::Create && c.account == account),
+        "{:?}",
+        s.mailbox.event_changes
+    );
+}
+
 /// A damaged file can leave a public folder's calendar under the number of one on this computer: what the
 /// folder holds isn't made in the owner's calendar, and nobody is invited to it in their name.
 #[test]

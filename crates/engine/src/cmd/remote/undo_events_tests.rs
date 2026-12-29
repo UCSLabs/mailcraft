@@ -634,6 +634,19 @@ fn an_undo_that_a_zone_move_after_the_gate_makes_take_an_event_is_refused_to_an_
 /// not delete the only copy of the owner's unsent work (#1270 review round 26).
 #[test]
 fn undo_carries_a_recovered_appointment_and_its_calendar_over_a_full_table() {
+    carried_over_the_undo(false);
+}
+
+/// The same where the mailbox had no calendar of its own at the step: recovery made one after it,
+/// which the undo has to bring across too (CodeRabbit on #3184).
+#[test]
+fn undo_carries_a_calendar_that_recovery_made_after_the_step() {
+    carried_over_the_undo(true);
+}
+
+/// The recovery between a step and its undo, onto a calendar of the mailbox's own that stood
+/// before (with the table full) or one that is `made` for it.
+fn carried_over_the_undo(made: bool) {
     use mailcraft_model::remote::{CalendarsDownload, RemoteCalendar};
     let (mut s, account, first, second) = served();
     // (A second ordinary calendar of the account, as its server lists it, and the appointment
@@ -659,13 +672,17 @@ fn undo_carries_a_recovered_appointment_and_its_calendar_over_a_full_table() {
     // (A file may hold a fuller table than a merge fills — calendars of this computer's own,
     // which no server list takes away.)
     let mut spare = 900u64;
-    while s.mailbox.calendars.len() <= crate::cmd::remote::MAX_CALENDARS {
+    if made {
+        s.mailbox.calendars.retain(|c| c.origin.account == account);
+    }
+    while !made && s.mailbox.calendars.len() <= crate::cmd::remote::MAX_CALENDARS {
         s.mailbox.calendars.push(mailcraft_model::Calendar { id: spare, name: format!("Spare {spare}"), ..Default::default() });
         spare += 1;
     }
     s.mailbox_changed();
     // (The step to undo: it touches the other appointment alone.)
     run(&mut s, "calendar.edit", json!({"id": first, "title": "Budget II"}));
+    let stood: Vec<Id> = s.mailbox.calendars.iter().map(|c| c.id).collect();
     // (What the run between did: the server's list no longer has the calendar, and recovery
     // moved the appointment with the waiting edit onto one of the mailbox's own — its server's
     // name taken off and the unsent note dropped, as `keep_unsent` does (#1270 review
@@ -682,6 +699,7 @@ fn undo_carries_a_recovered_appointment_and_its_calendar_over_a_full_table() {
     .unwrap();
     let recovered = s.mailbox.event(second).unwrap().calendar;
     assert_ne!(recovered, other, "recovery moved the appointment off the gone calendar");
+    assert_eq!(stood.contains(&recovered), !made, "onto a calendar that stood, or one made for it");
     assert!(s.mailbox.event(second).is_some_and(|e| e.origin.id.is_empty()), "and took the gone server's name off it");
     run(&mut s, "edit.undo", json!({}));
     assert!(s.mailbox.event(second).is_some(), "the recovered appointment with the unsent edit survives the undo");

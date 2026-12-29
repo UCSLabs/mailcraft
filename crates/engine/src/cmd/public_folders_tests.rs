@@ -1855,6 +1855,97 @@ fn undoing_an_unrelated_edit_keeps_an_open_folder_s_data() {
     assert!(s.mailbox.calendars.iter().any(|c| c.id == calendar));
 }
 
+/// An undone server edit that has to leave a folder's calendar standing (an appointment made here
+/// is on it, and there is no room for a calendar of the mailbox's own) says why (CodeRabbit on
+/// #3184). Only a damaged or overfull file gets there.
+#[test]
+fn an_undo_that_cant_close_a_folder_s_calendar_says_why() {
+    let (mut s, account) = session();
+    s.mailbox.calendars.clear();
+    s.mailbox.calendars.push(Calendar {
+        id: 500,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    while s.mailbox.calendars.len() <= crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + s.mailbox.calendars.len() as u64;
+        s.mailbox.calendars.push(Calendar { id, subscription: Some(Default::default()), ..Default::default() });
+    }
+    s.mailbox.add_event(mailcraft_model::Event { calendar: 500, title: "Mine".into(), ..Default::default() }).unwrap();
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://backup2.example.org/EWS/Exchange.asmx"}})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == 500), "the calendar stays");
+    assert!(s.undo_said().iter().any(|line| line.contains("no room for a calendar")), "{:?}", s.undo_said());
+}
+
+/// A public folder that a list turned into an ordinary calendar after a step, with the clock
+/// moved since: undoing the step keeps the appointment made here on the folder's calendar
+/// (CodeRabbit on #3184).
+#[test]
+fn an_undo_across_a_clock_change_keeps_an_unsent_appointment_of_a_turned_folder() {
+    undone_after_the_folder_turned(true);
+}
+
+/// The same with the clock as it was, in a mailbox with no calendar of its own at the step: the
+/// appointment stays in the one made when the folder turned, and no second one is made beside it.
+#[test]
+fn an_undo_after_a_folder_turned_makes_no_second_calendar_of_the_mailbox_s_own() {
+    undone_after_the_folder_turned(false);
+}
+
+fn undone_after_the_folder_turned(clock_moves: bool) {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-x".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    if !clock_moves {
+        s.mailbox.calendars.clear();
+    }
+    s.mailbox.calendars.push(Calendar {
+        id: 500,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let made = s.mailbox.add_event(mailcraft_model::Event { calendar: 500, title: "Mine".into(), ..Default::default() }).unwrap();
+    s.mailbox.zone = s.zone().id().to_owned();
+    s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar { id: "pf-x".into(), name: "Team".into(), rights: Rights::Edit, ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(s.mailbox.event(made).is_some(), "the turn moved it to a calendar of the mailbox's own");
+    assert!(!pick_shown(&s, account, "pf-x"), "the folder turned ordinary");
+    if clock_moves {
+        s.prefs.time_zone = "Pacific/Auckland".into();
+    }
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(!pick_shown(&s, account, "pf-x"), "the undo keeps it ordinary: the clock case ran over the turned folder");
+    let kept = s.mailbox.events.values().find(|e| e.title == "Mine");
+    let kept = kept.unwrap_or_else(|| panic!("the appointment made here is gone"));
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == kept.calendar), "and it stands on a calendar: {}", kept.calendar);
+    if !clock_moves {
+        let own: Vec<u64> = s.mailbox.calendars.iter().filter(|c| c.is_own()).map(|c| c.id).collect();
+        assert_eq!(own, [kept.calendar], "one calendar of the mailbox's own, with the appointment in it");
+    }
+}
+
 #[test]
 fn an_undo_before_the_clock_was_set_keeps_the_downloaded_events() {
     let (mut s, account) = session();
@@ -7144,7 +7235,7 @@ fn a_hidden_rows_series_ride_the_ask_of_the_shown_row() {
 /// asked for since does (#3184 review).
 #[test]
 fn a_run_from_before_the_close_brings_nothing_to_the_folder_picked_again() {
-    for ends in ["publicFolders.close", "edit.undo"] {
+    for ends in ["publicFolders.close", "edit.undo", "account.edit"] {
         let (mut s, account) = session();
         s.run("publicFolders.list", &json!({"account": account})).unwrap();
         apply_browse(&mut s, result(account, Some(listing()), false));
@@ -7155,7 +7246,17 @@ fn a_run_from_before_the_close_brings_nothing_to_the_folder_picked_again() {
         open(&mut s);
         let before = asked(&s);
         assert_ne!(before, 0, "a request that reads a public folder says under which selection");
-        s.run(ends, &json!({"id": "pf-holidays"})).unwrap();
+        if ends == "account.edit" {
+            // (Away to another server, which takes the pick, and back: CodeRabbit on #3243.)
+            for host in ["backup", "exchange"] {
+                let url = format!("https://{host}.example.org/EWS/Exchange.asmx");
+                s.run(ends, &json!({"id": account, "ews": {"url": url}})).unwrap();
+            }
+            s.run("publicFolders.list", &json!({"account": account})).unwrap();
+            apply_browse(&mut s, result(account, Some(listing()), false));
+        } else {
+            s.run(ends, &json!({"id": "pf-holidays"})).unwrap();
+        }
         open(&mut s);
         let late = EwsDirectoryResult { public_selection: before, ..result(account, None, true) };
         let said = crate::cmd::ews_directory::apply_ews_directory(&mut s, &late).unwrap();

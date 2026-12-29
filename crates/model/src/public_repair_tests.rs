@@ -1770,9 +1770,18 @@ fn a_stale_mirrors_deletion_check_goes_with_it() {
             ..Default::default()
         });
     }
+    // (A check of something made, which only a damaged file gives a saved copy: it stays.)
+    mb.event_checks.push(EventCheck {
+        account: 7,
+        event: 500,
+        remote: "made-there".into(),
+        base: Some(Box::new(Event { calendar: 46, origin: Origin { account: 7, ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    });
     mb.repair();
-    let remotes: Vec<&str> = mb.event_checks.iter().map(|c| c.remote.as_str()).collect();
+    let remotes: Vec<&str> = mb.event_checks.iter().filter(|c| c.kind == EventChangeKind::Delete).map(|c| c.remote.as_str()).collect();
     assert_eq!(remotes, ["e-work"], "the mirror's check went with it, the ordinary calendar's waits: {remotes:?}");
+    assert!(mb.event_checks.iter().any(|c| c.remote == "made-there"), "the copy's check stays: {:?}", mb.event_checks);
 }
 
 /// A live event the repair keyed anew under an id an absent event's deletion waits for is no
@@ -2591,7 +2600,16 @@ fn an_ownerless_saved_base_goes_with_the_zero_mirror() {
     mb.event_checks.push(EventCheck {
         account: 1,
         event: 779,
+        kind: crate::remote::EventChangeKind::Delete,
         base: Some(Box::new(Event { id: 779, calendar: 0, ..Default::default() })),
+        ..Default::default()
+    });
+    // (A check of something made, which only a damaged file gives a saved copy: it stays.)
+    mb.event_checks.push(EventCheck {
+        account: 1,
+        event: 500,
+        remote: "made-there".into(),
+        base: Some(Box::new(Event { calendar: 0, origin: Origin { account: 1, ..Default::default() }, ..Default::default() })),
         ..Default::default()
     });
     mb.repair();
@@ -2599,6 +2617,7 @@ fn an_ownerless_saved_base_goes_with_the_zero_mirror() {
     assert!(mb.event_changes.iter().all(|c| c.event != 777), "and its ownerless queued response with it");
     assert!(mb.event_changes.iter().any(|c| c.event == 778), "a saved copy naming another account stays");
     assert!(mb.event_checks.iter().all(|c| c.event != 779), "the check is held to the same rule");
+    assert!(mb.event_checks.iter().any(|c| c.remote == "made-there"), "the copy's check stays: {:?}", mb.event_checks);
 }
 
 /// upload, where the rights check finds no calendar under 0 (#1365 review).
@@ -2690,6 +2709,14 @@ fn queued_writes_naming_a_number_only_stale_mirrors_shared_go_with_their_events(
         base: Some(Box::new(kept_base)),
         ..Default::default()
     });
+    // (A check of something made, which only a damaged file gives a saved copy: it stays.)
+    mb.event_checks.push(EventCheck {
+        account: 7,
+        event: 500,
+        remote: "made-there".into(),
+        base: Some(Box::new(Event { calendar: ALSO_OUT_OF_RANGE, origin: Origin { account: 7, ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    });
     mb.repair();
     assert!(mb.events.values().all(|e| e.calendar != ALSO_OUT_OF_RANGE), "the cached events under the shared damaged number went");
     // (Gone, not filed away: an appointment that landed on the fallback calendar also leaves the
@@ -2700,8 +2727,9 @@ fn queued_writes_naming_a_number_only_stale_mirrors_shared_go_with_their_events(
         "the queued write naming the shared number goes with them: {:?}",
         mb.event_changes.iter().map(|c| (c.account, c.event)).collect::<Vec<_>>()
     );
-    assert!(mb.event_checks.is_empty(), "and the confirmation whose only reference is its saved copy goes too");
+    assert!(mb.event_checks.iter().all(|c| c.event != 91), "and the confirmation whose only reference is its saved copy goes too");
     assert!(mb.event_changes.iter().any(|c| c.event == kept), "the ordinary calendar's edit stays queued");
+    assert!(mb.event_checks.iter().any(|c| c.remote == "made-there"), "the copy's check stays: {:?}", mb.event_checks);
 }
 
 /// A queued deletion naming account 2, whose saved copy names account 2 too, stands while a

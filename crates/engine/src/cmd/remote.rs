@@ -1161,13 +1161,20 @@ pub(crate) fn is_group_calendar(mailbox: &Mailbox, c: &mailcraft_model::Calendar
 /// now on, and the server is to be told. Nothing to do for a calendar of the mailbox's own;
 /// refused for one the account may only read.
 pub(crate) fn note_created(s: &mut Session, id: Id) -> Result<(), CmdError> {
+    note_created_for(s, id, 0)
+}
+
+/// [`note_created`], for an event put into `account`'s calendar: where a damaged file left rows of
+/// the mailbox's own under its number too, the account's row is the one that keeps it (CodeRabbit
+/// on #3243).
+pub(crate) fn note_created_for(s: &mut Session, id: Id, account: Id) -> Result<(), CmdError> {
     let Some(calendar) = s.mailbox.event(id).map(|event| event.calendar) else { return Ok(()) };
-    writable_for_new(s, calendar)?;
+    writable_for_new_of(s, calendar, account)?;
     let mailbox = &s.mailbox;
     let Some(event) = mailbox.event(id) else { return Ok(()) };
-    let dav = dav_addable(mailbox, event.calendar);
+    let dav = dav_addable_of(mailbox, event.calendar, account);
     // (The row that let it in is the one whose account keeps it.)
-    let account = row_of(mailbox, event.calendar, 0).and_then(|calendar| keeper(mailbox, &calendar.origin)).map(|account| account.id);
+    let account = row_of(mailbox, event.calendar, account).and_then(|calendar| keeper(mailbox, &calendar.origin)).map(|account| account.id);
     let Some(account) = account else { return Ok(()) };
     room_for_change(mailbox)?;
     let token = new_token(id, s.rev() ^ s.now().unsigned_abs().rotate_left(32));
@@ -1584,18 +1591,21 @@ fn says_nothing(mailbox: &Mailbox, change: &EventChange) -> bool {
     }
 }
 
-/// The events of `calendar` made or changed here and not sent yet: nothing else has them so.
+/// The events of `calendar` made or changed here and not sent yet: nothing else has them so. Those
+/// no server has named are among them also when no change of theirs waits, as a creation a server
+/// refused leaves one where there was no calendar to keep it in (CodeRabbit on #3243).
 fn unsent_in(mailbox: &Mailbox, calendar: Id) -> impl Iterator<Item = Id> + '_ {
     let waits = |change: &&EventChange| matches!(change.kind, EventChangeKind::Create | EventChangeKind::Update);
     let there = move |id: &Id| mailbox.event(*id).is_some_and(|event| event.calendar == calendar);
-    mailbox.event_changes.iter().filter(waits).map(|change| change.event).filter(there)
+    let unnamed = mailbox.events.values().filter(move |e| e.calendar == calendar && e.origin.id.is_empty() && e.origin.series.is_empty());
+    mailbox.event_changes.iter().filter(waits).map(|change| change.event).filter(there).chain(unnamed.map(|e| e.id))
 }
 
 /// Whether `calendar` can go without taking what wasn't sent yet with it: there is none, or a
 /// calendar of the mailbox's own is here to take it ([`give_up_calendar`]), so that none is made and
 /// the place is really free.
 pub(crate) fn can_give_up(mailbox: &Mailbox, calendar: Id) -> bool {
-    unsent_in(mailbox, calendar).next().is_none() || own_alone(mailbox).is_some()
+    own_alone(mailbox).is_some() || unsent_in(mailbox, calendar).next().is_none()
 }
 
 /// Remove `calendar`, one the server no longer lists, for the place it takes. What was made or

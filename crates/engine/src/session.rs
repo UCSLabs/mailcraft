@@ -6118,6 +6118,7 @@ impl Session {
         // or redone over an account whose server or sign-in changed leaves no listing or data of
         // the other server behind (#1365 review).)
         let server_changes = crate::cmd::public_folders::server_changed(&now, &self.mailbox);
+        let mut kept = Vec::new();
         // (An account the step took away takes its listing with it: the step back brings the same
         // number and the same server, and the old browse request standing in the session would
         // run the next full send and receive without the owner having asked again (#1270
@@ -6130,7 +6131,7 @@ impl Session {
             // snapshot is what a refusal brings back.)
             self.public_aside.get_or_insert_with(|| self.public_folders.clone());
             for account in server_changes {
-                crate::cmd::public_folders::after_server_swap(self, account);
+                kept.extend(crate::cmd::public_folders::after_server_swap(self, account));
             }
             for account in departed {
                 self.public_folders.remove(&account);
@@ -6142,7 +6143,14 @@ impl Session {
             for id in crate::cmd::public_folders::closed_by(&now, &self.mailbox, account) {
                 self.public_closes.note(account, &id);
             }
-            crate::cmd::public_folders::after_open_swap(&mut self.mailbox, &now, account);
+            kept.extend(crate::cmd::public_folders::after_open_swap(&mut self.mailbox, &now, account));
+        }
+        // (A public folder's calendar that had to stay says why, once.)
+        for refused in kept {
+            let line = refused.in_lang(self.interface_language);
+            if !self.undo_said.contains(&line) {
+                self.undo_said.push(line);
+            }
         }
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();

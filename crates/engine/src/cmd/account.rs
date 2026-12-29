@@ -1427,6 +1427,9 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         let mut removed = 0usize;
         for folder in shown {
             let (events, contacts, _) = super::public_folders::forget(&mut s.mailbox, id, &folder)?;
+            // (A read asked for before this brings nothing of it back, should the folder be
+            // picked again, CodeRabbit on #3243.)
+            s.public_closes.note(id, &folder);
             removed = removed.saturating_add(events).saturating_add(contacts);
         }
         if removed > 0 {

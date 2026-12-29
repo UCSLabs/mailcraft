@@ -4296,6 +4296,17 @@ fn a_run_stopped_before_a_picked_calendar_came_says_it_is_unread() {
     assert!(!result.public_unread && result.calendars.expect("the own calendars came").complete);
 }
 
+/// A lookup of where to route that the transport gives up as stopped ends the run, as any other
+/// request of it does: the folders aren't then read without the fields (CodeRabbit on #3184).
+#[test]
+fn a_run_stopped_in_a_routing_lookup_reads_no_folder() {
+    let settings = |body: &str| body.contains("GetUserSettingsRequestMessage").then_some(Err(TransportError::Aborted));
+    let server = Instead { inner: PublicServer { routing: true, ..PublicServer::new() }, instead: settings };
+    let (result, _) = holidays_run(&server, |_| {});
+    assert!(!server.inner.asked().iter().any(|body| reads_holidays(body)), "nothing more is asked once stopped");
+    assert!(result.public_unread && result.errors.is_empty(), "{:?}", result.errors);
+}
+
 /// The result says under which selection of public folders it was asked for.
 #[test]
 fn a_result_carries_the_number_of_the_selection_it_was_asked_under() {
