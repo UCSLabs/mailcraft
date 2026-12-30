@@ -45,10 +45,13 @@ pub(crate) struct Suggestions {
     words: Vec<String>,
 }
 
-/// What the spelling menu asked for: a replacement, or one of the dictionary actions.
+/// What the spelling menu asked for: a replacement, here alone or from now on, or one of the
+/// dictionary actions.
 #[derive(Clone)]
 pub(crate) enum Choice {
     Replace(String),
+    /// Replace it, and have autocorrect do so from now on.
+    Always(String),
     IgnoreAll,
     Add,
 }
@@ -261,6 +264,18 @@ impl Suggestions {
                 ui.close();
             }
         }
+        if !self.words.is_empty() {
+            // The same words again: this one, and from now on as it is typed.
+            let always = ui.menu_button(tl!("Always correct to"), |ui| {
+                for word in &self.words {
+                    if ui.button(word).clicked() {
+                        *chosen = Some(Choice::Always(word.clone()));
+                        ui.close();
+                    }
+                }
+            });
+            keyboard |= always.response.has_focus() || always.inner.is_some();
+        }
         ui.separator();
         let ignore = ui.button(tl!("Ignore All"));
         keyboard |= ignore.has_focus();
@@ -355,6 +370,11 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
                 if let Some(choice) = chosen {
                     match choice {
                         Choice::Replace(word) => suggestions.apply(app, word),
+                        Choice::Always(word) => {
+                            let wrong = suggestions.word().to_string();
+                            suggestions.apply(app, word.clone());
+                            crate::auto_correct::always(app, &wrong, &word);
+                        }
                         Choice::IgnoreAll => {
                             let _ = app.run("ui.dictionary.ignore", json!({"word": suggestions.word()}));
                         }

@@ -11,6 +11,7 @@ mod capitals;
 use super::find::{Place, moved};
 use super::{Align, Format, ListKind, MAX_CHARS, MAX_FIND, MAX_LINK, OBJECT, RichText, Style, clean_line};
 use crate::ModelError;
+use crate::auto_correct::{self, Correction, List, Run};
 
 /// Most undo steps one message keeps.
 pub const MAX_UNDO: usize = 100;
@@ -89,6 +90,10 @@ pub struct RichBody {
     /// Whether the next typed characters may join the last undo step.
     #[serde(skip)]
     typing_continues: bool,
+    /// What was typed at the keyboard up to the caret, which autocorrect may replace
+    /// ([`RichBody::type_as_keyed`]). Every other edit, and every move of the caret, ends it.
+    #[serde(skip)]
+    keyed: Option<Run>,
     /// How many times a new undo step was stored. A step put back by redo is not one of these.
     #[serde(skip)]
     undo_pushes: u64,
@@ -103,6 +108,15 @@ pub struct RichBody {
     /// steps just after it. The offer to take that look off stands while nothing else was edited.
     #[serde(skip)]
     pasted_look: Option<(usize, usize, u64)>,
+}
+
+/// What follows from a word typed at the keyboard ([`RichBody::type_as_keyed`]).
+#[derive(Clone, Debug, Default)]
+pub struct AsTyped<'a> {
+    /// What the word just ended becomes ([`RichBody::correction`]).
+    pub correction: Option<Correction>,
+    /// Capitalize the first word of a sentence, by the rules of this language.
+    pub capitals: Option<&'a str>,
 }
 
 /// A body as stored: plain text (what a message being written held before rich text), or the
@@ -216,6 +230,7 @@ impl RichBody {
     /// The next typed characters start a step of their own.
     pub fn end_typing(&mut self) {
         self.typing = None;
+        self.keyed = None;
     }
 
     /// Drop what Redo would put back. A new edit of another part of the message (the Subject)
@@ -246,6 +261,7 @@ impl RichBody {
         }
         self.text = text;
         self.selection = selection;
+        self.keyed = None;
         Ok(())
     }
 
@@ -257,7 +273,7 @@ impl RichBody {
     /// before its holder changed it).
     pub fn push_mark(&mut self, mark: Mark) {
         self.push_step(Some(mark));
-        self.typing = None;
+        self.end_typing();
     }
 
     /// Put `fragment` after the text as paragraphs of its own ([`RichText::append`]), as one step
@@ -268,7 +284,7 @@ impl RichBody {
         self.push_step(Some(mark));
         self.text = text;
         self.pending = None;
-        self.typing = None;
+        self.end_typing();
         self.pasted_look = None;
         Ok(())
     }
@@ -280,7 +296,7 @@ impl RichBody {
         next.append(fragment)?;
         self.text = next;
         self.pending = None;
-        self.typing = None;
+        self.end_typing();
         Ok(())
     }
 
@@ -321,7 +337,7 @@ impl RichBody {
         }
         self.selection = Selection { anchor, head };
         self.pending = None;
-        self.typing = None;
+        self.end_typing();
         Ok(())
     }
 
@@ -381,6 +397,94 @@ impl RichBody {
             Ok(())
         })?;
         self.typing = None;
+        Ok(())
+    }
+
+    /// What the word before the caret becomes by the owner's `list`, once `text` typed at the
+    /// keyboard ends it: where it stands, and the replacement. Nothing for a selection, for text
+    /// that wasn't typed just now, and in a link.
+    pub fn correction(&self, text: &str, list: &List, language: &str) -> Option<(Place, Correction)> {
+        let sel = self.selection;
+        ender(text)?;
+        if list.is_empty() || !sel.is_empty() {
+            return None;
+        }
+        let caret = sel.head;
+        let open = self.keyed.map_or(0, |run| run.open(caret));
+        let (start, _) = self.text.paragraph_span(caret)?;
+        let open = open.min(caret - start);
+        if open == 0 {
+            return None;
+        }
+        let from = start.max(caret.saturating_sub(auto_correct::CONTEXT));
+        let before = self.text.slice(from, caret).ok()?.text();
+        let correction = list.correction(&before, from > start, open, language)?;
+        let place = (caret.checked_sub(correction.chars)?, caret);
+        let linked = self.text.slice(place.0, place.1).ok()?.paragraphs().iter().flat_map(|p| &p.runs).any(|run| run.style.link.is_some());
+        (!linked).then_some((place, correction))
+    }
+
+    /// Type `text` as the keyboard does. The word it ends becomes what `as_typed` says, and the
+    /// first word of a sentence gets its capital: both together are one undo step of their own, so
+    /// Undo restores what was typed, which isn't replaced again. A replacement made at a full stop
+    /// or a colon is taken back when the text goes on without a space: it was part of an address.
+    pub fn type_as_keyed(&mut self, text: &str, as_typed: &AsTyped<'_>) -> Result<(), ModelError> {
+        let sel = self.selection;
+        let mut run = self.keyed.filter(|_| sel.is_empty());
+        if let (Some(at), Some(next)) = (run, text.chars().next())
+            && at.takes_back(next)
+            && let Some(step) = self.undo.pop()
+        {
+            let typing = self.typing;
+            self.take_step(step, |mark| mark);
+            self.undo_pushes = self.undo_pushes.saturating_sub(1);
+            self.typing = typing.map(|(start, _)| (start, self.selection.head));
+            self.typing_continues = true;
+            run = Some(at.back(self.selection.head));
+        }
+        let at = self.selection.start();
+        let place = as_typed.correction.as_ref().and_then(|c| Some((at.checked_sub(c.chars)?, at)));
+        let Some((place, correction, last)) = place.zip(as_typed.correction.as_ref()).zip(ender(text)).map(|((p, c), e)| (p, c, e)) else {
+            match as_typed.capitals {
+                Some(language) => self.type_with_auto_capitalization(text, language)?,
+                None => self.type_text(text)?,
+            }
+            // (Enter in an empty list item types nothing: the caret stays.)
+            let caret = self.selection.head;
+            let chars = text.chars().count();
+            self.keyed = Some(if caret == at + chars { Run::typed(run, at, chars) } else { Run::typed(None, caret, 0) });
+            return Ok(());
+        };
+        let start = self.typing.filter(|&(_, end)| end == at).map(|(start, _)| start);
+        self.type_text(text)?;
+        let run = Run::typed(run, at, text.chars().count());
+        let mut capitalized = false;
+        let mut end = at;
+        let replaced = self.edit(false, |t, s| {
+            let was = t.slice(place.0, place.1)?.text();
+            put_in_place(t, place, &was, &correction.with)?;
+            end = place.0 + correction.with.chars().count();
+            if let (Some(language), Some(start)) = (as_typed.capitals.filter(|_| last.is_whitespace()), start) {
+                // (The first word of what went in: that is the one a sentence may start with.)
+                let word = correction.with.chars().take_while(|c| !c.is_whitespace()).count();
+                if let Some(initial) = capitals::find(t, start, place.0 + word, language) {
+                    end += initial.extra_chars();
+                    initial.replace(t)?;
+                    capitalized = true;
+                }
+            }
+            *s = Selection::caret(end + s.head.saturating_sub(at));
+            Ok(())
+        });
+        // (No room for it: what was typed stays as it is.)
+        if replaced.is_err() {
+            self.keyed = Some(run);
+            return Ok(());
+        }
+        let caret = self.selection.head;
+        self.keyed = Some(run.replaced(end, caret, last));
+        self.typing = self.typing.filter(|_| !capitalized).map(|(start, _)| (start.min(caret), caret));
+        self.typing_continues = false;
         Ok(())
     }
 
@@ -513,7 +617,9 @@ impl RichBody {
             return Ok(());
         }
         let typing = self.typing.filter(|&(start, end)| start < at && end == at);
+        let keyed = self.keyed.and_then(|run| run.erased(at));
         self.delete(at - 1, at)?;
+        self.keyed = keyed;
         self.typing = typing.map(|(start, _)| (start, at - 1));
         self.typing_continues = false;
         Ok(())
@@ -657,25 +763,9 @@ impl RichBody {
         if to - from != expected.chars().count() || self.text.slice(from, to)?.text() != expected {
             return Err(ModelError::Invalid("the text has changed at the place to replace".into()));
         }
-        let prefix = expected.chars().zip(with.chars()).take_while(|(a, b)| a == b).count();
-        let suffix = expected
-            .chars()
-            .rev()
-            .zip(with.chars().rev())
-            .take((to - from - prefix).min(with.chars().count() - prefix))
-            .take_while(|(a, b)| a == b)
-            .count();
-        let with_chars = with.chars().count();
-        let changed: String = with.chars().skip(prefix).take(with_chars - prefix - suffix).collect();
-        let (start, end) = (from + prefix, to - suffix);
         self.edit(false, |text, selection| {
-            if start < end {
-                text.replace_places(&[(start, end)], &changed)?;
-            } else if !changed.is_empty() {
-                let style = text.style_at(start + usize::from(prefix == 0));
-                text.insert(start, &changed, &style)?;
-            }
-            *selection = Selection::caret(from + with_chars);
+            put_in_place(text, place, expected, with)?;
+            *selection = Selection::caret(from + with.chars().count());
             Ok(())
         })?;
         self.pending = None;
@@ -867,11 +957,40 @@ impl RichBody {
     fn take_step(&mut self, step: Step, swap: impl FnOnce(Mark) -> Mark) -> Step {
         let mark = step.mark.map(swap);
         self.pending = None;
-        self.typing = None;
+        self.end_typing();
         // (A cell's next change after an undo or a redo is a step of its own.)
         self.cell_step = None;
         Step { text: std::mem::replace(&mut self.text, step.text), selection: std::mem::replace(&mut self.selection, step.selection), mark }
     }
+}
+
+/// The character that ends the word before it, when that is all `text` is.
+fn ender(text: &str) -> Option<char> {
+    let mut chars = text.strip_prefix("\r\n").map_or(text, |rest| if rest.is_empty() { "\n" } else { text }).chars();
+    chars.next().filter(|c| auto_correct::ends_word(*c) && chars.next().is_none())
+}
+
+/// Put `with` in place of `expected`, which stands at `place`: only what differs is changed, so
+/// the edges the two share keep their formatting, and what goes in looks as what it replaces.
+fn put_in_place(text: &mut RichText, (from, to): Place, expected: &str, with: &str) -> Result<(), ModelError> {
+    let (chars, with_chars) = (to.saturating_sub(from), with.chars().count());
+    let prefix = expected.chars().zip(with.chars()).take_while(|(a, b)| a == b).count();
+    let suffix = expected
+        .chars()
+        .rev()
+        .zip(with.chars().rev())
+        .take(chars.saturating_sub(prefix).min(with_chars - prefix))
+        .take_while(|(a, b)| a == b)
+        .count();
+    let changed: String = with.chars().skip(prefix).take(with_chars - prefix - suffix).collect();
+    let (start, end) = (from + prefix, to - suffix);
+    if start < end {
+        text.replace_places(&[(start, end)], &changed)?;
+    } else if !changed.is_empty() {
+        let style = text.style_at(start + usize::from(prefix == 0));
+        text.insert(start, &changed, &style)?;
+    }
+    Ok(())
 }
 
 /// Whether typing `text` ends a line: a new paragraph or a manual line break (Shift+Enter).

@@ -1348,7 +1348,7 @@ msgid "Actual Size"
 msgstr "Todellinen koko"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Add"
 msgstr "Lisää"
@@ -1606,6 +1606,12 @@ msgid ""
 msgstr ""
 "Lisää\n"
 "suosikkeihin"
+
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Add to Autocorrect"
+msgstr "Lisää automaattiseen korjaukseen"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/ribbon.rs
@@ -2096,6 +2102,12 @@ msgstr "Siirrä aina tämän lähettäjän viestit"
 #, fuzzy
 msgid "Always add a Digital signature to messages from this account"
 msgstr "Lisää aina digitaalinen allekirjoitus tämän tilin viesteihin"
+
+#. interface
+#: crates/ui-egui/src/spelling.rs
+#, fuzzy
+msgid "Always correct to"
+msgstr "Korjaa aina muotoon"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -3101,6 +3113,24 @@ msgstr "elokuu"
 msgid "AutoArchive"
 msgstr "Automaattinen arkistointi"
 
+#. interface, ribbon location
+#: crates/engine/src/cmd/auto_correct.rs crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Autocorrect"
+msgstr "Automaattinen korjaus"
+
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Autocorrect List"
+msgstr "Automaattisen korjauksen luettelo"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Autocorrect: {added} added, {changed} changed, {left} left out"
+msgstr "Automaattinen korjaus: lisätty {added}, muutettu {changed}, jätetty pois {left}"
+
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
@@ -3810,7 +3840,7 @@ msgid "Can't sign"
 msgstr "Ei voi allekirjoittaa"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Peruuta"
@@ -4066,7 +4096,7 @@ msgid "Certificates"
 msgstr "Varmenteet"
 
 #. interface
-#: crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "Muuta"
@@ -7503,6 +7533,12 @@ msgstr ""
 "Vie\n"
 "kansio"
 
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Export Autocorrect List"
+msgstr "Vie automaattisen korjauksen luettelo"
+
 #. command label, interface
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -7516,7 +7552,7 @@ msgid "Export Folder"
 msgstr "Vie kansio"
 
 #. interface
-#: crates/ui-egui/src/people_view.rs
+#: crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Export…"
 msgstr "Vie…"
@@ -7606,7 +7642,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Näistä yhteystiedoista on jäljellä alle kaksi, joten yhdistettävää ei ole."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_correct.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Tiedosto"
@@ -8316,6 +8352,12 @@ msgstr "Lähettäjän mukaan"
 #, fuzzy
 msgid "From a mailing list."
 msgstr "Postituslistalta."
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "From a plain text file: one entry a line, with a tab between its two texts"
+msgstr "Vain tekstiä sisältävästä tiedostosta: yksi merkintä riviä kohti, sen kahden tekstin välissä sarkain"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -9485,6 +9527,12 @@ msgstr "Kuvitukset"
 msgid "Import"
 msgstr "Tuo"
 
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Import Autocorrect List"
+msgstr "Tuo automaattisen korjauksen luettelo"
+
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
@@ -9708,6 +9756,12 @@ msgstr "Tuodaan…"
 #, fuzzy
 msgid "Importing… {messages} of {total}"
 msgstr "Tuodaan… {messages}/{total}"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Import…"
+msgstr "Tuo…"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -15094,6 +15148,12 @@ msgid "Only if your provider gave one"
 msgstr "Vain jos palveluntarjoajasi antoi sellaisen"
 
 #. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Only in English text"
+msgstr "Vain englanninkielisessä tekstissä"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
@@ -15700,7 +15760,7 @@ msgid "Optional"
 msgstr "Valinnainen"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/auto_correct.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Options"
 msgstr "Asetukset"
@@ -17208,7 +17268,7 @@ msgid "Reminders Window"
 msgstr "Muistutusikkuna"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "Poista"
@@ -17416,6 +17476,12 @@ msgid ""
 msgstr ""
 "Poista\n"
 "suosikeista"
+
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Remove from Autocorrect"
+msgstr "Poista automaattisesta korjauksesta"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
@@ -17632,7 +17698,7 @@ msgid "Repeats"
 msgstr "Toistuu"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Replace"
 msgstr "Korvaa"
@@ -17666,6 +17732,12 @@ msgstr "Korvaa aiheen teksti"
 #, fuzzy
 msgid "Replace Text at Position"
 msgstr "Korvaa teksti kohdassa"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Replace text as you type"
+msgstr "Korvaa teksti kirjoitettaessa"
 
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
@@ -18232,7 +18304,7 @@ msgid "Saturday"
 msgstr "lauantai"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "Tallenna"
@@ -27774,6 +27846,12 @@ msgid "When you continue, MailCraft looks up the mail servers of the part after 
 msgstr "Kun jatkat, MailCraft hakee @-merkin jälkeisen osan postipalvelimet. Osoitteesi muuta osaa ei lähetetä."
 
 #. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "When you finish typing a word that is in the list. Undo restores what you typed."
+msgstr "Kun olet kirjoittanut luettelossa olevan sanan loppuun. Kumoa palauttaa kirjoittamasi."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -27892,6 +27970,12 @@ msgstr "Windowsin varmennesäilö"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows säilyttää varmenteen ja sen yksityisen avaimen varmennesäilössäsi ja kysyy sinulta ennen kuin MailCraft käyttää sitä."
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "With"
+msgstr "Korvaava teksti"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -31479,6 +31563,12 @@ msgstr "sarjassa ei ole valittavaa päivää"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "vaihe muuttaa kirjoitettavaksi avattua viestiä: sulje se ensin"
 
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "that text isn't in the autocorrect list"
+msgstr "teksti ei ole automaattisen korjauksen luettelossa"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -31658,6 +31748,18 @@ msgstr "liite on liian suuri"
 #, fuzzy
 msgid "the attachments are larger than {mb} MB together: save them in a folder"
 msgstr "liitteet ovat yhteensä yli {mb} Mt: tallenna ne kansioon"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the autocorrect list has {n} entries, which is as many as it takes"
+msgstr "automaattisen korjauksen luettelossa on {n} merkintää, eikä siihen mahdu enempää"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the autocorrect list is empty"
+msgstr "automaattisen korjauksen luettelo on tyhjä"
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
@@ -31858,6 +31960,12 @@ msgid "the event is gone"
 msgstr "tapahtumaa ei enää ole"
 
 #. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the file has no autocorrect entries: each is a line, with a tab between the text to replace and the text to put in"
+msgstr "tiedostossa ei ole automaattisen korjauksen merkintöjä: kukin on oma rivinsä, jolla korvattavan ja korvaavan tekstin välissä on sarkain"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "the file holds no Public key that can be read: an X.509 certificate (DER or PEM) or OpenPGP Public keys"
@@ -31880,6 +31988,18 @@ msgstr "tiedosto on tyhjä"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "tiedosto on suurempi kuin julkisten avainten tiedosto voi olla (1 Mt)"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the file is larger than an autocorrect list can be ({mb} MB)"
+msgstr "tiedosto on suurempi kuin automaattisen korjauksen luettelo voi olla ({mb} Mt)"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the file isn't plain text (UTF-8)"
+msgstr "tiedosto ei ole pelkkää tekstiä (UTF-8)"
 
 #. what a command says
 #: crates/engine/src/shared.rs
@@ -32984,6 +33104,24 @@ msgstr "viestin ”{subject}” tekstiä ei voi lukea tällä tietokoneella, jot
 #, fuzzy
 msgid "the text of “{subject}” can't be read on this computer, so it can't be saved as a message"
 msgstr "viestin ”{subject}” tekstiä ei voi lukea tällä tietokoneella, joten sitä ei voi tallentaa viestinä"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the text to put in is up to {n} characters on one line"
+msgstr "korvaavassa tekstissä voi olla enintään {n} merkkiä yhdellä rivillä"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the text to replace and the text to put in are the same"
+msgstr "korvattava ja korvaava teksti ovat samat"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the text to replace is up to {n} characters on one line, and starts and ends with a letter or a digit"
+msgstr "korvattavassa tekstissä voi olla enintään {n} merkkiä yhdellä rivillä, ja sen on alettava ja päätyttävä kirjaimeen tai numeroon"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -35052,6 +35190,14 @@ msgid "{n} downloaded picture is kept on this phone ({size})."
 msgid_plural "{n} downloaded pictures are kept on this phone ({size})."
 msgstr[0] "{n} ladattu kuva säilytetään tässä puhelimessa ({size})."
 msgstr[1] "{n} ladattua kuvaa säilytetään tässä puhelimessa ({size})."
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "{n} entry"
+msgid_plural "{n} entries"
+msgstr[0] "{n} merkintä"
+msgstr[1] "{n} merkintää"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs

@@ -107,6 +107,7 @@ fn filter_list(purpose: &str, macos: bool) -> Vec<Filter> {
             ("Contacts", &["vcf", "vcard"]),
         ],
         "pst" => vec![(".pst files", &["pst"]), ALL],
+        "autoCorrect" => vec![("Text files", &["txt"]), ALL],
         "picture" => vec![("Pictures (PNG, JPEG, GIF)", &["png", "jpg", "jpeg", "gif"])],
         "bodyPicture" => vec![("Pictures (PNG, JPEG, GIF, WebP)", &["png", "jpg", "jpeg", "gif", "webp"])],
         "privateKeySmime" => vec![("Certificate files (.p12, .pfx)", &["p12", "pfx"]), ALL],

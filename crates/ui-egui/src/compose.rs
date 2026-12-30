@@ -15,6 +15,8 @@ mod align_tests;
 mod alt_letter_tests;
 #[cfg(test)]
 mod attachment_tests;
+#[cfg(test)]
+mod auto_correct_tests;
 pub(crate) mod editor;
 #[cfg(test)]
 mod follow_link_tests;
@@ -60,8 +62,12 @@ fn subject_field(app: &mut MailApp, ui: &mut Ui, label: &str, text: &str, label_
         .scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::centered_and_justified(egui::Direction::TopDown)), |ui| edit.show(ui))
         .inner;
     let replaced = crate::spelling_subject::decorate(app, ui, &out, &buf);
-    if !replaced && out.response.changed() {
-        let _ = app.execute("compose.set", json!({"subject": buf}));
+    if !replaced {
+        let _ = crate::auto_correct::field(app, ui.ctx(), &out, text, &mut buf);
+        if out.response.changed() {
+            let _ = app.execute("compose.set", json!({"subject": buf}));
+        }
+        crate::auto_correct::left(app, &out, &buf);
     }
 }
 

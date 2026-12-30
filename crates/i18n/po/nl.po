@@ -1327,7 +1327,7 @@ msgid "Actual Size"
 msgstr "Werkelijke grootte"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Add"
 msgstr "Toevoegen"
@@ -1579,6 +1579,12 @@ msgid ""
 msgstr ""
 "Toevoegen aan\n"
 "favorieten"
+
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Add to Autocorrect"
+msgstr "Toevoegen aan autocorrectie"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/ribbon.rs
@@ -2054,6 +2060,12 @@ msgstr "Berichten van deze afzender altijd verplaatsen"
 #, fuzzy
 msgid "Always add a Digital signature to messages from this account"
 msgstr "Altijd een digitale handtekening toevoegen aan berichten van dit account"
+
+#. interface
+#: crates/ui-egui/src/spelling.rs
+#, fuzzy
+msgid "Always correct to"
+msgstr "Altijd corrigeren naar"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -3019,6 +3031,24 @@ msgstr "augustus"
 msgid "AutoArchive"
 msgstr "AutoArchive"
 
+#. interface, ribbon location
+#: crates/engine/src/cmd/auto_correct.rs crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Autocorrect"
+msgstr "Autocorrectie"
+
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Autocorrect List"
+msgstr "Autocorrectielijst"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Autocorrect: {added} added, {changed} changed, {left} left out"
+msgstr "Autocorrectie: {added} toegevoegd, {changed} gewijzigd, {left} weggelaten"
+
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
@@ -3715,7 +3745,7 @@ msgid "Can't sign"
 msgstr "Kan niet ondertekenen"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Annuleren"
@@ -3965,7 +3995,7 @@ msgid "Certificates"
 msgstr "Certificaten"
 
 #. interface
-#: crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "Vervangen"
@@ -7288,6 +7318,12 @@ msgstr ""
 "Map\n"
 "exporteren"
 
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Export Autocorrect List"
+msgstr "Autocorrectielijst exporteren"
+
 #. command label, interface
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
 msgid "Export Contacts"
@@ -7299,7 +7335,7 @@ msgid "Export Folder"
 msgstr "Map exporteren"
 
 #. interface
-#: crates/ui-egui/src/people_view.rs
+#: crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Export…"
 msgstr "Exporteren…"
@@ -7385,7 +7421,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Er zijn nog minder dan twee van deze contactpersonen, dus er is niets om samen te voegen."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_correct.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 msgid "File"
 msgstr "Bestand"
 
@@ -8057,6 +8093,12 @@ msgstr "Van de afzender"
 #, fuzzy
 msgid "From a mailing list."
 msgstr "Van een mailinglijst."
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "From a plain text file: one entry a line, with a tab between its two texts"
+msgstr "Uit een bestand met platte tekst: één vermelding per regel, met een tab tussen de twee teksten"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -9195,6 +9237,12 @@ msgstr "Illustraties"
 msgid "Import"
 msgstr "Importeren"
 
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Import Autocorrect List"
+msgstr "Autocorrectielijst importeren"
+
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
@@ -9416,6 +9464,12 @@ msgstr "Importeren…"
 #, fuzzy
 msgid "Importing… {messages} of {total}"
 msgstr "Importeren… {messages} van {total}"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Import…"
+msgstr "Importeren…"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -14687,6 +14741,12 @@ msgid "Only if your provider gave one"
 msgstr "Alleen als uw provider er een heeft gegeven"
 
 #. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Only in English text"
+msgstr "Alleen in Engelse tekst"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
@@ -15280,7 +15340,7 @@ msgid "Optional"
 msgstr "Optioneel"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/auto_correct.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 msgid "Options"
 msgstr "Opties"
 
@@ -16748,7 +16808,7 @@ msgid "Reminders Window"
 msgstr "Herinneringenvenster"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "Verwijderen"
@@ -16948,6 +17008,12 @@ msgid ""
 msgstr ""
 "Verwijderen uit\n"
 "favorieten"
+
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Remove from Autocorrect"
+msgstr "Verwijderen uit autocorrectie"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
@@ -17158,7 +17224,7 @@ msgid "Repeats"
 msgstr "Herhaling"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/ribbon.rs
 msgid "Replace"
 msgstr "Vervangen"
 
@@ -17191,6 +17257,12 @@ msgstr "Tekst in het onderwerp vervangen"
 #, fuzzy
 msgid "Replace Text at Position"
 msgstr "Tekst op de aangegeven positie vervangen"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Replace text as you type"
+msgstr "Tekst vervangen tijdens het typen"
 
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
@@ -17731,7 +17803,7 @@ msgid "Saturday"
 msgstr "zaterdag"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "Opslaan"
@@ -27141,6 +27213,12 @@ msgid "When you continue, MailCraft looks up the mail servers of the part after 
 msgstr "Als u doorgaat, zoekt MailCraft de mailservers op van het deel na de @. De rest van uw adres wordt niet verzonden."
 
 #. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "When you finish typing a word that is in the list. Undo restores what you typed."
+msgstr "Wanneer u een woord uit de lijst hebt getypt. Ongedaan maken zet terug wat u hebt getypt."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -27257,6 +27335,12 @@ msgstr "Windows-certificaatopslag"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows bewaart het certificaat en de privésleutel ervan in uw certificaatopslag en vraagt u om toestemming voordat MailCraft het gebruikt."
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "With"
+msgstr "Door"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -30824,6 +30908,12 @@ msgstr "die reeks heeft geen dag om te selecteren"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "deze stap wijzigt een bericht dat open staat om te schrijven: sluit het eerst"
 
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "that text isn't in the autocorrect list"
+msgstr "die tekst staat niet in de autocorrectielijst"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -31002,6 +31092,18 @@ msgstr "de bijlage is te groot"
 #, fuzzy
 msgid "the attachments are larger than {mb} MB together: save them in a folder"
 msgstr "de bijlagen zijn samen groter dan {mb} MB: sla ze op in een map"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the autocorrect list has {n} entries, which is as many as it takes"
+msgstr "de autocorrectielijst heeft {n} vermeldingen en er passen er niet meer in"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the autocorrect list is empty"
+msgstr "de autocorrectielijst is leeg"
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
@@ -31202,6 +31304,12 @@ msgid "the event is gone"
 msgstr "de gebeurtenis is verdwenen"
 
 #. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the file has no autocorrect entries: each is a line, with a tab between the text to replace and the text to put in"
+msgstr "het bestand heeft geen autocorrectievermeldingen: elke vermelding is een regel, met een tab tussen de te vervangen en de in te voegen tekst"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "the file holds no Public key that can be read: an X.509 certificate (DER or PEM) or OpenPGP Public keys"
@@ -31224,6 +31332,18 @@ msgstr "het bestand is leeg"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "het bestand is groter dan een bestand met openbare sleutels kan zijn (1 MB)"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the file is larger than an autocorrect list can be ({mb} MB)"
+msgstr "het bestand is groter dan een autocorrectielijst kan zijn ({mb} MB)"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the file isn't plain text (UTF-8)"
+msgstr "het bestand is geen platte tekst (UTF-8)"
 
 #. what a command says
 #: crates/engine/src/shared.rs
@@ -32322,6 +32442,24 @@ msgstr "de tekst van “{subject}” kan op deze computer niet worden gelezen, d
 #, fuzzy
 msgid "the text of “{subject}” can't be read on this computer, so it can't be saved as a message"
 msgstr "de tekst van „{subject}” kan op deze computer niet worden gelezen, dus het kan niet als bericht worden opgeslagen"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the text to put in is up to {n} characters on one line"
+msgstr "de in te voegen tekst heeft hoogstens {n} tekens op één regel"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the text to replace and the text to put in are the same"
+msgstr "de te vervangen en de in te voegen tekst zijn gelijk"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the text to replace is up to {n} characters on one line, and starts and ends with a letter or a digit"
+msgstr "de te vervangen tekst heeft hoogstens {n} tekens op één regel, en begint en eindigt met een letter of een cijfer"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -34387,6 +34525,14 @@ msgid "{n} downloaded picture is kept on this phone ({size})."
 msgid_plural "{n} downloaded pictures are kept on this phone ({size})."
 msgstr[0] "{n} gedownloade afbeelding wordt op deze telefoon bewaard ({size})."
 msgstr[1] "{n} gedownloade afbeeldingen worden op deze telefoon bewaard ({size})."
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "{n} entry"
+msgid_plural "{n} entries"
+msgstr[0] "{n} item"
+msgstr[1] "{n} items"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs

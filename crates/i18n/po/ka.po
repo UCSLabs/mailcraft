@@ -1345,7 +1345,7 @@ msgid "Actual Size"
 msgstr "რეალური ზომა"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Add"
 msgstr "დამატება"
@@ -1603,6 +1603,12 @@ msgid ""
 msgstr ""
 "რჩეულებში\n"
 "დამატება"
+
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Add to Autocorrect"
+msgstr "ავტომატურ გასწორებაში დამატება"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/ribbon.rs
@@ -2093,6 +2099,12 @@ msgstr "ამ გამგზავნის წერილების ყო
 #, fuzzy
 msgid "Always add a Digital signature to messages from this account"
 msgstr "ამ ანგარიშიდან გაგზავნილ წერილებს ყოველთვის დაემატოს ციფრული ხელმოწერა"
+
+#. interface
+#: crates/ui-egui/src/spelling.rs
+#, fuzzy
+msgid "Always correct to"
+msgstr "ყოველთვის გასწორდეს როგორც"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -3098,6 +3110,24 @@ msgstr "აგვისტო"
 msgid "AutoArchive"
 msgstr "ავტოდაარქივება"
 
+#. interface, ribbon location
+#: crates/engine/src/cmd/auto_correct.rs crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Autocorrect"
+msgstr "ავტომატური გასწორება"
+
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Autocorrect List"
+msgstr "ავტომატური გასწორების სია"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Autocorrect: {added} added, {changed} changed, {left} left out"
+msgstr "ავტომატური გასწორება: დაემატა {added}, შეიცვალა {changed}, გამოტოვებულია {left}"
+
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
@@ -3807,7 +3837,7 @@ msgid "Can't sign"
 msgstr "ხელმოწერა შეუძლებელია"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "გაუქმება"
@@ -4063,7 +4093,7 @@ msgid "Certificates"
 msgstr "სერტიფიკატები"
 
 #. interface
-#: crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "ჩანაცვლება"
@@ -7500,6 +7530,12 @@ msgstr ""
 "საქაღალდის\n"
 "ექსპორტირება"
 
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Export Autocorrect List"
+msgstr "ავტომატური გასწორების სიის ექსპორტი"
+
 #. command label, interface
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -7513,7 +7549,7 @@ msgid "Export Folder"
 msgstr "საქაღალდის ექსპორტირება"
 
 #. interface
-#: crates/ui-egui/src/people_view.rs
+#: crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Export…"
 msgstr "ექსპორტირება…"
@@ -7603,7 +7639,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "ამ კონტაქტებიდან ორზე ნაკლებია დარჩენილი, ამიტომ შესარწყმელი არაფერია."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_correct.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "ფაილი"
@@ -8315,6 +8351,12 @@ msgstr "გამგზავნისგან"
 #, fuzzy
 msgid "From a mailing list."
 msgstr "საფოსტო სიიდან."
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "From a plain text file: one entry a line, with a tab between its two texts"
+msgstr "უბრალო ტექსტური ფაილიდან: ხაზზე ერთი ჩანაწერი, მის ორ ტექსტს შორის ტაბულაციით"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -9483,6 +9525,12 @@ msgstr "ილუსტრაციები"
 msgid "Import"
 msgstr "იმპორტი"
 
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Import Autocorrect List"
+msgstr "ავტომატური გასწორების სიის იმპორტი"
+
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
@@ -9706,6 +9754,12 @@ msgstr "იმპორტი…"
 #, fuzzy
 msgid "Importing… {messages} of {total}"
 msgstr "იმპორტი… {messages} / {total}"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Import…"
+msgstr "იმპორტი…"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -15092,6 +15146,12 @@ msgid "Only if your provider gave one"
 msgstr "მხოლოდ თუ პროვაიდერმა მოგცათ"
 
 #. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Only in English text"
+msgstr "მხოლოდ ინგლისურ ტექსტში"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
@@ -15698,7 +15758,7 @@ msgid "Optional"
 msgstr "არასავალდებულო"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/auto_correct.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Options"
 msgstr "პარამეტრები"
@@ -17208,7 +17268,7 @@ msgid "Reminders Window"
 msgstr "შეხსენებების ფანჯარა"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "წაშლა"
@@ -17416,6 +17476,12 @@ msgid ""
 msgstr ""
 "რჩეულებიდან\n"
 "ამოშლა"
+
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Remove from Autocorrect"
+msgstr "ავტომატური გასწორებიდან ამოღება"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
@@ -17632,7 +17698,7 @@ msgid "Repeats"
 msgstr "მეორდება"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Replace"
 msgstr "ჩანაცვლება"
@@ -17666,6 +17732,12 @@ msgstr "თემის ტექსტის ჩანაცვლება"
 #, fuzzy
 msgid "Replace Text at Position"
 msgstr "ტექსტის ჩანაცვლება მითითებულ პოზიციაზე"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Replace text as you type"
+msgstr "ტექსტის ჩანაცვლება აკრეფისას"
 
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
@@ -18232,7 +18304,7 @@ msgid "Saturday"
 msgstr "შაბათი"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "შენახვა"
@@ -27775,6 +27847,12 @@ msgid "When you continue, MailCraft looks up the mail servers of the part after 
 msgstr "გაგრძელებისას MailCraft მოძებნის @-ის შემდეგ მდებარე ნაწილის ფოსტის სერვერებს. თქვენი მისამართის დანარჩენი ნაწილი არ იგზავნება."
 
 #. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "When you finish typing a word that is in the list. Undo restores what you typed."
+msgstr "როცა სიაში მყოფი სიტყვის აკრეფას დაასრულებთ. დაბრუნება აღადგენს აკრეფილს."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -27893,6 +27971,12 @@ msgstr "Windows-ის სერტიფიკატების საცა�
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows სერტიფიკატს და მის პირად გასაღებს თქვენს სერტიფიკატების საცავში ინახავს და MailCraft-ის მიერ გამოყენებამდე გეკითხებათ."
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "With"
+msgstr "რით"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -31481,6 +31565,12 @@ msgstr "ამ სერიას მოსანიშნი დღე არ �
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "ეს ნაბიჯი ცვლის წერილს, რომელიც დასაწერად გახსნილია: ჯერ დახურეთ"
 
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "that text isn't in the autocorrect list"
+msgstr "ეს ტექსტი ავტომატური გასწორების სიაში არ არის"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -31660,6 +31750,18 @@ msgstr "დანართი ზედმეტად დიდია"
 #, fuzzy
 msgid "the attachments are larger than {mb} MB together: save them in a folder"
 msgstr "დანართები ერთად {mb} მბ-ზე დიდია: შეინახეთ ისინი საქაღალდეში"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the autocorrect list has {n} entries, which is as many as it takes"
+msgstr "ავტომატური გასწორების სიაში {n} ჩანაწერია და მეტს ვერ იღებს"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the autocorrect list is empty"
+msgstr "ავტომატური გასწორების სია ცარიელია"
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
@@ -31860,6 +31962,12 @@ msgid "the event is gone"
 msgstr "ღონისძიება აღარ არსებობს"
 
 #. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the file has no autocorrect entries: each is a line, with a tab between the text to replace and the text to put in"
+msgstr "ფაილში ავტომატური გასწორების ჩანაწერები არ არის: თითოეული ერთი ხაზია, ჩასანაცვლებელ და ჩასასმელ ტექსტს შორის ტაბულაციით"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "the file holds no Public key that can be read: an X.509 certificate (DER or PEM) or OpenPGP Public keys"
@@ -31882,6 +31990,18 @@ msgstr "ფაილი ცარიელია"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "ფაილი იმაზე დიდია, რისი ზომაც საჯარო გასაღებების ფაილს შეიძლება ჰქონდეს (1 მბ)"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the file is larger than an autocorrect list can be ({mb} MB)"
+msgstr "ფაილი იმაზე დიდია, ვიდრე ავტომატური გასწორების სია შეიძლება იყოს ({mb} მბ)"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the file isn't plain text (UTF-8)"
+msgstr "ფაილი უბრალო ტექსტი (UTF-8) არ არის"
 
 #. what a command says
 #: crates/engine/src/shared.rs
@@ -32986,6 +33106,24 @@ msgstr "„{subject}“-ის ტექსტი ამ კომპიუტ�
 #, fuzzy
 msgid "the text of “{subject}” can't be read on this computer, so it can't be saved as a message"
 msgstr "წერილის „{subject}“ ტექსტი ამ კომპიუტერზე ვერ იკითხება, ამიტომ მისი წერილის სახით შენახვა შეუძლებელია"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the text to put in is up to {n} characters on one line"
+msgstr "ჩასასმელი ტექსტი ერთ ხაზზე არაუმეტეს {n} სიმბოლოა"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the text to replace and the text to put in are the same"
+msgstr "ჩასანაცვლებელი და ჩასასმელი ტექსტი ერთი და იგივეა"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the text to replace is up to {n} characters on one line, and starts and ends with a letter or a digit"
+msgstr "ჩასანაცვლებელი ტექსტი ერთ ხაზზე არაუმეტეს {n} სიმბოლოა და იწყება და მთავრდება ასოთი ან ციფრით"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -35054,6 +35192,14 @@ msgid "{n} downloaded picture is kept on this phone ({size})."
 msgid_plural "{n} downloaded pictures are kept on this phone ({size})."
 msgstr[0] "ჩამოტვირთული სურათები ({n}) ამ ტელეფონზე ინახება ({size})."
 msgstr[1] "ჩამოტვირთული სურათები ({n}) ამ ტელეფონზე ინახება ({size})."
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "{n} entry"
+msgid_plural "{n} entries"
+msgstr[0] "{n} ჩანაწერი"
+msgstr[1] "{n} ჩანაწერი"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs

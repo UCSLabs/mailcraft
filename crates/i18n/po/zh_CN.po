@@ -1342,7 +1342,7 @@ msgid "Actual Size"
 msgstr "实际尺寸"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Add"
 msgstr "添加"
@@ -1600,6 +1600,12 @@ msgid ""
 msgstr ""
 "添加至\n"
 "收藏"
+
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Add to Autocorrect"
+msgstr "添加到自动更正"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/ribbon.rs
@@ -2087,6 +2093,12 @@ msgstr "始终移动来自该发件人的邮件"
 #, fuzzy
 msgid "Always add a Digital signature to messages from this account"
 msgstr "始终为此账户的邮件添加数字签名"
+
+#. interface
+#: crates/ui-egui/src/spelling.rs
+#, fuzzy
+msgid "Always correct to"
+msgstr "始终更正为"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -3089,6 +3101,24 @@ msgstr "8月"
 msgid "AutoArchive"
 msgstr "自动归档"
 
+#. interface, ribbon location
+#: crates/engine/src/cmd/auto_correct.rs crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Autocorrect"
+msgstr "自动更正"
+
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Autocorrect List"
+msgstr "自动更正列表"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Autocorrect: {added} added, {changed} changed, {left} left out"
+msgstr "自动更正：已添加 {added}，已更改 {changed}，已略过 {left}"
+
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
@@ -3798,7 +3828,7 @@ msgid "Can't sign"
 msgstr "无法签名"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "取消"
@@ -4054,7 +4084,7 @@ msgid "Certificates"
 msgstr "证书"
 
 #. interface
-#: crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "替换"
@@ -7482,6 +7512,12 @@ msgstr ""
 "导出\n"
 "文件夹"
 
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Export Autocorrect List"
+msgstr "导出自动更正列表"
+
 #. command label, interface
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -7495,7 +7531,7 @@ msgid "Export Folder"
 msgstr "导出文件夹"
 
 #. interface
-#: crates/ui-egui/src/people_view.rs
+#: crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Export…"
 msgstr "导出…"
@@ -7585,7 +7621,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "这些联系人中剩余的不足两人，无需合并。"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_correct.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "文件"
@@ -8293,6 +8329,12 @@ msgstr "来自发件人"
 #, fuzzy
 msgid "From a mailing list."
 msgstr "来自邮件列表。"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "From a plain text file: one entry a line, with a tab between its two texts"
+msgstr "来自纯文本文件：每行一项，两段文本之间用制表符分隔"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -9459,6 +9501,12 @@ msgstr "插图"
 msgid "Import"
 msgstr "导入"
 
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Import Autocorrect List"
+msgstr "导入自动更正列表"
+
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
@@ -9681,6 +9729,12 @@ msgstr "正在导入…"
 #, fuzzy
 msgid "Importing… {messages} of {total}"
 msgstr "正在导入… {messages}/{total}"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Import…"
+msgstr "导入…"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -15061,6 +15115,12 @@ msgid "Only if your provider gave one"
 msgstr "仅当提供程序提供了密码时"
 
 #. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Only in English text"
+msgstr "仅用于英文文本"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
@@ -15666,7 +15726,7 @@ msgid "Optional"
 msgstr "可选"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/auto_correct.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Options"
 msgstr "选项"
@@ -17173,7 +17233,7 @@ msgid "Reminders Window"
 msgstr "提醒窗口"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "移除"
@@ -17381,6 +17441,12 @@ msgid ""
 msgstr ""
 "从收藏夹中\n"
 "移除"
+
+#. command label
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "Remove from Autocorrect"
+msgstr "从自动更正中移除"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
@@ -17597,7 +17663,7 @@ msgid "Repeats"
 msgstr "重复"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Replace"
 msgstr "替换"
@@ -17631,6 +17697,12 @@ msgstr "替换主题文本"
 #, fuzzy
 msgid "Replace Text at Position"
 msgstr "替换指定位置的文本"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "Replace text as you type"
+msgstr "键入时替换文本"
 
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
@@ -18197,7 +18269,7 @@ msgid "Saturday"
 msgstr "星期六"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/auto_correct.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "保存"
@@ -27700,6 +27772,12 @@ msgid "When you continue, MailCraft looks up the mail servers of the part after 
 msgstr "继续后，MailCraft 会根据 @ 之后的部分查找邮件服务器。地址的其余部分不会发送。"
 
 #. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "When you finish typing a word that is in the list. Undo restores what you typed."
+msgstr "当您键入完列表中的某个词时。撤销可恢复您键入的内容。"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -27818,6 +27896,12 @@ msgstr "Windows 证书存储"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows 将证书及其私钥保存在您的证书存储中，并在 MailCraft 使用前征求您的同意。"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "With"
+msgstr "替换为"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -31399,6 +31483,12 @@ msgstr "该系列没有可选择的日期"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "此步骤会更改一封打开用于写作的邮件：请先关闭它"
 
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "that text isn't in the autocorrect list"
+msgstr "该文本不在自动更正列表中"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -31578,6 +31668,18 @@ msgstr "附件太大"
 #, fuzzy
 msgid "the attachments are larger than {mb} MB together: save them in a folder"
 msgstr "附件总大小超过 {mb} MB：请将其保存到文件夹中"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the autocorrect list has {n} entries, which is as many as it takes"
+msgstr "自动更正列表已有 {n} 项，不能再添加"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the autocorrect list is empty"
+msgstr "自动更正列表为空"
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
@@ -31778,6 +31880,12 @@ msgid "the event is gone"
 msgstr "日程已不存在"
 
 #. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the file has no autocorrect entries: each is a line, with a tab between the text to replace and the text to put in"
+msgstr "文件中没有自动更正项：每项一行，要替换的文本与替换为的文本之间用制表符分隔"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "the file holds no Public key that can be read: an X.509 certificate (DER or PEM) or OpenPGP Public keys"
@@ -31800,6 +31908,18 @@ msgstr "文件为空"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "此文件超过公钥文件的大小上限（1 MB）"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the file is larger than an autocorrect list can be ({mb} MB)"
+msgstr "文件超过自动更正列表的大小上限（{mb} MB）"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the file isn't plain text (UTF-8)"
+msgstr "文件不是纯文本 (UTF-8)"
 
 #. what a command says
 #: crates/engine/src/shared.rs
@@ -32904,6 +33024,24 @@ msgstr "无法在此计算机上读取“{subject}”的正文，因此无法引
 #, fuzzy
 msgid "the text of “{subject}” can't be read on this computer, so it can't be saved as a message"
 msgstr "此计算机无法读取“{subject}”的正文，因此无法另存为邮件"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the text to put in is up to {n} characters on one line"
+msgstr "替换为的文本最多 {n} 个字符，且只有一行"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the text to replace and the text to put in are the same"
+msgstr "要替换的文本与替换为的文本相同"
+
+#. what a command says
+#: crates/engine/src/cmd/auto_correct.rs
+#, fuzzy
+msgid "the text to replace is up to {n} characters on one line, and starts and ends with a letter or a digit"
+msgstr "要替换的文本最多 {n} 个字符，只有一行，并以字母或数字开头和结尾"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -34924,6 +35062,13 @@ msgstr[0] "此计算机上保存了 {n} 张已下载的图片（{size}）。"
 msgid "{n} downloaded picture is kept on this phone ({size})."
 msgid_plural "{n} downloaded pictures are kept on this phone ({size})."
 msgstr[0] "此手机上保存了 {n} 张已下载的图片（{size}）。"
+
+#. interface
+#: crates/ui-egui/src/auto_correct.rs
+#, fuzzy
+msgid "{n} entry"
+msgid_plural "{n} entries"
+msgstr[0] "{n} 个条目"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs

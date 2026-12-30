@@ -1548,6 +1548,9 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             && !shift
             && let Some((place, cell)) = layout.cell_hit(pointer - origin)
         {
+            if st.cell.is_some_and(|c| (c.place, c.cell) != (place, cell)) {
+                end_word_in_cell(app, which, &mut st, &ctx, id);
+            }
             st.cell = Some(CellEdit { place, cell, changed: false, new: true, click: Some(pointer) });
             st.carried.clear();
             st.anchor = None;
@@ -1556,6 +1559,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             let _ = app.execute("compose.select", json!({"from": place, "to": place + 1}));
             own(app, which, &mut st, None);
         } else if pressed {
+            end_word_in_cell(app, which, &mut st, &ctx, id);
             st.cell = None;
             st.carried.clear();
         }
@@ -1693,6 +1697,11 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         {
             match choice {
                 spelling::Choice::Replace(word) => suggestions.apply(app, word),
+                spelling::Choice::Always(word) => {
+                    let wrong = suggestions.word().to_string();
+                    suggestions.apply(app, word.clone());
+                    crate::auto_correct::always(app, &wrong, &word);
+                }
                 spelling::Choice::IgnoreAll => {
                     let _ = app.run("ui.dictionary.ignore", json!({"word": suggestions.word()}));
                 }
@@ -1745,12 +1754,13 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             let asked = match event {
                 // (A space may start a list, #973: the engine looks at the paragraph.)
                 Event::Text(text) if text == " " => {
-                    ask("compose.type", json!({"text": text, "autoList": true, "autoLink": true, "autoCapitalize": true}))
+                    ask("compose.type", json!({"text": text, "autoList": true, "autoLink": true, "autoCapitalize": true, "autoCorrect": true}))
                 }
-                Event::Text(text) if !text.is_empty() => ask("compose.type", json!({"text": text})),
+                Event::Text(text) if !text.is_empty() => ask("compose.type", json!({"text": text, "autoCorrect": true})),
                 Event::Ime(egui::ImeEvent::Commit(text)) => {
                     st.preedit.clear();
-                    (!text.is_empty() && text != "\n" && text != "\r").then(|| Ask { command: "compose.type", params: json!({"text": text}) })
+                    (!text.is_empty() && text != "\n" && text != "\r")
+                        .then(|| Ask { command: "compose.type", params: json!({"text": text, "autoCorrect": true}) })
                 }
                 Event::Ime(egui::ImeEvent::Preedit { text, .. }) => {
                     st.preedit = text.chars().take(MAX_PREEDIT).collect();
@@ -1843,7 +1853,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 _ => None,
             };
             if let Some(Ask { command, mut params }) = asked {
-                if params.get("autoCapitalize") == Some(&Value::Bool(true))
+                if ["autoCapitalize", "autoCorrect"].iter().any(|k| params.get(*k) == Some(&Value::Bool(true)))
                     && let Some(language) = &capital_language
                 {
                     params["capitalLanguage"] = json!(language);
@@ -2208,7 +2218,7 @@ fn type_in_cell(app: &mut MailApp, ui: &mut Ui, which: Which, st: &mut State, la
     let history = if let Some(CellStop::History(command)) = stop { Some(command) } else { None };
     let tab = if let Some(CellStop::Tab(back)) = stop { Some(back) } else { None };
     let click = edit.click.take();
-    let Some((typed, resp)) = table::edit_cell(ui, id, &table, edit.cell, rect.translate(origin.to_vec2()), click, &t) else {
+    let Some((typed, out)) = table::edit_cell(ui, id, &table, edit.cell, rect.translate(origin.to_vec2()), click, &t) else {
         cell_history(app, which, st, history, &ctx);
         st.cell = None;
         st.carried.clear();
@@ -2216,16 +2226,28 @@ fn type_in_cell(app: &mut MailApp, ui: &mut Ui, which: Which, st: &mut State, la
     };
     // (Escape is the cell's: it leaves the cell, not the message.)
     crate::keys::hold_escape(&ctx, ui.layer_id(), id);
+    let resp = out.response.response.clone();
     let (row, cell) = edit.cell;
+    let before = table.cell_text(row, cell).unwrap_or_default();
+    let mut text = typed.unwrap_or_else(|| before.clone());
+    // A word this frame ended is replaced, as in the message's text (never in a link): a step of
+    // undo to itself, after the one of what was typed.
+    let caret = out.cursor_range.map_or(0, |r| usize::from(r.primary.index));
+    let as_typed = if resp.lost_focus() || (resp.changed() && table::in_link(&table, edit.cell, &text, caret)) {
+        None
+    } else {
+        crate::auto_correct::field(app, &ctx, &out, &before, &mut text)
+    };
     // Only a change of the text is a change: a frame whose typing left it as it was does not
     // make the next one join the step of an earlier visit to this cell.
-    if let Some(text) = typed.filter(|text| table.cell_text(row, cell).as_ref() != Some(text)) {
-        let params = json!({"at": edit.place, "row": row, "cell": cell, "text": text, "more": edit.changed});
-        if app.execute("compose.setTableCell", params).is_ok() {
-            edit.changed = true;
-            own(app, which, st, Some("compose.setTableCell"));
-            ctx.request_repaint();
-        }
+    if let Some(as_typed) = as_typed {
+        set_cell(app, which, st, &edit, &as_typed);
+        edit.changed = false;
+        set_cell(app, which, st, &edit, &text);
+        ctx.request_repaint();
+    } else if text != before && set_cell(app, which, st, &edit, &text) {
+        edit.changed = true;
+        ctx.request_repaint();
     }
     st.carried.extend(later);
     if !st.carried.is_empty() {
@@ -2235,6 +2257,9 @@ fn type_in_cell(app: &mut MailApp, ui: &mut Ui, which: Which, st: &mut State, la
     if cell_history(app, which, st, history, &ctx) {
         // (What is typed next is a step of its own.)
         edit.changed = false;
+        if let Some(text) = cell_says(app, which, &edit) {
+            crate::auto_correct::undone(&ctx, id, &text);
+        }
         // An undo that took the table or the cell away: the message has the keyboard at once.
         let there = body(app, which)
             .filter(|(_, plain)| !plain)
@@ -2251,11 +2276,13 @@ fn type_in_cell(app: &mut MailApp, ui: &mut Ui, which: Which, st: &mut State, la
     if let Some(back) = tab
         && let Some((_, Some(cell))) = layout.cell_box(edit.place, edit.cell, back)
     {
+        end_word_in_cell(app, which, st, &ctx, body_resp.id);
         st.cell = Some(CellEdit { place: edit.place, cell, changed: false, new: true, click: None });
         ctx.request_repaint();
         return;
     }
     if !edit.new && resp.lost_focus() {
+        end_word_in_cell(app, which, st, &ctx, body_resp.id);
         st.cell = None;
         st.carried.clear();
         if crate::keys::take_escape_any(&ctx, ui.layer_id()) {
@@ -2271,6 +2298,36 @@ fn type_in_cell(app: &mut MailApp, ui: &mut Ui, which: Which, st: &mut State, la
         ctx.request_repaint();
     }
     st.cell = Some(edit);
+}
+
+/// What the cell being typed in says.
+fn cell_says(app: &MailApp, which: Which, edit: &CellEdit) -> Option<String> {
+    let (body, plain) = body(app, which)?;
+    if plain {
+        return None;
+    }
+    body.text().table_at(edit.place)?.cell_text(edit.cell.0, edit.cell.1)
+}
+
+/// Have the cell being typed in say `text`. Whether it does.
+fn set_cell(app: &mut MailApp, which: Which, st: &mut State, edit: &CellEdit, text: &str) -> bool {
+    let params = json!({"at": edit.place, "row": edit.cell.0, "cell": edit.cell.1, "text": text, "more": edit.changed});
+    let done = app.execute("compose.setTableCell", params).is_ok();
+    if done {
+        own(app, which, st, Some("compose.setTableCell"));
+    }
+    done
+}
+
+/// The cell being typed in is left, for another or for the message (`body`, its id): that ends
+/// the word just typed at its end.
+fn end_word_in_cell(app: &mut MailApp, which: Which, st: &mut State, ctx: &egui::Context, body: egui::Id) {
+    let Some(edit) = st.cell else { return };
+    let Some(text) = cell_says(app, which, &edit) else { return };
+    if let Some(text) = crate::auto_correct::ended(app, ctx, body.with(("cell", edit.place, edit.cell)), &text) {
+        set_cell(app, which, st, &CellEdit { changed: false, ..edit }, &text);
+        ctx.request_repaint();
+    }
 }
 
 /// Run the message's undo or redo pressed in a cell (`command`); whether one was pressed.
@@ -2590,9 +2647,11 @@ fn key_press(layout: &Layout, st: &mut State, sel: Selection, plain: bool, key: 
         Key::End => to(if m.ctrl || m.command { len } else { layout.line_ends(head).1 }),
         // Shift+Enter is a line break inside the paragraph; Enter starts another paragraph.
         Key::Enter if m.shift && !m.command && !m.alt => {
-            ask("compose.type", json!({"text": LINE_BREAK.to_string(), "autoLink": true, "autoCapitalize": true}))
+            ask("compose.type", json!({"text": LINE_BREAK.to_string(), "autoLink": true, "autoCapitalize": true, "autoCorrect": true}))
         }
-        Key::Enter if !m.command && !m.alt => ask("compose.type", json!({"text": "\n", "autoLink": true, "autoCapitalize": true})),
+        Key::Enter if !m.command && !m.alt => {
+            ask("compose.type", json!({"text": "\n", "autoLink": true, "autoCapitalize": true, "autoCorrect": true}))
+        }
         Key::Backspace if sel.is_empty() && word && head > 0 => ask("compose.delete", json!({"from": layout.word_left(head), "to": head})),
         Key::Backspace => ask("compose.delete", json!({})),
         // (At the end, nothing: not the paragraph break before a signature that isn't shown.)
@@ -2607,7 +2666,7 @@ fn key_press(layout: &Layout, st: &mut State, sel: Selection, plain: bool, key: 
             if in_list && !plain && (at_start || !sel.is_empty()) {
                 ask("format.indent", json!({}))
             } else {
-                ask("compose.type", json!({"text": "\t"}))
+                ask("compose.type", json!({"text": "\t", "autoCorrect": true}))
             }
         }
         Key::Tab if m.shift && !plain && layout.para_at(head).is_some_and(|p| p.source.list != ListKind::None) => ask("format.outdent", json!({})),

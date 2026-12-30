@@ -661,6 +661,12 @@ const SETTINGS: &[&str] = &[
     "ui.dictionary.add",
     "ui.dictionary.remove",
     "ui.dictionary.list",
+    // Nor the list that changes what the owner types as they type it.
+    "autoCorrect.set",
+    "autoCorrect.remove",
+    "autoCorrect.list",
+    "autoCorrect.import",
+    "autoCorrect.export",
     // Hides the sender-warning banner of a message (#508): an agent must not be able to quiet
     // the owner's phishing warning.
     "mail.dismissWarnings",
@@ -933,12 +939,14 @@ pub const FILE_PARAMS: &[(&str, &str, FileUse)] = &[
     ("insert.picture", "path", FileUse::Reads { name_key: "file" }),
     ("signature.picture.add", "path", FileUse::Reads { name_key: "file" }),
     ("keys.import", "path", FileUse::Reads { name_key: "name" }),
+    ("autoCorrect.import", "path", FileUse::Reads { name_key: "name" }),
     ("file.save", "path", FileUse::Refused),
     ("file.saveAs", "path", FileUse::Refused),
     ("file.exportMessage", "path", FileUse::Writes { ext: "eml" }),
     ("file.exportFolder", "path", FileUse::Writes { ext: "mbox" }),
     ("file.exportCalendar", "path", FileUse::Writes { ext: "ics" }),
     ("file.exportContacts", "path", FileUse::Writes { ext: "vcf" }),
+    ("autoCorrect.export", "path", FileUse::Writes { ext: "txt" }),
     ("file.print", "path", FileUse::Writes { ext: "pdf" }),
     ("file.saveAsPdf", "path", FileUse::Writes { ext: "pdf" }),
     ("mail.saveAttachment", "path", FileUse::Writes { ext: "" }),
@@ -1027,6 +1035,11 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     // A message going in the clear that was to be Encrypted is the owner's choice alone (#30 R18): an
     // agent may turn Encrypt on, never off, and a toggle may turn it off.
     if id == "compose.encrypt" && p::bool(params, "value") != Some(true) {
+        return Access::Never;
+    }
+    // Autocorrect is for what the owner types: an agent's text goes in as it is, and what the
+    // owner's list holds can't be read off what becomes of it.
+    if id == "compose.type" && p::bool(params, "autoCorrect") == Some(true) {
         return Access::Never;
     }
     // A draft opened in a window opens where messages are written, as `mail.editDraft`.
@@ -3325,6 +3338,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 "import Public keys from a file {to}{what}: Digital signatures from those addresses are then checked with them (they are never marked Verified)"
             )
         }
+        "autoCorrect.set" => format!(
+            "have {} replaced with {} as you type it, in the autocorrect list",
+            quoted(st("replace")),
+            // (All of it: what goes in may be longer than what a question says of a title.)
+            format_args!("\u{201c}{}\u{201d}", clip(st("with"), mailcraft_model::auto_correct::MAX_WITH))
+        ),
+        "autoCorrect.remove" => format!("take {} out of the autocorrect list", quoted(st("replace"))),
+        "autoCorrect.import" => "add the entries of a file to the autocorrect list, which changes what you type as you type it".to_string(),
+        "autoCorrect.list" | "autoCorrect.export" => "read your autocorrect list".to_string(),
         "keys.remove" => {
             let wanted = crate::digital_signature::fingerprint_digits(st("fingerprint"));
             let address = st("address").trim().to_lowercase();

@@ -64,6 +64,7 @@ struct Private {
     task_account_address: String,
     people_account_address: String,
     recent_searches: Vec<String>,
+    auto_correct_list: mailcraft_model::auto_correct::List,
     collapsed_groups: BTreeMap<Id, BTreeSet<String>>,
     collapsed_before_kinds: BTreeMap<Id, BTreeSet<String>>,
 }
@@ -85,6 +86,7 @@ impl Private {
             task_account_address: take(&mut ui.task_account_address),
             people_account_address: take(&mut ui.people_account_address),
             recent_searches: take(&mut ui.options.recent_searches),
+            auto_correct_list: take(&mut ui.options.auto_correct_list),
             collapsed_groups: take(&mut ui.options.collapsed_groups),
             collapsed_before_kinds: take(&mut ui.options.collapsed_before_kinds),
         }
@@ -121,6 +123,9 @@ impl Private {
         join(&mut ui.collapsed_calendar_groups, self.collapsed_calendar_groups, |a, b| a == b);
         after(&mut ui.recent, self.recent);
         after(&mut ui.options.recent_searches, self.recent_searches);
+        // (The kept list, with what this run put in it: as much as there is room for.)
+        let new = std::mem::replace(&mut ui.options.auto_correct_list, self.auto_correct_list);
+        ui.options.auto_correct_list.join(&new);
         for (name, setting) in self.signature_files {
             ui.signature_files.entry(name).or_insert(setting);
         }

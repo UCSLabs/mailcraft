@@ -8,7 +8,7 @@
 //! signature is open in File › Signatures they work on it instead ([`Session::doc`]).
 //! Positions count characters of the body's text, a paragraph break being one.
 
-use mailcraft_model::rich::{Align, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Mark, Paragraph, Run, Style, safe_color};
+use mailcraft_model::rich::{Align, AsTyped, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Mark, Paragraph, Run, Style, safe_color};
 use mailcraft_model::{ModelError, RichBody, RichText};
 use serde_json::{Value, json};
 
@@ -24,7 +24,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("compose.select", "Select Text", "Message", select).pure().params(r#"{"from": number, "to"?: number} (to: the caret, default from)"#).when_writing(needs_doc),
         CommandSpec::new("compose.type", "Type", "Message", type_text)
             .pure()
-            .params(r#"{"text": string, "autoList"?: bool, "autoLink"?: bool, "autoCapitalize"?: bool, "capitalLanguage"?: string} — over the selection, in the formatting at the caret; a line break starts a paragraph (of the same kind; a line break alone in an empty list item ends the list there). "autoList" (the keyboard's, with a space): when the paragraph so far is `* `, `- `, `1. ` or `1) ` in an HTML message and File › Options has Automatic bulleted and numbered lists on, it becomes a list item without the marker, an undo step of its own. "autoLink" (the keyboard's, with a space or line break): a web address just before it (http://, https:// or www.) becomes a link to itself in an HTML message, an undo step of its own. "autoCapitalize" (the keyboard's, with a space or line break): capitalize the first word of a sentence when this option is on, as its own undo step. "capitalLanguage" is its language tag, or the interface's language when omitted"#)
+            .params(r#"{"text": string, "autoList"?: bool, "autoLink"?: bool, "autoCapitalize"?: bool, "autoCorrect"?: bool, "capitalLanguage"?: string} — over the selection, in the formatting at the caret; a line break starts a paragraph (of the same kind; a line break alone in an empty list item ends the list there). "autoList" (the keyboard's, with a space): when the paragraph so far is `* `, `- `, `1. ` or `1) ` in an HTML message and File › Options has Automatic bulleted and numbered lists on, it becomes a list item without the marker, an undo step of its own. "autoLink" (the keyboard's, with a space or line break): a web address just before it (http://, https:// or www.) becomes a link to itself in an HTML message, an undo step of its own. "autoCapitalize" (the keyboard's, with a space or line break): capitalize the first word of a sentence when this option is on, as its own undo step. "autoCorrect" (the keyboard's, with every key, never an agent's): when `text` ends a word (a space, a line end, punctuation) that was typed at the keyboard just now, and the owner's list (`autoCorrect.list`) has it, it is replaced, as an undo step of its own; not in an address, a link or the quoted original. "capitalLanguage" is the writing language's tag for both, or the interface's language when omitted"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.replaceText", "Replace Text at Position", "Message", replace_text)
             .pure()
@@ -245,8 +245,18 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
 fn type_text(s: &mut Session, v: &Value) -> CmdResult {
     let text = p::req_str(v, "text")?.to_string();
     let before = s.doc().map(|(b, _)| b.selection().start());
-    if s.prefs.auto_capitalize && s.signature_edit.is_none() && p::bool(v, "autoCapitalize").unwrap_or(false) {
-        let language = p::str(v, "capitalLanguage").filter(|tag| !tag.is_empty() && tag.len() <= 63).unwrap_or_else(|| s.interface_language.code());
+    let mut corrected = false;
+    let capitalize = s.prefs.auto_capitalize && s.signature_edit.is_none() && p::bool(v, "autoCapitalize").unwrap_or(false);
+    let correct = s.prefs.auto_correct && p::bool(v, "autoCorrect").unwrap_or(false);
+    let language = p::str(v, "capitalLanguage").filter(|tag| !tag.is_empty() && tag.len() <= 63).unwrap_or_else(|| s.interface_language.code());
+    if correct {
+        let found = s.doc().and_then(|(b, _)| b.correction(&text, &s.prefs.auto_correct_list, language));
+        // (The quoted original is somebody else's text. It is looked for only when it matters.)
+        let correction = found.filter(|(place, _)| place.1 <= spelling_stop(s)).map(|(_, c)| c);
+        corrected = correction.is_some();
+        let as_typed = AsTyped { correction, capitals: capitalize.then_some(language) };
+        edit(s, &json!({}), |b| b.type_as_keyed(&text, &as_typed))?;
+    } else if capitalize {
         edit(s, &json!({}), |b| b.type_with_auto_capitalization(&text, language))?;
     } else {
         edit(s, &json!({}), |b| b.type_text(&text))?;
@@ -259,7 +269,7 @@ fn type_text(s: &mut Session, v: &Value) -> CmdResult {
     let ends_word = matches!(text.as_str(), " " | "\n" | "\r" | "\r\n" | "\u{2028}");
     // (Enter in an empty list item only ends the list: nothing was typed after a word then.)
     let typed = before.is_some_and(|at| s.doc().is_some_and(|(b, _)| b.selection().head == at + 1));
-    if ends_word && typed && p::bool(v, "autoLink").unwrap_or(false) && matches!(s.doc(), Some((_, false))) {
+    if ends_word && (typed || corrected) && p::bool(v, "autoLink").unwrap_or(false) && matches!(s.doc(), Some((_, false))) {
         edit(s, &json!({}), |b| b.auto_link())?;
     }
     Ok(state(s))

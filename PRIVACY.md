@@ -45,7 +45,7 @@ send ([Problem reports](#problem-reports)).
   names themselves can't be read (their key is gone), removing the data says so.
 - **What your settings say about people**: the senders whose pictures you always download, the
   mailbox files you opened lately, your recent searches, the words you added to the dictionary,
-  the names of the entries above. In the desktop app this part of the settings file is encrypted,
+  your autocorrect list, the names of the entries above. In the desktop app this part of the settings file is encrypted,
   with a key kept in the credential store. If the store hasn't got that key any more, the encrypted
   part is kept for when it has, and MailCraft tells you. Without a credential store, or while you
   leave it locked, it is kept as plain text, in a file only you can read; that it is so is said only in

@@ -190,6 +190,12 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.dictionary.add"
         | "ui.dictionary.remove"
         | "ui.dictionary.list"
+        // The autocorrect list, beside it.
+        | "autoCorrect.set"
+        | "autoCorrect.remove"
+        | "autoCorrect.list"
+        | "autoCorrect.import"
+        | "autoCorrect.export"
         // The domains counted as the organisation's (File > Options > Mail).
         | "mail.setOrganisationDomains" => Options,
         _ => return None,

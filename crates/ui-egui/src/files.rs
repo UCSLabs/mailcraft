@@ -104,6 +104,7 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
             "ics",
         ),
         "file.exportContacts" => "contacts.vcf".to_string(),
+        "autoCorrect.export" => mailcraft_engine::cmd::auto_correct::FILE_NAME.to_string(),
         // Report a Problem on GitHub with the diagnostics: a file to attach on the page.
         "ui.reportProblem" if crate::report_problem::saves_file(params) => crate::report_problem::file_name(app),
         "mail.saveAttachment" => {
@@ -152,6 +153,7 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
         let purpose = match id {
             "file.open" => Some("mailbox"),
             "file.import" => Some("import"),
+            "autoCorrect.import" => Some("autoCorrect"),
             "compose.attach" if app.session.compose.is_some() => Some("attach"),
             "signature.picture.add" if app.session.signature_edit.is_some() => Some("picture"),
             "insert.picture" if app.session.compose.is_some() && app.session.signature_edit.is_none() => Some("bodyPicture"),
@@ -701,6 +703,8 @@ fn opened_path(app: &mut MailApp, purpose: &str, path: &str, asking: Option<u64>
             crate::signatures::add_picture(app, json!({"path": path}));
             return Ok(json!({"picture": path}));
         }
+        // (File › Options stays open.)
+        "autoCorrect" => return crate::auto_correct::import(app, json!({"path": path})),
         _ => app.run("file.import", json!({"path": path})),
     };
     // (A mailbox goes into Recent, and File closes, once it is open: `MailApp::run`.)
@@ -1078,6 +1082,10 @@ fn delivered_one(app: &mut MailApp, d: crate::Delivered) {
         "attach" => app.run("compose.attach", on_message(json!({"name": name, "data": data}), asking)),
         "bodyPicture" if dropped => in_text_or_attached(app, &name, json!({"file": name, "data": data}), json!({"name": name, "data": data}), asking),
         "bodyPicture" => app.run("insert.picture", on_message(json!({"file": name, "data": data}), asking)),
+        "autoCorrect" => {
+            let _ = crate::auto_correct::import(app, json!({"name": name, "data": data}));
+            return;
+        }
         _ => app.run("file.import", json!({"name": name, "data": data})),
     };
     if r.is_ok() {

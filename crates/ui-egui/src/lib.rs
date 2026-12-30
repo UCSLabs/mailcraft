@@ -84,6 +84,7 @@ mod rtl_dialogs_tests;
 mod rtl_tests;
 pub use attachment_open::{no_kind_teller_text, sandbox_kind_text};
 pub mod attachment_preview;
+mod auto_correct;
 pub mod auto_replies;
 #[cfg(test)]
 mod auto_replies_ews_tests;

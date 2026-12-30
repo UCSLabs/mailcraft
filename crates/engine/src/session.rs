@@ -1283,6 +1283,13 @@ pub struct Prefs {
     pub auto_lists: bool,
     /// Capitalize the first word of a sentence in the message editor.
     pub auto_capitalize: bool,
+    /// Replace text as it is typed, by the owner's own list below (`compose.type` with
+    /// `autoCorrect`, which only the keyboard sends). With an empty list nothing is replaced.
+    pub auto_correct: bool,
+    /// The owner's autocorrect list ([`crate::cmd::auto_correct`]): what they made of the one
+    /// there is to start with.
+    #[serde(skip_serializing_if = "mailcraft_model::auto_correct::List::is_untouched")]
+    pub auto_correct_list: mailcraft_model::auto_correct::List,
     /// Lines of body text under each message in the list (0–3).
     pub preview_lines: u8,
     /// The list has group headings (Today, Yesterday…; `view.groups`). Off: one continuous list.
@@ -1418,6 +1425,8 @@ impl Default for Prefs {
             edit_original: false,
             auto_lists: true,
             auto_capitalize: true,
+            auto_correct: true,
+            auto_correct_list: Default::default(),
             preview_lines: 1,
             show_groups: true,
             one_line: false,

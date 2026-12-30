@@ -1,0 +1,195 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The owner's autocorrect list, and what `compose.type` does with it.
+
+use mailcraft_model::auto_correct::{List, MAX_FILE, STARTER};
+use mailcraft_spell::{BuiltIn, EN_US_TAG, HostChecker as _};
+use mailcraft_time::{Date, DateTime};
+use serde_json::{Value, json};
+
+use crate::cmd::{base64_decode, base64_encode};
+use crate::{Prefs, Session, sample};
+
+/// A message being written, with a list of one entry.
+fn session() -> Session {
+    let now = DateTime::new(Date::new(2026, 10, 14).unwrap(), 16, 0, 0).unwrap().to_timestamp(0);
+    let mut s = Session::at(sample::mailbox(now, 0), now, 0);
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example"}));
+    run(&mut s, "compose.set", json!({"body": ""}));
+    s.prefs.auto_correct_list = List::empty();
+    run(&mut s, "autoCorrect.set", json!({"replace": "teh", "with": "the"}));
+    s
+}
+
+/// Nothing in the list to start with is a word, and all that goes in is.
+#[test]
+fn the_list_to_start_with_is_slips_and_words() {
+    let right = |word: &str| BuiltIn.check(EN_US_TAG, word).unwrap().is_empty();
+    for (replace, with) in STARTER {
+        let mut capital = replace.to_string();
+        capital.get_mut(..1).unwrap().make_ascii_uppercase();
+        assert!(!right(replace) && !right(&capital), "{replace} is a word");
+        assert!(with.split(' ').all(right), "{with}");
+    }
+}
+
+#[test]
+fn the_list_to_start_with_works_at_once_in_english() {
+    let mut s = session();
+    s.prefs = serde_json::from_str("{}").unwrap();
+    let list = run(&mut s, "autoCorrect.list", json!({}));
+    let entries = list["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), STARTER.len());
+    assert!(entries.contains(&json!({"replace": "teh", "with": "the", "starter": true})));
+    keys(&mut s, "waht teh ");
+    assert_eq!(body(&s), "What the ");
+    // In another language, not a letter: but what the owner puts in goes for that one too.
+    let german = |s: &mut Session, text: &str| {
+        for c in text.chars() {
+            run(s, "compose.type", json!({"text": c.to_string(), "autoCorrect": true, "capitalLanguage": "de-DE"}));
+        }
+    };
+    german(&mut s, "teh ");
+    assert_eq!(body(&s), "What the teh ");
+    assert_eq!(run(&mut s, "autoCorrect.set", json!({"replace": "teh", "with": "the"}))["done"], "changed");
+    german(&mut s, "teh ");
+    assert_eq!(body(&s), "What the teh the ");
+    // Removed, it stays so in the next run.
+    run(&mut s, "autoCorrect.remove", json!({"replace": "teh"}));
+    let text = serde_json::to_string(&s.prefs).unwrap();
+    assert!(text.contains(r#""autoCorrectList":[{"replace":"teh"}]"#), "{text}");
+    s.prefs = serde_json::from_str(&text).unwrap();
+    assert!(s.run("autoCorrect.remove", &json!({"replace": "teh"})).is_err());
+    assert_eq!(s.prefs.auto_correct_list.len(), STARTER.len() - 1);
+}
+
+fn run(s: &mut Session, id: &str, params: Value) -> Value {
+    s.run(id, &params).unwrap_or_else(|e| panic!("{id} {params}: {e}"))
+}
+
+/// Type `text` as the window's keyboard sends it.
+fn keys(s: &mut Session, text: &str) {
+    for c in text.chars() {
+        let mut params = json!({"text": c.to_string(), "autoCorrect": true});
+        if c.is_whitespace() {
+            params["autoCapitalize"] = json!(true);
+            params["autoLink"] = json!(true);
+        }
+        if c == ' ' {
+            params["autoList"] = json!(true);
+        }
+        run(s, "compose.type", params);
+    }
+}
+
+fn body(s: &Session) -> String {
+    s.compose.as_ref().unwrap().body.plain()
+}
+
+#[test]
+fn the_list_is_added_to_changed_and_taken_from() {
+    let mut s = session();
+    assert_eq!(run(&mut s, "autoCorrect.set", json!({"replace": "adn", "with": "and"})), json!({"done": "added", "entries": 2}));
+    assert_eq!(run(&mut s, "autoCorrect.set", json!({"replace": "adn", "with": "and"}))["done"], "unchanged");
+    assert_eq!(run(&mut s, "autoCorrect.set", json!({"replace": "anD", "with": "and", "was": "adn"})), json!({"done": "changed", "entries": 2}));
+    assert_eq!(
+        run(&mut s, "autoCorrect.list", json!({})),
+        json!({"on": true, "entries": [{"replace": "anD", "with": "and"}, {"replace": "teh", "with": "the"}]})
+    );
+    assert_eq!(run(&mut s, "autoCorrect.remove", json!({"replace": "anD"})), json!({"entries": 1}));
+    for (id, params) in [
+        ("autoCorrect.remove", json!({"replace": "anD"})),
+        ("autoCorrect.set", json!({"replace": "", "with": "x"})),
+        ("autoCorrect.set", json!({"replace": "x"})),
+        ("autoCorrect.set", json!({"replace": "x", "with": "a\nb"})),
+        ("autoCorrect.set", json!({"replace": "x", "with": "x"})),
+        ("autoCorrect.set", json!({"replace": "x", "with": "y", "extra": 1})),
+    ] {
+        assert!(s.run(id, &params).is_err(), "{id} {params}");
+    }
+    assert_eq!(s.prefs.auto_correct_list.len(), 1);
+    // A change that isn't taken leaves the entry it was to change.
+    assert!(s.run("autoCorrect.set", &json!({"replace": ":", "with": "x", "was": "teh"})).is_err());
+    assert_eq!(s.prefs.auto_correct_list.len(), 1);
+}
+
+#[test]
+fn the_list_is_a_preference_kept_between_runs() {
+    let s = session();
+    let text = serde_json::to_string(&s.prefs).unwrap();
+    assert!(text.contains(r#""autoCorrectList":[{"replace":"teh","with":"the"}]"#), "{text}");
+    let back = serde_json::from_str::<Prefs>(&text).unwrap();
+    assert_eq!((back.auto_correct_list.len(), back.auto_correct_list.get("teh")), (STARTER.len(), s.prefs.auto_correct_list.get("teh")));
+    // Settings from before it, and ones somebody spoilt.
+    let old = serde_json::from_str::<Prefs>("{}").unwrap();
+    assert!(old.auto_correct && old.auto_correct_list.is_untouched());
+    assert!(!serde_json::to_string(&old).unwrap().contains("autoCorrectList"));
+    assert!(serde_json::from_str::<Prefs>(r#"{"autoCorrectList": {"teh": 3}}"#).unwrap().auto_correct_list.is_untouched());
+    // The options say whether it is on, not what is in it.
+    let mut s = s;
+    let options = run(&mut s, "file.options", json!({}));
+    assert_eq!((options.get("autoCorrect"), options.get("autoCorrectList")), (Some(&json!(true)), None));
+}
+
+#[test]
+fn a_text_file_goes_out_and_comes_in() {
+    let mut s = session();
+    let out = run(&mut s, "autoCorrect.export", json!({}));
+    assert_eq!(out["name"], "autocorrect.txt");
+    assert_eq!(base64_decode(out["data"].as_str().unwrap()).unwrap(), b"teh\tthe\n");
+    let file = base64_encode("teh\tten\nadn\tand\nnothing here\n".as_bytes());
+    assert_eq!(run(&mut s, "autoCorrect.import", json!({"data": file})), json!({"added": 1, "changed": 1, "leftOut": 1, "entries": 2}));
+    for data in [base64_encode(b"\xff\xfe\x00"), base64_encode(b"nothing here\n"), "A".repeat(MAX_FILE * 2)] {
+        assert!(s.run("autoCorrect.import", &json!({"data": data})).is_err());
+    }
+    assert_eq!(s.prefs.auto_correct_list.len(), 2);
+    let mut empty = Session::new(Default::default());
+    empty.prefs.auto_correct_list = List::empty();
+    assert!(empty.run("autoCorrect.export", &json!({})).is_err());
+}
+
+#[test]
+fn what_is_typed_is_replaced_and_undo_puts_it_back() {
+    let mut s = session();
+    keys(&mut s, "teh cat adn teh, dog ");
+    assert_eq!(body(&s), "The cat adn the, dog ");
+    let mut s = session();
+    keys(&mut s, "a teh ");
+    assert_eq!(body(&s), "A the ");
+    run(&mut s, "compose.undo", json!({}));
+    assert_eq!(body(&s), "A teh ");
+    keys(&mut s, "x ");
+    assert_eq!(body(&s), "A teh x ");
+}
+
+#[test]
+fn not_when_it_is_off_nor_without_the_keyboards_word() {
+    let mut s = session();
+    run(&mut s, "file.options", json!({"autoCorrect": false}));
+    keys(&mut s, "a teh ");
+    assert_eq!(body(&s), "A teh ");
+    let mut s = session();
+    run(&mut s, "compose.type", json!({"text": "a teh "}));
+    run(&mut s, "compose.type", json!({"text": "teh"}));
+    run(&mut s, "compose.type", json!({"text": " "}));
+    run(&mut s, "edit.paste", json!({"text": "teh"}));
+    keys(&mut s, " ");
+    assert_eq!(body(&s), "a teh teh teh ");
+}
+
+#[test]
+fn an_address_put_in_is_a_link() {
+    let mut s = session();
+    run(&mut s, "autoCorrect.set", json!({"replace": "mysite", "with": "https://example.org"}));
+    keys(&mut s, "see mysite ");
+    assert_eq!(s.compose.as_ref().unwrap().body.text().style_at(6).link.as_deref(), Some("https://example.org"));
+}
+
+#[test]
+fn in_a_signature_being_written_too() {
+    let mut s = session();
+    let name = s.mailbox.signatures.first().unwrap().name.clone();
+    run(&mut s, "signature.open", json!({"name": name}));
+    keys(&mut s, "teh team ");
+    assert!(s.doc().unwrap().0.plain().contains("the team "), "{}", s.doc().unwrap().0.plain());
+}

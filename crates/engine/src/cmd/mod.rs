@@ -25,6 +25,9 @@ mod agent_owners_message_tests;
 mod always_cc_tests;
 #[cfg(test)]
 mod answered_tests;
+pub mod auto_correct;
+#[cfg(test)]
+mod auto_correct_tests;
 #[cfg(test)]
 mod auto_link_tests;
 pub mod auto_replies;
@@ -375,6 +378,7 @@ pub fn registry() -> Registry {
     v.extend(gmail_move::specs());
     v.extend(compose::specs());
     v.extend(format::specs());
+    v.extend(auto_correct::specs());
     v.extend(picture::specs());
     v.extend(quote_edit::specs());
     v.extend(writing_tools::specs());

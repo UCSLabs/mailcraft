@@ -80,7 +80,7 @@ pub(super) fn type_in(h: &mut Window, text: &str) {
 }
 
 /// A new message with the keyboard in the Subject line, the last of the header's text lines.
-fn in_the_subject() -> Window {
+pub(super) fn in_the_subject() -> Window {
     use egui_kittest::kittest::Queryable as _;
 
     let mut a = app();

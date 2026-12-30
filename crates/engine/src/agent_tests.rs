@@ -217,6 +217,18 @@ fn the_custom_dictionary_needs_the_owners_yes() {
     assert_eq!(access("ui.dictionary.ignore"), Some(Access::Safe));
 }
 
+#[test]
+fn the_autocorrect_list_needs_the_owners_yes_and_typing_never_goes_by_it() {
+    for id in ["autoCorrect.set", "autoCorrect.remove", "autoCorrect.list", "autoCorrect.import", "autoCorrect.export"] {
+        assert_eq!(access(id), Some(Access::Owner(Class::Settings)), "{id}");
+    }
+    let s = Session::new(mailcraft_model::Mailbox::with_local_account("", ""));
+    assert_eq!(classify(&s, "compose.type", &json!({"text": " "})), Access::Safe);
+    assert_eq!(classify(&s, "compose.type", &json!({"text": " ", "autoCorrect": true})), Access::Never);
+    let said = describe(&s, "autoCorrect.set", &json!({"replace": "teh", "with": "the"}));
+    assert!(said.contains("teh") && said.contains("the"), "{said}");
+}
+
 /// Removing or changing an account names it, a local mailbox (which has no address) as "Local
 /// mailbox", and removing the only account says that it leaves an empty mailbox (#313).
 #[test]
