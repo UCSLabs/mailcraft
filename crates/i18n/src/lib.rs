@@ -39,6 +39,8 @@ mod chinese_tests;
 #[cfg(test)]
 mod czech_tests;
 #[cfg(test)]
+mod galician_tests;
+#[cfg(test)]
 mod japanese_tests;
 #[cfg(test)]
 mod polish_tests;
@@ -92,6 +94,7 @@ pub enum Lang {
     /// European Portuguese, as spoken in Portugal (`pt_PT`).
     PortuguesePortugal,
     Turkish,
+    Galician,
     /// Accented look-alikes of the English text, for finding text that skips translation. Set by
     /// command only; never offered.
     Pseudo,
@@ -99,7 +102,7 @@ pub enum Lang {
 
 impl Lang {
     /// Every language there is a name for (whether or not it has a catalogue yet).
-    pub const ALL: [Lang; 19] = [
+    pub const ALL: [Lang; 20] = [
         Lang::English,
         Lang::French,
         Lang::German,
@@ -118,6 +121,7 @@ impl Lang {
         Lang::PortugueseBrazil,
         Lang::PortuguesePortugal,
         Lang::Turkish,
+        Lang::Galician,
         Lang::Pseudo,
     ];
 
@@ -147,6 +151,7 @@ impl Lang {
             Lang::PortugueseBrazil => "pt_BR",
             Lang::PortuguesePortugal => "pt_PT",
             Lang::Turkish => "tr",
+            Lang::Galician => "gl",
             Lang::Pseudo => "pseudo",
         }
     }
@@ -199,6 +204,7 @@ impl Lang {
                 Lang::PortugueseBrazil
             }),
             "tr" => Some(Lang::Turkish),
+            "gl" => Some(Lang::Galician),
             _ => None,
         }
     }
@@ -224,6 +230,7 @@ impl Lang {
             Lang::PortugueseBrazil => "Português do Brasil",
             Lang::PortuguesePortugal => "Português europeu",
             Lang::Turkish => "Türkçe",
+            Lang::Galician => "Galego",
             Lang::Pseudo => "Pseudo",
         }
     }
@@ -249,6 +256,7 @@ impl Lang {
                 | Lang::PortugueseBrazil
                 | Lang::PortuguesePortugal
                 | Lang::Turkish
+                | Lang::Galician
         )
     }
 
@@ -558,6 +566,7 @@ mod tests {
         expected.push("Português do Brasil (pré-visualização)");
         expected.push("Português europeu (pré-visualização)");
         expected.push("Türkçe (önizleme)");
+        expected.push("Galego (vista previa)");
         assert_eq!(names, expected);
         assert_eq!(Lang::from_pref("auto", Some("de_AT.UTF-8")), Lang::German);
         assert_eq!(Lang::from_pref("auto", Some("es-MX")), Lang::Spanish);
