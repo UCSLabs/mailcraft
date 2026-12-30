@@ -25,7 +25,7 @@ use mailcraft_i18n::{Text, said};
 /// How long connecting may take, over all of a server's addresses.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long one read or write may take, so a dead server can't hang the thread.
-const IO_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const IO_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long a command and its answer may take when nothing much moves...
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(300);
 /// ...and how many bytes have to move for it to be given another second: a large message over a
@@ -225,6 +225,31 @@ impl<'a> Stream<'a> {
         }
     }
 
+    /// The next command begins now, however long the connection has stood ready for it.
+    pub(crate) fn begin(&mut self) {
+        (self.since, self.moved) = (Instant::now(), 0);
+    }
+
+    /// Have a read give up after `poll` of silence from now on, for an answer read with
+    /// [`Stream::read_heard`]: writes, and the time a command has, are as they were.
+    /// ([`Stream::wait_for`] puts the reads back.)
+    pub(crate) fn look_every(&mut self, poll: Duration) -> std::io::Result<()> {
+        let tcp = match &self.io {
+            Io::Plain(tcp) => tcp,
+            Io::Tls(tls) => &tls.sock,
+        };
+        tcp.set_read_timeout(Some(poll.max(Duration::from_millis(1))))
+    }
+
+    /// [`Stream::read_watched`] for the answer of an ordinary command: like any other read of one it
+    /// has the time the command has, and what it brings is counted in.
+    pub(crate) fn read_heard(&mut self, buf: &mut [u8], go_on: &mut dyn FnMut() -> bool) -> std::io::Result<usize> {
+        self.before(false)?;
+        let n = self.read_watched(buf, go_on)?;
+        self.moved = self.moved.saturating_add(n as u64);
+        Ok(n)
+    }
+
     /// The DER of the certificate the server showed first (its end-entity certificate), on an
     /// encrypted connection whose handshake is done: for channel binding.
     pub(crate) fn server_certificate(&self) -> Option<Vec<u8>> {
@@ -352,10 +377,15 @@ pub(crate) fn open_reaching<'a>(
 ) -> Result<(Stream<'a>, String), NetError> {
     let host = checked_host(server)?;
     log::debug!("connecting to {host}:{} ({service:?}, {})", port(server, service), server.security.code());
-    // One time for both, when the caller has one: the handshake gets what connecting left.
-    let left = || patience.until.map_or(Duration::MAX, |until| until.saturating_duration_since(Instant::now()));
-    let (connect, io) = (patience.connect.min(CONNECT_TIMEOUT).min(left()), patience.io.min(IO_TIMEOUT));
-    let tcp = dial(&host, port(server, service), server.security == Security::None, reach, connect, io)?;
+    // One time for both, when the caller has one: the handshake gets what connecting left. Given up,
+    // there is none left.
+    let left = || match patience.until {
+        _ if abort.is_some_and(|abort| abort.load(Ordering::Relaxed)) => Duration::ZERO,
+        Some(until) => until.saturating_duration_since(Instant::now()),
+        None => Duration::MAX,
+    };
+    let (connect, io) = (patience.connect.min(CONNECT_TIMEOUT), patience.io.min(IO_TIMEOUT));
+    let tcp = dial(&host, port(server, service), server.security == Security::None, reach, connect, io, &left)?;
     let handshake = patience.handshake.min(HANDSHAKE_TIMEOUT).min(left());
     let mut stream = if server.security == Security::Tls { secure(tcp, &host, tls, handshake, abort)? } else { Stream::over(Io::Plain(tcp)) };
     stream.patience = patience.command.min(COMMAND_TIMEOUT);
@@ -382,12 +412,21 @@ pub(crate) fn upgrade<'a>(stream: Stream<'a>, host: &str) -> Result<Stream<'a>, 
 /// A TCP connection with timeouts: `connect` for connecting, over all of the server's addresses,
 /// and `io` for each read and write after. With `loopback_only`, whatever the name resolves to,
 /// only addresses of this machine are connected to; with [`Reach::Public`], only addresses of
-/// the public internet, and the very ones that were checked.
-fn dial(host: &str, port: u16, loopback_only: bool, reach: Reach, connect: Duration, io: Duration) -> Result<TcpStream, NetError> {
+/// the public internet, and the very ones that were checked. `left` is the time the caller still
+/// has, looked at once the name is looked up (nothing cuts that short) and before each address.
+fn dial(
+    host: &str,
+    port: u16,
+    loopback_only: bool,
+    reach: Reach,
+    connect: Duration,
+    io: Duration,
+    left: &dyn Fn() -> Duration,
+) -> Result<TcpStream, NetError> {
     let failed = |reason: Text| NetError::Connect { host: host.to_string(), reason };
     let found: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|_| failed(said!("the name couldn't be looked up")))?.collect();
     let addresses = allowed(found, loopback_only, reach).map_err(failed)?;
-    let tcp = connect_first(&addresses, connect).map_err(failed)?;
+    let tcp = connect_first(&addresses, connect, left).map_err(failed)?;
     // No time at all would mean "wait for ever".
     let io = Some(io.max(Duration::from_millis(1)));
     // Without timeouts a silent server would hang the thread: no connection then.
@@ -407,10 +446,12 @@ fn allowed(found: Vec<SocketAddr>, loopback_only: bool, reach: Reach) -> Result<
     Ok(found.into_iter().filter(|a| !loopback_only || a.ip().is_loopback()).take(MAX_ADDRESSES).collect())
 }
 
-/// Connect using the bounded fallback loop shared with the deterministic regressions.
-fn connect_first(addresses: &[SocketAddr], connect: Duration) -> Result<TcpStream, Text> {
+/// Connect using the bounded fallback loop shared with the deterministic regressions, within
+/// `connect` and what is `left` of the caller's time; once nothing is, no other address is tried.
+fn connect_first(addresses: &[SocketAddr], connect: Duration, left: &dyn Fn() -> Duration) -> Result<TcpStream, Text> {
     let started = Instant::now();
-    connect_resolved(addresses, connect, TcpStream::connect_timeout, || started.elapsed())
+    let spent = || if left().is_zero() { Duration::MAX } else { started.elapsed() };
+    connect_resolved(addresses, connect.min(left()), TcpStream::connect_timeout, spent)
 }
 
 /// A connection to the first of `addresses` that answers, all of them within `connect`, or why
