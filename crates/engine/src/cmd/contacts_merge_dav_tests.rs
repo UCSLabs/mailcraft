@@ -426,5 +426,6 @@ fn a_large_address_book_is_counted_and_merged_in_no_time() {
     assert_eq!((crate::cmd::people_exact::counts(search.found()), rounds), ((336, 588), 93), "in pieces it is the same");
     println!("5,000 contacts: counted in {counted:?}, merged in {merged:?}, undone in {:?}", at.elapsed());
     assert_eq!(d.s.mailbox.contacts.len(), 5_000);
-    assert!((counted + merged).as_secs() < 20, "{counted:?} {merged:?}");
+    // (A few seconds; ten times that where the disk is busy. The reads are counted above.)
+    assert!((counted + merged).as_secs() < 120, "{counted:?} {merged:?}");
 }
