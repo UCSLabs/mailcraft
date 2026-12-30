@@ -11555,8 +11555,9 @@ msgstr "MailCraftilla ei vielä ole tilin sähköpostisalasanaa: Lähetä ja vas
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/signature.rs
+#, fuzzy
 msgid "MailCraft doesn't have the bytes this message came as."
-msgstr ""
+msgstr "MailCraftilla ei ole tavuja, joina tämä viesti saapui."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -27750,8 +27751,9 @@ msgstr "Mitä uutta ja miten sen saa:"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
 msgid "What's shown here may not be what was signed."
-msgstr ""
+msgstr "Tässä näytettävä ei välttämättä ole se, mikä allekirjoitettiin."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
