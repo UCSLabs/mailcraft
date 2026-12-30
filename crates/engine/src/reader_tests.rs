@@ -249,6 +249,27 @@ fn a_suggestion_goes_with_what_it_is_known_from() {
     assert!(!from.all_in(&s.mailbox), "the message");
 }
 
+/// One address written with capitals and without, letters outside ASCII too, is one person's, whose
+/// name may come from either message.
+#[test]
+fn a_suggestion_goes_with_mail_that_writes_the_address_otherwise() {
+    let (mut s, long) = sample();
+    let mut add = |id: &str, name: &str, email: &str, later: i64| {
+        let mut m = (**s.mailbox.messages.get(&long).unwrap()).clone();
+        (m.id, m.message_id) = (0, id.into());
+        m.from = Address::new(name, email);
+        m.date += later;
+        s.mailbox.add_message(m).unwrap()
+    };
+    add("<one@example.org>", "First Marsh", "\u{c9}va@example.org", 0);
+    let newer = add("<two@example.org>", "Zelda Marsh", "\u{e9}va@example.org", 60);
+    s.mailbox_changed();
+    let (answer, from) = made_from(&mut s, "compose.suggest", json!({"query": "zelda"}));
+    assert_eq!(answer["suggestions"][0]["name"], "Zelda Marsh", "{answer}");
+    s.mailbox.remove_message(newer).unwrap();
+    assert!(!from.all_in(&s.mailbox));
+}
+
 /// A message is worth a copy of the session for a long text alone, and only when nothing of it
 /// is known to the session itself.
 #[test]

@@ -137,9 +137,12 @@ impl ReadFrom {
         if people.is_empty() {
             return;
         }
+        // (Compared as the suggestions put one person's mail together.)
+        let people: Vec<String> = people.iter().map(|p| p.to_lowercase()).collect();
+        let is = |email: &str, p: &str| if email.is_ascii() { email.eq_ignore_ascii_case(p) } else { email.to_lowercase() == p };
         let from = |m: &Message| {
             let mut all = std::iter::once(&m.from).chain(&m.to).chain(&m.cc).chain(&m.bcc);
-            all.any(|a| people.iter().any(|p| a.email.trim().eq_ignore_ascii_case(p)))
+            all.any(|a| people.iter().any(|p| is(a.email.trim(), p)))
         };
         self.messages.extend(mb.messages.values().filter(|m| from(m)).map(|m| m.id));
     }
