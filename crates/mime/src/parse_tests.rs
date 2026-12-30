@@ -668,6 +668,14 @@ fn a_message_with_more_text_than_asked_for_is_not_read_and_a_file_does_not_count
         assert_eq!(whole.body.html.as_deref().unwrap_or(&whole.body.text), read);
         assert!(parse_within(&two, read.len() - 1).is_none(), "{kind}");
     }
+    // Another rendering of what is read already isn't kept, so it doesn't count.
+    for (kind, first) in [("text/plain", "7bit"), ("text/html", "7bit"), ("text/plain", "base64")] {
+        let coded = |text: &str| if first == "base64" { crate::transfer::base64(text.as_bytes()) } else { text.to_string() };
+        let twice = of(&[part(kind, first, &coded(&"a".repeat(600))), part(kind, first, &coded(&"b".repeat(600)))]);
+        assert!(!fits(&twice), "{kind}: two parts shown one after the other");
+        let either = String::from_utf8(twice).unwrap().replace("multipart/mixed", "multipart/alternative").into_bytes();
+        assert_eq!(parse_within(&either, 1_000).unwrap(), parse(&either), "{kind} {first}");
+    }
     // A file of any size is no text.
     let file = of(&[part("text/plain", "7bit", &words), part("application/octet-stream", "7bit", &words.repeat(50))]);
     assert_eq!(parse_within(&file, 1_000).unwrap().attachments.len(), 1);

@@ -425,6 +425,11 @@ impl Walk {
         let encoding = headers.get("content-transfer-encoding").map(|e| e.trim().to_ascii_lowercase()).unwrap_or_default();
 
         if !attached && (media_type == "text/plain" || media_type == "text/html") {
+            // Another rendering of what is read already isn't kept, whatever its size.
+            let read_already = if media_type == "text/html" { self.html.is_some() } else { self.text.is_some() };
+            if parent == Parent::Alternative && read_already {
+                return;
+            }
             // The line end that closes a message is not part of its text.
             let raw = if depth == 0 { body.strip_suffix(b"\r\n").or_else(|| body.strip_suffix(b"\n")).unwrap_or(body) } else { body };
             // (Asked before each copy is made, but for what is encoded: that is shorter decoded. The
