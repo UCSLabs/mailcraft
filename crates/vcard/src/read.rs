@@ -170,7 +170,7 @@ impl Card {
             }
             "TITLE" if contact.title.is_empty() => contact.title = one(line),
             "EMAIL" if self.emails.len() < MAX_ITEMS => {
-                let value = without_scheme(&one(line), "mailto:");
+                let value = email_value(line);
                 if !value.is_empty() {
                     let preference = line.param("PREF").and_then(|value| value.parse::<u8>().ok()).filter(|rank| (1..=100).contains(rank));
                     self.emails.push((line.group.clone(), Labeled::new(place_label(&line.types()), value), preference));
@@ -288,6 +288,11 @@ pub(crate) fn decoded(line: &ContentLine) -> String {
         _ => return line.value.clone(),
     };
     mailcraft_charset::decode(&bytes, line.param("CHARSET").unwrap_or(""))
+}
+
+/// An email address as the reader keeps it, without a vCard 4.0 mailto scheme.
+pub(crate) fn email_value(line: &ContentLine) -> String {
+    without_scheme(&single(&unescape(&decoded(line))), "mailto:")
 }
 
 /// `tel:+1-555-0100` and `mailto:a@example.org` (vCard 4.0 URIs) without the scheme.

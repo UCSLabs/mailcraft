@@ -550,3 +550,21 @@ proptest::proptest! {
         }
     }
 }
+
+#[test]
+fn deleting_the_preferred_email_keeps_the_requested_primary() {
+    let raw = concat!(
+        "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\n",
+        "EMAIL;TYPE=work:a@example.org\r\n",
+        "EMAIL;PREF=1:b@example.org\r\n",
+        "EMAIL;PREF=2:c@example.org\r\n",
+        "END:VCARD\r\n",
+    );
+    assert_eq!(of(raw).emails[0].value, "b@example.org");
+    let (out, _, _) = edit(raw, |c| {
+        c.emails.remove(0);
+    });
+    assert!(!out.contains("b@example.org"));
+    assert!(out.contains("EMAIL;TYPE=work;PREF=1:a@example.org"));
+    assert!(out.contains("EMAIL;PREF=2:c@example.org"));
+}

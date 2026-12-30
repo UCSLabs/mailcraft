@@ -19,7 +19,7 @@ use mailcraft_model::{Contact, Labeled, PostalAddress};
 
 use crate::card::{ServerCard, read_card};
 use crate::lines::{ContentLine, Lines, fold};
-use crate::read::{birthday, decoded};
+use crate::read::{birthday, decoded, email_value};
 use crate::text::{component, escape, multi, single, split, unescape};
 use crate::write::{labeled, one_card, phone_type, place_type};
 
@@ -185,10 +185,18 @@ pub fn edit_card(raw: &str, to: &Contact, fields: &BTreeSet<ContactField>) -> Re
     if has(ContactField::Categories) {
         doc.categories(&before.categories, &want.categories)?;
     }
-    let out = doc.write(raw.contains("\r\n"));
+    let mut out = doc.write(raw.contains("\r\n"));
     // Read back: what was to change did, and nothing else did.
-    let after = person(&out)?;
+    let mut after = person(&out)?;
     let expected = ContactField::merged(&want, &before, &fields);
+    if has(ContactField::Emails) && tidy(&after).emails.first() != expected.emails.first() && !expected.emails.is_empty() {
+        // A retained PREF can put a later row first. Give the requested first row the
+        // highest rank; ties go to the first row, so other addresses can keep their ranks.
+        let mut written = Doc::read(&out)?;
+        written.prefer_first_email();
+        out = written.write(true);
+        after = person(&out)?;
+    }
     let same = ContactField::changed(&expected, &tidy(&after)).is_empty()
         && (&after.uid, &after.keys, after.favorite) == (&from.uid, &from.keys, from.favorite);
     if same && out.len() <= MAX_CARD { Ok(out) } else { Err(CannotEdit) }
@@ -749,6 +757,16 @@ impl Doc {
         match slots.last().and_then(|(at, _)| self.rows.get_mut(*at)) {
             Some(last) => last.after.push_str(&rest),
             None => self.add(&rest),
+        }
+    }
+
+    fn prefer_first_email(&mut self) {
+        let first = self.rows.iter_mut().find(|row| row.is("EMAIL") && row.line.as_ref().is_some_and(|line| !email_value(line).is_empty()));
+        if let Some(row) = first {
+            let mut head = row.head();
+            head.drop(&["PREF"]);
+            head.params.push("PREF=1".to_string());
+            row.raw = head.line(&head.value);
         }
     }
 
