@@ -858,7 +858,7 @@ pub(crate) fn command(app: &mut MailApp, id: &str, p: &Value) -> Option<Result<V
         "ui.dictionary.add" => add_word(app, p),
         "ui.dictionary.remove" => remove_word(app, p),
         "ui.dictionary.ignore" => ignore_word(app, p),
-        "ui.dictionary.list" => Ok(json!({"words": app.ui.custom_dictionary})),
+        "ui.dictionary.list" => Ok(json!({"words": app.ui.custom_dictionary, "keptOn": app.own_record_kept().code()})),
         _ => return None,
     })
 }

@@ -2067,6 +2067,12 @@ msgid "Also Hotmail, Live and MSN"
 msgstr "Și Hotmail, Live și MSN"
 
 #. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Also on the server of {account}"
+msgstr "Și pe serverul contului {account}"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Always Cc"
@@ -15204,10 +15210,52 @@ msgid "Only on this computer for now: {why}"
 msgstr "Deocamdată doar pe acest computer: {why}"
 
 #. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer until the server of {account} answers"
+msgstr "Doar pe acest computer până când răspunde serverul contului {account}"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: it is too large together with what is on the server of {account}"
+msgstr "Doar pe acest computer: este prea mare împreună cu ce se află pe serverul contului {account}"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Only on this computer: not in your Outlook calendar"
 msgstr "Doar pe acest computer: nu e în calendarul Outlook"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: the default account has no calendar or contacts server"
+msgstr "Doar pe acest computer: contul implicit nu are server de calendar sau de contacte"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: the server of {account} doesn't take it"
+msgstr "Doar pe acest computer: serverul contului {account} nu acceptă"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: the server of {account} keeps no files"
+msgstr "Doar pe acest computer: serverul contului {account} nu păstrează fișiere"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: this version can't read what is on the server of {account}"
+msgstr "Doar pe acest computer: această versiune nu poate citi ce se află pe serverul contului {account}"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: your changes aren't sent to the server of {account}"
+msgstr "Doar pe acest computer: modificările dvs. nu sunt trimise la serverul contului {account}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

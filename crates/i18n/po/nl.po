@@ -2028,6 +2028,12 @@ msgid "Also Hotmail, Live and MSN"
 msgstr "Ook Hotmail, Live en MSN"
 
 #. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Also on the server of {account}"
+msgstr "Ook op de server van {account}"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Always Cc"
@@ -14777,10 +14783,52 @@ msgid "Only on this computer for now: {why}"
 msgstr "Voorlopig alleen op deze computer: {why}"
 
 #. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer until the server of {account} answers"
+msgstr "Alleen op deze computer tot de server van {account} antwoordt"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: it is too large together with what is on the server of {account}"
+msgstr "Alleen op deze computer: te groot samen met wat op de server van {account} staat"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Only on this computer: not in your Outlook calendar"
 msgstr "Alleen op deze computer: niet in uw Outlook-agenda"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: the default account has no calendar or contacts server"
+msgstr "Alleen op deze computer: het standaardaccount heeft geen agenda- of contactenserver"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: the server of {account} doesn't take it"
+msgstr "Alleen op deze computer: de server van {account} neemt het niet aan"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: the server of {account} keeps no files"
+msgstr "Alleen op deze computer: de server van {account} bewaart geen bestanden"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: this version can't read what is on the server of {account}"
+msgstr "Alleen op deze computer: deze versie kan niet lezen wat op de server van {account} staat"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: your changes aren't sent to the server of {account}"
+msgstr "Alleen op deze computer: uw wijzigingen worden niet naar de server van {account} gestuurd"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

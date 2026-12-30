@@ -16,11 +16,9 @@ use mailcraft_spell::{HostChecker, MAX_ISSUES};
 /// A paragraph longer than this is not sent to the host. The report is partial and empty.
 pub const MAX_PARAGRAPH_BYTES: usize = 8192;
 
-/// How many words a custom dictionary keeps. Callers enforce it; checking does not grow the list.
-pub const MAX_CUSTOM_WORDS: usize = 10_000;
-
-/// The most characters [`clean_custom_word`] keeps in one entry.
-pub const MAX_WORD_CHARS: usize = 64;
+/// How many words a custom dictionary keeps (callers enforce it; checking does not grow the list),
+/// how long one may be, and what is one.
+pub use mailcraft_model::own_record::{MAX_WORD_CHARS, MAX_WORDS as MAX_CUSTOM_WORDS, clean_word as clean_custom_word};
 
 /// A misspelt word. `span` counts characters in the paragraph, or in the plain line
 /// ([`check_plain`] turns newlines into spaces first, one for one).
@@ -157,24 +155,6 @@ pub fn word_matches(entry: &str, word: &str) -> bool {
         return same_word(&entry, &word);
     }
     entry == word || (uppercase_word(&word, 1) && same_word(&entry, &word))
-}
-
-/// `word` as a custom-dictionary entry: trimmed, 1 to [`MAX_WORD_CHARS`] characters, and only
-/// letters, digits, `'`, `’` and `-`. Anything else, including a control character, is refused.
-pub fn clean_custom_word(word: &str) -> Option<String> {
-    let word = word.trim();
-    let mut count = 0usize;
-    for c in word.chars() {
-        count = count.saturating_add(1);
-        if count > MAX_WORD_CHARS || c.is_control() || !custom_char(c) {
-            return None;
-        }
-    }
-    if count == 0 { None } else { Some(word.to_string()) }
-}
-
-fn custom_char(c: char) -> bool {
-    c.is_alphabetic() || c.is_ascii_digit() || matches!(c, '\'' | '\u{2019}' | '-')
 }
 
 fn fold_apostrophe(s: &str) -> std::borrow::Cow<'_, str> {

@@ -168,6 +168,32 @@ fn an_autocorrect_entry_removed_stays_so_once_the_kept_ones_are_read() {
 }
 
 #[test]
+fn the_owners_record_is_sealed_and_nothing_looks_removed_before_it_is_read() {
+    let store = Store::default();
+    let mut a = window(Some(&store));
+    a.own_record_tick();
+    a.execute("ui.dictionary.add", serde_json::json!({"word": "Lovelace"})).unwrap();
+    a.own_record_tick();
+    settle(&mut a);
+    let text = written(&a);
+    assert!(!text.contains("ownRecord") && !text.contains("Lovelace"));
+    // Not read yet, and not at all in a run whose store stays locked: nothing is noted.
+    let mut shut = window(Some(&Store { locked: true, ..store.clone() }));
+    shut.apply_prefs(serde_json::from_str(&text).unwrap());
+    shut.own_record_tick();
+    settle(&mut shut);
+    shut.own_record_tick();
+    assert!(shut.ui.own_record.is_empty());
+    let mut b = window(Some(&store));
+    b.apply_prefs(serde_json::from_str(&written(&shut)).unwrap());
+    b.own_record_tick();
+    assert!(b.ui.own_record.is_empty());
+    settle(&mut b);
+    b.own_record_tick();
+    assert_eq!((b.ui.custom_dictionary.len(), b.ui.own_record == a.ui.own_record), (1, true));
+}
+
+#[test]
 fn a_locked_store_loses_nothing_and_what_is_added_meanwhile_is_joined_later() {
     let store = Store::default();
     let text = file(&store);

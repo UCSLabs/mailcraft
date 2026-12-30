@@ -2062,6 +2062,12 @@ msgid "Also Hotmail, Live and MSN"
 msgstr "또한 Hotmail, Live 및 MSN"
 
 #. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Also on the server of {account}"
+msgstr "{account}의 서버에도 있음"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Always Cc"
@@ -15158,10 +15164,52 @@ msgid "Only on this computer for now: {why}"
 msgstr "현재 이 컴퓨터에서만: {why}"
 
 #. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer until the server of {account} answers"
+msgstr "{account}의 서버가 응답할 때까지 이 컴퓨터에만 있음"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: it is too large together with what is on the server of {account}"
+msgstr "이 컴퓨터에만 있음: {account}의 서버에 있는 내용과 합치면 너무 큽니다"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Only on this computer: not in your Outlook calendar"
 msgstr "이 컴퓨터에서만 가능: Outlook 캘린더에는 없음"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: the default account has no calendar or contacts server"
+msgstr "이 컴퓨터에만 있음: 기본 계정에 캘린더 또는 연락처 서버가 없습니다"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: the server of {account} doesn't take it"
+msgstr "이 컴퓨터에만 있음: {account}의 서버가 받아들이지 않습니다"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: the server of {account} keeps no files"
+msgstr "이 컴퓨터에만 있음: {account}의 서버는 파일을 보관하지 않습니다"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: this version can't read what is on the server of {account}"
+msgstr "이 컴퓨터에만 있음: 이 버전은 {account}의 서버에 있는 내용을 읽을 수 없습니다"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: your changes aren't sent to the server of {account}"
+msgstr "이 컴퓨터에만 있음: 변경 내용을 {account}의 서버로 보내지 않습니다"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

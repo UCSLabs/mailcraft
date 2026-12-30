@@ -298,9 +298,14 @@ const SHORT: usize = 20;
 /// File › Options › Autocorrect: the switch, the list, and the two fields that add to it.
 pub(crate) fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let mut on = app.session.prefs.auto_correct;
-    let switch = ui
-        .checkbox(&mut on, tl!("Replace text as you type"))
-        .on_hover_text(tl!("When you finish typing a word that is in the list. Undo restores what you typed."));
+    let switch = crate::rtl::line(ui, |ui| {
+        let switch = ui
+            .checkbox(&mut on, tl!("Replace text as you type"))
+            .on_hover_text(tl!("When you finish typing a word that is in the list. Undo restores what you typed."));
+        crate::own_record::mark(app, ui, t, true);
+        switch
+    })
+    .inner;
     app.hit.add("optionAutoCorrect", 0, switch.rect);
     if switch.changed() {
         let _ = app.run("file.options", json!({"autoCorrect": on}));

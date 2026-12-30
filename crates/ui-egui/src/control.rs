@@ -204,8 +204,11 @@ fn err(e: impl std::fmt::Display) -> Outcome {
 
 pub fn inspect(app: &mut MailApp, ctx: &egui::Context) -> Value {
     let r = ctx.content_rect();
+    let mut prefs = app.prefs();
+    // (The lists themselves are in there; their record is between this computer and the server.)
+    prefs.own_record = Default::default();
     json!({
-        "ui": app.prefs(),
+        "ui": prefs,
         "view": app.session.view,
         "selection": app.session.sel,
         "composing": app.session.compose.is_some(),

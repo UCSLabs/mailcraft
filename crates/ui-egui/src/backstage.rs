@@ -1117,7 +1117,10 @@ fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if ui.checkbox(&mut numbers, tl!("Ignore words that contain numbers")).changed() {
         let _ = app.run("ui.spelling", json!({"ignoreNumbers": numbers}));
     }
-    ui.label(egui::RichText::new(tl!("Custom dictionary")).color(t.text));
+    crate::rtl::line(ui, |ui| {
+        ui.label(egui::RichText::new(tl!("Custom dictionary")).color(t.text));
+        crate::own_record::mark(app, ui, t, false);
+    });
     let count = app.ui.custom_dictionary.len();
     ui.label(tln!(count, "{n} word", "{n} words"));
     if count > 0 {

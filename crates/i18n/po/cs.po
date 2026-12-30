@@ -2067,6 +2067,12 @@ msgid "Also Hotmail, Live and MSN"
 msgstr "Také Hotmail, Live a MSN"
 
 #. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Also on the server of {account}"
+msgstr "Také na serveru účtu {account}"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Always Cc"
@@ -15206,10 +15212,52 @@ msgid "Only on this computer for now: {why}"
 msgstr "Zatím jen v tomto počítači: {why}"
 
 #. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer until the server of {account} answers"
+msgstr "Jen v tomto počítači, dokud server účtu {account} neodpoví"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: it is too large together with what is on the server of {account}"
+msgstr "Jen v tomto počítači: spolu s tím, co je na serveru účtu {account}, je to příliš velké"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Only on this computer: not in your Outlook calendar"
 msgstr "Jen v tomto počítači: ne ve vašem kalendáři Outlooku"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: the default account has no calendar or contacts server"
+msgstr "Jen v tomto počítači: výchozí účet nemá server kalendářů ani kontaktů"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: the server of {account} doesn't take it"
+msgstr "Jen v tomto počítači: server účtu {account} to nepřijímá"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: the server of {account} keeps no files"
+msgstr "Jen v tomto počítači: server účtu {account} neuchovává soubory"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: this version can't read what is on the server of {account}"
+msgstr "Jen v tomto počítači: tato verze neumí přečíst, co je na serveru účtu {account}"
+
+#. interface
+#: crates/ui-egui/src/own_record.rs
+#, fuzzy
+msgid "Only on this computer: your changes aren't sent to the server of {account}"
+msgstr "Jen v tomto počítači: vaše změny se na server účtu {account} neodesílají"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

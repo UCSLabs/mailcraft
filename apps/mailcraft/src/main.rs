@@ -1334,6 +1334,7 @@ fn services(
     let unsubscribe_ctx = ctx.clone();
     let subscription_ctx = ctx.clone();
     let dav_ctx = ctx.clone();
+    let own_record_ctx = ctx.clone();
     let dav_find_ctx = ctx.clone();
     let (pictures_kept, plain_pictures_kept) = (kept_pictures.clone(), kept_pictures.clone());
     let (images_ctx, images_kept) = (ctx.clone(), kept_pictures.clone());
@@ -1685,6 +1686,13 @@ fn services(
                     log::warn!("a calendar server's certificate isn't one the system or the owner trusts");
                 }
                 mailcraft_ui_egui::DavDone { download }
+            })
+        })),
+        // The owner's autocorrect list and dictionary on the default account's server, by the same
+        // rules. (Only what kind of trouble there was is logged.)
+        own_record: Some(Box::new(move |job: mailcraft_ui_egui::OwnRecordJob| {
+            background(&own_record_ctx, "own lists", move || {
+                mailcraft_net::own_record::keep(&job.ask, &|origin: &str| job.passwords.get(origin).cloned())
             })
         })),
         // Find in File › Info › Calendars and Contacts: the search, on the owner's click, asking

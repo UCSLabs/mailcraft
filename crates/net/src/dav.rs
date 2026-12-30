@@ -82,6 +82,8 @@ pub const MAX_REDIRECTS: usize = 5;
 
 #[path = "dav_cards.rs"]
 mod cards;
+#[path = "dav_files.rs"]
+pub(crate) mod files;
 #[path = "dav_own.rs"]
 mod own;
 
@@ -297,6 +299,35 @@ struct Run<'a> {
     cut_short: bool,
 }
 
+impl<'a> Run<'a> {
+    /// A run that has asked nothing yet, and has no origin to ask ([`Run::add_site`]).
+    fn new(username: &str, kind: Kind, passwords: Passwords<'a>, x: &'a dyn HttpExchange, now: i64, limits: &Limits) -> Self {
+        Run {
+            x,
+            user: username.to_string(),
+            passwords,
+            limits: limits.clone(),
+            started: Instant::now(),
+            now,
+            sites: Vec::new(),
+            requests: 0,
+            changes: 0,
+            raw: 0,
+            more: false,
+            cut_short: false,
+            signed_in: Vec::new(),
+            refused: Vec::new(),
+            skipped: 0,
+            wait: 0,
+            redirected: false,
+            errors: false,
+            write_stop: None,
+            kind,
+            unsure: false,
+        }
+    }
+}
+
 /// Read what `ask` says through `x`. The passwords are asked for by origin, and only when that
 /// origin challenges ([`Passwords`]). `now` is Unix seconds (for a `Retry-After` date).
 pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i64, limits: &Limits) -> DavDownload {
@@ -308,29 +339,8 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         contacts: ask.contacts,
         ..Default::default()
     };
-    let mut run = Run {
-        x,
-        user: ask.username.clone(),
-        passwords,
-        limits: limits.clone(),
-        started: Instant::now(),
-        now,
-        sites: Vec::new(),
-        requests: 0,
-        changes: 0,
-        raw: 0,
-        more: false,
-        cut_short: false,
-        signed_in: Vec::new(),
-        refused: Vec::new(),
-        skipped: 0,
-        wait: 0,
-        redirected: false,
-        errors: false,
-        write_stop: None,
-        kind: if ask.contacts { Kind::AddressBook } else { Kind::Calendar },
-        unsure: false,
-    };
+    let kind = if ask.contacts { Kind::AddressBook } else { Kind::Calendar };
+    let mut run = Run::new(&ask.username, kind, passwords, x, now, limits);
     // A site for each origin a home of the settings is on, and for none else.
     let mut homes: Vec<&String> = Vec::new();
     // Whether a home was left out: what is listed is then not all there is.

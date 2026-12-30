@@ -56,6 +56,7 @@ pub mod oauth;
 mod offline;
 pub mod organisation;
 pub mod outlook_colors;
+pub mod own_record;
 pub mod pictures;
 pub mod pop;
 pub mod protected;

@@ -379,6 +379,22 @@ impl Endpoint {
         self.build(Method::Delete, &url, &[("If-Match", etag)], Vec::new())
     }
 
+    /// `GET` of a file of the owner's storage, of at most `most` bytes.
+    pub fn get_file(&self, url: &str, most: usize) -> Result<HttpRequest, RequestError> {
+        self.build(Method::Get, url, &[("Accept", "application/json, */*;q=0.1")], Vec::new()).map(|r| r.with_response_limit(most))
+    }
+
+    /// `PUT` of a JSON file of the owner's storage: over the one that has exactly the entity-tag
+    /// `over` (`If-Match`), or only where nothing is yet (`If-None-Match: *`). Never without a
+    /// condition.
+    pub fn put_file(&self, url: &str, over: Option<&str>, body: &[u8]) -> Result<HttpRequest, RequestError> {
+        if over.is_some_and(|etag| !mailcraft_model::dav_down::valid_entity_tag(etag)) {
+            return Err(RequestError::Invalid);
+        }
+        let condition = over.map_or(("If-None-Match", "*"), |etag| ("If-Match", etag));
+        self.build(Method::Put, url, &[("Content-Type", "application/json"), condition], body.to_vec())
+    }
+
     fn inside(&self, collection: &str, resource: &str) -> Result<String, RequestError> {
         let url = self.resolve(resource)?;
         if self.origin.is_within(collection, &url) { Ok(url) } else { Err(HrefError::OffCollection.into()) }

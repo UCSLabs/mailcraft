@@ -199,6 +199,14 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   which account it is is read, the rest is kept as the file has it (`Account::as_written`) and
   written back so in every form, and nothing here sends, receives or changes its settings: going
   back to the version before, after an update that didn't start, loses nothing of it.
+- **The owner's own lists on their server** (`mailcraft_model::own_record`, `mailcraft_net::own_record`): the
+  autocorrect list and the custom dictionary are the window's settings, and beside them is a record of what was
+  added, changed or removed when. The window notes what changed (`crates/ui-egui/src/own_record.rs`), the host
+  reads the server's copy, merges entry by entry (the newest change wins; a removal is an entry too) and writes it
+  back on condition that nobody else did meanwhile, and the lists then say what the record says. Where the record
+  is kept is behind one small interface (`own_record::Shelf`: read, and write over what was read), of which there
+  is one so far: a file in the server's file storage. A part of the record this version doesn't know is kept as
+  it is, so that a later version can add parts.
 - **A mailbox can be kept encrypted on disk** (off unless its owner turns it on in File › Info;
   `crates/engine/src/store_seal.rs`). The file then begins `MailCraft sealed`, which every
   MailCraft before calls one from a newer version, and holds the same records, each sealed with

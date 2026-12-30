@@ -207,7 +207,7 @@ fn fold(c: char) -> char {
 }
 
 /// One kind of apostrophe, and one kind of space.
-fn plain(c: char) -> char {
+pub(crate) fn plain(c: char) -> char {
     match c {
         '\u{2019}' | '\u{02bc}' => '\'',
         '\u{a0}' | '\u{202f}' => ' ',
@@ -231,13 +231,13 @@ fn one_line(text: &str, most: usize) -> bool {
 }
 
 /// Whether `replace` is fit to be a text to replace.
-fn replaceable(replace: &str) -> bool {
+pub(crate) fn replaceable(replace: &str) -> bool {
     let ends = |c: Option<char>| c.is_some_and(of_word);
     one_line(replace, MAX_REPLACE) && ends(replace.chars().next()) && ends(replace.chars().next_back())
 }
 
 /// The pair as it is kept: without spaces around, and fit to be.
-fn clean(replace: &str, with: &str) -> Result<Entry, Refused> {
+pub(crate) fn clean(replace: &str, with: &str) -> Result<Entry, Refused> {
     let (replace, with) = (replace.trim(), with.trim());
     if !replaceable(replace) {
         return Err(Refused::Replace);
@@ -257,7 +257,7 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 /// Whether the starting list has this very pair.
-fn starts_with(replace: &str, with: &str) -> bool {
+pub(crate) fn starts_with(replace: &str, with: &str) -> bool {
     STARTER.iter().any(|(r, w)| same(r, replace) && same(w, with))
 }
 
@@ -376,6 +376,29 @@ impl List {
         Arc::make_mut(&mut self.removed).push(replace.to_string());
     }
 
+    /// The texts of a starting list that the owner removed.
+    pub(crate) fn removed(&self) -> impl Iterator<Item = &str> {
+        self.removed.iter().map(String::as_str)
+    }
+
+    /// Have the pair as the starting list has it, also where the owner's own entry was.
+    pub(crate) fn set_starter(&mut self, replace: &str, with: &str) -> Result<Set, Refused> {
+        if let Some(at) = self.place(&key(replace), replace)
+            && self.at(at).is_some_and(|e| !e.starter)
+        {
+            Arc::make_mut(&mut self.kept).remove(at);
+        }
+        self.take(replace, with, true)
+    }
+
+    /// Take `replace` out, and where it is of a `starter` list have it not come back.
+    pub(crate) fn remove_for_good(&mut self, replace: &str, starter: bool) {
+        self.remove(replace);
+        if starter {
+            self.forget(replace);
+        }
+    }
+
     /// Take in what the owner did to `newer`, another list that began as this one did: what they
     /// put in it, as much as there is room for, and what they removed of the starting list.
     pub fn join(&mut self, newer: &List) {
@@ -383,8 +406,7 @@ impl List {
             let _ = self.set(&entry.replace, &entry.with);
         }
         for replace in newer.removed.iter() {
-            self.remove(replace);
-            self.forget(replace);
+            self.remove_for_good(replace, true);
         }
     }
 

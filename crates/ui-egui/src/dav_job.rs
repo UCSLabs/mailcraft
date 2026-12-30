@@ -107,6 +107,9 @@ pub(crate) struct DavSync {
     /// (nothing is sent again, so no lockout) until it has other passwords or settings, or for
     /// [`REFUSED_FOR`].
     pub(crate) refused: HashMap<Id, (u64, f64)>,
+    /// For each account whose server took what it was given this session, and has refused none of it
+    /// since: such a hash of it.
+    fine: HashMap<Id, u64>,
     /// For each account whose last job (of its contacts, when `true`) needed a password it wasn't
     /// given: such a hash of what it was given. Its back-off ends as soon as the account has other
     /// passwords.
@@ -175,6 +178,11 @@ impl DavSync {
     /// Whether more of the account's calendars (or its `contacts`) is to come soon.
     pub(crate) fn arriving(&self, account: Id, contacts: bool) -> bool {
         self.more.get(&(account, contacts)).is_some_and(|runs| *runs <= MOST_SOON)
+    }
+
+    /// Whether the account's server took `passwords` this session, asked under `identity`.
+    pub(crate) fn is_fine(&self, account: Id, identity: &str, passwords: &HashMap<String, (String, bool)>) -> bool {
+        self.fine.get(&account).is_some_and(|fine| *fine == self.mark(identity, passwords))
     }
 
     /// A keyed hash of the passwords a job was given (by origin) and the settings it was asked
@@ -485,6 +493,12 @@ impl MailApp {
             }
         }
         let now = now_ms();
+        if !refusing.is_empty() || problem == DavProblem::WrongPassword {
+            self.dav.fine.remove(&account);
+        } else if !signed_in.is_empty() {
+            let mark = self.dav.mark(&sent_under, &sent);
+            self.dav.fine.insert(account, mark);
+        }
         self.dav.needed.remove(&(account, contacts));
         if problem == DavProblem::NeedsPassword {
             let mark = self.dav.mark(&sent_under, &sent);

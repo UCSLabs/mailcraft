@@ -145,4 +145,5 @@ crates/ui-egui/src/advanced_search.rs 1  # the Advanced Find form's body field (
 crates/ui-egui/src/alerts.rs 1  # a desktop alert's body text
 crates/net/src/dav.rs 1  # an HTTP request's or reply's bytes, not a message's
 crates/net/src/graph/contacts.rs 4  # a Graph request's or reply's body (JSON), not a message's
+crates/net/src/own_record.rs 1  # the file of the owner's lists on their server, not a message's
 crates/ui-egui/src/spelling_dialog.rs 1  # the owner's own draft being checked for spelling (not a received message)
