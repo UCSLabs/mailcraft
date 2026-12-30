@@ -65,6 +65,8 @@ fn what_is_no_emphasis_stays_as_it_was_written() {
         "* _ *_",
         "cafe\u{301}_report_",
         "_report_\u{301}",
+        "\u{915}\u{93c}_report_",
+        "_report_\u{93f}",
     ] {
         assert_eq!(mail_text_blocks(text), text_blocks(text), "{text:?}");
     }

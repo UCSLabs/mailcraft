@@ -91,6 +91,12 @@ pub fn is_joiner(c: char) -> bool {
     matches!(c, '\u{200c}' | '\u{200d}')
 }
 
+/// Whether `c` goes with the character before it, as one letter with it (a grapheme cluster,
+/// Unicode's UAX #29): an accent or a vowel sign written as a character of its own, in any script.
+pub fn is_part_of_a_letter(c: char) -> bool {
+    !c.is_ascii() && !c.is_control() && ['a', c].iter().collect::<String>().graphemes(true).count() == 1
+}
+
 /// A name as it is kept: one line (a line break, a tab or any other white space parts words, and
 /// words are parted by one space), without control characters or the characters Unicode marks as
 /// showing nothing (a joiner inside a word and one variation selector after a character stay),

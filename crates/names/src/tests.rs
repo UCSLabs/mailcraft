@@ -452,6 +452,16 @@ fn is_clean(name: &str) -> bool {
     })
 }
 
+#[test]
+fn an_accent_of_any_script_goes_with_its_letter() {
+    for c in ['\u{301}', '\u{93c}', '\u{94d}', '\u{93f}', '\u{5b4}', '\u{64e}', '\u{e31}', '\u{3099}', '\u{200d}'] {
+        assert!(is_part_of_a_letter(c), "{c:?}");
+    }
+    for c in ['a', ' ', '\n', '\r', '_', 'é', 'क', '।', '؟', '。', '“', '😀', '\u{85}'] {
+        assert!(!is_part_of_a_letter(c), "{c:?}");
+    }
+}
+
 proptest! {
     #[test]
     fn incoming_names_are_clean_short_and_stay_as_they_are(text in name_text(), max in 0usize..40) {

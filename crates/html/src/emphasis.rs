@@ -3,7 +3,8 @@
 //! `*bold*` and `_italic_` in a message of plain text, as people write them and as mail programs
 //! write a formatted text that they send without its formatting.
 
-use crate::text::is_accent;
+use mailcraft_names::is_part_of_a_letter;
+
 use crate::{Block, Span, text_blocks};
 
 /// The longest text one pair of marks is read around, in characters: a heading or a sentence, not a page.
@@ -76,7 +77,7 @@ fn tokens(spans: &[Span]) -> Vec<Token> {
             } else if c.is_alphanumeric() {
                 token.dot = dot.or(token.dot);
             }
-            if token.address.is_none() && span.link.is_none() && !before.is_some_and(continues_a_word) && begins_an_address(&span.text, at) {
+            if token.address.is_none() && span.link.is_none() && begins_an_address(&span.text, at) && !before.is_some_and(continues_a_word) {
                 token.address = Some(here);
             }
             before = Some(c);
@@ -94,9 +95,9 @@ fn begins_an_address(text: &str, at: usize) -> bool {
     ["https://", "http://", "www."].iter().any(|p| rest.get(..p.len()).is_some_and(|r| r.eq_ignore_ascii_case(p.as_bytes())))
 }
 
-/// Whether `c` is part of a word, an accent written as a character of its own included.
+/// Whether `c` is part of a word, an accent written as a character of its own included, in any script.
 fn continues_a_word(c: char) -> bool {
-    c.is_alphanumeric() || is_accent(c)
+    c.is_alphanumeric() || is_part_of_a_letter(c)
 }
 
 fn is_mark(c: char) -> bool {
