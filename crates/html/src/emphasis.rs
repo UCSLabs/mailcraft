@@ -51,8 +51,11 @@ struct Mark {
 }
 
 /// What stands between two spaces, as the marks in it are read. Places are bytes of the paragraph.
+#[derive(Default)]
 struct Token {
+    start: usize,
     end: usize,
+    marked: bool,
     /// Where a web address begins that isn't a link (too long for one): what follows is its own.
     address: Option<usize>,
     /// The last `.` that a letter or a digit comes after: up to it a mark is inside the name of a
@@ -60,23 +63,30 @@ struct Token {
     dot: Option<usize>,
 }
 
-/// The tokens of a paragraph, in order, read once: however long they are, no mark looks ahead.
+/// The tokens of a paragraph that say something of a mark in them, in order, read once: however long
+/// they are, no mark looks ahead.
 fn tokens(spans: &[Span]) -> Vec<Token> {
     let mut found = Vec::new();
-    let mut token = Token { end: 0, address: None, dot: None };
+    let mut token = Token::default();
+    let mut ends = |token: Token| {
+        if token.marked && (token.address.is_some() || token.dot.is_some()) {
+            found.push(token);
+        }
+    };
     let (mut offset, mut dot, mut before) = (0, None, None);
     for span in spans {
         for (at, c) in span.text.char_indices() {
             let here = offset + at;
             if c.is_whitespace() {
                 token.end = here;
-                found.push(std::mem::replace(&mut token, Token { end: 0, address: None, dot: None }));
+                ends(std::mem::replace(&mut token, Token { start: here, ..Token::default() }));
                 dot = None;
             } else if c == '.' {
                 dot = Some(here);
             } else if c.is_alphanumeric() {
                 token.dot = dot.or(token.dot);
             }
+            token.marked |= is_mark(c);
             if token.address.is_none() && span.link.is_none() && begins_an_address(&span.text, at) && !before.is_some_and(continues_a_word) {
                 token.address = Some(here);
             }
@@ -85,7 +95,7 @@ fn tokens(spans: &[Span]) -> Vec<Token> {
         offset += span.text.len();
     }
     token.end = offset;
-    found.push(token);
+    ends(token);
     found
 }
 
@@ -170,7 +180,7 @@ fn marks(spans: &[Span]) -> Vec<Mark> {
             if is_mark(c) {
                 let here = offset + at;
                 while tokens.next_if(|t| t.end <= here).is_some() {}
-                let token = tokens.peek();
+                let token = tokens.peek().filter(|t| t.start <= here);
                 if token.is_some_and(|t| t.address.is_some_and(|from| from < here)) {
                     (before, letters, words) = (Some(c), letters + 1, words + 1);
                     continue;

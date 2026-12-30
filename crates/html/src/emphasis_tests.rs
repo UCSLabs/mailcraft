@@ -127,6 +127,9 @@ fn a_mark_inside_a_long_name_or_address_is_part_of_it() {
     }
     let spans = mail_text_blocks(&format!("*Now*: https://example.org/{} _then_.", "x".repeat(2050))).remove(0).spans;
     assert!(spans.iter().any(|s| s.bold && s.text == "Now") && spans.iter().any(|s| s.italic && s.text == "then"));
+    let spans = mail_text_blocks("*Now* a.b _c_.d *then* https://example.org/a_b _x_").remove(0).spans;
+    let marked: Vec<&str> = spans.iter().filter(|s| s.bold || s.italic).map(|s| s.text.as_str()).collect();
+    assert_eq!(marked, ["Now", "then", "x"], "a name or an address says nothing of the words around it");
     let both = mail_text_blocks("*_both_*").remove(0).spans;
     assert!(both.len() == 1 && both[0].bold && both[0].italic && both[0].text == "both");
 }
