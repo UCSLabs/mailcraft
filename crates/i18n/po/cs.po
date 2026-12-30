@@ -21832,6 +21832,12 @@ msgid "Text Highlight Color"
 msgstr "Barva zvýraznění textu"
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "Text files"
+msgstr "Textové soubory"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Text to look for"

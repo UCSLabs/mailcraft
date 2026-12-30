@@ -21767,6 +21767,12 @@ msgid "Text Highlight Color"
 msgstr "Szövegkiemelő szín"
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "Text files"
+msgstr "Szövegfájlok"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Text to look for"

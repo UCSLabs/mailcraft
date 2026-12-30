@@ -405,13 +405,13 @@ impl RichBody {
     /// that wasn't typed just now, and in a link.
     pub fn correction(&self, text: &str, list: &List, language: &str) -> Option<(Place, Correction)> {
         let sel = self.selection;
-        ender(text)?;
+        let ended_by = ender(text)?;
         if list.is_empty() || !sel.is_empty() {
             return None;
         }
         let caret = sel.head;
         let open = self.keyed.map_or(0, |run| run.open(caret));
-        let (start, _) = self.text.paragraph_span(caret)?;
+        let (start, end) = self.text.paragraph_span(caret)?;
         let open = open.min(caret - start);
         if open == 0 {
             return None;
@@ -421,7 +421,8 @@ impl RichBody {
         let correction = list.correction(&before, from > start, open, language)?;
         let place = (caret.checked_sub(correction.chars)?, caret);
         let linked = self.text.slice(place.0, place.1).ok()?.paragraphs().iter().flat_map(|p| &p.runs).any(|run| run.style.link.is_some());
-        (!linked).then_some((place, correction))
+        let next = self.text.slice(caret, end.min(caret.saturating_add(1))).ok()?.text().chars().next();
+        (!linked && !next.is_some_and(|next| auto_correct::runs_on(ended_by, next))).then_some((place, correction))
     }
 
     /// Type `text` as the keyboard does. The word it ends becomes what `as_typed` says, and the
@@ -520,8 +521,9 @@ impl RichBody {
     /// address (`http://`, `https://`, or `www.` which gets `https://`), becomes a link to itself,
     /// as an undo step of its own (Undo leaves the address as text). Punctuation that closes the
     /// sentence around it stays outside the link. Nothing for a word with a link in it already or an
-    /// address [`safe_link`](super::safe_link) refuses. Whether it changed.
-    pub fn auto_link(&mut self) -> Result<bool, ModelError> {
+    /// address [`safe_link`](super::safe_link) refuses. `corrected`: autocorrect just put the word
+    /// there, and the link is part of that step (Undo takes both back). Whether it changed.
+    pub fn auto_link(&mut self, corrected: bool) -> Result<bool, ModelError> {
         let sel = self.selection;
         if !sel.is_empty() || sel.head == 0 {
             return Ok(false);
@@ -538,7 +540,7 @@ impl RichBody {
         }
         let www = url.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("www."));
         let Some(address) = super::safe_link(&if www { format!("https://{url}") } else { url.to_string() }) else { return Ok(false) };
-        self.edit(false, |t, _| t.format(from, to, &Format::Link(Some(address))))?;
+        self.edit(corrected, |t, _| t.format(from, to, &Format::Link(Some(address))))?;
         self.typing = None;
         Ok(true)
     }

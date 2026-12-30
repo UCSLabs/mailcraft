@@ -193,3 +193,65 @@ fn in_a_signature_being_written_too() {
     keys(&mut s, "teh team ");
     assert!(s.doc().unwrap().0.plain().contains("the team "), "{}", s.doc().unwrap().0.plain());
 }
+
+/// The address a correction puts in is a link, and one Undo takes back both.
+#[test]
+fn one_undo_takes_back_a_correction_and_its_link() {
+    let mut s = session();
+    run(&mut s, "autoCorrect.set", json!({"replace": "mysite", "with": "https://example.org"}));
+    let link = |s: &Session| s.compose.as_ref().unwrap().body.text().style_at(6).link;
+    for end in [" ", "\n"] {
+        run(&mut s, "compose.set", json!({"body": ""}));
+        keys(&mut s, &format!("see mysite{end}"));
+        assert!(link(&s).is_some());
+        run(&mut s, "compose.undo", json!({}));
+        assert_eq!((body(&s), link(&s)), (format!("See mysite{end}"), None));
+        run(&mut s, "compose.redo", json!({}));
+        assert!(body(&s).ends_with(&format!("See https://example.org{end}")) && link(&s).is_some());
+    }
+    // An address typed out keeps the link as a step of its own.
+    run(&mut s, "compose.set", json!({"body": ""}));
+    keys(&mut s, "see https://example.net ");
+    assert!(link(&s).is_some());
+    run(&mut s, "compose.undo", json!({}));
+    assert_eq!((body(&s), link(&s)), ("See https://example.net ".into(), None));
+}
+
+#[test]
+fn several_characters_at_once_are_corrected_as_one_by_one() {
+    let mut s = session();
+    let commit = |s: &mut Session, text: &str| {
+        run(s, "compose.type", json!({"text": text, "autoCorrect": true}));
+    };
+    commit(&mut s, "see teh cat, teh.example teh\nteh");
+    assert_eq!(body(&s), "see the cat, teh.example the\nteh");
+    commit(&mut s, " teh");
+    assert_eq!(body(&s), "see the cat, teh.example the\nthe teh");
+    commit(&mut s, ". ");
+    assert_eq!(body(&s), "see the cat, teh.example the\nthe the. ");
+    // Over a selection, and without the keyboard's word as it is.
+    run(&mut s, "compose.select", json!({"from": 0, "to": 11}));
+    commit(&mut s, "teh dog");
+    assert!(body(&s).starts_with("the dog, "));
+    run(&mut s, "compose.set", json!({"body": ""}));
+    run(&mut s, "compose.type", json!({"text": "teh cat "}));
+    assert_eq!(body(&s), "teh cat ");
+}
+
+/// More than there is room for goes in whole or not at all.
+#[test]
+fn several_characters_there_is_no_room_for_change_nothing() {
+    let mut s = session();
+    let long = "x".repeat(mailcraft_model::rich::MAX_CHARS - 6);
+    run(&mut s, "compose.set", json!({"body": long}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    assert!(s.run("compose.type", &json!({"text": "teh cat ", "autoCorrect": true})).is_err());
+    assert_eq!(body(&s), long);
+}
+
+#[test]
+fn a_file_with_only_what_the_list_has_is_taken() {
+    let mut s = session();
+    let file = base64_encode(b"teh\tthe\nnothing here\n");
+    assert_eq!(run(&mut s, "autoCorrect.import", json!({"data": file})), json!({"added": 0, "changed": 0, "leftOut": 1, "entries": 1}));
+}

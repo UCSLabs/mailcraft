@@ -1436,11 +1436,13 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     let mut reveal = ctx.data_mut(|d| d.remove_temp::<bool>(id.with("reveal-spelling")).unwrap_or_default());
     let spelling_locale = (editable && which == Which::Message).then(|| spelling::locale(app, &ctx)).flatten();
     let spelling_time = ctx.input(|input| input.time);
-    let capital_language = if editable && which == Which::Message {
-        spelling_locale.clone().or_else(|| spelling::writing_locale(app, &ctx)).filter(|locale| !locale.is_empty())
-    } else {
-        None
-    };
+    // (A signature has none of its own chosen, and the message behind it has nothing to say of it.)
+    let writing_language = match which {
+        _ if !editable => None,
+        Which::Message => spelling_locale.clone().or_else(|| spelling::writing_locale(app, &ctx)),
+        Which::Signature => spelling::default_locale(app),
+    }
+    .filter(|locale| !locale.is_empty());
 
     // A selected picture is made wider or narrower by any of its four corners: only its outline
     // follows the pointer (every paragraph is laid out again for a new width), from the corner
@@ -1854,7 +1856,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             };
             if let Some(Ask { command, mut params }) = asked {
                 if ["autoCapitalize", "autoCorrect"].iter().any(|k| params.get(*k) == Some(&Value::Bool(true)))
-                    && let Some(language) = &capital_language
+                    && let Some(language) = &writing_language
                 {
                     params["capitalLanguage"] = json!(language);
                 }
@@ -2230,10 +2232,11 @@ fn type_in_cell(app: &mut MailApp, ui: &mut Ui, which: Which, st: &mut State, la
     let (row, cell) = edit.cell;
     let before = table.cell_text(row, cell).unwrap_or_default();
     let mut text = typed.unwrap_or_else(|| before.clone());
-    // A word this frame ended is replaced, as in the message's text (never in a link): a step of
-    // undo to itself, after the one of what was typed.
+    // A word this frame ended is replaced, as in the message's text (never in a link, nor in the
+    // quoted original): a step of undo to itself, after the one of what was typed.
     let caret = out.cursor_range.map_or(0, |r| usize::from(r.primary.index));
-    let as_typed = if resp.lost_focus() || (resp.changed() && table::in_link(&table, edit.cell, &text, caret)) {
+    let theirs = || edit.place >= app.session.correction_reach();
+    let as_typed = if resp.lost_focus() || (resp.changed() && (table::in_link(&table, edit.cell, &text, caret) || theirs())) {
         None
     } else {
         crate::auto_correct::field(app, &ctx, &out, &before, &mut text)

@@ -229,3 +229,19 @@ fn a_long_paragraph_is_looked_at_near_the_caret_alone() {
     keys(&mut b, &teh(), "teh ");
     assert!(b.plain().ends_with("word the "));
 }
+
+/// What stands after the caret already never comes as a key that takes a replacement back.
+#[test]
+fn an_address_whose_end_stands_there_is_left_alone() {
+    let before = |rest: &str, typed: &str| {
+        let mut b = RichBody::from_plain(rest);
+        keys(&mut b, &teh(), typed);
+        b.plain()
+    };
+    assert_eq!(before("example", "teh."), "teh.example");
+    assert_eq!(before("//example.org", "teh:"), "teh://example.org");
+    assert_eq!(before("example", "teh "), "the example");
+    for rest in [" example", "", "\nexample", ") example"] {
+        assert_eq!(before(rest, "teh."), format!("the.{rest}"));
+    }
+}

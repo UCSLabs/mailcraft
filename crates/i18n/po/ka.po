@@ -21800,6 +21800,12 @@ msgid "Text Highlight Color"
 msgstr "მარკერის ფერი"
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "Text files"
+msgstr "ტექსტური ფაილები"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Text to look for"

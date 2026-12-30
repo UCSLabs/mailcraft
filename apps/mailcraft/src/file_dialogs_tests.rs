@@ -33,3 +33,12 @@ fn signature_picker_uses_the_platforms_home_directory() {
     assert_eq!(signature_home(None, None, false), None);
     assert_eq!(signature_home(Some("".into()), None, false), None);
 }
+
+#[test]
+fn the_label_of_an_autocorrect_list_is_translated() {
+    let list = filter_list("autoCorrect", false);
+    let (name, _) = list.first().unwrap();
+    for lang in mailcraft_i18n::Lang::ALL.iter().filter(|l| **l != mailcraft_i18n::Lang::English) {
+        assert_ne!(lang.t(name), *name, "{lang:?}");
+    }
+}

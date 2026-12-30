@@ -49,6 +49,9 @@ pub(crate) enum AfterPick {
     Pst,
 }
 
+/// What the dialog that picks a list to import calls the files it looks for.
+pub const TEXT_FILES: &str = tl_later!("Text files");
+
 impl FileDialogRequest {
     /// Whether the dialog lets the owner pick several files: only to attach them, each in turn.
     pub fn picks_many(&self) -> bool {

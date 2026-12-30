@@ -10,7 +10,7 @@ use mailcraft_spell::HostChecker;
 use serde_json::json;
 
 use super::editor;
-use super::tests::{Window, app, in_the_subject, key, key_with, plain, type_in, window, writing};
+use super::tests::{Window, app, in_the_subject, key, key_with, plain, signature_page, type_in, window, writing};
 use crate::Services;
 
 /// Without what the list has to start with.
@@ -178,9 +178,10 @@ fn a_misspelt_word_is_corrected_from_now_on() {
     crate::auto_correct::always(&mut a, "Teh", "The");
     crate::auto_correct::always(&mut a, "Jhon", "John");
     crate::auto_correct::always(&mut a, "wierd", "weird");
+    crate::auto_correct::always(&mut a, "\u{130}stabul", "\u{130}stanbul");
     let list = &a.session.prefs.auto_correct_list;
     let pairs: Vec<_> = list.iter().map(|e| (e.replace.as_str(), e.with.as_str())).collect();
-    assert_eq!(pairs, [("jhon", "John"), ("teh", "the"), ("wierd", "weird")]);
+    assert_eq!(pairs, [("istabul", "istanbul"), ("jhon", "John"), ("teh", "the"), ("wierd", "weird")]);
 }
 
 #[test]
@@ -471,4 +472,109 @@ fn what_a_command_puts_in_a_cell_stays() {
     keys(&mut h, " ");
     key(&mut h, Key::Tab);
     assert_eq!(cell(&h, 0, 1), "teh teh ");
+}
+
+#[test]
+fn in_the_text_several_words_from_an_input_method() {
+    let mut h = writing();
+    h.event(Event::Ime(egui::ImeEvent::Commit("teh cat, teh ".into())));
+    h.run_steps(2);
+    assert_eq!(plain(&h), "the cat, the ");
+}
+
+/// What stands after the caret already makes an address of the word, as if it were typed.
+#[test]
+fn before_the_end_of_an_address_nothing_is_replaced() {
+    let mut h = in_the_subject();
+    keys(&mut h, "example");
+    key(&mut h, Key::Home);
+    keys(&mut h, "teh.");
+    assert_eq!(subject(&h), "teh.example");
+    key(&mut h, Key::Home);
+    keys(&mut h, "teh ");
+    assert_eq!(subject(&h), "the teh.example");
+    let mut h = in_a_cell(GRID);
+    keys(&mut h, "example");
+    key(&mut h, Key::Home);
+    keys(&mut h, "teh:");
+    assert_eq!(cell(&h, 0, 1), "teh:example");
+}
+
+/// A spelling checker of two languages that finds nothing wrong.
+struct Languages;
+
+impl HostChecker for Languages {
+    fn locales(&self) -> Vec<String> {
+        vec!["en-US".to_string(), "de-DE".to_string()]
+    }
+
+    fn check(&self, _: &str, _: &str) -> Option<Vec<std::ops::Range<usize>>> {
+        Some(Vec::new())
+    }
+
+    fn suggest(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// A signature is written in the language that is the default, whatever the message behind it is in.
+#[test]
+fn a_signature_goes_by_its_own_language() {
+    let typed = |default: &str, message: &str| {
+        let mut h = signature_page();
+        h.state_mut().services.spelling = Some(Box::new(Languages));
+        h.state_mut().ui.spelling_language = default.to_string();
+        let language = editor::id(h.state()).with("spelling-language");
+        h.ctx.data_mut(|d| d.insert_temp(language, message.to_string()));
+        let pos = h.state().hit.rect("signatureBody", 0).unwrap().min + egui::vec2(1.0, 8.0);
+        h.event(Event::PointerMoved(pos));
+        h.step();
+        for pressed in [true, false] {
+            h.event(Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+            h.step();
+        }
+        h.run_steps(1);
+        keys(&mut h, "teh ");
+        h.state().session.signature_edit.as_ref().unwrap().body.plain()
+    };
+    assert_eq!(typed("de-DE", ""), "teh Avery Quinn\nLumen Studio");
+    assert_eq!(typed("de-DE", "en-US"), "teh Avery Quinn\nLumen Studio");
+    assert_eq!(typed("en-US", "de-DE"), "the Avery Quinn\nLumen Studio");
+}
+
+/// The tables of an original made text of the message are somebody else's too.
+#[test]
+fn in_a_cell_of_the_quoted_original_nothing_is_replaced() {
+    let mut a = app();
+    let (account, folder) = (a.session.mailbox.accounts[0].id, a.session.mailbox.inbox().unwrap());
+    let html = "<table><tr><td>Quantity</td><td>Price</td></tr></table>";
+    let m = mailcraft_model::Message {
+        account,
+        folder,
+        from: mailcraft_model::Address::new("Rowan Vale", "rowan@example.org"),
+        subject: "Grid".into(),
+        body: mailcraft_model::Body { text: "Quantity Price".into(), html: Some(html.into()) },
+        ..Default::default()
+    };
+    let id = a.session.mailbox.add_message(m).unwrap();
+    a.execute("mail.reply", json!({"id": id})).unwrap();
+    a.execute("compose.editQuote", json!({})).unwrap();
+    let mut h = window(a);
+    let in_a_table = |h: &Window| {
+        let body = &h.state().session.compose.as_ref().unwrap().body;
+        !body.selection().is_empty() && body.text().table_at(body.selection().start()).is_some()
+    };
+    // (Down the text, to its first cell.)
+    for y in (10u8..250).step_by(10) {
+        if !in_a_table(&h) {
+            press(&mut h, egui::vec2(20.0, f32::from(y)));
+        }
+    }
+    assert!(in_a_table(&h));
+    key(&mut h, Key::End);
+    keys(&mut h, " teh cat teh");
+    assert_eq!(cell(&h, 0, 0), "Quantity teh cat teh");
+    key(&mut h, Key::Tab);
+    h.run_steps(3);
+    assert_eq!(cell(&h, 0, 0), "Quantity teh cat teh", "nor when it is left");
 }

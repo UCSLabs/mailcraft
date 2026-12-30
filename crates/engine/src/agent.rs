@@ -3338,12 +3338,17 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 "import Public keys from a file {to}{what}: Digital signatures from those addresses are then checked with them (they are never marked Verified)"
             )
         }
-        "autoCorrect.set" => format!(
-            "have {} replaced with {} as you type it, in the autocorrect list",
-            quoted(st("replace")),
-            // (All of it: what goes in may be longer than what a question says of a title.)
-            format_args!("\u{201c}{}\u{201d}", clip(st("with"), mailcraft_model::auto_correct::MAX_WITH))
-        ),
+        "autoCorrect.set" => {
+            // (Whether the list has it isn't said: a refusal shows the question to the agent.)
+            let was = Some(st("was").trim()).filter(|was| !was.is_empty() && *was != st("replace").trim());
+            format!(
+                "have {} replaced with {} as you type it, in the autocorrect list{}",
+                quoted(st("replace")),
+                // (All of it: what goes in may be longer than what a question says of a title.)
+                format_args!("\u{201c}{}\u{201d}", clip(st("with"), mailcraft_model::auto_correct::MAX_WITH)),
+                was.map(|was| format!(", and take {} out of the list", quoted(was))).unwrap_or_default()
+            )
+        }
         "autoCorrect.remove" => format!("take {} out of the autocorrect list", quoted(st("replace"))),
         "autoCorrect.import" => "add the entries of a file to the autocorrect list, which changes what you type as you type it".to_string(),
         "autoCorrect.list" | "autoCorrect.export" => "read your autocorrect list".to_string(),

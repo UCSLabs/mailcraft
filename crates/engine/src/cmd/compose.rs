@@ -618,6 +618,19 @@ pub(super) fn plain_quote_start(text: &str) -> Option<usize> {
     best
 }
 
+/// Where an original in HTML that was made text of the message starts, in characters: the line
+/// drawn across above its From line, in whichever interface language wrote it. Also in a draft of
+/// it opened again, which no longer says what the original was. `None` when there is none.
+pub(super) fn html_quote_start(text: &RichText) -> Option<usize> {
+    let lines = text.paragraphs();
+    let from_line = |line: &Paragraph| {
+        let line = line.text();
+        mailcraft_i18n::Lang::ALL.iter().any(|lang| line.trim_start().starts_with(lang.t("From:")))
+    };
+    let at = lines.windows(2).position(|w| matches!(w, [rule, next] if is_rule_line(rule) && from_line(next)))?;
+    Some(lines.iter().take(at).map(|p| p.chars() + 1).sum())
+}
+
 /// The names of the header lines above a quoted original, with their colons, in the interface
 /// language: the recipient reads them as the owner's program wrote them (French puts a narrow
 /// no-break space before the colon: `De\u{202f}:`).

@@ -48,6 +48,9 @@ pub const MAX_FILE: usize = 4 << 20;
 /// How much of what stands before the caret is looked at, in characters: the longest text
 /// replaced, and enough before it to see an address it would be part of.
 pub const CONTEXT: usize = 320;
+/// The longest text put in at the keyboard in one go (an input method's, dictation's) whose words
+/// are looked up, in bytes. A longer one goes in as it is.
+pub const MAX_AT_ONCE: usize = 2_000;
 
 /// What the list has to start with, in English. None is a word, a name or a usual abbreviation,
 /// and what goes in is spelt so in British and in American English (the
@@ -187,11 +190,12 @@ impl Default for List {
     }
 }
 
-/// `c` as it is looked for: in lower case (a character whose lower case is several is as it is),
-/// one kind of apostrophe and one kind of space.
+/// `c` as it is looked for: in lower case (a character whose lower case is several is as it is,
+/// but for the capital of Turkish `i`), one kind of apostrophe and one kind of space.
 fn fold(c: char) -> char {
     match plain(c) {
         c if c.is_ascii() => c.to_ascii_lowercase(),
+        '\u{130}' => 'i',
         c => {
             let mut lower = c.to_lowercase();
             match (lower.next(), lower.next()) {
@@ -407,7 +411,7 @@ impl List {
             match set {
                 Ok(Set::Added) => done.added += 1,
                 Ok(Set::Changed) => done.changed += 1,
-                Ok(Set::Unchanged) => {}
+                Ok(Set::Unchanged) => done.unchanged += 1,
                 Err(_) => done.left_out += 1,
             }
         }
@@ -521,6 +525,22 @@ fn goes_on(c: char) -> bool {
 /// Whether text that goes on with `c` after a full stop or a colon is an address or a name.
 fn joins(c: char) -> bool {
     of_word(c) || matches!(c, '/' | '\\' | '@' | '-' | '_')
+}
+
+/// Whether the text goes on after `ender`, just typed, with `next`, which stands there already: then
+/// the word before it is part of an address or a name, as one that is typed on ([`Run`]).
+pub fn runs_on(ender: char, next: char) -> bool {
+    goes_on(ender) && joins(next)
+}
+
+/// `text`, put in at the keyboard in one go, as the pieces that keys would have made of it: each
+/// character that ends a word by itself, and what stands between them.
+pub fn pieces(text: &str) -> Vec<&str> {
+    if text.is_empty() || text.len() > MAX_AT_ONCE || text.contains('\r') {
+        return vec![text];
+    }
+    let ended = text.split_inclusive(ends_word).filter_map(|part| part.split_at_checked(part.trim_end_matches(ends_word).len()));
+    ended.flat_map(|(word, end)| [word, end]).filter(|piece| !piece.is_empty()).collect()
 }
 
 /// `with`, in the capitals the text was typed in.
@@ -650,5 +670,7 @@ impl<'de> Deserialize<'de> for List {
 pub struct Added {
     pub added: usize,
     pub changed: usize,
+    /// Entries the list had already.
+    pub unchanged: usize,
     pub left_out: usize,
 }

@@ -18068,6 +18068,11 @@ msgid "Text Highlight Color"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/files.rs
+msgid "Text files"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Text to look for"
 msgstr ""

@@ -69,12 +69,14 @@ pub(crate) fn locale(app: &MailApp, ctx: &Context) -> Option<String> {
 
 /// The dictionary choice still names the writing language while checking is off.
 fn chosen_locale(app: &MailApp, ctx: &Context) -> Option<String> {
-    let host = app.services.spelling.as_deref()?;
+    app.services.spelling.as_deref()?;
     let selected = preference(app, ctx);
-    if !selected.is_empty() {
-        return Some(selected);
-    }
-    let languages = host.locales();
+    if selected.is_empty() { default_locale(app) } else { Some(selected) }
+}
+
+/// The writing language of what has no choice of its own: a new message, and a signature.
+pub(crate) fn default_locale(app: &MailApp) -> Option<String> {
+    let languages = app.services.spelling.as_deref()?.locales();
     // The saved default, when this message has not chosen and the host still offers that tag.
     // Off is a choice for this message only, never a saved default.
     let saved = app.ui.spelling_language.as_str();

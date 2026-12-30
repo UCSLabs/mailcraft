@@ -12,7 +12,7 @@
 use egui::text::{CCursor, CCursorRange};
 use egui::widgets::text_edit::{TextEditOutput, TextEditState};
 use egui::{Context, Event, Key, Ui, vec2};
-use mailcraft_model::auto_correct::{CONTEXT, Correction, Entry, List, Run, ends_word};
+use mailcraft_model::auto_correct::{CONTEXT, Correction, Entry, List, Run, ends_word, runs_on};
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -67,18 +67,21 @@ struct Typing {
     replaced: bool,
 }
 
-/// `typed` put after `before`, with the words it ends replaced from `list`.
-fn follow(list: &List, language: &str, before: &[char], typed: &str, run: Option<Run>, as_typed: Vec<char>) -> Typing {
+/// `typed` put between `before` and `next`, with the words it ends replaced from `list`.
+fn follow(list: &List, language: &str, (before, next): (&[char], Option<char>), typed: &str, run: Option<Run>, as_typed: Vec<char>) -> Typing {
     let start = run.unwrap_or_else(|| Run::typed(None, before.len(), 0));
     let mut t = Typing { chars: before.to_vec(), run: start, as_typed, replaced: false };
-    for c in typed.chars() {
+    let mut typed = typed.chars().peekable();
+    while let Some(c) = typed.next() {
         if t.run.takes_back(c) {
             t.chars = std::mem::take(&mut t.as_typed);
             t.run = t.run.back(t.chars.len());
             t.replaced = false;
         }
         let at = t.chars.len();
-        let found = if ends_word(c) { correction(list, language, &t.chars, t.run) } else { None };
+        // (What is typed next takes a replacement back; what stands there already never comes.)
+        let part = typed.peek().is_none() && next.is_some_and(|next| runs_on(c, next));
+        let found = if ends_word(c) && !part { correction(list, language, &t.chars, t.run) } else { None };
         t.chars.push(c);
         t.run = Run::typed(Some(t.run), at, 1);
         if let Some(found) = found {
@@ -137,7 +140,7 @@ pub(crate) fn field(app: &MailApp, ctx: &Context, out: &TextEditOutput, before: 
             let more = was.len() + put.len() == chars.len() && was.get(..start) == Some(head) && was.get(start..) == Some(tail);
             let (run, as_typed) = followed.filter(|f| more && f.run.caret() == start).map(|f| (f.run, f.as_typed)).unzip();
             let list = &app.session.prefs.auto_correct_list;
-            let done = follow(list, &language(app, ctx), head, &typed, run, as_typed.unwrap_or_default());
+            let done = follow(list, &language(app, ctx), (head, tail.first().copied()), &typed, run, as_typed.unwrap_or_default());
             let mut as_typed = None;
             if Some(done.chars.as_slice()) != chars.get(..caret) {
                 let text = |front: &[char]| front.iter().chain(tail).collect::<String>();
@@ -234,10 +237,12 @@ pub(crate) fn left(app: &mut MailApp, out: &TextEditOutput, subject: &str) {
 /// what goes in keeps its capitals where it needs them (`right`: whether a word is spelt right).
 pub(crate) fn always(app: &mut MailApp, word: &str, with: &str) {
     let capitals = |w: &str| w.chars().any(char::is_uppercase) && !w.chars().skip(1).any(char::is_uppercase) || !w.chars().any(char::is_lowercase);
+    // (The capital of Turkish `i` becomes that letter alone, as the list looks for it.)
+    let lower = |w: &str| w.replace('\u{130}', "i").to_lowercase();
     let (mut replace, mut put) = (word.to_string(), with.to_string());
     if capitals(word) {
-        replace = word.to_lowercase();
-        let small = with.to_lowercase();
+        replace = lower(word);
+        let small = lower(with);
         let locale = app.ctx.as_ref().and_then(|ctx| crate::spelling::locale(app, ctx));
         let right = |host: &dyn mailcraft_spell::HostChecker, locale: &str| host.check(locale, &small).is_some_and(|wrong| wrong.is_empty());
         if capitals(with) && app.services.spelling.as_deref().zip(locale).is_some_and(|(host, locale)| right(host, &locale)) {

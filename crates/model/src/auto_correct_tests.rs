@@ -94,13 +94,13 @@ fn a_file_from_another_computer_leaves_the_starting_list_as_it_is() {
     there.remove("waht");
     let mut here = List::default();
     here.remove("teh");
-    assert_eq!(here.add_text(&there.to_text()), Added { added: 2, changed: 0, left_out: 0 });
+    assert_eq!(here.add_text(&there.to_text()), Added { added: 2, unchanged: STARTER.len() - 2, ..Default::default() });
     assert_eq!(own(&here), [("omw", "on my way")]);
     assert!(here.get("teh").unwrap().starter && here.get("waht").unwrap().starter);
     // What the owner has for the same text gives way to the file, their own pair stays theirs.
     here.set("teh", "ten").unwrap();
     here.set("jsut", "just").unwrap();
-    assert_eq!(here.add_text("teh\tthe\njsut\tjust\n"), Added { added: 0, changed: 1, left_out: 0 });
+    assert_eq!(here.add_text("teh\tthe\njsut\tjust\n"), Added { changed: 1, unchanged: 1, ..Default::default() });
     assert!(here.get("teh").unwrap().starter && !here.get("jsut").unwrap().starter);
 }
 
@@ -228,6 +228,12 @@ fn turkish_capitals() {
     let with = |language| l.correction("Istabul", false, 7, language).map(|c| c.with);
     assert_eq!(with("tr-TR").as_deref(), Some("\u{130}stanbul"));
     assert_eq!(with("en").as_deref(), Some("Istanbul"));
+    let dotted = |word: &str, language| l.correction(word, false, 9, language).map(|c| (c.chars, c.with));
+    assert_eq!(dotted("\u{130}stabul", "tr-TR"), Some((7, "\u{130}stanbul".to_string())));
+    assert_eq!(dotted("a \u{130}STABUL", "tr-TR"), Some((7, "\u{130}STANBUL".to_string())));
+    // One written with it in the list is for that alone.
+    let l = list(&[("\u{130}st", "\u{130}stanbul"), ("ist", "Istria")]);
+    assert_eq!((becomes(&l, "\u{130}st"), becomes(&l, "ist")), ("\u{130}stanbul".into(), "Istria".into()));
 }
 
 #[test]
@@ -277,15 +283,26 @@ fn what_ends_a_word() {
 }
 
 #[test]
+fn text_put_in_at_once_is_taken_apart_where_keys_would_end_a_word() {
+    assert_eq!(pieces("teh cat..\n"), ["teh", " ", "cat", ".", ".", "\n"]);
+    assert_eq!(pieces("\u{4f60}\u{597d}\u{ff0c}teh"), ["\u{4f60}\u{597d}", "\u{ff0c}", "teh"]);
+    for whole in ["", "teh", " ", "\r\n", "a\r\nb"] {
+        assert_eq!(pieces(whole), [whole]);
+    }
+    let long = "teh ".repeat(MAX_AT_ONCE);
+    assert_eq!(pieces(&long), [long.as_str()]);
+}
+
+#[test]
 fn a_text_file_goes_out_and_comes_back() {
     let l = list(&[("teh", "the"), ("in teh", "in the"), ("caf", "caf\u{e9}")]);
     let text = l.to_text();
     assert_eq!(text, "caf\tcaf\u{e9}\nin teh\tin the\nteh\tthe\n");
     let mut back = List::empty();
-    assert_eq!(back.add_text(&text), Added { added: 3, changed: 0, left_out: 0 });
+    assert_eq!(back.add_text(&text), Added { added: 3, ..Default::default() });
     assert_eq!(back.to_text(), text);
     let other = "\u{feff}teh\tten\r\n\r\nno tab here\r\n:)\tsmile\r\na\tb\tc\r\ncaf\tcaf\u{e9}\r\n";
-    assert_eq!(back.add_text(other), Added { added: 0, changed: 1, left_out: 3 });
+    assert_eq!(back.add_text(other), Added { added: 0, changed: 1, unchanged: 1, left_out: 3 });
     assert_eq!(back.get("teh").map(|e| e.with.as_str()), Some("ten"));
 }
 

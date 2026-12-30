@@ -9,7 +9,7 @@
 //! Positions count characters of the body's text, a paragraph break being one.
 
 use mailcraft_model::rich::{Align, AsTyped, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Mark, Paragraph, Run, Style, safe_color};
-use mailcraft_model::{ModelError, RichBody, RichText};
+use mailcraft_model::{ModelError, RichBody, RichText, auto_correct};
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_compose};
@@ -24,7 +24,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("compose.select", "Select Text", "Message", select).pure().params(r#"{"from": number, "to"?: number} (to: the caret, default from)"#).when_writing(needs_doc),
         CommandSpec::new("compose.type", "Type", "Message", type_text)
             .pure()
-            .params(r#"{"text": string, "autoList"?: bool, "autoLink"?: bool, "autoCapitalize"?: bool, "autoCorrect"?: bool, "capitalLanguage"?: string} — over the selection, in the formatting at the caret; a line break starts a paragraph (of the same kind; a line break alone in an empty list item ends the list there). "autoList" (the keyboard's, with a space): when the paragraph so far is `* `, `- `, `1. ` or `1) ` in an HTML message and File › Options has Automatic bulleted and numbered lists on, it becomes a list item without the marker, an undo step of its own. "autoLink" (the keyboard's, with a space or line break): a web address just before it (http://, https:// or www.) becomes a link to itself in an HTML message, an undo step of its own. "autoCapitalize" (the keyboard's, with a space or line break): capitalize the first word of a sentence when this option is on, as its own undo step. "autoCorrect" (the keyboard's, with every key, never an agent's): when `text` ends a word (a space, a line end, punctuation) that was typed at the keyboard just now, and the owner's list (`autoCorrect.list`) has it, it is replaced, as an undo step of its own; not in an address, a link or the quoted original. "capitalLanguage" is the writing language's tag for both, or the interface's language when omitted"#)
+            .params(r#"{"text": string, "autoList"?: bool, "autoLink"?: bool, "autoCapitalize"?: bool, "autoCorrect"?: bool, "capitalLanguage"?: string} — over the selection, in the formatting at the caret; a line break starts a paragraph (of the same kind; a line break alone in an empty list item ends the list there). "autoList" (the keyboard's, with a space): when the paragraph so far is `* `, `- `, `1. ` or `1) ` in an HTML message and File › Options has Automatic bulleted and numbered lists on, it becomes a list item without the marker, an undo step of its own. "autoLink" (the keyboard's, with a space or line break): a web address just before it (http://, https:// or www.) becomes a link to itself in an HTML message, an undo step of its own. "autoCapitalize" (the keyboard's, with a space or line break): capitalize the first word of a sentence when this option is on, as its own undo step. "autoCorrect" (the keyboard's, with every key, never an agent's): when `text` ends a word (a space, a line end, punctuation) that was typed at the keyboard just now, and the owner's list (`autoCorrect.list`) has it, it is replaced, as an undo step of its own (an address put in so becomes a link in the same step), and so is each word ended inside a longer `text`, as an input method puts in; not in an address, a link or the quoted original. "capitalLanguage" is the writing language's tag for both, or the interface's language when omitted"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.replaceText", "Replace Text at Position", "Message", replace_text)
             .pure()
@@ -164,6 +164,16 @@ pub(crate) fn spelling_stop(s: &Session) -> usize {
     }
 }
 
+/// Where autocorrect stops in the text being edited: where the spelling check does, and at an
+/// original in HTML that was made text of the message too (Edit Original), which that check reads.
+pub(crate) fn correction_stop(s: &Session) -> usize {
+    let stop = spelling_stop(s);
+    if s.signature_edit.is_some() || !spelling_cuts_at_plain_quote(s) {
+        return stop;
+    }
+    s.compose.as_ref().and_then(|c| super::compose::html_quote_start(c.body.text())).map_or(stop, |at| at.min(stop))
+}
+
 /// A reply or forward MailCraft wrote, so the plain-text opening line in the body is its quoted
 /// original. A new message is not one. An HTML original is not in the body.
 fn spelling_cuts_at_plain_quote(s: &Session) -> bool {
@@ -250,12 +260,20 @@ fn type_text(s: &mut Session, v: &Value) -> CmdResult {
     let correct = s.prefs.auto_correct && p::bool(v, "autoCorrect").unwrap_or(false);
     let language = p::str(v, "capitalLanguage").filter(|tag| !tag.is_empty() && tag.len() <= 63).unwrap_or_else(|| s.interface_language.code());
     if correct {
-        let found = s.doc().and_then(|(b, _)| b.correction(&text, &s.prefs.auto_correct_list, language));
-        // (The quoted original is somebody else's text. It is looked for only when it matters.)
-        let correction = found.filter(|(place, _)| place.1 <= spelling_stop(s)).map(|(_, c)| c);
-        corrected = correction.is_some();
-        let as_typed = AsTyped { correction, capitals: capitalize.then_some(language) };
-        edit(s, &json!({}), |b| b.type_as_keyed(&text, &as_typed))?;
+        // (Several characters at once are an input method's: as if typed one by one, where they fit.)
+        let mut pieces = auto_correct::pieces(&text);
+        let fits = |b: &RichBody| b.text().clone().insert(b.selection().start(), &text, &b.typing_style()).is_ok();
+        if pieces.len() > 1 && !s.doc().is_some_and(|(b, _)| fits(b)) {
+            pieces = vec![text.as_str()];
+        }
+        for piece in pieces {
+            let found = s.doc().and_then(|(b, _)| b.correction(piece, &s.prefs.auto_correct_list, language));
+            // (The quoted original is somebody else's text. It is looked for only when it matters.)
+            let correction = found.filter(|(place, _)| place.1 <= correction_stop(s)).map(|(_, c)| c);
+            corrected = correction.is_some();
+            let as_typed = AsTyped { correction, capitals: capitalize.then_some(language) };
+            edit(s, &json!({}), |b| b.type_as_keyed(piece, &as_typed))?;
+        }
     } else if capitalize {
         edit(s, &json!({}), |b| b.type_with_auto_capitalization(&text, language))?;
     } else {
@@ -270,7 +288,7 @@ fn type_text(s: &mut Session, v: &Value) -> CmdResult {
     // (Enter in an empty list item only ends the list: nothing was typed after a word then.)
     let typed = before.is_some_and(|at| s.doc().is_some_and(|(b, _)| b.selection().head == at + 1));
     if ends_word && (typed || corrected) && p::bool(v, "autoLink").unwrap_or(false) && matches!(s.doc(), Some((_, false))) {
-        edit(s, &json!({}), |b| b.auto_link())?;
+        edit(s, &json!({}), |b| b.auto_link(corrected))?;
     }
     Ok(state(s))
 }

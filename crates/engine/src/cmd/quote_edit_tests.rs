@@ -630,3 +630,46 @@ fn a_cell_of_a_table_in_an_edited_original_takes_new_text() {
     run(&mut s, "compose.undo", json!({}));
     assert_eq!(compose(&s).body.text().table_at(at).unwrap().cell_text(0, 1).unwrap(), "closed");
 }
+
+/// Autocorrect is for what the owner writes, never for the original, also when that is text of
+/// the message, and when a draft of it is opened again.
+#[test]
+fn autocorrect_leaves_an_original_made_text_alone() {
+    let type_at = |s: &mut Session, at: usize| {
+        run(s, "compose.select", json!({"from": at}));
+        for c in " teh ".chars() {
+            run(s, "compose.type", json!({"text": c.to_string(), "autoCorrect": true}));
+        }
+        compose(s).body.plain()
+    };
+    for command in ["mail.reply", "mail.forward"] {
+        for opening in [true, false] {
+            let mut s = session();
+            let id = thread(&mut s, THREAD, Vec::new());
+            run(&mut s, command, json!({"id": id}));
+            run(&mut s, "compose.editQuote", json!({"opening": opening}));
+            for again in [false, true] {
+                if again {
+                    let d = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+                    run(&mut s, "compose.close", json!({}));
+                    run(&mut s, "mail.editDraft", json!({"id": d}));
+                    assert!(compose(&s).quote.is_none());
+                }
+                for words in ["Latest news", "Rowan Vale", "Oldest part"] {
+                    let at = span(&s, words).1;
+                    let plain = type_at(&mut s, at);
+                    assert!(plain.contains(&format!("{words} teh ")), "{command} {again}: {plain}");
+                }
+                let plain = type_at(&mut s, 0);
+                assert!(plain.starts_with(" the "), "{command} {again}: {plain}");
+            }
+        }
+    }
+    // A line drawn across in a message of the owner's own is no original.
+    let mut s = session();
+    run(&mut s, "mail.new", json!({}));
+    run(&mut s, "edit.paste", json!({"html": "<p>Above</p><hr><p>From: here</p>"}));
+    let at = span(&s, "here").1;
+    let plain = type_at(&mut s, at);
+    assert!(plain.contains("here the "), "{plain}");
+}

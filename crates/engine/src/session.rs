@@ -2780,6 +2780,12 @@ impl Session {
         crate::cmd::format::spelling_stop(self)
     }
 
+    /// Where autocorrect stops in the text being edited: at the quoted original of a reply or
+    /// forward, plain or in HTML, that is in that text.
+    pub fn correction_reach(&self) -> usize {
+        crate::cmd::format::correction_stop(self)
+    }
+
     /// The text being edited and whether it is plain: a signature open in the options, else the
     /// message being written.
     pub fn doc(&self) -> Option<(&RichBody, bool)> {

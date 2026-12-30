@@ -90,7 +90,7 @@ fn import(s: &mut Session, v: &Value) -> CmdResult {
     let text = std::str::from_utf8(&bytes).map_err(|_| fail("the file isn't plain text (UTF-8)"))?;
     let mut next: List = s.prefs.auto_correct_list.clone();
     let done = next.add_text(text);
-    if done.added + done.changed == 0 && done.left_out > 0 {
+    if done.added + done.changed + done.unchanged == 0 && done.left_out > 0 {
         return Err(fail("the file has no autocorrect entries: each is a line, with a tab between the text to replace and the text to put in"));
     }
     s.prefs.auto_correct_list = next;

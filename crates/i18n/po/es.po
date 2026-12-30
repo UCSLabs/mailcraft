@@ -21774,6 +21774,12 @@ msgid "Text Highlight Color"
 msgstr "Color de resaltado del texto"
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "Text files"
+msgstr "Archivos de texto"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Text to look for"
