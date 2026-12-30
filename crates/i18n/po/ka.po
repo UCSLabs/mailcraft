@@ -1019,6 +1019,12 @@ msgid "A program on this computer opens the file, with your permissions"
 msgstr "ფაილს ამ კომპიუტერზე არსებული პროგრამა ხსნის, თქვენი უფლებებით"
 
 #. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "A quote is opened and not closed."
+msgstr "ბრჭყალი გახსნილია და არ არის დახურული."
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -1805,6 +1811,12 @@ msgstr "2 წამის შემდეგ"
 #, fuzzy
 msgid "After 5 seconds"
 msgstr "5 წამის შემდეგ"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "After a time from now"
+msgstr "ამ მომენტიდან გარკვეული დროის შემდეგ"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
@@ -3495,6 +3507,12 @@ msgid "Bring in"
 msgstr "შემოტანა"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Bring it back:"
+msgstr "დაბრუნება:"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Bring mail from your GNOME accounts into MailCraft."
@@ -3775,6 +3793,12 @@ msgstr "დარეკვა"
 #, fuzzy
 msgid "Call {number}"
 msgstr "დარეკვა: {number}"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Came back {back}, due {due}"
+msgstr "დაბრუნდა {back}, ვადა {due}"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -4489,6 +4513,12 @@ msgstr "ხელმოწერის ფაილის არჩევა"
 #, fuzzy
 msgid "Choose a category"
 msgstr "აირჩიეთ კატეგორია"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Choose a date and time…"
+msgstr "აირჩიეთ თარიღი და დრო…"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -5649,6 +5679,12 @@ msgid "Current View"
 msgstr "მიმდინარე ხედი"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Custom"
+msgstr "მორგებული"
+
+#. interface
 #: crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Custom Dictionary…"
@@ -5757,7 +5793,7 @@ msgid "Data on this computer"
 msgstr "მონაცემები ამ კომპიუტერზე"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Date"
 msgstr "თარიღი"
@@ -5791,6 +5827,12 @@ msgid "Date and Time"
 msgstr "თარიღი და დრო"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Date format"
+msgstr "თარიღის ფორმატი"
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Date received"
@@ -5813,6 +5855,12 @@ msgstr "დღე"
 #, fuzzy
 msgid "Day by day"
 msgstr "დღეების მიხედვით"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Days"
+msgstr "დღეები"
 
 #. date and time
 #: crates/i18n/src/date.rs
@@ -7175,10 +7223,16 @@ msgid "Enter Password…"
 msgstr "პაროლის შეყვანა…"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Enter a date and a time."
 msgstr "შეიყვანეთ თარიღი და დრო."
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Enter a time from now."
+msgstr "შეიყვანეთ დრო ამ მომენტიდან."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9227,6 +9281,12 @@ msgid "Horizontal Line"
 msgstr "ჰორიზონტალური ხაზი"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Hours"
+msgstr "საათები"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "How do I make an app password?"
@@ -10868,6 +10928,12 @@ msgid "Later keeps this account on IMAP for now. You can switch whenever you lik
 msgstr "„მოგვიანებით“ ამ ანგარიშს ჯერჯერობით IMAP-ზე ტოვებს. გადართვა ნებისმიერ დროს შეგიძლიათ: ბრძანებებში მოძებნეთ „Microsoft Graph-ზე გადასვლა“."
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Later today"
+msgstr "მოგვიანებით დღეს"
+
+#. interface
 #: crates/ui-egui/src/reading/react.rs
 #, fuzzy
 msgid "Laugh"
@@ -11244,6 +11310,12 @@ msgstr "ძებნა… ჯერჯერობით {folders}, {files}, {m
 #, fuzzy
 msgid "Looks like a brand."
 msgstr "ბრენდს ჰგავს."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "Looks like: {example}"
+msgstr "ასე გამოჩნდება: {example}"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -12670,6 +12742,12 @@ msgid "Minimize"
 msgstr "ჩაკეცვა"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Minutes"
+msgstr "წუთები"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -13622,7 +13700,7 @@ msgid "Next message"
 msgstr "შემდეგი წერილი"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Next week"
 msgstr "შემდეგი კვირა"
@@ -14946,6 +15024,12 @@ msgstr "Windows-ზე ამას თაგვის ჰორიზონტ�
 #, fuzzy
 msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
 msgstr "კალენდრის სერვერზე აქედან ჯერჯერობით მხოლოდ შეხვედრის სათაური, დრო, ადგილი, აღწერა, შეხსენება, კატეგორიები, კონფიდენციალურობა და გამეორება შეიცვლება: დანარჩენი შეცვალეთ სერვერზე."
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "On a date and time"
+msgstr "თარიღსა და დროს"
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -17979,8 +18063,8 @@ msgstr "ხელახლა ცდა"
 msgid "Retry Skipped Messages"
 msgstr "გამოტოვებული წერილების ხელახლა ცდა"
 
-#. command label
-#: crates/engine/src/cmd/snooze.rs
+#. command label, interface
+#: crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Return Now"
 msgstr "ახლავე დაბრუნება"
@@ -17996,6 +18080,18 @@ msgstr "გადადებული ფოსტის დაბრუნე�
 #, fuzzy
 msgid "Return path"
 msgstr "უკუმისამართი"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Returns"
+msgstr "დაბრუნდება"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Returns {when}"
+msgstr "დაბრუნდება {when}"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -20843,8 +20939,8 @@ msgstr "სმარტბარათის PIN"
 msgid "Smartcard {label}"
 msgstr "სმარტ-ბარათი {label}"
 
-#. android, command label
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "გადადება"
@@ -20878,6 +20974,12 @@ msgstr "შეხსენებების გადადება"
 #, fuzzy
 msgid "Snoozed"
 msgstr "გადადებულია"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Snoozed until {when}"
+msgstr "გადადებულია {when}-მდე"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -23020,6 +23122,24 @@ msgstr "საქაღალდე აღარ არსებობს: ა�
 #, fuzzy
 msgid "The folder isn't there."
 msgstr "საქაღალდე არ არსებობს."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format can't have control or direction characters."
+msgstr "ფორმატში არ შეიძლება იყოს მმართველი ან მიმართულების სიმბოლოები."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format is longer than {n} characters."
+msgstr "ფორმატი {n} სიმბოლოზე გრძელია."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format needs the day (d) and the month (M)."
+msgstr "ფორმატს სჭირდება დღე (d) და თვე (M)."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -26278,6 +26398,12 @@ msgstr "MailCraft-ის ამ ვერსიას მისამართ�
 msgid "This was copied from another mailbox than the one open now"
 msgstr "ეს სხვა საფოსტო ყუთიდან დაკოპირდა და არა იმ ყუთიდან, რომელიც ახლა ღიაა"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "This weekend"
+msgstr "ამ შაბათ-კვირას"
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -26355,7 +26481,7 @@ msgid "Tighter Spacing"
 msgstr "ვიწრო დაშორება"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Time"
 msgstr "დრო"
@@ -26605,7 +26731,7 @@ msgid "Token address"
 msgstr "ტოკენის მისამართი"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "ხვალ"
@@ -26813,6 +26939,12 @@ msgstr "ტიპი"
 #, fuzzy
 msgid "Type * or - for bullets, 1. or 1) for numbers, then a space"
 msgstr "აკრიფეთ * ან - ბურთულებისთვის, 1. ან 1) ნომრებისთვის, შემდეგ კი შორისი"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "Type a format."
+msgstr "აკრიფეთ ფორმატი."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -29620,6 +29752,12 @@ msgstr "ფოსტის შემოწმება, განახლებ
 msgid "choose a time within a year"
 msgstr "აირჩიეთ დრო ერთი წლის ფარგლებში"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "choose a time within five years"
+msgstr "აირჩიეთ დრო ხუთი წლის ფარგლებში"
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -29739,6 +29877,12 @@ msgstr "სერვერთან {host} დაკავშირება ვ
 #, fuzzy
 msgid "credentials, keychain, login, log in, stay signed in"
 msgstr "ავტორიზაციის მონაცემები, გასაღებების საცავი, keychain, ლოგინი, შესვლა, სისტემაში დარჩენა"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "d, dd: day · ddd, dddd: the day's name · M, MM: month · MMM, MMMM: the month's name · yy, yyyy: year · h, hh: hour (1–12) · H, HH: hour (0–23) · mm: minutes · tt: AM or PM"
+msgstr "d, dd: დღე · ddd, dddd: დღის სახელი · M, MM: თვე · MMM, MMMM: თვის სახელი · yy, yyyy: წელი · h, hh: საათი (1–12) · H, HH: საათი (0–23) · mm: წუთები · tt: AM ან PM"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
@@ -31775,8 +31919,8 @@ msgstr "ამ სერიას მოსანიშნი დღე არ �
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "ეს ნაბიჯი ცვლის წერილს, რომელიც დასაწერად გახსნილია: ჯერ დახურეთ"
 
-#. what a command says
-#: crates/engine/src/cmd/send_later.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "that time has passed: choose a time in the future"
 msgstr "ეს დრო უკვე გავიდა: აირჩიეთ მომავალი დრო"
@@ -36622,6 +36766,12 @@ msgstr "{why}: გაგზავნეთ ეს წერილი სხვ�
 #, fuzzy
 msgid "ΔLines"
 msgstr "Δსტრ."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "“{letters}” isn't one of the letters below. Put other text in quotes."
+msgstr "„{letters}“ ქვემოთ მოცემულ ასოებში არ არის. სხვა ტექსტი ბრჭყალებში ჩასვით."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

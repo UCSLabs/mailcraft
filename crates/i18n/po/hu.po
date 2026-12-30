@@ -1022,6 +1022,12 @@ msgid "A program on this computer opens the file, with your permissions"
 msgstr "A fájlt egy ezen a számítógépen lévő program nyitja meg, az Ön jogosultságaival"
 
 #. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "A quote is opened and not closed."
+msgstr "Egy idézőjel nincs bezárva."
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -1806,6 +1812,12 @@ msgstr "2 másodperc után"
 #, fuzzy
 msgid "After 5 seconds"
 msgstr "5 másodperc után"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "After a time from now"
+msgstr "Mostantól számított idő múlva"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
@@ -3494,6 +3506,12 @@ msgid "Bring in"
 msgstr "Hozzátok be!"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Bring it back:"
+msgstr "Visszahozás:"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Bring mail from your GNOME accounts into MailCraft."
@@ -3774,6 +3792,12 @@ msgstr "Hívás"
 #, fuzzy
 msgid "Call {number}"
 msgstr "{number} hívása"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Came back {back}, due {due}"
+msgstr "Visszatért: {back}, esedékes volt: {due}"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -4486,6 +4510,12 @@ msgstr "Aláírásfájl kiválasztása"
 #, fuzzy
 msgid "Choose a category"
 msgstr "Válasszon egy kategóriát"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Choose a date and time…"
+msgstr "Dátum és idő választása…"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -5644,6 +5674,12 @@ msgid "Current View"
 msgstr "Jelenlegi nézet"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Custom"
+msgstr "Egyéni"
+
+#. interface
 #: crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Custom Dictionary…"
@@ -5752,7 +5788,7 @@ msgid "Data on this computer"
 msgstr "Adatok a számítógépről"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Date"
 msgstr "Dátum"
@@ -5784,6 +5820,12 @@ msgid "Date and Time"
 msgstr "Dátum és idő"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Date format"
+msgstr "Dátumformátum"
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Date received"
@@ -5806,6 +5848,12 @@ msgstr "Nap"
 #, fuzzy
 msgid "Day by day"
 msgstr "Naponta"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Days"
+msgstr "Napok"
 
 #. date and time
 #: crates/i18n/src/date.rs
@@ -7164,10 +7212,16 @@ msgid "Enter Password…"
 msgstr "Jelszó megadása…"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Enter a date and a time."
 msgstr "Adjon meg dátumot és időpontot."
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Enter a time from now."
+msgstr "Adjon meg egy mostantól számított időt."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9208,6 +9262,12 @@ msgid "Horizontal Line"
 msgstr "Vízszintes vonal"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Hours"
+msgstr "Órák"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "How do I make an app password?"
@@ -10849,6 +10909,12 @@ msgid "Later keeps this account on IMAP for now. You can switch whenever you lik
 msgstr "A Később lehetőség egyelőre megtartja az IMAP-kapcsolatot. A Váltás Microsoft Graphra parancsot később bármikor megkeresheti és elindíthatja."
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Later today"
+msgstr "Ma később"
+
+#. interface
 #: crates/ui-egui/src/reading/react.rs
 #, fuzzy
 msgid "Laugh"
@@ -11225,6 +11291,12 @@ msgstr "{folders}, {files}, {messages} eddig"
 #, fuzzy
 msgid "Looks like a brand."
 msgstr "Márkának tűnik."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "Looks like: {example}"
+msgstr "Így néz ki: {example}"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -12651,6 +12723,12 @@ msgid "Minimize"
 msgstr "Kis méret"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Minutes"
+msgstr "Percek"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -13599,7 +13677,7 @@ msgid "Next message"
 msgstr "Következő üzenet"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Next week"
 msgstr "Jövő héten"
@@ -14923,6 +15001,12 @@ msgstr "Windows alatt a vízszintes egérgörgő is működik"
 #, fuzzy
 msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
 msgstr "Naptárkiszolgálón innen egyelőre csak a találkozó címe, ideje, helye, leírása, emlékeztetője, kategóriái, adatvédelme és ismétlődése módosítható: a többit módosítsa a kiszolgálón."
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "On a date and time"
+msgstr "Adott dátumkor és időpontban"
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -17950,8 +18034,8 @@ msgstr "Újra"
 msgid "Retry Skipped Messages"
 msgstr "Átugrott üzenetek újrapróbálása"
 
-#. command label
-#: crates/engine/src/cmd/snooze.rs
+#. command label, interface
+#: crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Return Now"
 msgstr "Vissza!"
@@ -17967,6 +18051,18 @@ msgstr "Visszaküldöm a Snoozed Mailt"
 #, fuzzy
 msgid "Return path"
 msgstr "Visszaút"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Returns"
+msgstr "Visszatér"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Returns {when}"
+msgstr "Visszatér: {when}"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -20810,8 +20906,8 @@ msgstr "Intelligens kártya PIN-kódja"
 msgid "Smartcard {label}"
 msgstr "Intelligens kártya: {label}"
 
-#. android, command label
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "Szundi"
@@ -20845,6 +20941,12 @@ msgstr "Snooze emlékeztetők"
 #, fuzzy
 msgid "Snoozed"
 msgstr "Szundikáltak"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Snoozed until {when}"
+msgstr "Elhalasztva eddig: {when}"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -22987,6 +23089,24 @@ msgstr "A mappa már nem létezik: válasszon másikat"
 #, fuzzy
 msgid "The folder isn't there."
 msgstr "Nincs ott a mappa."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format can't have control or direction characters."
+msgstr "A formátum nem tartalmazhat vezérlő- vagy írásirány-karaktereket."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format is longer than {n} characters."
+msgstr "A formátum hosszabb {n} karakternél."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format needs the day (d) and the month (M)."
+msgstr "A formátumban szerepelnie kell a napnak (d) és a hónapnak (M)."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -26246,6 +26366,12 @@ msgstr "A MailCraft ezen verziója nem tud címlistában keresni"
 msgid "This was copied from another mailbox than the one open now"
 msgstr "Ez egy másik postafiókból lett másolva, mint ami most meg van nyitva"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "This weekend"
+msgstr "Ezen a hétvégén"
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -26323,7 +26449,7 @@ msgid "Tighter Spacing"
 msgstr "Szorosabb szúrás"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Time"
 msgstr "Idő"
@@ -26571,7 +26697,7 @@ msgid "Token address"
 msgstr "Tokencím"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "Holnap"
@@ -26779,6 +26905,12 @@ msgstr "Típus"
 #, fuzzy
 msgid "Type * or - for bullets, 1. or 1) for numbers, then a space"
 msgstr "Felsoroláshoz írjon * vagy -, számozáshoz 1. vagy 1) jelet, majd szóközt"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "Type a format."
+msgstr "Írjon be egy formátumot."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -29580,6 +29712,12 @@ msgstr "levelek ellenőrzése, frissítés, időköz, perc, milyen gyakran"
 msgid "choose a time within a year"
 msgstr "válasszon egy évnyi időn belüli időpontot"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "choose a time within five years"
+msgstr "válasszon egy öt éven belüli időpontot"
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -29699,6 +29837,12 @@ msgstr "nem érhető el ez a kiszolgáló: {host}. Ok: {reason}"
 #, fuzzy
 msgid "credentials, keychain, login, log in, stay signed in"
 msgstr "hitelesítő adatok, kulcskarika, jelszó, belépés, bejelentkezés, bejelentkezve maradok"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "d, dd: day · ddd, dddd: the day's name · M, MM: month · MMM, MMMM: the month's name · yy, yyyy: year · h, hh: hour (1–12) · H, HH: hour (0–23) · mm: minutes · tt: AM or PM"
+msgstr "d, dd: nap · ddd, dddd: a nap neve · M, MM: hónap · MMM, MMMM: a hónap neve · yy, yyyy: év · h, hh: óra (1–12) · H, HH: óra (0–23) · mm: perc · tt: de. vagy du."
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
@@ -31735,8 +31879,8 @@ msgstr "annak a sorozatnak nincs kijelölhető napja"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "ez a lépés egy írásra megnyitott üzenetet módosít: előbb zárja be"
 
-#. what a command says
-#: crates/engine/src/cmd/send_later.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "that time has passed: choose a time in the future"
 msgstr "ez az időpont elmúlt: válasszon jövőbeli időpontot"
@@ -36582,6 +36726,12 @@ msgstr "{why}: küldje ezt az üzenetet egy másik fiókból, vagy mentse piszko
 #, fuzzy
 msgid "ΔLines"
 msgstr "ΔSorok"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "“{letters}” isn't one of the letters below. Put other text in quotes."
+msgstr "A(z) „{letters}” nem szerepel az alábbi betűk között. Az egyéb szöveget tegye idézőjelbe."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

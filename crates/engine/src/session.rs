@@ -1216,6 +1216,19 @@ pub enum ListDates {
     Date,
     /// The whole date and the time, always.
     DateTime,
+    /// The owner's own format ([`Prefs::list_date_format`]), always.
+    Custom,
+}
+
+fn lenient_list_dates<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ListDates, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(ListDates::deserialize(value).unwrap_or_default())
+}
+
+fn lenient_date_format<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    let usable = value.as_str().filter(|f| crate::date_format::DateFormat::parse(f).is_ok());
+    Ok(usable.unwrap_or(crate::date_format::DATE_FORMAT_DEFAULT).to_string())
 }
 
 /// Preferences the engine acts on (File › Options); the front end saves them between runs.
@@ -1231,8 +1244,14 @@ pub struct Prefs {
     /// ([`Prefs::follow_conventions`]). `None`: settings saved before this was kept.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock_chosen: Option<bool>,
-    /// How the message list says when each message came (#2868).
+    /// How the message list says when each message came (#2868). One this program doesn't know
+    /// reads as [`ListDates::Auto`], so that no other setting is lost with it.
+    #[serde(deserialize_with = "lenient_list_dates")]
     pub list_dates: ListDates,
+    /// The format of [`ListDates::Custom`] ([`crate::date_format`]). One that can't be used
+    /// reads as the default.
+    #[serde(deserialize_with = "lenient_date_format")]
+    pub list_date_format: String,
     /// The same for the first day of the week.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub week_start_chosen: Option<bool>,
@@ -1382,6 +1401,7 @@ impl Default for Prefs {
             week_start: Weekday::Sun,
             clock_chosen: None,
             list_dates: ListDates::Auto,
+            list_date_format: crate::date_format::DATE_FORMAT_DEFAULT.into(),
             week_start_chosen: None,
             work_days: vec![Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri],
             work_start: 8,
@@ -1816,6 +1836,10 @@ pub struct Session {
     /// as new as the first (#566). Let go of with the run's last piece (an Inbox pass's: its own),
     /// a run that ends without it ([`Session::end_run_unfinished`]), an undo, or another mailbox.
     pub(crate) run_had: std::collections::HashMap<Id, std::collections::HashSet<String>>,
+    /// Messages the answer being taken in brought that are new here but no new mail (a folder's
+    /// first download, one read afresh): what is snoozed doesn't come back for them
+    /// ([`crate::cmd::snooze::after`], #949).
+    pub(crate) filled: Vec<Id>,
     /// Messages of Microsoft and JMAP accounts the server wouldn't give whole this session (or, for
     /// JMAP, said it no longer has), by account and server id: the background passes them over
     /// (opening one still asks). Never saved.
@@ -2311,6 +2335,7 @@ impl Session {
             ews_run_cut: Default::default(),
             ews_run_read: Default::default(),
             run_had: Default::default(),
+            filled: Default::default(),
             graph_unfetchable: Default::default(),
             kept_for_now: Default::default(),
             openings: 0,
@@ -3103,6 +3128,13 @@ impl Session {
         self.due_rules.checked()
     }
 
+    /// The earliest Return time later than `after` that a snoozed message waits for (#949), if one
+    /// does: for the window to wake by. Cheap at every frame, as the rules' turn is.
+    pub fn next_return(&mut self, after: Timestamp) -> Option<Timestamp> {
+        self.due_rules.update(&self.mailbox.messages);
+        self.due_rules.next_return(after)
+    }
+
     /// After a command changed the mailbox, before the revision moves on: when nothing the list
     /// is built from changed with the messages it changed (at most `MOST` of them; the same
     /// messages, in the same folders, with the same dates, subjects, senders, pins, importance,
@@ -3150,6 +3182,10 @@ impl Session {
                 || (was.flag != now.flag && self.sorts_by(SortBy::Flag))
                 || (self.sorts_by(SortBy::Attachments) && crate::columns::sorts_with_files(was) != crate::columns::sorts_with_files(now))
             {
+                return None;
+            }
+            // On top of a list by date while it has come back and isn't read (#949).
+            if self.view.sort == SortBy::Date && was.came_back() != now.came_back() {
                 return None;
             }
             if was.read != now.read {
@@ -3205,6 +3241,8 @@ impl Session {
             && mailcraft_model::search::Query::parse(&self.view.search).is_empty()
             // Arranged by Read, the opened message belongs elsewhere in the rows now (#2828).
             && !self.sorts_by(SortBy::Read)
+            // So does snoozed mail that came back, on top of a date-sorted list until read (#949).
+            && !(self.view.sort == SortBy::Date && old.came_back())
             && self.list_cache.as_ref().is_some_and(|c| c.key == self.list_key());
         let Ok(m) = self.mailbox.message_mut(id) else { return };
         m.read = true;

@@ -27,6 +27,7 @@ mod accent_picker;
 mod accounts;
 mod appearance;
 mod calendar;
+mod date_format;
 mod general;
 mod notifications;
 mod reading;

@@ -1025,6 +1025,12 @@ msgid "A program on this computer opens the file, with your permissions"
 msgstr "Datoteko odpre program v tem računalniku, z vašimi dovoljenji"
 
 #. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "A quote is opened and not closed."
+msgstr "Narekovaj je odprt in ni zaprt."
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -1811,6 +1817,12 @@ msgstr "Po 2 sekundah"
 #, fuzzy
 msgid "After 5 seconds"
 msgstr "Po 5 sekundah"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "After a time from now"
+msgstr "Čez nekaj časa od zdaj"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
@@ -3509,6 +3521,12 @@ msgid "Bring in"
 msgstr "Uvozi"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Bring it back:"
+msgstr "Vrni:"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Bring mail from your GNOME accounts into MailCraft."
@@ -3789,6 +3807,12 @@ msgstr "Pokliči"
 #, fuzzy
 msgid "Call {number}"
 msgstr "Pokliči {number}"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Came back {back}, due {due}"
+msgstr "Vrnjeno {back}, predvideno {due}"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -4503,6 +4527,12 @@ msgstr "Izberi datoteko s podpisom"
 #, fuzzy
 msgid "Choose a category"
 msgstr "Izberi kategorijo"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Choose a date and time…"
+msgstr "Izberi datum in uro …"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -5663,6 +5693,12 @@ msgid "Current View"
 msgstr "Trenutni pogled"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Custom"
+msgstr "Po meri"
+
+#. interface
 #: crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Custom Dictionary…"
@@ -5771,7 +5807,7 @@ msgid "Data on this computer"
 msgstr "Podatki v tem računalniku"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Date"
 msgstr "Datum"
@@ -5805,6 +5841,12 @@ msgid "Date and Time"
 msgstr "Datum in čas"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Date format"
+msgstr "Oblika datuma"
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Date received"
@@ -5827,6 +5869,12 @@ msgstr "Dan"
 #, fuzzy
 msgid "Day by day"
 msgstr "Dan za dnem"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Days"
+msgstr "Dnevi"
 
 #. date and time
 #: crates/i18n/src/date.rs
@@ -7197,10 +7245,16 @@ msgid "Enter Password…"
 msgstr "Vnesite geslo…"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Enter a date and a time."
 msgstr "Vnesite datum in uro."
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Enter a time from now."
+msgstr "Vnesite čas od zdaj."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9269,6 +9323,12 @@ msgid "Horizontal Line"
 msgstr "Vodoravna črta"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Hours"
+msgstr "Ure"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "How do I make an app password?"
@@ -10914,6 +10974,12 @@ msgid "Later keeps this account on IMAP for now. You can switch whenever you lik
 msgstr "Pozneje ta račun za zdaj obdrži na IMAP. Preklopite lahko, kadar želite: med ukazi poiščite „Preklopi na Microsoft Graph“."
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Later today"
+msgstr "Pozneje danes"
+
+#. interface
 #: crates/ui-egui/src/reading/react.rs
 #, fuzzy
 msgid "Laugh"
@@ -11290,6 +11356,12 @@ msgstr "Iskanje… {folders}, {files}, {messages} doslej"
 #, fuzzy
 msgid "Looks like a brand."
 msgstr "Videti je kot blagovna znamka."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "Looks like: {example}"
+msgstr "Videti je tako: {example}"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -12720,6 +12792,12 @@ msgid "Minimize"
 msgstr "Pomanjšaj"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Minutes"
+msgstr "Minute"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -13674,7 +13752,7 @@ msgid "Next message"
 msgstr "Naslednje sporočilo"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Next week"
 msgstr "Naslednji teden"
@@ -14998,6 +15076,12 @@ msgstr "V sistemu Windows deluje tudi vodoravno kolesce miške"
 #, fuzzy
 msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
 msgstr "Na strežniku koledarja je od tu zaenkrat mogoče spremeniti le naslov, čas, kraj, opis, opomnik, kategorije, zasebnost in ponavljanje sestanka: ostalo spremenite na strežniku."
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "On a date and time"
+msgstr "Na datum in uro"
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -18035,8 +18119,8 @@ msgstr "Poskusi znova"
 msgid "Retry Skipped Messages"
 msgstr "Znova prenesi izpuščena sporočila"
 
-#. command label
-#: crates/engine/src/cmd/snooze.rs
+#. command label, interface
+#: crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Return Now"
 msgstr "Vrni zdaj"
@@ -18052,6 +18136,18 @@ msgstr "Vrni odloženo pošto"
 #, fuzzy
 msgid "Return path"
 msgstr "Povratna pot"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Returns"
+msgstr "Vrne se"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Returns {when}"
+msgstr "Vrne se {when}"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -20909,8 +21005,8 @@ msgstr "PIN pametne kartice"
 msgid "Smartcard {label}"
 msgstr "Pametna kartica {label}"
 
-#. android, command label
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "Odloži"
@@ -20944,6 +21040,12 @@ msgstr "Odloži opomnike"
 #, fuzzy
 msgid "Snoozed"
 msgstr "Odloženo"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Snoozed until {when}"
+msgstr "Preloženo do {when}"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -23098,6 +23200,24 @@ msgstr "Mape ni več: izberite drugo"
 #, fuzzy
 msgid "The folder isn't there."
 msgstr "Mape ni."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format can't have control or direction characters."
+msgstr "Oblika ne sme vsebovati krmilnih znakov ali znakov za smer besedila."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format is longer than {n} characters."
+msgstr "Oblika je daljša od {n} znakov."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format needs the day (d) and the month (M)."
+msgstr "Oblika potrebuje dan (d) in mesec (M)."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -26399,6 +26519,12 @@ msgstr "Ta različica MailCrafta ne more iskati po seznamu naslovov"
 msgid "This was copied from another mailbox than the one open now"
 msgstr "To je bilo kopirano iz drugega nabiralnika, kot je zdaj odprt"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "This weekend"
+msgstr "Ta konec tedna"
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -26476,7 +26602,7 @@ msgid "Tighter Spacing"
 msgstr "Ožji razmik"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Time"
 msgstr "Čas"
@@ -26726,7 +26852,7 @@ msgid "Token address"
 msgstr "Naslov za žetone"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "Jutri"
@@ -26934,6 +27060,12 @@ msgstr "Vrsta"
 #, fuzzy
 msgid "Type * or - for bullets, 1. or 1) for numbers, then a space"
 msgstr "Vnesite * ali - za oznake, 1. ali 1) za številke, nato presledek"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "Type a format."
+msgstr "Vnesite obliko."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -29759,6 +29891,12 @@ msgstr "preveri pošto, osveži, interval, minute, kako pogosto"
 msgid "choose a time within a year"
 msgstr "izberite čas v enem letu"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "choose a time within five years"
+msgstr "izberite čas v petih letih"
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -29878,6 +30016,12 @@ msgstr "{host} ni bilo mogoče doseči: {reason}"
 #, fuzzy
 msgid "credentials, keychain, login, log in, stay signed in"
 msgstr "poverilnice, veriga ključev, geslo, prijava, prijavi se, ostani prijavljen"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "d, dd: day · ddd, dddd: the day's name · M, MM: month · MMM, MMMM: the month's name · yy, yyyy: year · h, hh: hour (1–12) · H, HH: hour (0–23) · mm: minutes · tt: AM or PM"
+msgstr "d, dd: dan · ddd, dddd: ime dneva · M, MM: mesec · MMM, MMMM: ime meseca · yy, yyyy: leto · h, hh: ura (1–12) · H, HH: ura (0–23) · mm: minute · tt: AM ali PM"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
@@ -31920,8 +32064,8 @@ msgstr "ta serija nima dneva za izbiro"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "ta korak spremeni sporočilo, ki je odprto za pisanje: najprej ga zaprite"
 
-#. what a command says
-#: crates/engine/src/cmd/send_later.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "that time has passed: choose a time in the future"
 msgstr "ta čas je minil: izberite čas v prihodnosti"
@@ -37093,6 +37237,12 @@ msgstr "{why}: to sporočilo pošljite z drugega računa ali ga shranite kot osn
 #, fuzzy
 msgid "ΔLines"
 msgstr "ΔVrstice"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "“{letters}” isn't one of the letters below. Put other text in quotes."
+msgstr "»{letters}« ni med spodnjimi črkami. Drugo besedilo dajte v narekovaje."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

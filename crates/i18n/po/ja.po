@@ -1018,6 +1018,12 @@ msgid "A program on this computer opens the file, with your permissions"
 msgstr "このコンピューターのプログラムが、ユーザーの権限でファイルを開きます"
 
 #. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "A quote is opened and not closed."
+msgstr "引用符が閉じられていません。"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -1802,6 +1808,12 @@ msgstr "2 秒後"
 #, fuzzy
 msgid "After 5 seconds"
 msgstr "5 秒後"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "After a time from now"
+msgstr "今から指定した時間の後"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
@@ -3488,6 +3500,12 @@ msgid "Bring in"
 msgstr "取り込む"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Bring it back:"
+msgstr "戻すタイミング:"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Bring mail from your GNOME accounts into MailCraft."
@@ -3768,6 +3786,12 @@ msgstr "電話"
 #, fuzzy
 msgid "Call {number}"
 msgstr "{number} に発信"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Came back {back}, due {due}"
+msgstr "{back} に戻りました（予定: {due}）"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -4482,6 +4506,12 @@ msgstr "署名ファイルを選択"
 #, fuzzy
 msgid "Choose a category"
 msgstr "分類項目を選択"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Choose a date and time…"
+msgstr "日時を選択…"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -5642,6 +5672,12 @@ msgid "Current View"
 msgstr "現在のビュー"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Custom"
+msgstr "カスタム"
+
+#. interface
 #: crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Custom Dictionary…"
@@ -5750,7 +5786,7 @@ msgid "Data on this computer"
 msgstr "このコンピューター上のデータ"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Date"
 msgstr "日付"
@@ -5784,6 +5820,12 @@ msgid "Date and Time"
 msgstr "日付と時刻"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Date format"
+msgstr "日付の形式"
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Date received"
@@ -5806,6 +5848,12 @@ msgstr "日"
 #, fuzzy
 msgid "Day by day"
 msgstr "日ごと"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Days"
+msgstr "日"
 
 #. date and time
 #: crates/i18n/src/date.rs
@@ -7164,10 +7212,16 @@ msgid "Enter Password…"
 msgstr "パスワードの入力…"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Enter a date and a time."
 msgstr "日付と時刻を入力してください。"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Enter a time from now."
+msgstr "今からの時間を入力してください。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9206,6 +9260,12 @@ msgid "Horizontal Line"
 msgstr "水平線"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Hours"
+msgstr "時間"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "How do I make an app password?"
@@ -10845,6 +10905,12 @@ msgid "Later keeps this account on IMAP for now. You can switch whenever you lik
 msgstr "「後で」を選択すると、このアカウントは当面 IMAP のままになります。いつでも切り替えられます。コマンドで「Switch to Microsoft Graph」を検索してください。"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Later today"
+msgstr "今日の後で"
+
+#. interface
 #: crates/ui-egui/src/reading/react.rs
 #, fuzzy
 msgid "Laugh"
@@ -11221,6 +11287,12 @@ msgstr "検索中… 現在までに{folders}、{files}、{messages}"
 #, fuzzy
 msgid "Looks like a brand."
 msgstr "ブランドのように見えます。"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "Looks like: {example}"
+msgstr "表示例: {example}"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -12645,6 +12717,12 @@ msgid "Minimize"
 msgstr "最小化"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Minutes"
+msgstr "分"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -13596,7 +13674,7 @@ msgid "Next message"
 msgstr "次のメッセージ"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Next week"
 msgstr "来週"
@@ -14920,6 +14998,12 @@ msgstr "Windows では、横方向のマウス ホイールでも実行できま
 #, fuzzy
 msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
 msgstr "カレンダー サーバーでは、現在ここから変更できるのは予定のタイトル、時刻、場所、説明、アラーム、分類、プライバシー、繰り返しのみです。それ以外はサーバーで変更してください。"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "On a date and time"
+msgstr "指定した日時"
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -17951,8 +18035,8 @@ msgstr "再試行"
 msgid "Retry Skipped Messages"
 msgstr "スキップしたメッセージを再試行"
 
-#. command label
-#: crates/engine/src/cmd/snooze.rs
+#. command label, interface
+#: crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Return Now"
 msgstr "今すぐ戻す"
@@ -17968,6 +18052,18 @@ msgstr "再通知中のメールを戻す"
 #, fuzzy
 msgid "Return path"
 msgstr "リターンパス"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Returns"
+msgstr "戻る日時"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Returns {when}"
+msgstr "{when} に戻ります"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -20810,8 +20906,8 @@ msgstr "スマートカードの PIN"
 msgid "Smartcard {label}"
 msgstr "スマートカード {label}"
 
-#. android, command label
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "再通知"
@@ -20845,6 +20941,12 @@ msgstr "アラームの再通知"
 #, fuzzy
 msgid "Snoozed"
 msgstr "再通知中"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Snoozed until {when}"
+msgstr "{when} まで再通知を保留"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -22981,6 +23083,24 @@ msgstr "フォルダーがありません: 別のフォルダーを選んでく�
 #, fuzzy
 msgid "The folder isn't there."
 msgstr "フォルダーがありません。"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format can't have control or direction characters."
+msgstr "形式に制御文字や文字方向の制御文字は使えません。"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format is longer than {n} characters."
+msgstr "形式が {n} 文字を超えています。"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format needs the day (d) and the month (M)."
+msgstr "形式には日 (d) と月 (M) が必要です。"
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -26219,6 +26339,12 @@ msgstr "このバージョンの MailCraft はアドレス一覧を検索でき�
 msgid "This was copied from another mailbox than the one open now"
 msgstr "現在開いているメールボックスとは別のメールボックスからコピーされました"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "This weekend"
+msgstr "今週末"
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -26296,7 +26422,7 @@ msgid "Tighter Spacing"
 msgstr "間隔を狭く"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Time"
 msgstr "時刻"
@@ -26546,7 +26672,7 @@ msgid "Token address"
 msgstr "トークン アドレス"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "明日"
@@ -26754,6 +26880,12 @@ msgstr "種類"
 #, fuzzy
 msgid "Type * or - for bullets, 1. or 1) for numbers, then a space"
 msgstr "* または - で箇条書き、1. または 1) で段落番号になります。続けてスペースを入力します"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "Type a format."
+msgstr "形式を入力してください。"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -29546,6 +29678,12 @@ msgstr "メールの確認、受信、更新、間隔、分、頻度"
 msgid "choose a time within a year"
 msgstr "1 年以内の時刻を選んでください"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "choose a time within five years"
+msgstr "5 年以内の時刻を選んでください"
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -29665,6 +29803,12 @@ msgstr "{host}に接続できませんでした: {reason}"
 #, fuzzy
 msgid "credentials, keychain, login, log in, stay signed in"
 msgstr "資格情報、キーチェーン、ログイン、サインイン、サインインしたままにする、自動ログイン"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "d, dd: day · ddd, dddd: the day's name · M, MM: month · MMM, MMMM: the month's name · yy, yyyy: year · h, hh: hour (1–12) · H, HH: hour (0–23) · mm: minutes · tt: AM or PM"
+msgstr "d, dd: 日 · ddd, dddd: 曜日 · M, MM: 月 · MMM, MMMM: 月の名前 · yy, yyyy: 年 · h, hh: 時 (1–12) · H, HH: 時 (0–23) · mm: 分 · tt: 午前/午後"
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
@@ -31698,8 +31842,8 @@ msgstr "その定期的なアイテムには、選択できる日がありませ
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "その操作は、作成のために開いているメッセージを変更します。先に閉じてください"
 
-#. what a command says
-#: crates/engine/src/cmd/send_later.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "that time has passed: choose a time in the future"
 msgstr "その時刻は過ぎています。未来の時刻を選んでください"
@@ -36382,6 +36526,12 @@ msgstr "{why}。このメッセージを別のアカウントから送信する�
 #, fuzzy
 msgid "ΔLines"
 msgstr "Δ行"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "“{letters}” isn't one of the letters below. Put other text in quotes."
+msgstr "「{letters}」は下の文字ではありません。その他の文字は引用符で囲んでください。"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

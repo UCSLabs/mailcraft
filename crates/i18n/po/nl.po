@@ -1016,6 +1016,12 @@ msgid "A program on this computer opens the file, with your permissions"
 msgstr "Een programma op deze computer opent het bestand, met uw rechten"
 
 #. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "A quote is opened and not closed."
+msgstr "Een aanhalingsteken is geopend en niet gesloten."
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -1774,6 +1780,12 @@ msgstr "Na 2 seconden"
 #, fuzzy
 msgid "After 5 seconds"
 msgstr "Na 5 seconden"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "After a time from now"
+msgstr "Na een tijd vanaf nu"
 
 #. interface
 #: crates/ui-egui/src/options/reading.rs
@@ -3407,6 +3419,12 @@ msgid "Bring in"
 msgstr "Inlezen"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Bring it back:"
+msgstr "Terughalen:"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Bring mail from your GNOME accounts into MailCraft."
@@ -3683,6 +3701,12 @@ msgstr "Bellen"
 #, fuzzy
 msgid "Call {number}"
 msgstr "{number} bellen"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Came back {back}, due {due}"
+msgstr "Teruggekomen {back}, gepland {due}"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -4378,6 +4402,12 @@ msgstr "Handtekeningbestand kiezen"
 #, fuzzy
 msgid "Choose a category"
 msgstr "Een categorie kiezen"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Choose a date and time…"
+msgstr "Datum en tijd kiezen…"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -5498,6 +5528,12 @@ msgid "Current View"
 msgstr "Huidige weergave"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Custom"
+msgstr "Aangepast"
+
+#. interface
 #: crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Custom Dictionary…"
@@ -5605,7 +5641,7 @@ msgid "Data on this computer"
 msgstr "Gegevens op deze computer"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Date"
 msgstr "Datum"
@@ -5637,6 +5673,12 @@ msgid "Date and Time"
 msgstr "Datum en tijd"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Date format"
+msgstr "Datumnotatie"
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Date received"
@@ -5658,6 +5700,12 @@ msgstr "Dag"
 #, fuzzy
 msgid "Day by day"
 msgstr "Dag voor dag"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Days"
+msgstr "Dagen"
 
 #. date and time
 #: crates/i18n/src/date.rs
@@ -6970,10 +7018,16 @@ msgid "Enter Password…"
 msgstr "Wachtwoord invoeren…"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Enter a date and a time."
 msgstr "Voer een datum en een tijd in."
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Enter a time from now."
+msgstr "Voer een tijd vanaf nu in."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -8943,6 +8997,12 @@ msgid "Horizontal Line"
 msgstr "Horizontale lijn"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Hours"
+msgstr "Uren"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "How do I make an app password?"
@@ -10557,6 +10617,12 @@ msgid "Later keeps this account on IMAP for now. You can switch whenever you lik
 msgstr "Later houdt dit account voorlopig op IMAP. U kunt overschakelen wanneer u wilt: zoek in de opdrachten naar „Overschakelen naar Microsoft Graph”."
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Later today"
+msgstr "Later vandaag"
+
+#. interface
 #: crates/ui-egui/src/reading/react.rs
 #, fuzzy
 msgid "Laugh"
@@ -10921,6 +10987,12 @@ msgstr "Zoeken… {folders}, {files}, {messages} tot nu toe"
 #, fuzzy
 msgid "Looks like a brand."
 msgstr "Lijkt op een merk."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "Looks like: {example}"
+msgstr "Ziet er zo uit: {example}"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -12318,6 +12390,12 @@ msgid "Minimize"
 msgstr "Minimaliseer"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Minutes"
+msgstr "Minuten"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -13227,7 +13305,7 @@ msgid "Next message"
 msgstr "Volgend bericht"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Next week"
 msgstr "Volgende week"
@@ -14543,6 +14621,12 @@ msgstr "In Windows kan het ook met een horizontaal muiswiel"
 #, fuzzy
 msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
 msgstr "Op een agendaserver kunnen hier voorlopig alleen de titel, tijd, locatie, beschrijving, herinnering, categorieën, privacy en herhaling van een afspraak worden gewijzigd: wijzig de rest op de server."
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "On a date and time"
+msgstr "Op een datum en tijd"
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -17491,8 +17575,8 @@ msgstr "Opnieuw proberen"
 msgid "Retry Skipped Messages"
 msgstr "Overgeslagen berichten opnieuw proberen"
 
-#. command label
-#: crates/engine/src/cmd/snooze.rs
+#. command label, interface
+#: crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Return Now"
 msgstr "Nu terugzetten"
@@ -17508,6 +17592,18 @@ msgstr "Uitgestelde e-mail terugzetten"
 #, fuzzy
 msgid "Return path"
 msgstr "Retourpad"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Returns"
+msgstr "Komt terug"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Returns {when}"
+msgstr "Komt terug {when}"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -20275,8 +20371,8 @@ msgstr "Smartcard-pincode"
 msgid "Smartcard {label}"
 msgstr "Smartcard {label}"
 
-#. android, command label
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs
 msgid "Snooze"
 msgstr "Uitstellen"
 
@@ -20308,6 +20404,12 @@ msgstr "Herinneringen uitstellen"
 #, fuzzy
 msgid "Snoozed"
 msgstr "Uitgesteld"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Snoozed until {when}"
+msgstr "Uitgesteld tot {when}"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -22426,6 +22528,24 @@ msgstr "De map bestaat niet meer: kies een andere"
 #, fuzzy
 msgid "The folder isn't there."
 msgstr "De map is er niet."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format can't have control or direction characters."
+msgstr "De notatie mag geen besturingstekens of schrijfrichtingstekens bevatten."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format is longer than {n} characters."
+msgstr "De notatie is langer dan {n} tekens."
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "The format needs the day (d) and the month (M)."
+msgstr "De notatie heeft de dag (d) en de maand (M) nodig."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -25678,6 +25798,12 @@ msgstr "Deze versie van MailCraft kan geen adreslijst doorzoeken"
 msgid "This was copied from another mailbox than the one open now"
 msgstr "Dit is gekopieerd uit een ander postvak dan het postvak dat nu open is"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "This weekend"
+msgstr "Dit weekend"
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -25753,7 +25879,7 @@ msgid "Tighter Spacing"
 msgstr "Kleinere afstand"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Time"
 msgstr "Tijd"
@@ -25994,7 +26120,7 @@ msgid "Token address"
 msgstr "Tokenadres"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs crates/ui-egui/src/tasks_view.rs
 msgid "Tomorrow"
 msgstr "Morgen"
 
@@ -26196,6 +26322,12 @@ msgstr "Typen"
 #, fuzzy
 msgid "Type * or - for bullets, 1. or 1) for numbers, then a space"
 msgstr "Typ * of - voor opsommingstekens, 1. of 1) voor nummers, en dan een spatie"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "Type a format."
+msgstr "Typ een notatie."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -28969,6 +29101,12 @@ msgstr "e-mail controleren, e-mail ophalen, vernieuwen, interval, minuten, hoe v
 msgid "choose a time within a year"
 msgstr "kies een tijd binnen een jaar"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "choose a time within five years"
+msgstr "kies een tijd binnen vijf jaar"
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -29088,6 +29226,12 @@ msgstr "{host} kon niet worden bereikt: {reason}"
 #, fuzzy
 msgid "credentials, keychain, login, log in, stay signed in"
 msgstr "inloggegevens, referenties, sleutelhanger, login, inloggen, aangemeld blijven, wachtwoord"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "d, dd: day · ddd, dddd: the day's name · M, MM: month · MMM, MMMM: the month's name · yy, yyyy: year · h, hh: hour (1–12) · H, HH: hour (0–23) · mm: minutes · tt: AM or PM"
+msgstr "d, dd: dag · ddd, dddd: naam van de dag · M, MM: maand · MMM, MMMM: naam van de maand · yy, yyyy: jaar · h, hh: uur (1–12) · H, HH: uur (0–23) · mm: minuten · tt: a.m. of p.m."
 
 #. interface
 #: crates/ui-egui/src/options/appearance.rs
@@ -31121,8 +31265,8 @@ msgstr "die reeks heeft geen dag om te selecteren"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "deze stap wijzigt een bericht dat open staat om te schrijven: sluit het eerst"
 
-#. what a command says
-#: crates/engine/src/cmd/send_later.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "that time has passed: choose a time in the future"
 msgstr "die tijd is voorbij: kies een tijd in de toekomst"
@@ -35957,6 +36101,12 @@ msgstr "{why}: verzend dit bericht vanuit een ander account of sla het op als co
 #, fuzzy
 msgid "ΔLines"
 msgstr "ΔRegels"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
+#, fuzzy
+msgid "“{letters}” isn't one of the letters below. Put other text in quotes."
+msgstr "‘{letters}’ is geen van de letters hieronder. Zet andere tekst tussen aanhalingstekens."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

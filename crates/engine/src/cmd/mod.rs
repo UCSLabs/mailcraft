@@ -302,6 +302,8 @@ pub mod signing;
 mod signing_tests;
 pub mod snooze;
 #[cfg(test)]
+mod snooze_resets_tests;
+#[cfg(test)]
 mod snooze_review_tests;
 #[cfg(test)]
 mod snooze_servers_tests;

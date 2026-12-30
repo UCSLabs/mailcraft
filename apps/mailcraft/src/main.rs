@@ -320,6 +320,7 @@ impl eframe::App for App {
         mailcraft_ui_egui::drag_out::sweep();
         // A window closed while its mailbox was still opening has nothing to save (#519).
         if !self.0.is_opening() {
+            self.0.keep_date_format();
             save_prefs(&self.0);
             // The last changes, if the timer hadn't got to them yet, and whatever the background
             // saver is still writing.

@@ -6,7 +6,7 @@
 use mailcraft_engine::{AfterRemoval, ListDates};
 use serde_json::json;
 
-use super::{BASE, Choice, Kind, Section, Setting, choice, numbers, run};
+use super::{BASE, Choice, Kind, Section, Setting, choice, date_format, numbers, run};
 use crate::reading::{attachment_pictures, remote};
 
 const PAGE: Setting = Setting { page: Section::Reading, ..BASE };
@@ -28,6 +28,8 @@ fn list_dates(app: &crate::MailApp) -> Vec<Choice> {
         choice(tl!("Automatic (as short as possible)"), "auto", now == ListDates::Auto),
         choice(example(tl!("Whole date ({example})"), &day), "date", now == ListDates::Date),
         choice(example(tl!("Whole date and time ({example})"), &format!("{day} {time}")), "dateTime", now == ListDates::DateTime),
+        // (Its example is under its field.)
+        choice(tl!("Custom"), "custom", now == ListDates::Custom),
     ]
 }
 
@@ -53,6 +55,15 @@ pub(super) static SETTINGS: &[Setting] = &[
         label: tl_later!("Dates in the message list"),
         words: tl_later!("time, year, format, received"),
         kind: Kind::Pick { choices: list_dates, set: |app, value| run(app, "file.options", json!({"listDates": value})), few: false },
+        ..LIST
+    },
+    Setting {
+        label: tl_later!("Date format"),
+        words: tl_later!("time, year, format, received"),
+        kind: Kind::Own(date_format::field),
+        below: Some(date_format::sample),
+        shown: |app| app.session.prefs.list_dates == ListDates::Custom,
+        sub: true,
         ..LIST
     },
     Setting {

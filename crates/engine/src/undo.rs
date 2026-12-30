@@ -633,7 +633,8 @@ pub(crate) fn dav_sending_stays(accounts: &mut [mailcraft_model::Account], now: 
 
 /// Whether the accounts an undo (or redo) to `to` brings back differ from `now`'s, besides what
 /// their servers said they take mail at ([`server_addresses_stay`]) and the owner's answer about
-/// categories ([`categories_answer_stays`]) and sending ([`dav_sending_stays`]), which the undo leaves.
+/// categories ([`categories_answer_stays`]) and sending ([`dav_sending_stays`]), which the undo
+/// leaves, and besides where their snoozed mail waits ([`Mailbox::snoozes_as_in`]), no setting.
 pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
     if to.accounts == now.accounts {
         return false;
@@ -642,6 +643,12 @@ pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
     server_addresses_stay(&mut restored, now);
     categories_answer_stays(&mut restored, now);
     dav_sending_stays(&mut restored, now);
+    for a in &mut restored {
+        if let Some(is) = now.account(a.id) {
+            a.snoozed_folder = is.snoozed_folder;
+            a.snoozes_kept.clone_from(&is.snoozes_kept);
+        }
+    }
     restored != now.accounts
 }
 
@@ -711,6 +718,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         queue(&mut out, now, &g);
         waiting_as_now(&mut out, touched, now);
         sent_copies_in_step(&mut out, now);
+        out.snoozes_as_in(now);
         return (out, said.lines(lang));
     }
     let dropped = folders(&mut out, touched, now, &g, &mut said);
@@ -736,6 +744,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     waiting_as_now(&mut out, touched, now);
     // Last, once every step above has said which messages the undo brings back (#2211 review).
     sent_copies_in_step(&mut out, now);
+    out.snoozes_as_in(now);
     (out, said.lines(lang))
 }
 
@@ -1880,6 +1889,8 @@ fn folders(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id>
     }
     for c in now.folders.iter().filter(|f| g.contains(&f.account) && !seen.contains(&f.id)) {
         match touched.folders.get(&c.id) {
+            // The Snoozed folder stays: another computer may have mail waiting in it (#949).
+            Some(Some(_)) if c.server.is_some() && now.snoozed_folder(c.account) == Some(c.id) => kept.push(c.clone()),
             // Made by the change and on the server already: into Deleted Items, with what is in it.
             Some(Some(_)) if c.server.is_some() => {
                 let mut f = c.clone();
