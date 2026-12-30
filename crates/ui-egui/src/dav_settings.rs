@@ -77,6 +77,8 @@ pub struct DavSettings {
     focused: Option<egui::Id>,
     /// How many changes still wait for the server Save would put away: the owner is asked first.
     pub(crate) waits: Option<usize>,
+    /// The settings that question was about, and how many changes: a yes is for those alone.
+    asked_about: Option<(usize, Value)>,
     /// The mailbox it was opened in ([`mailcraft_engine::Session::openings`]): in another, whose
     /// account may have the same id (#503), it does nothing and goes (#2412).
     opening: u64,
@@ -163,6 +165,7 @@ impl DavSettings {
             below: 0.0,
             focused: None,
             waits: None,
+            asked_about: None,
             opening: app.session.openings(),
         })
     }
@@ -453,8 +456,9 @@ impl DavSettings {
             "separatePassword": self.own_password(),
         });
         let waits = mailcraft_engine::cmd::dav_account::would_drop(&app.session, &params);
-        if waits > 0 && !discard {
-            self.waits = Some(waits);
+        let about = Some((waits, params.clone()));
+        if waits > 0 && !(discard && self.asked_about == about) {
+            (self.waits, self.asked_about) = (Some(waits), about);
             return false;
         }
         if waits > 0

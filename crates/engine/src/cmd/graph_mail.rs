@@ -574,6 +574,7 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
         graph_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down);
     }
     s.graph_index = index;
+    s.filled.append(&mut down.filled);
     // (The Inbox pass is a download of its own for what the account had.)
     down.end_piece(s, account, result.partial && !result.inbox_pass_end);
     // The conversations of mail listed before they were asked for (#795).
@@ -983,6 +984,7 @@ impl Going {
 /// Take in every folder the server listed, by server id (a JMAP server's too: its mailboxes are
 /// known by their ids as Graph's folders are).
 pub(super) fn take_listing(mb: &mut Mailbox, account: Id, listing: &FolderListing, taken: &mut Taken) {
+    let snoozed = snoozed_goes(mb, account, listing);
     release_outbox(mb, account, listing, taken);
     // A deletion an earlier version queued of a folder that is the server's own: the server
     // keeps it, and would be asked every run (#756).
@@ -1080,7 +1082,25 @@ pub(super) fn take_listing(mb: &mut Mailbox, account: Id, listing: &FolderListin
         mb.remove_folders(&gone);
         taken.removed += super::graph_switch::sweep_unlisted(mb, account);
     }
+    if let Some(name) = snoozed {
+        mb.follow_snoozed_folder(account, &name);
+    }
     taken.came_back |= keep_what_came_back(mb, account);
+}
+
+/// Before `listing` takes the Snoozed folder of `account` away, because the server doesn't have it
+/// by the id it had: the snoozes in it are kept, for should the server have given its folders and
+/// messages new ids they come down again (#949). The folder's name, to know it by then.
+pub(super) fn snoozed_goes(mb: &mut Mailbox, account: Id, listing: &FolderListing) -> Option<String> {
+    let folder = mb.snoozed_folder(account).and_then(|id| mb.folder(id))?;
+    let listed = folder.server.as_ref().is_some_and(|s| listing.folders.iter().any(|l| l.id == s.id));
+    // (One waiting for its first listing since the switch from IMAP may go too: `sweep_unlisted`.)
+    if !listing.complete || listed || (folder.server.is_none() && !folder.awaiting_listing) {
+        return None;
+    }
+    let name = folder.name.clone();
+    mb.keep_snoozes(account);
+    Some(name)
 }
 
 /// A folder that is here again, moved out of one whose deletion waits by another program, no longer
