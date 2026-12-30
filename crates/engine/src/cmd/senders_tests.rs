@@ -354,6 +354,8 @@ const SENDER_ADDRESS_READERS: [(&str, usize); 8] = [
     ("crates/engine/src/cmd/compose.rs", 4),
     ("crates/engine/src/cmd/senders.rs", 2),
     ("crates/engine/src/cmd/signature.rs", 2),
+    // (That one is only sent as says that it isn't the owner's, whatever a calendar server says.)
+    ("crates/model/src/dav_own.rs", 1),
     // (12: three of them take a JMAP server's identities in, `take_server_senders`, #2377.)
     ("crates/model/src/senders.rs", 12),
     ("crates/model/src/shared_folders.rs", 2),
