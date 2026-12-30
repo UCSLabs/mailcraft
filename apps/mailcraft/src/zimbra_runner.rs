@@ -215,7 +215,7 @@ pub(crate) fn run_mail(job: ZimbraJob, wake: &egui::Context) -> Receiver<ZimbraM
     rx
 }
 
-/// Gives a removed Zimbra account's trusted device back to its server on a thread of its own:
+/// Gives a Zimbra account's trusted device back to its server on a thread of its own:
 /// one sign-in and `RevokeTrustedDeviceRequest`, fire and forget. Only whether it went through
 /// is said — no address, name or secret is ever written to a log.
 pub(crate) fn run_revoke(job: ZimbraRevokeJob) {
@@ -224,7 +224,7 @@ pub(crate) fn run_revoke(job: ZimbraRevokeJob) {
         // The address is checked again before a password is sent to it: the mailbox file that
         // carried it is hostile too.
         if mailcraft_model::ZimbraServer::check_url(url.trim()).is_err() {
-            log::warn!("a removed Zimbra account's trusted device could not be given back");
+            log::warn!("a Zimbra account's trusted device could not be given back");
             return;
         }
         let transport = Transport::new(&trusted_certificate);
@@ -236,13 +236,13 @@ pub(crate) fn run_revoke(job: ZimbraRevokeJob) {
         let done =
             crate::block_on::block_on(mailcraft_zimbra::revoke_trust(&transport, &url, &username, &email, &credentials, &AtomicBool::new(false)));
         match done {
-            Ok(()) => log::info!("a removed Zimbra account's trusted device was given back"),
+            Ok(()) => log::info!("a Zimbra account's trusted device was given back"),
             // The error's own words are fixed texts: no address, name or secret is in them.
-            Err(e) => log::warn!("a removed Zimbra account's trusted device could not be given back: {e}"),
+            Err(e) => log::warn!("a Zimbra account's trusted device could not be given back: {e}"),
         }
     });
     if let Err(e) = spawned {
-        log::error!("couldn't give a removed Zimbra account's trusted device back: {e}");
+        log::error!("couldn't give a Zimbra account's trusted device back: {e}");
     }
 }
 

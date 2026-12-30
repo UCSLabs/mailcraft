@@ -228,13 +228,15 @@ impl MailApp {
         self.remembered("trust", account).as_deref().and_then(trust_of)
     }
 
-    /// Stop trusting this computer for `account`: the trusted-device token and the sign-in
-    /// token of this session are gone, so the next Send/Receive signs in afresh (and asks for
-    /// the code when the account has a second step).
+    /// Stop trusting this computer for `account`: the server is asked to take the trusted
+    /// device back, best effort, as removing the account does; then the trusted-device token
+    /// and the sign-in token of this session are gone here, so the next Send/Receive signs in
+    /// afresh (and asks for the code when the account has a second step).
     pub(crate) fn forget_zimbra_trust(&mut self, account: Id) {
         self.zimbra_sessions.remove(&account);
-        let Some(a) = self.session.mailbox.account(account) else { return };
-        for key in self.secret_keys_of("trust", a) {
+        let Some(a) = self.session.mailbox.account(account).cloned() else { return };
+        self.revoke_zimbra_trust(&a);
+        for key in self.secret_keys_of("trust", &a) {
             self.secret_cache.remove(&key);
             if let Some(store) = &self.services.secrets {
                 store.delete(&key);

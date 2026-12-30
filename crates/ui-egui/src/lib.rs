@@ -685,7 +685,7 @@ pub struct Services {
     pub zimbra: Option<Box<dyn Fn(zimbra_mail::ZimbraJob) -> Receiver<mailcraft_model::sync::ZimbraMailResult>>>,
     /// The same host: fetch messages of a Zimbra account whole (`mailcraft_zimbra::fetch_messages`).
     pub zimbra_fetch: Option<Box<dyn Fn(zimbra_mail::ZimbraFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
-    /// The same host: end a removed Zimbra account's trusted device at its server
+    /// The same host: end a Zimbra account's trusted device at its server
     /// (`mailcraft_zimbra::revoke_trust`): one sign-in and one request on a thread of the host's,
     /// fire and forget; nothing is answered back. Absent where no host does.
     pub zimbra_revoke: Option<Box<dyn Fn(zimbra_mail::ZimbraRevokeJob)>>,
@@ -2051,7 +2051,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.forgetZimbraTrust",
         "Forget Trusted Device",
         "File › Info",
-        r#"{"id": number (a Zimbra account)} — this computer is no longer trusted for the account's second step: the trusted-device token the server gave (kept in this system's credential store) and the sign-in token held for this session are dropped; the password stays. The next Send/Receive signs in afresh and asks for the code of the authenticator app again when the account has a second step. Answers {"id", "forgotten": bool}"#,
+        r#"{"id": number (a Zimbra account)} — this computer is no longer trusted for the account's second step: the server is asked to take the trusted device back, best effort, and the trusted-device token the server gave (kept in this system's credential store) and the sign-in token held for this session are dropped; the password stays. The next Send/Receive signs in afresh and asks for the code of the authenticator app again when the account has a second step. Answers {"id", "forgotten": bool}"#,
     ),
     (
         "ui.automaticRepliesSignIn",
@@ -5601,12 +5601,12 @@ impl MailApp {
     /// names nowhere to give it back, or there is none; nor for an account of a kind that never
     /// signs in with an own provider, whatever a mailbox file says of it: no such provider gave
     /// it a token, so none of its secrets is the provider's to have.
-    /// A removed Zimbra account's trusted device is given back to its server (CASA-2.2.1): one
+    /// A Zimbra account's trusted device is given back to its server (CASA-2.2.1): one
     /// sign-in and `RevokeTrustedDeviceRequest` on a thread of the host's (`zimbra_revoke`),
     /// best effort — it is forgotten here either way, whatever comes of that. Nothing is sent in
     /// a mailbox nobody confirmed, or without the password or the trusted device to send.
-    /// (Read through `gone`: the account is no longer in the mailbox, and `passwords` is read
-    /// before the removal takes it away.)
+    /// (Read through `gone`: at a removal the account is no longer in the mailbox, and
+    /// `passwords` is read before the removal takes it away.)
     fn revoke_zimbra_trust(&mut self, gone: &mailcraft_model::Account) {
         if gone.kind != mailcraft_model::AccountKind::Zimbra || self.unconfirmed {
             return;
@@ -5616,7 +5616,7 @@ impl MailApp {
         let trusted = self.secret_cache.get(&Self::secret_key("trust", gone)).and_then(|kept| zimbra_mail::trust_of(kept.as_str()));
         let revoke = self.services.zimbra_revoke.as_ref();
         let (Some(secret), Some(trusted), Some(revoke)) = (password, trusted, revoke) else {
-            log::info!("a removed Zimbra account's trusted device is forgotten here only");
+            log::info!("a Zimbra account's trusted device is forgotten here only");
             return;
         };
         revoke(zimbra_mail::ZimbraRevokeJob {
