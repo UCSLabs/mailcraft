@@ -116,6 +116,31 @@ fn a_time_proposed_for_a_day_leaves_the_other_days_windows_alone() {
     assert!(of_friday.get("title").is_none() && of_friday["start"] == "2026-10-12T17:00", "{of_friday}");
 }
 
+/// Save with nothing changed leaves the window on its day: what is saved there next is that day's, not
+/// the series'.
+#[test]
+fn a_day_saved_unchanged_is_still_that_day() {
+    let mut w = testing::window("view.calendar");
+    let event = daily(&mut w);
+    let (friday, _) = open(&mut w, on(event, "2026-10-16"));
+    let (series, _) = open(&mut w, json!({"event": event, "scope": "series"}));
+    let day = Date::new(2026, 10, 16).unwrap();
+    for window in [friday, series] {
+        run(&mut w, "ui.eventWindow", json!({"window": window, "do": "save"}));
+        w.run_steps(4);
+    }
+    assert_eq!([friday, series].map(|window| scope(&mut w, window)), [Some(Scope::One(day)), Some(Scope::Series)]);
+    let mut later = on(event, "2026-10-16");
+    later["proposed"] = json!({"start": "2026-10-16T17:00", "end": "2026-10-16T17:20"});
+    assert_eq!(open(&mut w, later), (friday, true));
+    run(&mut w, "ui.eventWindow", json!({"window": friday, "do": "save"}));
+    w.run_steps(4);
+    let mailbox = &w.state().session.mailbox;
+    let whole = mailbox.event(event).unwrap();
+    assert_eq!((whole.start.iso().as_str(), whole.exceptions.as_slice()), ("2026-10-12T16:10:00", [day].as_slice()));
+    assert!(mailbox.events.values().any(|e| e.start.iso() == "2026-10-16T17:00:00" && e.recurrence.is_none()));
+}
+
 /// The series is moved to begin on another day while the window of one of its days is open: what
 /// is saved there is still saved on that day.
 #[test]

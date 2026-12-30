@@ -3784,7 +3784,11 @@ mod event {
             }
             // It stays open, on the item as it is now.
             let Some(id) = answer.get("id").and_then(Value::as_u64).or(self.id) else { return Verdict::Close };
-            match EventForm::edit(&app.session, &json!({"id": id})) {
+            // (Still about the same of a series, when that is what it is on: one day with nothing
+            // changed is no event of its own yet.)
+            let item = json!({"id": id});
+            let item = if Some(id) == self.id { self.scoped(item) } else { item };
+            match EventForm::edit(&app.session, &item) {
                 Some(fresh) => {
                     let (page, assistant) = (self.page, std::mem::take(&mut self.assistant));
                     *self = EventForm { focus: false, assistant, ..fresh };
