@@ -40,6 +40,46 @@ fn a_client_that_has_gone_is_noticed_while_its_request_waits() {
     panic!("nobody noticed");
 }
 
+/// Also when it had sent more meanwhile, which nobody has read yet.
+#[test]
+fn a_client_that_sent_more_and_went_is_noticed() {
+    let (mut client, _rx, request) = asked();
+    writeln!(client, r#"{{"id":2,"key":"{KEY}","method":"app.status"}}"#).unwrap();
+    std::thread::sleep(super::LOOK_EVERY * 2);
+    assert!(!request.asker.gone());
+    drop(client);
+    for _ in 0..200 {
+        if request.asker.gone() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("nobody noticed");
+}
+
+/// What it sent meanwhile is run in its turn, whole, when it only closed its side then.
+#[test]
+fn a_client_that_sent_more_and_closed_its_side_is_answered_to_all_of_it() {
+    let (mut client, rx, request) = asked();
+    let long = "x".repeat(200_000);
+    writeln!(client, r#"{{"id":2,"key":"{KEY}","method":"mail.list","params":{{"query":"{long}"}}}}"#).unwrap();
+    writeln!(client, r#"{{"id":3,"key":"{KEY}","method":"app.status"}}"#).unwrap();
+    client.shutdown(Shutdown::Write).unwrap();
+    std::thread::sleep(super::LOOK_EVERY * 6);
+    assert!(!request.asker.gone(), "it still reads");
+    request.reply.send(json!({"ok": true})).unwrap();
+    let second = rx.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert_eq!((second.method.as_str(), second.params["query"].as_str()), ("mail.list", Some(long.as_str())));
+    second.reply.send(json!({"ok": true})).unwrap();
+    let third = rx.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert_eq!(third.method, "app.status");
+    third.reply.send(json!({"ok": true})).unwrap();
+    let mut said = String::new();
+    client.read_to_string(&mut said).unwrap();
+    let ids: Vec<Value> = said.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["id"].clone()).collect();
+    assert_eq!(ids, [1, 2, 3]);
+}
+
 #[test]
 fn a_client_that_only_closed_its_side_is_answered() {
     let (mut client, _rx, request) = asked();

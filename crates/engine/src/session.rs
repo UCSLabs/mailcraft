@@ -20,7 +20,7 @@ use crate::{CmdError, Registry};
 
 mod reader;
 pub(crate) use reader::NOBODY_WAITS;
-pub use reader::{Bodies, Finished, Found, IN_BACKGROUND, Reader};
+pub use reader::{Bodies, Finished, Found, IN_BACKGROUND, ReadFrom, Reader};
 
 /// Undo steps kept.
 const MAX_HISTORY: usize = 100;
@@ -2186,6 +2186,8 @@ pub struct Session {
     words_read: Option<crate::words::WordsRead>,
     /// In such a copy: whether anybody still waits for what it works out ([`Reader::stop_when`]).
     stop: Option<reader::Stop>,
+    /// In such a copy: the files its commands would have written ([`crate::cmd::deliver_from`]).
+    pub(crate) to_write: Option<Vec<crate::cmd::ToWrite>>,
 }
 
 /// Message `id` was `old` and is `new`, the same message with more or less of it in memory.
@@ -2474,6 +2476,7 @@ impl Session {
             #[cfg(not(target_arch = "wasm32"))]
             words_read: None,
             stop: None,
+            to_write: None,
         }
     }
 
@@ -3555,6 +3558,37 @@ impl Session {
         self.words = Some(words);
     }
 
+    /// What the word index says of `query`: for each of its terms that is looked for among the
+    /// words, the slots of the messages that hold it; and the messages in view that the index has as
+    /// they are, each with its slot. `None` while there is no index to ask.
+    ///
+    /// What must be looked at on the messages is looked at after, without the index. In a copy
+    /// made to read, on another thread, the index is asked a little at a time, so that the window
+    /// never waits long for it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn asked_of_index(&self, query: &mailcraft_model::search::Query) -> Option<(Vec<Option<crate::words::Bits>>, Vec<(&Message, u32)>)> {
+        let terms = || (0..query.len()).map(|i| query.words_of(i));
+        let in_view = crate::list::messages_in_view(self);
+        if let Some(words) = &self.words {
+            // (The window's own, brought in step with this very mailbox just before.)
+            let guard = words.lock();
+            let index = guard.as_ref()?;
+            let sets = terms().map(|term| term.map(|(fields, w)| index.matching(w, fields))).collect();
+            return Some((sets, in_view.filter_map(|m| index.slot_of(m.id).map(|slot| (m, slot))).collect()));
+        }
+        // (It may have gone on since the copy was made.)
+        let words = self.words_read.as_ref()?;
+        let asked = words.ask()?;
+        let mut sets = Vec::with_capacity(query.len());
+        for term in terms() {
+            sets.push(match term {
+                Some((fields, w)) => Some(words.matching(asked, w, fields)?),
+                None => None,
+            });
+        }
+        Some((sets, words.slots_of(asked, &in_view.collect::<Vec<_>>())))
+    }
+
     /// The search in view, answered from the word index for the messages in view it holds as
     /// they are (R6.2): whether each matches. A word finds the messages holding a word that starts
     /// with it, in the parts its keyword names; what the index doesn't hold (`is:`, dates,
@@ -3578,29 +3612,7 @@ impl Session {
         }
         let mut verify: Vec<Id> = Vec::new();
         {
-            // The index is held only to ask it: which messages hold the words, and which of those
-            // in view it has, each as it is now. What must be looked at on the messages is looked
-            // at after, so that a search on another thread never has the window wait for it.
-            let asked = |index: &crate::words::Index| {
-                let sets: Vec<Option<crate::words::Bits>> =
-                    (0..query.len()).map(|i| query.words_of(i).map(|(fields, w)| index.matching(w, fields))).collect();
-                let has = |m: &Message| {
-                    let slot = index.slot_of(m.id)?;
-                    // (The window's own was brought in step with this very mailbox just before; a
-                    // copy's may have gone on since the copy was made.)
-                    let as_it_is = self.words_read.is_none()
-                        || self.mailbox.messages.get(&m.id).is_some_and(|m| index.seen(m) || index.current(m.id, crate::words::fingerprint(m)));
-                    as_it_is.then_some(slot)
-                };
-                (sets, crate::list::messages_in_view(self).filter_map(|m| has(m).map(|slot| (m, slot))).collect::<Vec<_>>())
-            };
-            let guard = match (&self.words, &self.words_read) {
-                (Some(words), _) => words.lock(),
-                (None, Some(words)) => words.lock(),
-                (None, None) => return (decided, 0),
-            };
-            let Some((sets, in_view)) = guard.as_ref().map(asked) else { return (decided, 0) };
-            drop(guard);
+            let Some((sets, in_view)) = self.asked_of_index(&query) else { return (decided, 0) };
             // (The messages in view from the folders' own lists, counted before the search; a search
             // of every mailbox walks the messages in place, building no list at each letter, #2594.)
             // What the index says of term `i` for `m`; `unread_phrase`: a phrase was taken to be there.

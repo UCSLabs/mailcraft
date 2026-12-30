@@ -7,6 +7,7 @@
 //! bound, the app writes a random key to `<settings>/control-key.<instance>` (mode 0600) and
 //! removes the file when the window closes.
 
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -133,10 +134,15 @@ pub(crate) fn serve_on(listener: TcpListener, ctx: egui::Context, key: String, f
 struct Timed {
     s: TcpStream,
     deadline: Option<Instant>,
+    /// What came while an earlier request waited for its answer ([`gone`]): read first.
+    ahead: VecDeque<u8>,
 }
 
 impl Read for Timed {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if !self.ahead.is_empty() {
+            return self.ahead.read(buf);
+        }
         if let Some(d) = self.deadline {
             let left = d.checked_duration_since(Instant::now()).filter(|l| !l.is_zero()).ok_or(std::io::ErrorKind::TimedOut)?;
             self.s.set_read_timeout(Some(left))?;
@@ -201,7 +207,7 @@ enum Waited {
 }
 
 /// The answer to the request just sent on, or what came instead of it.
-fn wait_for(answers: &Receiver<Value>, client: &TcpStream) -> Waited {
+fn wait_for(answers: &Receiver<Value>, client: &TcpStream, ahead: &mut VecDeque<u8>) -> Waited {
     let since = Instant::now();
     let mut looks = 0_u32;
     loop {
@@ -213,7 +219,7 @@ fn wait_for(answers: &Receiver<Value>, client: &TcpStream) -> Waited {
             Ok(answer) => return Waited::Answer(answer),
             Err(RecvTimeoutError::Disconnected) => return Waited::TimeUp,
             Err(RecvTimeoutError::Timeout) => {
-                if gone(client, looks) {
+                if gone(client, ahead, looks) {
                     return Waited::Gone;
                 }
                 looks = looks.saturating_add(1);
@@ -227,19 +233,35 @@ fn lost(e: &std::io::Error) -> bool {
     !matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted)
 }
 
+/// Take in what the client has sent since, without waiting for more, for the next line to be read
+/// from (`ahead`): the end of what it sends shows only behind that. Whether that end was there; at
+/// about [`MAX_LINE`] bytes no more is taken, and it isn't looked for.
+fn take_ahead(mut client: &TcpStream, ahead: &mut VecDeque<u8>) -> std::io::Result<bool> {
+    let mut buf = [0_u8; 8192];
+    while ahead.len() < MAX_LINE {
+        match client.read(&mut buf) {
+            Ok(0) => return Ok(true),
+            Ok(n) => ahead.extend(buf.get(..n).unwrap_or_default()),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) if lost(&e) => return Err(e),
+            Err(_) => return Ok(false),
+        }
+    }
+    Ok(false)
+}
+
 /// Whether the client's connection is closed. The end of what it sends isn't yet that: a client
 /// may close its side once it has asked (`nc`) and read on. That it reads no more shows only when
 /// something is sent to it, so one that has closed its side, and no other, is sent a space about
 /// once a second: before a line of JSON, that is nothing.
-fn gone(client: &TcpStream, looks: u32) -> bool {
+fn gone(mut client: &TcpStream, ahead: &mut VecDeque<u8>, looks: u32) -> bool {
     if client.set_nonblocking(true).is_err() {
         return true;
     }
-    let seen = client.peek(&mut [0]);
-    let closed = match seen {
-        Ok(0) if looks.is_multiple_of(LOOKS_A_SPACE) => (&*client).write(b" ").is_err_and(|e| lost(&e)),
+    let closed = match take_ahead(client, ahead) {
+        Ok(true) if looks.is_multiple_of(LOOKS_A_SPACE) => client.write(b" ").is_err_and(|e| lost(&e)),
         Ok(_) => false,
-        Err(e) => lost(&e),
+        Err(_) => true,
     };
     client.set_nonblocking(false).is_err() || closed
 }
@@ -248,7 +270,7 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
     let Ok(read) = stream.try_clone() else { return };
     let out = stream;
     // One overall deadline from accept to the first authorised request; after it, none.
-    let mut reader = BufReader::new(Timed { s: read, deadline: Some(Instant::now() + first) });
+    let mut reader = BufReader::new(Timed { s: read, deadline: Some(Instant::now() + first), ahead: VecDeque::new() });
     let mut authorised = false;
     // One connection is one client: its requests run in the order it sends them.
     let client = new_client();
@@ -340,7 +362,7 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
             break;
         }
         ctx.request_repaint();
-        let answer = match wait_for(&rrx, &out) {
+        let answer = match wait_for(&rrx, &out, &mut reader.get_mut().ahead) {
             Waited::Answer(answer) => answer,
             Waited::TimeUp => {
                 asker.timed_out();

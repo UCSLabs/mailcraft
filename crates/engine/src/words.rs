@@ -506,6 +506,8 @@ pub struct Index {
     pending: Vec<u8>,
     /// Writing to the file failed: the index goes on in memory only.
     broken: bool,
+    /// Counts the times its words and slots were given other numbers ([`Index::compact`]).
+    renumbered: u64,
     /// Forces word arena allocation failure in unit tests.
     #[cfg(test)]
     fail_word_alloc: bool,
@@ -943,8 +945,8 @@ impl Index {
 
     /// Whether `m` is the very message the index was last found to hold as it is (nothing to look
     /// at again).
-    pub fn seen(&self, m: &Arc<Message>) -> bool {
-        self.by_id.get(&m.id).and_then(|s| self.slots.get(*s as usize)).is_some_and(|s| std::ptr::eq(s.seen.as_ptr(), Arc::as_ptr(m)))
+    pub fn seen(&self, m: &Message) -> bool {
+        self.by_id.get(&m.id).and_then(|s| self.slots.get(*s as usize)).is_some_and(|s| std::ptr::eq(s.seen.as_ptr(), m))
     }
 
     /// `m` is what the index holds of it.
@@ -964,6 +966,26 @@ impl Index {
         self.by_id.keys().copied()
     }
 
+    /// The numbers of the words that begin with `start`.
+    fn words_beginning(&self, start: &str) -> Vec<u32> {
+        let from = self.order.partition_point(|&id| self.word(id) < start);
+        let mut out: Vec<u32> =
+            self.order.get(from..).unwrap_or_default().iter().copied().take_while(|&id| self.word(id).starts_with(start)).collect();
+        let later = self.extra.range::<str, _>((std::ops::Bound::Included(start), std::ops::Bound::Unbounded));
+        out.extend(later.take_while(|(word, _)| word.starts_with(start)).map(|(_, &id)| id));
+        out
+    }
+
+    /// Add to `bits` the slots of the messages holding word number `id` in one of the parts
+    /// `fields` names.
+    fn add_holding(&self, id: u32, fields: u8, bits: &mut Bits) {
+        self.each_posting(id, |slot, mask| {
+            if mask & fields != 0 {
+                bits.set(slot);
+            }
+        });
+    }
+
     /// The slots of the messages holding `wanted` (folded words, [`words::words`]), each at the
     /// start of a word, in one of the parts `fields` names. Several words: messages that hold
     /// every one of them, in any order (a phrase is checked on the message itself).
@@ -972,28 +994,8 @@ impl Index {
         let mut out: Option<Bits> = None;
         for w in wanted {
             let mut bits = Bits::new(n);
-            let start = self.order.partition_point(|&id| self.word(id) < w.as_str());
-            if let Some(tail) = self.order.get(start..) {
-                for &id in tail {
-                    if !self.word(id).starts_with(w.as_str()) {
-                        break;
-                    }
-                    self.each_posting(id, |slot, mask| {
-                        if mask & fields != 0 {
-                            bits.set(slot);
-                        }
-                    });
-                }
-            }
-            for (word, &id) in self.extra.range::<str, _>((std::ops::Bound::Included(w.as_str()), std::ops::Bound::Unbounded)) {
-                if !word.starts_with(w.as_str()) {
-                    break;
-                }
-                self.each_posting(id, |slot, mask| {
-                    if mask & fields != 0 {
-                        bits.set(slot);
-                    }
-                });
+            for id in self.words_beginning(w) {
+                self.add_holding(id, fields, &mut bits);
             }
             match &mut out {
                 Some(acc) => acc.and(&bits),
@@ -1217,6 +1219,7 @@ impl Index {
             }
         }
         let new_count = word_ends.len();
+        self.renumbered = self.renumbered.wrapping_add(1);
         self.by_id = slots.iter().enumerate().map(|(i, s)| (s.id, i as u32)).collect();
         self.slots = slots;
         self.word_bytes = word_bytes;
@@ -1407,10 +1410,89 @@ pub struct Words {
 /// [`Index::current`]).
 pub struct WordsRead(Arc<Shared>);
 
+/// How long a search on another thread holds the index at a time, about: the window may be waiting
+/// for it.
+const HELD: std::time::Duration = std::time::Duration::from_millis(1);
+
+/// And how long it leaves the index alone in between, so that whoever waits for it gets it.
+const LEFT: std::time::Duration = std::time::Duration::from_micros(200);
+
+/// How many messages are looked for in the index between two looks at the clock.
+const LOOKED_FOR: usize = 64;
+
+/// The index as it was when a search on another thread began to ask it: slots that came later are
+/// not in what it says.
+#[derive(Clone, Copy)]
+pub struct Asked {
+    renumbered: u64,
+    slots: u32,
+}
+
 impl WordsRead {
     /// The index, while nothing else changes it; `None` while its file is being read.
-    pub fn lock(&self) -> std::sync::MutexGuard<'_, Option<Index>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Index>> {
         lock(&self.0.index)
+    }
+
+    /// Begin to ask it; `None` while its file is being read.
+    pub fn ask(&self) -> Option<Asked> {
+        self.lock().as_ref().map(|index| Asked { renumbered: index.renumbered, slots: index.slots.len() as u32 })
+    }
+
+    /// Take one `step` after another, the index held for about [`HELD`] at a time, until one says
+    /// that it was the last. `None` when the index was given other numbers meanwhile.
+    fn in_turns(&self, asked: Asked, mut step: impl FnMut(&Index) -> bool) -> Option<()> {
+        loop {
+            {
+                let guard = self.lock();
+                let index = guard.as_ref().filter(|index| index.renumbered == asked.renumbered)?;
+                let held = mailcraft_time::Stopwatch::start();
+                while held.so_far() < HELD {
+                    if step(index) {
+                        return Some(());
+                    }
+                }
+            }
+            std::thread::sleep(LEFT);
+        }
+    }
+
+    /// [`Index::matching`], a little at a time; `None` when the index was given other numbers
+    /// meanwhile.
+    pub fn matching(&self, asked: Asked, wanted: &[String], fields: u8) -> Option<Bits> {
+        // (No words: every message.)
+        let mut out = Bits(vec![u64::MAX; (asked.slots as usize).div_ceil(64)]);
+        for w in wanted {
+            let mut bits = Bits::new(asked.slots as usize);
+            let mut left: Option<std::vec::IntoIter<u32>> = None;
+            self.in_turns(asked, |index| {
+                let left = left.get_or_insert_with(|| index.words_beginning(w).into_iter());
+                let Some(id) = left.next() else { return true };
+                index.add_holding(id, fields, &mut bits);
+                false
+            })?;
+            out.and(&bits);
+        }
+        Some(out)
+    }
+
+    /// Those of `messages` it holds as they are, each with its slot, a little at a time. Those it
+    /// hasn't got to when it is given other numbers are left out, as one it doesn't hold is.
+    pub fn slots_of<'a>(&self, asked: Asked, messages: &[&'a Message]) -> Vec<(&'a Message, u32)> {
+        // (With what the index has of one that isn't the very message it saw: whether that is the
+        // same is worked out after, from all of its text.)
+        let mut found: Vec<(&Message, u32, Option<u64>)> = Vec::with_capacity(messages.len());
+        let mut blocks = messages.chunks(LOOKED_FOR);
+        let _ = self.in_turns(asked, |index| {
+            let Some(block) = blocks.next() else { return true };
+            for m in block {
+                let Some(slot) = index.slot_of(m.id).filter(|slot| *slot < asked.slots) else { continue };
+                let Some(held) = index.slots.get(slot as usize) else { continue };
+                found.push((m, slot, (!index.seen(m)).then_some(held.fp)));
+            }
+            false
+        });
+        found.into_iter().filter(|(m, _, fp)| fp.is_none_or(|fp| fp == fingerprint(m))).map(|(m, slot, _)| (m, slot)).collect()
     }
 
     /// Counts the times the background finished.

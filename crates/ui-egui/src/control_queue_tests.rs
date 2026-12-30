@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use mailcraft_engine::Session;
 use mailcraft_engine::agent::Class;
-use mailcraft_model::Id;
+use mailcraft_model::{Id, Message};
 use serde_json::{Value, json};
 
 use crate::control_queue::{ANOTHER_MAILBOX, Asker, FULL, MOST_WAITING, new_client};
@@ -79,7 +79,37 @@ impl Window {
     fn first(&mut self) -> Id {
         self.app.session.rows()[0].id
     }
+
+    /// The owner opens another file with the same mail, so that every id is there too; the message
+    /// `id` has another subject in it.
+    fn open_another(&mut self, id: Id) {
+        let mut other = self.app.session.mailbox.clone();
+        other.message_mut(id).unwrap().subject = OTHERS.into();
+        let bytes = mailcraft_engine::io::write_mailbox(&other).unwrap();
+        let data = mailcraft_engine::cmd::base64_encode(&bytes);
+        self.app.execute("file.open", json!({"name": "other.mailcraft", "data": data})).unwrap();
+        assert_eq!(self.app.session.mailbox.message(id).unwrap().subject, OTHERS);
+    }
+
+    /// A folder of three plain messages, in order of id.
+    fn reports(&mut self) -> (Id, Vec<Id>) {
+        let mb = &mut self.app.session.mailbox;
+        let account = mb.default_account().unwrap().id;
+        let folder = mb.add_folder(account, None, "Reports").unwrap();
+        let mut add = |i: i64| {
+            let mut m = Message { account, folder, date: NOW - i, subject: format!("Report {i}"), ..Default::default() };
+            m.body.text = format!("The text of report {i}.");
+            mb.add_message(m).unwrap()
+        };
+        let ids = (0..3).map(&mut add).collect();
+        self.app.session.mailbox_changed();
+        self.app.session.print_fallbacks = Some(Vec::new());
+        (folder, ids)
+    }
 }
+
+/// The subject a message has in the mailbox opened in the place of the first.
+const OTHERS: &str = "Of the other mailbox";
 
 fn typed() -> Vec<egui::Event> {
     vec![egui::Event::Text("a".into())]
@@ -237,13 +267,7 @@ fn nothing_asked_of_one_mailbox_reaches_another_opened_meanwhile() {
     let status = w.ask(new_client(), "app.status", json!({}));
     // The first list is begun, the rest is in line.
     w.frame();
-    // The same mail in another file: every id is there too.
-    let mut other = w.app.session.mailbox.clone();
-    other.message_mut(id).unwrap().subject = "Of the other mailbox".into();
-    let bytes = mailcraft_engine::io::write_mailbox(&other).unwrap();
-    let data = mailcraft_engine::cmd::base64_encode(&bytes);
-    w.app.execute("file.open", json!({"name": "other.mailcraft", "data": data})).unwrap();
-    assert_eq!(w.app.session.mailbox.message(id).unwrap().subject, "Of the other mailbox");
+    w.open_another(id);
     let flagged = w.app.session.mailbox.message(id).unwrap().flag;
     w.frame();
     for reply in [&list, &again, &flag] {
@@ -254,7 +278,7 @@ fn nothing_asked_of_one_mailbox_reaches_another_opened_meanwhile() {
     // Asked now, it is the other mailbox's.
     let get = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
     let rows = w.answer(&get)["result"]["messages"].clone();
-    assert!(rows.as_array().unwrap().iter().any(|m| m["subject"] == "Of the other mailbox"), "{rows}");
+    assert!(rows.as_array().unwrap().iter().any(|m| m["subject"] == OTHERS), "{rows}");
 }
 
 /// A script that opens another mailbox itself goes on in that one.
@@ -267,6 +291,42 @@ fn a_client_that_opens_another_mailbox_asks_of_that_one_next() {
     let list = w.ask_own(me, "mail.list", json!({"folder": "inbox"}));
     let answer = w.answer(&list);
     assert_eq!((&answer["ok"], &answer["result"]["total"]), (&json!(true), &json!(0)), "{answer}");
+}
+
+/// Nor what was still in the channel, however much was before it: more than the window takes in at a
+/// time.
+#[test]
+fn nothing_left_in_the_channel_reaches_another_mailbox() {
+    let mut w = window();
+    let id = w.first();
+    let many: Vec<_> = (0..MOST_WAITING * 4).map(|_| w.ask(new_client(), "app.status", json!({}))).collect();
+    let flag = w.ask(new_client(), "mail.flag", json!({"id": id}));
+    let status = w.ask(new_client(), "app.status", json!({}));
+    w.frame();
+    assert!(flag.try_recv().is_err());
+    w.open_another(id);
+    let flagged = w.app.session.mailbox.message(id).unwrap().flag;
+    assert_eq!(w.answer(&flag), json!({"ok": false, "error": ANOTHER_MAILBOX}));
+    assert_eq!(w.app.session.mailbox.message(id).unwrap().flag, flagged, "nothing was done in the other mailbox");
+    assert_eq!(w.answer(&status)["ok"], true, "that is about the program");
+    assert_eq!(many.iter().filter(|r| r.try_recv().is_ok_and(|v| v["ok"] == true)).count(), MOST_WAITING);
+}
+
+/// Nor does an agent whose other mailbox the owner agreed to have to ask again.
+#[test]
+fn an_agent_let_open_another_mailbox_asks_of_that_one_next() {
+    let mut w = window();
+    let me = new_client();
+    // (The messages it takes out of view are gone for the agent: that it was allowed before.)
+    let (request, new) = ControlRequest::new("file.new", json!({}));
+    w.tx.send(request.from_agent(vec![Class::Delete]).from_client(me)).unwrap();
+    w.frame();
+    assert_eq!(w.app.asking.front().map(|a| a.class), Some(Class::Mailbox));
+    crate::agent_gate::answer(&mut w.app, true);
+    let answer = new.try_recv().unwrap();
+    assert_eq!(answer["ok"], true, "{answer}");
+    let list = w.ask(me, "mail.list", json!({"folder": "inbox"}));
+    assert_eq!(w.answer(&list)["result"]["total"], 0);
 }
 
 /// A message is given at once while somebody's search runs; one with a very long text is read
@@ -315,6 +375,113 @@ fn what_went_meanwhile_is_not_told_of() {
     let rows = answer["result"]["messages"].as_array().cloned().unwrap_or_default();
     let here = |m: &Value| m["id"].as_u64().is_some_and(|id| w.app.session.mailbox.message(id).is_some());
     assert!(rows.iter().all(here), "{answer}");
+}
+
+/// Nor is what was deleted for good meanwhile in a folder written out, a print or the contacts.
+#[test]
+fn what_is_written_out_holds_nothing_deleted_meanwhile() {
+    let mut w = window();
+    let (folder, ids) = w.reports();
+    let delete = |w: &mut Window, id: Id| w.app.session.run("mail.deletePermanently", &json!({"id": id})).unwrap();
+    let export = w.ask(new_client(), "file.exportFolder", json!({"id": folder}));
+    w.frame();
+    delete(&mut w, ids[0]);
+    let answer = w.answer(&export);
+    assert_eq!((&answer["ok"], &answer["result"]["messages"]), (&json!(true), &json!(2)), "{answer}");
+    for (command, id) in [("file.print", ids[1]), ("file.saveAsPdf", ids[2])] {
+        let print = w.ask(new_client(), command, json!({"ids": [id]}));
+        w.frame();
+        delete(&mut w, id);
+        assert_eq!(w.answer(&print)["ok"], false, "{command}: there is no such message any more");
+    }
+    let count = w.app.session.mailbox.contacts.len();
+    let contact = *w.app.session.mailbox.contacts.keys().next().unwrap();
+    let cards = w.ask(new_client(), "file.exportContacts", json!({}));
+    w.frame();
+    w.app.session.run("people.delete", &json!({"id": contact})).unwrap();
+    assert_eq!(w.answer(&cards)["result"]["contacts"], count - 1);
+}
+
+/// A script's file is written once its request is answered, and for no other: not when its time was
+/// up, its client left or another mailbox was opened.
+#[test]
+fn a_file_is_written_only_for_what_is_answered() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-queue-files-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut w = window();
+    let (folder, ids) = w.reports();
+    let asked = [
+        ("file.print", json!({"ids": [ids[0]]})),
+        ("file.saveAsPdf", json!({"ids": [ids[0]]})),
+        ("file.exportFolder", json!({"id": folder})),
+        ("file.exportContacts", json!({})),
+    ];
+    for (n, (command, params)) in asked.iter().enumerate() {
+        let to = |name: &str| {
+            let path = dir.join(format!("{n}-{name}"));
+            let mut params = params.clone();
+            params["path"] = json!(path.to_string_lossy());
+            (path, params)
+        };
+        let (path, params) = to("answered");
+        let (reply, _) = w.send(new_client(), false, command, params);
+        let answer = w.answer(&reply);
+        assert_eq!((&answer["ok"], &answer["result"]["path"]), (&json!(true), &json!(path.to_string_lossy())), "{answer}");
+        assert_eq!(answer["result"]["bytes"], std::fs::metadata(&path).unwrap().len());
+        assert!(answer["result"].get("data").is_none());
+        for (name, left) in [("late", false), ("left", true)] {
+            let (path, params) = to(name);
+            let (_reply, asker) = w.send(new_client(), false, command, params);
+            w.frame();
+            if left {
+                asker.left()
+            } else {
+                asker.timed_out()
+            }
+            // (The next one is read once the thread is done with that.)
+            let next = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
+            assert_eq!(w.answer(&next)["ok"], true);
+            assert!(!path.exists(), "{command}, {name}");
+        }
+    }
+    // Where it can't be written, that is said.
+    let nowhere = dir.join("no such folder").join("a.pdf");
+    let reply = w.ask_own(new_client(), "file.saveAsPdf", json!({"ids": [ids[0]], "path": nowhere.to_string_lossy()}));
+    let answer = w.answer(&reply);
+    assert!(answer["ok"] == false && answer["error"].as_str().unwrap().contains("a.pdf"), "{answer}");
+    let path = dir.join("another mailbox.pdf");
+    let reply = w.ask_own(new_client(), "file.saveAsPdf", json!({"ids": [ids[0]], "path": path.to_string_lossy()}));
+    w.frame();
+    w.open_another(ids[0]);
+    assert_eq!(w.answer(&reply), json!({"ok": false, "error": ANOTHER_MAILBOX}));
+    let next = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
+    assert_eq!(w.answer(&next)["ok"], true);
+    assert!(!path.exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// What a request leaves to the window, the message selected there, is what the window shows, also
+/// while another group of the list is collapsed.
+#[test]
+fn the_selected_message_is_the_windows() {
+    let mut w = window();
+    let newest = w.first();
+    let mut m = w.app.session.mailbox.message(newest).unwrap().clone();
+    (m.id, m.message_id, m.original) = (0, "<long@example.org>".into(), None);
+    m.body.text = "A line of the long report.\n".repeat(60_000);
+    let long = w.app.session.mailbox.add_message(m).unwrap();
+    w.app.session.mailbox_changed();
+    w.app.session.print_fallbacks = Some(Vec::new());
+    let last = w.app.session.rows().iter().filter_map(|r| r.group.clone()).next_back().unwrap();
+    w.app.run("view.collapseGroup", json!({"group": last})).unwrap();
+    w.app.run("mail.select", json!({"id": long})).unwrap();
+    assert_eq!(w.app.session.reading(), Some(long));
+    let get = w.ask(new_client(), "mail.get", json!({}));
+    let answer = w.answer(&get);
+    assert_eq!(answer["result"]["id"], long, "{:.200}", answer.to_string());
+    let print = w.ask(new_client(), "file.print", json!({}));
+    assert_eq!(w.answer(&print)["result"]["messages"], 1);
 }
 
 /// The gate stands before what is read in the background as before anything else: what it

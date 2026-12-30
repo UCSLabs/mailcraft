@@ -166,6 +166,33 @@ fn the_other_commands_answer_what_the_session_does() {
     }
 }
 
+/// A reader writes no file: what a command would write comes back with what it answers.
+#[test]
+fn it_writes_no_file_itself() {
+    let tmp = Temp::new("reader-files");
+    let (mut s, long) = sample();
+    s.print_fallbacks = Some(Vec::new());
+    let folder = s.view.folder;
+    let asked = [
+        ("file.print", json!({"id": long})),
+        ("file.saveAsPdf", json!({"id": long})),
+        ("file.exportContacts", json!({})),
+        ("file.exportFolder", json!({"id": folder})),
+    ];
+    for (id, mut params) in asked {
+        let path = tmp.0.join(format!("{id}.file"));
+        params["path"] = json!(path.to_string_lossy());
+        let mut reader = s.reader(&params);
+        let answer = reader.run(id, &params).unwrap();
+        assert!(!path.exists(), "{id}");
+        assert_eq!(answer["path"], params["path"], "{id}");
+        for file in reader.finish().files {
+            file.write().unwrap();
+        }
+        assert_eq!(answer["bytes"], std::fs::metadata(&path).unwrap().len(), "{id}");
+    }
+}
+
 /// A message is worth a copy of the session for a long text alone, and only when nothing of it
 /// is known to the session itself.
 #[test]
@@ -275,6 +302,40 @@ fn it_searches_its_own_messages_whatever_the_index_holds_by_then() {
     s.view.search = "subject:week".into();
     assert_eq!(s.rows().len(), MESSAGES - 2, "the session's own index has both changes");
     assert_eq!(reader.run("mail.list", &params).unwrap()["total"], MESSAGES);
+}
+
+/// A folder with more messages than are asked of the index at a time, some of them changed since the
+/// copy was made.
+#[test]
+fn it_searches_a_large_folder_as_the_session_does() {
+    let tmp = Temp::new("reader-large");
+    let path = saved(&tmp);
+    let mut s = session(&path, true);
+    let account = s.mailbox.accounts[0].id;
+    let folder = s.view.folder;
+    let ids: Vec<Id> = (0..5_000)
+        .map(|i| {
+            let subject = if i % 3 == 0 { "A walrus" } else { "A heron" };
+            let m = Message { folder, account, date: 1_780_000_000 + i, subject: subject.into(), ..Default::default() };
+            s.mailbox.add_message(m).unwrap()
+        })
+        .collect();
+    s.mailbox_changed();
+    s.wait_for_word_index();
+    for query in ["walrus", "a wal", "-walrus", "\"a walrus\""] {
+        let params = json!({"folder": folder, "query": query, "limit": 10_000});
+        let mut reader = s.reader(&params);
+        let ours = s.run("mail.list", &params).unwrap();
+        for id in ids.iter().step_by(7) {
+            let m = s.mailbox.message_mut(*id).unwrap();
+            m.read = !m.read;
+        }
+        s.mailbox_changed();
+        s.wait_for_word_index();
+        let theirs = reader.run("mail.list", &params).unwrap();
+        assert!(theirs == ours, "{query}: {} but {}", theirs["total"], ours["total"]);
+        assert!(ours["total"].as_u64().unwrap() > 1_000);
+    }
 }
 
 /// What one search read is there for the next, as in one session; but never for a message that

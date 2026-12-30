@@ -498,6 +498,8 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
     } else {
         err(format!("the owner said no to `{}`: nothing was done", a.id))
     };
+    // (Before the agent hears of it: what it asks next is asked of the mailbox open now.)
+    app.control_queue.follow_mailbox(&app.session);
     if let Outcome::Done(v) = out {
         let _ = a.reply.send(v);
     }

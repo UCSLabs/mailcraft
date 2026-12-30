@@ -6,7 +6,7 @@ use mailcraft_model::{Id, Mailbox};
 use mailcraft_time::Weekday;
 use serde_json::{Value, json};
 
-use super::{bad, deliver, fail, source};
+use super::{bad, deliver, deliver_from, fail, source};
 use crate::io::{Format, MAILBOX_EXT};
 use crate::opening::{export_name, export_name_or};
 use crate::sync_driver::as_received;
@@ -576,14 +576,16 @@ pub fn print_name(s: &Session, request: &crate::print::Request) -> String {
 fn print(s: &mut Session, v: &Value) -> CmdResult {
     let request = print_request(s, v)?;
     let (bytes, pages, messages, cut) = s.print_pdf(&request)?;
-    let r = deliver(v, &print_name(s, &request), bytes)?;
+    let name = print_name(s, &request);
+    let r = deliver_from(s, v, &name, bytes)?;
     Ok(with_cut(with(with(r, "pages", json!(pages)), "messages", json!(messages)), cut))
 }
 
 fn save_as_pdf(s: &mut Session, v: &Value) -> CmdResult {
     let request = print_request(s, v)?;
     let (bytes, pages, _, cut) = s.print_pdf(&request)?;
-    let r = deliver(v, &print_name(s, &request), bytes)?;
+    let name = print_name(s, &request);
+    let r = deliver_from(s, v, &name, bytes)?;
     Ok(with_cut(with(r, "pages", json!(pages)), cut))
 }
 
@@ -643,7 +645,8 @@ fn export_folder(s: &mut Session, v: &Value) -> CmdResult {
     let messages: Vec<&mailcraft_model::Message> = whole.iter().map(|m| m.as_ref()).collect();
     let opts = mailcraft_mime_model::WriteOptions { include_bcc: false, offset_minutes: s.offset_at(s.now()) };
     let bytes = mailcraft_mime_model::write_mbox(&messages, &opts);
-    let r = deliver(v, &export_name(&folder.name, "mbox"), bytes)?;
+    let name = export_name(&folder.name, "mbox");
+    let r = deliver_from(s, v, &name, bytes)?;
     log::info!("export: mbox, {} messages", messages.len());
     Ok(with(r, "messages", json!(messages.len())))
 }
@@ -693,8 +696,9 @@ fn export_contacts(s: &mut Session, v: &Value) -> CmdResult {
         [one] => export_name(&one.name(), "vcf"),
         _ => "contacts.vcf".to_string(),
     };
-    let r = deliver(v, &name, crate::cmd::people::cards(s, &contacts).into_bytes())?;
-    Ok(with(r, "contacts", json!(contacts.len())))
+    let (cards, count) = (crate::cmd::people::cards(s, &contacts).into_bytes(), contacts.len());
+    let r = deliver_from(s, v, &name, cards)?;
+    Ok(with(r, "contacts", json!(count)))
 }
 
 fn info(s: &mut Session, _: &Value) -> CmdResult {

@@ -1,21 +1,25 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The requests of the control channel in line for the window. However many clients ask, and
-//! however much, the window goes on drawing and taking what the owner does:
+//! The requests of the control channel in line for the window, so that it goes on drawing and
+//! taking what the owner does between them, however many clients ask, and however much:
 //!
-//! - What reads the whole mailbox or a very long message (a list, a search, a folder written out:
-//!   [`Session::reads_in_background`]) runs on a thread of its own, one at a time, over a copy
-//!   of the session made when its turn comes ([`mailcraft_engine::Reader`]). What an agent may do
-//!   is judged before it runs, and again when it is answered, on the window as it is then.
-//! - Everything else runs on the window's thread as before, for [`SLICE_MS`] a frame, always at
-//!   least one; and not in a moment when the owner is clicking or typing ([`OWNER_QUIET_MS`]),
-//!   for [`HELD_MOST_MS`] at most.
+//! - What reads the whole mailbox or a very long message (`mail.list` with or without a search, a
+//!   folder written out: [`Session::reads_in_background`]) runs on a thread of its own, one at a
+//!   time, over a copy of the session made when its turn comes ([`mailcraft_engine::Reader`]).
+//!   What an agent may do is judged before it runs, and again when it is answered, on the window
+//!   as it is then. A file it was asked to write is written then too, here, and for no request
+//!   that isn't answered with it.
+//! - Everything else (a search made in the window, `view.search`, too) runs on the window's
+//!   thread as before, for [`SLICE_MS`] a frame, always at least one and that one to its end; and
+//!   not in a moment when the owner is clicking or typing ([`OWNER_QUIET_MS`]), for
+//!   [`HELD_MOST_MS`] at most.
 //! - Clients take turns, one request each. A client's own run in the order it sent them, each
 //!   once the one before is done, so that it finds what that one changed.
 //! - At most [`MOST_WAITING`] wait; more are refused at once. Those of a client that has gone are
 //!   dropped, and what is being read for it stops.
-//! - When another mailbox is opened, what was asked of the one before is answered with an error: the
-//!   folders and messages it names are that one's ([`Queue::follow_mailbox`]).
+//! - When another mailbox is opened, what was asked by then is answered with an error, what the
+//!   window hadn't taken in yet too: the folders and messages it names are those of the one before
+//!   ([`Queue::follow_mailbox`]).
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -23,7 +27,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::time::Duration;
 
-use mailcraft_engine::{Bodies, Finished, Found, IN_BACKGROUND, Reader, Session};
+use mailcraft_engine::cmd::ToWrite;
+use mailcraft_engine::{Bodies, Finished, Found, IN_BACKGROUND, ReadFrom, Reader, Session};
 use mailcraft_model::Id;
 use serde_json::{Value, json};
 
@@ -98,6 +103,14 @@ pub fn new_client() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
+/// The number of the next request: how many have been made.
+static NEXT_NUMBER: AtomicU64 = AtomicU64::new(0);
+
+/// A number for a request, greater than that of every one made before it.
+pub(crate) fn new_number() -> u64 {
+    NEXT_NUMBER.fetch_add(1, Ordering::SeqCst)
+}
+
 /// A client's requests, in the order it sent them.
 struct Client {
     id: u64,
@@ -109,8 +122,11 @@ pub(crate) struct Queue {
     /// The clients with a request waiting, the next in turn first.
     clients: VecDeque<Client>,
     reads: Reads,
-    /// The mailbox all of them were asked of ([`Session::openings`]).
-    opening: u64,
+    /// The mailbox all of them were asked of ([`Session::openings`]); `None` before the first frame.
+    opening: Option<u64>,
+    /// The first number of a request asked of it: one before that, wherever it still is, was asked
+    /// of another.
+    asked_from: u64,
     /// The frame in which the owner last did something, and when.
     owner: Option<(u64, f64)>,
     /// Since when requests wait for the owner.
@@ -125,7 +141,8 @@ impl Default for Queue {
         Self {
             clients: VecDeque::new(),
             reads: Reads::default(),
-            opening: 0,
+            opening: None,
+            asked_from: 0,
             owner: None,
             held_since: None,
             slice_ms: SLICE_MS,
@@ -138,10 +155,14 @@ impl Default for Queue {
 
 impl Queue {
     /// Take in what the connections sent, up to a number of requests: what is refused may be
-    /// asked again at once, and there is no end to that.
-    fn receive(&mut self, rx: &Receiver<ControlRequest>) {
+    /// asked again at once, and there is no end to that. Whether there may be more.
+    fn receive(&mut self, rx: &Receiver<ControlRequest>) -> bool {
         for _ in 0..MOST_WAITING.saturating_mul(4) {
-            let Ok(req) = rx.try_recv() else { return };
+            let Ok(req) = rx.try_recv() else { return false };
+            if req.number < self.asked_from && !of_the_program(&req) {
+                another_mailbox(&req);
+                continue;
+            }
             let agents = req.agent.is_some();
             let waiting = self.clients.iter().flat_map(|c| &c.requests).filter(|r| r.agent.is_some() == agents).count();
             if waiting >= MOST_WAITING {
@@ -153,25 +174,30 @@ impl Queue {
                 None => self.clients.push_back(Client { id: req.client, requests: VecDeque::from([req]) }),
             }
         }
+        true
     }
 
     /// When another mailbox has taken the place of the one the requests were asked of, answer them
     /// so, the one being read for too: an id they name may be another message's in this one. What
-    /// is about the program rather than its mailbox (`app.status`, `app.quit`) stays in line.
-    fn follow_mailbox(&mut self, s: &Session) {
-        if self.opening == s.openings() {
+    /// is still in the channel is told by its number, however much there is, as it is taken in.
+    /// What is about the program rather than its mailbox (`app.status`, `app.quit`) stays in line.
+    ///
+    /// Called before the client that opened it hears that it is open, so that what it asks next
+    /// has a number after these.
+    pub(crate) fn follow_mailbox(&mut self, s: &Session) {
+        let now = s.openings();
+        if self.opening.replace(now).is_none_or(|before| before == now) {
             return;
         }
-        self.opening = s.openings();
-        let answer = |r: &ControlRequest| drop(r.reply.send(json!({"ok": false, "error": ANOTHER_MAILBOX})));
+        self.asked_from = NEXT_NUMBER.load(Ordering::SeqCst);
         if let Some(running) = self.halt() {
-            answer(&running.request);
+            another_mailbox(&running.request);
         }
         for client in &mut self.clients {
             client.requests.retain(|r| {
-                let stays = r.method.starts_with("app.");
+                let stays = of_the_program(r);
                 if !stays {
-                    answer(r);
+                    another_mailbox(r);
                 }
                 stays
             });
@@ -236,6 +262,16 @@ impl Queue {
     }
 }
 
+/// Whether `req` is about the program, whichever mailbox is open.
+fn of_the_program(req: &ControlRequest) -> bool {
+    req.method.starts_with("app.")
+}
+
+/// Answer `req` that the mailbox it was asked of isn't open any more.
+fn another_mailbox(req: &ControlRequest) {
+    let _ = req.reply.send(json!({"ok": false, "error": ANOTHER_MAILBOX}));
+}
+
 /// The owner did something in this frame: pressed, typed, scrolled. (Moving the pointer about
 /// isn't doing anything.)
 fn owner_acts(ctx: &egui::Context) -> bool {
@@ -279,9 +315,8 @@ pub(crate) fn tick(app: &mut MailApp, ctx: &egui::Context) {
         let why = tl!("MailCraft's data is being removed").to_string();
         let _ = running.request.reply.send(json!({"ok": false, "error": why}));
     }
-    // (Before what came since is taken in: that is asked of the mailbox open now.)
     queue.follow_mailbox(&app.session);
-    queue.receive(&rx);
+    let mut more = queue.receive(&rx);
     queue.drop_unwanted(&app.session);
     take_in(app, &mut queue, ctx);
     match queue.owner_first(ctx, app.driven) {
@@ -293,14 +328,16 @@ pub(crate) fn tick(app: &mut MailApp, ctx: &egui::Context) {
                 if slice.so_far().as_secs_f64() * 1000.0 >= queue.slice_ms {
                     break;
                 }
-                queue.follow_mailbox(&app.session);
-                queue.receive(&rx);
+                more = queue.receive(&rx);
                 queue.drop_unwanted(&app.session);
             }
             if queue.clients.iter().any(|c| queue.ready(&app.session, c)) {
                 ctx.request_repaint();
             }
         }
+    }
+    if more {
+        ctx.request_repaint();
     }
     app.control_queue = queue;
     app.control_rx = Some(rx);
@@ -319,12 +356,14 @@ fn serve_now(app: &mut MailApp, queue: &mut Queue, ctx: &egui::Context, request:
         },
         None => request,
     };
-    here(app, ctx, &request);
+    here(app, queue, ctx, &request);
 }
 
 /// Run `request` on the window's thread.
-fn here(app: &mut MailApp, ctx: &egui::Context, request: &ControlRequest) {
-    match control::handle(app, ctx, request) {
+fn here(app: &mut MailApp, queue: &mut Queue, ctx: &egui::Context, request: &ControlRequest) {
+    let outcome = control::handle(app, ctx, request);
+    queue.follow_mailbox(&app.session);
+    match outcome {
         Outcome::Done(v) => {
             let _ = request.reply.send(v);
         }
@@ -373,6 +412,15 @@ struct Job {
 struct Done {
     answer: Result<Value, String>,
     found: Found,
+    read_from: ReadFrom,
+    files: Vec<ToWrite>,
+}
+
+impl Done {
+    /// Nothing but that it went wrong, and `why`.
+    fn wrong(why: String) -> Done {
+        Done { answer: Err(why), found: Found::default(), read_from: ReadFrom::default(), files: Vec::new() }
+    }
 }
 
 impl Drop for Reads {
@@ -436,11 +484,11 @@ fn work(jobs: &Receiver<Job>, finished: &Sender<Done>) {
             (answer, reader.finish())
         }));
         let done = match ran {
-            Ok((answer, Finished { bodies, found })) => {
+            Ok((answer, Finished { bodies, found, read_from, files })) => {
                 kept = bodies;
-                Done { answer, found }
+                Done { answer, found, read_from, files }
             }
-            Err(_) => Done { answer: Err(format!("`{id}` went wrong; nothing was changed")), found: Found::default() },
+            Err(_) => Done::wrong(format!("`{id}` went wrong; nothing was changed")),
         };
         let gone = finished.send(done).is_err();
         wake.request_repaint();
@@ -464,6 +512,7 @@ fn begin(
 ) -> Option<ControlRequest> {
     app.touch_control();
     app.follow_zone();
+    let params = app.session.naming_selected(id, params);
     if !may_run(app, &request, id, &params) {
         return Some(request);
     }
@@ -507,7 +556,7 @@ fn take_in(app: &mut MailApp, queue: &mut Queue, ctx: &egui::Context) {
         Some(Err(TryRecvError::Empty)) => return,
         Some(Err(TryRecvError::Disconnected)) | None => {
             queue.reads.thread = None;
-            Done { answer: Err("reading stopped; nothing was changed. Ask again".into()), found: Found::default() }
+            Done::wrong("reading stopped; nothing was changed. Ask again".into())
         }
     };
     let Some(running) = queue.reads.running.take() else { return };
@@ -518,11 +567,12 @@ fn take_in(app: &mut MailApp, queue: &mut Queue, ctx: &egui::Context) {
     // What an agent may read is judged as the window is now, not as it was when it asked: one
     // that may not any more is answered by the gate, as if it had asked only now.
     if !may_run(app, &running.request, running.id, &running.params) {
-        return here(app, ctx, &running.request);
+        return here(app, queue, ctx, &running.request);
     }
-    let stands = done.answer.as_ref().map_or(true, |answer| still_there(app, &running, answer));
-    if stands {
-        let answer = match done.answer {
+    if still_there(app, &running, &done.read_from) {
+        // (A file is written only now, when it is certain that this is the answer.)
+        let written = |result| done.files.into_iter().try_for_each(ToWrite::write).map(|()| result).map_err(|e| e.to_string());
+        let answer = match done.answer.and_then(written) {
             Ok(result) => json!({"ok": true, "result": result}),
             Err(e) => json!({"ok": false, "error": e}),
         };
@@ -536,23 +586,14 @@ fn take_in(app: &mut MailApp, queue: &mut Queue, ctx: &egui::Context) {
     }
     let Running { request, id, params, again, .. } = running;
     if let Some(request) = begin(app, queue, ctx, request, id, params, again.saturating_add(1)) {
-        here(app, ctx, &request);
+        here(app, queue, ctx, &request);
     }
 }
 
-/// Whether what was read is all still in the mailbox: its accounts, and each message a list
-/// names, or the one given. (An account removed, or a message deleted for good, meanwhile isn't
-/// told of.)
-fn still_there(app: &MailApp, running: &Running, answer: &Value) -> bool {
+/// Whether what was read is all still in the mailbox: its accounts, and each message, contact,
+/// appointment and task the answer was made from. (An account removed, or a message deleted for
+/// good, meanwhile isn't told of, nor is it in a file or a print.)
+fn still_there(app: &MailApp, running: &Running, read_from: &ReadFrom) -> bool {
     let mb = &app.session.mailbox;
-    if app.session.rev() == running.rev {
-        return true;
-    }
-    let given = (running.id == "mail.get").then(|| answer.get("id").and_then(Value::as_u64)).flatten();
-    running.account_ids.iter().all(|a| mb.account(*a).is_some())
-        && given.is_none_or(|id| mb.message(id).is_some())
-        && answer
-            .get("messages")
-            .and_then(Value::as_array)
-            .is_none_or(|rows| rows.iter().filter_map(|m| m.get("id").and_then(Value::as_u64)).all(|id| mb.message(id).is_some()))
+    app.session.rev() == running.rev || (running.account_ids.iter().all(|a| mb.account(*a).is_some()) && read_from.all_in(mb))
 }

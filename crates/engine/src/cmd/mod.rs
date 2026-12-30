@@ -903,8 +903,7 @@ pub(crate) fn deliver(v: &Value, name: &str, bytes: Vec<u8>) -> CmdResult {
         Some(path) => {
             #[cfg(not(target_arch = "wasm32"))]
             {
-                // From mail: marked as a browser marks a download (AU3-V6).
-                crate::mark::write_from_mail(std::path::Path::new(path), &bytes).map_err(|e| fail(format!("{path}: {e}")))?;
+                write_out(path, &bytes)?;
                 Ok(json!({"path": path, "bytes": bytes.len()}))
             }
             #[cfg(target_arch = "wasm32")]
@@ -914,6 +913,45 @@ pub(crate) fn deliver(v: &Value, name: &str, bytes: Vec<u8>) -> CmdResult {
         }
         None => Ok(json!({"name": name, "bytes": bytes.len(), "data": base64_encode(&bytes)})),
     }
+}
+
+/// Write what a command made to the file it was asked for.
+#[cfg(not(target_arch = "wasm32"))]
+fn write_out(path: &str, bytes: &[u8]) -> Result<(), CmdError> {
+    // From mail: marked as a browser marks a download (AU3-V6).
+    crate::mark::write_from_mail(std::path::Path::new(path), bytes).map_err(|e| fail(format!("{path}: {e}")))
+}
+
+/// A file a command made in a copy of the session made to read ([`crate::Reader`]), which writes
+/// none: the host writes it once it takes the command's answer.
+pub struct ToWrite {
+    path: String,
+    bytes: Vec<u8>,
+}
+
+impl ToWrite {
+    pub fn write(self) -> Result<(), CmdError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        write_out(&self.path, &self.bytes)?;
+        // (The browser has no files by path, and nothing is left to write there: `deliver`.)
+        #[cfg(target_arch = "wasm32")]
+        let _ = (self.path, self.bytes);
+        Ok(())
+    }
+}
+
+/// [`deliver`], for a command that may run in a copy of the session made to read: the file is kept
+/// for the host there ([`ToWrite`]), and the answer is the same.
+pub(crate) fn deliver_from(s: &mut Session, v: &Value, name: &str, bytes: Vec<u8>) -> CmdResult {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let (Some(to_write), Some(path)) = (s.to_write.as_mut(), p::str(v, "path")) {
+        let answer = json!({"path": path, "bytes": bytes.len()});
+        to_write.push(ToWrite { path: path.to_string(), bytes });
+        return Ok(answer);
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = s;
+    deliver(v, name, bytes)
 }
 
 /// The bytes a command reads: base64 `data`, or the file at `path`.

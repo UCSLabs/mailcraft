@@ -108,6 +108,21 @@ fn ask(control: &Sender<ControlRequest>, method: &str, params: Value) -> std::sy
     reply
 }
 
+/// The answer that comes to `reply`, in however many frames: what reads the mailbox is read on a
+/// thread of its own, and takes what it takes on the computer the tests run on.
+fn answer(h: &mut egui_kittest::Harness<'static, MailApp>, reply: &Receiver<Value>) -> Value {
+    let start = std::time::Instant::now();
+    loop {
+        match reply.try_recv() {
+            Ok(v) => return v,
+            Err(TryRecvError::Empty) => assert!(start.elapsed() < Duration::from_secs(120), "no answer came"),
+            Err(TryRecvError::Disconnected) => panic!("the request was dropped without an answer"),
+        }
+        h.step();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn snoozed_mail_is_not_looked_at_until_the_mailbox_has_opened() {
     let (mut app, _tx, _progress, _built, _control) = waiting();
@@ -200,9 +215,49 @@ fn the_window_built_takes_over_the_control_channel() {
     h.run_steps(3);
     let status = ask(&control, "app.status", json!({}));
     let listed = ask(&control, "engine.execute", json!({"command": "mail.list", "params": {}}));
-    h.run_steps(2);
-    assert_eq!(status.try_recv().unwrap()["result"]["mailbox"], "open");
-    assert_eq!(listed.try_recv().unwrap()["ok"], true);
+    assert_eq!(answer(&mut h, &status)["result"]["mailbox"], "open");
+    assert_eq!(answer(&mut h, &listed)["ok"], true);
+}
+
+/// What is asked while the window waits is told to ask again. What comes in just as the mailbox
+/// does is asked of it: it isn't one that took another's place, though the program opened it into
+/// a session as File > Open does.
+#[test]
+fn what_is_asked_as_the_mailbox_arrives_is_asked_of_it() {
+    let (tx, rx) = channel();
+    let (control, control_rx) = channel();
+    let late: Rc<RefCell<Option<Receiver<Value>>>> = Rc::default();
+    let build: Build = Box::new({
+        let (control, late) = (control.clone(), late.clone());
+        move |arrival: Arrival| {
+            let mut session = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+            session.replace_mailbox(arrival.mailbox, None);
+            assert_ne!(session.openings(), 0);
+            let mut app = MailApp::new(session, Services::default());
+            app.autosave = false;
+            // (After the waiting window last looked at the channel, before the one built does.)
+            *late.borrow_mut() = Some(ask(&control, "mail.list", json!({"folder": "inbox"})));
+            app
+        }
+    });
+    let app = MailApp::opening(Opening::new(rx, Default::default(), build), None, None).with_control(control_rx);
+    let mut h = harness(app);
+    let early = ask(&control, "mail.list", json!({"folder": "inbox"}));
+    let status = ask(&control, "app.status", json!({}));
+    assert_eq!(answer(&mut h, &status)["result"]["mailbox"], "opening");
+    assert_eq!(answer(&mut h, &early)["error"], STILL_OPENING);
+    tx.send(Arrival::opened(mailbox(3), None)).unwrap();
+    // The program says how it is all the while.
+    let mut said = Vec::new();
+    while h.state().is_opening() || said.last().is_none_or(|m| m != "open") {
+        let status = ask(&control, "app.status", json!({}));
+        said.push(answer(&mut h, &status)["result"]["mailbox"].clone());
+        assert!(said.len() < 1_000, "the mailbox never opened: {said:?}");
+    }
+    assert!(said.iter().all(|m| m == "opening" || m == "open"), "{said:?}");
+    let late = late.borrow_mut().take().expect("the window was built");
+    let listed = answer(&mut h, &late);
+    assert_eq!((&listed["ok"], &listed["result"]["total"]), (&json!(true), &json!(3)), "{listed}");
 }
 
 #[test]

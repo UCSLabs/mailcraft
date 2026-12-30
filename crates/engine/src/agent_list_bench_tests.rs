@@ -123,6 +123,79 @@ fn agent_list_bench() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Word `i` of a made-up vocabulary: four syllables, every one beginning with a letter of its own.
+fn word(i: usize) -> String {
+    const SYLLABLES: [&str; 20] =
+        ["wa", "be", "ci", "do", "fu", "ga", "he", "ji", "ko", "lu", "ma", "ne", "pi", "ro", "su", "ta", "ve", "wi", "yo", "zu"];
+    [i, i / 20, i / 400, i / 8_000].map(|i| SYLLABLES[i % 20]).concat()
+}
+
+/// How long a search of every mailbox read in the background keeps the window from the word index:
+/// the window's thread asks for it without a pause meanwhile, so its longest wait is about as long
+/// as the index is held at a time.
+#[test]
+#[ignore]
+fn agent_list_bench_of_the_index_held() {
+    let n: usize = std::env::var("MAILCRAFT_AGENT_BENCH_MESSAGES").ok().and_then(|v| v.parse().ok()).unwrap_or(200_000);
+    let (mut s, folders) = session(n);
+    let dir = std::env::temp_dir().join(format!("mailcraft-index-held-bench-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    s.path = Some(dir.join("mailbox.mailcraft"));
+    s.index_words = true;
+    s.search_time = std::time::Duration::from_secs(600);
+    (s.view.folder, s.view.scope) = (folders[0], Scope::Everywhere);
+    let ids: Vec<Id> = s.mailbox.messages.keys().copied().collect();
+    // Eighty different words more in each, half of them from a small part of the vocabulary: the
+    // first letters of a word are the beginning of thousands, as in real mail.
+    for (n, id) in ids.iter().enumerate() {
+        let more: Vec<String> = (0..80_usize)
+            .map(|i| {
+                let any = n.wrapping_mul(7_919).wrapping_add(i.wrapping_mul(104_729));
+                word(if i % 2 == 0 { any % 2_000 } else { any % 60_000 })
+            })
+            .collect();
+        s.mailbox.message_mut(*id).unwrap().body.text.push_str(&more.join(" "));
+    }
+    s.mailbox_changed();
+    for query in ["nosuchword", "invoice", "w", "wa", "t w z", "from:person"] {
+        for changed in [false, true] {
+            s.view.search = query.into();
+            s.wait_for_word_index();
+            let _ = s.rows();
+            let params = json!({});
+            let mut reader = s.reader(&params);
+            if changed {
+                // Each message another one than the copy has since, though the same to the index.
+                for id in &ids {
+                    let m = s.mailbox.message_mut(*id).unwrap();
+                    m.read = !m.read;
+                }
+                s.mailbox_changed();
+                s.wait_for_word_index();
+            }
+            let start = Instant::now();
+            let search = std::thread::spawn(move || {
+                let total = reader.run("mail.list", &params).unwrap()["total"].clone();
+                drop(reader);
+                total
+            });
+            let (mut longest, mut over) = (0.0_f64, 0);
+            while !search.is_finished() {
+                let wait = ms_of(|| {
+                    let _ = s.word_index();
+                });
+                longest = longest.max(wait);
+                over += usize::from(wait > 1.0);
+            }
+            let (took, total) = (start.elapsed().as_secs_f64() * 1000.0, search.join().unwrap());
+            let what = if changed { "every message changed since" } else { "as it was" };
+            println!("{n} messages, {query:<11} {what:<27} found {total:>6} in {took:7.1} ms; longest wait {longest:7.2} ms, {over} over 1 ms");
+        }
+    }
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// This process's working set in MiB, as Windows says it; 0 elsewhere.
 fn working_set() -> f64 {
     let pid = format!("PID eq {}", std::process::id());

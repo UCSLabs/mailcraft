@@ -106,8 +106,8 @@ each command's `agent` (`"safe"`, `"owner"`, `"never"`) and, for `"owner"`, `nee
 
 ## Many requests at once
 
-However many clients ask, and however much, the window goes on drawing and taking what its owner
-does. One connection is one client.
+However many clients ask, and however much, the window draws and takes what its owner does between
+their requests. One connection is one client.
 
 - A client's requests run in the order it sent them, each once the one before is done: a request
   finds what the last one changed. Clients take turns, one request each.
@@ -116,12 +116,18 @@ does. One connection is one client.
   search), `compose.suggest`, `folder.properties`, `file.exportFolder`, `file.exportContacts`,
   `file.print`, `file.saveAsPdf`, and `mail.get` of a message with more than 1 MB of text that
   isn't Digitally signed or Encrypted. The answers are what they always were (`unsearched`
-  included). What an agent may do is judged when its request comes up and again when it is
-  answered; when an account was removed meanwhile, or a message it names deleted, it is read
-  again, and after three times the answer is an error that says to ask again.
-- When another mailbox is opened, what waits and what is being read is answered with an error that
-  says so and to ask again (all but `app.status` and `app.quit`): the folders and messages it names
-  are those of the mailbox before.
+  included). A request that names no message (`mail.get`, `file.print`, `file.saveAsPdf`) is about
+  the one selected in the window when its turn comes. What an agent may do is judged when its
+  request comes up and again when it is answered; when an account was removed meanwhile, or
+  something the answer was made from deleted (a message listed, exported or printed, a contact),
+  it is read again, and after three times the answer is an error that says to ask again.
+- A file such a command is asked to write (`path`) is written on the window's own thread just before
+  it is answered. None is written for a request that is refused, whose time was up or whose client
+  has gone.
+- When another mailbox is opened, everything asked by then, what waits, what is being read and what
+  the window hadn't taken in yet, is answered with an error that says so and to ask again (all but
+  `app.status` and `app.quit`): the folders and messages it names are those of the mailbox before.
+  What the client that opened it asks once it has its answer is asked of the new one.
 - A command that shows something in the window (`view.search`, `mail.findRelated`,
   `mail.findFromSender`) or changes the mailbox runs on the window's own thread for as long as
   the same takes when the owner does it.
@@ -132,7 +138,8 @@ does. One connection is one client.
   with `{"ok": false, "error": "too many requests are waiting: ask again in a moment"}`.
 - A request not answered in 60 s gets `{"ok": false, "error": "timeout"}`; a list nobody waits for
   any more is then not made. When a client's connection closes, what it asked and that hasn't
-  begun is dropped, and what is being read for it stops. A client may close its sending side and
+  begun is dropped, and what is being read for it stops (also when it had sent more by then, up to
+  1 MB). A client may close its sending side and
   read on (`nc` does): only such a client, while it waits, is sent a space about once a second,
   which tells whether it still reads. They come before the line of its answer, where JSON allows
   them. A client that keeps its sending side open is sent nothing but its answers.
@@ -145,7 +152,8 @@ what it was about; at most one line in ten seconds, which counts those left out.
 
 **While the mailbox opens.** At launch the window comes up before its mailbox is read (#519).
 Until it is, every request but `app.status` is answered `{"ok": false, "error": "the mailbox is
-still opening"}`, whatever it is; ask `app.status` and try again once it says `open`.
+still opening"}`, whatever it is; ask `app.status` and try again once it says `open`. A request that
+comes in just as the mailbox does is asked of that mailbox.
 
 | Method | Params | Result |
 |---|---|---|

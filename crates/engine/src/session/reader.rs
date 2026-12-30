@@ -38,6 +38,7 @@ pub struct Reader {
     pub(crate) session: Session,
     /// The messages as they were when the copy was made, for [`Reader::finish`].
     bodies: Bodies,
+    read_from: ReadFrom,
 }
 
 /// Message bodies a reader brought into memory, for the next one ([`Reader::bring`]): a search
@@ -58,6 +59,71 @@ pub struct Finished {
     pub bodies: Bodies,
     /// What else it found, for [`Session::take_from_reader`].
     pub found: Found,
+    /// What its answer was made from.
+    pub read_from: ReadFrom,
+    /// The files its command was asked to write: it writes none itself. The host does once it
+    /// takes the answer, and else nobody does.
+    pub files: Vec<crate::cmd::ToWrite>,
+}
+
+/// What of the mailbox a reader's answer was made from, by id.
+#[derive(Default)]
+pub struct ReadFrom {
+    messages: Vec<Id>,
+    contacts: Vec<Id>,
+    events: Vec<Id>,
+    tasks: Vec<Id>,
+}
+
+impl ReadFrom {
+    /// What command `id` with `params` read in `s` to answer `answer`.
+    fn of(s: &Session, id: &str, params: &Value, answer: Option<&Value>) -> ReadFrom {
+        use crate::print::What;
+        let mb = &s.mailbox;
+        let mut out = ReadFrom::default();
+        let named = |v: &Value| v.get("id").and_then(Value::as_u64);
+        match id {
+            "mail.get" => out.messages = crate::p::ids_strict(params).ok().flatten().unwrap_or_default(),
+            "mail.list" => {
+                let rows = answer.and_then(|a| a.get("messages")).and_then(Value::as_array);
+                out.messages.extend(rows.into_iter().flatten().filter_map(named));
+            }
+            "file.exportFolder" => {
+                let folder = crate::p::id_strict(params, "id").ok().flatten().unwrap_or(s.view.folder);
+                out.messages.extend(mb.messages_in(folder).map(|m| m.id));
+            }
+            "file.exportContacts" => match crate::p::ids_strict(params) {
+                Ok(Some(ids)) => out.contacts = ids,
+                _ => out.contacts.extend(mb.contacts.keys()),
+            },
+            "file.print" | "file.saveAsPdf" => {
+                let Ok(request) = crate::cmd::file::print_request(s, params) else { return out };
+                let all = request.ids.is_empty();
+                match request.what {
+                    What::Messages => out.messages = s.print_targets(&request.ids).unwrap_or_default(),
+                    What::Contacts if all => out.contacts.extend(mb.contacts.keys()),
+                    What::Contacts => out.contacts = request.ids,
+                    What::Tasks if all => out.tasks.extend(mb.tasks.keys()),
+                    What::Tasks => out.tasks = request.ids,
+                    What::Calendar { .. } => out.events.extend(mb.events.keys()),
+                }
+            }
+            _ => {}
+        }
+        // (One that wasn't there then hasn't gone since.)
+        out.messages.retain(|id| mb.message(*id).is_some());
+        out.contacts.retain(|id| mb.contact(*id).is_some());
+        out.tasks.retain(|id| mb.task(*id).is_some());
+        out
+    }
+
+    /// Whether `mb` still has all of it.
+    pub fn all_in(&self, mb: &mailcraft_model::Mailbox) -> bool {
+        self.messages.iter().all(|id| mb.message(*id).is_some())
+            && self.contacts.iter().all(|id| mb.contact(*id).is_some())
+            && self.events.iter().all(|id| mb.event(*id).is_some())
+            && self.tasks.iter().all(|id| mb.task(*id).is_some())
+    }
 }
 
 /// What a reader worked out that the session it is a copy of has a use for.
@@ -83,7 +149,24 @@ impl Session {
         named.and_then(|id| self.mailbox.message(id)).is_some_and(|m| m.body_size() > SMALL_TEXT && !m.has_original())
     }
 
-    /// A copy of this session to read, for one command of [`IN_BACKGROUND`] with `params`.
+    /// `params` of command `id`, one for a [`Reader`], with the messages it would take from the
+    /// window named in them: the selected ones, as the list in view shows them. The copy has no
+    /// list yet to tell them by.
+    pub fn naming_selected(&self, id: &str, mut params: Value) -> Value {
+        let unnamed = matches!(crate::p::ids_strict(&params), Ok(None));
+        let (key, named) = match id {
+            "mail.get" if unnamed => ("id", self.reading().map(Value::from)),
+            _ if unnamed && crate::print::prints(id) => ("ids", crate::print::printed(self, id, &params).map(Value::from)),
+            _ => return params,
+        };
+        if let (Some(named), Some(map)) = (named, params.as_object_mut()) {
+            map.insert(key.into(), named);
+        }
+        params
+    }
+
+    /// A copy of this session to read, for one command of [`IN_BACKGROUND`] with `params`
+    /// ([`Session::naming_selected`]).
     ///
     /// The word index is brought in step first, as for a search of the window's own, but what it
     /// lacks is left to its own thread: nothing is read here.
@@ -123,7 +206,8 @@ impl Session {
         {
             s.words_read = self.words.as_ref().map(crate::words::Words::to_read);
         }
-        Reader { session: s, bodies: Bodies::default() }
+        s.to_write = Some(Vec::new());
+        Reader { session: s, bodies: Bodies::default(), read_from: ReadFrom::default() }
     }
 
     /// Take in what a [`Reader`] of this mailbox found: messages without the original they name
@@ -179,14 +263,15 @@ impl Reader {
         }
     }
 
-    /// Run command `id`, one of [`IN_BACKGROUND`]; any other is refused.
-    pub fn run(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
-        if !IN_BACKGROUND.contains(&id) {
-            return Err(CmdError::Failed(format!("`{id}` doesn't run in the background")));
+    /// Run `command`, one of [`IN_BACKGROUND`]; any other is refused. It writes no file
+    /// ([`Finished::files`]).
+    pub fn run(&mut self, command: &str, params: &Value) -> Result<Value, CmdError> {
+        if !IN_BACKGROUND.contains(&command) {
+            return Err(CmdError::Failed(format!("`{command}` doesn't run in the background")));
         }
         // (As they are before it runs: what comes in then takes a message's place.)
         let before = self.session.mailbox.messages.clone();
-        let out = self.session.run(id, params);
+        let out = self.session.run(command, params);
         let had: std::collections::HashMap<Id, Arc<Message>> = self.bodies.0.drain(..).map(|b| (b.id, b.was)).collect();
         let s = &self.session;
         for (id, bytes) in &s.resident {
@@ -196,13 +281,15 @@ impl Reader {
                 self.bodies.0.push(Loaded { id: *id, was: was.clone(), loaded: loaded.clone(), bytes: *bytes });
             }
         }
+        self.read_from = ReadFrom::of(s, command, params, out.as_ref().ok());
         out
     }
 
-    /// Done with: what it brought in, and what it found missing.
+    /// Done with: what it brought in, what it found missing, what it read and what is to be written.
     pub fn finish(mut self) -> Finished {
         let lost_originals = self.session.lost_originals.get_mut().map(std::mem::take).unwrap_or_default();
         let send_counts = self.session.send_counts.get_mut().ok().and_then(Option::take);
-        Finished { bodies: self.bodies, found: Found { lost_originals, send_counts } }
+        let files = self.session.to_write.take().unwrap_or_default();
+        Finished { bodies: self.bodies, found: Found { lost_originals, send_counts }, read_from: self.read_from, files }
     }
 }

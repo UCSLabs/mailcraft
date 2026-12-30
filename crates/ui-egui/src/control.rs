@@ -36,12 +36,15 @@ pub struct ControlRequest {
     pub client: u64,
     /// Whether anybody still waits for the answer.
     pub asker: Asker,
+    /// Its number among all requests, in the order they were made.
+    pub(crate) number: u64,
 }
 
 impl ControlRequest {
     pub fn new(method: impl Into<String>, params: Value) -> (Self, std::sync::mpsc::Receiver<Value>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        (Self { method: method.into(), params, reply: tx, agent: None, client: new_client(), asker: Asker::default() }, rx)
+        let (client, asker, number) = (new_client(), Asker::default(), crate::control_queue::new_number());
+        (Self { method: method.into(), params, reply: tx, agent: None, client, asker, number }, rx)
     }
 
     /// The same request, as one of the client's numbered `client` ([`new_client`]).
