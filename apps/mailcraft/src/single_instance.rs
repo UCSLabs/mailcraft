@@ -95,6 +95,9 @@ pub enum Start {
     Handed,
     /// Another MailCraft has it open and could not be reached: say so and exit.
     Unreachable(String),
+    /// A start at sign-in (`--background`, #1373) found another MailCraft with it open: that one
+    /// was left alone (its window doesn't come forward), and this one exits.
+    Running,
 }
 
 /// What later starts handed over: the links and files that passed [`checked`], and how many
@@ -285,6 +288,11 @@ pub fn start(mailbox: &Path, args: &[String]) -> Start {
     start_with(mailbox, args, REACH, own_token())
 }
 
+/// A start at sign-in, into the tray (#1373): the MailCraft that has the mailbox is not disturbed.
+pub fn start_in_background(mailbox: &Path) -> Start {
+    take(mailbox, |_| Start::Running)
+}
+
 struct StartupTarget {
     given: PathBuf,
     mailbox: PathBuf,
@@ -315,6 +323,12 @@ pub(crate) fn start_within(mailbox: &Path, args: &[String], reach: Duration) -> 
 }
 
 pub(crate) fn start_with(mailbox: &Path, args: &[String], reach: Duration, token: Option<String>) -> Start {
+    take(mailbox, |target| hand_over(target, args, reach, token.as_deref()))
+}
+
+/// Take the mailbox; when another MailCraft has it, `taken` says what comes of this start, given
+/// where the mailbox is and the file that tells how to reach that one.
+fn take(mailbox: &Path, taken: impl FnOnce(StartupTarget) -> Start) -> Start {
     let target = StartupTarget::new(mailbox);
     let lock_path = lock_path(&target.mailbox);
     if let Some(dir) = lock_path.parent() {
@@ -322,7 +336,7 @@ pub(crate) fn start_with(mailbox: &Path, args: &[String], reach: Duration, token
     }
     match lock(&target.mailbox) {
         Ok(Some(lock)) => target.open(Some(lock)),
-        Err(Taken) => hand_over(target, args, reach, token.as_deref()),
+        Err(Taken) => taken(target),
         // Nowhere to keep a lock, or a file system without them: start as if alone, as before there
         // was a guard.
         Ok(None) => target.open(None),

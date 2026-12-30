@@ -630,6 +630,140 @@ fn the_addresses_of_subscribed_calendars_in_memory_go_too() {
     assert!(a.subscribed.addresses_are_empty());
 }
 
+#[test]
+fn the_start_at_sign_in_goes_before_the_files() {
+    use crate::sign_in_start::{Host as StartHost, SignInStart};
+    let log: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+    struct Ordered(Arc<Mutex<Vec<&'static str>>>);
+    impl DataWipe for Ordered {
+        fn erase(&self, _: Option<&Path>) -> WipeReport {
+            self.0.lock().unwrap().push("files");
+            WipeReport::default()
+        }
+    }
+    struct Started(Arc<Mutex<Vec<&'static str>>>);
+    impl StartHost for Started {
+        fn read(&self) -> Result<SignInStart, String> {
+            Ok(if self.0.lock().unwrap().contains(&"start") { SignInStart::Off } else { SignInStart::On })
+        }
+        fn set(&self, on: bool) -> Result<SignInStart, String> {
+            assert!(!on, "the removal turned it on");
+            self.0.lock().unwrap().push("start");
+            Ok(SignInStart::Off)
+        }
+    }
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    a.services.data_wipe = Some(Box::new(Ordered(log.clone())));
+    a.services.sign_in_start = Some(Box::new(Started(log.clone())));
+    a.execute("ui.removeAllData", json!({})).unwrap();
+    // A removal cut short after the files must not leave MailCraft starting at the next sign-in.
+    assert_eq!(log.lock().unwrap().as_slice(), ["start", "files"]);
+}
+
+#[test]
+fn a_run_without_the_option_still_removes_the_start_at_sign_in_with_the_data() {
+    // The sample with preferences: no option to turn on, but its removal erases the owner's real
+    // folders, so an entry an earlier run made goes too.
+    use crate::sign_in_start::{Host as StartHost, SignInStart};
+    struct Entry(Arc<Mutex<Vec<bool>>>);
+    impl StartHost for Entry {
+        fn read(&self) -> Result<SignInStart, String> {
+            Ok(if self.0.lock().unwrap().contains(&false) { SignInStart::Off } else { SignInStart::On })
+        }
+        fn set(&self, on: bool) -> Result<SignInStart, String> {
+            self.0.lock().unwrap().push(on);
+            Ok(if on { SignInStart::On } else { SignInStart::Off })
+        }
+    }
+    let asked: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    a.services.sign_in_start_removal = Some(Box::new(Entry(asked.clone())));
+    assert!(a.execute("ui.startAtLogin", json!({"value": true})).is_err());
+    a.execute("ui.removeAllData", json!({})).unwrap();
+    assert_eq!(asked.lock().unwrap().as_slice(), [false], "only ever asked to remove it");
+}
+
+#[test]
+fn an_entry_that_cant_be_removed_stops_the_removal_before_anything_goes() {
+    use crate::sign_in_start::{Host as StartHost, SignInStart};
+    struct Stuck;
+    impl StartHost for Stuck {
+        fn read(&self) -> Result<SignInStart, String> {
+            Ok(SignInStart::On)
+        }
+        fn set(&self, _: bool) -> Result<SignInStart, String> {
+            Err("access is denied".into())
+        }
+    }
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    a.services.sign_in_start = Some(Box::new(Stuck));
+    a.session.path = Some(PathBuf::from("/somewhere/mailbox.mailcraft"));
+    store.set("password:avery@lumen.example", "pw").unwrap();
+    let refused = a.execute("ui.removeAllData", json!({}));
+    assert!(refused.as_ref().is_err_and(|e| e.contains("access is denied")), "{refused:?}");
+    // Nothing was touched: the files, the sign-ins, the window's own state.
+    assert!(host.asked.lock().unwrap().is_empty(), "files went");
+    assert!(!a.data_removed && a.session.path.is_some());
+    assert!(store.get("password:avery@lumen.example").is_some());
+}
+
+#[test]
+fn an_entry_that_wouldnt_start_mailcraft_doesnt_stop_the_removal_and_is_reported() {
+    use crate::sign_in_start::{Host as StartHost, SignInStart};
+    struct Stuck(Result<SignInStart, String>);
+    impl StartHost for Stuck {
+        fn read(&self) -> Result<SignInStart, String> {
+            self.0.clone()
+        }
+        fn set(&self, _: bool) -> Result<SignInStart, String> {
+            Err("access is denied".into())
+        }
+    }
+    // The list can't be read at all, or the owner turned the entry off in Task Manager.
+    for state in [Err("access is denied".to_string()), Ok(SignInStart::TurnedOffBySystem)] {
+        let (host, store) = (Host::default(), Store::default());
+        let mut a = app(&host, &store);
+        a.services.sign_in_start = Some(Box::new(Stuck(state.clone())));
+        store.set("password:avery@lumen.example", "pw").unwrap();
+        let done = a.execute("ui.removeAllData", json!({})).unwrap();
+        assert!(!host.asked.lock().unwrap().is_empty(), "{state:?}: the files stayed");
+        assert!(store.get("password:avery@lumen.example").is_none(), "{state:?}");
+        assert!(done["failed"].to_string().contains("access is denied"), "{state:?}: {done}");
+    }
+}
+
+#[test]
+fn an_entry_another_window_made_during_the_removal_goes_too() {
+    use crate::sign_in_start::{Host as StartHost, SignInStart};
+    let on: Arc<Mutex<bool>> = Arc::new(Mutex::new(true));
+    struct TurnedOnMeanwhile(Arc<Mutex<bool>>);
+    impl DataWipe for TurnedOnMeanwhile {
+        fn erase(&self, _: Option<&Path>) -> WipeReport {
+            *self.0.lock().unwrap() = true;
+            WipeReport::default()
+        }
+    }
+    struct Entry(Arc<Mutex<bool>>);
+    impl StartHost for Entry {
+        fn read(&self) -> Result<SignInStart, String> {
+            Ok(if *self.0.lock().unwrap() { SignInStart::On } else { SignInStart::Off })
+        }
+        fn set(&self, value: bool) -> Result<SignInStart, String> {
+            *self.0.lock().unwrap() = value;
+            self.read()
+        }
+    }
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    a.services.data_wipe = Some(Box::new(TurnedOnMeanwhile(on.clone())));
+    a.services.sign_in_start = Some(Box::new(Entry(on.clone())));
+    a.execute("ui.removeAllData", json!({})).unwrap();
+    assert!(!*on.lock().unwrap(), "the entry made meanwhile stayed");
+}
+
 /// The browser's own words (G3): the question names the browser, and the report says that MailCraft
 /// starts again, for a page can't quit.
 #[test]

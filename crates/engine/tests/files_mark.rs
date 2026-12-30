@@ -46,6 +46,8 @@ const OTHER_WRITERS: &[(&str, &str)] = &[
     ("apps/mailcraft/src/logging.rs", "the log"),
     ("apps/mailcraft/src/picture_cache.rs", "pictures kept for the window, never handed out"),
     ("apps/mailcraft/src/self_update.rs", "the program's own update"),
+    ("apps/mailcraft/src/sign_in_start.rs", "an empty lock while the sign-in entry is changed"),
+    ("apps/mailcraft/src/sign_in_portal.rs", "two empty locks that let runs in a Flatpak see each other's requests for the sign-in entry"),
     ("apps/mailcraft/src/single_instance.rs", "a lock"),
     ("apps/mailcraft-cli/src/main.rs", "its tests"),
 ];

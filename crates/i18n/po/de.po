@@ -10946,6 +10946,36 @@ msgstr "MailCraft kann sich derzeit auf diesem Weg noch nicht bei diesem Server 
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft enthält die unten aufgeführte Software. Die Rust-Bibliotheken des Kerns sind mit ihren Versionen im Quellcode-Repository aufgelistet."
 
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in."
+msgstr "MailCraft konnte nicht zu den Programmen hinzugefügt werden, die bei der Anmeldung starten."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr "MailCraft konnte nicht zu den bei der Anmeldung gestarteten Programmen hinzugefügt werden: {why}"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"
+msgstr "MailCraft konnte nicht aus den Programmen entfernt werden, die bei der Anmeldung starten ({why}): Es wurde nichts entfernt, versuchen Sie es erneut"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in."
+msgstr "MailCraft konnte nicht aus den Programmen entfernt werden, die bei der Anmeldung starten."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in: {why}"
+msgstr "MailCraft konnte nicht aus den bei der Anmeldung gestarteten Programmen entfernt werden: {why}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 msgid "MailCraft couldn't open a browser for Microsoft's page."
@@ -11177,6 +11207,12 @@ msgid "MailCraft sends {host} the address this list gave for unsubscribing, whic
 msgstr "MailCraft sendet {host} die Adresse, die diese Liste zum Abmelden angegeben hat und die Sie ihr gegenüber erkennbar machen kann, und sonst nichts: keine Cookies, keine Anmeldung. Wie jede Verbindung zeigt sie außerdem Ihre Internetadresse."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "MailCraft startet bei der Anmeldung im Infobereich, mit geladener und synchronisierter Post, und meldet neue Nachrichten."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
 msgstr "MailCraft startet mit einem leeren Postfach und lässt die Datei unverändert."
@@ -11202,6 +11238,18 @@ msgid "MailCraft was started with {n} thing that isn't a mail link or a file it 
 msgid_plural "MailCraft was started with {n} things that aren't mail links or files it opens: they were left alone"
 msgstr[0] "MailCraft wurde mit {n} Element gestartet, das weder ein E-Mail-Link noch eine Datei ist, die es öffnen kann: Es wurde ignoriert"
 msgstr[1] "MailCraft wurde mit {n} Elementen gestartet, die weder E-Mail-Links noch Dateien sind, die es öffnen kann: Sie wurden ignoriert"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft wurde im Task-Manager unter Autostart-Apps deaktiviert. Aktivieren Sie es dort, um MailCraft bei der Anmeldung zu starten."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft wurde in den Startprogrammen des Desktops deaktiviert. Aktivieren Sie es dort, um MailCraft bei der Anmeldung zu starten."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -11293,9 +11341,23 @@ msgid "MailCraft's data is being removed"
 msgstr "Die Daten von MailCraft werden gerade entfernt"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft's data was removed from this computer"
+msgstr "Die Daten von MailCraft wurden von diesem Computer entfernt"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "Die Suche von MailCraft nach Ihren Schlüsseln wurde ohne Ergebnis abgebrochen. Versuchen Sie es erneut."
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} Konto wartet auf Ihre Anmeldung"
+msgstr[1] "MailCraft: {n} Konten warten auf Ihre Anmeldung"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
@@ -19809,6 +19871,12 @@ msgid "Social"
 msgstr "Soziale Netzwerke"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Einige Konten werden nach dem Start erst synchronisiert, wenn Sie sich bei ihnen angemeldet haben, weil ihre Kennwörter nicht gespeichert werden: JMAP-Konten und alle anderen Konten, solange „Kennwörter und Anmeldungen auf diesem Computer speichern“ ausgeschaltet ist."
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Some characters in this message couldn't be read: the sender's program didn't say properly how they were written."
@@ -20005,6 +20073,12 @@ msgstr "Beginn"
 msgid "Start In"
 msgstr "Starten in"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Start MailCraft when I sign in"
+msgstr "MailCraft bei der Anmeldung starten"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -20038,6 +20112,12 @@ msgstr "Neu beginnen"
 #: crates/ui-egui/src/auto_replies.rs
 msgid "Start time:"
 msgstr "Startzeit:"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Starting MailCraft when you sign in isn't available here"
+msgstr "MailCraft bei der Anmeldung zu starten ist hier nicht verfügbar"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -22534,6 +22614,18 @@ msgstr "Der Drucker hat den Auftrag nicht angenommen. Prüfen Sie, ob er eingesc
 #: crates/engine/src/private_keys.rs
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
 msgstr "Der private Schlüssel in dieser Datei ist nicht verschlüsselt und wird daher von MailCraft nicht gespeichert: Exportieren Sie ihn erneut mit verschlüsseltem Schlüssel (AES), geschützt durch eine Passphrase."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in"
+msgstr "Die bei der Anmeldung gestarteten Programme"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "The programs started when you sign in couldn't be read: {why}"
+msgstr "Die bei der Anmeldung gestarteten Programme konnten nicht gelesen werden: {why}"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -25451,6 +25543,24 @@ msgid "Turned off by your organisation"
 msgstr "Von Ihrer Organisation ausgeschaltet"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr "In Systemeinstellungen › Allgemein › Anmeldeobjekte deaktiviert. Aktivieren Sie MailCraft dort, damit es bei der Anmeldung startet."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
+msgstr "Im Task-Manager unter Autostart-Apps deaktiviert. Aktivieren Sie MailCraft dort, damit es bei der Anmeldung startet."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
+msgstr "In den Startprogrammen des Desktops deaktiviert. Aktivieren Sie MailCraft dort, damit es bei der Anmeldung startet."
+
+#. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Turns {age} on {date}"
@@ -26146,6 +26256,12 @@ msgstr "Das Warten auf die Genehmigung wurde unerwartet abgebrochen"
 #, fuzzy
 msgid "Waiting for the server to confirm this contact"
 msgstr "Warten auf die Bestätigung dieses Kontakts durch den Server"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Waiting for the system to say whether MailCraft may start when you sign in."
+msgstr "Es wird darauf gewartet, dass das System mitteilt, ob MailCraft bei der Anmeldung starten darf."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -28645,6 +28761,11 @@ msgstr "es ist ein Bildtyp, der hier nicht angezeigt werden kann (AVIF oder HEIC
 #, fuzzy
 msgid "it is damaged, or larger than can be shown"
 msgstr "es ist beschädigt oder zu groß für die Anzeige"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "it is still on the list"
+msgstr "es steht noch in der Liste"
 
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
@@ -34687,6 +34808,366 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "Marked as read"
+#~ msgstr "Als gelesen markiert"
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "eine Anmeldung bei {provider} kommt nur über einen Loopback-Port zurück"
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "Der Mailserver hat das Kennwort nicht akzeptiert. Bis Sie es erneut eingeben, wird nichts gesendet oder empfangen."
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "Das Kennwort von {address} muss erneut eingegeben werden: Der Mailserver hat das von MailCraft gespeicherte nicht akzeptiert."
+
+#~ msgid "Add a Microsoft account to read your mail here."
+#~ msgstr "Fügen Sie ein Microsoft-Konto hinzu, um Ihre E-Mails hier zu lesen."
+
+#~ msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
+#~ msgstr "Die E-Mails dieses Kontos auf diesem Smartphone und seine Anmeldung werden entfernt. Auf den Servern von Microsoft wird nichts gelöscht, und Sie können das Konto später erneut hinzufügen."
+
+#~ msgid "Only a Microsoft account signs in on the phone for now."
+#~ msgstr "Vorerst kann auf dem Smartphone nur ein Microsoft-Konto angemeldet werden."
+
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "JJJJ-MM-TT"
+
+#, fuzzy
+#~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+#~ msgstr "Hier wurde ein verschlüsseltes Postfach aufbewahrt, und sein verschlüsselter Inhalt liegt noch daneben. Seine Datei fehlt jedoch, oder an ihrer Stelle liegt eine andere, die nicht verschlüsselt ist. Vielleicht hat ein Cloudlaufwerk sie noch nicht hierher gebracht, oder jemand hat sie ersetzt."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+#~ msgstr "Dateien von einer Änderung der Verschlüsselung liegen noch neben dem Postfach und passen nicht zu seiner jetzigen Datei: Sie wurde vielleicht ersetzt oder auf einem anderen Computer geändert. MailCraft lässt sie unberührt, weil sie die einzige Kopie mancher E-Mails enthalten können."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "Dateien von einer Änderung der Verschlüsselung liegen noch neben dem Postfach und können unverschlüsselte E-Mails enthalten. MailCraft versucht beim nächsten Öffnen des Postfachs erneut, sie zu entfernen."
+
+#, fuzzy
+#~ msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+#~ msgstr "Für die Änderung geschriebene Dateien konnten nicht wieder entfernt werden und können unverschlüsselte E-Mails enthalten. Schließen Sie, was sie möglicherweise verwendet (eine Sicherung, ein Virenscanner): MailCraft versucht es beim nächsten Öffnen des Postfachs erneut."
+
+#, fuzzy
+#~ msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+#~ msgstr "hier wurde ein verschlüsseltes Postfach aufbewahrt, und die Datei an seiner Stelle ist nicht verschlüsselt; sein verschlüsselter Inhalt liegt noch daneben: Öffnen Sie es im Fenster von MailCraft, um zu sagen, was geschehen soll"
+
+#, fuzzy
+#~ msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+#~ msgstr "neben dem Postfach liegen Dateien von einer früheren Änderung der Verschlüsselung, die nicht zu seiner jetzigen Datei passen; es wurde nichts geändert, und sie bleiben unberührt"
+
+#, fuzzy
+#~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+#~ msgstr "Folgendes ist noch vorhanden, weil es nicht entfernt werden konnte oder etwas enthält, das nicht gelesen werden konnte oder nicht von MailCraft stammt. Es kann unverschlüsselte E-Mails enthalten. Entfernen Sie es selbst, sobald Sie es nicht mehr brauchen:"
+
+#, fuzzy
+#~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "Dateien aus der Zeit vor der Änderung der Verschlüsselung liegen noch neben dem Postfach. MailCraft versucht beim nächsten Öffnen des Postfachs erneut, sie zu entfernen."
+
+#, fuzzy
+#~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+#~ msgstr "ein Teil des Postfachinhalts ist gerade nicht auf diesem Computer (ein Cloudlaufwerk hat ihn ausgelagert, ein Datenträger oder eine Freigabe ist nicht verbunden, oder der Ordner wird noch kopiert); es wurde nichts geändert: Holen Sie ihn zurück und versuchen Sie es erneut"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Kein Anmeldeinformationsspeicher hat geantwortet (unter Linux stellen GNOME Keyring oder KWallet einen bereit)"
+
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} gespeicherte Anmeldung konnte nicht aus dem Anmeldeinformationsspeicher entfernt werden"
+#~ msgstr[1] "{n} gespeicherte Anmeldungen konnten nicht aus dem Anmeldeinformationsspeicher entfernt werden"
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now."
+#~ msgstr "Vorschau: Kalender sind vorerst schreibgeschützt."
+
+#~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+#~ msgstr "Während der Entwicklung kann Google die Anmeldung auf zugelassene Testnutzer beschränken. Im Testmodus können Google-Refresh-Tokens nach sieben Tagen ablaufen."
+
+#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
+#~ msgstr "Die Google-Anmeldung ist nur eingeladenen Testern zugänglich, solange Google MailCraft überprüft."
+
+#~ msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+#~ msgstr "Wenn Google meldet, dass sich die App im Testmodus befindet, bitten Sie den Entwickler, Ihre E-Mail-Adresse als Testnutzer hinzuzufügen. Wenn Ihre Organisation MailCraft blockiert, wenden Sie sich an den zuständigen Workspace-Administrator. Möglicherweise führen diese Seiten nicht zu MailCraft zurück: Brechen Sie den Vorgang ab und versuchen Sie es erneut, sobald der Zugriff gewährt wurde, oder verwenden Sie ein App-Passwort, sofern dies erlaubt ist."
+
+#~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+#~ msgstr "Wenn sich MailCraft noch im Testmodus von Google befindet, bitte den Entwickler, diese Adresse zur Liste der Testnutzer hinzuzufügen. Wenn Ihre Organisation den Zugriff blockiert hat, wenden Sie sich an Ihren Google-Workspace-Administrator. Ihr Postfach wurde nicht verändert."
+
+#, fuzzy
+#~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+#~ msgstr "Exchange-Server- und JMAP-Konten werden synchronisiert, sobald Sie sich nach dem Start bei ihnen angemeldet haben: Ihre Kennwörter werden nicht gespeichert."
+
+#~ msgid "Add address"
+#~ msgstr "Adresse hinzufügen"
+
+#, fuzzy
+#~ msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
+#~ msgstr "Adressen, von denen Ihr Mailserver dieses Konto mit derselben Anmeldung senden lässt, etwa Aliasse. Antworten werden von der Adresse gesendet, an die eine Nachricht ging."
+
+#, fuzzy
+#~ msgid "Other addresses you send from"
+#~ msgstr "Weitere Absenderadressen"
+
+#, fuzzy
+#~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+#~ msgstr "{service} hat das Passwort nicht akzeptiert. {service} verlangt ein App-Passwort: Erstellen Sie eines auf der Sicherheitsseite (die Schritte stehen unten) und fügen Sie es hier anstelle Ihres üblichen Passworts ein."
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. Öffnen Sie die Seite für die Kontosicherheit von AOL und melden Sie sich beim Konto an, das Sie hinzufügen."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. Öffnen Sie die Seite für die Kontosicherheit von Yahoo und melden Sie sich beim Konto an, das Sie hinzufügen."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. Wählen Sie App-Passwort generieren (oder App-Passwort erstellen), geben Sie einen Namen wie MailCraft ein und erstellen Sie es."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. Wählen Sie unter Externe Verbindungen die Option App-Passwort erstellen, geben Sie einen Namen wie MailCraft ein und klicken Sie auf Passwort generieren."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. Kopieren Sie das Passwort, das AOL nur einmal anzeigt, und fügen Sie es hier ein."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. Kopieren Sie das Passwort, das Yahoo nur einmal anzeigt, und fügen Sie es hier ein."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "Wenn die Option fehlt, bietet AOL für dieses Konto keine App-Passwörter an."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "Wenn die Option fehlt, bietet Yahoo für dieses Konto keine App-Passwörter an."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "Verwenden Sie ein App-Passwort von {service}, nicht das normale Passwort Ihres Kontos."
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "„Empfangen zwischen“ braucht einen oder zwei Tage (JJJJ-MM-TT), den früheren zuerst."
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "Verwenden Sie JJJJ-MM-TT"
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "Das Speichern sendet selbst nichts. MailCraft liest die Server danach selbstständig. Andere Server für ein Konto lassen sich nicht rückgängig machen, und auch nichts, was davor getan wurde."
+
+#, fuzzy
+#~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+#~ msgstr "Kalender von Google können so nicht gelesen werden. Geben Sie die Adresse eines anderen Servers ein, auf dem Sie Kalender haben."
+
+#, fuzzy
+#~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
+#~ msgstr "Diese Adressen und das, was daraus gelesen wurde, vergessen. Die Kalender und Kontakte auf den Servern bleiben unverändert."
+
+#, fuzzy
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "Das Speichern sendet nichts. Kontakte werden noch nicht gelesen: Die Adresse wird aufbewahrt, bis es so weit ist."
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+#~ msgstr "Suchen meldet sich jeweils nur bei einem Server an: Lassen Sie eine der beiden Adressen leer."
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+#~ msgstr "Vorschau: Kalender sind vorerst schreibgeschützt, und Kontakte werden noch nicht gelesen."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+#~ msgstr "Das Speichern sendet selbst nichts. MailCraft liest die Kalender danach selbstständig."
+
+#, fuzzy
+#~ msgid "The contacts are on another server. Its password isn't needed yet."
+#~ msgstr "Die Kontakte liegen auf einem anderen Server. Dessen Kennwort wird noch nicht gebraucht."
+
+#, fuzzy
+#~ msgid "{n} calendar read"
+#~ msgid_plural "{n} calendars read"
+#~ msgstr[0] "{n} Kalender gelesen"
+#~ msgstr[1] "{n} Kalender gelesen"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "Ein freigegebenes Postfach wird wie das Konto abgeglichen, über das es geöffnet wird: Ändern Sie dessen Einstellung"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "Wird unverändert versendet, ohne ausführbare oder nachverfolgende Elemente. Die Bilder werden über ihre Webadresse bereitgestellt und das Empfänger E-Mail-Programm entscheiden, ob die Bilder geladen werden. Beim Verfassen einer Nachricht wird eine vereinfachte Version dieser Signatur angezeigt. Wenn Sie diese dort bearbeiten, wird stattdessen diese Version versendet."
+
+#, fuzzy, fuzzy
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "Dieser Ordner enthält nur Ordner anderer Personen: E-Mails und neue Ordner kommen in die Ordner darin"
+
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Automatische Antworten werden auf dem Mailserver gespeichert. MailCraft kann sie derzeit nur für Konten einrichten, bei denen die Anmeldung über Microsoft erfolgt: Für IMAP gibt es keine standardisierte Möglichkeit, sie einzurichten (Sieve-Abwesenheitsantworten könnten später hinzukommen)"
+
+#~ msgid "no Microsoft or Exchange server account keeps mail offline"
+#~ msgstr "kein Microsoft- oder Exchange-Server-Konto hält E-Mails offline verfügbar"
+
+#~ msgid "{name} isn't a Microsoft or Exchange server account"
+#~ msgstr "{name} ist kein Microsoft- oder Exchange-Server-Konto"
+
+#, fuzzy
+#~ msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
+#~ msgstr "GNOME erfordert eine SMTP-Authentifizierung, dieser Server bietet jedoch keine unterstützte Anmeldung."
+
+#, fuzzy
+#~ msgid "it is a drawing of a kind that isn't shown (SVG)"
+#~ msgstr "es ist eine Zeichnung eines Typs, der nicht angezeigt wird (SVG)"
+
+#~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."
+#~ msgstr "Microsoft konnte nicht erreicht werden, um den Kalender von {address} zu öffnen. Bitte versuchen Sie es gleich noch einmal."
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
+#~ msgstr "{address} ist eine Microsoft 365-Gruppe. Ihr Kalender wird geöffnet, sobald der Administrator Ihrer Organisation MailCraft das Lesen von Gruppen erlaubt (Group.Read.All); bis dahin wartet er in Ihrer Liste."
+
+#~ msgid "The e-mail address of the person whose calendar you want to open"
+#~ msgstr "Die E-Mail-Adresse der Person, deren Kalender Sie öffnen möchten"
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+#~ msgstr "{address} ist eine Microsoft 365-Gruppe. MailCraft kann den Kalender einer Gruppe noch nicht öffnen."
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "der Identitätsanbieter beschreibt sich nicht unter den üblichen Adressen: Geben Sie seine Anmeldeadressen ein"
+
+#~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
+#~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
+#~ msgstr[0] "{n} Seite wird auf {printer} gedruckt. Nur die erste Seite wird gedruckt: der Rest bleibt weg"
+#~ msgstr[1] "{n} Seiten werden auf {printer} gedruckt. Nur die ersten {n} Seiten werden gedruckt: der Rest bleibt weg"
+
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Es gab auch Text und Dateien, die nicht verschlüsselt waren und die niemand signiert hat. Sie werden hier nicht angezeigt."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Es gab auch {n} Datei, die nicht verschlüsselt war. Sie wird hier nicht angezeigt."
+#~ msgstr[1] "Es gab auch {n} Dateien, die nicht verschlüsselt waren. Sie werden hier nicht angezeigt."
+
+#, fuzzy
+#~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
+#~ msgstr "Aus: Bei jedem Öffnen einer Nachricht werden ihre Bilder erneut heruntergeladen, und ihr Server sieht jedes Öffnen."
+
+#, fuzzy
+#~ msgid "Asked for besides openid email offline_access"
+#~ msgstr "Angefordert zusätzlich zu openid email offline_access"
+
+#~ msgid "New rule"
+#~ msgstr "Neue Regel"
+
+#, fuzzy
+#~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
+#~ msgstr "Signaturen werden auf diesem Computer gespeichert. Sie können nicht mit Outlook auf dem neuesten Stand gehalten werden: Richten Sie sie auf einem anderen Gerät dort ein, oder fügen Sie eine aus Outlook im Web ein (Einstellungen › Signaturen)."
+
+#, fuzzy
+#~ msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
+#~ msgstr "dieses Konto sendet von hier aus keine E-Mails, daher können seine Nachrichten nicht digital signiert werden: Signieren ausschalten"
+
+#, fuzzy
+#~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
+#~ msgstr "Sie wird im Arbeitsspeicher gehalten, bis MailCraft beendet wird, und nie gespeichert. „Erneut senden“ sendet die Nachricht, die darauf wartet."
+
+#, fuzzy
+#~ msgid "The smartcard {token} needs its PIN to add a Digital signature."
+#~ msgstr "Die Smartcard {token} braucht ihre PIN, um eine digitale Signatur hinzuzufügen."
+
+#, fuzzy
+#~ msgid "Read-only"
+#~ msgstr "Schreibgeschützt"
+
+#, fuzzy
+#~ msgid "Kept on this phone only: it is not sent to your account."
+#~ msgstr "Nur auf diesem Telefon gespeichert: wird nicht an Ihr Konto gesendet."
+
+#, fuzzy
+#~ msgid "{n} contact is put back on this computer only: too many changes are waiting to be sent."
+#~ msgid_plural "{n} contacts are put back on this computer only: too many changes are waiting to be sent."
+#~ msgstr[0] "{n} Kontakt wird nur auf diesem Computer wiederhergestellt: Zu viele Änderungen warten auf das Senden."
+#~ msgstr[1] "{n} Kontakte werden nur auf diesem Computer wiederhergestellt: Zu viele Änderungen warten auf das Senden."
+
+#, fuzzy
+#~ msgid "This account's server keeps this contact. Changes made here aren't sent back yet, so it can't be edited or deleted here. Favorite and categories are kept on this computer."
+#~ msgstr "Der Server dieses Kontos verwaltet diesen Kontakt. Hier vorgenommene Änderungen werden noch nicht zurückgesendet, daher kann er hier weder bearbeitet noch gelöscht werden. Favorit und Kategorien werden auf diesem Computer gespeichert."
+
+#, fuzzy
+#~ msgid "contact"
+#~ msgstr "Kontakt"
+
+#, fuzzy
+#~ msgid "Use a 12-hour clock (3:05 PM)"
+#~ msgstr "12-Stunden-Format verwenden (3:05 PM)"
+
+#~ msgid "Its {n} rule goes too; one its server keeps stays there."
+#~ msgid_plural "Its {n} rules go too; those its server keeps stay there."
+#~ msgstr[0] "Die {n} zugehörige Regel wird ebenfalls gelöscht; eine vom Server beibehaltene Regel bleibt dort."
+#~ msgstr[1] "Die {n} zugehörigen Regeln werden ebenfalls gelöscht; vom Server beibehaltene Regeln bleiben dort."
+
+#~ msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives without an alert."
+#~ msgstr "Neue E-Mails, die Gmail unter Soziale Netzwerke, Werbung, Updates oder Foren einsortiert, treffen ohne Benachrichtigung ein."
+
+#~ msgid "a rule can't move mail to an Outbox: that would send it"
+#~ msgstr "Eine Regel kann E-Mails nicht in einen Postausgang verschieben: Dadurch würden sie gesendet"
+
+#, fuzzy
+#~ msgid "{n} message matched"
+#~ msgid_plural "{n} messages matched"
+#~ msgstr[0] "{n} Nachricht gefunden"
+#~ msgstr[1] "{n} Nachrichten gefunden"
+
+#, fuzzy
+#~ msgid "As the people you write to see it"
+#~ msgstr "So, wie Ihre Empfänger es sehen"
+
+#, fuzzy
+#~ msgid "Allow MailCraft to read other people's calendars on the page that opened in your browser…"
+#~ msgstr "Erlauben Sie MailCraft auf der Seite, die sich in Ihrem Browser geöffnet hat, die Kalender anderer Personen zu lesen…"
+
+#, fuzzy
+#~ msgid "Allow MailCraft to read shared mailboxes' calendars on the page that opened in your browser…"
+#~ msgstr "Erlauben Sie MailCraft auf der Seite, die sich in Ihrem Browser geöffnet hat, die Kalender freigegebener Postfächer zu lesen…"
+
+#, fuzzy
+#~ msgid "Allow MailCraft to send from shared mailboxes on the page that opened in your browser…"
+#~ msgstr "Erlauben Sie MailCraft auf der Seite, die sich in Ihrem Browser geöffnet hat, aus freigegebenen Postfächern zu senden…"
+
+#, fuzzy
+#~ msgid "Ask for permission to read the calendars of shared mailboxes: Microsoft's page opens in your browser. Without it, nothing of this mailbox's calendars is read."
+#~ msgstr "Um Erlaubnis bitten, die Kalender freigegebener Postfächer zu lesen: Die Seite von Microsoft öffnet sich in Ihrem Browser. Ohne sie wird nichts von den Kalendern dieses Postfachs gelesen."
+
+#, fuzzy
+#~ msgid "Mail from the shared mailbox waits: {error}"
+#~ msgstr "E-Mails aus dem freigegebenen Postfach warten: {error}"
+
+#, fuzzy
+#~ msgid "Other people's calendars weren't allowed: {error}"
+#~ msgstr "Die Kalender anderer Personen wurden nicht erlaubt: {error}"
+
+#, fuzzy
+#~ msgid "Send from a Shared Mailbox"
+#~ msgstr "Aus einem freigegebenen Postfach senden"
+
+#, fuzzy
+#~ msgid "Shared mailboxes weren't allowed: {error}"
+#~ msgstr "Freigegebene Postfächer wurden nicht erlaubt: {error}"
 
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
 #~ msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."

@@ -33,6 +33,9 @@ finish-args:
   # line, Open Recent, "Save" next to the original) work in the usual places.
   - --filesystem=xdg-documents
   - --filesystem=xdg-pictures
+  # Start MailCraft when I sign in: the Background portal adds and removes the entry, but can't say
+  # whether the desktop's own tools turned it off, so that folder is read, never written to.
+  - --filesystem=xdg-config/autostart:ro
   # Remembered sign-ins: a password or refresh token goes to the desktop's Secret Service
   # (GNOME Keyring, KWallet) over D-Bus, never to a file in the sandbox.
   - --talk-name=org.freedesktop.secrets

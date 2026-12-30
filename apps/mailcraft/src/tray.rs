@@ -8,8 +8,11 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU8, Ordering},
 };
 
+use std::time::{Duration, Instant};
+
 use egui::{Context, ViewportCommand};
 use mailcraft_ui_egui::MailApp;
+use mailcraft_ui_egui::window_geometry::WindowGeometry;
 
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
 #[path = "tray_unix.rs"]
@@ -23,6 +26,17 @@ mod backend;
 mod template;
 #[cfg(target_os = "macos")]
 use template::template_icons;
+
+#[path = "tray_mark.rs"]
+mod mark;
+use mark::Look;
+
+/// How long a start at sign-in waits for the system tray to take MailCraft's icon (#1373): the
+/// taskbar may come up after the programs it starts. Then the window is shown, so that MailCraft
+/// is never left running out of reach.
+const TRAY_WAIT: Duration = Duration::from_secs(30);
+/// How often an icon that couldn't be made, or that the tray didn't take, is made again meanwhile.
+const TRAY_RETRY: Duration = Duration::from_secs(2);
 
 const SHOW: u8 = 1;
 const QUIT: u8 = 2;
@@ -166,13 +180,140 @@ pub struct Tray {
     signals: Arc<Signals>,
     hidden: bool,
     can_hide: bool,
+    /// Started at sign-in: until when the tray is waited for, and when an icon that isn't
+    /// placed is made again.
+    waiting: Option<(Instant, Instant)>,
+    /// Something in the window waited for the owner at the last frame ([`MailApp::waits_for_owner`]).
+    owner_waited: bool,
+    /// Started at sign-in: for the whole run, the window is hidden only while the icon is placed.
+    background: bool,
+    /// Started at sign-in, on macOS: until when the app is hidden again if it comes up by itself.
+    settling: Option<Instant>,
+    /// Frames the window is still asked to be minimized in: a desktop takes it only once the
+    /// window is there.
+    minimizing: u8,
+    /// Started at sign-in and minimized, and the owner hasn't brought the window up since.
+    put_away: bool,
+    /// Started at sign-in with a window that was maximized: it is, once it is first shown
+    /// ([`window_at_start`]).
+    maximize: bool,
 }
+
+/// How the window of this start is made, and whether it is maximized only once it is shown. On
+/// Windows maximizing a window shows it and gives it the keyboard, whatever it was asked to be made
+/// like, so a start at sign-in (`background`), which must do neither, makes it at its normal size.
+pub fn window_at_start(window: WindowGeometry, background: bool) -> (WindowGeometry, bool) {
+    let later = window.maximized && background && cfg!(target_os = "windows");
+    (WindowGeometry { maximized: window.maximized && !later, ..window }, later)
+}
+
+/// A desktop that may have no tray at all (GNOME without an extension, Wayland on its own) keeps
+/// the window of a start at sign-in minimized instead.
+const MINIMIZES: bool = !cfg!(any(target_os = "windows", target_os = "macos"));
+/// How long macOS may take to show the window of an app that was hidden as it started.
+const SETTLES: Duration = Duration::from_secs(2);
 
 impl Tray {
     /// Called on the GUI thread after eframe has created its window and event loop.
     pub fn new(ctx: &Context, can_hide: bool) -> Self {
         let signals = Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(false), ctx: ctx.clone() });
-        Self { backend: None, signals, hidden: false, can_hide }
+        Self {
+            backend: None,
+            signals,
+            hidden: false,
+            can_hide,
+            waiting: None,
+            owner_waited: false,
+            background: false,
+            settling: None,
+            minimizing: 0,
+            put_away: false,
+            maximize: false,
+        }
+    }
+
+    /// The window is maximized when it is first shown ([`window_at_start`]).
+    pub fn maximize_when_shown(&mut self) {
+        self.maximize = true;
+    }
+
+    /// The window as it is saved: one still to be maximized counts as maximized, so that a run whose
+    /// window never comes up doesn't lose it.
+    pub fn saved_window(&self, window: Option<WindowGeometry>) -> Option<WindowGeometry> {
+        window.map(|window| WindowGeometry { maximized: window.maximized || self.maximize, ..window })
+    }
+
+    /// A start at sign-in (`--background`, #1373): the window is hidden at once, in the pass whose
+    /// end eframe shows it in (so it never comes up), and stays hidden once the tray has the icon.
+    /// Where a window can't be hidden (Wayland on its own) it is minimized.
+    pub fn start_in_background(&mut self, ctx: &Context, now: Instant) {
+        if !self.can_hide {
+            self.minimize(ctx);
+            return;
+        }
+        hide(ctx);
+        self.hidden = true;
+        self.background = true;
+        self.waiting = Some((now + TRAY_WAIT, now + TRAY_RETRY));
+        self.settling = Some(now + SETTLES);
+        ctx.request_repaint();
+    }
+
+    /// The window is put away without a tray: in the taskbar or the overview, never in front.
+    fn minimize(&mut self, ctx: &Context) {
+        self.hidden = false;
+        self.put_away = true;
+        self.minimizing = 3;
+        self.keep_minimizing(ctx);
+    }
+
+    fn keep_minimizing(&mut self, ctx: &Context) {
+        if self.minimizing > 0 {
+            self.minimizing -= 1;
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+            ctx.request_repaint();
+        }
+    }
+
+    /// The icon is in the system tray, where the owner can click it.
+    fn placed(&self) -> bool {
+        self.available() && self.backend.as_ref().is_some_and(backend::Backend::placed)
+    }
+
+    /// While a start at sign-in waits for the tray: done once the icon is there or the owner has
+    /// brought the window up; the window is shown (or minimized, [`MINIMIZES`]) when the wait is
+    /// over without one. An icon that
+    /// couldn't be made, or that the tray didn't take, is made again now and then meanwhile.
+    fn wait_for_tray(&mut self, ctx: &Context, placed: bool, now: Instant) {
+        let Some((until, retry)) = self.waiting else { return };
+        if !self.hidden || placed {
+            self.waiting = None;
+        } else if now >= until {
+            self.waiting = None;
+            log::warn!("the system tray didn't take MailCraft's icon in time: the window is put back");
+            if MINIMIZES {
+                ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+                self.minimize(ctx);
+            } else {
+                self.show(ctx);
+            }
+        } else {
+            if now >= retry && self.backend.as_ref().is_some_and(|b| !b.placed()) {
+                // (`configure` starts it again on the next frame.)
+                self.backend = None;
+                self.waiting = Some((until, now + TRAY_RETRY));
+            }
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
+    }
+
+    /// The icon of a run started at sign-in lost its place while the window is hidden (the taskbar
+    /// went away, or starts again): it is waited for again as at the start, and the window shown
+    /// when it doesn't come back.
+    fn watch_icon(&mut self, available: bool, placed: bool, now: Instant) {
+        if self.background && self.hidden && self.waiting.is_none() && available && !placed {
+            self.waiting = Some((now + TRAY_WAIT, now + TRAY_RETRY));
+        }
     }
 
     /// Whether the main window is put away in the tray.
@@ -184,6 +325,12 @@ impl Tray {
         self.can_hide && self.signals.online.load(Ordering::Relaxed) && self.backend.as_ref().is_some_and(backend::Backend::ready)
     }
 
+    /// The window may be hidden into the tray: the tray is there, and, in a run started at
+    /// sign-in, the icon is placed too (hiding then would leave no way back).
+    pub fn reachable(&self) -> bool {
+        self.available() && (!self.background || self.placed())
+    }
+
     pub fn show(&mut self, ctx: &Context) {
         #[cfg(target_os = "macos")]
         unhide_app();
@@ -192,15 +339,39 @@ impl Tray {
         ctx.send_viewport_cmd(ViewportCommand::Focus);
         ctx.request_repaint();
         self.hidden = false;
+        self.settling = None;
+        self.minimizing = 0;
+        self.put_away = false;
+    }
+
+    /// The window is asked to come forward in this frame (MailCraft started again, a link): what
+    /// put it away at sign-in no longer stands.
+    fn called_forward(ctx: &Context) -> bool {
+        ctx.viewport(|v| {
+            v.commands.iter().any(|c| matches!(c, ViewportCommand::Focus | ViewportCommand::Minimized(false) | ViewportCommand::Visible(true)))
+        })
     }
 
     /// After the app's logic: tray actions and existing requests to focus the window (a
     /// notification, another launch, an unsaved-work question) restore a hidden window too.
     pub fn pump(&mut self, ctx: &Context, app: &mut MailApp) {
-        self.configure(app.ui.close_to_tray, backend::Backend::start);
-        let unread = self.backend.is_some() && has_unread(&mut app.session);
+        let focused = self.minimizing == 0 && ctx.input(|i| i.viewport().focused) == Some(true);
+        let asked = Self::called_forward(ctx) || app.wants_main;
+        if asked || focused {
+            // A window minimized at sign-in is brought up by what calls it: a request for the
+            // keyboard alone doesn't restore a minimized window on every system.
+            if asked && self.put_away && !self.hidden {
+                ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+            }
+            self.minimizing = 0;
+            self.put_away = false;
+        }
+        self.keep_minimizing(ctx);
+        // A run started at sign-in has the icon whatever Close to system tray says: it is the way
+        // to the window while that is hidden.
+        self.configure(app.keeps_tray_icon() || self.waiting.is_some(), backend::Backend::start);
         if let Some(backend) = &mut self.backend {
-            backend.poll(unread);
+            backend.poll(Look { unread: has_unread(&mut app.session), sign_in: app.waiting_for_sign_in() });
         }
         let pending = self.signals.pending.swap(0, Ordering::Relaxed);
         let sync = ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("mailcraft.tray.sync"))).unwrap_or(false);
@@ -213,15 +384,28 @@ impl Tray {
         if wanted && !self.hidden {
             ctx.send_viewport_cmd(ViewportCommand::Focus);
         }
-        let focus = wanted
-            || ctx.viewport(|v| {
-                v.commands.iter().any(|c| matches!(c, ViewportCommand::Focus | ViewportCommand::Minimized(false) | ViewportCommand::Visible(true)))
-            });
+        let focus = wanted || Self::called_forward(ctx);
         if pending & QUIT != 0 {
             app.quit_requested = true;
         }
-        if pending & (SHOW | QUIT) != 0 || app.quit_requested || self.hidden && (focus || !self.available() || !app.ui.close_to_tray) {
+        // (Asked of the system, so only while it matters.)
+        let placed = self.background && self.hidden && self.placed();
+        let now = Instant::now();
+        self.watch_icon(self.available(), placed, now);
+        self.wait_for_tray(ctx, placed, now);
+        // A question that came up while the window was hidden (a sign-in, an error to read) brings
+        // it back: Send/Receive waits while one is open.
+        let asks = app.waits_for_owner();
+        let new_question = asks && !self.owner_waited;
+        self.owner_waited = asks;
+        let unreachable = self.waiting.is_none() && !(self.available() && (!self.background || placed));
+        if pending & (SHOW | QUIT) != 0
+            || app.quit_requested
+            || self.put_away && new_question
+            || self.hidden && (focus || new_question || unreachable || !app.keeps_tray_icon() && self.waiting.is_none())
+        {
             self.show(ctx);
+            self.waiting = None;
         }
     }
 
@@ -249,6 +433,13 @@ impl Tray {
     fn after_frame_with_visibility(&mut self, ctx: &Context, native_hidden: Option<bool>) {
         if let Some(native_hidden) = native_hidden {
             let requested = ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("mailcraft.tray.hidden"))).unwrap_or(false);
+            // Started at sign-in: macOS may still show the window once the app has started.
+            self.settling = self.settling.filter(|until| Instant::now() < *until);
+            if self.settling.is_some() && self.hidden && !native_hidden {
+                hide(ctx);
+                ctx.request_repaint();
+                return;
+            }
             // Track our own hide only: ordinary Cmd+H must keep working with the option off.
             // Dock unhide ends it. AppKit's state wins over earlier viewport commands.
             self.hidden = (self.hidden || requested) && native_hidden;
@@ -263,6 +454,9 @@ impl Tray {
         }
         if self.hidden {
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        } else if std::mem::take(&mut self.maximize) {
+            // Shown in this frame, whatever showed it.
+            ctx.send_viewport_cmd(ViewportCommand::Maximized(true));
         }
     }
 }
@@ -320,8 +514,11 @@ mod backend {
         pub fn start(_: std::sync::Arc<super::Signals>) -> Self {
             Self
         }
-        pub fn poll(&mut self, _: bool) {}
+        pub fn poll(&mut self, _: super::Look) {}
         pub fn ready(&self) -> bool {
+            false
+        }
+        pub fn placed(&self) -> bool {
             false
         }
     }
