@@ -2307,10 +2307,11 @@ msgstr[1] "Ja {n} muuta samanlaista linkkiä."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "And {n} more rule."
 msgid_plural "And {n} more rules."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ja {n} muu sääntö."
+msgstr[1] "Ja {n} muuta sääntöä."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -5390,8 +5391,9 @@ msgstr "Uuden version saatavuutta ei voitu tarkistaa: {why}."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
-msgstr ""
+msgstr "Viestin \"{subject}\" kopiota ei voitu säilyttää kansiossa \"{folder}\", joten se menee omiin Lähetetyt-viesteihisi: {error}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5401,8 +5403,9 @@ msgstr "kopiota viestistä \"{subject}\" ei voitu tallentaa palvelimelle: {error
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
-msgstr ""
+msgstr "Viestin '{subject}' kopiota ei voitu säilyttää osoitteen {address} Lähetetyt-kansiossa, joten se menee omiin Lähetetyt-viesteihisi."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11518,8 +11521,9 @@ msgstr "MailCraft ei vielä osaa kirjautua tälle palvelimelle tällä tavalla (
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
-msgstr ""
+msgstr "MailCraft ei pysty selvittämään, kenen jaetussa postilaatikossa tämä viesti on, joten se jää paikalleen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -33549,8 +33553,9 @@ msgstr "tässä sarjassa on liian monta muutettua päivää"
 
 #. what a command says
 #: crates/model/src/shared_folders.rs
+#, fuzzy
 msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
-msgstr ""
+msgstr "tässä jaetussa postilaatikossa ei ole Poistetut-kansiota, jonka voit avata, joten sen viestit jäävät paikoilleen"
 
 #. what a command says
 #: crates/model/src/signature.rs
