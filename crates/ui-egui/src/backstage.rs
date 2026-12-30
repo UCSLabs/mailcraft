@@ -248,20 +248,24 @@ pub(crate) fn jmap_line(a: &mailcraft_model::Account) -> String {
     }
 }
 
-/// A Zimbra account's line: the name of its server alone, and why it isn't kept in step, which is
-/// the switch while Zimbra accounts are being tested, and then that the part that does it is not
-/// built.
+/// A Zimbra account's line: the name of its server alone, and why it isn't kept in step, which
+/// while Zimbra accounts are being tested is the switch; a certificate the system doesn't trust
+/// is named — there is no page to decide about it yet.
 pub(crate) fn zimbra_line(app: &MailApp, a: &mailcraft_model::Account) -> String {
     let host = a.zimbra.as_ref().and_then(mailcraft_model::ZimbraServer::host);
     let Some(host) = host else { return tl!("Zimbra · no usable server address").to_string() };
-    if app.session.zimbra {
-        crate::i18n::fmt(tl!("Zimbra {host} · not kept in step yet: this part is not built"), &[("host", host)])
+    let mut line = if app.session.zimbra {
+        crate::i18n::fmt(tl!("Zimbra {host}"), &[("host", host)])
     } else {
         crate::i18n::fmt(
             tl!("Zimbra {host} · not kept in step: Zimbra accounts are switched off (start MailCraft with MAILCRAFT_ZIMBRA=1 to try them)"),
             &[("host", host)],
         )
+    };
+    if app.session.zimbra && app.ews_certificate.contains_key(&a.id) {
+        line = crate::i18n::fmt(tl!("{line} · the server's certificate isn't trusted by this computer"), &[("line", &line)]);
     }
+    line
 }
 
 /// An Exchange server account's line (#252): the name of its server alone. Where it connects, as
@@ -425,6 +429,10 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         // An Exchange server account: its server, user name, sign-in and certificate (#252).
         if a.kind == AccountKind::Exchange {
             crate::ews_setup::info_rows(app, ui, t, a);
+        }
+        // A Zimbra account: whether this computer is trusted for its second step.
+        if a.kind == AccountKind::Zimbra {
+            crate::zimbra_mail::info_rows(app, ui, t, a);
         }
         // Its calendar servers want a password of their own that nothing here has (#209).
         crate::dav_password_ask::info_row(app, ui, t, a.id);

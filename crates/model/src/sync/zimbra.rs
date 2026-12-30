@@ -110,6 +110,19 @@ pub struct ZimbraMailRequest {
     /// many runs as it takes instead of failing every one of them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub resume: Vec<ZimbraResume>,
+    /// The account's categories with their colours, so that a tag the run makes for a name the
+    /// server doesn't have gets the colour it has here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<crate::Category>,
+    /// The folder in view, by server id, when the run is a fresh read: read first, so that what
+    /// the owner is looking at is there before the rest of the mailbox has been read (S15).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub first: String,
+    /// One folder, by server id, asked for beside a run that is under way: the run reads only its
+    /// first pages (no changes go up, nothing is marked, the token stays where it is), so that a
+    /// folder the owner just opened shows its newest mail without waiting on the whole mailbox.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub one: String,
     /// Nobody is waiting for this run: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
@@ -221,6 +234,9 @@ pub struct ZimbraMailResult {
     /// Every folder of mail the server has, when they could be listed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub listing: Option<FolderListing>,
+    /// The server's tags as categories: a name and a colour each, when they could be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<crate::Category>,
     /// The ids of the server's own folders (the Inbox and the other special folders), which are
     /// never renamed, moved or deleted ([`crate::Folder::server_owned`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -265,6 +281,11 @@ pub struct ZimbraMailResult {
     /// repeated by itself.
     #[serde(skip_serializing_if = "is_false")]
     pub auth_refused: bool,
+    /// The account signs in with a second step and the sign-in went without a code, or with one the
+    /// server turned down: the owner is asked for the code of their authenticator app, and the run
+    /// is not repeated by itself.
+    #[serde(skip_serializing_if = "is_false")]
+    pub code_needed: bool,
     /// The SHA-256 fingerprint (64 hexadecimal digits) of a certificate the system doesn't trust
     /// and the account doesn't either: the run stopped there, and the owner is asked whether to
     /// trust it for this account.
@@ -441,6 +462,9 @@ impl ZimbraMailResult {
         }) {
             return Err(ODD_ID);
         }
+        if self.categories.len() > MAX_CATEGORIES || self.categories.iter().any(|c| c.name.len() > MAX_TEXT) {
+            return Err(TOO_MANY);
+        }
         if let Some(listing) = &self.listing {
             if listing.folders.len() > MAX_LISTED_FOLDERS {
                 return Err(TOO_MANY);
@@ -511,6 +535,7 @@ impl ZimbraMailResult {
         if let Some(listing) = piece.listing {
             self.listing = Some(listing);
         }
+        self.categories.extend(piece.categories);
         self.well_known.extend(piece.well_known);
         self.pages.extend(piece.pages);
         self.errors.extend(piece.errors);
@@ -520,6 +545,7 @@ impl ZimbraMailResult {
             self.progress = piece.progress;
         }
         self.auth_refused |= piece.auth_refused;
+        self.code_needed |= piece.code_needed;
         if !piece.untrusted.is_empty() {
             self.untrusted = piece.untrusted;
         }
@@ -552,6 +578,7 @@ impl std::fmt::Debug for ZimbraMailRequest {
             .field("messages", &self.messages.len())
             .field("drafts", &self.drafts.len())
             .field("sends", &self.sends.len())
+            .field("categories", &self.categories.len())
             .field("background", &self.background)
             .finish()
     }
@@ -580,6 +607,7 @@ impl std::fmt::Debug for ZimbraMailResult {
             .field("drafts", &self.drafts.len())
             .field("sent", &self.sent.len())
             .field("listing", &self.listing.as_ref().map(|listing| (listing.folders.len(), listing.complete)))
+            .field("categories", &self.categories.len())
             .field("pages", &self.pages.len())
             .field("messages", &messages)
             .field("token", &!self.token.is_empty())
@@ -591,6 +619,7 @@ impl std::fmt::Debug for ZimbraMailResult {
             .field("stopped", &self.stopped)
             .field("progress", &self.progress.is_some())
             .field("auth_refused", &self.auth_refused)
+            .field("code_needed", &self.code_needed)
             .field("untrusted", &!self.untrusted.is_empty())
             .field("timings", &self.timings)
             .finish()

@@ -19,20 +19,22 @@
 //! gone until the read ends: the folder is named to be read again (the saved resume list) before a
 //! run's end can remove what the marks left, so a fresh read cut short removes nothing the server
 //! has. During a long fresh read, a message another device moves into a folder already read is
-//! removed at the run's end and comes back as new mail with the next changes. Nothing goes up yet:
-//! changes made here wait, and nothing is sent. A host runs one Zimbra run per account at a time;
-//! what is held against a cut run is held per account.
+//! removed at the run's end and comes back as new mail with the next changes. What was done here
+//! goes up first — folders, then messages, then what waits in the Outbox is sent — in the same
+//! run. A host runs one Zimbra run per account at a time; what is held against a cut run is held
+//! per account.
 //!
 //! **What comes back is hostile** (a host may hand over anything): the model holds a piece to
 //! sizes ([`mailcraft_model::sync::ZimbraMailResult::check`]), then [`super::zimbra_down::bounded`]
 //! cuts its text to what is shown and passes over what has an id that is no id.
 
-use mailcraft_model::sync::{GraphFetchResult, ZimbraFetchRequest, ZimbraMailRequest, ZimbraMailResult, ZimbraResume};
+use mailcraft_model::sync::{GraphFetchResult, SyncPhase, ZimbraFetchRequest, ZimbraMailRequest, ZimbraMailResult, ZimbraResume};
 use mailcraft_model::{Account, AccountKind, FolderKind, Id, Mailbox, ZimbraServer};
 use serde_json::{Value, json};
 
 use super::graph_down::{self, Down};
 use super::graph_mail::{self, Taken};
+use super::sync_progress::{self, Piece};
 use super::{bad, fail, zimbra_down};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
@@ -41,9 +43,6 @@ pub const SWITCHED_OFF: &str = "Zimbra accounts are being tested: start MailCraf
 
 /// What a build says of a Zimbra account's Send/Receive where it can't run.
 pub const NOT_BUILT: &str = "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is";
-
-/// What a build says of sending from a Zimbra account until sending is built.
-pub const SENDING_NOT_BUILT: &str = "Zimbra accounts can't send mail yet: that part is not built";
 
 /// Why a Zimbra account is not kept in step as an IMAP account is, in words for a log or a
 /// command's error.
@@ -124,6 +123,23 @@ pub fn zimbra_mail_request(s: &Session, account: Id) -> Result<ZimbraMailRequest
         trusted: server.trusted.clone(),
         token,
         resume,
+        // What was done here goes up first, as a Microsoft account's does: folders, messages, and
+        // what waits in the Outbox. (Drafts stay here: a Zimbra account keeps none on its server yet.)
+        changes: graph_mail::folder_changes(&s.mailbox, account, mailcraft_model::sync::MAX_FOLDER_CHANGES).0,
+        messages: super::graph_up::message_changes(s, account, mailcraft_model::sync::MAX_MESSAGE_CHANGES).0,
+        sends: super::graph_send::sends(s, account),
+        // The account's categories, so a tag the run makes for a name the server doesn't have
+        // gets the colour it has here.
+        categories: s.mailbox.categories_of(account).to_vec(),
+        // The folder in view is read before the rest, so what the owner is looking at comes first.
+        first: s
+            .mailbox
+            .folder(s.view.folder)
+            .filter(|f| f.account == account)
+            .and_then(|f| f.server.as_ref())
+            .filter(|server| mailcraft_model::sync::zimbra_id_ok(&server.id))
+            .map(|server| server.id.clone())
+            .unwrap_or_default(),
         ..ZimbraMailRequest::default()
     })
 }
@@ -133,8 +149,24 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         return Err(fail(SWITCHED_OFF));
     }
     let account = named_account(s, v)?;
+    // A message never dated is dated now, so that it is the same text at every run.
+    let now = s.now();
+    super::graph_send::date_undated(&mut s.mailbox, account, now);
     let mut request = zimbra_mail_request(s, account)?;
     request.background = p::bool(v, "background").unwrap_or(false);
+    // A `folder` the owner just opened: a peek reads its newest pages beside the run under way.
+    if let Some(folder) = p::id(v, "folder")
+        && let Some(id) = s
+            .mailbox
+            .folder(folder)
+            .filter(|f| f.account == account)
+            .and_then(|f| f.server.as_ref())
+            .filter(|server| mailcraft_model::sync::zimbra_id_ok(&server.id))
+            .map(|server| server.id.clone())
+    {
+        request.one = id;
+        request.background = true;
+    }
     // A run begins: nothing lost in an earlier one is held against it. The set is of accounts,
     // not runs — a host runs one Zimbra run per account at a time.
     s.ews_run_cut.remove(&account);
@@ -269,16 +301,60 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     if result.from != at {
         return Err(fail("this Send/Receive went on from where the account no longer is: the next one reads again"));
     }
-    let (result, mut cut) = zimbra_down::bounded(result);
+    let (result, mut cut, mut malformed) = zimbra_down::bounded(result);
     if s.file_is_current() {
         s.note_saved();
     }
     let mut taken = Taken::default();
     let mut down = Down::of_run(s, account);
+    // What became of what went up, as for a Microsoft account: the folders, the messages (a refusal
+    // is said once per kind and reason), and what was sent.
+    let mut errors = result.errors.clone();
+    for done in &result.changes {
+        if let Some(said) = graph_mail::change_done(&mut s.mailbox, account, &done.change, &done.outcome, s.interface_language, &mut taken) {
+            errors.push(said);
+        }
+    }
+    let mut refusals = super::graph_up::Refusals::default();
+    for done in &result.messages {
+        if super::graph_up::message_done(&mut s.mailbox, account, done, &mut refusals) {
+            match done.outcome {
+                mailcraft_model::sync::MessageOutcome::Done { .. } => taken.pushed += 1,
+                _ => taken.updated += 1,
+            }
+            s.graph_index = Default::default();
+        }
+    }
+    let mut refused = refusals.lines();
+    let mut sent = 0usize;
+    for done in &result.sent {
+        let sent_at = s.now();
+        let mut notices = Vec::new();
+        if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, &mut notices, Some(sent_at)) {
+            refused.extend(notices);
+            sent += usize::from(matches!(done.outcome, mailcraft_model::sync::SendOutcome::Sent));
+            taken.updated += 1;
+            s.graph_index = Default::default();
+        }
+    }
+    errors.extend(refused.iter().cloned());
     if let Some(listing) = &result.listing {
         let mut additions = listing.clone();
         additions.complete = false;
         zimbra_down::take_folders(&mut s.mailbox, account, &additions, &result.well_known, &mut taken);
+    }
+    // The server's tags are the categories its messages carry: taken in as the server's list has
+    // them, a name and a colour each.
+    if !result.categories.is_empty() {
+        let download = mailcraft_model::remote::CategoriesDownload {
+            account,
+            email: result.email.clone(),
+            categories: result.categories.clone(),
+            complete: true,
+        };
+        if let Err(e) = super::remote::apply_categories(s, &download) {
+            errors.push(e.to_string());
+        }
     }
     let mut index = std::mem::take(&mut s.graph_index);
     for page in &result.pages {
@@ -291,13 +367,18 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
             cut = true;
             continue;
         }
-        cut |= !zimbra_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down);
+        let took = zimbra_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down);
+        cut |= !took;
+        malformed |= !took;
     }
     s.graph_index = index;
     down.end_piece(s, account, result.partial);
     if down.left > 0 {
         s.forget_history();
     }
+    // Whether the run was already cut before this piece (a checkpoint it leaves is taken only
+    // when nothing of the run so far was suspect).
+    let run_cut_before = s.ews_run_cut.contains(&account);
     if cut {
         s.ews_run_cut.insert(account);
     }
@@ -312,7 +393,24 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     // (The folders half-read once the piece is in: its own, and the ones the account was left
     // at unless the piece replaces them, which only a piece that brings a token does. A list
     // with no folder in it and no token to go with it says nothing of those.)
-    let replaces = !result.token.is_empty() && result.resume.is_some();
+    // A piece with no token may still narrow where the half-read folders go on from — the
+    // checkpoint a stopped or failed run leaves — but only to folders the account already waits
+    // to finish, and only when it names at least one: an empty list without a token is nothing a
+    // run says (its own pieces never carry one), and taking it would wipe the marker a half-read
+    // folder's survival is still owed to. One it names that was never half-read is no progress a
+    // stop can claim either, nor is a piece of a run already cut or itself carrying content that
+    // had to be cut (`malformed`): suspect data narrows nothing.
+    let stored_resume: Vec<String> =
+        s.mailbox.account(account).and_then(|a| a.zimbra.as_ref()).map(|z| z.resume.iter().map(|e| e.folder.clone()).collect()).unwrap_or_default();
+    let checkpoint = !result.partial
+        && !run_cut_before
+        && !malformed
+        && result.token.is_empty()
+        && result
+            .resume
+            .as_ref()
+            .is_some_and(|resume| !resume.is_empty() && resume.iter().all(|e| stored_resume.iter().any(|folder| folder == &e.folder)));
+    let replaces = result.resume.is_some() && (!result.token.is_empty() || checkpoint);
     let half_read = result.resume.as_ref().is_some_and(|resume| !resume.is_empty())
         || (!replaces && s.mailbox.account(account).and_then(|a| a.zimbra.as_ref()).is_some_and(|z| !z.resume.is_empty()));
     if !result.partial && !run_cut {
@@ -331,6 +429,14 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
             }
         }
     }
+    // The checkpoint, beside the token's move and independent of it: the failed or stopped run's
+    // own say of where its half-read folders still go on from, under the token it went on from.
+    if checkpoint
+        && let Some(resume) = &result.resume
+        && let Some(server) = s.mailbox.account_mut(account).ok().and_then(|a| a.zimbra.as_mut())
+    {
+        server.resume = resume.clone();
+    }
     if taken != Taken::default() || down != Down::default() || !result.pages.is_empty() {
         s.mailbox_changed();
     }
@@ -339,21 +445,43 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
         s.view.folder = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap_or(0);
         s.sel.messages.clear();
     }
+    // Send/Receive Progress: where the run is, what it brought, what went wrong — as a
+    // Microsoft account's pieces say it.
+    let step = match (&result.progress, &result.listing, result.sent.is_empty() && result.changes.is_empty() && result.messages.is_empty()) {
+        (Some(progress), ..) => {
+            let name = s.mailbox.folder_by_server(account, &progress.folder).and_then(|f| s.mailbox.folder(f)).map(|f| f.name.as_str());
+            Some((SyncPhase::NewMail, sync_progress::shown(name.unwrap_or_default()), progress.read.min(progress.total), progress.total))
+        }
+        (None, Some(_), _) => Some((SyncPhase::Folders, String::new(), 0, 0)),
+        (None, None, false) => Some((SyncPhase::Sending, String::new(), 0, 0)),
+        (None, None, true) => result.pages.last().and_then(|p| {
+            let name = s.mailbox.folder_by_server(account, &p.folder).and_then(|f| s.mailbox.folder(f)).map(|f| f.name.as_str());
+            (!p.folder.is_empty()).then(|| (SyncPhase::NewMail, sync_progress::shown(name.unwrap_or_default()), 0, 0))
+        }),
+    };
+    let folders = result.progress.as_ref().map(|p| (p.number, p.folders));
+    let piece = Piece { step, folders, new: down.new, sent, problems: &errors, last: !result.partial, stopped: result.stopped, timings: None };
+    s.sync_progress.take(account, piece);
     let lang = s.interface_language;
-    let mut errors = result.errors.clone();
     if result.auth_refused {
         errors.insert(0, mailcraft_i18n::fmt(lang.t("The server turned down the sign-in for {name}: sign in again"), &[("name", &name)]));
+    }
+    if let (Some(progress), true) = (&result.progress, result.partial) {
+        s.sync_status = graph_down::progress_words(&s.mailbox, account, progress, lang);
     }
     let summary = match errors.first() {
         Some(first) => first.clone(),
         None if run_cut || result.stopped || !result.whole => lang.t("Stopped; carries on from here next time").to_string(),
         None => lang.t("Up to date").to_string(),
     };
-    if !result.partial {
+    // A peek's last piece (`one`) is no run's end: it leaves the run's own words in place.
+    if !result.partial && (result.whole || result.stopped || !errors.is_empty()) {
         let t = s.local_now();
         s.sync_status = format!("{summary} — {}", s.time_said(t));
     }
     Ok(json!({
+        "pushed": taken.pushed,
+        "sent": sent,
         "added": taken.added,
         "updated": taken.updated,
         "removed": taken.removed,

@@ -244,6 +244,22 @@ fn removing_an_account_forgets_its_sign_in_and_cannot_be_undone_into_its_mail() 
 }
 
 #[test]
+fn removing_a_zimbra_account_forgets_its_trusted_device_too() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let id = a.session.mailbox.add_account(mailcraft_model::Account {
+        email: "ada@zimbra.example".into(),
+        kind: mailcraft_model::AccountKind::Zimbra,
+        zimbra: Some(mailcraft_model::ZimbraServer { url: "https://zimbra.example.org/".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    let key = MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap());
+    store.set(&key, "tok\ndev").unwrap();
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    assert!(store.0.lock().unwrap().is_empty(), "its trusted device went with its sign-in");
+}
+
+#[test]
 fn removing_the_only_account_forgets_its_sign_in_and_leaves_an_empty_mailbox() {
     let (host, store) = (Host::default(), Store::default());
     let mut a = app(&host, &store);
@@ -838,4 +854,89 @@ fn a_name_the_settings_noted_is_told_when_the_store_says_nothing() {
     let entries = forget_in_store(Some(&HalfLocked(store)), Vec::new(), Vec::new(), std::slice::from_ref(&sealed), MailboxKeys::default());
     let name = "password:kit@elsewhere.example".to_string();
     assert!(entries.keys_left.names.contains(&name) && entries.keys_left.there.contains(&name));
+}
+
+/// The jobs `zimbra_revoke` was given.
+fn revokes(a: &mut MailApp) -> Arc<Mutex<Vec<crate::zimbra_mail::ZimbraRevokeJob>>> {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let got = calls.clone();
+    a.services.zimbra_revoke = Some(Box::new(move |job| got.lock().unwrap().push(job)));
+    calls
+}
+
+fn zimbra_account(a: &mut MailApp) -> mailcraft_model::Id {
+    a.session.mailbox.add_account(mailcraft_model::Account {
+        email: "ada@zimbra.example".into(),
+        kind: mailcraft_model::AccountKind::Zimbra,
+        zimbra: Some(mailcraft_model::ZimbraServer {
+            url: "https://zimbra.example.org/".into(),
+            username: "ada".into(),
+            trusted: "ab".repeat(32),
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+}
+
+/// A removed Zimbra account's trusted device is given back at its server, with the password and
+/// the token the system held — and forgotten here whatever the giving back brings.
+#[test]
+fn removing_a_zimbra_account_gives_its_trusted_device_back() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let calls = revokes(&mut a);
+    let id = zimbra_account(&mut a);
+    let account = a.session.mailbox.account(id).unwrap();
+    let password = MailApp::secret_key("password", account);
+    let trust = MailApp::secret_key("trust", account);
+    store.set(&password, "pw").unwrap();
+    store.set(&trust, "tok\ndev").unwrap();
+    a.secret_cache.insert(password, mailcraft_model::secret::Secret::new("pw"));
+    a.secret_cache.insert(trust, mailcraft_model::secret::Secret::new("tok\ndev"));
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    let jobs = calls.lock().unwrap();
+    let [job] = jobs.as_slice() else { panic!("one giving back, not {}", jobs.len()) };
+    assert_eq!(job.url, "https://zimbra.example.org/");
+    assert_eq!(job.email, "ada@zimbra.example");
+    assert_eq!(job.username, "ada");
+    assert_eq!(job.trusted_certificate, "ab".repeat(32));
+    assert_eq!(job.secret.as_str(), "pw");
+    assert_eq!((job.trusted.0.as_str(), job.trusted.1.as_str()), ("tok", "dev"));
+    drop(jobs);
+    assert!(store.0.lock().unwrap().is_empty(), "forgotten here all the same");
+}
+
+/// Nothing is sent to a server nobody confirmed: the trusted device is forgotten here only.
+#[test]
+fn removing_a_zimbra_account_sends_nothing_for_a_mailbox_nobody_confirmed() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let calls = revokes(&mut a);
+    let id = zimbra_account(&mut a);
+    let account = a.session.mailbox.account(id).unwrap();
+    for kind in ["password", "trust"] {
+        let key = MailApp::secret_key(kind, account);
+        store.set(&key, "pw").unwrap();
+        a.secret_cache.insert(key, mailcraft_model::secret::Secret::new("pw"));
+    }
+    a.unconfirmed = true;
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    assert!(calls.lock().unwrap().is_empty());
+    assert!(store.0.lock().unwrap().is_empty());
+}
+
+/// Nothing is sent without the trusted device to give back (and without the password nothing
+/// could sign in with anyway).
+#[test]
+fn removing_a_zimbra_account_sends_nothing_without_a_trusted_device() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let calls = revokes(&mut a);
+    let id = zimbra_account(&mut a);
+    let account = a.session.mailbox.account(id).unwrap();
+    let key = MailApp::secret_key("password", account);
+    store.set(&key, "pw").unwrap();
+    a.secret_cache.insert(key, mailcraft_model::secret::Secret::new("pw"));
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    assert!(calls.lock().unwrap().is_empty());
 }

@@ -895,6 +895,6 @@ fn each_kind_answers_each_question() {
     assert_eq!(said(AccountKind::Microsoft), [1, 0, 1, 1, 1, 0, 1, 1]);
     assert_eq!(said(AccountKind::Jmap), [1, 0, 0, 0, 1, 0, 1, 1]);
     assert_eq!(said(AccountKind::Exchange), [1, 0, 1, 1, 1, 0, 1, 1]);
-    assert_eq!(said(AccountKind::Zimbra), [1, 0, 1, 1, 0, 1, 1, 0]);
+    assert_eq!(said(AccountKind::Zimbra), [1, 0, 1, 1, 1, 1, 1, 0]);
     assert_eq!(said(AccountKind::Unknown), [0, 0, 0, 0, 0, 0, 0, 0]);
 }

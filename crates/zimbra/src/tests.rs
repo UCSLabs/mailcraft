@@ -8,9 +8,10 @@ use std::sync::atomic::AtomicBool;
 use mailcraft_model::FolderKind;
 use mailcraft_model::sync::{ZimbraFetchRequest, ZimbraMailRequest, ZimbraMailResult};
 
-use crate::http::Secret;
-use crate::standin::{PASSWORD, StandIn, TOKEN, USER, block_on};
-use crate::{fetch_messages, sync_mail};
+use crate::auth::Credentials;
+use crate::http::{HttpResponse, Method, Secret};
+use crate::standin::{CODE, DEVICE, PASSWORD, StandIn, TOKEN, TRUSTED, USER, block_on};
+use crate::{Trust, fetch_messages, probe, revoke_trust, sync_mail};
 
 const URL: &str = "http://127.0.0.1:7070";
 
@@ -19,9 +20,13 @@ fn request(token: &str) -> ZimbraMailRequest {
 }
 
 fn run(server: &StandIn, request: &ZimbraMailRequest, password: &str) -> Vec<ZimbraMailResult> {
+    run_with(server, request, &Credentials::password(password)).0
+}
+
+fn run_with(server: &StandIn, request: &ZimbraMailRequest, credentials: &Credentials) -> (Vec<ZimbraMailResult>, Trust) {
     let mut pieces = Vec::new();
-    block_on(sync_mail(server, request, &Secret::new(password), &AtomicBool::new(false), &mut |piece| pieces.push(piece))).unwrap();
-    pieces
+    let trust = block_on(sync_mail(server, request, credentials, &AtomicBool::new(false), &mut |_, _| {}, &mut |piece| pieces.push(piece))).unwrap();
+    (pieces, trust)
 }
 
 fn whole(pieces: &[ZimbraMailResult]) -> ZimbraMailResult {
@@ -110,10 +115,48 @@ fn a_first_read_lists_the_folders_of_mail_and_reads_each_from_its_start() {
     assert!(all.pages.iter().all(|p| !p.folder.is_empty()));
     let log = server.state.borrow().log.clone();
     assert_eq!(log.iter().filter(|l| *l == "AuthRequest").count(), 1);
-    // The token is asked for before the folders are listed, so that a change made while the
-    // folders are read is part of the delta that goes on from the run.
-    assert_eq!(log.get(1).map(String::as_str), Some("SyncRequest"));
-    assert_eq!(log.get(2).map(String::as_str), Some("GetFolderRequest"));
+    // The tags are read first; then the token is asked for before the folders are listed, so that
+    // a change made while the folders are read is part of the delta that goes on from the run.
+    assert_eq!(log.get(1).map(String::as_str), Some("GetTagRequest"));
+    assert_eq!(log.get(2).map(String::as_str), Some("SyncRequest"));
+    assert_eq!(log.get(3).map(String::as_str), Some("GetFolderRequest"));
+}
+
+#[test]
+fn the_folder_in_view_is_read_first() {
+    let server = StandIn::new();
+    let projects = server.add_folder(2, "Projects");
+    server.deliver(projects, "Filed", "");
+    server.deliver(2, "Inbox mail", "");
+    let mut request = request("");
+    request.first = projects.to_string();
+    let pieces = run(&server, &request, PASSWORD);
+    let pages: Vec<&str> = pieces.iter().flat_map(|p| p.pages.iter().map(|page| page.folder.as_str())).collect();
+    assert_eq!(pages.first().copied(), Some(projects.to_string().as_str()));
+    // And each page says where the run is: which folder of how many, how much of it read.
+    let progress: Vec<_> = pieces.iter().filter_map(|p| p.progress.as_ref()).collect();
+    assert!(!progress.is_empty() && progress.iter().all(|p| p.folders > 0 && p.number > 0));
+}
+
+#[test]
+fn a_peek_reads_the_one_folder_and_nothing_else() {
+    let server = StandIn::new();
+    let projects = server.add_folder(2, "Projects");
+    server.deliver(projects, "Filed", "u");
+    server.deliver(2, "Inbox mail", "");
+    let mut request = request("tok_1");
+    request.one = projects.to_string();
+    let all = whole(&run(&server, &request, PASSWORD));
+    // Just the folder's pages: nothing marked afresh, no end-of-run token, no folders listed.
+    assert_eq!(all.errors, Vec::<String>::new());
+    assert!(!all.whole && all.token.is_empty());
+    assert!(all.listing.is_none());
+    assert_eq!(all.pages.len(), 1);
+    let page = &all.pages[0];
+    assert_eq!((page.folder.as_str(), page.afresh, page.last), (projects.to_string().as_str(), false, false));
+    assert_eq!(page.messages[0].subject, "Filed");
+    let log = server.state.borrow().log.clone();
+    assert!(!log.iter().any(|l| l == "GetFolderRequest" || l == "SyncRequest"), "{log:?}");
 }
 
 #[test]
@@ -337,24 +380,17 @@ fn what_is_left_out_of_a_listed_message_is_said() {
 }
 
 #[test]
-fn what_is_to_go_up_is_refused_not_passed_over() {
-    // Nothing here sends a change made on this computer, a draft or a message: a run asked to
-    // must say so and move no token, not read mail down over what it left unsent. (Refused before
-    // the server is asked anything: the wrong password is never tried.)
-    let up = [
-        ZimbraMailRequest { messages: vec![mailcraft_model::sync::MessageChange::Delete { id: "257".into() }], ..request("") },
-        ZimbraMailRequest { drafts: vec![Default::default()], ..request("") },
-        ZimbraMailRequest { sends: vec![Default::default()], ..request("") },
-    ];
-    for request in up {
-        let server = StandIn::new();
-        server.deliver(2, "Kept", "");
-        let pieces = run(&server, &request, "not the password");
-        let all = whole(&pieces);
-        assert_eq!(pieces.len(), 1);
-        assert!(all.errors.iter().any(|e| e.contains("can't be sent to a Zimbra server yet")), "{:?}", all.errors);
-        assert!(!all.whole && all.token.is_empty() && all.pages.is_empty() && all.listing.is_none() && !all.auth_refused);
-    }
+fn drafts_are_not_written_to_a_server_that_holds_none() {
+    // A draft of this program's is not written to a Zimbra account's server yet: one asked to be
+    // sent up is passed over, not made of nothing, while the run goes on and reads the mailbox
+    // down. (What a draft became is said of it by the piece the run makes of its sends.)
+    let request = ZimbraMailRequest { drafts: vec![Default::default()], ..request("") };
+    let server = StandIn::new();
+    server.deliver(2, "Kept", "");
+    let pieces = run(&server, &request, PASSWORD);
+    let all = whole(&pieces);
+    assert!(all.errors.is_empty() && !all.auth_refused, "{:?}", all.errors);
+    assert!(!all.token.is_empty() && all.whole && all.drafts.is_empty());
 }
 
 struct Edited {
@@ -514,6 +550,20 @@ fn a_delta_longer_than_a_run_goes_on_from_the_last_whole_page() {
 }
 
 #[test]
+fn an_id_in_anywhere_cant_reach_is_asked_for_by_name() {
+    let server = StandIn::new();
+    let moved = server.deliver(2, "Still there", "");
+    let token = whole(&run(&server, &request(""), PASSWORD)).token;
+    server.change(moved, |m| m.folder = 3);
+    server.fault_anywhere.set(true);
+    let all = whole(&run(&server, &request(&token), PASSWORD));
+    assert_eq!(all.errors, Vec::<String>::new());
+    let page = all.pages.iter().find(|p| p.folder.is_empty()).unwrap();
+    assert!(page.messages.iter().any(|m| m.server.id == moved.to_string() && m.server.folder == "3"));
+    assert!(!page.removed.contains(&moved.to_string()));
+}
+
+#[test]
 fn a_folder_left_half_read_starts_over_without_a_token() {
     let server = StandIn::new();
     let older = server.deliver(2, "Older", "");
@@ -575,6 +625,44 @@ fn a_run_on_a_token_finishes_a_folder_left_half_read() {
 }
 
 #[test]
+fn a_failed_resume_run_keeps_where_each_folder_still_goes_on_from() {
+    let server = StandIn::new();
+    server.deliver(4, "In junk", "");
+    for n in 0..300 {
+        server.deliver(5, &format!("Sent {n}"), "");
+    }
+    server.deliver(14, "In chats", "");
+    let token = whole(&run(&server, &request(""), PASSWORD)).token;
+    // Three folders left half-read: Junk is finished, Sent's second page fails, Chats is never
+    // reached. The run's last piece says where each still goes on from — with no token.
+    let mut req = request(&token);
+    req.resume = ["4", "5", "14"].iter().map(|f| mailcraft_model::sync::ZimbraResume { folder: (*f).to_string(), ..Default::default() }).collect();
+    let broken = FailsAfter {
+        inner: FailsAt { server, operation: "SearchRequest", failure: InjectedFailure::Fault("service.PERM_DENIED") },
+        nth: 3,
+        seen: std::cell::Cell::new(0),
+    };
+    let pieces = collect_request(&broken, &req);
+    let all = whole(&pieces);
+    assert!(!all.whole && !all.errors.is_empty() && all.token.is_empty());
+    let kept = all.resume.expect("the failed run says where the folders still go on from");
+    assert_eq!(kept.len(), 2);
+    // Sent goes on from where its last read page ended — past the 250 of the first page — and
+    // Chats, never reached, from where it was left before.
+    assert_eq!(kept[0].folder, "5");
+    assert!(!kept[0].cursor.is_empty());
+    assert_eq!(kept[1], mailcraft_model::sync::ZimbraResume { folder: "14".into(), ..Default::default() });
+    // Read so far: one page of Sent; the rest comes when the run goes on from the checkpoint.
+    let sent: usize = pieces.iter().flat_map(|piece| piece.pages.iter().filter(|p| p.folder == "5").map(|p| p.messages.len())).sum();
+    assert_eq!(sent, 250);
+    let mut next = request(&token);
+    next.resume = kept;
+    let second = whole(&run(&broken.inner.server, &next, PASSWORD));
+    assert!(second.whole && !second.token.is_empty());
+    assert_eq!(second.pages.iter().filter(|p| p.folder == "5").map(|p| p.messages.len()).sum::<usize>(), 50);
+}
+
+#[test]
 fn a_fetch_stops_taking_bodies_once_the_total_is_full() {
     let server = StandIn::new();
     let mut ids = Vec::new();
@@ -584,7 +672,8 @@ fn a_fetch_stops_taking_bodies_once_the_total_is_full() {
         ids.push(id.to_string());
     }
     let fetch = ZimbraFetchRequest { account: 3, email: USER.into(), url: URL.into(), ids, ..Default::default() };
-    let got = block_on(fetch_messages(&server, &fetch, &Secret::new(PASSWORD), &AtomicBool::new(false))).unwrap();
+    let credentials = crate::Credentials { password: Secret::new(PASSWORD), ..Default::default() };
+    let got = block_on(fetch_messages(&server, &fetch, &credentials, &AtomicBool::new(false), &mut |_, _| {})).unwrap();
     assert_eq!(got.errors, Vec::<String>::new());
     // 16 MiB at a time: the fifth would take the run past 64 MiB and is left for the next fetch.
     assert_eq!(got.fetched.len(), 4);
@@ -620,7 +709,8 @@ fn a_refused_sign_in_is_said_and_nothing_else_is_asked() {
 fn a_run_called_off_says_so_and_keeps_no_token() {
     let server = StandIn::new();
     let mut pieces = Vec::new();
-    block_on(sync_mail(&server, &request(""), &Secret::new(PASSWORD), &AtomicBool::new(true), &mut |p| pieces.push(p))).unwrap();
+    block_on(sync_mail(&server, &request(""), &Credentials::password(PASSWORD), &AtomicBool::new(true), &mut |_, _| {}, &mut |p| pieces.push(p)))
+        .unwrap();
     assert_eq!(pieces.len(), 1);
     assert!(pieces[0].stopped && pieces[0].token.is_empty() && pieces[0].errors.is_empty());
 }
@@ -636,7 +726,7 @@ fn messages_are_fetched_whole_with_the_token_in_a_cookie() {
         ids: vec![one.to_string(), "999".into(), "x1".into()],
         ..Default::default()
     };
-    let got = block_on(fetch_messages(&server, &fetch, &Secret::new(PASSWORD), &AtomicBool::new(false))).unwrap();
+    let got = block_on(fetch_messages(&server, &fetch, &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
     assert_eq!(got.errors, Vec::<String>::new());
     assert_eq!(got.fetched.len(), 1);
     assert!(String::from_utf8_lossy(&got.fetched[0].mime).contains("Subject: Whole"));
@@ -658,13 +748,97 @@ fn the_token_goes_in_the_header_or_a_cookie_and_never_in_an_address() {
         assert!(in_body != in_cookie, "one place only: {request:?}");
         assert!(!format!("{request:?}").contains(TOKEN));
     }
-    let auth = crate::auth::request(URL, "ada\r\nX: y", &Secret::new(PASSWORD)).unwrap();
+    let auth = crate::auth::request(URL, "ada\r\nX: y", &Credentials::password(PASSWORD)).unwrap();
+    assert!(!String::from_utf8_lossy(auth.body()).contains('\r'));
     // (Read back as the server reads it: a `\r` written as JSON's `\\r` would pass a look at the
     // raw body, and still reach the server.)
     let sent: serde_json::Value = serde_json::from_slice(auth.body()).unwrap();
     assert_eq!(sent.pointer("/Body/AuthRequest/account/_content").and_then(serde_json::Value::as_str), Some("adaX: y"));
-    assert!(crate::auth::request("http://zimbra.example.org", "ada", &Secret::new(PASSWORD)).is_err());
+    assert!(crate::auth::request("http://zimbra.example.org", "ada", &Credentials::password(PASSWORD)).is_err());
     assert!(crate::fetch::request(URL, &token, "1&zauthtoken=x").is_err());
+}
+
+#[test]
+fn the_servers_tags_come_down_as_categories_with_their_colours() {
+    let server = StandIn::new();
+    {
+        let mut s = server.state.borrow_mut();
+        s.tags.insert("CraftiCraft".into(), "#F58EE1".into());
+        s.tags.insert("Plain".into(), String::new());
+    }
+    let all = whole(&run(&server, &request(""), PASSWORD));
+    assert_eq!(all.errors, Vec::<String>::new());
+    let pink = all.categories.iter().find(|c| c.name == "CraftiCraft").unwrap();
+    assert_eq!(pink.color, mailcraft_model::Rgb(0xF5, 0x8E, 0xE1));
+    // A tag the server's `tn` made has no colour of its own: grey here.
+    assert_eq!(all.categories.iter().find(|c| c.name == "Plain").map(|c| c.color), Some(mailcraft_model::GREY_CATEGORY));
+}
+
+#[test]
+fn a_second_step_asks_for_the_code_and_then_trusts_this_computer() {
+    let server = StandIn::new();
+    server.state.borrow_mut().two_factor = true;
+    server.deliver(2, "Behind two factors", "");
+    // The password alone: the run asks for the code, and nothing of the mailbox was read.
+    let (pieces, trust) = run_with(&server, &request(""), &Credentials::password(PASSWORD));
+    let last = pieces.last().unwrap();
+    assert!(last.code_needed && !last.auth_refused && !last.whole && last.listing.is_none());
+    assert!(last.errors[0].contains("authenticator app") && trust.token.is_none());
+    // A wrong code is turned down as wanting the code again.
+    let wrong = Credentials { code: Some(Secret::new("000000")), ..Credentials::password(PASSWORD) };
+    assert!(run_with(&server, &request(""), &wrong).0.last().unwrap().code_needed);
+    // The right one signs in, and the server trusts this computer from now on.
+    let typed = Credentials { code: Some(Secret::new(CODE)), ..Credentials::password(PASSWORD) };
+    let (pieces, trust) = run_with(&server, &request(""), &typed);
+    assert!(whole(&pieces).whole);
+    assert_eq!((trust.token.as_ref().map(Secret::expose), trust.device.as_str()), (Some(TRUSTED), DEVICE));
+    // The next run goes with the trusted-device token instead of a code.
+    let trusted = Credentials { trusted: Some((Secret::new(TRUSTED), DEVICE.into())), ..Credentials::password(PASSWORD) };
+    let (pieces, _) = run_with(&server, &request(""), &trusted);
+    assert!(whole(&pieces).whole);
+    // Neither the code nor the trusted token reaches a piece.
+    assert!(!format!("{pieces:?}").contains(TRUSTED) && !format!("{pieces:?}").contains(CODE));
+}
+
+#[test]
+fn a_code_the_credentials_carry_still_goes_through_the_pending_step() {
+    let server = StandIn::new();
+    {
+        let mut s = server.state.borrow_mut();
+        s.two_factor = true;
+        s.pending_first = true;
+    }
+    server.deliver(2, "Behind two factors", "");
+    // The first AuthRequest carries the code already, but this server answers it with the second
+    // step's pending token anyway: the next request carries that token and the code, no password
+    // (the stand-in refuses a password there), and a good sign-in delivers the trust to keep.
+    let typed = Credentials { code: Some(Secret::new(CODE)), ..Credentials::password(PASSWORD) };
+    let (pieces, trust) = run_with(&server, &request(""), &typed);
+    assert!(whole(&pieces).whole);
+    assert_eq!((trust.token.as_ref().map(Secret::expose), trust.device.as_str()), (Some(TRUSTED), DEVICE));
+    assert_eq!(server.state.borrow().log.iter().filter(|l| *l == "AuthRequest").count(), 2);
+    // A second answer that wants the code again is `code_needed`, as the first one's is.
+    let wrong = Credentials { code: Some(Secret::new("000000")), ..Credentials::password(PASSWORD) };
+    let last = run_with(&server, &request(""), &wrong).0.last().unwrap().clone();
+    assert!(last.code_needed && !last.auth_refused && !last.whole, "{last:?}");
+}
+
+#[test]
+fn a_fetch_refused_at_sign_in_is_marked_but_an_unreachable_server_is_not() {
+    let fetch = || ZimbraFetchRequest { account: 3, email: USER.into(), url: URL.into(), ids: vec!["1".into()], ..Default::default() };
+    // A password turned down: marked, so the fetch waits for the owner's next Send/Receive.
+    let server = StandIn::new();
+    let got = block_on(fetch_messages(&server, &fetch(), &Credentials::password("not it"), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
+    assert!(got.auth_refused && !got.offline && got.fetched.is_empty(), "{got:?}");
+    // A server that wants the second step's code is marked the same.
+    server.state.borrow_mut().two_factor = true;
+    let got = block_on(fetch_messages(&server, &fetch(), &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
+    assert!(got.auth_refused && !got.offline, "{got:?}");
+    // A server that can't be reached stays retryable: not refused, and `offline` as before.
+    let broken =
+        FailsAt { server: StandIn::new(), operation: "AuthRequest", failure: InjectedFailure::Transport(crate::http::TransportError::Unreachable) };
+    let got = block_on(fetch_messages(&broken, &fetch(), &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
+    assert!(!got.auth_refused && got.offline, "{got:?}");
 }
 
 #[test]
@@ -674,8 +848,89 @@ fn a_server_that_answers_the_same_page_for_ever_is_cut_off() {
     let server = StandIn::new();
     server.deliver(2, "One", "");
     server.stuck.set(true);
-    let all = whole(&run(&server, &request(""), PASSWORD));
+    let all = whole(&run_with(&server, &request(""), &Credentials::password(PASSWORD)).0);
     assert!(!all.whole && !all.errors.is_empty() && all.token.is_empty());
+}
+
+#[test]
+fn a_probe_asks_an_auth_request_and_reads_the_refusal_as_zimbras() {
+    // The request: an AuthRequest to the host's SOAP address, with nothing to sign in with.
+    let request = probe::request("mail.example.org.").unwrap();
+    assert_eq!(request.url(), "https://mail.example.org/service/soap/AuthRequest");
+    assert_eq!(request.method(), Method::Post);
+    assert!(request.max_response_bytes() <= 16 * 1024);
+    // A name that is no DNS name is never asked.
+    for bad in ["", "bad host", "-dash.example.org", "under_score.example.org", &"a".repeat(254)] {
+        assert!(probe::request(bad).is_none(), "{bad}");
+    }
+    // A Zimbra server's answer to an AuthRequest without a sign-in is a fault in its own
+    // envelope: the refusal itself is the fingerprint.
+    let fault = HttpResponse::new(500, br#"{"Body":{"Fault":{"Detail":{"Error":{"Code":"service.INVALID_REQUEST"}}}}}"#.to_vec());
+    assert!(probe::is_zimbra(&fault));
+    // What another server answers is never taken for one.
+    for (status, body) in [
+        (404, b"<html>not found</html>".as_slice()),
+        (200, b"{}".as_slice()),
+        (200, br#"{"Body":{}}"#.as_slice()),
+        (500, br#"{"Body":{"Fault":"text"}}"#.as_slice()),
+        (200, b"".as_slice()),
+    ] {
+        assert!(!probe::is_zimbra(&HttpResponse::new(status, body.to_vec())), "{status}");
+    }
+}
+
+#[test]
+fn a_folder_mounted_from_another_mailbox_is_read_whole_and_refreshed_on_every_run() {
+    let server = StandIn::new();
+    server.deliver(2, "Own", "");
+    let mount = server.mount(1, "Shared", "team@example.org");
+    let shared = server.deliver_shared(&mount, "Shared mail", "u");
+
+    // A first read: the mount is a folder of the listing, read under its qualified id.
+    let pieces = run(&server, &request(""), PASSWORD);
+    let all = whole(&pieces);
+    assert_eq!(all.errors, Vec::<String>::new());
+    assert!(all.whole);
+    let listing = all.listing.clone().unwrap();
+    assert!(listing.folders.iter().any(|f| f.id == mount && f.name == "Shared" && f.parent.is_empty() && !f.well_known));
+    let mount_pages: Vec<_> = all.pages.iter().filter(|p| p.folder == mount).collect();
+    assert!(mount_pages.first().is_some_and(|p| p.afresh) && mount_pages.last().is_some_and(|p| p.last));
+    let m = &mount_pages.first().unwrap().messages[0];
+    assert_eq!((m.server.id.as_str(), m.server.folder.as_str(), m.subject.as_str()), (shared.as_str(), mount.as_str(), "Shared mail"));
+
+    // A tokened run: the delta is the mailbox's own items' alone — the mount is read whole again.
+    let pieces = run(&server, &request(&all.token), PASSWORD);
+    let second = whole(&pieces);
+    assert_eq!(second.errors, Vec::<String>::new());
+    assert!(second.whole);
+    assert!(second.pages.iter().any(|p| p.folder == mount && p.messages.iter().any(|m| m.server.id == shared)));
+
+    // And fetched whole by its qualified id.
+    let fetch = ZimbraFetchRequest { account: 3, email: USER.into(), url: URL.into(), ids: vec![shared.clone()], ..Default::default() };
+    let got = block_on(fetch_messages(&server, &fetch, &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
+    assert_eq!(got.fetched.len(), 1);
+    assert!(String::from_utf8_lossy(&got.fetched[0].mime).contains("Subject: Shared mail"));
+
+    // The mailbox it is shared from gone, its read faults: the run still ends whole, and the
+    // folder is simply left as it was — nothing of it is emitted, nothing of it removed — but
+    // the failed read is said, not silent.
+    server.break_mount(&mount);
+    let pieces = run(&server, &request(&all.token), PASSWORD);
+    let third = whole(&pieces);
+    assert_eq!(third.errors, ["the shared folder Shared couldn't be read".to_string()]);
+    assert!(third.whole);
+    assert!(!third.pages.iter().any(|p| p.folder == mount));
+
+    // A server that takes only the mountpoint's own local id in `inid:` is read under that one —
+    // the pages still go out under the qualified id the items' `l` names.
+    if let Some(m) = server.state.borrow_mut().mounts.get_mut(&mount) {
+        (m.broken, m.qualified_inid) = (false, false);
+    }
+    let pieces = run(&server, &request(&all.token), PASSWORD);
+    let fourth = whole(&pieces);
+    assert_eq!(fourth.errors, Vec::<String>::new());
+    assert!(fourth.whole);
+    assert!(fourth.pages.iter().any(|p| p.folder == mount && p.messages.iter().any(|m| m.server.id == shared)));
 }
 
 /// A server whose answer of one operation is replaced before it is read: `operation` names the
@@ -727,6 +982,29 @@ struct FailsAt {
     failure: InjectedFailure,
 }
 
+impl FailsAt {
+    /// Whether the request asks for the operation the failure is injected into.
+    fn hits(&self, request: &crate::http::HttpRequest) -> bool {
+        let body: serde_json::Value = serde_json::from_slice(request.body()).unwrap_or_default();
+        let asks = |operation| body.get("Body").and_then(serde_json::Value::as_object).is_some_and(|b| b.contains_key(operation));
+        asks(self.operation) || (self.operation == "MIME" && request.method() == crate::http::Method::Get)
+    }
+
+    /// The failure's answer, as [`crate::http::HttpExchange::exchange`] returns it.
+    fn fail(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        match self.failure {
+            InjectedFailure::Unreadable => Ok(crate::http::HttpResponse::new(200, b"synthetic-private-marker".to_vec())),
+            InjectedFailure::Fault(code) => {
+                let fault = serde_json::json!({"Body":{"Fault":{"Reason":{"Text":"synthetic-private-marker"},"Detail":{"Error":{"Code":code}}}}});
+                let status = if request.method() == crate::http::Method::Get { 401 } else { 500 };
+                Ok(crate::http::HttpResponse::new(status, fault.to_string().into_bytes()))
+            }
+            InjectedFailure::Busy => Ok(crate::http::HttpResponse::new(503, Vec::new()).with_field("Retry-After", "120")),
+            InjectedFailure::Transport(error) => Err(error),
+        }
+    }
+}
+
 impl crate::http::HttpExchange for FailsAt {
     async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
         let body: serde_json::Value = serde_json::from_slice(request.body()).unwrap_or_default();
@@ -734,19 +1012,29 @@ impl crate::http::HttpExchange for FailsAt {
         if self.operation == "GetMsgRequest" && asks("SearchRequest") {
             return Ok(crate::http::HttpResponse::new(200, br#"{"Body":{"SearchResponse":{"m":[]}}}"#.to_vec()));
         }
-        if asks(self.operation) || (self.operation == "MIME" && request.method() == crate::http::Method::Get) {
-            return match self.failure {
-                InjectedFailure::Unreadable => Ok(crate::http::HttpResponse::new(200, b"synthetic-private-marker".to_vec())),
-                InjectedFailure::Fault(code) => {
-                    let fault = serde_json::json!({"Body":{"Fault":{"Reason":{"Text":"synthetic-private-marker"},"Detail":{"Error":{"Code":code}}}}});
-                    let status = if request.method() == crate::http::Method::Get { 401 } else { 500 };
-                    Ok(crate::http::HttpResponse::new(status, fault.to_string().into_bytes()))
-                }
-                InjectedFailure::Busy => Ok(crate::http::HttpResponse::new(503, Vec::new()).with_field("Retry-After", "120")),
-                InjectedFailure::Transport(error) => Err(error),
-            };
+        if self.hits(request) {
+            return self.fail(request);
         }
         self.server.exchange(request).await
+    }
+}
+
+/// `FailsAt`, but only the `nth` request of the operation is failed; the ones before it pass.
+struct FailsAfter {
+    inner: FailsAt,
+    nth: usize,
+    seen: std::cell::Cell<usize>,
+}
+
+impl crate::http::HttpExchange for FailsAfter {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        if self.inner.hits(request) {
+            self.seen.set(self.seen.get() + 1);
+            if self.seen.get() == self.nth {
+                return self.inner.fail(request);
+            }
+        }
+        self.inner.server.exchange(request).await
     }
 }
 
@@ -781,7 +1069,8 @@ fn failed_sync_operations_keep_safe_phase_context_and_control_flags() {
                 assert!(all.pages.is_empty(), "{operation}");
                 let cancelled = matches!(failure, InjectedFailure::Transport(TransportError::Aborted));
                 assert_eq!(all.stopped, cancelled, "{operation}");
-                assert_eq!(all.auth_refused, matches!(failure, InjectedFailure::Fault("service.AUTH_EXPIRED" | "account.TWO_FACTOR_AUTH_REQUIRED")));
+                assert_eq!(all.auth_refused, matches!(failure, InjectedFailure::Fault("service.AUTH_EXPIRED")));
+                assert_eq!(all.code_needed, matches!(failure, InjectedFailure::Fault("account.TWO_FACTOR_AUTH_REQUIRED")));
                 assert_eq!(all.busy_for, matches!(failure, InjectedFailure::Busy).then_some(120));
                 if cancelled {
                     assert!(all.errors.is_empty());
@@ -814,10 +1103,13 @@ fn failed_full_fetches_keep_phase_offline_backoff_and_size_handling() {
             let id = server.deliver(2, "Private subject", "").to_string();
             let request = ZimbraFetchRequest { account: 3, email: USER.into(), url: URL.into(), ids: vec![id.clone()], ..Default::default() };
             let broken = FailsAt { server, operation, failure };
-            let got = block_on(fetch_messages(&broken, &request, &Secret::new(PASSWORD), &AtomicBool::new(false))).unwrap();
+            let got = block_on(fetch_messages(&broken, &request, &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
             assert!(got.fetched.is_empty() && got.missing.is_empty());
             assert_eq!(got.offline, matches!(failure, InjectedFailure::Transport(TransportError::TimedOut)));
             assert_eq!(got.busy_for, matches!(failure, InjectedFailure::Busy).then_some(120));
+            // A sign-in the server turns down costs it its standing; the same refusal on a body
+            // download is a retryable failure of the fetch alone and marks nothing.
+            assert_eq!(got.auth_refused, operation == "AuthRequest" && matches!(failure, InjectedFailure::Fault("service.AUTH_EXPIRED")));
             let too_large = operation == "MIME" && matches!(failure, InjectedFailure::Transport(TransportError::BodyTooLarge));
             if too_large {
                 assert_eq!(got.too_large.as_slice(), std::slice::from_ref(&id));
@@ -840,8 +1132,12 @@ fn failed_full_fetches_keep_phase_offline_backoff_and_size_handling() {
 }
 
 fn collect(server: &impl crate::http::HttpExchange, token: &str) -> Vec<ZimbraMailResult> {
+    collect_request(server, &request(token))
+}
+
+fn collect_request(server: &impl crate::http::HttpExchange, req: &ZimbraMailRequest) -> Vec<ZimbraMailResult> {
     let mut pieces = Vec::new();
-    block_on(sync_mail(server, &request(token), &Secret::new(PASSWORD), &AtomicBool::new(false), &mut |p| pieces.push(p))).unwrap();
+    block_on(sync_mail(server, req, &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {}, &mut |p| pieces.push(p))).unwrap();
     pieces
 }
 
@@ -1085,14 +1381,14 @@ fn mime_batches_check_the_prospective_total_and_keep_unread_ids_retryable() {
             })
             .collect();
         let request = ZimbraFetchRequest { account: 3, email: USER.into(), url: URL.into(), ids: ids.clone(), ..Default::default() };
-        let result = block_on(fetch_messages(&server, &request, &Secret::new(PASSWORD), &AtomicBool::new(false))).unwrap();
+        let result = block_on(fetch_messages(&server, &request, &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
         assert!(result.errors.is_empty() && result.failed.is_empty() && result.too_large.is_empty());
         assert_eq!(result.fetched.len(), 2);
         assert_eq!(result.fetched.iter().map(|message| message.mime.len()).sum::<usize>(), 2 * size);
         assert!(result.fetched.iter().all(|message| message.id != ids[2]));
         // What the batch left for later comes whole when it is asked for again.
         let request = ZimbraFetchRequest { ids: vec![ids[2].clone()], ..request };
-        let later = block_on(fetch_messages(&server, &request, &Secret::new(PASSWORD), &AtomicBool::new(false))).unwrap();
+        let later = block_on(fetch_messages(&server, &request, &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
         assert!(later.errors.is_empty() && later.failed.is_empty());
         assert_eq!(later.fetched.iter().map(|message| (message.id.as_str(), message.mime.len())).collect::<Vec<_>>(), [(ids[2].as_str(), size)]);
     }
@@ -1195,4 +1491,79 @@ fn a_deltas_messages_are_split_by_bytes_in_order() {
     let ids: Vec<String> = parts.iter().flatten().map(|m| m.server.id.clone()).collect();
     assert_eq!(ids, (0..10).map(|n| n.to_string()).collect::<Vec<_>>());
     assert_eq!(crate::run::by_bytes(Vec::new()).len(), 1);
+}
+
+/// What each request's body and Cookie field were, in order (a test reads back the secrets it
+/// sent; nothing else does).
+struct Shown {
+    server: StandIn,
+    shown: std::cell::RefCell<Vec<(String, Option<String>)>>,
+}
+
+impl crate::http::HttpExchange for Shown {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        self.shown.borrow_mut().push((String::from_utf8_lossy(request.body()).into_owned(), request.field("Cookie").map(str::to_string)));
+        self.server.exchange(request).await
+    }
+}
+
+/// A sign-in that carries a trusted device: the password, the token and the device id.
+fn trusted() -> Credentials {
+    Credentials { password: Secret::new(PASSWORD), trusted: Some((Secret::new(TRUSTED), DEVICE.into())), ..Credentials::default() }
+}
+
+#[test]
+fn a_trusted_device_is_given_back_and_no_longer_stands_in_for_a_code() {
+    let server = Shown { server: StandIn::new(), shown: std::cell::RefCell::new(Vec::new()) };
+    server.server.state.borrow_mut().two_factor = true;
+    let done = block_on(revoke_trust(&server, URL, "", USER, &trusted(), &AtomicBool::new(false))).unwrap();
+    assert_eq!(done, Ok(()));
+    assert_eq!(server.server.state.borrow().log, ["AuthRequest", "RevokeTrustedDeviceRequest"]);
+    // The revoke request carries the trusted token as the element and as the one cookie a SOAP
+    // request may have — no password, and the sign-in token never a cookie.
+    let shown = server.shown.borrow();
+    assert_eq!(shown.len(), 2);
+    let (body, cookie) = &shown[1];
+    assert!(body.contains(TRUSTED) && body.contains("\"trustedToken\"") && !body.contains("\"password\""), "{body}");
+    let want = format!("ZM_TRUST_TOKEN={TRUSTED}");
+    assert_eq!(cookie.as_deref(), Some(want.as_str()));
+    assert!(!cookie.as_deref().unwrap_or_default().contains("ZM_AUTH_TOKEN") && shown[0].1.is_none());
+    drop(shown);
+    // A sign-in after it finds no trust: the code is wanted again.
+    let (pieces, _) = run_with(&server.server, &request("0"), &trusted());
+    assert!(whole(&pieces).code_needed && !whole(&pieces).auth_refused);
+}
+
+#[test]
+fn giving_back_without_a_trusted_device_sends_nothing() {
+    let server = StandIn::new();
+    let done = block_on(revoke_trust(&server, URL, "", USER, &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+    assert_eq!(done, Ok(()));
+    assert!(server.state.borrow().log.is_empty());
+}
+
+#[test]
+fn a_refused_password_gives_nothing_back() {
+    let server = StandIn::new();
+    server.state.borrow_mut().two_factor = true;
+    let credentials =
+        Credentials { password: Secret::new("not-the-password"), trusted: Some((Secret::new(TRUSTED), DEVICE.into())), ..Credentials::default() };
+    let done = block_on(revoke_trust(&server, URL, "", USER, &credentials, &AtomicBool::new(false))).unwrap();
+    assert_eq!(done, Err(crate::Error::AuthRefused));
+    assert_eq!(server.state.borrow().log, ["AuthRequest"]);
+}
+
+#[test]
+fn a_broken_answer_to_giving_back_the_trust_is_an_error_not_a_crash() {
+    for failure in [
+        InjectedFailure::Unreadable,
+        InjectedFailure::Fault("service.FAILURE"),
+        InjectedFailure::Busy,
+        InjectedFailure::Transport(crate::http::TransportError::BodyTooLarge),
+    ] {
+        let server = FailsAt { server: StandIn::new(), operation: "RevokeTrustedDeviceRequest", failure };
+        server.server.state.borrow_mut().two_factor = true;
+        let done = block_on(revoke_trust(&server, URL, "", USER, &trusted(), &AtomicBool::new(false))).unwrap();
+        assert!(done.is_err(), "{}", failure.error());
+    }
 }
