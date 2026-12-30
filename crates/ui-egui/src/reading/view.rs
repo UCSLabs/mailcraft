@@ -655,6 +655,9 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     let due = state.as_deref_mut().and_then(|state| state.bind(&entry.doc, entry.laid.done));
     let found = found.map(|found| found_in_texts(&ctx, &entry.message, entry.key, &entry.laid, &found));
     let (origin, asked) = paint(ui, &entry.laid, &t, access, state, &flagged, found.as_deref(), &rules);
+    if matches!(place, Place::Pane | Place::Window(_)) {
+        key_links(ui, &entry.laid, origin, entry.message.id, &t, &flagged, &rules);
+    }
     #[cfg(test)]
     {
         entry.origin = origin;
@@ -1017,20 +1020,138 @@ pub fn paint(
             if let Some(note) = &hover.note {
                 ui.label(clipped(note, TIP_NOTE).as_ref());
             }
-            // A link is shown with where it really leads: the host it goes to, then the start of
-            // its address, not a tracking address of a thousand characters over the message.
             if let Some(url) = &link {
-                if hover.flagged {
-                    ui.label(egui::RichText::new(tl!("This link goes somewhere other than its text says.")).color(t.orange).strong());
-                }
-                ui.label(crate::links::tip(rules, url));
+                say_where(ui, url, hover.flagged, t, rules);
             }
         });
     }
     if let Some(url) = followed {
-        ctx.open_url(egui::OpenUrl::new_tab(rules.clean(&url).unwrap_or_else(|| url.to_string())));
+        follow(&ctx, &url, rules);
     }
     (area.min, asked)
+}
+
+/// A link's tip shows where it really leads: the host it goes to, then the start of its address,
+/// not a tracking address of a thousand characters over the message.
+fn say_where(ui: &mut Ui, url: &str, flagged: bool, t: &Tokens, rules: &crate::links::Rules) {
+    if flagged {
+        ui.label(egui::RichText::new(elsewhere()).color(t.orange).strong());
+    }
+    ui.label(crate::links::tip(rules, url));
+}
+
+fn elsewhere() -> &'static str {
+    tl!("This link goes somewhere other than its text says.")
+}
+
+fn follow(ctx: &egui::Context, url: &str, rules: &crate::links::Rules) {
+    ctx.open_url(egui::OpenUrl::new_tab(rules.clean(url).unwrap_or_else(|| url.to_string())));
+}
+
+/// The most links of a message that Tab stops at.
+const MAX_KEY_LINKS: usize = 2000;
+
+/// The links of a message for the keyboard and for a screen reader (#3518): Tab goes from one to
+/// the next in reading order, scrolling it into view; the one that has the keyboard wears a frame
+/// and says where it leads as under the pointer, Enter opens it, and Shift+F10 or the Menu key its
+/// menu. They sense no pointer: a click, or a drag that selects, stays the body's ([`paint`]).
+fn key_links(
+    ui: &mut Ui,
+    laid: &Laid,
+    origin: egui::Pos2,
+    message: mailcraft_model::Id,
+    t: &Tokens,
+    flagged: &[String],
+    rules: &crate::links::Rules,
+) {
+    let mut count = 0;
+    for item in &laid.items {
+        let rect = item.rect.translate(origin.to_vec2());
+        let mut link = |url: &Arc<str>, name: &str, flagged: bool, range: Option<(&TextItem, std::ops::Range<usize>)>| {
+            if count >= MAX_KEY_LINKS || !mailcraft_html::is_safe_url(url) || mailcraft_html::is_embedded(url) {
+                return;
+            }
+            let id = ui.scope_id().with(("key-link", message, count));
+            count += 1;
+            let ctx = ui.ctx().clone();
+            // Where its text is, a piece for each row; out of view the paragraph's place will do.
+            let near = ui.clip_rect().intersects(rect) || ctx.memory(|m| m.has_focus(id));
+            let mut pieces = vec![rect];
+            if let Some((text, range)) = range.filter(|_| near) {
+                let galley = ctx.fonts_mut(|f| f.layout_job((*text.job).clone()));
+                let at = vec2(rect.min.x + text.anchor, rect.min.y);
+                let rects = char_rects(&galley, &range);
+                if !rects.is_empty() {
+                    pieces = rects.into_iter().map(|r| r.translate(at)).collect();
+                }
+            }
+            let place = pieces.iter().copied().reduce(Rect::union).unwrap_or(rect);
+            let resp = ui.interact(place, id, Sense::focusable_noninteractive());
+            resp.widget_info(|| {
+                let name = name.trim();
+                let name = if name.is_empty() { clipped(url, TIP_ADDRESS) } else { clipped(name, TIP_NOTE) };
+                egui::WidgetInfo::labeled(egui::Role::Link, true, name)
+            });
+            // (Read before the node is written: egui is locked while it is.)
+            if ctx.has_accesskit_node(id) {
+                let leads = crate::links::tip(rules, url);
+                let said = if flagged { format!("{}\n{leads}", elsewhere()) } else { leads };
+                ctx.accesskit_node_builder(id, |node| {
+                    node.add_action(egui::accesskit::Action::Click);
+                    node.set_description(said);
+                });
+            }
+            crate::links::key_menu(&resp, url, rules);
+            // (Held down, Enter opens it once.)
+            let enter = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Enter, pressed: true, repeat: false, modifiers, .. } if modifiers.is_none());
+            let focus = resp.has_focus();
+            let asked = ui.input(|i| (focus && i.events.iter().any(enter)) || i.has_accesskit_action_request(id, egui::accesskit::Action::Click));
+            if asked {
+                follow(&ctx, url, rules);
+            }
+            if !focus {
+                return;
+            }
+            if resp.gained_focus() {
+                ui.scroll_to_rect(place.expand(4.0), None);
+            }
+            for piece in &pieces {
+                ui.painter().rect_stroke(piece.expand(1.5), 3.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Outside);
+            }
+            if ui.clip_rect().intersects(place) && !egui::Popup::is_any_open(&ctx) {
+                egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("where"), place).gap(6.0).show(|ui| {
+                    ui.set_max_width(520.0);
+                    say_where(ui, url, flagged, t, rules);
+                });
+            }
+        };
+        match &item.kind {
+            ItemKind::Text(text) => {
+                let mut spans = text.links.iter().peekable();
+                while let Some(first) = spans.next() {
+                    // One link cut into spans (a word of it in bold) is one stop.
+                    let (mut range, mut marked) = (first.range.clone(), is_flagged(first, flagged));
+                    while let Some(next) = spans.next_if(|next| next.url == first.url && next.range.start == range.end) {
+                        range.end = next.range.end;
+                        marked |= is_flagged(next, flagged);
+                    }
+                    let name = select::written_part(&text.job.text, text.written.as_ref(), range.clone());
+                    link(&first.url, &name, marked, Some((text, range)));
+                }
+            }
+            ItemKind::Picture(picture) => {
+                if let Some(url) = &picture.link {
+                    link(url, &picture.alt, super::warnings::is_mismatched(url, flagged), None);
+                }
+            }
+            ItemKind::Placeholder(placeholder) => {
+                if let Some(url) = &placeholder.link {
+                    link(url, &placeholder.label, super::warnings::is_mismatched(url, flagged), None);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The most characters of a link's address, and of a picture's description, that a tip shows.
