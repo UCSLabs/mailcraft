@@ -1970,6 +1970,9 @@ pub struct Session {
     /// post-run guard can refuse (an account removal, `cmd::account`) puts them aside here too,
     /// by the same rule.
     pub(crate) public_aside: Option<std::collections::HashMap<Id, crate::cmd::public_folders::Listing>>,
+    /// The opening and accounts whose public-folder listings survived the last replacement.
+    /// A deferred browse may act only for one of those accounts in that opening.
+    pub kept_listing_reload: Option<(u64, HashSet<Id>)>,
     /// What the sync driver remembered of the mailbox a swap of this run took, or before this run
     /// removed an account: it goes back with that mailbox should the run fail, as the listings do. The host's jobs under way are that
     /// mailbox's still, and what they signed in with is what their answers are held against
@@ -2391,6 +2394,7 @@ impl Session {
             graph_unfetchable: Default::default(),
             kept_for_now: Default::default(),
             openings: 0,
+            kept_listing_reload: None,
             restored: 0,
             saved_whole: Default::default(),
             graph_said: std::collections::HashMap::new(),
@@ -5842,6 +5846,10 @@ impl Session {
             }
         }
         self.openings = self.openings.wrapping_add(1);
+        self.kept_listing_reload = same_path.then(|| {
+            let accounts: HashSet<Id> = self.public_folders.keys().copied().collect();
+            (self.openings, accounts)
+        });
         // (What the sync driver remembered is the old mailbox's: its accounts' ids may name
         // others. A same-file reload keeps the turn of an account whose identity stands and
         // whose pending listing survived: the browse that `asked` waits for would otherwise sit
@@ -7043,6 +7051,7 @@ impl Session {
         // forward the mailbox didn't really take would discard their answer for the mailbox that
         // still stands (#1270 review).)
         let openings = self.openings;
+        let kept_listing_marker = self.kept_listing_reload.clone();
         // (The Send/Receive line goes back with the mailbox when a swap is refused: the line a
         // swap cleared is no help to a browse that hadn't started, and the listing coming back
         // with the mailbox would wait for a turn that isn't there any more (#1270 review
@@ -7311,6 +7320,7 @@ impl Session {
                 // (With the mailbox back, its opening number goes back too: pending work keyed
                 // to the mailbox that stands stays keyed to it (#1270 review).)
                 self.openings = openings;
+                self.kept_listing_reload = kept_listing_marker;
                 // (And so does all else the sync driver remembered of it.)
                 if let Some(driver) = self.driver_aside.take() {
                     self.driver = *driver;

@@ -175,15 +175,16 @@ impl MailApp {
     /// A Send/Receive of the JMAP account `account`; `p` may carry the password the owner has
     /// just typed. Asks for it the first time, unless the host holds the credential.
     pub(crate) fn start_jmap_mail(&mut self, account: Id, quiet: bool, p: &Value) -> Result<Value, String> {
-        if let Some(typed) = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty()) {
+        let typed_password = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty());
+        if let Some(typed) = typed_password {
             self.passwords.insert(account, typed.into());
         }
-        // The owner asked: a credential turned down before is tried again.
-        if !quiet {
+        // The owner asked, or typed a replacement: a credential turned down before is tried again.
+        if !quiet || typed_password.is_some() {
             self.jmap_refused.remove(&account);
         }
         let Some(secret) = self.jmap_secret(account) else {
-            let dialog = dialogs::Dialog::password_for_sync(self, account, false);
+            let dialog = dialogs::Dialog::password_for_sync(self, account, false, quiet, false);
             return self.ask_in(Some(dialog), "password");
         };
         // (Through the command: a run begins afresh, whatever one that never ended had read.)

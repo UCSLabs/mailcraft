@@ -155,6 +155,10 @@ pub enum Dialog {
         /// The public-folder browse this Send/Receive password question belongs to. A dialog
         /// opened by name has no such browse and must not stop one.
         browse: Option<u64>,
+        /// Whether the Send/Receive was started by itself rather than by the owner.
+        quiet: bool,
+        /// Whether this is the retry of a refused browse, not a newer request.
+        refused: bool,
     },
     /// A message being written has unsaved changes and something wants to close it or put
     /// another in its place (#442).
@@ -470,14 +474,14 @@ impl Dialog {
     }
 
     /// A password question of a Send/Receive, tied to the listing that run would carry.
-    pub(crate) fn password_for_sync(app: &MailApp, account: Id, outgoing: bool) -> Dialog {
+    pub(crate) fn password_for_sync(app: &MailApp, account: Id, outgoing: bool, quiet: bool, refused: bool) -> Dialog {
         let browse = app.session.public_folders.get(&account).filter(|listing| listing.asked).map(|listing| listing.browse_token);
-        Self::password_for_sync_with_browse(account, outgoing, browse)
+        Self::password_for_sync_with_browse(account, outgoing, browse, quiet, refused)
     }
 
     /// A password question with the browse its run carried, or none when its provenance is unknown.
-    pub(crate) fn password_for_sync_with_browse(account: Id, outgoing: bool, browse: Option<u64>) -> Dialog {
-        Dialog::Password { account, password: Default::default(), shown: false, outgoing, browse }
+    pub(crate) fn password_for_sync_with_browse(account: Id, outgoing: bool, browse: Option<u64>, quiet: bool, refused: bool) -> Dialog {
+        Dialog::Password { account, password: Default::default(), shown: false, outgoing, browse, quiet, refused }
     }
 
     /// The dialog called `name`, set up from the app's state and `params`; `None` when it can't
@@ -591,6 +595,8 @@ impl Dialog {
                 shown: false,
                 outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
                 browse: None,
+                quiet: false,
+                refused: false,
             },
             // Opened by name (`ui.dialog`, which an agent may run), it has nothing waiting for its
             // answer: what runs after it is only ever set by the window itself (`leaving`), or the
@@ -3341,7 +3347,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 app.want_body_focus();
             }
         }
-        Dialog::Password { account, password, shown, outgoing, .. } => {
+        Dialog::Password { account, password, shown, outgoing, quiet, .. } => {
             let watch = app.secret_watch();
             let who = app.session.mailbox.account(*account).map(|a| a.email.clone()).unwrap_or_default();
             // (A JMAP server may take a bearer token instead.)
@@ -3392,13 +3398,14 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             });
             close |= !open;
             if submit {
-                let params = if password.is_empty() {
+                let mut params = if password.is_empty() {
                     json!({"account": account})
                 } else if *outgoing {
                     json!({"account": account, "smtpPassword": password.as_str()})
                 } else {
                     json!({"account": account, "password": password.as_str()})
                 };
+                params["quiet"] = json!(*quiet);
                 let r = app.execute("ui.sync", params);
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();

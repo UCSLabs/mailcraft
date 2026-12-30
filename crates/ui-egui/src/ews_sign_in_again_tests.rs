@@ -117,6 +117,20 @@ fn a_run_the_owner_asked_for_that_is_turned_down_asks_for_the_password_again() {
 }
 
 #[test]
+fn a_typed_password_clears_a_refusal_from_a_quiet_dialog() {
+    let (mut a, id, pipe, sent) = app();
+    a.adopt_password(id, TYPED.into());
+    assert_eq!(a.execute("ui.sync", json!({"account": id, "quiet": true})).unwrap()["started"], true);
+    end(&mut a, &pipe, refused(id));
+    assert!(a.ews_refused.contains(&id));
+    a.dialog = None;
+    assert_eq!(a.execute("ui.sync", json!({"account": id, "password": AGAIN, "quiet": true})).unwrap()["started"], true);
+    assert!(!a.ews_refused.contains(&id), "the typed replacement clears the refusal even for a quiet run");
+    end(&mut a, &pipe, EwsMailResult { whole: true, ..piece(id) });
+    assert_eq!(sent.lock().unwrap().last().map(String::as_str), Some(AGAIN));
+}
+
+#[test]
 fn the_password_dialog_says_why_it_asks_again_and_not_the_first_time() {
     let (mut a, id, pipe, _) = app();
     // The first time: no password yet, and nothing was turned down.

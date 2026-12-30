@@ -445,6 +445,29 @@ fn another_mailbox_clears_the_folder_the_runs_are_told_of() {
     assert!(app.folder_look.running.is_none());
 }
 
+/// An old run must not finish the folder look of a mailbox that has taken its place, even when
+/// the replacement reuses the account id: the old look and its waiting sync stay with the old run.
+#[test]
+fn an_old_folder_look_is_not_ended_by_a_replacement_with_reused_ids() {
+    for same_file in [false, true] {
+        let (mut app, account, projects, _, jobs) = window();
+        app.session.path = Some("old.mailcraft".into());
+        app.session
+            .public_folders
+            .insert(account, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 4, ..Default::default() });
+        assert_eq!(show(&mut app, projects, T0), Some(account));
+        assert_eq!(app.start_sync(&json!({"account": account})).unwrap()["pending"], "folderLook");
+        let mailbox = app.session.mailbox.clone();
+        let replacement_path = if same_file { app.session.path.clone() } else { Some("new.mailcraft".into()) };
+        app.session.replace_mailbox(mailbox, replacement_path);
+        let last = EwsMailResult { account, email: EMAIL.into(), url: URL.into(), ..Default::default() };
+        jobs.lock().unwrap().last().unwrap().tx.send(last).unwrap();
+        app.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        assert_eq!(app.folder_look.running, Some(account), "same_file {same_file}: the old look is not the replacement's to end");
+        assert!(app.take_after_folder_look().is_some(), "same_file {same_file}: its waiting sync is not taken by the old run's end");
+    }
+}
+
 /// A folder left to a run beside the first (of its own account) that ends without reading it is
 /// read after, though the first run, of another account, was called off meanwhile: whether the
 /// owner stopped that run decides, not another run's stop (#2367 review).
