@@ -352,6 +352,12 @@ impl<'a> From<Option<&'a Account>> for Receiver<'a> {
     }
 }
 
+impl<'a> Receiver<'a> {
+    pub(crate) fn account(self) -> Option<&'a Account> {
+        self.account
+    }
+}
+
 impl Mailbox {
     /// Who a message of account `id` came to, for [`vouched`], [`failed_check`] and [`summary`].
     pub fn receiver(&self, id: Id) -> Receiver<'_> {

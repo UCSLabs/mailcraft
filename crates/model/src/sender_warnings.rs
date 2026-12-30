@@ -740,7 +740,7 @@ fn addresses_in(name: &str) -> Vec<String> {
 
 /// Whether the sender's name hides another address: it carries one that isn't the sender's, or
 /// it is the name of somebody the owner knows (or the owner's own) on an address none of theirs.
-fn name_hides(facts: &Facts, m: &Message, account: Option<&Account>) -> Option<Warning> {
+fn name_hides(facts: &Facts, m: &Message, to: Receiver<'_>) -> Option<Warning> {
     let address = m.from.email.trim().to_lowercase();
     let name = detail(&m.from.name);
     if hides(&m.from.name) {
@@ -759,15 +759,16 @@ fn name_hides(facts: &Facts, m: &Message, account: Option<&Account>) -> Option<W
         return None;
     }
     let (theirs, own) = facts.people.get(&name_key(&m.from.name)?)?;
-    let reason = || if *own { NameReason::OwnName } else { NameReason::KnownName(checked(facts, m, account)) };
+    let reason = || if *own { NameReason::OwnName } else { NameReason::KnownName(checked(facts, m, to)) };
     (!theirs.contains(&address)).then(|| Warning::NameHidesAddress { name, reason: reason() })
 }
 
-/// What the server of `account` says of whether `m` came from its sender's domain ([`Checked`]).
-fn checked(facts: &Facts, m: &Message, account: Option<&Account>) -> Checked {
-    if auth_results::vouched(account, m) {
+/// What the server of the account `m` came to says of whether it came from its sender's domain
+/// ([`Checked`]).
+fn checked(facts: &Facts, m: &Message, to: Receiver<'_>) -> Checked {
+    if auth_results::vouched(to, m) {
         Checked::Passed
-    } else if account.is_some_and(|a| facts.judging.contains(&a.id) || auth_results::always_judges(a)) {
+    } else if to.account().is_some_and(|a| facts.judging.contains(&a.id) || auth_results::always_judges(a)) {
         Checked::NotPassed
     } else {
         Checked::Unknown
@@ -1001,7 +1002,7 @@ pub fn check<'a>(
     if facts.is_own(&m.from.email) {
         return out;
     }
-    out.extend(name_hides(facts, m, account));
+    out.extend(name_hides(facts, m, to));
     let domain = sender_domain(&m.from.email);
     if let Some(domain) = &domain {
         out.extend(brand_name(facts, m, to, domain));
