@@ -4409,6 +4409,30 @@ fn adopt_listed(
     } else {
         HashSet::new()
     };
+    // The levels to make that only hold others: those above a folder that will lie in one, being
+    // new here or at the top of the account. A folder the owner has put elsewhere stays there, and
+    // no empty level is made for it (#2268).
+    let new_levels: HashMap<&str, &str> = listed
+        .iter()
+        .filter(|f| f.holds_only && !on_server.by_remote.contains_key(&f.remote))
+        .map(|f| (f.remote.as_str(), f.parent.as_str()))
+        .collect();
+    let mut needed: HashSet<&str> = HashSet::new();
+    for f in listed.iter().filter(|_| !new_levels.is_empty()) {
+        let goes_there = match on_server.by_remote.get(&f.remote) {
+            Some(id) => {
+                find(mb, &at, *id).and_then(|i| mb.folders.get(i)).is_some_and(|here| here.kind == FolderKind::Custom && here.parent.is_none())
+            }
+            None => !f.holds_only,
+        };
+        let mut level = f.parent.as_str();
+        while goes_there
+            && let Some(above) = new_levels.get(level)
+            && needed.insert(level)
+        {
+            level = above;
+        }
+    }
     for f in order {
         let parent = on_server.by_remote.get(&f.parent).copied().filter(|_| !f.parent.is_empty());
         match on_server.by_remote.get(&f.remote).copied() {
@@ -4479,16 +4503,19 @@ fn adopt_listed(
             }
             None => {
                 // A level above a mailbox a folder here follows, whose parent here follows none:
-                // that parent's mailbox (`above`, #2036), not a new folder's.
+                // that parent's mailbox (`above`, #2036), not a new folder's. A level that only
+                // holds others has no mailbox to follow: the parent holds them in its place.
                 if f.kind == FolderKind::Custom
-                    && !f.holds_only
                     && let Some(id) = above.remove(f.remote.as_str()).flatten()
                     && find(mb, &at, id).and_then(|i| mb.folders.get(i)).is_some_and(|here| here.remote.is_empty())
                 {
-                    if let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get_mut(i)) {
+                    if let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get_mut(i)).filter(|_| !f.holds_only) {
                         here.remote = f.remote.clone();
                     }
                     on_server.by_remote.insert(f.remote.clone(), id);
+                    continue;
+                }
+                if f.holds_only && !needed.contains(f.remote.as_str()) {
                     continue;
                 }
                 let standard = if f.kind == FolderKind::Custom { None } else { mb.folder_of_kind(account, f.kind) };

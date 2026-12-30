@@ -1115,9 +1115,10 @@ fn namespaces_said(namespaces: &mailcraft_proto::imap::Namespaces) -> Option<mai
 /// (#991), the first of a name being the one: searching them all for each folder would be a
 /// hundred million comparisons at 10,000 folders.
 ///
-/// Shared folders and Gmail's custom labels keep their hierarchy even when a parent cannot be
-/// opened or isn't listed at all. The missing levels go before their children as folders that
-/// only hold other folders. These folders use the server's exact parent path, spaces and all:
+/// Folders keep their hierarchy even when a parent cannot be opened or isn't listed at all
+/// (#1863, #2268). The missing levels go before their children as folders that only hold other
+/// folders. Not above a standard folder, which is at the top of the account whatever its path.
+/// Shared folders and Gmail's custom labels use the server's exact parent path, spaces and all:
 /// `shared/u/Team /x` lies in `shared/u/Team ` even when `shared/u/Team` is also listed.
 fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<mailcraft_model::sync::ListedFolder> {
     let read = plan.get(..plan.len().min(MAX_FOLDERS)).unwrap_or_default();
@@ -1149,14 +1150,15 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<
         let above = path.trim();
         // A special-use mailbox can be shown as Custom when another mailbox already has its job.
         let theirs = others.has(mailbox);
-        let keep_hierarchy = theirs || (gmail && *kind == FolderKind::Custom && kinds::kind_from_flags(mailbox).is_none());
+        let exact = theirs || (gmail && *kind == FolderKind::Custom && kinds::kind_from_flags(mailbox).is_none());
+        let keep_hierarchy = exact || (!gmail && *kind == FolderKind::Custom);
         // The folder it lies in, when that is one of those read too (the Inbox under any
         // spelling: the first so spelt comes no later than one named exactly as `above`).
         let at = if above.is_empty() {
             None
         } else if above.eq_ignore_ascii_case("inbox") {
             first_inbox
-        } else if keep_hierarchy {
+        } else if exact {
             by_path.get(path).copied()
         } else {
             by_name.get(above).copied()
@@ -1164,6 +1166,7 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<
         let mut parent = at.and_then(|at| read.get(at)).map(|(other, _)| kinds::remote_name(other)).unwrap_or_default();
         if parent.is_empty()
             && !above.is_empty()
+            && !above.eq_ignore_ascii_case("inbox")
             && let Some(delimiter) = mailbox.delimiter
             && keep_hierarchy
         {
@@ -1172,7 +1175,7 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<
             // it is shown at the top with its path for a name, as any folder whose parent isn't
             // read.
             let room = MAX_FOLDERS.saturating_sub(read.len()).saturating_sub(holders.len());
-            if hold(path, delimiter, room, read, &by_path, &mut holders, &mut out) {
+            if hold(path, delimiter, theirs, room, read, &by_path, &mut holders, &mut out) {
                 parent = path.to_string();
             }
         }
@@ -1181,7 +1184,7 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<
         if parent.is_empty() && !above.is_empty() {
             parent = if above.eq_ignore_ascii_case("inbox") {
                 "INBOX".to_string()
-            } else if keep_hierarchy {
+            } else if exact {
                 path.to_string()
             } else {
                 above.to_string()
@@ -1202,10 +1205,14 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<
 /// Paths are the server's, untrimmed, so that each folder made is the one its folders name as
 /// theirs (`shared/u/Team ` above `shared/u/Team /x`); only the name shown is trimmed. A folder
 /// read is found by its exact path in `by_path`, so a listed `shared/u/Team` beside it is not
-/// taken for it.
+/// taken for it. The Inbox, under any spelling and listed or not, is never made.
+///
+/// Each is another's when the folder it is made for is (`theirs`): one of the account's own goes
+/// with the last folder in it (#2208).
 fn hold(
     path: &str,
     delimiter: char,
+    theirs: bool,
     room: usize,
     read: &[(&Mailbox, FolderKind)],
     by_path: &HashMap<&str, usize>,
@@ -1223,6 +1230,10 @@ fn hold(
         }
         if holders.contains(at) {
             top = at.to_string();
+            break;
+        }
+        if at.trim().eq_ignore_ascii_case("inbox") {
+            top = "INBOX".to_string();
             break;
         }
         if above.len() >= MAX_HOLDER_LEVELS {
@@ -1244,7 +1255,7 @@ fn hold(
             parent: std::mem::replace(&mut parent, path.to_string()),
             name: part_shown(leaf, path).to_string(),
             holds_only: true,
-            theirs: true,
+            theirs,
         });
     }
     true
@@ -1384,6 +1395,10 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     };
     // The whole tree first: the folders are there to see before their mail is.
     run.out.listed = listed(&plan, &others, host.gmail);
+    // A level of the account's own that a standard folder here follows (its mailbox can't be
+    // opened any more) is that folder, which holds what lies under it: no other takes its place.
+    let standing: Vec<&str> = tied.iter().filter(|(_, kind)| *kind != FolderKind::Custom).map(|(remote, _)| *remote).collect();
+    run.out.listed.retain(|f| !f.holds_only || f.theirs || !standing.contains(&f.remote.as_str()));
     // Whose a folder is, for settling one that goes (#2208), only as the server's namespaces show
     // it: in doubt (no NAMESPACE, an answer read in part, others' taking in every name), not the
     // account's own.

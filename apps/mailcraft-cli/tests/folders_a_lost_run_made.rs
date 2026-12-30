@@ -371,6 +371,33 @@ fn a_parent_made_here_is_tied_to_the_level_a_server_lists_as_a_mailbox_of_its_ow
 }
 
 #[test]
+fn a_parent_made_here_stands_for_the_level_a_server_leaves_out() {
+    // A server that doesn't list the level above `INBOX/Clients/Acme` (#2268): "Clients" here holds
+    // the folders under it, one another program makes there too, with no second "Clients" beside
+    // it. It follows no mailbox until its own mail goes up.
+    let mut r = Rig::new();
+    let inbox = r.inbox();
+    let clients = r.made_here(inbox, "Clients");
+    let acme = r.made_here(clients, "Acme");
+    r.moved_into(acme, "Report");
+    r.lost_run();
+    r.imap.world().mailboxes.push(mailbox("INBOX/Clients/Beta", "\\HasNoChildren", 41));
+    for _ in 0..2 {
+        assert_eq!(run_in_pieces(&mut r.s, r.account), Vec::<String>::new());
+        assert_eq!(r.following("INBOX/Clients/Acme"), [acme]);
+        let beta = r.following("INBOX/Clients/Beta")[0];
+        assert_eq!(r.s.mailbox.folder(beta).map(|f| f.parent), Some(Some(clients)));
+        assert_eq!(r.following("INBOX/Clients"), Vec::<Id>::new());
+        assert_eq!(r.s.mailbox.folder(clients).map(|f| (f.name.as_str(), f.holds_only)), Some(("Clients", false)));
+        assert_eq!(r.s.mailbox.folders.iter().filter(|f| f.name.starts_with("Clients")).count(), 1);
+    }
+    r.moved_into(clients, "Brief");
+    assert_eq!(run_in_pieces(&mut r.s, r.account), Vec::<String>::new());
+    assert_eq!(r.following("INBOX/Clients"), [clients]);
+    assert_eq!(r.on_server("INBOX/Clients"), 1);
+}
+
+#[test]
 fn a_parent_here_with_mail_of_its_own_is_never_tied_for_its_level() {
     // The same, but "Clients" holds a message that isn't waiting to go up: no level the run made
     // stands for such a folder, and it is left as it was.

@@ -91,7 +91,9 @@ fn a_dotted_folder_keeps_its_leaf_and_parent_path_even_when_its_parent_is_not_li
     let result = sync(&request(&imap));
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     let folders: Vec<_> = result.listed.iter().map(|f| (f.remote.as_str(), f.parent.as_str(), f.name.as_str())).collect();
-    assert_eq!(folders, [("Clients.Acme.Plant1", "Clients.Acme", "Plant1"), ("Clients.Acme", "Clients", "Acme")]);
+    // (The parent that isn't listed is a level that only holds others, #2268.)
+    assert_eq!(folders, [("Clients.Acme.Plant1", "Clients.Acme", "Plant1"), ("Clients", "", "Clients"), ("Clients.Acme", "Clients", "Acme")]);
+    assert_eq!(result.listed.iter().map(|f| f.holds_only).collect::<Vec<_>>(), [false, true, false]);
 }
 
 /// A server with more folders than a run reads has the first 10,000 read, and the owner is told
