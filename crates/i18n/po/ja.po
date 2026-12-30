@@ -11202,7 +11202,7 @@ msgstr "低を上に表示"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Lower button on a message"
-msgstr "メッセージの下のボタン"
+msgstr "メッセージ行の下側のボタン"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -27110,7 +27110,7 @@ msgstr "{account}を更新しています"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Upper button on a message"
-msgstr "メッセージの上のボタン"
+msgstr "メッセージ行の上側のボタン"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

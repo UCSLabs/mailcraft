@@ -11199,7 +11199,7 @@ msgstr "低重要性在上"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Lower button on a message"
-msgstr "邮件下方的按钮"
+msgstr "邮件行中靠下的按钮"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -27099,7 +27099,7 @@ msgstr "正在更新 {account}"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Upper button on a message"
-msgstr "邮件上方的按钮"
+msgstr "邮件行中靠上的按钮"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
