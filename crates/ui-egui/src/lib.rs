@@ -4058,6 +4058,7 @@ impl MailApp {
         let r = self.session.run(id, &params);
         if r.is_ok() {
             signature_files::after_command(self, id, &params, signature_change);
+            agent_gate::ran(self, id, &before);
         }
         // (A contacts server no longer used may leave changes that were never sent, #209 D9.)
         if edited.is_some()

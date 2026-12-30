@@ -162,6 +162,10 @@ attachment (report.pdf)." with Send and Don't Send (or Delete, Allow), Don't bei
 (Enter and Escape say no). The command runs only on the owner's yes; no answer in 50 seconds is a
 no. While the question is up, no click or key from the control channel reaches the window.
 
+The owner can still send the message from its own window while the question about it is up.
+If they do, the agent is told that the message was already sent, and not to send it again, however
+the question ends (#3628).
+
 **Whom the gate binds.** An agent that reaches MailCraft only through MCP. The control channel
 takes a request without the bridge's `agent` marking for the owner's own script, and runs it
 without asking. An agent that can run a shell or read files as the same user is outside the gate:

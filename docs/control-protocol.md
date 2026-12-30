@@ -93,6 +93,9 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
   `delete`; one that puts back the accounts or a change that writes to people and also takes
   away messages, drafts, contacts or the like is asked about once, as `needs` `accounts` or `send` (`delete`, when that
   class is allowed already), the question names those too, and a yes covers taking them;
+- when the message a `compose.send` or `compose.sendLater` would send is sent while the owner is
+  asked about it (from its own window, say), the answer is an error that says so, and not to send
+  it again, whatever the owner answers and also when nobody does (#3628);
 - `ui.click`, `ui.move`, `ui.drag`, `ui.key`, `ui.text` need `input`, and are refused while a
   question is up; `app.quit` is refused; `ui.screenshot` takes no `path` and answers `data`.
 
