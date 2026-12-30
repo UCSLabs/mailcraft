@@ -229,6 +229,29 @@ fn deleting_a_found_conversation_leaves_its_deleted_messages() {
     assert_eq!(s.acting_on().len(), 2);
 }
 
+/// #3393: a deleted message picked by its own row, under its open conversation, stays selected when
+/// another of the conversation is deleted.
+#[test]
+fn a_deleted_message_picked_by_its_own_row_stays_selected() {
+    let mut t = two();
+    let s = &mut t.s;
+    let account = s.mailbox.folder(t.inbox).unwrap().account;
+    let deleted = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    let live = put(s, t.inbox, "Re: report");
+    let binned = put(s, deleted, "report");
+    s.view.conversations = true;
+    run(s, "file.options", json!({"searchDeleted": true}));
+    found(s, "report", "mailbox");
+    let head = s.rows()[0].id;
+    run(s, "mail.expandConversation", json!({"id": head}));
+    let copy = s.rows().iter().find(|r| r.id == binned && r.under.is_some()).unwrap().copy;
+    run(s, "mail.select", json!({"id": binned, "copy": copy}));
+    assert!(s.sel.whole.is_empty(), "its own row, not the conversation's");
+    run(s, "mail.delete", json!({"ids": [live]}));
+    assert_eq!(s.mailbox.message(live).unwrap().folder, deleted);
+    assert_eq!(s.sel.messages, [binned]);
+}
+
 #[test]
 fn view_search_refuses_a_scope_it_does_not_know() {
     let mut t = two();

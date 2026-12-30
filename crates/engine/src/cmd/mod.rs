@@ -694,13 +694,14 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
 pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], removed: &[Id]) -> bool {
     let mut gone: HashSet<Id> = removed.iter().copied().collect();
     // A found conversation picked by a deleted message of it, which stays where it is, goes with
-    // the ones removed (#3393).
+    // the ones removed (#3393). Not that message picked by its own row.
+    let whole: HashSet<Id> = s.sel.whole.iter().copied().collect();
     let bins = s.searched_bins();
     if !bins.is_empty() {
         let of_theirs: HashSet<Id> =
             before.iter().filter(|r| r.members.iter().any(|m| gone.contains(m))).flat_map(|r| r.members.iter().copied()).collect();
         let stays = |id: &&Id| of_theirs.contains(id) && s.mailbox.message(**id).is_some_and(|m| bins.contains(&m.folder));
-        gone.extend(s.sel.messages.iter().filter(stays));
+        gone.extend(s.sel.messages.iter().filter(|id| whole.contains(id)).filter(stays));
     }
     if !s.sel.messages.iter().any(|id| gone.contains(id)) {
         return false;
@@ -728,7 +729,6 @@ pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], rem
         }
     }
     let position = |id: &Id| at.get(id).and_then(|e| e[0].or(e[2]));
-    let whole: HashSet<Id> = s.sel.whole.iter().copied().collect();
     // The row the owner was on counts for the message it shows, which may be listed more than once;
     // a message picked under its open conversation, for its own row there (#503).
     let focus = s.sel.focus().map(|id| (id, s.sel.focus_copy()));
