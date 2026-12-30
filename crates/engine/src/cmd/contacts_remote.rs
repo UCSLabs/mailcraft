@@ -602,6 +602,7 @@ pub(super) fn keep_copy(mailbox: &mut Mailbox, c: &Contact) {
         moved_from: 0,
         unlisted: 0,
         waiting: Default::default(),
+        merge_hold: None,
         favorite: false,
         uid: String::new(),
         imported: String::new(),
@@ -940,6 +941,8 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         let deleted_here = |c: &ContactChange| c.unsure.as_deref().is_some_and(|u| u.deleted);
         let theirs = |c: &ContactChange| c.contact == id && c.kind == ContactChangeKind::Change && !c.fields.is_empty() && !deleted_here(c);
         if owner_in_dav && mailbox.contact_changes.iter().any(theirs) {
+            // (What was merged into it never got there: that is back, and stays on its server.)
+            contacts_merge::copies_back(mailbox, id);
             mailbox.contact_changes.retain(|c| c.contact != id);
             if let Some(here) = mailbox.contact(id).cloned() {
                 let name = called(Some(&here));

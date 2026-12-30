@@ -92,7 +92,11 @@ fn a_refused_merge_brings_the_copies_back_and_says_so() {
     assert_eq!(d.s.mailbox.contacts[&d.ada()], before[&d.ada()]);
     assert_eq!(d.s.mailbox.contact(ben).unwrap().nickname, "Benny");
     assert_eq!(d.said.len(), 2, "{:?}", d.said);
-    assert!(d.said[0].contains("no room for it") && d.said[1] == "What was merged into \"Ada\" is back beside it.", "{:?}", d.said);
+    let back = "What was merged into \"Ada\" is back beside it. Your version of \"Ada\" is kept as a contact on this computer.";
+    assert!(d.said[0].contains("no room for it") && d.said[1] == back, "{:?}", d.said);
+    // The version the server refused is a contact of its own, which waits for nothing.
+    let own = d.s.mailbox.contacts.values().find(|c| c.folder == 0).unwrap();
+    assert!(own.name() == "Ada" && own.emails.len() == 2 && own.merge_hold.is_none(), "{own:?}");
     assert_eq!(d.send(Wire::Fine), [CHANGE]);
     d.settle();
     assert_eq!(d.count("Ben"), (1, 1));
@@ -179,8 +183,22 @@ fn an_edit_undone_after_the_merge_went_through_waits_for_nothing() {
     d.undo();
     assert!(d.s.mailbox.contact(kept).unwrap().merge_hold.is_none(), "what was deleted there long ago isn't held");
     d.send(Wire::Refuses(403));
-    assert_eq!(d.s.mailbox.contacts.len(), 1, "nor back");
+    assert_eq!(d.count("Ben"), (0, 0), "nor back");
     d.settle();
+}
+
+/// Somebody deletes the kept contact on the server before the merge got there: what was merged into
+/// it is back, here and there, and the owner's version of the kept one stays on this computer.
+#[test]
+fn a_kept_contact_deleted_on_the_server_brings_the_copies_back() {
+    let mut d = people("merge-gone", &["Ben"]);
+    merge(&mut d, "Ada", &["Ben"]);
+    d.server.cards.retain(|_, (_, raw)| raw.contains("uid-ben@"));
+    d.read_all();
+    d.settle();
+    assert_eq!((d.count("Ada"), d.count("Ben")), ((1, 0), (1, 1)));
+    let own = d.s.mailbox.contacts.values().find(|c| c.folder == 0).unwrap();
+    assert!(own.emails.len() == 2 && own.merge_hold.is_none(), "{own:?}");
 }
 
 #[test]
@@ -191,7 +209,8 @@ fn a_kept_contact_merged_into_another_takes_what_waits_for_it_along() {
     assert_eq!(emails(d.s.mailbox.contact(kept).unwrap()).len(), 3);
     restart(&mut d);
     assert_eq!(d.send(Wire::Refuses(403)), [CHANGE]);
-    assert_eq!((d.s.mailbox.contacts.len(), d.server.cards.len()), (3, 3));
+    // (And the owner's version of it, on this computer.)
+    assert_eq!((d.s.mailbox.contacts.len(), d.server.cards.len()), (4, 3));
     merge(&mut d, "Eve", &["Ada", "Ben"]);
     d.settle();
     assert!(["uid-ada@", "uid-ben@", "uid-eve@"].iter().all(|m| d.server.one().contains(m)));
