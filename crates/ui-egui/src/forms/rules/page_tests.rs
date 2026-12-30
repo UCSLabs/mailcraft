@@ -942,5 +942,6 @@ fn rules_run_from_the_dialog_say_what_they_couldnt_delete() {
     h.get_by_label("Run Rules Now").click();
     h.run_steps(3);
     assert_eq!(said(&h, "Rule 2"), (false, false));
+    assert_eq!(h.state().status_msg.as_ref().map(|(said, _)| said.as_str()), Some("1 message changed"));
     assert_ne!(h.state().session.mailbox.message(m).unwrap().folder, theirs);
 }

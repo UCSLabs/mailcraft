@@ -500,12 +500,12 @@ fn a_waiting_copy_stays_with_the_folder_it_was_for_when_another_becomes_the_sent
         rig.cut(went_up);
         rig.sync();
         rig.mend();
+        // (Sent while the first still waits.)
+        let after = rig.send("After");
         assert_eq!(rig.sync(), Vec::<String>::new(), "went up {went_up}");
         rig.sync();
         rig.at_rest(id, "Before", TEAM_SENT);
-        let id = rig.send("After");
-        rig.sync();
-        rig.at_rest(id, "After", flagged);
+        rig.at_rest(after, "After", flagged);
     }
 }
 
@@ -627,6 +627,31 @@ fn a_copy_never_goes_into_a_sent_items_that_became_somebody_elses() {
             assert_eq!(rig.sync(), Vec::<String>::new(), "{case}");
             rig.at_rest(id, "Report", goes);
             assert_eq!(rig.smtp.world().delivered.len(), 1);
+        }
+    }
+}
+
+/// The server says that the mailbox is everyone's now, in an answer that also names a namespace
+/// with a letter beyond ASCII: whose the folder is was said, and the copy doesn't go into it.
+#[test]
+fn a_copy_never_goes_into_a_sent_items_that_became_everyones() {
+    let everyones = "((\"Shared Folders\" \"/\")) ((\"Shared Folders/team@example.org\" \"/\") (\"Public/&AOQ-/\" \"/\"))";
+    for again in [false, true] {
+        for in_pieces in [false, true] {
+            let case = format!("again {again}, in pieces {in_pieces}");
+            let mut rig = Rig::new();
+            let id = rig.send("Report");
+            if again {
+                rig.cut(false);
+                rig.sync();
+                rig.mend();
+            }
+            rig.imap.world().namespace_others = everyones.into();
+            let said = if in_pieces { rig.sync_in_pieces() } else { rig.sync() };
+            assert!(said.len() == 1 && said[0].contains("your own Sent Items"), "{case}: {said:?}");
+            assert_eq!(rig.copies("Report"), Vec::<String>::new(), "{case}");
+            rig.sync();
+            rig.at_rest(id, "Report", OWN_SENT);
         }
     }
 }

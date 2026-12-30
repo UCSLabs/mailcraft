@@ -6975,17 +6975,17 @@ pub(crate) mod rules {
         }
 
         /// Rules ran over a folder and answered `v`: how many messages they changed is said beside
-        /// the button, and the rules that couldn't move or delete mail, with why, over Close and,
-        /// whole, in the status bar and Send/Receive Progress, as Run Rules Now of the ribbon has
-        /// it (#1660).
+        /// the button, and the rules that couldn't move or delete mail, with why, over Close; and
+        /// both in the status bar and Send/Receive Progress, as Run Rules Now of the ribbon has
+        /// it (#1660), in place of what they said of the run before.
         fn ran_now(&mut self, app: &mut MailApp, v: &Value) {
             self.ran = v.get("matched").and_then(Value::as_u64);
             app.keep_refused_rules(v);
             if let Some(refused) = crate::refused_rules_said(v) {
                 self.error = refused;
-                if let Some(said) = crate::feedback("rules.run", v) {
-                    app.status(said);
-                }
+            }
+            if let Some(said) = crate::feedback("rules.run", v) {
+                app.status(said);
             }
         }
 

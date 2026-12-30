@@ -156,11 +156,15 @@ impl Mailbox {
     }
 
     /// The folder the copy of the sent message `m` that carries `marker` goes into: the account's
-    /// own Sent Items, or that of the shared mailbox it was sent as. (By the address it is from
-    /// alone: that it could be sent as that address was settled when it went.)
+    /// own Sent Items, or that of the shared mailbox it was sent as: the folder that was that when
+    /// it went, whatever it is for now, while it is there and in that mailbox (an earlier run may
+    /// have put the copy there), else the one that is now. (By the address it is from alone: that
+    /// it could be sent as that address was settled when it went.)
     pub fn sent_copy_folder(&self, m: &Message, marker: &str) -> Option<Id> {
         if crate::sync::is_shared_sent_copy(marker) {
-            self.shared_folder(m.account, &m.from.email, FolderKind::Sent)
+            let was = crate::sync::shared_copy_folder(marker).and_then(|f| self.folder(f)).filter(|f| f.account == m.account);
+            let was = was.filter(|f| f.shared_place.as_ref().is_some_and(|p| f.is_theirs_for(&m.from.email, p.job)));
+            was.map(|f| f.id).or_else(|| self.shared_folder(m.account, &m.from.email, FolderKind::Sent))
         } else {
             self.folder_of_kind(m.account, FolderKind::Sent)
         }

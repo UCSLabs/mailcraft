@@ -141,6 +141,23 @@ pub fn sent_copy_start(shared: bool, signed: bool) -> &'static str {
     }
 }
 
+/// The marker of the copy of a sent message, which ends as `rest`. One that goes into a shared
+/// mailbox's Sent Items carries which folder here that is (`shared`): the copy waits for that one,
+/// and is looked for there, should the server call another the Sent Items meanwhile (#1660).
+pub fn sent_copy_marker(shared: Option<Id>, signed: bool, rest: &str) -> String {
+    let start = sent_copy_start(shared.is_some(), signed);
+    match shared {
+        Some(folder) => format!("{start}{folder:x}-{rest}"),
+        None => format!("{start}{rest}"),
+    }
+}
+
+/// The folder the marker of a shared mailbox's copy carries ([`sent_copy_marker`]).
+pub(crate) fn shared_copy_folder(marker: &str) -> Option<Id> {
+    let (folder, _) = marker.strip_prefix(sent_copy_start(true, is_signed_sent_copy(marker)))?.split_once('-')?;
+    Id::from_str_radix(folder, 16).ok()
+}
+
 /// The marker of the same copy once it is to go into the owner's own Sent Items instead of the
 /// shared mailbox's: as it is for one that goes there already.
 pub fn own_sent_copy(marker: &str) -> String {
@@ -1137,6 +1154,10 @@ pub struct SyncResult {
     /// them all in plain ASCII (#2208): whose a folder the listing leaves out is.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient")]
     pub namespaces: Option<ServerNamespaces>,
+    /// The server named its namespaces and the whole answer was read, whether or not `namespaces`
+    /// can hold it (#1660): a listed folder of no owner has none. Otherwise that isn't known.
+    #[serde(skip_serializing_if = "is_false")]
+    pub owners_said: bool,
     /// The run went through every folder it lists, reading each or finding it unchanged (#2208):
     /// not one that only told the server what changed here, nor one called off.
     #[serde(skip_serializing_if = "is_false")]
@@ -1383,6 +1404,7 @@ impl SyncResult {
             listed: _,
             listed_all: _,
             namespaces: _,
+            owners_said: _,
             read_through: _,
             sent: _,
             filed: _,
@@ -1443,7 +1465,8 @@ impl SyncResult {
         (self.partial, self.progress, self.step, self.stopped) = (later.partial, later.progress, later.step, later.stopped);
         self.timings.absorb(&later.timings);
         if !later.listed.is_empty() {
-            (self.listed, self.listed_all, self.namespaces) = (later.listed, later.listed_all, later.namespaces);
+            (self.listed, self.listed_all) = (later.listed, later.listed_all);
+            (self.namespaces, self.owners_said) = (later.namespaces, later.owners_said);
         }
         self.read_through |= later.read_through;
         self.sent.extend(later.sent);

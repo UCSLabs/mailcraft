@@ -3,7 +3,7 @@
 //! Whose a shared folder is and what it is for there (#1660), and the markers of the copies of
 //! what is sent.
 
-use crate::sync::{SENT_COPY_MARKER, is_sent_copy, is_shared_sent_copy, is_signed_sent_copy, own_sent_copy, sent_copy_start};
+use crate::sync::{SENT_COPY_MARKER, is_sent_copy, is_shared_sent_copy, is_signed_sent_copy, own_sent_copy, sent_copy_marker, sent_copy_start};
 use crate::{
     Account, AccountKind, Address, Folder, FolderKind, Id, Mailbox, Message, NO_SHARED_DELETED_ITEMS, SenderAddress, SenderKind, SharedPlace,
     WHOSE_FOLDER_UNKNOWN,
@@ -54,6 +54,35 @@ fn only_a_send_as_address_files_its_mail_there() {
     }
     let own = Message { account, from: Address::new("Grace", "grace@example.org"), ..Default::default() };
     assert_eq!(mb.shared_sent_items(&own), None);
+}
+
+/// The copy goes into the folder that was the Sent Items when the message went, whatever it is for
+/// now, while that is there and the same owner's; one sent now goes into the one that is.
+#[test]
+fn a_shared_copy_stays_with_the_folder_its_marker_names() {
+    let (mut mb, account) = mailbox();
+    let was = shared(&mut mb, account, "team@example.org", FolderKind::Custom);
+    let now = shared(&mut mb, account, "team@example.org", FolderKind::Sent);
+    let m = Message { account, from: Address::new("Team", "TEAM@example.org"), ..Default::default() };
+    for signed in [false, true] {
+        let marker = sent_copy_marker(Some(was), signed, "place-0a1b");
+        assert!(is_shared_sent_copy(&marker) && is_signed_sent_copy(&marker) == signed);
+        assert_eq!(mb.sent_copy_folder(&m, &marker), Some(was));
+        for marker in [
+            sent_copy_marker(Some(now), signed, "0a1b"),
+            sent_copy_marker(Some(999), signed, "0a1b"),
+            format!("{}0a1b", sent_copy_start(true, signed)),
+        ] {
+            assert_eq!(mb.sent_copy_folder(&m, &marker), Some(now), "{marker}");
+        }
+        assert_eq!(sent_copy_marker(None, signed, "0a1b"), format!("{}0a1b", sent_copy_start(false, signed)));
+        for change in [|f: &mut Folder| f.unlisted = true, |f: &mut Folder| f.shared_place = Some(SharedPlace::default())] {
+            let before = mb.folder(was).cloned().unwrap();
+            change(mb.folder_mut(was).unwrap());
+            assert_eq!(mb.sent_copy_folder(&m, &marker), Some(now));
+            *mb.folder_mut(was).unwrap() = before;
+        }
+    }
 }
 
 #[test]
