@@ -65,7 +65,10 @@ const MINI_HEAD_H: f32 = 18.0;
 const MINI_TITLE_H: f32 = 26.0;
 const MINI_MONTH_H: f32 = MINI_TITLE_H + MINI_HEAD_H + 6.0 * MINI_ROW_H + 6.0;
 const MINI_MARGIN: f32 = 18.0;
-const MAX_MINI_MONTHS: usize = 6;
+/// The least width of a small month where two are side by side (#3571).
+const MINI_MONTH_W: f32 = 180.0;
+/// The most small months under one another.
+const MAX_MINI_ROWS: usize = 6;
 const DAY_MINUTES: i64 = 24 * 60;
 /// Dragging an event snaps to this many minutes, or to the time scale's row when that is finer.
 const DRAG_STEP: i64 = 15;
@@ -1187,10 +1190,10 @@ fn side_pane(app: &mut MailApp, ui: &mut Ui) {
         let extras = extras_account(app);
         let foot = if extras.is_some() { EXTRAS_H } else { 0.0 };
         let room = ui.available_height() - list_h - foot - 28.0;
-        let months = if room.is_finite() { ((room / MINI_MONTH_H).floor().max(1.0) as usize).min(MAX_MINI_MONTHS) } else { 1 };
+        let rows = if room.is_finite() { ((room / MINI_MONTH_H).floor().max(1.0) as usize).min(MAX_MINI_ROWS) } else { 1 };
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(8.0);
-            date_navigator(app, ui, months);
+            date_navigator(app, ui, rows);
             ui.add_space(12.0);
             calendar_list(app, ui, groups);
             if let Some(account) = extras {
@@ -1250,14 +1253,16 @@ fn paint_week_number(p: &egui::Painter, number: u8, right: f32, y: f32, place: f
     }
 }
 
-/// The date navigator: `months` small months one under the other, from the one the calendar
-/// shows (the arrows over them go a month back and on). Days on which something happens are
+/// The date navigator: `rows` of small months one under the other, two in a row where the pane is
+/// wide enough (#3571), from the one the calendar shows (the arrows over them go a month back and on). Days on which something happens are
 /// bold; the days the calendar shows have a band behind them. A click on a day goes there, a
 /// click left of a week shows that week. Dragging along that margin selects whole weeks,
 /// and a drag starting on a day selects individual days.
-fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
+fn date_navigator(app: &mut MailApp, ui: &mut Ui, rows: usize) {
     let t = Tokens::get(ui.ctx());
-    let months = months.clamp(1, MAX_MINI_MONTHS);
+    let pane_width = ui.available_width();
+    let columns = if pane_width >= 2.0 * MINI_MONTH_W { 2 } else { 1 };
+    let months = rows.clamp(1, MAX_MINI_ROWS) * columns;
     let view_date = app.session.view.date;
     let today = app.session.today();
     let (range_from, range_to) = calendar_range(&app.session);
@@ -1273,9 +1278,8 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
         Some((followed, month)) if followed == view_date || shows(month, view_date) => month.start_of_month(),
         _ => view_date.start_of_month(),
     };
-    let width = ui.available_width();
+    let width = pane_width / columns as f32;
     let pad = 10.0;
-    let x0 = ui.cursor().min.x + pad + MINI_MARGIN;
     let cell_w = ((width - 2.0 * pad - MINI_MARGIN) / 7.0).max(1.0);
 
     // The days on which something happens, from the first day shown to the last.
@@ -1301,11 +1305,20 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
     let mut cells: Vec<(Rect, Date)> = Vec::with_capacity(months * 42);
     let mut week_rows = Vec::with_capacity(months * 6);
     let mut step = 0;
+    let mut corner = ui.cursor().min;
     for m in 0..months {
         let month = first_month.add_months(i32::try_from(m).unwrap_or(0));
-        // Its name; over the first of them, the arrows.
-        let (r, _) = ui.allocate_exact_size(vec2(width, MINI_TITLE_H), Sense::hover());
-        if m == 0 {
+        // From left to right, then down.
+        let column = m % columns;
+        if column == 0 {
+            corner = ui.allocate_exact_size(vec2(pane_width, MINI_MONTH_H), Sense::hover()).0.min;
+        }
+        let left = corner.x + column as f32 * width;
+        let x0 = left + pad + MINI_MARGIN;
+        // Its name; over the last one of the first row, at the pane's right, the arrows.
+        let r = Rect::from_min_size(pos2(left, corner.y), vec2(width, MINI_TITLE_H));
+        let arrows = m + 1 == columns;
+        if arrows {
             for (i, (icon, tip, by)) in [("next", "Next Month", 1), ("previous", "Previous Month", -1)].into_iter().enumerate() {
                 let br = Rect::from_center_size(pos2(r.max.x - pad - 12.0 - i as f32 * 26.0, r.center().y), vec2(24.0, 24.0));
                 let resp = ui.interact(br, ui.scope_id().with(("mini_step", by)), Sense::click());
@@ -1320,13 +1333,13 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
             }
         }
         let title = crate::dates::month_year(month);
-        let title_w = if m == 0 { width - 2.0 * pad - 64.0 } else { width - 2.0 * pad };
+        let title_w = width - 2.0 * pad - MINI_MARGIN - 5.0 - if arrows { 54.0 } else { 0.0 };
         paint_clipped(ui.painter(), pos2(x0 + 5.0, r.center().y), title_w.max(0.0), &title, semibold(13.0), t.text);
         if let Ok(id) = u64::try_from(month.to_days()) {
             app.hit.add("miniMonth", id, r);
         }
 
-        let (r, _) = ui.allocate_exact_size(vec2(width, MINI_HEAD_H), Sense::hover());
+        let r = Rect::from_min_size(pos2(left, r.max.y), vec2(width, MINI_HEAD_H));
         for i in 0..7u8 {
             let weekday = Weekday::from_index(i64::from(week_start.index()) + i64::from(i));
             let initial: String = tl!(weekday.short()).chars().take(1).collect();
@@ -1340,7 +1353,7 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
             let own = day.month == month.month && day.year == month.year;
             own || (m == 0 && day < month) || (m + 1 == months && day > month)
         };
-        let (grid, _) = ui.allocate_exact_size(vec2(width, 6.0 * MINI_ROW_H), Sense::hover());
+        let grid = Rect::from_min_size(pos2(left, r.max.y), vec2(width, 6.0 * MINI_ROW_H));
         let p = ui.painter().clone();
         for row in 0..6i64 {
             let top = grid.min.y + row as f32 * MINI_ROW_H;
@@ -1422,7 +1435,6 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
                 }
             }
         }
-        ui.add_space(6.0);
     }
     if step != 0 {
         first_month = first_month.add_months(step);
@@ -7684,6 +7696,41 @@ mod tests {
         let places = |number| week_number_places(number, 100.0, 6.0).collect::<Vec<_>>();
         assert_eq!((places(20), places(17)), (vec![('2', 91.0), ('0', 97.0)], vec![('1', 91.0), ('7', 97.0)]));
         assert_eq!((places(7), places(0), places(255).len()), (vec![('7', 97.0)], vec![('0', 97.0)], 3));
+    }
+
+    /// #3571: a pane wide enough for two months shows them side by side, in as many rows as fit; a
+    /// narrower one has one column, as before.
+    #[test]
+    fn a_wide_pane_shows_two_months_side_by_side() {
+        let mut rig = Rig::sample();
+        for (width, wide) in [(2.0 * MINI_MONTH_W - 10.0, false), (2.0 * MINI_MONTH_W + 10.0, true)] {
+            rig.app.ui.folder_pane_width = width;
+            rig.run("view.goToDate", json!({"date": "2026-10-14"}));
+            rig.run("view.week", json!({}));
+            let month = |rig: &Rig, y: i32, m: u8| rig.day("miniMonth", d(y, m, 1));
+            let (october, november, december) = (month(&rig, 2026, 10).unwrap(), month(&rig, 2026, 11).unwrap(), month(&rig, 2026, 12).unwrap());
+            assert_eq!((november.min.y - october.min.y).abs() < 0.5, wide, "{width}: {october:?} {november:?}");
+            assert_eq!(november.min.x >= october.max.x - 0.5, wide);
+            assert!(december.min.y > october.max.y + 5.0 * MINI_ROW_H && (december.min.x - october.min.x).abs() < 0.5, "{december:?}");
+            assert_eq!((month(&rig, 2027, 3).is_some(), month(&rig, 2027, 4).is_some()), (wide, false), "three rows, of one or two");
+            // Each day is there once, and the last month's days after it only in the last.
+            for day in [d(2026, 10, 31), d(2026, 11, 1), d(2026, 11, 30), d(2026, 12, 1)] {
+                assert_eq!(rig.count("miniDay", day), 1, "{}", day.iso());
+            }
+            // The arrows stay at the pane's right, and go a month at a time.
+            let next = rig.app.hit.rect("miniStep", 1).unwrap();
+            assert!(next.max.x > width - 30.0 && next.max.y <= october.max.y + 0.5, "{next:?}");
+            rig.click(next.center(), 1);
+            assert!(month(&rig, 2026, 10).is_none() && month(&rig, 2026, 11).is_some());
+            rig.click(rig.app.hit.rect("miniStep", 0).unwrap().center(), 1);
+            // Days, weeks and a drag from one column to the other work in both.
+            rig.click(rig.day("miniWeek", d(2026, 11, 8)).unwrap().center(), 1);
+            assert_eq!((rig.app.session.view.calendar, rig.range()), (CalView::Week, (d(2026, 11, 8), d(2026, 11, 14))));
+            let (from, to) = (rig.day("miniDay", d(2026, 10, 30)).unwrap().center(), rig.day("miniDay", d(2026, 11, 2)).unwrap().center());
+            rig.drag(from, to);
+            rig.drop_at(to);
+            assert_eq!(rig.range(), (d(2026, 10, 30), d(2026, 11, 2)));
+        }
     }
 
     #[test]
