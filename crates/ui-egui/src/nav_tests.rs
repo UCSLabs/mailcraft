@@ -1178,3 +1178,45 @@ fn a_total_has_no_pill() {
     };
     assert!(totals.iter().all(|t| !pill(*t)), "{totals:?}");
 }
+
+/// #3526: a folder picked under Favorites, pinned or not, shows in its account's list as well: what it
+/// is in is unfolded and the pane scrolls to it. One in view already leaves the pane where it is.
+#[test]
+fn a_favorite_shows_its_folder_in_the_accounts_list() {
+    for pinned in [false, true] {
+        let mut harness = window();
+        // (Low enough that the second account starts below the window's edge.)
+        harness.set_size(egui::vec2(1280.0, 480.0));
+        let app = harness.state_mut();
+        app.ui.pin_favorites = pinned;
+        let work = app.execute("account.add", serde_json::json!({"email": "me@work.example"})).unwrap()["id"].as_u64().unwrap();
+        let inbox = app.session.mailbox.folder_of_kind(work, FolderKind::Inbox).unwrap();
+        let mut new = |name: &str, parent: Id| {
+            app.execute("folder.new", serde_json::json!({"name": name, "account": work, "parent": parent})).unwrap()["id"].as_u64().unwrap()
+        };
+        let projects = new("Projects", inbox);
+        let (picked, beside) = (new("Aa", projects), new("Bb", projects));
+        app.execute("folder.favorite", serde_json::json!({"id": picked, "value": true})).unwrap();
+        for id in [work, inbox, projects] {
+            app.execute("ui.toggleFolder", serde_json::json!({"id": id})).unwrap();
+        }
+        harness.run_steps(3);
+        let row = |h: &egui_kittest::Harness<'static, MailApp>, id: Id| h.state().hit.rect("folder", id);
+        assert!(row(&harness, beside).is_none(), "folded away");
+        let favorite = row(&harness, picked).unwrap();
+        click(&mut harness, favorite.center());
+        harness.run_steps(60);
+        assert_eq!(harness.state().session.view.folder, picked);
+        assert!(harness.state().ui.collapsed_folders.is_empty());
+        // The folder beside it is the row right below it: in the upper part of the pane.
+        let seen = row(&harness, beside).unwrap();
+        let height = harness.ctx.content_rect().height();
+        assert!(seen.min.y > 0.0 && seen.max.y < height, "pinned {pinned}: {seen:?} of {height}");
+        if pinned {
+            assert_eq!(row(&harness, picked), Some(favorite), "Favorites stay in view");
+            click(&mut harness, favorite.center());
+            harness.run_steps(60);
+            assert_eq!(row(&harness, beside), Some(seen), "in view already: the pane stays");
+        }
+    }
+}

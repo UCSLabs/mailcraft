@@ -2534,6 +2534,9 @@ pub struct MailApp {
     pub(crate) input_trail: std::collections::VecDeque<String>,
     /// The message list should scroll to the selected row (after a keyboard move).
     pub(crate) reveal_selection: bool,
+    /// The folder pane should show this folder's row in its account's list (it was picked under
+    /// Favorites, #3526).
+    pub(crate) reveal_folder: Option<Id>,
     /// The list was rearranged (#1511): the scroll to the selected row puts it in the middle of
     /// the list, not at the nearest edge as for a move from the keyboard.
     pub(crate) reveal_centered: bool,
@@ -3138,6 +3141,7 @@ impl MailApp {
             signature_rename: None,
             input_trail: std::collections::VecDeque::new(),
             reveal_selection: false,
+            reveal_folder: None,
             reveal_centered: false,
             drawn: None,
             listed_count: None,

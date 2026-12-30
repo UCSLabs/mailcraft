@@ -863,6 +863,19 @@ fn drag_ghost(app: &MailApp, ui: &Ui) {
     );
 }
 
+/// Unfold the account and the folders that folder `id` is in, so that its row shows.
+fn unfold_to(app: &mut MailApp, id: Id) {
+    let mb = &app.session.mailbox;
+    let mut path: Vec<Id> = mb.folder(id).map(|f| f.account).into_iter().collect();
+    let mut at = mb.folder(id).and_then(|f| f.parent);
+    // (A file may say that a folder is inside itself.)
+    while let Some(parent) = at.filter(|p| !path.contains(p)) {
+        path.push(parent);
+        at = mb.folder(parent).and_then(|f| f.parent);
+    }
+    app.ui.collapsed_folders.retain(|folded| !path.contains(folded));
+}
+
 /// Whether the row of folder `id` is highlighted while the folder in view is `current`. Its row in
 /// the account's list always is, and its copy under Favorites is too (`favorite_selected`: it is
 /// listed there and no saved search is on), so the two show it is the same folder.
@@ -920,8 +933,9 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         x + NAME_LEFT
     };
     paint_clipped(ui.painter(), pos2(name_x, y), (name_end - name_x).max(0.0), &name, font, if selected { t.accent_soft_text } else { t.text });
-    if resp.clicked() {
-        let _ = app.run("folder.select", json!({"id": f.id}));
+    if resp.clicked() && app.run("folder.select", json!({"id": f.id})).is_ok() && favorite_row {
+        app.reveal_folder = Some(f.id);
+        ui.ctx().request_repaint();
     }
     // Messages dragged out of the list are filed in the folder they are let go over; with the copy
     // key held (Ctrl, Option on a Mac), copied there (#1772).
@@ -1715,6 +1729,11 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let held = counts.folder(f.id);
             Count::of(f.kind, held.total, held.unread)
         };
+        // A folder picked under Favorites is shown in its account's list too (#3526).
+        let reveal = app.reveal_folder.take();
+        if let Some(id) = reveal {
+            unfold_to(app, id);
+        }
         // What is listed: the favourites, and under each account what isn't folded away.
         let folded = app.ui.collapsed_folders.clone();
         // The favourites as the engine lists them: Outlook's own, in Outlook's order, for an
@@ -1909,6 +1928,12 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                     // folders), but is still known where it is.
                     let top = ui.cursor().min.y;
                     let clip = ui.clip_rect();
+                    // (Near the top, under the heading or folder above it, so that what is beside and
+                    // inside it shows below. One in view already stays where it is.)
+                    if reveal == Some(f.id) && (top < clip.min.y || top + ROW_H > clip.max.y) {
+                        let above = pos2(ui.cursor().min.x, top - 2.0 * ROW_H);
+                        ui.scroll_to_rect(Rect::from_min_size(above, vec2(1.0, 3.0 * ROW_H)), Some(egui::Align::TOP));
+                    }
                     if !gmail && (top > clip.max.y || top + ROW_H < clip.min.y) {
                         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
                         app.hit.add("folder", f.id, r);
