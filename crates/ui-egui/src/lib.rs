@@ -115,6 +115,7 @@ mod close_to_tray_tests;
 pub mod compose;
 #[cfg(test)]
 mod confirm_ids_tests;
+mod contact_pictures;
 pub mod control;
 #[cfg(test)]
 mod copy_to_folder_tests;
@@ -139,6 +140,8 @@ mod dav_secret_read;
 mod dav_secret_read_tests;
 #[cfg(test)]
 mod dav_secrets_tests;
+#[cfg(test)]
+mod dav_send_question_tests;
 mod dav_settings;
 #[cfg(test)]
 mod dav_settings_tests;
@@ -287,6 +290,7 @@ mod leaving_tests;
 mod left_out;
 #[cfg(test)]
 mod left_out_tests;
+mod links;
 #[cfg(test)]
 mod list_keys_tests;
 #[cfg(test)]
@@ -433,6 +437,7 @@ mod signing_problems_tests;
 mod smtp_permission;
 #[cfg(test)]
 mod smtp_permission_tests;
+mod snooze;
 #[cfg(test)]
 mod snooze_tell_tests;
 mod snooze_tick;
@@ -1446,6 +1451,9 @@ pub struct UiState {
     /// On unless the owner turns it off (classic Outlook shows chips; the issue asks for
     /// pictures); kept as `attachmentPictures`.
     pub attachment_pictures: bool,
+    /// File › Options › Mail: the known tracking codes come off a link from somebody else when
+    /// the owner opens it or copies its address. On unless the owner turns it off.
+    pub remove_tracking_codes: bool,
     /// Actions for horizontal gestures on a message row.
     pub swipe_left: swipe::Action,
     pub swipe_right: swipe::Action,
@@ -1514,6 +1522,9 @@ pub struct UiState {
     /// Mailbox files whose accounts' servers the owner confirmed, with a fingerprint of the
     /// addresses and servers confirmed ([`unconfirmed`]).
     pub confirmed_mailboxes: Vec<ConfirmedMailbox>,
+    /// The messages seen held in an Outbox, each as its id and date: a desktop alert tells of a
+    /// held message once, also across restarts ([`alerts`]).
+    pub held_told: Vec<(u64, i64)>,
     /// Reminders the owner dismissed (`event@occurrence`), so they don't come back at the next start.
     pub dismissed_reminders: Vec<String>,
     /// Download the pictures mail refers to on the web without being asked. Off unless the owner
@@ -1635,6 +1646,7 @@ impl Default for UiState {
             show_bcc: false,
             show_cc: false,
             attachment_pictures: true,
+            remove_tracking_codes: true,
             swipe_left: swipe::Action::None,
             swipe_right: swipe::Action::None,
             interface_size: theme::InterfaceSize::default(),
@@ -1663,6 +1675,7 @@ impl Default for UiState {
             sign_ins_bound: false,
             remembered_keys: Vec::new(),
             confirmed_mailboxes: Vec::new(),
+            held_told: Vec::new(),
             dismissed_reminders: Vec::new(),
             advanced_filters: Default::default(),
             download_pictures: false,
@@ -1851,6 +1864,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"value"?: bool (default: toggle)} — whether a PNG, JPEG, GIF or WebP that comes as an attachment is shown as a small picture rather than as a chip with its name, in every message (on unless turned off). Answers the switch"#,
     ),
     (
+        "ui.removeTrackingCodes",
+        "Remove Tracking Codes from Links",
+        "File › Options",
+        r#"{"value"?: bool (default: toggle)} — whether the known tracking codes come off a link from somebody else when the owner opens it or copies its address (on unless turned off). Messages, replies, forwards and saved copies keep the link as it was. An agent reads the original links, and changes this only with the owner's yes. Answers the switch"#,
+    ),
+    (
         "ui.language",
         "Interface Language",
         "File › Options",
@@ -2033,6 +2052,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Keep Categories on the Mail Server",
         "File › Info › Account Settings",
         r#"{"account": number (an IMAP account), "server": string (the one the question was about: its host, port and sign-in name), "value": bool} — the owner's answer to whether the categories given to the account's mail are kept on its mail server; until a yes, and after a no, they stay on this computer. The owner's own click only: never a script or an agent. `account.list` says the answer (`categoriesOnServer`; null: not asked yet)"#,
+    ),
+    (
+        "ui.davSend",
+        "Send My Changes to the Calendar and Contacts Server",
+        "File › Info › Calendars and Contacts",
+        r#"{"account": number, "about": string (what the question was about: the servers and the sign-in, as a hash), "calendars"?: bool, "contacts"?: bool} — the owner's answer to whether what is changed here in the account's calendars, and in its contacts, is sent to their servers; until a yes, and after a no, they can only be read here. The owner's own click only: never a script or an agent"#,
     ),
     (
         "ui.endMicrosoftSessions",
@@ -2307,7 +2332,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Help",
         r#"{"what": string, "title"?: string, "expected"?: string, "via"?: "github" (the default) | "send", "username"?: string (send), "diagnostics"?: bool, "path"?: string (github: where the diagnostics file is saved), "open"?: bool (default true)} — by hand without `what`: the Report a Problem window. send: the window, filled in with the title, what was typed and the GitHub username, for the owner to read and send with Send report; nothing is sent (only the owner's own click sends a report, never a script or an agent). Answers {"via": "send", "draft": true, "sent": false}. github: opens the repository's new-issue page in the system's browser, filled in with the title, what was typed, the version and the platform, and nothing else (never the diagnostics, never more than 8,000 characters: text that doesn't fit is refused); with `diagnostics`, the same text as `ui.copyDiagnostics` is saved to `path` (without one it is answered as `name` and `data`), to attach on the page. `open: false` only answers what would be opened. MailCraft posts nothing itself. Answers {"via", "url", "length", "saved"?, "name"?, "data"?}"#,
     ),
-    ("ui.copyLinkAddress", "Copy Link Address", "Message", r#"{"url": string} — a link's address (http, https, mailto or tel) to the clipboard"#),
+    (
+        "ui.copyLinkAddress",
+        "Copy Link Address",
+        "Message",
+        r#"{"url": string, "original"?: bool} — a link's address (http, https, mailto or tel) to the clipboard, without its tracking codes while `ui.removeTrackingCodes` is on; `original` copies it as written"#,
+    ),
     (
         "ui.checkForUpdates",
         "Check for Updates",
@@ -2485,6 +2515,9 @@ pub struct MailApp {
     /// File › Signatures was on screen in the last frame: leaving it saves and closes the open
     /// signature.
     signatures_shown: bool,
+    /// What is typed in File › Options' Date format and not yet taken, with the format it was
+    /// typed over (#2868).
+    pub(crate) date_format_draft: Option<(String, String)>,
     /// What File › Signatures last said of a picture (a refusal, or that it was made smaller).
     signature_note: Option<signatures::Note>,
     pub(crate) signature_file_preview: Option<(String, String, Result<mailcraft_model::Signature, String>)>,
@@ -3002,6 +3035,8 @@ pub struct MailApp {
     pub(crate) unsubscribing: reading::unsubscribe::Unsubscribing,
     /// The pictures of the senders in the message list, as far as they have come.
     pub(crate) sender_images: sender_images::SenderImages,
+    /// Contacts' own pictures, decoded ([`contact_pictures`]).
+    pub(crate) contact_pictures: contact_pictures::ContactPictures,
     /// Letting go of memory while the main window is out of sight ([`out_of_sight`]).
     pub(crate) out_of_sight: out_of_sight::OutOfSight,
     /// The text selected in the messages that are being read, in the pane and in windows.
@@ -3091,6 +3126,7 @@ impl MailApp {
             recipient_focus_wanted: None,
             signature_focus_wanted: false,
             signatures_shown: false,
+            date_format_draft: None,
             signature_note: None,
             signature_file_preview: None,
             signature_file_history: Default::default(),
@@ -3291,6 +3327,7 @@ impl MailApp {
             print_job: None,
             unsubscribing: Default::default(),
             sender_images: Default::default(),
+            contact_pictures: Default::default(),
             out_of_sight: Default::default(),
             text_selection: Default::default(),
             ran: (0, String::new(), Ok(Value::Null)),
@@ -3688,9 +3725,9 @@ impl MailApp {
             };
             let dialog = dialogs::open_dialog(self, name, &asked);
             let asked = self.ask_in(dialog, name)?;
-            // Folder Properties asks the engine first: when the engine refuses, there is no
+            // Folder Properties (Task Recurrence too) asks the engine first: when the engine refuses, there is no
             // dialog, and the command runs below so that the refusal is said as any command's is.
-            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders") {
+            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "taskRecurrence" | "snooze") {
                 return Ok(asked);
             }
         }
@@ -4021,7 +4058,8 @@ impl MailApp {
         if edited.is_some()
             && let Ok(answer) = &r
         {
-            self.say_dav_messages(answer);
+            dav_settings::say_lost(self, params.get("id").and_then(Value::as_u64).unwrap_or_default(), answer);
+            self.note_categories_answers();
         }
         // A request for the keyboard is the open signature's alone: one closed, replaced or
         // opened again (`signature.open`, `signature.close`, an undo) takes it with it (#580); one
@@ -4370,6 +4408,7 @@ impl MailApp {
                     Err(e) => return Some(Err(e)),
                 }
             }
+            "ui.removeTrackingCodes" => flip(&mut self.ui.remove_tracking_codes, p),
             "ui.attachmentPictures" => {
                 let value = match switched(p, self.ui.attachment_pictures) {
                     Ok(value) => value,
@@ -4858,6 +4897,7 @@ impl MailApp {
                     .or_else(|| meeting_dialogs::ui_command(self, id, p))
                     .or_else(|| (id == "ui.endMicrosoftSessions").then(|| self.end_microsoft_sessions()))
                     .or_else(|| categories_on_server::ui_command(self, id, p))
+                    .or_else(|| dav_settings::ui_command(self, id, p))
                     .or_else(|| favorites_sync::ui_command(self, id, p))
                     .or_else(|| approval::ui_command(self, id, p))
                     .or_else(|| graph_switch::ui_command(self, id, p))
@@ -6274,6 +6314,7 @@ impl MailApp {
                         // Senders' ids and rows, and the folders listed, are the old mailbox's.
                         | dialogs::Dialog::MoveItems(_)
                         | dialogs::Dialog::Senders(_)
+                        | dialogs::Dialog::Snooze(_)
                 )
             ) {
                 self.set_dialog(None);
@@ -7697,6 +7738,7 @@ impl MailApp {
     fn forget_refused_documents(&mut self) {
         self.refused_docs = RefusedReport::default();
         self.sync_problems.retain(|(a, ..)| *a != REFUSED_DOCUMENTS);
+        self.forget_dav_said();
     }
 
     /// The message box for what the owner did by hand and was refused (#152), once the frame is
@@ -7991,9 +8033,12 @@ impl MailApp {
             self.auto_replies_tick(ctx);
             // Whether an IMAP account's categories go to its server ([`categories_on_server`]).
             self.categories_question_tick();
+            // Whether changes go to an account's calendar and contacts servers ([`dav_settings`]).
+            self.dav_question_tick();
+            self.dav_said_tick();
         }
         // Snoozed mail whose Return time has come (#949).
-        self.snooze_tick();
+        self.snooze_tick(ctx);
         // Follow-up reminders that are due, or answered (#948).
         self.follow_up_tick();
         // A message in the reading pane marked read once File › Options' seconds are up (#1757).
@@ -8031,6 +8076,10 @@ impl MailApp {
         if std::mem::replace(&mut self.signatures_shown, signatures) && !signatures {
             self.leave_signature();
         }
+        // The one place where File having closed or changed page is seen, however it did.
+        if !(self.ui.backstage && self.ui.backstage_page == "options") {
+            self.keep_date_format();
+        }
         #[cfg(not(target_arch = "wasm32"))]
         for f in ctx.input(|i| i.raw.dropped_files.clone()) {
             // A message dragged out and let go back over the window: its file is gone, nothing to do.
@@ -8057,6 +8106,19 @@ impl MailApp {
         // too, whatever dialog is on top; last, so that nothing else the logic says this frame
         // takes the place of its report.
         printing::tick(self, ctx);
+    }
+
+    /// Take what is typed in the Date format field, if it can be used and the format wasn't
+    /// changed from elsewhere meanwhile; else it is let go of (#2868). A host calls it before it
+    /// writes the settings for the last time.
+    pub fn keep_date_format(&mut self) {
+        if let Some((draft, over)) = self.date_format_draft.take()
+            && draft != over
+            && over == self.session.prefs.list_date_format
+            && mailcraft_engine::date_format::DateFormat::parse(&draft).is_ok()
+        {
+            let _ = self.run("file.options", json!({"listDateFormat": draft}));
+        }
     }
 
     /// Keep what was changed in the signature open in File › Signatures, and close it. One that
@@ -8607,6 +8669,7 @@ impl MailApp {
         if self.opening.is_some() {
             return true;
         }
+        self.keep_date_format();
         // Every message being written goes to Drafts, unasked (#286); one that can't be is asked
         // about, as before.
         if !windows::compose_window::save_all_for_quit(self) && dialogs::unsaved_closed_by(self, "file.new", &json!({})) > 0 {

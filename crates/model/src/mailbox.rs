@@ -29,7 +29,7 @@ use crate::{
 #[cfg(test)]
 pub(crate) use bulk::{MOVE_EACH_CALLS, WAITING_SCANS};
 pub use followup::{FollowUp, FollowUpsSettled, MAX_FOLLOW_UP_AHEAD, PendingFollowUp};
-pub use snooze::{MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, Settled, Snooze};
+pub use snooze::{KeptSnooze, MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, Settled, Snooze};
 
 /// Deepest a folder tree may nest (a hostile file could otherwise chain folders without end).
 const MAX_DEPTH: usize = 32;
@@ -913,6 +913,9 @@ pub struct Account {
     /// or another language makes no second one. `None` until the first message is snoozed.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub snoozed_folder: Option<Id>,
+    /// Snoozes of mail that comes down from the server afresh ([`Mailbox::keep_snoozes`], #949).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub snoozes_kept: Vec<KeptSnooze>,
     /// The account's server turned its sign-in down, or the sign-in ran out (#1556): its mail
     /// stops arriving until the owner signs in again, and the window says so (Account Problems,
     /// and beside the account in the folder pane) until a sign-in goes through. One mark for
@@ -1678,7 +1681,20 @@ impl MailIdentity {
 
     /// Whether `m` is the mail this was taken from (a mail with no date is never known again).
     pub fn fits(&self, m: &Message) -> bool {
-        self.date != 0 && *self == MailIdentity::of(m)
+        self.is_mail(m, None)
+    }
+
+    /// Whether `m` is the mail this was taken from: the one rule for handing on what only this
+    /// computer knows of a message, its Return time (#949). `same_id` is what the Message-IDs say:
+    /// the same, two different ones, or nothing (`None`: one of the two has none), when it takes a
+    /// date to tell. The same Message-ID alone is never enough: a sender chooses it.
+    pub fn is_mail(&self, m: &Message, same_id: Option<bool>) -> bool {
+        same_id.unwrap_or(self.date != 0) && *self == MailIdentity::of(m)
+    }
+
+    /// What two Message-IDs say, for [`MailIdentity::is_mail`].
+    pub fn same_id(a: &str, b: &str) -> Option<bool> {
+        (!a.is_empty() && !b.is_empty()).then_some(a == b)
     }
 }
 
@@ -1839,6 +1855,10 @@ pub struct Mailbox {
     /// server is yet to be told, oldest first ([`crate::remote_reminders::ReminderAction`], #2860).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub reminder_actions: Vec<crate::remote_reminders::ReminderAction>,
+    /// What became of changes a calendar or contacts server didn't take, in the words the owner was
+    /// told, until the owner clears them ([`crate::DavSaid`], #209).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub dav_said: Vec<crate::DavSaid>,
     /// To-dos deleted here that a Microsoft account's server (To Do) is yet to be told about,
     /// oldest first ([`crate::TaskGone`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
@@ -2074,6 +2094,7 @@ impl Default for Mailbox {
             pending: Vec::new(),
             event_changes: Vec::new(),
             reminder_actions: Vec::new(),
+            dav_said: Vec::new(),
             task_gone: Vec::new(),
             rule_gone: Vec::new(),
             shared_task_lists: BTreeMap::new(),
@@ -2187,10 +2208,14 @@ pub fn held_for_moving_in(held: &str) -> bool {
 /// server is still to file in Sent Items (#1160): the owner has put it somewhere, and that move
 /// goes up as any other. Nor is what Send decided of its Digital signature its own any more
 /// ([`Message::unsigned_at_send`], #2168): put back in an Outbox, it follows the account's setting.
+/// Only a draft is written again: the HTML signature kept beside any other goes (#1652).
 fn hold_if_put_in_outbox(m: &mut Message, into_outbox: bool) {
     m.sending = false;
     m.sent_here = false;
     m.unsigned_at_send = false;
+    if !m.draft {
+        m.signature = None;
+    }
     if into_outbox {
         if m.held.is_empty() {
             m.set_held(if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.to_string(), false);
@@ -2417,6 +2442,7 @@ impl Mailbox {
         self.event_changes.retain(|change| !going.contains(&change.account));
         self.event_checks.retain(|check| !going.contains(&check.account));
         self.reminder_actions.retain(|action| !going.contains(&action.account));
+        self.dav_said.retain(|said| !going.contains(&said.account));
         self.task_gone.retain(|gone| !going.contains(&gone.account));
         self.rule_gone.retain(|gone| !going.contains(&gone.account));
         // The clear copies still looked for in its Drafts: nothing looks for them now, and each
@@ -3522,8 +3548,22 @@ impl Mailbox {
     }
 
     /// [`Mailbox::move_message_anyway`]; `waits`: what waited for `id` when the command that
-    /// moves it started ([`Mailbox::move_each`]).
+    /// moves it started ([`Mailbox::move_each`]). A move that is refused ends nothing that being
+    /// moved on ends: the mark of snoozed mail that came back (#949), the rules that wait.
     fn move_anyway(&mut self, id: Id, folder: Id, waits: Waits) -> Result<(), ModelError> {
+        let was = self.message(id).map(|m| (m.folder, m.snooze, m.returned, m.rules_waiting.clone()));
+        let moved = self.move_now(id, folder, waits);
+        if moved.is_err()
+            && let Some((was_in, snooze, returned, rules)) = was
+            && self.message(id).is_some_and(|m| m.folder == was_in && (m.snooze, m.returned, &m.rules_waiting) != (snooze, returned, &rules))
+        {
+            let m = self.message_mut(id)?;
+            (m.snooze, m.returned, m.rules_waiting) = (snooze, returned, rules);
+        }
+        moved
+    }
+
+    fn move_now(&mut self, id: Id, folder: Id, waits: Waits) -> Result<(), ModelError> {
         let (account, remote, holds_only) = {
             let f = self.folder(folder).ok_or(not_found("folder", folder))?;
             (f.account, f.remote.clone(), f.holds_only)
@@ -3553,11 +3593,11 @@ impl Mailbox {
         if self.is_imap_outbox(folder) && m.only_a_part_here() {
             return Err(invalid(not_downloaded_yet(&subject_said(m))));
         }
-        if m.snooze.is_some_and(|z| z.returning) {
-            // Moved by someone: the return the server was to make isn't in flight any more (#949).
-            if let Some(z) = self.message_mut(id)?.snooze.as_mut() {
-                z.returning = false;
-            }
+        if m.snooze.is_some_and(|z| !z.waiting()) {
+            // It came back and is moved on, or deleted: its owner has dealt with it, so its mark
+            // and its place on top end, and no return is in flight any more (#949). (The return
+            // itself is marked after its move.)
+            self.message_mut(id)?.snooze = None;
         }
         let m = self.message(id).ok_or(not_found("message", id))?;
         if m.returned > 0 {
@@ -7288,7 +7328,7 @@ impl Mailbox {
         for id in sent_copies {
             if let Some(m) = self.messages.get_mut(&id) {
                 let m = Arc::make_mut(m);
-                (m.draft, m.server_draft) = (false, None);
+                m.no_longer_draft();
             }
         }
         // What is kept about the server's copies must hang together: a UID names one message of
