@@ -21,6 +21,8 @@ mod address_book_tests;
 #[cfg(test)]
 mod folder_tests;
 #[cfg(test)]
+mod full_name_tests;
+#[cfg(test)]
 mod picture_tests;
 #[cfg(test)]
 mod share_tests;
@@ -31,7 +33,7 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("people.new", "New Contact", "Home › New", new).key("Mod+Shift+C").params(CONTACT),
         CommandSpec::new("people.edit", "Edit Contact", "Contact", edit)
-            .params(r#"{"id"?: number, …the fields of people.new}"#)
+            .params(r#"{"id"?: number, …the fields of people.new} — a display name that is only the first, middle and last names put together follows them when one changes, unless it is given too"#)
             .selection(needs_changeable_contact),
         CommandSpec::new("people.delete", "Delete", "Home › Delete", delete).params(ONE).selection(needs_changeable_contact),
         CommandSpec::new("people.select", "Select Contact", "People", select).pure().params(r#"{"id": number | null} (null selects nothing; anything else that isn't an id is refused)"#),
@@ -410,7 +412,16 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let server = contacts_remote::server_copy(&s.mailbox, id);
     let mut c = s.mailbox.contact(id).cloned().ok_or_else(|| fail("the contact is gone"))?;
     let had = c.categories.clone();
+    let made_of = |c: &Contact| mailcraft_model::full_name(&c.first, &c.middle, &c.last);
+    let was = made_of(&c);
     apply(&mut c, v)?;
+    // A full name that is only its names put together, as a server or a file gives it, follows
+    // them: it is the one shown (#3645). One of its own stays, and so do one given with the edit and
+    // one whose names were all taken away.
+    let now = made_of(&c);
+    if v.get("displayName").is_none() && !was.is_empty() && c.display_name.trim() == was && !now.is_empty() && now != was {
+        c.display_name = now;
+    }
     if c.name().is_empty() {
         return Err(fail("a contact needs a name, a company or an e-mail address"));
     }

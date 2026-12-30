@@ -2166,3 +2166,21 @@ fn a_server_put_away_tells_of_contacts_and_events_that_waited() {
     assert_eq!((&answer["lost"], &answer["notDeleted"]), (&json!([]), &json!(["Termin"])));
     assert_eq!(answer["messages"].as_array().map(Vec::len), Some(1), "{answer}");
 }
+
+/// A contact made here with first and last names has a full name once its server has it (every
+/// vCard must have one); correcting one of the names corrects it, here and there (#3645).
+#[test]
+fn a_corrected_name_corrects_the_full_name_the_server_gave() {
+    let mut d = desk("parts");
+    let folder = d.book();
+    let made = d.s.run("people.new", &json!({"first": "Cleo", "last": "Hoper", "folder": folder})).unwrap();
+    let id = made["id"].as_u64().unwrap();
+    assert_eq!(d.send(Wire::Fine), [DavWriteKind::Create]);
+    assert_eq!(d.s.mailbox.contact(id).unwrap().name(), "Cleo Hoper");
+    d.s.run("people.edit", &json!({"id": id, "last": "Hopper"})).unwrap();
+    assert_eq!(d.s.mailbox.contact(id).unwrap().name(), "Cleo Hopper");
+    d.s.clock.now = Some(d.s.now() + 3_600);
+    let ask = d.ask();
+    assert_eq!(ask.writes.len(), 1);
+    assert!(ask.writes[0].raw.contains("FN:Cleo Hopper\r\n"), "{}", ask.writes[0].raw);
+}
