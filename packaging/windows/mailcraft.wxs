@@ -64,11 +64,11 @@
           Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
     </UI>
 
-    <!-- An organisation turns MailCraft's updating by itself off for every user of the computer
-         by installing for everyone with ALLUSERS=1 DISABLEAUTOMATICUPDATES=1
-         (`msiexec /i mailcraft-….msi ALLUSERS=1 DISABLEAUTOMATICUPDATES=1`): the policy value the program
-         reads (HKLM\Software\Policies\MailCraft, DisableAutomaticUpdates = 1) is written, and
-         removed again with the program. A Group Policy can set the same value instead. -->
+    <!-- To disable automatic updates for all users, install MailCraft with this command:
+         msiexec /i "<file>" CRAFT_SCOPE=machine ALLUSERS=1 DISABLEAUTOMATICUPDATES=1
+         Keep Everyone on this computer selected in the wizard.
+         The installer sets HKLM\Software\Policies\MailCraft\DisableAutomaticUpdates to 1.
+         It removes this value during uninstall. Group Policy can set the same value. -->
     <Property Id="DISABLEAUTOMATICUPDATES" Secure="yes" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">

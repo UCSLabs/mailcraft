@@ -174,8 +174,11 @@ made for it alone, checked against the signed list's SHA-256 as it is opened, ne
 itself. So a release's packages must keep their names
 (`mailcraft-<version>-<os>-<arch>.<ext>`), the `.dmg` must hold the app at its top, and the `.msi`
 must keep its `UpgradeCode` and `AllowDowngrades` (going back installs the older `.msi` over the
-newer). An organisation installs the `.msi` with `ALLUSERS=1 DISABLEAUTOMATICUPDATES=1` to turn updating by
-itself off for every user of the computer.
+newer).
+
+For an organisation installation, use this command to disable automatic updates for all users:
+`msiexec /i "<file>" CRAFT_SCOPE=machine ALLUSERS=1 DISABLEAUTOMATICUPDATES=1`.
+Keep **Everyone on this computer** selected in the wizard.
 
 **On macOS a copy doesn't install updates by itself for now** (#497): it says a new version is
 out, with a link to its page, as a copy installed by a package manager does. The builds are signed
