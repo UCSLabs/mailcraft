@@ -7098,6 +7098,12 @@ msgid "English (United States, built-in)"
 msgstr "Angol (Egyesült Államok, beépített)"
 
 #. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Enter Code…"
+msgstr "Kód megadása…"
+
+#. interface
 #: crates/ui-egui/src/dav_password_ask.rs
 #, fuzzy
 msgid "Enter Password…"
@@ -16613,6 +16619,12 @@ msgstr "Lila"
 #, fuzzy
 msgid "Purple category"
 msgstr "Lila kategória"
+
+#. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Put in the code this Zimbra account's authenticator app shows"
+msgstr "Adja meg a kódot, amelyet ennek a Zimbra-fióknak a hitelesítő alkalmazása mutat"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs

@@ -7131,6 +7131,12 @@ msgid "English (United States, built-in)"
 msgstr "angleščina (Združene države, vgrajeno)"
 
 #. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Enter Code…"
+msgstr "Vnesite kodo…"
+
+#. interface
 #: crates/ui-egui/src/dav_password_ask.rs
 #, fuzzy
 msgid "Enter Password…"
@@ -16692,6 +16698,12 @@ msgstr "Vijolična"
 #, fuzzy
 msgid "Purple category"
 msgstr "Vijolična kategorija"
+
+#. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Put in the code this Zimbra account's authenticator app shows"
+msgstr "Vnesite kodo, ki jo aplikacija za overjanje tega računa Zimbra pokaže"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs

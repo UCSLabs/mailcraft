@@ -7100,6 +7100,12 @@ msgid "English (United States, built-in)"
 msgstr "Inglese (Stati Uniti, integrato)"
 
 #. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Enter Code…"
+msgstr "Inserisci codice…"
+
+#. interface
 #: crates/ui-egui/src/dav_password_ask.rs
 #, fuzzy
 msgid "Enter Password…"
@@ -16607,6 +16613,12 @@ msgstr "Viola"
 #, fuzzy
 msgid "Purple category"
 msgstr "Categoria viola"
+
+#. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Put in the code this Zimbra account's authenticator app shows"
+msgstr "Inserisci il codice mostrato dall'app di autenticazione di questo account Zimbra"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
