@@ -25920,8 +25920,9 @@ msgstr "ამ შეხვედრაზე შეერთების ბმ
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
-msgstr ""
+msgstr "ამ შეხვედრაზე შეერთების ბმული მალავს, სად მიდის, ამიტომ შეიძლება Teams არ იყოს. თუ ენდობით, გახსენით შეხვედრიდან."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

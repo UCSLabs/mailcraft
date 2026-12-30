@@ -25976,8 +25976,9 @@ msgstr "Łącze do dołączenia do tego spotkania prowadzi do {host}, a nie do T
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
-msgstr ""
+msgstr "Link do dołączenia do tego spotkania ukrywa, dokąd prowadzi, więc może to nie być Teams. Jeśli mu ufasz, otwórz go ze spotkania."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

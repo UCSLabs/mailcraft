@@ -25920,8 +25920,9 @@ msgstr "קישור ההצטרפות של פגישה זו מוביל אל {host},
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
-msgstr ""
+msgstr "קישור ההצטרפות של פגישה זו מסתיר לאן הוא מוביל, ולכן ייתכן שאינו של Teams. פתחו אותו מהפגישה אם אתם סומכים עליו."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

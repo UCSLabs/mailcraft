@@ -25853,8 +25853,9 @@ msgstr "此会议的加入链接指向 {host}，而不是 Teams。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
-msgstr ""
+msgstr "此会议的加入链接隐藏了去向，因此可能不是 Teams。如果信任它，请从会议中打开。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

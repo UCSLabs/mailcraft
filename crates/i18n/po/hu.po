@@ -25888,8 +25888,9 @@ msgstr "Az értekezlethez való csatlakozás hivatkozása ide vezet: {host}, nem
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
-msgstr ""
+msgstr "Az értekezlet csatlakozási hivatkozása elrejti, hová vezet, ezért lehet, hogy nem a Teams. Ha megbízik benne, nyissa meg az értekezletből."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

@@ -25864,8 +25864,9 @@ msgstr "この会議の参加リンクの移動先は {host} で、Teams では�
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
-msgstr ""
+msgstr "この会議の参加リンクは行き先を隠しているため、Teams ではない可能性があります。信頼できる場合は会議から開いてください。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
