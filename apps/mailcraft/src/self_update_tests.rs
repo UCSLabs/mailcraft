@@ -201,6 +201,7 @@ fn the_installer_is_handed_a_checked_copy_and_never_the_download() {
     };
     let mut handed = Vec::new();
     let installed = install_msi(&job, &folders, &mut |run| {
+        assert_eq!(&run.args[6..], ["CRAFT_SCOPE=user", "ALLUSERS=2", "MSIINSTALLPERUSER=1"]);
         let given = PathBuf::from(&run.args[1]);
         assert_ne!(given, msi, "the installer is given the copy");
         assert!(given.starts_with(folders.handed()), "{}", given.display());
