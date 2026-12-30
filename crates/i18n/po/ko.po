@@ -26533,6 +26533,12 @@ msgstr "토큰 주소"
 msgid "Tomorrow"
 msgstr "내일"
 
+#. interface
+#: crates/ui-egui/src/compose/over_limit.rs
+#, fuzzy
+msgid "Too large for this account: {size} when sent, limit {limit}"
+msgstr "이 계정에는 너무 큽니다: 보낼 때 {size}, 제한 {limit}"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs
 #, fuzzy

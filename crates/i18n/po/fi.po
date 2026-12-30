@@ -26591,6 +26591,12 @@ msgstr "Tunnuksen osoite"
 msgid "Tomorrow"
 msgstr "Huomenna"
 
+#. interface
+#: crates/ui-egui/src/compose/over_limit.rs
+#, fuzzy
+msgid "Too large for this account: {size} when sent, limit {limit}"
+msgstr "Liian suuri tälle tilille: {size} lähetettynä, raja {limit}"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs
 #, fuzzy
