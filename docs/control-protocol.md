@@ -104,6 +104,43 @@ more. `ui.inspect` says
 `agentQuestion` (`{command, needs, what}`) while a question is up, and `engine.commands` gives
 each command's `agent` (`"safe"`, `"owner"`, `"never"`) and, for `"owner"`, `needs`.
 
+## Many requests at once
+
+However many clients ask, and however much, the window goes on drawing and taking what its owner
+does. One connection is one client.
+
+- A client's requests run in the order it sent them, each once the one before is done: a request
+  finds what the last one changed. Clients take turns, one request each.
+- What takes longer the more mail there is runs on a thread of its own, one request at a time, over
+  the mailbox as it is when its turn comes: `mail.list` (a folder's list, with or without a
+  search), `compose.suggest`, `folder.properties`, `file.exportFolder`, `file.exportContacts`,
+  `file.print`, `file.saveAsPdf`, and `mail.get` of a message with more than 1 MB of text that
+  isn't Digitally signed or Encrypted. The answers are what they always were (`unsearched`
+  included). What an agent may do is judged when its request comes up and again when it is
+  answered; when an account was removed meanwhile, or a message it names deleted, it is read
+  again, and after three times the answer is an error that says to ask again.
+- When another mailbox is opened, what waits and what is being read is answered with an error that
+  says so and to ask again (all but `app.status` and `app.quit`): the folders and messages it names
+  are those of the mailbox before.
+- A command that shows something in the window (`view.search`, `mail.findRelated`,
+  `mail.findFromSender`) or changes the mailbox runs on the window's own thread for as long as
+  the same takes when the owner does it.
+- Every other request runs on the window's own thread, a few milliseconds' worth a frame and
+  always at least one, and not in the quarter of a second after the owner clicked, typed or
+  scrolled, for a second at most.
+- At most 64 agents' requests wait, and 64 of the owner's scripts'. One more is answered at once
+  with `{"ok": false, "error": "too many requests are waiting: ask again in a moment"}`.
+- A request not answered in 60 s gets `{"ok": false, "error": "timeout"}`; a list nobody waits for
+  any more is then not made. When a client's connection closes, what it asked and that hasn't
+  begun is dropped, and what is being read for it stops. A client may close its sending side and
+  read on (`nc` does): only such a client, while it waits, is sent a space about once a second,
+  which tells whether it still reads. They come before the line of its answer, where JSON allows
+  them. A client that keeps its sending side open is sent nothing but its answers.
+
+When any one thing holds the window's thread for more than a second, the log has a line that
+names it (a command's id, "drawing", "taking in a synchronisation") and how long it took, never
+what it was about; at most one line in ten seconds, which counts those left out.
+
 ## Methods
 
 **While the mailbox opens.** At launch the window comes up before its mailbox is read (#519).

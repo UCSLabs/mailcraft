@@ -11,14 +11,24 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use mailcraft_ui_egui::ControlRequest;
+use mailcraft_ui_egui::control::new_client;
 use serde_json::{Value, json};
 
 /// Longer request lines are refused (and the connection closed).
 const MAX_LINE: usize = 1 << 20;
+
+/// How long a client waits for an answer before it is told that its time is up.
+const ANSWER_IN: Duration = Duration::from_secs(60);
+
+/// How often, meanwhile, its connection is looked at: one that has gone is not worked for.
+const LOOK_EVERY: Duration = Duration::from_millis(250);
+
+/// How many of those looks go by for each space sent to a client that has closed its side.
+const LOOKS_A_SPACE: u32 = 4;
 
 /// A connection that sends no authorised request in this time is closed.
 const FIRST_REQUEST: Duration = Duration::from_secs(30);
@@ -183,19 +193,72 @@ fn discard_rest_of_line(r: &mut BufReader<Timed>) {
     }
 }
 
+enum Waited {
+    Answer(Value),
+    TimeUp,
+    /// The client's connection is closed: nobody waits for the answer.
+    Gone,
+}
+
+/// The answer to the request just sent on, or what came instead of it.
+fn wait_for(answers: &Receiver<Value>, client: &TcpStream) -> Waited {
+    let since = Instant::now();
+    let mut looks = 0_u32;
+    loop {
+        let left = ANSWER_IN.saturating_sub(since.elapsed());
+        if left.is_zero() {
+            return Waited::TimeUp;
+        }
+        match answers.recv_timeout(left.min(LOOK_EVERY)) {
+            Ok(answer) => return Waited::Answer(answer),
+            Err(RecvTimeoutError::Disconnected) => return Waited::TimeUp,
+            Err(RecvTimeoutError::Timeout) => {
+                if gone(client, looks) {
+                    return Waited::Gone;
+                }
+                looks = looks.saturating_add(1);
+            }
+        }
+    }
+}
+
+/// Whether an error on a connection that doesn't wait says that the connection is lost.
+fn lost(e: &std::io::Error) -> bool {
+    !matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted)
+}
+
+/// Whether the client's connection is closed. The end of what it sends isn't yet that: a client
+/// may close its side once it has asked (`nc`) and read on. That it reads no more shows only when
+/// something is sent to it, so one that has closed its side, and no other, is sent a space about
+/// once a second: before a line of JSON, that is nothing.
+fn gone(client: &TcpStream, looks: u32) -> bool {
+    if client.set_nonblocking(true).is_err() {
+        return true;
+    }
+    let seen = client.peek(&mut [0]);
+    let closed = match seen {
+        Ok(0) if looks.is_multiple_of(LOOKS_A_SPACE) => (&*client).write(b" ").is_err_and(|e| lost(&e)),
+        Ok(_) => false,
+        Err(e) => lost(&e),
+    };
+    client.set_nonblocking(false).is_err() || closed
+}
+
 fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key: &str, first: Duration, agents_only: bool) {
     let Ok(read) = stream.try_clone() else { return };
-    let mut out = stream;
+    let out = stream;
     // One overall deadline from accept to the first authorised request; after it, none.
     let mut reader = BufReader::new(Timed { s: read, deadline: Some(Instant::now() + first) });
     let mut authorised = false;
+    // One connection is one client: its requests run in the order it sends them.
+    let client = new_client();
     // The key an `auth` request gave this connection.
     let mut conn_key: Option<String> = None;
     while let Some(line) = read_line(&mut reader) {
         let line = match line {
             Ok(l) => l,
             Err(e) => {
-                let _ = writeln!(out, "{}", json!({"ok": false, "error": e}));
+                let _ = writeln!(&out, "{}", json!({"ok": false, "error": e}));
                 if e == "line too long" {
                     discard_rest_of_line(&mut reader);
                 }
@@ -211,7 +274,7 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
             // port) starts with a request line that never parses, so it can't carry a command in
             // its body, even before the key is checked.
             Err(e) => {
-                let _ = writeln!(out, "{}", json!({"ok": false, "error": format!("bad JSON: {e}; closing the connection")}));
+                let _ = writeln!(&out, "{}", json!({"ok": false, "error": format!("bad JSON: {e}; closing the connection")}));
                 break;
             }
         };
@@ -222,11 +285,11 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
         // is an ordinary parameter (`ui.key {"key": "Enter"}`).
         let given =
             msg.get("key").and_then(Value::as_str).or_else(|| if method == "auth" { params.get("key").and_then(Value::as_str) } else { None });
-        let mut reply = |mut v: Value| -> bool {
+        let reply = |mut v: Value| -> bool {
             if let Some(o) = v.as_object_mut() {
                 o.insert("id".into(), id.clone());
             }
-            writeln!(out, "{v}").is_ok()
+            writeln!(&out, "{v}").is_ok()
         };
         // The bridge asks the app to prove it holds the key before it sends the key (or anything
         // else): HMAC over the bridge's nonce. It needs no key itself and does not authorise the
@@ -271,16 +334,34 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
             Some(a) => req.from_agent(mailcraft_ui_egui::control::agent_allow(a)),
             None => req,
         };
+        let req = req.from_client(client);
+        let asker = req.asker.clone();
         if tx.send(req).is_err() {
             break;
         }
         ctx.request_repaint();
-        let r = rrx.recv_timeout(Duration::from_secs(60)).unwrap_or_else(|_| json!({"ok": false, "error": "timeout"}));
-        if !reply(r) {
+        let answer = match wait_for(&rrx, &out) {
+            Waited::Answer(answer) => answer,
+            Waited::TimeUp => {
+                asker.timed_out();
+                ctx.request_repaint();
+                json!({"ok": false, "error": "timeout"})
+            }
+            Waited::Gone => {
+                asker.left();
+                ctx.request_repaint();
+                break;
+            }
+        };
+        if !reply(answer) {
             break;
         }
     }
 }
+
+#[cfg(test)]
+#[path = "control_server_leaving_tests.rs"]
+mod leaving_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1401,6 +1401,24 @@ pub struct Words {
     archives: Vec<Id>,
 }
 
+/// The word index a session keeps, for a search on another thread: to ask, never to change. It
+/// goes on being kept in step with that session's mailbox meanwhile, so what it holds of a
+/// message counts only where that is the message as the asker has it ([`Index::seen`],
+/// [`Index::current`]).
+pub struct WordsRead(Arc<Shared>);
+
+impl WordsRead {
+    /// The index, while nothing else changes it; `None` while its file is being read.
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, Option<Index>> {
+        lock(&self.0.index)
+    }
+
+    /// Counts the times the background finished.
+    pub fn finished(&self) -> u64 {
+        self.0.finished.load(Ordering::Relaxed)
+    }
+}
+
 struct Shared {
     /// `None` until the file has been read.
     index: std::sync::Mutex<Option<Index>>,
@@ -1523,6 +1541,11 @@ impl Words {
         lock(&self.shared.index)
     }
 
+    /// The same index, for a search on another thread.
+    pub fn to_read(&self) -> WordsRead {
+        WordsRead(self.shared.clone())
+    }
+
     /// Whether the background is reading the file or messages.
     pub fn building(&self) -> bool {
         self.shared.building.load(Ordering::Relaxed)
@@ -1576,6 +1599,12 @@ impl Words {
     /// them otherwise) for the background, and counted in [`InStep::left`]: a search reads those
     /// itself, as it would without an index.
     pub fn in_step(&mut self, mb: &Mailbox, read: &dyn Fn(&Message, &mut ShownBudget<'_>) -> Option<String>) -> InStep {
+        self.in_step_when(mb, read, true)
+    }
+
+    /// [`Words::in_step`], or, when not `now`, leaving every message to be read to the
+    /// background, few as they may be: for a search that doesn't run on the thread this does.
+    pub fn in_step_when(&mut self, mb: &Mailbox, read: &dyn Fn(&Message, &mut ShownBudget<'_>) -> Option<String>, now: bool) -> InStep {
         let gone_account = self.account_gone(mb);
         self.accounts = mb.accounts.iter().map(|a| a.id).collect();
         let mut out = InStep::default();
@@ -1634,7 +1663,7 @@ impl Words {
                     index.remove(id);
                 }
             }
-            if building || left.len() > READ_NOW_MOST {
+            if building || !now || left.len() > READ_NOW_MOST {
                 for (m, _) in &left {
                     if index.slot_of(m.id).is_some() {
                         index.remove(m.id);

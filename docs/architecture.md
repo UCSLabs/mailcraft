@@ -80,6 +80,11 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
    `engine::list` (filter, search, sort, conversations, group headings) and cached on the mailbox
    revision and the view; only the rows on screen are laid out. A message's body is turned into
    display blocks by `html` and painted as formatted text: nothing in a message runs or is fetched.
+   What agents and scripts ask comes in line behind the owner (`ui-egui`'s `control_queue`): a few
+   milliseconds' worth of commands a frame, while what reads much mail for them (a list, a search,
+   an export, a print) runs on a thread of its own over a copy of the session made to read
+   (`Session::reader`), which shares the messages, the counts, the conversations and the word
+   index with the window's.
 4. **Send/Receive:** `sync.request` (pure) says what to do; a host thread runs `net::sync`, which
    sends the Outbox through SMTP and downloads new mail and flag changes over IMAP with `proto`
    and `mime`; `sync.apply` (pure) takes the result in and runs the rules on new Inbox mail. The

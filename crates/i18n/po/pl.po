@@ -11895,7 +11895,7 @@ msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "Dane MailCraft zostały usunięte: nic nie jest wysyłane ani odbierane"
 
 #. interface
-#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/control_queue.rs crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "MailCraft's data is being removed"
 msgstr "Dane MailCraft są właśnie usuwane"

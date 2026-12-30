@@ -23,6 +23,7 @@ use std::sync::mpsc::Sender;
 use serde_json::{Value, json};
 
 use crate::MailApp;
+pub use crate::control_queue::{Asker, new_client};
 
 pub struct ControlRequest {
     pub method: String,
@@ -31,12 +32,22 @@ pub struct ControlRequest {
     /// From an agent (the MCP bridge marks its requests), with what the owner allowed it in
     /// advance; `None`: the owner's own script.
     pub agent: Option<Vec<mailcraft_engine::agent::Class>>,
+    /// Whose it is: clients take turns, and one's own requests run in order ([`crate::control_queue`]).
+    pub client: u64,
+    /// Whether anybody still waits for the answer.
+    pub asker: Asker,
 }
 
 impl ControlRequest {
     pub fn new(method: impl Into<String>, params: Value) -> (Self, std::sync::mpsc::Receiver<Value>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        (Self { method: method.into(), params, reply: tx, agent: None }, rx)
+        (Self { method: method.into(), params, reply: tx, agent: None, client: new_client(), asker: Asker::default() }, rx)
+    }
+
+    /// The same request, as one of the client's numbered `client` ([`new_client`]).
+    pub fn from_client(mut self, client: u64) -> Self {
+        self.client = client;
+        self
     }
 
     /// The same request, as an agent's that was allowed `allow`.

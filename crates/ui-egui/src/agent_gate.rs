@@ -161,6 +161,14 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
     }
 }
 
+/// Whether an agent's command would run straight away, as the window is now: neither refused nor
+/// asked about. For what is read in the background ([`crate::control_queue`]), which changes
+/// nothing and opens nothing.
+pub(crate) fn runs_now(app: &MailApp, id: &str, params: &Value, allow: &[Class]) -> bool {
+    let params = as_the_window_has_it(app, id, params.clone());
+    overwrites(app, id, &params).is_none() && matches!(agent::check(&app.session, id, &params, allow), Verdict::Run)
+}
+
 /// Put the question about what an agent wants in line for the owner.
 fn queue(
     app: &mut MailApp,

@@ -1139,8 +1139,16 @@ fn main() {
                 None => req,
             };
             tx.send(req).expect("send");
-            for _ in 0..60 {
+            // (A list is read on a thread of its own, and a request after a click waits a moment: past
+            // the 60 frames it is given time. What the owner is asked about first isn't answered.)
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            let mut frames = 0;
+            while frames < 60 || std::time::Instant::now() < end {
                 step(&mut harness);
+                frames += 1;
+                if frames >= 60 {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
                 if let Ok(r) = reply.try_recv() {
                     let s = r.to_string();
                     // `UI_SHOT_FULL=1` prints whole replies (e.g. `ui.inspect` for scripted checks).

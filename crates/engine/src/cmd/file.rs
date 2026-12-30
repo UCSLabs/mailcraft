@@ -606,6 +606,10 @@ fn export_folder(s: &mut Session, v: &Value) -> CmdResult {
     let mut whole: Vec<std::sync::Arc<mailcraft_model::Message>> = Vec::new();
     let mut unread: Vec<Id> = Vec::new();
     for m in s.mailbox.messages_in(id) {
+        // (Read in the background for a script that has gone.)
+        if s.stopped() {
+            return Err(crate::CmdError::Failed(crate::session::NOBODY_WAITS.into()));
+        }
         match s.loaded_to_write(m.id) {
             Ok(m) => whole.push(m),
             // (Its text or a file can't be read here: it isn't in full on this computer either.)

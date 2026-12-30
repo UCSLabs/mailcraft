@@ -527,6 +527,22 @@ impl Session {
         threads
     }
 
+    /// The conversations as they are kept, for a copy of this session made to read
+    /// ([`Session::reader`]), while they are of the mailbox as it is; without what brings them in
+    /// step with one that changes, which a copy's doesn't.
+    pub(crate) fn threads_to_read(&self) -> Option<Kept> {
+        let key = self.threads_key();
+        let cache = self.threads_cache.lock().unwrap_or_else(PoisonError::into_inner);
+        cache.as_ref().filter(|kept| kept.at == Some(key)).map(|kept| Kept {
+            at: kept.at,
+            threads: kept.threads.clone(),
+            seen: Vec::new(),
+            topics: Topics::default(),
+            rehashed: kept.rehashed,
+            built: kept.built,
+        })
+    }
+
     /// The conversation of the message `id` ([`ThreadIndex::key`]).
     pub fn thread_of(&self, id: Id) -> ThreadKey {
         self.threads().key(id)

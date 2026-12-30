@@ -1,0 +1,344 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The control channel's requests in line ([`crate::control_queue`]): in order for each client,
+//! in turns between them, the owner first, a limit to how many wait, and what an agent may do
+//! judged on the window as it is when it is answered. A frame here is one run of the queue.
+
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
+
+use mailcraft_engine::Session;
+use mailcraft_engine::agent::Class;
+use mailcraft_model::Id;
+use serde_json::{Value, json};
+
+use crate::control_queue::{ANOTHER_MAILBOX, Asker, FULL, MOST_WAITING, new_client};
+use crate::{ControlRequest, MailApp, Services};
+
+/// Wednesday 2026-10-14 16:00 UTC.
+const NOW: i64 = 1_791_993_600;
+
+struct Window {
+    app: MailApp,
+    ctx: egui::Context,
+    tx: Sender<ControlRequest>,
+}
+
+/// The window on the sample mailbox, one request a frame.
+fn window() -> Window {
+    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    app.autosave = false;
+    app.run("folder.select", json!({"kind": "inbox"})).unwrap();
+    let _ = app.session.rows();
+    let (tx, rx) = channel();
+    app.control_rx = Some(rx);
+    app.control_queue.slice_ms = 0.0;
+    Window { app, ctx: egui::Context::default(), tx }
+}
+
+impl Window {
+    fn send(&self, client: u64, agent: bool, method: &str, params: Value) -> (Receiver<Value>, Asker) {
+        let (req, reply) = ControlRequest::new(method, params);
+        let req = if agent { req.from_agent(Vec::new()) } else { req }.from_client(client);
+        let asker = req.asker.clone();
+        self.tx.send(req).unwrap();
+        (reply, asker)
+    }
+
+    fn ask(&self, client: u64, method: &str, params: Value) -> Receiver<Value> {
+        self.send(client, true, method, params).0
+    }
+
+    /// As the owner's own script.
+    fn ask_own(&self, client: u64, method: &str, params: Value) -> Receiver<Value> {
+        self.send(client, false, method, params).0
+    }
+
+    fn frame(&mut self) {
+        self.app.drain_control(&self.ctx);
+    }
+
+    /// A frame in which the owner did `events`.
+    fn frame_with(&mut self, events: Vec<egui::Event>) {
+        let ctx = self.ctx.clone();
+        ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| self.app.drain_control(ui.ctx())).drop_without_applying_deltas();
+    }
+
+    /// Frames until `reply` is there: the reading thread takes the time it takes.
+    fn answer(&mut self, reply: &Receiver<Value>) -> Value {
+        for _ in 0..60_000 {
+            if let Ok(answer) = reply.try_recv() {
+                return answer;
+            }
+            self.frame();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        panic!("never answered");
+    }
+
+    fn first(&mut self) -> Id {
+        self.app.session.rows()[0].id
+    }
+}
+
+fn typed() -> Vec<egui::Event> {
+    vec![egui::Event::Text("a".into())]
+}
+
+#[test]
+fn a_clients_requests_run_in_order_and_each_sees_what_the_last_one_changed() {
+    let mut w = window();
+    let (id, me) = (w.first(), new_client());
+    let list = json!({"folder": "inbox", "query": "is:flagged"});
+    let before = w.ask(me, "mail.list", list.clone());
+    let flag = w.ask(me, "mail.flag", json!({"id": id}));
+    let after = w.ask(me, "engine.execute", json!({"command": "mail.list", "params": list}));
+    // The first is read in the background; nothing of the same client's overtakes it.
+    w.frame();
+    assert!(flag.try_recv().is_err());
+    let after = w.answer(&after);
+    let (before, flag) = (before.try_recv().unwrap(), flag.try_recv().unwrap());
+    assert_eq!(flag["ok"], true, "{flag}");
+    let lists = |v: &Value| v["result"]["messages"].as_array().unwrap().iter().any(|m| m["id"] == id);
+    assert!(!lists(&before) && lists(&after), "{before} then {after}");
+}
+
+#[test]
+fn what_is_read_is_what_the_command_answers_and_the_list_in_view_stands() {
+    let mut w = window();
+    let (builds, view) = (w.app.session.list_builds(), serde_json::to_value(&w.app.session.view).unwrap());
+    for params in [json!({"folder": "inbox"}), json!({"query": "from:ada", "limit": 3}), json!({"folder": "no such"})] {
+        let reply = w.ask(new_client(), "mail.list", params.clone());
+        let read = w.answer(&reply);
+        assert_eq!(w.app.session.list_builds(), builds, "the window's own list wasn't touched");
+        let mut here = Session::at(w.app.session.mailbox.clone(), NOW, 0);
+        here.view = w.app.session.view.clone();
+        let here = here.run("mail.list", &params);
+        assert_eq!(read, here.map_or_else(|e| json!({"ok": false, "error": e.to_string()}), |v| json!({"ok": true, "result": v})));
+    }
+    assert_eq!(serde_json::to_value(&w.app.session.view).unwrap(), view);
+}
+
+#[test]
+fn clients_take_turns() {
+    let mut w = window();
+    let (many, few) = (new_client(), new_client());
+    let many: Vec<_> = (0..10).map(|_| w.ask(many, "app.status", json!({}))).collect();
+    let few = w.ask(few, "app.status", json!({}));
+    w.frame();
+    w.frame();
+    assert!(few.try_recv().is_ok(), "the second client's turn is the second");
+    assert_eq!(many.iter().filter(|r| r.try_recv().is_ok()).count(), 1);
+    // And while one client's search runs, the others' other requests do too.
+    let search = w.ask(new_client(), "mail.list", json!({"query": "report"}));
+    let status = w.ask(new_client(), "app.status", json!({}));
+    for _ in 0..12 {
+        w.frame();
+    }
+    assert!(status.try_recv().is_ok());
+    assert_eq!(w.answer(&search)["ok"], true);
+}
+
+/// Changes run on the window's thread, but a row of them leaves a frame between.
+#[test]
+fn changes_in_a_row_let_frames_through() {
+    let mut w = window();
+    let (id, me) = (w.first(), new_client());
+    let replies: Vec<_> = (0..8).map(|_| w.ask(me, "mail.flag", json!({"id": id}))).collect();
+    for done in 1..=replies.len() {
+        w.frame();
+        assert!(replies[done - 1].try_recv().is_ok_and(|v| v["ok"] == true));
+        assert!(replies.get(done).is_none_or(|r| r.try_recv().is_err()), "one a frame");
+    }
+}
+
+#[test]
+fn the_owner_comes_first_but_not_for_ever() {
+    let mut w = window();
+    (w.app.control_queue.quiet_ms, w.app.control_queue.held_most_ms) = (f64::INFINITY, f64::INFINITY);
+    let reply = w.ask(new_client(), "app.status", json!({}));
+    w.frame_with(typed());
+    for _ in 0..20 {
+        w.frame_with(Vec::new());
+    }
+    assert!(reply.try_recv().is_err(), "the owner is at work");
+    // Moving the pointer isn't work, nor is what the control channel types itself.
+    w.app.control_queue.quiet_ms = 0.0;
+    w.frame_with(vec![egui::Event::PointerMoved(egui::pos2(1.0, 1.0))]);
+    assert!(reply.try_recv().is_ok());
+    let mut w = window();
+    w.app.control_queue.quiet_ms = f64::INFINITY;
+    let reply = w.ask(new_client(), "app.status", json!({}));
+    w.app.driven = true;
+    w.frame_with(typed());
+    assert!(reply.try_recv().is_ok());
+    w.app.driven = false;
+    // An owner who never stops holds a request up for a while only.
+    w.app.control_queue.held_most_ms = 0.0;
+    let reply = w.ask(new_client(), "app.status", json!({}));
+    w.frame_with(typed());
+    assert!(reply.try_recv().is_ok());
+}
+
+#[test]
+fn no_more_than_so_many_wait_and_agents_leave_room_for_the_owners_scripts() {
+    let mut w = window();
+    let agents: Vec<_> = (0..MOST_WAITING + 3).map(|_| w.ask(new_client(), "app.status", json!({}))).collect();
+    let (own, _) = w.send(new_client(), false, "app.status", json!({}));
+    (w.app.control_queue.quiet_ms, w.app.control_queue.held_most_ms) = (f64::INFINITY, f64::INFINITY);
+    w.frame_with(typed());
+    let refused: Vec<Value> = agents.iter().filter_map(|r| r.try_recv().ok()).collect();
+    assert_eq!(refused, vec![json!({"ok": false, "error": FULL}); 3]);
+    w.app.control_queue.quiet_ms = 0.0;
+    assert_eq!(w.answer(&own)["ok"], true);
+    for reply in &agents[..MOST_WAITING] {
+        assert_eq!(w.answer(reply)["ok"], true);
+    }
+}
+
+#[test]
+fn a_client_that_has_gone_is_not_worked_for() {
+    let mut w = window();
+    let (id, gone) = (w.first(), new_client());
+    let (search, asker) = w.send(gone, true, "mail.list", json!({"query": "report"}));
+    let (flag, flag_asker) = w.send(gone, true, "mail.flag", json!({"id": id}));
+    w.frame();
+    asker.left();
+    flag_asker.left();
+    let flagged = w.app.session.mailbox.message(id).unwrap().flag;
+    let next = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
+    assert_eq!(w.answer(&next)["ok"], true, "the next client's turn comes");
+    assert_eq!(
+        (search.try_recv(), flag.try_recv()),
+        (Err(std::sync::mpsc::TryRecvError::Disconnected), Err(std::sync::mpsc::TryRecvError::Disconnected))
+    );
+    assert_eq!(w.app.session.mailbox.message(id).unwrap().flag, flagged, "its change wasn't made");
+    // One whose time was up may still have its change made, as ever; a list nobody waits for isn't read.
+    let (list, asker) = w.send(new_client(), true, "mail.list", json!({}));
+    asker.timed_out();
+    let (flag, asker) = w.send(new_client(), true, "mail.flag", json!({"id": id}));
+    asker.timed_out();
+    assert_eq!(w.answer(&flag)["ok"], true);
+    assert_eq!(list.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
+}
+
+// ---- what an agent may, when it is answered ----
+
+/// What was asked of a mailbox that another took the place of is answered with an error, whether it
+/// was being read or waited in line: never with the other's mail, nor done to a message of the
+/// other's that has the same id.
+#[test]
+fn nothing_asked_of_one_mailbox_reaches_another_opened_meanwhile() {
+    let mut w = window();
+    let id = w.first();
+    let list = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
+    let again = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
+    let flag = w.ask(new_client(), "mail.flag", json!({"id": id}));
+    let status = w.ask(new_client(), "app.status", json!({}));
+    // The first list is begun, the rest is in line.
+    w.frame();
+    // The same mail in another file: every id is there too.
+    let mut other = w.app.session.mailbox.clone();
+    other.message_mut(id).unwrap().subject = "Of the other mailbox".into();
+    let bytes = mailcraft_engine::io::write_mailbox(&other).unwrap();
+    let data = mailcraft_engine::cmd::base64_encode(&bytes);
+    w.app.execute("file.open", json!({"name": "other.mailcraft", "data": data})).unwrap();
+    assert_eq!(w.app.session.mailbox.message(id).unwrap().subject, "Of the other mailbox");
+    let flagged = w.app.session.mailbox.message(id).unwrap().flag;
+    w.frame();
+    for reply in [&list, &again, &flag] {
+        assert_eq!(reply.try_recv(), Ok(json!({"ok": false, "error": ANOTHER_MAILBOX})));
+    }
+    assert_eq!(w.answer(&status)["ok"], true, "that is about the program");
+    assert_eq!(w.app.session.mailbox.message(id).unwrap().flag, flagged);
+    // Asked now, it is the other mailbox's.
+    let get = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
+    let rows = w.answer(&get)["result"]["messages"].clone();
+    assert!(rows.as_array().unwrap().iter().any(|m| m["subject"] == "Of the other mailbox"), "{rows}");
+}
+
+/// A script that opens another mailbox itself goes on in that one.
+#[test]
+fn a_client_that_opens_another_mailbox_asks_of_that_one_next() {
+    let mut w = window();
+    let me = new_client();
+    let new = w.ask_own(me, "file.new", json!({}));
+    assert_eq!(w.answer(&new)["ok"], true);
+    let list = w.ask_own(me, "mail.list", json!({"folder": "inbox"}));
+    let answer = w.answer(&list);
+    assert_eq!((&answer["ok"], &answer["result"]["total"]), (&json!(true), &json!(0)), "{answer}");
+}
+
+/// A message is given at once while somebody's search runs; one with a very long text is read
+/// apart, and not given when it was deleted for good meanwhile.
+#[test]
+fn a_very_long_message_is_read_apart_and_a_short_one_at_once() {
+    let mut w = window();
+    let short = w.first();
+    let mut m = w.app.session.mailbox.message(short).unwrap().clone();
+    (m.id, m.message_id, m.original) = (0, "<long@example.org>".into(), None);
+    m.body.text = "A line of the long report.\n".repeat(60_000);
+    let long = w.app.session.mailbox.add_message(m).unwrap();
+    w.app.session.mailbox_changed();
+    let search = w.ask(new_client(), "mail.list", json!({"query": "report"}));
+    let get = w.ask(new_client(), "mail.get", json!({"id": short}));
+    let far = w.ask(new_client(), "mail.get", json!({"id": long}));
+    w.frame();
+    w.frame();
+    assert_eq!(get.try_recv().unwrap()["result"]["id"], short, "given on the window's thread");
+    assert!(far.try_recv().is_err());
+    assert_eq!(w.answer(&search)["ok"], true);
+    assert_eq!(w.answer(&far)["result"]["id"], long);
+    let far = w.ask(new_client(), "mail.get", json!({"id": long}));
+    w.frame();
+    w.app.session.run("mail.deletePermanently", &json!({"id": long})).unwrap();
+    assert_eq!(w.answer(&far)["ok"], false);
+}
+
+/// Nor is a message named that the owner deleted for good meanwhile, or an account's they removed.
+#[test]
+fn what_went_meanwhile_is_not_told_of() {
+    let mut w = window();
+    let id = w.first();
+    let reply = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
+    w.frame();
+    w.app.session.run("mail.deletePermanently", &json!({"id": id})).unwrap();
+    let answer = w.answer(&reply);
+    let rows = answer["result"]["messages"].as_array().unwrap();
+    assert!(!rows.is_empty() && rows.iter().all(|m| m["id"] != id), "{answer}");
+
+    let account = w.app.session.mailbox.message(rows[0]["id"].as_u64().unwrap()).unwrap().account;
+    let reply = w.ask(new_client(), "mail.list", json!({"query": "e"}));
+    w.frame();
+    w.app.session.run("account.remove", &json!({"id": account})).unwrap();
+    let answer = w.answer(&reply);
+    let rows = answer["result"]["messages"].as_array().cloned().unwrap_or_default();
+    let here = |m: &Value| m["id"].as_u64().is_some_and(|id| w.app.session.mailbox.message(id).is_some());
+    assert!(rows.iter().all(here), "{answer}");
+}
+
+/// The gate stands before what is read in the background as before anything else: what it
+/// refuses or asks the owner about never starts there.
+#[test]
+fn the_gate_is_asked_before_and_after() {
+    let mut w = window();
+    let file = std::env::temp_dir().join(format!("mailcraft-queue-{}.mbox", std::process::id()));
+    let export = json!({"id": w.app.session.view.folder, "path": file.to_string_lossy()});
+    let reply = w.ask(new_client(), "file.exportFolder", export.clone());
+    let refused = w.answer(&reply);
+    assert_eq!(refused["ok"], false, "agents don't name files: {refused}");
+    assert!(!file.exists());
+    assert!(!crate::agent_gate::runs_now(&w.app, "file.exportFolder", &export, &[]));
+    assert!(crate::agent_gate::runs_now(&w.app, "mail.list", &json!({}), &[]));
+    let id = w.first();
+    assert!(!crate::agent_gate::runs_now(&w.app, "mail.deletePermanently", &json!({"ids": [id]}), &[]));
+    // Asked about, as ever; and a list is answered meanwhile.
+    let delete = w.ask(new_client(), "mail.deletePermanently", json!({"ids": [id]}));
+    let list = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
+    assert_eq!(w.answer(&list)["ok"], true);
+    assert_eq!(w.app.asking.front().map(|a| a.class), Some(Class::Delete));
+    assert!(delete.try_recv().is_err());
+    crate::agent_gate::answer(&mut w.app, false);
+    assert_eq!(w.answer(&delete)["ok"], false);
+    assert!(w.app.session.mailbox.message(id).is_some());
+}

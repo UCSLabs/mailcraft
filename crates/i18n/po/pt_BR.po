@@ -11870,7 +11870,7 @@ msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "Os dados do MailCraft foram removidos: nada é enviado ou recebido"
 
 #. interface
-#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/control_queue.rs crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "MailCraft's data is being removed"
 msgstr "Os dados do MailCraft estão sendo removidos"

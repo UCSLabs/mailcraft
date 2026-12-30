@@ -18,6 +18,10 @@ use serde_json::Value;
 use crate::list::Row;
 use crate::{CmdError, Registry};
 
+mod reader;
+pub(crate) use reader::NOBODY_WAITS;
+pub use reader::{Bodies, Finished, Found, IN_BACKGROUND, Reader};
+
 /// Undo steps kept.
 const MAX_HISTORY: usize = 100;
 /// The most parts of one message looked for in the content folder when it is opened (#3255).
@@ -2176,6 +2180,12 @@ pub struct Session {
     /// [`Session::wake_words`].
     #[cfg(not(target_arch = "wasm32"))]
     words_parked: Option<(std::path::PathBuf, Vec<Id>, String)>,
+    /// In a copy made to read ([`Session::reader`]): the word index of the session it is a copy
+    /// of, which it answers from and never changes.
+    #[cfg(not(target_arch = "wasm32"))]
+    words_read: Option<crate::words::WordsRead>,
+    /// In such a copy: whether anybody still waits for what it works out ([`Reader::stop_when`]).
+    stop: Option<reader::Stop>,
 }
 
 /// Message `id` was `old` and is `new`, the same message with more or less of it in memory.
@@ -2309,7 +2319,16 @@ impl Session {
     /// A session that reads the time and the zone from `clock`. (The clock is there before the
     /// mailbox is looked at: what zone its times are in is settled by it, [`Session::settle_zone`].)
     pub fn with_clock(mailbox: Mailbox, clock: Clock) -> Self {
-        let mut s = Session {
+        let mut s = Session::bare(mailbox, clock, Arc::new(crate::cmd::registry()));
+        s.view.date = s.today();
+        s.normalize();
+        s.find_opaque_to_read_again();
+        s
+    }
+
+    /// A session on `mailbox` as it is, with nothing looked at yet ([`Session::with_clock`]).
+    fn bare(mailbox: Mailbox, clock: Clock, registry: Arc<Registry>) -> Self {
+        Session {
             signature_file: None,
             signature_file_warning: Default::default(),
             mailbox,
@@ -2329,7 +2348,7 @@ impl Session {
             compose_seq: 0,
             signature_edit: None,
             prefs: Prefs::default(),
-            registry: Arc::new(crate::cmd::registry()),
+            registry,
             key_set: crate::keys::KeySet::OUTLOOK,
             path: None,
             place: None,
@@ -2452,11 +2471,10 @@ impl Session {
             words_retiring: None,
             #[cfg(not(target_arch = "wasm32"))]
             words_parked: None,
-        };
-        s.view.date = s.today();
-        s.normalize();
-        s.find_opaque_to_read_again();
-        s
+            #[cfg(not(target_arch = "wasm32"))]
+            words_read: None,
+            stop: None,
+        }
     }
 
     /// Calendar servers (#209) as the desktop app has them, from what `MAILCRAFT_DAV` says: `0`
@@ -2976,7 +2994,11 @@ impl Session {
         // folders' own lists, and the list is built from them.)
         let _ = self.folder_counts();
         #[cfg(not(target_arch = "wasm32"))]
-        self.words_in_step(!mailcraft_model::search::Query::parse(&self.view.search).is_empty());
+        {
+            let search = self.view.search.clone();
+            let searches = !mailcraft_model::search::Query::parse(&search).is_empty();
+            self.words_in_step(searches.then_some(search.as_str()), true);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         let (decided, unverified) = self.search_words(&mut budget);
         #[cfg(target_arch = "wasm32")]
@@ -3085,13 +3107,16 @@ impl Session {
         (same || still()).then(|| (c.rows.clone(), same))
     }
 
-    /// Whether a search begun now has run past [`Session::search_time`] (never, in the browser,
+    /// Whether a search begun now has run past [`Session::search_time`], or nobody waits for it any
+    /// more ([`Reader::stop_when`]) (never, in the browser,
     /// which has no clock to time it by; nor when the deadline is past what the clock can say).
     pub(crate) fn search_clock(&self) -> impl Fn() -> bool + use<> {
         #[cfg(not(target_arch = "wasm32"))]
         let deadline = std::time::Instant::now().checked_add(self.search_time);
         #[cfg(not(target_arch = "wasm32"))]
-        let out = move || deadline.is_some_and(|d| std::time::Instant::now() >= d);
+        let stop = self.stop.clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        let out = move || deadline.is_some_and(|d| std::time::Instant::now() >= d) || stop.as_ref().is_some_and(|stop| stop());
         #[cfg(target_arch = "wasm32")]
         let out = || false;
         out
@@ -3497,11 +3522,13 @@ impl Session {
     /// Keep the word index of the mailbox file ([`crate::words`]) while [`Session::index_words`]
     /// is on and the mailbox is kept in a file: the one beside the file it is kept in now (read,
     /// and built where it lacks messages, in the background), brought in step with the mailbox
-    /// before a search is answered (`search`), when an account went, and when the background is
-    /// done.
+    /// before a search is answered (`search`, what is searched for), when an account went, and
+    /// when the background is done. A few messages it lacks are read into it here when `now`,
+    /// else in the background, as many are.
     #[cfg(not(target_arch = "wasm32"))]
-    fn words_in_step(&mut self, search: bool) {
-        if !self.retire_previous_words() {
+    fn words_in_step(&mut self, search: Option<&str>, now: bool) {
+        // (A copy made to read has the index of the session it is a copy of, and keeps none.)
+        if self.words_read.is_some() || !self.retire_previous_words() {
             return;
         }
         let Some(path) = self.path.clone().filter(|_| self.index_words) else {
@@ -3512,8 +3539,8 @@ impl Session {
             let account_gone = accounts.iter().any(|a| self.mailbox.account(*a).is_none());
             // The search left in the box when it was parked is answered without it (a rule or a
             // command working the list out again): only a new one brings it back (#2883 review).
-            let search = search && *searched != self.view.search;
-            if !search && !account_gone && *parked_path == path && self.words.is_none() {
+            let again = search.is_some_and(|search| *searched != search);
+            if !again && !account_gone && *parked_path == path && self.words.is_none() {
                 return;
             }
             self.words_parked = None;
@@ -3522,8 +3549,8 @@ impl Session {
             crate::words::Words::open(&path, self.mailbox.messages.values().filter(|m| crate::words::on_disk(&self.mailbox, m)).cloned().collect())
         });
         // Also once the background is done: what came while it read is looked at then.
-        if search || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
-            words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
+        if search.is_some() || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
+            words.in_step_when(&self.mailbox, &|m, budget| self.kept_text_within(m, budget), now);
         }
         self.words = Some(words);
     }
@@ -3546,13 +3573,34 @@ impl Session {
         use mailcraft_model::search::{Need, Read};
         let mut decided = std::collections::HashMap::new();
         let query = self.search_query();
-        let Some(words) = self.words.as_ref().filter(|_| !query.is_empty()) else { return (decided, 0) };
+        if query.is_empty() {
+            return (decided, 0);
+        }
         let mut verify: Vec<Id> = Vec::new();
         {
-            let guard = words.lock();
-            let Some(index) = guard.as_ref() else { return (decided, 0) };
-            let sets: Vec<Option<crate::words::Bits>> =
-                (0..query.len()).map(|i| query.words_of(i).map(|(fields, w)| index.matching(w, fields))).collect();
+            // The index is held only to ask it: which messages hold the words, and which of those
+            // in view it has, each as it is now. What must be looked at on the messages is looked
+            // at after, so that a search on another thread never has the window wait for it.
+            let asked = |index: &crate::words::Index| {
+                let sets: Vec<Option<crate::words::Bits>> =
+                    (0..query.len()).map(|i| query.words_of(i).map(|(fields, w)| index.matching(w, fields))).collect();
+                let has = |m: &Message| {
+                    let slot = index.slot_of(m.id)?;
+                    // (The window's own was brought in step with this very mailbox just before; a
+                    // copy's may have gone on since the copy was made.)
+                    let as_it_is = self.words_read.is_none()
+                        || self.mailbox.messages.get(&m.id).is_some_and(|m| index.seen(m) || index.current(m.id, crate::words::fingerprint(m)));
+                    as_it_is.then_some(slot)
+                };
+                (sets, crate::list::messages_in_view(self).filter_map(|m| has(m).map(|slot| (m, slot))).collect::<Vec<_>>())
+            };
+            let guard = match (&self.words, &self.words_read) {
+                (Some(words), _) => words.lock(),
+                (None, Some(words)) => words.lock(),
+                (None, None) => return (decided, 0),
+            };
+            let Some((sets, in_view)) = guard.as_ref().map(asked) else { return (decided, 0) };
+            drop(guard);
             // (The messages in view from the folders' own lists, counted before the search; a search
             // of every mailbox walks the messages in place, building no list at each letter, #2594.)
             // What the index says of term `i` for `m`; `unread_phrase`: a phrase was taken to be there.
@@ -3589,8 +3637,7 @@ impl Session {
             // Those whose HTML must be laid out to tell whether they have attachments: worked out
             // after the others, the newest first, as the list does with what it works out.
             let mut costly = Vec::new();
-            for m in crate::list::messages_in_view(self) {
-                let Some(slot) = index.slot_of(m.id) else { continue };
+            for (m, slot) in in_view {
                 let (unread_phrase, waits) = (Cell::new(false), Cell::new(false));
                 let read = |need: Need| {
                     waits.set(need.files);
@@ -3654,14 +3701,15 @@ impl Session {
         {
             self.words_parked = None;
             for _ in 0..8 {
-                self.words_in_step(false);
+                self.words_in_step(None, true);
                 if let Some(words) = &mut self.words_retiring {
                     words.wait();
-                    self.words_in_step(false);
+                    self.words_in_step(None, true);
                 }
                 let Some(words) = &mut self.words else { return };
                 words.wait();
-                self.words_in_step(true);
+                let search = self.view.search.clone();
+                self.words_in_step(Some(&search), true);
                 if self.words.as_ref().is_none_or(|w| !w.building()) {
                     return;
                 }
@@ -3692,7 +3740,7 @@ impl Session {
                 if accounts.iter().any(|a| self.mailbox.account(*a).is_none()) {
                     self.words_parked = None;
                     self.list_cache = None;
-                    self.words_in_step(false);
+                    self.words_in_step(None, true);
                 } else {
                     for a in &self.mailbox.accounts {
                         if !accounts.contains(&a.id) {
@@ -3743,6 +3791,10 @@ impl Session {
     fn words_finished(&self) -> u64 {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(words) = &self.words {
+            return words.finished();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(words) = &self.words_read {
             return words.finished();
         }
         0

@@ -72,6 +72,34 @@ fn undo_and_redo_that_bring_back_a_send_ask_for_send() {
     assert!(matches!(check(&s, "edit.redo", &json!({}), &[]), Verdict::Ask(Class::Send, _)));
 }
 
+/// Mail put into an Outbox and messages gone for good are found among what changed, wherever
+/// they are in the mailbox; what was in the Outbox before, or only changed, is neither.
+#[test]
+fn mail_sent_or_gone_oversteps() {
+    use mailcraft_model::{FolderKind, Message};
+    let mut before = sample().mailbox;
+    let account = before.default_account().unwrap().id;
+    let find = |mb: &mailcraft_model::Mailbox, kind| mb.folders.iter().find(|f| f.account == account && f.kind == kind).unwrap().id;
+    let (inbox, outbox) = (find(&before, FolderKind::Inbox), find(&before, FolderKind::Outbox));
+    let ids: Vec<_> =
+        (0..3_000).map(|i| before.add_message(Message { account, folder: inbox, date: 1_790_000_000 + i, ..Default::default() }).unwrap()).collect();
+    let waiting = before.add_message(Message { account, folder: outbox, ..Default::default() }).unwrap();
+    let draft = before.add_message(Message { account, folder: inbox, draft: true, ..Default::default() }).unwrap();
+    for id in [ids[0], ids[1_500], ids[2_999]] {
+        let mut after = before.clone();
+        after.message_mut(id).unwrap().read = true;
+        after.message_mut(waiting).unwrap().read = true;
+        after.messages.remove(&draft);
+        assert_eq!(overstep(&before, &after, &[]), None);
+        after.message_mut(id).unwrap().folder = outbox;
+        assert_eq!(overstep(&before, &after, &[]), Some(Class::Send));
+        assert_eq!(overstep(&before, &after, &[Class::Send]), None);
+        after.messages.remove(&id);
+        assert_eq!(overstep(&before, &after, &[]), Some(Class::Delete));
+        assert_eq!(overstep(&before, &after, &[Class::Delete]), None);
+    }
+}
+
 #[test]
 fn a_command_that_adds_a_send_oversteps() {
     let before = sample().mailbox;
