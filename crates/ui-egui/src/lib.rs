@@ -7182,10 +7182,16 @@ impl MailApp {
     /// their values put aside); a free text names subjects and folders in quotes that nothing
     /// here can be sure of, so of those the log has the count alone.
     fn note_problems_from(&mut self, source: &'static str, account: Id, errors: &[String], logged: Option<&[String]>, finished: bool) {
+        self.log_problems_from(source, account, errors.len(), logged, finished);
+        self.keep_sync_problems(account, errors);
+    }
+
+    /// [`MailApp::note_problems_from`] for `count` problems, but for keeping them.
+    fn log_problems_from(&mut self, source: &'static str, account: Id, count: usize, logged: Option<&[String]>, finished: bool) {
         // Mail's answers come piece by piece and its run ends with `finished`; another job's
         // answer is its whole run.
         let ends = finished || source != "mail";
-        if errors.is_empty() {
+        if count == 0 {
             if finished {
                 self.sync_problems.retain(|(a, ..)| *a != account);
             }
@@ -7197,31 +7203,21 @@ impl MailApp {
         }
         // The lines name subjects, addresses and folders: the log gets how many there were and,
         // for a text told with its values apart, each new text cut short (see `problem_log`).
-        log::warn!("send/receive, account {account} ({source}): {} problem(s) reported", errors.len());
+        log::warn!("send/receive, account {account} ({source}): {count} problem(s) reported");
         if let Some(logged) = logged {
             self.logged_problems.log_new(account, source, logged);
         }
         if ends {
             self.logged_problems.end_run(account, source);
         }
-        self.keep_sync_problems(account, errors);
     }
 
     /// [`MailApp::note_sync_problems`] for problems a host told as texts, to be said in the
-    /// interface's language (#872). It goes through that, which logs and keeps them in English,
-    /// and then puts the texts in place of the lines it kept. What is logged has every value of
-    /// the texts put aside.
+    /// interface's language (#872). What is logged has every value of the texts put aside.
     fn note_said_problems(&mut self, account: Id, errors: Vec<mailcraft_i18n::Text>, finished: bool) {
-        let english: Vec<String> = errors.iter().map(ToString::to_string).collect();
         let logged: Vec<String> = errors.iter().map(problem_log::masked).collect();
-        self.note_problems_from("mail", account, &english, Some(&logged), finished);
-        let Some((.., lines)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == account) else { return };
-        // (The newest lines are the last; of a very long run only the last ones were kept.)
-        let kept = errors.len().min(lines.len());
-        let from = lines.len() - kept;
-        for (slot, said) in lines[from..].iter_mut().zip(errors.into_iter().skip(english.len() - kept)) {
-            *slot = bounded_problem(said);
-        }
+        self.log_problems_from("mail", account, errors.len(), Some(&logged), finished);
+        self.keep_said_problems(account, errors);
     }
 
     /// Keep lines for the Send/Receive problems report without putting them in the log: what
@@ -7243,18 +7239,23 @@ impl MailApp {
         match self.sync_problems.iter_mut().find(|(a, ..)| *a == account) {
             Some((_, _, when, lines)) => {
                 *when = at;
-                // (By what is shown of it, whether as a text or as its words put together. Not what became
-                // of the owner's own changes, where each line is of another one, #209.)
+                // (Not what became of the owner's own changes, where each line is of another one, #209;
+                // nor are two of one run, which are of two messages, say.)
                 if !dav_contacts_job::is_said(account) {
-                    let words = |said: &mailcraft_i18n::Text| said.to_string().chars().take(MAX_PROBLEM).collect::<String>();
-                    let again: Vec<String> = problems.iter().map(words).collect();
-                    lines.retain(|line| !again.contains(&words(line)));
+                    let again: Vec<[String; 2]> = problems.iter().map(problem_words).collect();
+                    lines.retain(|line| {
+                        let [shown, english] = problem_words(line);
+                        !again.iter().any(|[s, e]| *s == shown || *e == english)
+                    });
                 }
                 lines.extend(problems);
                 let extra = lines.len().saturating_sub(60);
                 lines.drain(..extra);
             }
-            None => self.sync_problems.push((account, name, at, problems.into_iter().take(60).collect())),
+            None => {
+                let extra = problems.len().saturating_sub(60);
+                self.sync_problems.push((account, name, at, problems.into_iter().skip(extra).collect()));
+            }
         }
     }
 
@@ -8917,6 +8918,12 @@ fn owner_input(ctx: &egui::Context) -> bool {
 /// MailCraft's own words, and not too long.
 fn problem_line(said: &mailcraft_i18n::Text) -> String {
     said.in_lang(i18n::current()).chars().take(MAX_PROBLEM).collect()
+}
+
+/// What tells that two problems are the same: how each is shown, and its English. One may have come
+/// as a text and the other as words put together in either language.
+fn problem_words(said: &mailcraft_i18n::Text) -> [String; 2] {
+    [problem_line(said), said.to_string().chars().take(MAX_PROBLEM).collect()]
 }
 
 /// A problem not too long to keep: each value said as it is (a server's reason, a folder's name)

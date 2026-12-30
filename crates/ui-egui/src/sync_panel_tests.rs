@@ -347,7 +347,6 @@ fn a_round_fills_one_bar_and_long_words_keep_to_their_room() {
     assert!(said.min.x >= 0.0 && said.max.x <= 1100.0);
 }
 
-/// `syncProblems` opens the panel at the first problem, however far down its account is.
 /// A server out of reach for hours is one problem, whatever else a run said meanwhile (#3546).
 #[test]
 fn a_problem_every_run_says_again_is_there_once() {
@@ -371,8 +370,13 @@ fn a_problem_every_run_says_again_is_there_once() {
     }
     let (line, problems) = run(&[&away]);
     assert_eq!((line.as_str(), problems.len(), problems[1] == away), ("2 problems", 2, true));
+    // Two lines of one run are of two things (two messages of the same subject, say).
+    for _ in 0..2 {
+        assert_eq!(run(&[&away, &away]).1, [long[..600].to_string(), away.clone(), away.clone()]);
+    }
 }
 
+/// `syncProblems` opens the panel at the first problem, however far down its account is.
 #[test]
 fn sync_problems_opens_the_panel_at_the_first_problem() {
     let (mut a, _, _) = app();

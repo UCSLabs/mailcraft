@@ -148,8 +148,16 @@ fn a_problem_said_again_in_german_is_there_once() {
     finish(&mut a, id, &pipe, result.clone());
     assert_eq!(a.account_problem_lines(id), [NO_PASSWORD_DE]);
     assert_eq!(a.execute("ui.sync", json!({"account": id, "password": "invented-password"})).unwrap()["started"], true);
-    finish(&mut a, id, &pipe, result);
+    finish(&mut a, id, &pipe, result.clone());
     assert_eq!(a.account_problem_lines(id), [NO_PASSWORD_DE]);
+    // One that came as words, in the interface's language or in English, is the same.
+    for words in [NO_PASSWORD_DE, NO_PASSWORD_LINE] {
+        a.sync_problems.clear();
+        a.keep_sync_problems(id, &[words.to_string()]);
+        a.execute("ui.sync", json!({"account": id, "password": "invented-password"})).unwrap();
+        finish(&mut a, id, &pipe, result.clone());
+        assert_eq!(a.account_problem_lines(id), [NO_PASSWORD_DE]);
+    }
 }
 
 #[test]
