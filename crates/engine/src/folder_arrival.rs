@@ -54,6 +54,12 @@ pub(crate) struct FolderNews {
     at: HashMap<Id, String>,
 }
 
+/// The ids of those of `folders` whose server gave a count of 0, not none: asked of a listing as it
+/// came, for one held to its sizes no longer tells the two apart.
+pub(crate) fn said_empty<'a>(folders: impl IntoIterator<Item = &'a GraphFolder>) -> Vec<String> {
+    folders.into_iter().filter(|f| f.counted && f.total == 0).map(|f| f.id.clone()).collect()
+}
+
 impl FolderNews {
     /// What is known of the folder `key` of `account`, to be changed; `None` once more folders
     /// are known of than a server may list (or for a folder without a name).
@@ -120,6 +126,15 @@ impl FolderNews {
                 // (More than there was when it was read, or counted last: that is still to come.)
                 heard.due = folder.total > 0 && (heard.due || heard.count.map_or(heard.read, |before| folder.total > before));
                 heard.count = Some(folder.total);
+            }
+        }
+    }
+
+    /// The folders, by server id, that a server said have no message at all ([`said_empty`]).
+    pub(crate) fn emptied(&mut self, account: Id, folders: &[String]) {
+        for folder in folders {
+            if let Some(heard) = self.of(account, folder) {
+                (heard.count, heard.due) = (Some(0), false);
             }
         }
     }

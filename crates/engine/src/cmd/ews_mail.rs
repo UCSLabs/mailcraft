@@ -588,6 +588,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     result.check().map_err(|why| failed!("the result {why}", why = mailcraft_i18n::Arg::words(why)))?;
     let account = result.account;
     let name = receiving(&s.mailbox, account, &result.email, &result.url, &result.username)?;
+    let emptied = crate::folder_arrival::said_empty(result.folders.iter().flat_map(|f| &f.changed));
     let (mut result, cut) = ews_down::bounded(result);
     if ews_down::state_bytes_after(&s.mailbox, account, &result) > MAX_EWS_STATE_BYTES {
         // (The sync states kept for one account are held to a total, as one is held to a size: a
@@ -596,6 +597,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     // (Before the folders and the pages are taken out of it.)
     s.folder_news.take_ews(&result);
+    s.folder_news.emptied(account, &emptied);
     if s.file_is_current() {
         s.note_saved();
     }

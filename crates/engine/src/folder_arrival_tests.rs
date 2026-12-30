@@ -147,6 +147,8 @@ fn an_exchange_folder_says_how_many_wait_and_that_it_may_not_be_read() {
         named("in", "Inbox", FolderKind::Inbox, 0),
         named("plans", "Plans", FolderKind::Custom, 3478),
         named("pay", "Pay", FolderKind::Custom, 9),
+        named("none", "None", FolderKind::Custom, 0),
+        GraphFolder { counted: false, ..named("untold", "Untold", FolderKind::Custom, 0) },
     ];
     let base = || EwsMailResult { account: a, email: ME.into(), url: URL.into(), partial: true, ..Default::default() };
     s.sync_progress.begin(&[a]);
@@ -157,8 +159,10 @@ fn an_exchange_folder_says_how_many_wait_and_that_it_may_not_be_read() {
     let id = |s: &Session, server: &str| s.mailbox.folder_by_server(a, server).unwrap();
     let (inbox, plans, pay) = (id(&s, "in"), id(&s, "plans"), id(&s, "pay"));
     let all = |s: &mut Session| -> Vec<FolderArrival> { [inbox, plans, pay].map(|f| s.folder_arrival(f)).to_vec() };
-    // (An Exchange server's 0 is not taken for a count: the folder is known to be empty once it is read.)
-    assert_eq!(all(&mut s), [Waiting { on_server: 0 }, Waiting { on_server: 3478 }, Waiting { on_server: 9 }]);
+    assert_eq!(all(&mut s), [Settled, Waiting { on_server: 3478 }, Waiting { on_server: 9 }]);
+    // A count of 0 is one; a folder whose count the server left out is known to be empty once it is read.
+    let (none, untold) = (id(&s, "none"), id(&s, "untold"));
+    assert_eq!([none, untold].map(|f| s.folder_arrival(f)), [Settled, Waiting { on_server: 0 }]);
 
     let page = EwsMessagePage { folder: "plans".into(), state: "p1".into(), afresh: true, ..Default::default() };
     let progress = Some(GraphProgress { folder: "plans".into(), read: 0, total: 0, number: 2, folders: 3 });
@@ -187,6 +191,11 @@ fn an_exchange_page_that_is_left_out_reads_nothing() {
     let folders = Some(EwsFolderDeltas { changed: vec![plans(5)], afresh: true, ..Default::default() });
     take(&mut s, EwsMailResult { folders, hierarchy: "h1".into(), ..base() });
     let id = s.mailbox.folder_by_server(a, "plans").unwrap();
+    // It is emptied before it is read, and then has mail again.
+    let folders = |total| Some(EwsFolderDeltas { changed: vec![plans(total)], ..Default::default() });
+    take(&mut s, EwsMailResult { folders: folders(0), hierarchy: "h2".into(), ..base() });
+    assert_eq!(s.folder_arrival(id), Settled);
+    take(&mut s, EwsMailResult { folders: folders(5), hierarchy: "h3".into(), ..base() });
     // It goes on from a state the folder never had.
     let lost = EwsMessagePage { folder: "plans".into(), from: "p1".into(), state: "p2".into(), last: true, ..Default::default() };
     take(&mut s, EwsMailResult { pages: vec![lost], partial: false, ..base() });
@@ -258,9 +267,19 @@ fn a_zimbra_folder_listed_with_mail_isnt_empty_until_it_is_read() {
     let take = |s: &mut Session, result: ZimbraMailResult| {
         s.run("sync.applyZimbra", &json!({"result": result})).unwrap();
     };
-    let listing = Some(FolderListing { folders: vec![GraphFolder { id: "300".into(), ..plans(5) }], complete: true });
-    take(&mut s, ZimbraMailResult { listing, ..base() });
+    let listed = |total, counted| {
+        let folders = vec![GraphFolder { id: "300".into(), counted, ..plans(total) }];
+        ZimbraMailResult { listing: Some(FolderListing { folders, complete: true }), ..base() }
+    };
+    take(&mut s, listed(5, true));
     let id = s.mailbox.folder_by_server(a, "300").unwrap();
+    assert_eq!(s.folder_arrival(id), NotYet { on_server: 5 });
+    // (A count the server left out is none; one of 0 is one.)
+    take(&mut s, listed(0, false));
+    assert_eq!(s.folder_arrival(id), NotYet { on_server: 5 });
+    take(&mut s, listed(0, true));
+    assert_eq!(s.folder_arrival(id), Settled);
+    take(&mut s, listed(5, true));
     assert_eq!(s.folder_arrival(id), NotYet { on_server: 5 });
     let page = ZimbraMessagePage { folder: "300".into(), afresh: true, last: true, ..Default::default() };
     take(&mut s, ZimbraMailResult { pages: vec![page], ..base() });
