@@ -3999,6 +3999,7 @@ dependencies = [
  "mailcraft-i18n",
  "proptest",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]

@@ -14,6 +14,8 @@ mailcraft-i18n = { workspace = true }
 log = { workspace = true }
 # The reasons a server gives for refusing an OAUTHBEARER sign-in come as JSON (RFC 7628 §3.2.2).
 serde_json = { workspace = true }
+# Copies of a password or token made for a sign-in are overwritten when they are let go of.
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
 proptest = { workspace = true }

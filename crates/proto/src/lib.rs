@@ -15,6 +15,7 @@
 use std::fmt;
 
 use mailcraft_i18n::{Arg, Text, said};
+use zeroize::Zeroizing;
 
 pub mod imap;
 mod line;
@@ -122,7 +123,7 @@ impl std::error::Error for ProtoError {}
 
 /// What SASL XOAUTH2 sends, in base64: `user=<user>^Aauth=Bearer <token>^A^A`, where `^A` is the
 /// byte 0x01. A name or a token that would break out of that, or of the line it goes on, is refused.
-pub(crate) fn xoauth2(user: &str, token: &str) -> Result<String, ProtoError> {
+pub(crate) fn xoauth2(user: &str, token: &str) -> Result<Zeroizing<String>, ProtoError> {
     if token.is_empty() {
         return Err(ProtoError::Unsent(said!("there is no access token to sign in with")));
     }
@@ -133,17 +134,35 @@ pub(crate) fn xoauth2(user: &str, token: &str) -> Result<String, ProtoError> {
     if user.len().saturating_add(token.len()) > MAX_XOAUTH2 {
         return Err(ProtoError::Unsent(said!("the user name or access token is too long to be sent")));
     }
-    Ok(mailcraft_charset::base64::STANDARD.encode(format!("user={user}\x01auth=Bearer {token}\x01\x01")))
+    Ok(encoded(&["user=", user, "\x01auth=Bearer ", token, "\x01\x01"]))
 }
 
-/// What must never be shown: the password or access token and every form it was sent in.
+/// `parts` one after the other, overwritten when let go of. Its room is taken once: a text that
+/// grows (as `format!`'s does) moves, and leaves what it held behind in memory.
+pub(crate) fn joined(parts: &[&str]) -> Zeroizing<String> {
+    let len = parts.iter().map(|part| part.len()).fold(0usize, usize::saturating_add);
+    let mut out = Zeroizing::new(String::with_capacity(len));
+    for part in parts {
+        out.push_str(part);
+    }
+    out
+}
+
+/// `parts` one after the other in base64, as a sign-in sends them; both forms are overwritten when
+/// let go of. (The encoder takes its room once, too.)
+pub(crate) fn encoded(parts: &[&str]) -> Zeroizing<String> {
+    Zeroizing::new(mailcraft_charset::base64::STANDARD.encode(joined(parts).as_bytes()))
+}
+
+/// What must never be shown: the password or access token and every form it was sent in. Each is
+/// overwritten when the session is let go of.
 #[derive(Clone, Default)]
-pub(crate) struct Secrets(Vec<String>);
+pub(crate) struct Secrets(Vec<Zeroizing<String>>);
 
 impl Secrets {
     pub(crate) fn add(&mut self, secret: &str) {
-        if !secret.is_empty() && !self.0.iter().any(|s| s == secret) {
-            self.0.push(secret.to_string());
+        if !secret.is_empty() && !self.0.iter().any(|s| s.as_str() == secret) {
+            self.0.push(Zeroizing::new(secret.to_string()));
             // Longest first, so a secret inside another one can't leave a piece behind.
             self.0.sort_by_key(|s| std::cmp::Reverse(s.len()));
         }
@@ -257,11 +276,11 @@ mod tests {
 
     #[test]
     fn the_xoauth2_response_is_user_and_bearer_token_between_control_a() {
-        let decoded = |payload: String| mailcraft_charset::base64::STANDARD.decode(payload).unwrap();
+        let decoded = |payload: Zeroizing<String>| mailcraft_charset::base64::STANDARD.decode(payload.as_str()).unwrap();
         assert_eq!(decoded(xoauth2("ada@example.org", "tok.en-123").unwrap()), b"user=ada@example.org\x01auth=Bearer tok.en-123\x01\x01");
         // The example of the mechanism's description.
         assert_eq!(
-            xoauth2("someuser@example.com", "ya29.vF9dft4qmTc2Nvb3RlckBhdHRhdmlzdGEuY29tCg").unwrap(),
+            xoauth2("someuser@example.com", "ya29.vF9dft4qmTc2Nvb3RlckBhdHRhdmlzdGEuY29tCg").unwrap().as_str(),
             "dXNlcj1zb21ldXNlckBleGFtcGxlLmNvbQFhdXRoPUJlYXJlciB5YTI5LnZGOWRmdDRxbVRjMk52YjNSbGNrQmhkSFJoZG1semRHRXVZMjl0Q2cBAQ=="
         );
         assert_eq!(decoded(xoauth2("ädä", "t").unwrap()), "user=ädä\x01auth=Bearer t\x01\x01".as_bytes());

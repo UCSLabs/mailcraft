@@ -18,12 +18,11 @@ mod parse;
 
 use std::io::{Read, Write};
 
-use mailcraft_charset::base64::STANDARD;
-
 use crate::line::Wire;
-use crate::{ProtoError, Secrets, for_trace, tidy, xoauth2};
+use crate::{ProtoError, Secrets, encoded, for_trace, tidy, xoauth2};
 use mailcraft_i18n::said;
 use parse::{MAX_RESPONSE, MAX_STRING, Token, read_response};
+use zeroize::Zeroizing;
 
 /// Most lines of data one command may bring (a listing of scripts, the capabilities).
 const MAX_DATA_LINES: usize = 1_000;
@@ -298,7 +297,7 @@ impl<S: Read + Write> ManageSieve<S> {
             return Err(ProtoError::SignInBusy(said!("the server offers no way to sign in with a password")));
         }
         self.secrets.add(password);
-        let response = STANDARD.encode(format!("\0{user}\0{password}"));
+        let response = encoded(&["\0", user, "\0", password]);
         self.secrets.add(&response);
         self.sasl("PLAIN", &response, None).map_err(|e| asked_more(e, said!("the server asked for more than a user name and password")))
     }
@@ -338,10 +337,7 @@ impl<S: Read + Write> ManageSieve<S> {
     /// with `after_challenge` (when the mechanism has a way to ask for the verdict), else the
     /// exchange is cancelled with `"*"`.
     fn sasl(&mut self, mechanism: &str, response: &str, after_challenge: Option<&str>) -> Result<(), ProtoError> {
-        let mut line = format!("AUTHENTICATE \"{mechanism}\" ").into_bytes();
-        line.extend_from_slice(&string(response.as_bytes()));
-        line.extend_from_slice(b"\r\n");
-        self.send(&line, &format!("AUTHENTICATE \"{mechanism}\" ***"))?;
+        self.send(&sign_in_line(mechanism, response), &format!("AUTHENTICATE \"{mechanism}\" ***"))?;
         let mut answered = false;
         for _ in 0..MAX_SASL_ROUNDS {
             match self.next()? {
@@ -859,6 +855,19 @@ fn script_literal(script: &str) -> Result<Vec<u8>, ProtoError> {
     Ok(literal(script.as_bytes()))
 }
 
+/// `AUTHENTICATE "<mechanism>" "<initial response>"`: it holds the password or token, so it is
+/// overwritten when let go of, and its room is taken once, for the reason [`crate::joined`] has.
+fn sign_in_line(mechanism: &str, response: &str) -> Zeroizing<Vec<u8>> {
+    let response = Zeroizing::new(string(response.as_bytes()));
+    let parts: [&[u8]; 5] = [b"AUTHENTICATE \"", mechanism.as_bytes(), b"\" ", &response, b"\r\n"];
+    let len = parts.iter().map(|part| part.len()).fold(0usize, usize::saturating_add);
+    let mut line = Zeroizing::new(Vec::with_capacity(len));
+    for part in parts {
+        line.extend_from_slice(part);
+    }
+    line
+}
+
 /// A string as the client sends it: in quotes (with `"` and `\` escaped) when it is short (at
 /// most [`MAX_QUOTED`] octets between the quotes, escapes counted) and has no line break or NUL,
 /// else as a literal of the bytes as they are.
@@ -866,7 +875,7 @@ pub(crate) fn string(bytes: &[u8]) -> Vec<u8> {
     // The limit is on what goes between the quotes, escapes and all.
     let escapes = bytes.iter().filter(|b| matches!(b, b'"' | b'\\')).count();
     if bytes.len().saturating_add(escapes) <= MAX_QUOTED && !bytes.iter().any(|b| matches!(b, b'\r' | b'\n' | 0)) {
-        let mut out = Vec::with_capacity(bytes.len().saturating_add(8));
+        let mut out = Vec::with_capacity(bytes.len().saturating_add(escapes).saturating_add(2));
         out.push(b'"');
         for &b in bytes {
             if matches!(b, b'"' | b'\\') {
@@ -890,12 +899,12 @@ fn literal(bytes: &[u8]) -> Vec<u8> {
 
 /// What SASL OAUTHBEARER sends (RFC 7628 §3.1), in base64: the GS2 header with the user, then
 /// the bearer token, between `^A`s. A name or a token that would break out of that is refused.
-pub(crate) fn oauthbearer(user: &str, token: &str) -> Result<String, ProtoError> {
+pub(crate) fn oauthbearer(user: &str, token: &str) -> Result<Zeroizing<String>, ProtoError> {
     // The same checks as XOAUTH2's: no ^A, line break or NUL in either, and not too long.
     xoauth2(user, token)?;
     // In the GS2 header `,` and `=` are written `=2C` and `=3D` (RFC 5801 §4).
     let user = user.replace('=', "=3D").replace(',', "=2C");
-    Ok(STANDARD.encode(format!("n,a={user},\x01auth=Bearer {token}\x01\x01")))
+    Ok(encoded(&["n,a=", &user, ",\x01auth=Bearer ", token, "\x01\x01"]))
 }
 
 #[cfg(test)]
@@ -903,3 +912,6 @@ mod tests;
 
 #[cfg(test)]
 mod limits_tests;
+
+#[cfg(test)]
+mod wiped_tests;

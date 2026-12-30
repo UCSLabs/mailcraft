@@ -158,7 +158,7 @@ const TOKEN: &str = "tok.en-123";
 
 /// What goes out for `ada@example.org` with [`TOKEN`].
 fn bearer() -> String {
-    let payload = xoauth2("ada@example.org", TOKEN).unwrap();
+    let payload = xoauth2("ada@example.org", TOKEN).unwrap().to_string();
     assert_eq!(payload, "dXNlcj1hZGFAZXhhbXBsZS5vcmcBYXV0aD1CZWFyZXIgdG9rLmVuLTEyMwEB");
     payload
 }

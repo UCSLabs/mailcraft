@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::script::{Broken, Script};
+use mailcraft_charset::base64::STANDARD;
 
 const GREETING: &str = "\"IMPLEMENTATION\" \"Example Sieve 1.0\"\r\n\"SASL\" \"PLAIN OAUTHBEARER xoauth2\"\r\n\"SIEVE\" \"fileinto Vacation imap4flags date relational copy\"\r\n\"STARTTLS\"\r\n\"VERSION\" \"1.0\"\r\n\"MAXREDIRECTS\" \"4\"\r\n\"OWNER\" \"ada@example.org\"\r\nOK \"Ready.\"\r\n";
 
@@ -149,7 +150,7 @@ fn xoauth2_when_oauthbearer_isnt_offered() {
     let mut sieve = ManageSieve::connect(&mut s).unwrap();
     sieve.authenticate_token("ada@example.org", "tok.en").unwrap();
     assert!(sieve.is_authenticated());
-    let payload = xoauth2("ada@example.org", "tok.en").unwrap();
+    let payload = xoauth2("ada@example.org", "tok.en").unwrap().to_string();
     assert!(s.sent().contains(&format!("AUTHENTICATE \"XOAUTH2\" \"{payload}\"")), "{}", s.sent());
 }
 
@@ -159,13 +160,13 @@ fn a_long_token_goes_as_a_literal() {
     let mut s = Script::new("\"SASL\" \"XOAUTH2\"\r\nOK\r\nOK\r\n");
     let mut sieve = ManageSieve::connect(&mut s).unwrap();
     sieve.authenticate_xoauth2("ada@example.org", &token).unwrap();
-    let payload = xoauth2("ada@example.org", &token).unwrap();
+    let payload = xoauth2("ada@example.org", &token).unwrap().to_string();
     assert!(s.sent().contains(&format!("AUTHENTICATE \"XOAUTH2\" {{{}+}}\r\n{payload}\r\n", payload.len())), "{}", s.sent());
 }
 
 #[test]
 fn the_oauthbearer_header_escapes_the_user() {
-    let decoded = |payload: String| String::from_utf8(STANDARD.decode(payload).unwrap()).unwrap();
+    let decoded = |payload: zeroize::Zeroizing<String>| String::from_utf8(STANDARD.decode(payload.as_str()).unwrap()).unwrap();
     assert_eq!(decoded(oauthbearer("a,b=c@example.org", "t").unwrap()), "n,a=a=2Cb=3Dc@example.org,\x01auth=Bearer t\x01\x01");
     for (user, token) in [("ada\x01", "t"), ("ada", "t\r\n"), ("ada", "")] {
         assert!(matches!(oauthbearer(user, token), Err(ProtoError::Unsent(_))), "{user:?} {token:?}");
