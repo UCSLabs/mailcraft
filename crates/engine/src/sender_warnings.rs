@@ -128,7 +128,7 @@ impl Known {
         let outgoing: HashSet<Id> =
             mailbox.folders.iter().filter(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox)).map(|f| f.id).collect();
         let servers: Vec<(Id, String)> =
-            mailbox.accounts.iter().filter_map(|a| a.incoming.as_ref().map(|server| (a.id, server.host.clone()))).collect();
+            mailbox.account_rows().iter().filter_map(|a| a.incoming.as_ref().map(|server| (a.id, server.host.clone()))).collect();
         // Other folders the mail went out from, other servers it came from, or another mailbox:
         // every chunk read again.
         if outgoing != self.outgoing || servers != self.servers || other {
