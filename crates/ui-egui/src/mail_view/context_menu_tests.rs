@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The card look's menu of a message (a right click on its row), as the design has it: the quick
 //! actions in a row at its top, the categories under Categorize with a heading, Messages from
-//! Sender under Find Related and More Actions, Forward as Attachment under More Actions; each item
-//! runs what the classic look's runs, and each has a name. The classic look keeps its own menu.
+//! Sender under Find Related and More Actions, Forward as Attachment under More Actions, the times
+//! under Snooze; each item runs what the classic look's runs, and each has a name. The classic look
+//! keeps its own menu.
 
 use egui::PointerButton;
 use egui::accesskit::Role;
@@ -193,4 +194,26 @@ fn the_classic_look_keeps_its_menu() {
         buttons(&w, "More Actions").is_empty()
             && buttons(&w, "Find Related").iter().all(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Find Related Messages")))
     );
+}
+
+/// Snooze is a submenu with the times of Home › Snooze, and a snoozed message has Return Now.
+#[test]
+fn a_message_is_snoozed_and_returned_from_the_menu() {
+    let mut w = window("light");
+    let id = mockups(&w);
+    right_click(&mut w, id);
+    assert!(buttons(&w, "Return Now").is_empty(), "nothing waits");
+    open(&mut w, "Snooze");
+    button(&w, "Tomorrow").click();
+    w.run_steps(4);
+    let waits = |w: &Window| w.state().session.mailbox.message(id).and_then(|m| m.snooze).is_some_and(|z| z.waiting());
+    assert!(waits(&w));
+    let mb = &w.state().session.mailbox;
+    let folder = mb.snoozed_folder(mb.message(id).unwrap().account).unwrap();
+    w.state_mut().run("folder.select", json!({"id": folder})).unwrap();
+    w.run_steps(3);
+    right_click(&mut w, id);
+    button(&w, "Return Now").click();
+    w.run_steps(4);
+    assert!(!waits(&w));
 }

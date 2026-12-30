@@ -37,8 +37,8 @@ pub(super) const SIZE: [f32; 2] = [980.0, 720.0];
 /// The tabs of its ribbon, in order.
 pub(crate) const TABS: [&str; 5] = ["Message", "Insert", "Options", "Format Text", "Review"];
 
-/// The card look's, as the design has them: Format (Format Text) before Options, and Review's
-/// proofing on Format.
+/// The card look's, as the design has them: Format Text before Options, and Review's proofing on
+/// it.
 pub(crate) const CARD_TABS: [&str; 4] = ["Message", "Insert", "Format Text", "Options"];
 
 /// The tabs of its ribbon as the window looks now.
@@ -532,9 +532,8 @@ fn run_keys(app: &mut MailApp, ctx: &egui::Context) {
             continue;
         }
         let combo = crate::keys::combo(modifiers, name);
-        let bound = |c: &&mailcraft_engine::CommandSpec| {
-            c.writing && !c.shortcut.is_empty() && c.shortcut.split(" / ").any(|k| k.eq_ignore_ascii_case(&combo) && k != "Escape")
-        };
+        let keys = app.session.key_set();
+        let bound = |c: &&mailcraft_engine::CommandSpec| c.writing && combo != "Escape" && keys.has(c, &combo);
         let found = app.session.registry.all().iter().filter(bound).find(|c| (c.enabled)(&app.session).is_none()).map(|c| c.id);
         if let Some(id) = found {
             ctx.input_mut(|i| {

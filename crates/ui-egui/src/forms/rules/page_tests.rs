@@ -894,3 +894,42 @@ fn run_rules_now_runs_the_chosen_accounts_rules_over_that_accounts_mail() {
     h.run_steps(3);
     assert!(read(&h, archived) && !read(&h, in_a));
 }
+
+/// In the card look the dialog is one card, as the others are: its title starts its first line,
+/// with no band behind it, its × ends that line, and its background moves it. Classic Light keeps
+/// the title band.
+#[test]
+fn the_rules_dialog_has_no_title_band_in_the_card_look() {
+    for (theme, cards) in [("light", true), ("dark", true), ("classicLight", false)] {
+        let mut h = window(&["Alpha"]);
+        h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+        h.run_steps(4);
+        let place = |h: &Harness<'_, MailApp>| h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap();
+        let rect = place(&h);
+        // (The title band's own is painted, not a label; the ribbon has a Rules button too.)
+        let title = h.query_by_role_and_label(egui::accesskit::Role::Label, "Rules").map(|n| n.rect());
+        assert_eq!(title.is_some(), cards, "{theme}: the title at {title:?}");
+        if let Some(title) = title {
+            assert!(title.min.x - rect.min.x < 40.0, "{theme}: the title at {title:?} in {rect:?}");
+            let from = egui::pos2(rect.center().x, title.center().y);
+            let press =
+                |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+            h.input_mut().events.push(egui::Event::PointerMoved(from));
+            h.run_steps(2);
+            h.input_mut().events.push(press(from, true));
+            h.run_steps(2);
+            h.input_mut().events.push(egui::Event::PointerMoved(from + egui::vec2(30.0, 0.0)));
+            h.run_steps(2);
+            h.input_mut().events.push(press(from + egui::vec2(30.0, 0.0), false));
+            h.run_steps(3);
+            let moved = place(&h);
+            assert!(
+                (moved.min.x - rect.min.x - 30.0).abs() < 1.0 && (moved.size() - rect.size()).length() < 1.0,
+                "{theme}: {rect:?}, then {moved:?}"
+            );
+        }
+        h.get_by_label("Close window").click();
+        h.run_steps(3);
+        assert!(h.state().dialog.is_none(), "{theme}: its × closes it");
+    }
+}

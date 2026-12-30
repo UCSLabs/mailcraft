@@ -170,14 +170,14 @@ fn a_run_cut_short_has_no_tick() {
     assert!(!super::sync_went_well(h.state(), &ctx), "no tick beside it");
 }
 
-/// The title row measures its tabs by the names it shows: while a message is being written in the
-/// card look, Format Text is "Format" there, and a tab measured by its longer name would take the
-/// narrow layout (without Undo and Redo) where it isn't needed.
+/// The title row measures its tabs as it lays them out, so that it takes the narrow layout
+/// (without Undo and Redo) only where it is needed, a message being written's tabs included.
 #[test]
 fn the_title_tabs_are_measured_by_the_names_they_show() {
     let mut h = testing::window("view.mail");
     h.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
     h.state_mut().execute("mail.new", json!({})).unwrap();
+    h.set_size(egui::vec2(1400.0, 760.0));
     h.run_steps(4);
     let tabs = crate::ribbon::tabs(h.state());
     assert!(tabs.contains(&"Format Text"), "{tabs:?}");
@@ -213,4 +213,27 @@ fn a_wider_window_keeps_the_search_box_with_the_modules_at_the_foot() {
         }
     }
     assert!(first_shown.is_some_and(|w| w <= 900), "the search box from {first_shown:?} points");
+}
+
+/// Search commands (#712) is in the card look's title row, where the row of tabs that has it in
+/// Classic Light isn't there; in a narrow window it gives way before the search box does.
+#[test]
+fn the_title_row_has_search_commands() {
+    for theme in ["light", "dark"] {
+        let mut h = testing::window("view.mail");
+        let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+        h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+        h.set_size(egui::vec2(1280.0, 760.0));
+        h.run_steps(4);
+        let button = h.state().hit.rect("ribbonSearch", 0).expect("Search commands");
+        let search = h.state().hit.rect("searchBox", 0).expect("the search box");
+        assert!((button.center().y - search.center().y).abs() < 1.0 && button.min.x > search.max.x, "{theme}: {button:?}, the box at {search:?}");
+        testing::click(&mut h, button.center(), egui::PointerButton::Primary, 1);
+        assert!(testing::dialog(&h) == Some("commands"), "{theme}: it opens Search Commands");
+        h.state_mut().dialog = None;
+        h.set_size(egui::vec2(700.0, 760.0));
+        h.run_steps(4);
+        assert!(h.state().hit.rect("ribbonSearch", 0).is_none(), "{theme}: it gives way in a narrow window");
+        assert!(h.state().search_box_shown, "{theme}: the search box stays");
+    }
 }

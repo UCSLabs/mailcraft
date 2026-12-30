@@ -73,6 +73,8 @@ pub enum Dialog {
     /// Delay Delivery, Send Later and Change Send Time (#950): a date and a time; runs
     /// `compose.delay`, `compose.sendLater` or `mail.setSendTime`.
     SendLater(crate::send_later::Ask),
+    /// Snooze › Choose a date and time… (#949); runs `mail.snooze`.
+    Snooze(crate::snooze::Ask),
     /// The password of an account's calendar servers (#209).
     DavPassword(Box<crate::dav_password_ask::DavPasswordAsk>),
     /// Where an account's calendars and contacts are kept (#209).
@@ -383,6 +385,7 @@ impl Dialog {
             Dialog::AddReminder(d) => d.name(),
             Dialog::ReplyTo { .. } => "replyTo",
             Dialog::SendLater(d) => d.name(),
+            Dialog::Snooze(d) => d.name(),
             Dialog::DavPassword(d) => d.name(),
             Dialog::DavSettings(d) => d.name(),
             Dialog::SharedMailbox { .. } => "sharedMailbox",
@@ -581,6 +584,10 @@ impl Dialog {
 /// a meeting (`proposeTime`, `forwardMeeting`, `proposals`) and Folder Properties
 /// (`folderProperties`).
 pub(crate) fn open_dialog(app: &mut MailApp, name: &str, params: &Value) -> Option<Dialog> {
+    // (Its own way in: what Snooze acts on is worked out from the list.)
+    if name == "snooze" {
+        return crate::snooze::Ask::open(app).map(Dialog::Snooze);
+    }
     if name == "folderProperties" {
         return crate::folder_properties::FolderProperties::open(app, params).map(|d| Dialog::FolderProperties(Box::new(d)));
     }
@@ -2404,6 +2411,7 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         // (#1176).
         // The dialog moves the selection, so a call that names messages (`id`, `ids`, even as
         // null) isn't sent there: it runs, and is refused for want of a folder.
+        "mail.snooze" if !has("until") && !names_messages => Some("snooze"),
         "mail.move" if !has("folder") && !names_messages => Some("moveItems"),
         "mail.copy" if !has("folder") && !names_messages => Some("copyItems"),
         "compose.attachItem" if !has("id") => Some("attachItem"),
@@ -2626,6 +2634,41 @@ pub(crate) fn window_at(ctx: &egui::Context, title: &str, width: f32, at: impl F
     window_put(ctx, id, true, (title, true), width, |window| window.movable(false).current_pos(at), add)
 }
 
+/// The frame of a dialog in the card look: one card, in the panes' colour to its edges.
+fn card_frame(ctx: &egui::Context, t: &Tokens) -> egui::Frame {
+    egui::Frame::window(&ctx.global_style()).fill(t.surface).inner_margin(egui::Margin { left: 16, right: 8, top: 8, bottom: 10 })
+}
+
+/// The first line of a dialog in the card look: its title (when it has one), as high as the button
+/// that closes it.
+fn card_head(ui: &mut Ui, t: &Tokens, title: Option<&str>) -> egui::Rect {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.allocate_exact_size(vec2(0.0, 24.0), egui::Sense::hover());
+        if let Some(title) = title {
+            ui.label(egui::RichText::new(title).font(semibold(16.0)).color(t.text));
+        }
+    })
+    .response
+    .rect
+}
+
+/// The button that closes a dialog in the card look, at the end (`right`) of its first line.
+/// Whether it was clicked.
+fn card_close(ui: &mut Ui, t: &Tokens, right: f32, middle: f32) -> bool {
+    let r = egui::Rect::from_center_size(egui::pos2(right - 12.0, middle), vec2(24.0, 24.0));
+    let resp = ui.interact(r, close_id(), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
+    if resp.hovered() {
+        ui.painter().rect_filled(r, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    }
+    if resp.has_focus() {
+        ui.painter().rect_stroke(r, f32::from(t.control_radius), egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+    }
+    crate::icons::paint(ui.painter(), egui::Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "close", t.icon, t.icon);
+    resp.on_hover_text(tl!("Close")).clicked()
+}
+
 /// The frame of [`window_with`], [`window_in`] and [`window_at`], put in its place by `put`.
 fn window_put(
     ctx: &egui::Context,
@@ -2653,19 +2696,10 @@ fn window_put(
             .default_width(width)
             .min_width(width)
             .max_width(width)
-            .frame(egui::Frame::window(&ctx.global_style()).fill(t.surface).inner_margin(egui::Margin { left: 16, right: 8, top: 8, bottom: 10 }));
+            .frame(card_frame(ctx, &t));
         put(window).show(ctx, |ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            // Its first line: its title (when it has one), as high as the button that closes it.
-            let head = ui
-                .horizontal(|ui| {
-                    ui.allocate_exact_size(vec2(0.0, 24.0), egui::Sense::hover());
-                    if titled {
-                        ui.label(egui::RichText::new(title).font(semibold(16.0)).color(t.text));
-                    }
-                })
-                .response
-                .rect;
+            let head = card_head(ui, &t, titled.then_some(title));
             if !closable {
                 ui.set_max_width(width);
                 add(ui);
@@ -2676,17 +2710,7 @@ fn window_put(
             // first, so that the keyboard comes to it first.
             let reach = ui.scope_id().with("dialog_reach");
             let right = ui.data(|d| d.get_temp::<f32>(reach)).unwrap_or(head.max.x).max(head.max.x);
-            let r = egui::Rect::from_center_size(egui::pos2(right - 12.0, head.center().y), vec2(24.0, 24.0));
-            let resp = ui.interact(r, close_id(), egui::Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
-            if resp.hovered() {
-                ui.painter().rect_filled(r, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
-            }
-            if resp.has_focus() {
-                ui.painter().rect_stroke(r, f32::from(t.control_radius), egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
-            }
-            crate::icons::paint(ui.painter(), egui::Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "close", t.icon, t.icon);
-            if resp.on_hover_text(tl!("Close")).clicked() {
+            if card_close(ui, &t, right, head.center().y) {
                 open = false;
                 return;
             }
@@ -2733,8 +2757,9 @@ pub(crate) fn sized_layer(name: &str) -> egui::LayerId {
     egui::LayerId::new(egui::Order::Middle, egui::Id::unique(("sized_dialog", name)))
 }
 
-/// A dialog the owner moves by its title and makes larger or smaller by its edges and corners
-/// (Rules, as Outlook's Rules and Alerts is): it opens in the middle at `size` (0 for `own`, and
+/// A dialog the owner moves by its title (in the card look, which has no title band, by its
+/// background) and makes larger or smaller by its edges and corners (Rules, as Outlook's Rules
+/// and Alerts is): it opens in the middle at `size` (0 for `own`, and
 /// never larger than the window), and what it holds fills it ([`crate::forms::kit::Host`]).
 /// Returns whether it is still open, and the size to keep when the owner has just made it
 /// another by an edge or a corner: what is shown on a side they dragged, and `size` on a side they
@@ -2755,9 +2780,11 @@ pub(crate) fn sized_window(
     let min = vec2(SIZED_MIN[0], SIZED_MIN[1]).min(screen.size() - vec2(24.0, 24.0)).max(vec2(240.0, 160.0));
     let wanted = vec2(if size.x > 0.0 { size.x } else { own.x }, if size.y > 0.0 { size.y } else { own.y });
     let size = wanted.min(screen.size() - vec2(24.0, 48.0)).max(min);
-    let shown = egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
-        .id(id)
-        .open(&mut open)
+    let t = Tokens::get(ctx);
+    let mut closed = false;
+    let window = egui::Window::new(egui::RichText::new(title).font(semibold(14.0))).id(id);
+    let window = if t.cards { window.title_bar(false).frame(card_frame(ctx, &t)) } else { window.open(&mut open) };
+    let shown = window
         .collapsible(false)
         .resizable(true)
         .constrain(true)
@@ -2767,6 +2794,10 @@ pub(crate) fn sized_window(
         .min_size(min)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            if t.cards {
+                let head = card_head(ui, &t, Some(title));
+                closed = card_close(ui, &t, ui.max_rect().max.x, head.center().y);
+            }
             crate::forms::kit::hosted(crate::forms::kit::Host { id: 0, fill: true }, || add(ui));
         });
     let outer = shown.map(|r| r.response.rect.size());
@@ -2808,7 +2839,7 @@ pub(crate) fn sized_window(
     if let Some(now) = outer.filter(|_| !sizing) {
         ctx.data_mut(|d| d.insert_temp(start_id, (now, kept, screen.size())));
     }
-    (open, resized)
+    (open && !closed, resized)
 }
 
 /// A row of buttons along the right edge, one button high and no more. (A right-to-left layout
@@ -3064,6 +3095,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         }
         Dialog::SendLater(d) => {
             if matches!(crate::send_later::show(ctx, d, app, &t, enter), crate::send_later::Outcome::Close) {
+                close = true;
+            }
+        }
+        Dialog::Snooze(d) => {
+            if matches!(crate::snooze::show(ctx, d, app, &t, enter), crate::snooze::Outcome::Close) {
                 close = true;
             }
         }

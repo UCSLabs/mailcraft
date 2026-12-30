@@ -946,6 +946,13 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.circle(8.5, 8.5, 5.5, c);
             pen.line(&[(12.5, 12.5), (17.0, 17.0)]);
         }
+        "searchCommands" => {
+            pen.line(&[(2.5, 4.5), (17.5, 4.5)]);
+            pen.line(&[(2.5, 9.5), (6.5, 9.5)]);
+            pen.line(&[(2.5, 14.5), (6.5, 14.5)]);
+            pen.circle(12.0, 11.5, 3.5, a);
+            pen.line_c(&[(14.5, 14.0), (17.5, 17.0)], a);
+        }
         "filter" => pen.rounded(&[(2.5, 4.0), (17.5, 4.0), (11.5, 10.5), (11.5, 16.5), (8.5, 14.5), (8.5, 10.5)], true, 0.5, c),
         "readingPane" => {
             pen.rect(2.5, 3.5, 17.5, 16.5, c);
@@ -1198,6 +1205,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             } else {
                 pen.circle(10.0, 8.0, 2.0, c);
             }
+        }
+        // Snooze (#949): a clock with a Z over its corner.
+        "snooze" => {
+            pen.circle(8.0, 12.0, 6.0, c);
+            pen.line(&[(8.0, 8.5), (8.0, 12.0), (10.5, 13.5)]);
+            pen.line_c(&[(13.0, 2.5), (18.0, 2.5), (13.0, 8.0), (18.0, 8.0)], a);
         }
         "clock" | "time" => {
             pen.circle(10.0, 10.0, 7.5, c);
@@ -1553,6 +1566,7 @@ pub const NAMES: &[&str] = &[
     "search",
     "find",
     "findRelated",
+    "searchCommands",
     "findFromSender",
     "filter",
     "readingPane",
@@ -1605,6 +1619,7 @@ pub const NAMES: &[&str] = &[
     "address",
     "location",
     "clock",
+    "snooze",
     "time",
     "dateTime",
     "spelling",

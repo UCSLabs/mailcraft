@@ -540,18 +540,26 @@ fn account_button(app: &mut MailApp, ui: &mut Ui, side: f32) {
     }
 }
 
-/// A quiet square button of the card look's title bar, its icon 16 across, that runs `id`.
-fn card_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) -> egui::Response {
+/// A quiet square button of the card look's title bar, its icon 16 across with `accent` as its
+/// second colour.
+fn card_icon_button(ui: &mut Ui, icon: &str, accent: egui::Color32, tip: &str, enabled: bool) -> egui::Response {
     let t = Tokens::get(ui.ctx());
-    let enabled = app.enabled(id);
     let (r, resp) = ui.allocate_exact_size(vec2(CARD_BUTTON, CARD_BUTTON), Sense::click());
     if resp.hovered() && enabled {
         ui.painter().rect_filled(r, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
     }
     let c = if enabled { t.icon } else { t.text_disabled };
-    icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c, if enabled { t.accent } else { c });
-    let sc = crate::widgets::shortcut_text(app, if id == "ui.sync" { "sync.request" } else { id });
+    icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c, if enabled { accent } else { c });
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip));
+    resp
+}
+
+/// [`card_icon_button`] that runs `id`, its shortcut in its tip.
+fn card_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) -> egui::Response {
+    let enabled = app.enabled(id);
+    let accent = Tokens::get(ui.ctx()).accent;
+    let resp = card_icon_button(ui, icon, accent, tip, enabled);
+    let sc = crate::widgets::shortcut_text(app, if id == "ui.sync" { "sync.request" } else { id });
     let resp = resp.on_hover_text(if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
     if resp.clicked() && enabled {
         let _ = app.run(id, json!({}));
@@ -562,8 +570,8 @@ fn card_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) 
 /// The card look's title bar ([`Tokens::cards`]): the tabs at its left, the search box in its
 /// middle, and at its right what the status bar said (what Send/Receive is doing or did, Working
 /// Offline, a new version, the work in the background; a message just said, for a while), then
-/// Send/Receive, Undo, Redo, Report a Problem and the account. Copy Diagnostics is on File's
-/// column and the Help tab.
+/// Send/Receive, Undo, Redo, Search commands, Report a Problem and the account. Copy Diagnostics
+/// is on File's column and the Help tab.
 fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     egui::Panel::top("title_bar")
         .exact_size(CARD_TITLE_BAR)
@@ -582,8 +590,9 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
             let mut tabs_end = full.min.x;
             let mut right_start = full.max.x;
-            // In a narrow window the tabs draw closer together, then MailCraft's name, Undo and Redo
-            // give way (Ctrl+Z and Ctrl+Y stay), so that the search box keeps a usable width.
+            // In a narrow window the tabs draw closer together, then Search commands gives way (the
+            // Help tab has it too), then MailCraft's name, Undo and Redo (Ctrl+Z and Ctrl+Y stay), so
+            // that the search box keeps a usable width.
             let mark = crate::nav::foot_in_use(&app.session);
             // What the mark takes at the row's left while it keeps its name: the mark, the name and
             // the gaps beside them, as they are laid out below (2 points of spacing after each).
@@ -603,6 +612,8 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 crate::ribbon::title_tabs_width(app, ui, crate::ribbon::TITLE_TAB_PAD),
                 crate::ribbon::title_tabs_width(app, ui, crate::ribbon::TITLE_TAB_PAD_NARROW),
             );
+            let commands = room_for(narrow, right_full + CARD_BUTTON + 4.0);
+            let right_full = right_full + if commands { CARD_BUTTON + 4.0 } else { 0.0 };
             let (pad, short) = if room_for(wide, right_full) {
                 (crate::ribbon::TITLE_TAB_PAD, false)
             } else if room_for(narrow, right_full) {
@@ -643,7 +654,7 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     // An account that has to be signed in again (#1556): beside the account's picture,
                     // in words where the search box keeps its room.
                     if problems {
-                        let buttons = options + usize::from(report) + usize::from(sync) + if short { 0 } else { 2 };
+                        let buttons = options + usize::from(commands) + usize::from(report) + usize::from(sync) + if short { 0 } else { 2 };
                         let room = ui.available_width() - buttons as f32 * (CARD_BUTTON + 4.0) - PILL_GAP - 24.0 - CARD_SEARCH_MIN;
                         crate::sign_in_needed::indicator(app, ui, PILL, room);
                         ui.add_space(PILL_GAP);
@@ -651,23 +662,22 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     // Options, which the module bar has at its foot, while it is at the foot of the
                     // pane instead.
                     if mark {
-                        let (r, resp) = ui.allocate_exact_size(vec2(CARD_BUTTON, CARD_BUTTON), Sense::click());
-                        if resp.hovered() {
-                            ui.painter().rect_filled(
-                                r,
-                                f32::from(t.control_radius),
-                                if resp.is_pointer_button_down_on() { t.pressed } else { t.hover },
-                            );
-                        }
-                        icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "gear", t.icon, t.icon);
-                        app.hit.add("moduleOptions", 0, r);
-                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Options")));
+                        let resp = card_icon_button(ui, "gear", t.icon, tl!("Options"), true);
+                        app.hit.add("moduleOptions", 0, resp.rect);
                         if resp.on_hover_text(tl!("Options")).clicked() {
                             let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));
                         }
                     }
                     if report {
                         card_button(ui, app, "report", tl!("Report a Problem"), "ui.reportProblem");
+                    }
+                    // Search commands (#712), which the row of tabs has at its end where there is one.
+                    if commands {
+                        let resp = card_icon_button(ui, "searchCommands", t.icon, tl!("Search commands"), true);
+                        app.hit.add("ribbonSearch", 0, resp.rect);
+                        if resp.on_hover_text(tl!("Search commands")).clicked() {
+                            let _ = app.run("ui.dialog", json!({"name": "commands"}));
+                        }
                     }
                     if !short {
                         let redo = crate::i18n::fmt(tl!("Redo {what}"), &[("what", tl!(app.session.redo_label().unwrap_or("")))]);
@@ -825,6 +835,10 @@ pub(crate) fn sync_shown(app: &MailApp) -> SyncShown {
             }
         };
         return SyncShown::Bar { label, fraction };
+    }
+    // A download the owner waits for says so beside its Cancel; a Send/Receive keeps its words.
+    if app.fetching.long() && !app.stoppable_run() && !app.signing_in() && !app.approving() {
+        return SyncShown::Text(tl!("Downloading the whole message…").to_string());
     }
     let sync = &app.session.sync_status;
     if !app.syncing() && !app.signing_in() && !app.approving() {
@@ -1044,14 +1058,10 @@ fn status_right(app: &mut MailApp, ui: &mut Ui, t: &Tokens, pane_switch: bool) {
         if (app.signing_in() || app.approving()) && ui.link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT)).clicked() {
             let _ = app.run("ui.cancelSignIn", json!({}));
         }
-        // So can a Send/Receive that is taking long: what it brought stays.
-        if app.stoppable()
-            && ui
-                .link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT))
-                .on_hover_text(tl!("Stop this Send/Receive; what has arrived stays"))
-                .clicked()
-        {
-            let _ = app.run("ui.cancelSync", json!({}));
+        // So can a Send/Receive that is taking long: what it brought stays. And a message the owner
+        // waits for, once that has taken a moment.
+        if app.stoppable_run() || app.fetching.long() {
+            stop_link(app, ui);
         }
         // (With the room what it says needs, to be read and clicked: all of it, or
         // SYNC_SHOWN_LEAST of it, the rest ending in an ellipsis.)
@@ -1100,6 +1110,9 @@ fn status_right(app: &mut MailApp, ui: &mut Ui, t: &Tokens, pane_switch: bool) {
                 let _ = app.run("ui.dialog", json!({"name": "syncProgress"}));
             }
         }
+    } else if app.fetching.long() {
+        // (With nothing said of a Send/Receive beside it.)
+        stop_link(app, ui);
     } else if app.session.mailbox.accounts.iter().all(|a| a.kind == mailcraft_model::AccountKind::Local) {
         status_text(ui, tl!("This mailbox is on this device only"), t.text_dim)
             .on_hover_text(tl!("Add a mail server account in File › Add Account to send and receive."));
@@ -1122,6 +1135,14 @@ fn status_right(app: &mut MailApp, ui: &mut Ui, t: &Tokens, pane_switch: bool) {
     if ui.ctx().data(|d| d.get_temp::<f32>(id)).is_none_or(|was| (was - controls).abs() > 0.5) {
         ui.ctx().data_mut(|d| d.insert_temp(id, controls));
         ui.ctx().request_repaint();
+    }
+}
+
+/// The link that stops a Send/Receive or a download the owner waits for.
+fn stop_link(app: &mut MailApp, ui: &mut Ui) {
+    let link = ui.link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT));
+    if link.on_hover_text(app.stop_tip()).clicked() {
+        let _ = app.run("ui.cancelSync", json!({}));
     }
 }
 

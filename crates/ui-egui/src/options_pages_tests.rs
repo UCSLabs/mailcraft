@@ -140,3 +140,21 @@ fn no_setting_is_on_a_page_twice() {
         assert_eq!(clocks, if theme == "light" { 1 } else { crate::backstage::OPTION_PAGES.len() }, "{theme}");
     }
 }
+
+/// Removing tracking codes is a switch in the card look, in line with the settings beside it, and a
+/// check box in Classic Light; a click on either turns it over.
+#[test]
+fn removing_tracking_codes_is_a_switch_beside_the_others() {
+    for theme in ["light", "classicLight"] {
+        let mut w = options("mail");
+        w.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+        w.set_size(egui::vec2(1280.0, 4000.0));
+        w.run_steps(3);
+        let tidy = w.state().hit.rect("optionRemoveTrackingCodes", 0).expect("the setting");
+        let other = w.state().hit.rect("optionRepliesInWindow", 0).expect("the one before it");
+        let (at, was) = (if theme == "light" { tidy.max.x - other.max.x } else { tidy.min.x - other.min.x }, w.state().ui.remove_tracking_codes);
+        assert!(at.abs() < 0.5, "{theme}: {tidy:?}, {other:?}");
+        testing::click(&mut w, tidy.center(), egui::PointerButton::Primary, 1);
+        assert_eq!(w.state().ui.remove_tracking_codes, !was, "{theme}");
+    }
+}

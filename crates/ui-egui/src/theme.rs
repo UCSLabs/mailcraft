@@ -220,6 +220,8 @@ pub struct Tokens {
     /// The colour of a menu's shadow and a window's.
     pub shadow_popup: Color32,
     pub shadow_window: Color32,
+    /// The colour of the faint shadow under the ribbon's card in the card look, on a light window.
+    pub shadow_card: Color32,
     /// The background of selected text in an edit box.
     pub text_selection: Color32,
     /// A selected row in a list that does not have the keyboard's focus.
@@ -380,6 +382,7 @@ impl Tokens {
             scrim: Color32::from_black_alpha(60),
             shadow_popup: Color32::from_black_alpha(40),
             shadow_window: Color32::from_black_alpha(50),
+            shadow_card: Color32::from_black_alpha(14),
             text_selection: accent.linear_multiply(0.30),
             selection_unfocused: c(0xF1, 0xF3, 0xF7),
             selection_edge: accent,
@@ -493,6 +496,7 @@ impl Tokens {
             scrim: Color32::from_black_alpha(110),
             shadow_popup: Color32::from_black_alpha(120),
             shadow_window: Color32::from_black_alpha(140),
+            shadow_card: Color32::TRANSPARENT,
             text_selection: accent.linear_multiply(0.45),
             selection_unfocused: c(0x2A, 0x2A, 0x2E),
             selection_edge: accent,
@@ -2125,6 +2129,7 @@ mod tests {
             ("pt_BR", include_str!("../../i18n/po/pt_BR.po")),
             ("pt_PT", include_str!("../../i18n/po/pt_PT.po")),
             ("tr", include_str!("../../i18n/po/tr.po")),
+            ("fi", include_str!("../../i18n/po/fi.po")),
             // Not ka.po: no bundled font has Georgian. It is drawn by the system's Georgian face
             // (`GEORGIAN_FACES`) or, in the browser, the face the page fetches (theme_font_tests.rs).
         ];

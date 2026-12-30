@@ -76,6 +76,11 @@ pub(super) fn show(ui: &mut Ui, app: &mut MailApp, about: About<'_>) {
     });
     mi_icon(ui, app, "pin", None, if pinned { tl_later!("Unpin") } else { tl_later!("Pin") }, "mail.pin", json!({}));
     reminder_items(ui, app);
+    // Snooze, and Return Now for mail that is snoozed (#949).
+    sub_menu(ui, Some("snooze"), None, tl!("Snooze"), |ui| crate::snooze::items(ui, app));
+    if crate::snooze::any_waiting(app) {
+        mi_icon(ui, app, "inbox", None, "Return Now", "mail.unsnooze", json!({}));
+    }
     ui.separator();
     // (Greyed for mail a JMAP account's server has, which stays where it is for now.)
     let movable = app.session.enabled("mail.move");

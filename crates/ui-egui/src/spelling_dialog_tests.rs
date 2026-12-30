@@ -444,6 +444,8 @@ fn the_walk_restarts_when_the_body_changes_before_a_mistake_is_shown() {
     assert_eq!(mistake.from, want, "the offset follows the body as it is now");
     let selected: String = text.chars().skip(mistake.from).take(mistake.to.saturating_sub(mistake.from)).collect();
     assert_eq!(selected, "teh");
+    // (The dialog, just grown by the mistake it shows, takes its place beside the word first.)
+    h.run_steps(2);
     click_label(&mut h, "Change");
     let after = plain(h.state());
     assert!(after.contains("teh@example.org"), "{after}");

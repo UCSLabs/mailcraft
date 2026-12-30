@@ -437,6 +437,7 @@ impl Tokens {
             self.flagged_row = hex(0x3E282D);
             self.overdue = hex(0xFFB3B3);
             self.off_hours = hex(0x101011);
+            // (Opaque: the words found read at 7:1 on it whatever the row under them.)
             self.find_highlight = hex(0xE0BC00);
             self.red = hex(0xFF8A8A);
             self.green = hex(0x7FE0A8);

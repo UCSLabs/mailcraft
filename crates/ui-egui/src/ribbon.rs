@@ -150,7 +150,7 @@ impl From<Mode> for String {
 /// The tabs in order. `File` opens Backstage; `Message`, `Insert`, `Format Text` and `Review` are
 /// there while a message is being written in the reading pane (a window of its own has them in
 /// its ribbon, [`show_window`]). In the card look a message being written has the design's tabs
-/// alone: File, Message, Insert, Format (with Review's proofing) and Options.
+/// alone: File, Message, Insert, Format Text (with Review's proofing) and Options.
 pub fn tabs(app: &MailApp) -> Vec<&'static str> {
     let composing = crate::windows::compose_window::pane_compose(app).is_some();
     let designed = composing && app.card_look();
@@ -184,11 +184,6 @@ fn fallback_tab(tabs: &[&'static str]) -> &'static str {
     if tabs.contains(&"Home") { "Home" } else { tabs.iter().copied().find(|t| *t != "File").unwrap_or("Home") }
 }
 
-/// What a tab is called: in the card look Format Text is Format, as the design has it.
-pub(crate) fn tab_label(app: &MailApp, tab: &'static str) -> &'static str {
-    if tab == "Format Text" && app.card_look() { tl!("Format") } else { tl!(tab) }
-}
-
 /// The id a control of the ribbon goes by in the hit map, from its key (for most, the id of the
 /// command it runs). The kinds: `ribbon` for a control, `ribbonMenu` for the `▾` half of one that
 /// both runs a command and opens a menu, `ribbonMore` for `…` and `ribbonMode` for the layout
@@ -205,6 +200,8 @@ pub(crate) enum Menu {
     Rules,
     CategorizeMail,
     FollowUp,
+    /// Home › Tags › Snooze (#949).
+    Snooze,
     /// Follow Up in the message being written (#948).
     ComposeFollowUp,
     FilterMail,
@@ -249,6 +246,7 @@ impl Menu {
             Menu::FontColor => Some("format.color"),
             Menu::Highlight => Some("format.highlight"),
             Menu::RecentAttachments => Some("ui.attach"),
+            Menu::Snooze => Some("mail.snooze"),
             _ => None,
         }
     }
@@ -275,7 +273,10 @@ pub(crate) fn usable(app: &MailApp, ctx: &egui::Context, item: &Item) -> bool {
 
 /// Whether a menu can be opened now: the command it stands for can run, or it stands for none.
 fn menu_usable(app: &MailApp, menu: Menu) -> bool {
-    (menu != Menu::RecentAttachments || crate::recent_attachments::available(app)) && menu.command().is_none_or(|command| app.enabled(command))
+    // (Return Now is in Snooze's, also where nothing selected can be snoozed again.)
+    let other = menu == Menu::Snooze && crate::snooze::selected_waits(app);
+    (menu != Menu::RecentAttachments || crate::recent_attachments::available(app))
+        && (other || menu.command().is_none_or(|command| app.enabled(command)))
 }
 
 /// Whether a menu holds a text field the owner clicks in and types into: the font menu's search
@@ -304,6 +305,7 @@ pub(crate) fn holds_a_field(menu: Menu) -> bool {
         | Menu::Highlight
         | Menu::CategorizeMail
         | Menu::FollowUp
+        | Menu::Snooze
         | Menu::ComposeFollowUp
         | Menu::FilterMail
         | Menu::ShowAs
@@ -710,6 +712,7 @@ fn home_mail(app: &MailApp) -> Tab {
                 Item::big("toggleRead", "Unread/\nRead", "mail.toggleRead", no()).at(3, 3),
                 Item::big_menu("categorize", "categorize", "Categorize", "Categorize", Menu::CategorizeMail).at(3, 3).plain(),
                 Item::big_menu("followUp", "flag", "Follow\nUp", "Follow Up", Menu::FollowUp).at(3, 3).plain(),
+                Item::big_menu("snooze", "snooze", "Snooze", "Snooze", Menu::Snooze).at(3, 4).plain(),
                 Item::small("pin", "Pin", "Pin to the top of the list", "mail.pin", no()).checked(pinned).at(5, 5),
             ],
         ),
@@ -2257,6 +2260,12 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
                 Some("mail.clearCategories"),
             );
         }
+        Menu::Snooze => {
+            crate::snooze::items(ui, app);
+            if crate::snooze::any_waiting(app) {
+                mi(ui, app, "Return Now", "mail.unsnooze", json!({}));
+            }
+        }
         Menu::FollowUp => {
             let today = app.session.today();
             let weekday = i64::from(today.weekday().index());
@@ -3423,14 +3432,12 @@ const TITLE_TAB_SIZE: f32 = 13.0;
 pub(crate) const TITLE_TAB_GAP: f32 = 2.0;
 
 /// How wide the tabs in the card look's title bar are, with `pad` either side of each name: each
-/// measured by the name [`title_tabs`] shows ([`tab_label`]: Format Text is Format there).
+/// measured by the name [`title_tabs`] shows.
 pub(crate) fn title_tabs_width(app: &MailApp, ui: &Ui, pad: f32) -> f32 {
     let t = Tokens::get(ui.ctx());
     let tabs = tabs(app);
-    let names: f32 = tabs
-        .iter()
-        .map(|tab| ui.ctx().fonts_mut(|f| f.layout_no_wrap(tab_label(app, tab).to_string(), semibold(TITLE_TAB_SIZE), t.text).size().x))
-        .sum();
+    let names: f32 =
+        tabs.iter().map(|tab| ui.ctx().fonts_mut(|f| f.layout_no_wrap(tl!(tab).to_string(), semibold(TITLE_TAB_SIZE), t.text).size().x)).sum();
     names + tabs.len() as f32 * (2.0 * pad + TITLE_TAB_GAP)
 }
 
@@ -3447,7 +3454,7 @@ pub(crate) fn title_tabs(app: &mut MailApp, ui: &mut Ui, pad: f32) {
     let current = if app.ui.backstage { "File".to_string() } else { app.ui.tab.clone() };
     let mut clicked = None;
     for tab in &tabs {
-        let shown = tab_label(app, tab);
+        let shown = tl!(tab);
         let active = current == *tab;
         // As wide as its name in the heavier weight, so a tab keeps its place when chosen.
         let text_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(shown.to_string(), semibold(TITLE_TAB_SIZE), t.text).size().x);
@@ -3504,7 +3511,7 @@ fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, i
                 for tab in tabs {
                     // Named in capitals, a little smaller, where the theme has it so (#1203).
                     // (Unicode's capitals, not a locale's: right for every catalogue shipped, not for Turkish's dotted i.)
-                    let label = tab_label(app, tab);
+                    let label = tl!(tab);
                     let (shown, size) = if t.tab_caps { (label.to_uppercase(), TAB_SIZE - 1.5) } else { (label.to_string(), TAB_SIZE) };
                     let active = current == *tab;
                     // As wide as its name in the heavier weight, so a tab keeps its place when chosen.
@@ -3602,7 +3609,7 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id) {
             let line = t.ribbon_edge;
             // In the card look, on a light window, a breath of shadow under the card, as the design has it.
             if t.cards && !t.dark {
-                let shadow = egui::Shadow { offset: [0, 1], blur: 3, spread: 0, color: egui::Color32::from_black_alpha(14) };
+                let shadow = egui::Shadow { offset: [0, 1], blur: 3, spread: 0, color: t.shadow_card };
                 ui.painter().add(shadow.as_shape(sheet, t.sheet_radius));
             }
             ui.painter().rect(sheet, t.sheet_radius, t.ribbon, line, egui::StrokeKind::Inside);
