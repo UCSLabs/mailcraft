@@ -194,7 +194,8 @@ fn every_entry_of_the_table_is_whole_and_drawn() {
         }
     }
     let missing: Vec<&str> = all().filter(|s| !(s.shown)(w.state())).map(|s| s.label).collect();
-    let mut expected = vec!["Spelling is unavailable on this platform"];
+    // (The format is there once Dates in the message list is Custom.)
+    let mut expected = vec!["Date format", "Spelling is unavailable on this platform"];
     if !cfg!(target_os = "macos") {
         expected.push("Show the unread count on the Dock icon");
     }

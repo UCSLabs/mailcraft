@@ -445,7 +445,7 @@ fn a_wrong_draft_is_gone_when_options_is_opened_again_and_a_good_one_is_not_lost
         type_over(&mut harness, format);
         // (The words of the column and of the modules are painted.)
         let at = match label {
-            "About" => harness.state().hit.rect("backstagePage_about", 0).unwrap().center(),
+            "About" => harness.state().hit.rect("filePage_about", 0).unwrap().center(),
             _ => harness.state().hit.rect("module", 1).unwrap().center(),
         };
         harness.drag_at(at);
