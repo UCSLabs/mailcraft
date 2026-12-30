@@ -1312,11 +1312,23 @@ mod event {
         pub ends: Ends,
         pub count: u32,
         pub until: String,
+        /// The day the weeks of every other week are counted from ([`Recurrence::week_start`]). It
+        /// isn't shown: where a series that is moved ends hangs on it.
+        pub weeks: Weekday,
     }
 
     impl Default for Repeat {
         fn default() -> Self {
-            Repeat { freq: None, interval: 1, days: Vec::new(), nth: None, ends: Ends::Never, count: 10, until: String::new() }
+            Repeat {
+                freq: None,
+                interval: 1,
+                days: Vec::new(),
+                nth: None,
+                ends: Ends::Never,
+                count: 10,
+                until: String::new(),
+                weeks: Weekday::default(),
+            }
         }
     }
 
@@ -1403,6 +1415,7 @@ mod event {
                 },
                 count: r.count.unwrap_or(10).clamp(1, 9999),
                 until: r.until.map(Date::iso).unwrap_or_default(),
+                weeks: r.week_start,
             }
         }
 
@@ -1432,6 +1445,7 @@ mod event {
                 },
                 count: (self.ends == Ends::After).then_some(self.count.clamp(1, 9999)),
                 until: if self.ends == Ends::Until { Date::parse_iso(&self.until) } else { None },
+                week_start: self.weeks,
                 // (How it counts its days otherwise isn't shown, and `calendar.edit` leaves it.)
                 ..Default::default()
             })
@@ -1923,6 +1937,7 @@ mod event {
                 ends: self.repeat.ends,
                 count: self.repeat.count.clamp(1, 9999),
                 until: self.repeat.until.clone(),
+                weeks: self.repeat.weeks,
             }
         }
 

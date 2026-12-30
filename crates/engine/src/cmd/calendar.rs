@@ -90,7 +90,7 @@ fn own_specs() -> Vec<CommandSpec> {
     ]
 }
 
-const EVENT: &str = r#"{"title": string, "start"?: "YYYY-MM-DDTHH:MM" (default: the next half hour on the day in view), "end"?: same (default: 30 minutes), "startZone"?: zone | null, "endZone"?: zone | null (the time zones the event has of its own, by a name `calendar.timeZones` lists: `Europe/Berlin`, `Eastern Standard Time`, `UTC+05:30`; a time given together with its zone is a time by that zone's clock, a zone given alone keeps the event's time on the clock and moves it; times given without a zone, and all times in answers, are by the clock of the zone the calendar is shown in, `view.timeZone`), "allDay"?: bool, "location"?: string, "description"?: string, "attendees"?: "a@x; b@y", "optional"?: "c@z", "recurrence"?: {"freq": "daily"|"weekly"|"monthly"|"yearly", "interval"?: n, "byDay"?: ["mon",…], "nth"?: 1-5|-1, "count"?: n, "until"?: "YYYY-MM-DD", "skipShortMonths"?: bool (a month without the start's day is left out, instead of on its last day), "weekStart"?: "mon" (the day the weeks of every other week are counted from), "startCounts"?: bool (the start is an occurrence even if the rule doesn't name its day)} (these three stay as they were when they aren't given) | null, "reminder"?: minutes | null, "showAs"?: string, "categories"?: [string], "private"?: bool, "importance"?: "high"|"normal"|"low", "requestResponses"?: bool, "allowProposals"?: bool (what the people invited to a meeting are asked for; both true unless said), "online"?: bool (a Teams meeting, which the server of the calendar makes: refused for a calendar on this computer, and for an account that can't make one), "calendar"?: number (default: the calendar being worked in, calendar.setCurrent), "send"?: bool} — a meeting with people invited that goes into a calendar an account's server keeps makes that server send the invitations by mail, so it has to say which is meant: "send": true invites them, "send": false keeps the meeting in a calendar on this computer and invites nobody (the answer then says "keptHere": true); without either the command refuses"#;
+const EVENT: &str = r#"{"title": string, "start"?: "YYYY-MM-DDTHH:MM" (default: the next half hour on the day in view), "end"?: same (default: 30 minutes), "startZone"?: zone | null, "endZone"?: zone | null (the time zones the event has of its own, by a name `calendar.timeZones` lists: `Europe/Berlin`, `Eastern Standard Time`, `UTC+05:30`; a time given together with its zone is a time by that zone's clock, a zone given alone keeps the event's time on the clock and moves it; times given without a zone, and all times in answers, are by the clock of the zone the calendar is shown in, `view.timeZone`), "allDay"?: bool, "location"?: string, "description"?: string, "attendees"?: "a@x; b@y", "optional"?: "c@z", "recurrence"?: {"freq": "daily"|"weekly"|"monthly"|"yearly", "interval"?: n, "byDay"?: ["mon",…], "nth"?: 1-5|-1, "count"?: n, "until"?: "YYYY-MM-DD", "skipShortMonths"?: bool (a month without the start's day is left out, instead of on its last day), "weekStart"?: "mon" (the day the weeks of every other week are counted from; for a new series the first day of the week that the calendar shows, unless said), "startCounts"?: bool (the start is an occurrence even if the rule doesn't name its day)} (these three stay as they were when they aren't given) | null, "reminder"?: minutes | null, "showAs"?: string, "categories"?: [string], "private"?: bool, "importance"?: "high"|"normal"|"low", "requestResponses"?: bool, "allowProposals"?: bool (what the people invited to a meeting are asked for; both true unless said), "online"?: bool (a Teams meeting, which the server of the calendar makes: refused for a calendar on this computer, and for an account that can't make one), "calendar"?: number (default: the calendar being worked in, calendar.setCurrent), "send"?: bool} — a meeting with people invited that goes into a calendar an account's server keeps makes that server send the invitations by mail, so it has to say which is meant: "send": true invites them, "send": false keeps the meeting in a calendar on this computer and invites nobody (the answer then says "keptHere": true); without either the command refuses"#;
 
 /// How long before its first day a new whole-day event reminds, when reminders are on: 18
 /// hours, which is six in the evening of the day before.
@@ -499,9 +499,12 @@ pub(crate) fn next_color(mailbox: &mailcraft_model::Mailbox) -> Rgb {
     COLORS.get(mailbox.calendars.len() % COLORS.len()).copied().unwrap_or_default()
 }
 
-/// The rule `v` says. How the rule that was there (`before`) counts its days, which most callers
-/// know nothing of and don't say, stays as it was while the event repeats as often.
-pub(super) fn parse_recurrence(v: &Value, before: Option<&Recurrence>) -> Result<Recurrence, CmdError> {
+/// The rule `v` says, for a series from `start`. How the rule that was there (`before`, with the day
+/// its series started on) counts its days, which most callers know nothing of and don't say, stays as
+/// it was while the event repeats as often. Where the days hang on the day a week starts on and there
+/// was nothing to say which, it is the owner's
+/// ([`Prefs::week_start`](crate::session::Prefs::week_start)): the weeks are those the calendar shows.
+pub(super) fn parse_recurrence(s: &Session, v: &Value, before: Option<(&Recurrence, Date)>, start: Date) -> Result<Recurrence, CmdError> {
     let freq = Freq::parse(p::req_str(v, "freq")?).ok_or_else(|| bad("`freq` is daily, weekly, monthly or yearly"))?;
     let mut by_day = Vec::new();
     for d in p::strings(v, "byDay").unwrap_or_default() {
@@ -514,13 +517,18 @@ pub(super) fn parse_recurrence(v: &Value, before: Option<&Recurrence>) -> Result
         Some(n @ (1..=5 | -1)) => Some(n as i8),
         Some(_) => return Err(bad("`nth` is 1 to 5, or -1 for the last")),
     };
-    let before = before.filter(|rule| rule.freq == freq).cloned().unwrap_or_default();
-    let week_start = match p::str(v, "weekStart") {
-        Some(d) => Weekday::parse(d).or_else(|| Weekday::from_ical(d)).ok_or_else(|| bad(format!("`weekStart`: \"{d}\" isn't a day of the week")))?,
-        None => before.week_start,
+    let said = match p::str(v, "weekStart") {
+        Some(d) => {
+            Some(Weekday::parse(d).or_else(|| Weekday::from_ical(d)).ok_or_else(|| bad(format!("`weekStart`: \"{d}\" isn't a day of the week")))?)
+        }
+        None => None,
     };
+    let owners = s.prefs.week_start;
+    let before = before.filter(|(rule, _)| rule.freq == freq);
+    let settled = said.is_some() || before.is_some_and(|(rule, first)| !rule.same_weeks(Some(first), owners));
+    let before = before.map(|(rule, _)| rule.clone()).unwrap_or_default();
     let mut rule = Recurrence {
-        week_start,
+        week_start: said.unwrap_or(before.week_start),
         skip_short_months: p::bool(v, "skipShortMonths").unwrap_or(before.skip_short_months),
         start_counts: p::bool(v, "startCounts").unwrap_or(before.start_counts),
         freq,
@@ -533,6 +541,9 @@ pub(super) fn parse_recurrence(v: &Value, before: Option<&Recurrence>) -> Result
     };
     // (A part of a series' days stays one until the owner says other days.)
     rule.partly = before.partly && (rule.interval, &rule.by_day, rule.nth) == (before.interval, &before.by_day, before.nth);
+    if !settled && !rule.same_weeks(Some(start), owners) {
+        rule.week_start = owners;
+    }
     Ok(rule)
 }
 
@@ -565,6 +576,7 @@ fn apply(s: &Session, e: &mut Event, v: &Value) -> Result<(), CmdError> {
     let was_all_day = e.all_day;
     // (Its times by the clocks of its own zones, for `startZone` and `endZone` below.)
     let own_times = super::zones::Times::of(s, e);
+    let started = start_there(e, &remote::offset_of(s));
     if let Some(all_day) = p::bool(v, "allDay") {
         e.all_day = all_day;
     }
@@ -626,7 +638,10 @@ fn apply(s: &Session, e: &mut Event, v: &Value) -> Result<(), CmdError> {
             e.recurrence = None;
             e.exceptions.clear();
         }
-        Some(r) => e.recurrence = Some(parse_recurrence(r, e.recurrence.as_ref())?),
+        Some(r) => {
+            let before = e.recurrence.as_ref().map(|rule| (rule, started));
+            e.recurrence = Some(parse_recurrence(s, r, before, start_there(e, &remote::offset_of(s)))?);
+        }
         None => {}
     }
     match v.get("reminder") {

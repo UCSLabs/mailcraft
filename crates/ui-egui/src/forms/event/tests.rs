@@ -963,6 +963,22 @@ fn one_occurrence_shows_on_its_own_day_and_is_saved_as_that_one() {
     }
 }
 
+/// Every other week is counted in the weeks the calendar shows: with weeks from Sunday, the
+/// Tuesday after the first Sunday (January 31, 2027) is in that Sunday's week (#3659).
+#[test]
+fn every_other_week_is_counted_in_the_weeks_the_calendar_shows() {
+    let mut s = session();
+    s.prefs.week_start = Weekday::Sun;
+    let mut f = EventForm::new(&s, &json!({"start": "2027-01-31T09:00", "title": "Watering"}), false);
+    f.repeat =
+        Repeat { freq: Some(Freq::Weekly), interval: 2, days: vec![Weekday::Sun, Weekday::Tue], ends: Ends::After, count: 4, ..Default::default() };
+    let (command, params) = f.command();
+    let id = s.run(command, &params).unwrap()["id"].as_u64().unwrap();
+    let on: Vec<String> = s.mailbox.event(id).unwrap().occurrences(day(2027, 1, 1), day(2027, 12, 31)).iter().map(|o| o.start.date.iso()).collect();
+    // The weeks of January 31 and of February 14, each with its Sunday and its Tuesday.
+    assert_eq!(on, ["2027-01-31", "2027-02-02", "2027-02-14", "2027-02-16"]);
+}
+
 /// A series moved to another day in its window: the end it shows goes along, so that the last
 /// occurrence stays the last. That of a new one is as it was typed.
 #[test]
@@ -989,6 +1005,19 @@ fn the_end_of_a_series_follows_its_start() {
     f.start_moved(true);
     f.settle_repeat();
     assert_eq!(f.repeat.until, "2026-12-02");
+    // Every other week, counted in weeks from Sunday: February 7, 9, 21 and 23 (#3659).
+    s.prefs.week_start = Weekday::Sun;
+    let rule = json!({"freq": "weekly", "interval": 2, "byDay": ["sun", "tue"], "until": "2027-02-16"});
+    let id = s.run("calendar.new", &json!({"title": "Giessen", "start": "2027-01-31T09:00", "recurrence": rule})).unwrap()["id"].as_u64().unwrap();
+    let mut f = EventForm::edit(&s, &json!({"id": id})).unwrap();
+    f.start_date = "2027-02-07".into();
+    f.start_moved(true);
+    f.settle_repeat();
+    assert_eq!(f.repeat.until, "2027-02-23");
+    let (command, params) = f.command();
+    s.run(command, &params).unwrap();
+    let on = s.mailbox.event(id).unwrap().occurrences(day(2027, 1, 1), day(2027, 12, 31));
+    assert_eq!(on.iter().map(|o| o.start.date.iso()).collect::<Vec<_>>(), ["2027-02-07", "2027-02-09", "2027-02-21", "2027-02-23"]);
 }
 
 #[test]
