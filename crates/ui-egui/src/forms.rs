@@ -1312,23 +1312,29 @@ mod event {
         pub ends: Ends,
         pub count: u32,
         pub until: String,
-        /// The day the weeks of every other week are counted from ([`Recurrence::week_start`]). It
-        /// isn't shown: where a series that is moved ends hangs on it.
-        pub weeks: Weekday,
     }
 
     impl Default for Repeat {
         fn default() -> Self {
-            Repeat {
-                freq: None,
-                interval: 1,
-                days: Vec::new(),
-                nth: None,
-                ends: Ends::Never,
-                count: 10,
-                until: String::new(),
-                weeks: Weekday::default(),
-            }
+            Repeat { freq: None, interval: 1, days: Vec::new(), nth: None, ends: Ends::Never, count: 10, until: String::new() }
+        }
+    }
+
+    /// What says the day the weeks of every other week are counted from, which the form doesn't show:
+    /// where a series that is moved ends hangs on it.
+    #[derive(Clone, Debug, Default, PartialEq)]
+    pub(super) struct Weeks {
+        /// The first day of the week, as the owner has it.
+        owners: Weekday,
+        /// The rule of the event as it is saved, and the day its series starts on.
+        saved: Option<(Recurrence, Date)>,
+    }
+
+    impl Weeks {
+        /// `rule`, for a series from `start`, with its weeks as they are once it is saved.
+        fn of(&self, rule: Recurrence, start: Date) -> Recurrence {
+            let saved = self.saved.as_ref().map(|(rule, first)| (rule, *first));
+            Recurrence { week_start: rule.weeks_unsaid(start, saved, self.owners), ..rule }
         }
     }
 
@@ -1415,7 +1421,6 @@ mod event {
                 },
                 count: r.count.unwrap_or(10).clamp(1, 9999),
                 until: r.until.map(Date::iso).unwrap_or_default(),
-                weeks: r.week_start,
             }
         }
 
@@ -1445,7 +1450,6 @@ mod event {
                 },
                 count: (self.ends == Ends::After).then_some(self.count.clamp(1, 9999)),
                 until: if self.ends == Ends::Until { Date::parse_iso(&self.until) } else { None },
-                week_start: self.weeks,
                 // (How it counts its days otherwise isn't shown, and `calendar.edit` leaves it.)
                 ..Default::default()
             })
@@ -1466,8 +1470,8 @@ mod event {
 
         /// The start moved from one day to another: a weekly rule on the old day alone, and a
         /// rule that counts weekdays of the month, follow it. So does the end of a series that is
-        /// there already (`ends`): its last occurrence stays the last.
-        pub(super) fn follow(&mut self, before: Option<Date>, now: Date, ends: bool) {
+        /// there already (`ends`, with its weeks): its last occurrence stays the last.
+        pub(super) fn follow(&mut self, before: Option<Date>, now: Date, ends: Option<&Weeks>) {
             let was = before.and_then(|b| Some((b, self.rule(b)?)));
             if self.freq == Some(Freq::Weekly)
                 && let Some(b) = before
@@ -1480,8 +1484,8 @@ mod event {
                 self.nth = self.nth.map(|n| fit_nth(now, n));
             }
             // (Another time on the same day ends it no sooner.)
-            if let (true, Some((b, was)), Some(is)) = (ends && before != Some(now), was, self.rule(now))
-                && let Some(until) = was.until_moved(b, &is, now)
+            if let (Some(weeks), Some((b, was)), Some(is)) = (ends.filter(|_| before != Some(now)), was, self.rule(now))
+                && let Some(until) = weeks.of(was, b).until_moved(b, &weeks.of(is, now), now)
             {
                 self.until = until.iso();
             }
@@ -1937,7 +1941,6 @@ mod event {
                 ends: self.repeat.ends,
                 count: self.repeat.count.clamp(1, 9999),
                 until: self.repeat.until.clone(),
-                weeks: self.repeat.weeks,
             }
         }
 
@@ -2305,6 +2308,7 @@ mod event {
         required: String,
         optional: String,
         repeat: Repeat,
+        weeks: Weeks,
         reminder: Option<u32>,
         /// The reminder was chosen here, so ticking All day leaves it alone.
         reminder_set: bool,
@@ -2441,6 +2445,7 @@ mod event {
                 required: line(false),
                 optional: line(true),
                 repeat: Repeat::of(e.recurrence.as_ref(), e.start.date),
+                weeks: Weeks { owners: s.prefs.week_start, saved: e.recurrence.clone().map(|rule| (rule, e.start.date)) },
                 reminder: e.reminder_minutes,
                 reminder_set: true,
                 show_as: e.show_as,
@@ -2487,6 +2492,7 @@ mod event {
                 (start, end) = (first.add_days(f.apart), ends_in.wall(ends).add_days(f.apart));
                 (f.zones, f.had_zones, f.start_zone, f.end_zone) = (true, true, zone.id(), ends_in.id());
                 f.repeat = Repeat::of(e.recurrence.as_ref(), first.date);
+                f.weeks.saved = e.recurrence.clone().map(|rule| (rule, first.date));
             }
             let clock = DateTime { hour: s.prefs.work_start.min(23), ..DateTime::at_midnight(start.date) };
             f.set_span(start, end, e.all_day, clock, s.prefs.twelve_hour);
@@ -2645,7 +2651,7 @@ mod event {
             (self.end_date, self.end_time) = (end.date.iso(), end.time_short(twelve));
             self.minutes = minutes;
             if self.apart == 0 {
-                self.repeat.follow(self.last_start, start.date, self.repeated());
+                self.repeat.follow(self.last_start, start.date, self.repeated().then_some(&self.weeks));
             }
             self.last_start = Some(start.date);
         }
@@ -2740,7 +2746,7 @@ mod event {
             if let Some(start) = self.start()
                 && self.apart == 0
             {
-                rule.follow(self.last_start, start.date, self.repeated());
+                rule.follow(self.last_start, start.date, self.repeated().then_some(&self.weeks));
             }
             rule
         }
@@ -4674,7 +4680,7 @@ mod task {
         fn due_changed(&mut self) {
             let Some(due) = Date::parse_iso(&self.due).filter(|due| self.followed != Some(*due)) else { return };
             if self.rule_changed() {
-                self.repeat.follow(self.followed, due, false);
+                self.repeat.follow(self.followed, due, None);
                 self.first = None;
             }
             if self.repeat.freq.is_some() {
@@ -4713,7 +4719,7 @@ mod task {
             let start = goes_on.or(due).unwrap_or(self.today);
             let mut repeat = self.repeat.clone();
             if let (None, Some(due)) = (goes_on, due) {
-                repeat.follow(opened_due, due, false);
+                repeat.follow(opened_due, due, None);
             }
             self.recurrence = Some(RecurrenceDialog::for_task(&repeat, start, goes_on.and(due)));
         }

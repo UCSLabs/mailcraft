@@ -561,22 +561,22 @@ fn rules_come_back_as_they_were_and_follow_the_start() {
     // A weekly rule without days is on the start's day, and moves with it.
     let mut weekly = Repeat::of(Some(&Recurrence::every(Freq::Weekly)), tue);
     assert_eq!(weekly.days, [Weekday::Tue]);
-    weekly.follow(Some(tue), day(2026, 10, 15), false);
+    weekly.follow(Some(tue), day(2026, 10, 15), None);
     assert_eq!(weekly.days, [Weekday::Thu]);
     // Days that were picked stay.
     weekly.days = vec![Weekday::Mon, Weekday::Thu];
-    weekly.follow(Some(day(2026, 10, 15)), tue, false);
+    weekly.follow(Some(day(2026, 10, 15)), tue, None);
     assert_eq!(weekly.days, [Weekday::Mon, Weekday::Thu]);
     // Another time on the same day leaves the end alone; another day takes it along.
     let ends = Recurrence { until: Some(day(2026, 12, 31)), ..Recurrence::every(Freq::Monthly) };
     let mut monthly = Repeat::of(Some(&ends), tue);
-    monthly.follow(Some(tue), tue, true);
+    monthly.follow(Some(tue), tue, Some(&Weeks::default()));
     assert_eq!(monthly.until, "2026-12-31");
-    monthly.follow(Some(tue), day(2026, 10, 14), true);
+    monthly.follow(Some(tue), day(2026, 10, 14), Some(&Weeks::default()));
     assert_eq!(monthly.until, "2026-12-14");
     // The second Tuesday moved to the last one.
     let mut monthly = Repeat::of(Some(&r), tue);
-    monthly.follow(Some(tue), day(2026, 10, 27), false);
+    monthly.follow(Some(tue), day(2026, 10, 27), None);
     assert_eq!(monthly.nth, Some(-1));
     monthly.set_freq(Some(Freq::Weekly), Some(tue));
     assert_eq!((monthly.days.as_slice(), monthly.nth, monthly.ends, monthly.count), ([Weekday::Tue].as_slice(), None, Ends::After, 12));
@@ -743,7 +743,7 @@ fn another_end_leaves_a_series_on_the_day_it_starts() {
     let third = Recurrence { by_day: vec![Weekday::Tue], nth: Some(3), start_counts: true, ..Recurrence::every(Freq::Monthly) };
     let mut repeat = Repeat::of(Some(&third), tue);
     for now in [tue, day(2026, 10, 14)] {
-        repeat.follow(Some(tue), now, false);
+        repeat.follow(Some(tue), now, None);
         assert_eq!(repeat.rule(now), Some(Recurrence { start_counts: false, ..third.clone() }));
     }
     // Other days: from the first of those.
@@ -1005,19 +1005,43 @@ fn the_end_of_a_series_follows_its_start() {
     f.start_moved(true);
     f.settle_repeat();
     assert_eq!(f.repeat.until, "2026-12-02");
-    // Every other week, counted in weeks from Sunday: February 7, 9, 21 and 23 (#3659).
+}
+
+/// So it does every other week, which has as many occurrences only in the weeks it is saved with
+/// (#3659): its own while it has the same days, and from Sunday here once it has others.
+#[test]
+fn the_end_of_every_other_week_follows_the_start_in_the_weeks_it_is_saved_with() {
+    let mut s = session();
     s.prefs.week_start = Weekday::Sun;
-    let rule = json!({"freq": "weekly", "interval": 2, "byDay": ["sun", "tue"], "until": "2027-02-16"});
-    let id = s.run("calendar.new", &json!({"title": "Giessen", "start": "2027-01-31T09:00", "recurrence": rule})).unwrap()["id"].as_u64().unwrap();
-    let mut f = EventForm::edit(&s, &json!({"id": id})).unwrap();
-    f.start_date = "2027-02-07".into();
-    f.start_moved(true);
-    f.settle_repeat();
-    assert_eq!(f.repeat.until, "2027-02-23");
-    let (command, params) = f.command();
-    s.run(command, &params).unwrap();
-    let on = s.mailbox.event(id).unwrap().occurrences(day(2027, 1, 1), day(2027, 12, 31));
-    assert_eq!(on.iter().map(|o| o.start.date.iso()).collect::<Vec<_>>(), ["2027-02-07", "2027-02-09", "2027-02-21", "2027-02-23"]);
+    for (days, every, weeks, start, until, to, on) in [
+        (["sun", "tue"], 2, None, "2027-01-31", "2027-02-16", "2027-02-07", vec!["02-07", "02-09", "02-21", "02-23"]),
+        (["sun", "tue"], 2, Some("mon"), "2027-01-31", "2027-02-23", "2027-02-07", vec!["02-07", "02-16", "02-21", "03-02"]),
+        // Its days hang on the weeks only once it starts on a Sunday, or no longer when it doesn't.
+        (["mon", "fri"], 2, None, "2027-02-01", "2027-02-15", "2027-01-31", vec!["02-08", "02-12", "02-22"]),
+        (["mon", "fri"], 2, None, "2027-01-31", "2027-02-15", "2027-02-01", vec!["02-01", "02-05", "02-15"]),
+        // It was on every week.
+        (["mon", "fri"], 1, None, "2027-02-01", "2027-02-15", "2027-01-31", vec!["02-01", "02-05", "02-15"]),
+    ] {
+        let mut rule = json!({"freq": "weekly", "interval": every, "byDay": days, "until": until});
+        if let Some(weeks) = weeks {
+            rule["weekStart"] = json!(weeks);
+        }
+        let new = json!({"title": "Watering", "start": format!("{start}T09:00"), "recurrence": rule});
+        let id = s.run("calendar.new", &new).unwrap()["id"].as_u64().unwrap();
+        let mut f = EventForm::edit(&s, &json!({"id": id})).unwrap();
+        f.repeat.interval = 2;
+        // (By way of another day.)
+        for date in ["2027-02-03", to] {
+            f.start_date = date.into();
+            f.start_moved(true);
+            f.settle_repeat();
+        }
+        assert_eq!(f.repeat.until, format!("2027-{}", on.last().unwrap()), "{days:?} from {start}");
+        let (command, params) = f.command();
+        s.run(command, &params).unwrap();
+        let now = s.mailbox.event(id).unwrap().occurrences(day(2027, 1, 1), day(2027, 12, 31));
+        assert_eq!(now.iter().map(|o| o.start.date.iso()[5..].to_string()).collect::<Vec<_>>(), on, "{days:?} from {start}");
+    }
 }
 
 #[test]

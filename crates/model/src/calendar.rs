@@ -641,6 +641,24 @@ impl Recurrence {
         after.next().is_none_or(|first| after.all(|day| day == first))
     }
 
+    /// The day the weeks are counted from in a series from `start` by this rule, when nobody says:
+    /// as in the rule it had `before`, if any, with the first day of that series. Only where it is
+    /// on other days than that one, which hang on it now and didn't, is it the `owners` day: the
+    /// weeks are those a calendar shows. (A series that is moved keeps its weeks.)
+    pub fn weeks_unsaid(&self, start: Date, before: Option<(&Recurrence, Date)>, owners: Weekday) -> Weekday {
+        let before = before.filter(|(rule, _)| rule.freq == self.freq);
+        let kept = before.map_or_else(Weekday::default, |(rule, _)| rule.week_start);
+        let on = |rule: &Recurrence, from: Date| {
+            let mut days = if rule.by_day.is_empty() { vec![from.weekday()] } else { rule.by_day.clone() };
+            days.sort();
+            days.dedup();
+            (rule.step(), days)
+        };
+        let settled = before.is_some_and(|(rule, first)| on(rule, first) == on(self, start) || !rule.same_weeks(Some(first), owners));
+        let as_kept = Recurrence { week_start: kept, ..self.clone() };
+        if settled || as_kept.same_weeks(Some(start), owners) { kept } else { owners }
+    }
+
     /// The rule of a series from `first` once every day of it is `days` later: where it is another
     /// day already, or still the day before.
     pub fn moved(&self, first: Date, days: i64) -> Recurrence {

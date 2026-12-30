@@ -503,7 +503,7 @@ pub(crate) fn next_color(mailbox: &mailcraft_model::Mailbox) -> Rgb {
 /// its series started on) counts its days, which most callers know nothing of and don't say, stays as
 /// it was while the event repeats as often. Where the days hang on the day a week starts on and there
 /// was nothing to say which, it is the owner's
-/// ([`Prefs::week_start`](crate::session::Prefs::week_start)): the weeks are those the calendar shows.
+/// ([`Prefs::week_start`](crate::session::Prefs::week_start), [`Recurrence::weeks_unsaid`]).
 pub(super) fn parse_recurrence(s: &Session, v: &Value, before: Option<(&Recurrence, Date)>, start: Date) -> Result<Recurrence, CmdError> {
     let freq = Freq::parse(p::req_str(v, "freq")?).ok_or_else(|| bad("`freq` is daily, weekly, monthly or yearly"))?;
     let mut by_day = Vec::new();
@@ -523,14 +523,11 @@ pub(super) fn parse_recurrence(s: &Session, v: &Value, before: Option<(&Recurren
         }
         None => None,
     };
-    let owners = s.prefs.week_start;
-    let before = before.filter(|(rule, _)| rule.freq == freq);
-    let settled = said.is_some() || before.is_some_and(|(rule, first)| !rule.same_weeks(Some(first), owners));
-    let before = before.map(|(rule, _)| rule.clone()).unwrap_or_default();
+    let was = before.map(|(rule, _)| rule).filter(|rule| rule.freq == freq).cloned().unwrap_or_default();
     let mut rule = Recurrence {
-        week_start: said.unwrap_or(before.week_start),
-        skip_short_months: p::bool(v, "skipShortMonths").unwrap_or(before.skip_short_months),
-        start_counts: p::bool(v, "startCounts").unwrap_or(before.start_counts),
+        week_start: said.unwrap_or_default(),
+        skip_short_months: p::bool(v, "skipShortMonths").unwrap_or(was.skip_short_months),
+        start_counts: p::bool(v, "startCounts").unwrap_or(was.start_counts),
         freq,
         interval: p::u64(v, "interval").unwrap_or(1).clamp(1, 999) as u32,
         by_day,
@@ -540,9 +537,9 @@ pub(super) fn parse_recurrence(s: &Session, v: &Value, before: Option<(&Recurren
         partly: false,
     };
     // (A part of a series' days stays one until the owner says other days.)
-    rule.partly = before.partly && (rule.interval, &rule.by_day, rule.nth) == (before.interval, &before.by_day, before.nth);
-    if !settled && !rule.same_weeks(Some(start), owners) {
-        rule.week_start = owners;
+    rule.partly = was.partly && (rule.interval, &rule.by_day, rule.nth) == (was.interval, &was.by_day, was.nth);
+    if said.is_none() {
+        rule.week_start = rule.weeks_unsaid(start, before, s.prefs.week_start);
     }
     Ok(rule)
 }
