@@ -1792,22 +1792,6 @@ fn general_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     };
     let hover = tl!("Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks.");
     choice_row(app, ui, tl!("When MailCraft starts, show"), hover, pick, |s| (s.label(), s.code()));
-    row(ui, tl!("Clock"), |ui| {
-        let (chosen, twelve) = (app.session.prefs.clock_chosen, app.session.prefs.twelve_hour);
-        let now = (chosen == Some(true)).then_some(twelve);
-        let name = |c: Option<bool>| match c {
-            None => tl!("Automatic (the language's)"),
-            Some(true) => tl!("12-hour (3:05 PM)"),
-            Some(false) => tl!("24-hour (15:05)"),
-        };
-        egui::ComboBox::from_id_salt("opt_clock").selected_text(name(now)).show_ui(ui, |ui| {
-            for (c, code) in [(None, "auto"), (Some(true), "12"), (Some(false), "24")] {
-                if ui.selectable_label(c == now, name(c)).clicked() {
-                    let _ = app.run("file.options", json!({"clock": code}));
-                }
-            }
-        });
-    });
     // Where the system can show them (not in the browser).
     if app.services.alert.is_some() {
         sub_heading(ui, tl!("Desktop alerts"), t);

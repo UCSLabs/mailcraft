@@ -114,3 +114,29 @@ fn the_pages_scroll_in_a_short_window() {
     assert!(advanced.max.y <= 400.0 + 0.5, "{advanced:?}");
     assert!(w.state().hit.rect("backstageBack", 0).is_some(), "Back stays");
 }
+
+/// No setting of Options is there twice: two alike on one page (Classic Light has all of them on
+/// one) share an id, so that a click on one opens both, and egui says so over the window.
+#[test]
+fn no_setting_is_on_a_page_twice() {
+    for theme in ["light", "classicLight"] {
+        let mut w = options("general");
+        w.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+        w.set_size(egui::vec2(1280.0, 4000.0));
+        let mut clocks = 0;
+        for (code, ..) in crate::backstage::OPTION_PAGES {
+            w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": code})).unwrap();
+            w.run_steps(3);
+            let shapes = &w.output().shapes;
+            let texts: Vec<String> =
+                shapes.iter().filter_map(|c| if let egui::Shape::Text(t) = &c.shape { Some(t.galley.text().to_string()) } else { None }).collect();
+            let clash = texts.iter().find(|t| t.contains("use of widget ID"));
+            assert!(clash.is_none(), "{theme} {code}: {clash:?}");
+            let here = texts.iter().filter(|t| *t == "Clock").count();
+            assert!(here <= 1, "{theme} {code}: {here}");
+            clocks += here;
+        }
+        // (Classic Light shows every page whichever is asked for.)
+        assert_eq!(clocks, if theme == "light" { 1 } else { crate::backstage::OPTION_PAGES.len() }, "{theme}");
+    }
+}
