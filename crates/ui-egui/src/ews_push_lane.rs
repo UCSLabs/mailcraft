@@ -598,6 +598,8 @@ impl MailApp {
         self.session.end_run_unfinished(account);
         if !push_only {
             self.logged_problems.end_run(account, "mail");
+            // (Send/Receive Progress would show it as going for ever.)
+            self.session.sync_progress.end(account, true);
         }
         // A piece said the password was turned down before it stopped (#1556): as at a run's end.
         if self.ews_extra[at].refused {

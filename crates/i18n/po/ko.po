@@ -5463,7 +5463,7 @@ msgid "Couldn't reach Microsoft to open the calendar of {address}. MailCraft kee
 msgstr "Microsoft에 연결하지 못해 {address}의 캘린더를 열 수 없습니다. MailCraft가 주소를 보관하고 자동으로 다시 시도합니다."
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs crates/net/src/sync_inbox_again.rs
 #, fuzzy
 msgid "Couldn't read \"{name}\""
 msgstr "읽을 수 없습니다 \"{name}\""
@@ -11297,7 +11297,7 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "온라인 보관함의 메일은 보관함 안에서만 복사됩니다. 대신 보관함 밖으로 옮기세요"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/imap_runs.rs
 #, fuzzy
 msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
 msgstr "보낼 편지함의 메일이 대기 중입니다. 보내는 서버의 비밀번호가 필요합니다. 보내기/받기를 사용하세요."

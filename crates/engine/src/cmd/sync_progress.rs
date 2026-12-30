@@ -60,7 +60,7 @@ impl RunState {
         }
     }
 
-    fn under_way(self) -> bool {
+    pub fn under_way(self) -> bool {
         matches!(self, RunState::Waiting | RunState::Running)
     }
 }

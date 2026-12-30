@@ -201,6 +201,8 @@ fn a_run_beside_that_is_turned_down_marks_its_own_account() {
         assert!(marked(&a, second) && !marked(&a, first), "died: {died}");
         assert!(!a.passwords.contains_key(&second) && a.passwords.contains_key(&first), "died: {died}");
         assert!(beside(&a).is_empty(), "died: {died}");
+        let going = |id| a.session.sync_progress.accounts.iter().any(|r| r.account == id && r.state.under_way());
+        assert!(going(first) && !going(second), "died: {died}: Send/Receive Progress knows that it is over");
         // Let in with another password, the mark goes; the first run is still under way.
         a.passwords.insert(second, "another".into());
         a.session.driver.round.queue.push_back((second, false));

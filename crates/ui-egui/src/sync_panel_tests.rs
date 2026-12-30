@@ -907,7 +907,7 @@ fn a_run_that_breaks_off_isnt_followed_by_one_at_every_look() {
     a.execute("ui.sync", json!({"account": ids[0]})).unwrap();
     a.execute("mail.flag", json!({"ids": [message]})).unwrap();
     for (run, follows) in [("the run it was done during", true), ("the run that was to take it", false)] {
-        *pipe.lock().unwrap() = None;
+        pipe.lock().unwrap().clear();
         a.poll_sync();
         assert!(!a.syncing(), "{run}");
         assert_eq!((a.session.sync_status.as_str(), a.waiting_to_go(ids[0])), ("Send/Receive stopped unexpectedly", 1), "{run}");
