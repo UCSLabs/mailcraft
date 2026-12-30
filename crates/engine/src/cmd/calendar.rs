@@ -981,6 +981,10 @@ fn spell_categories(s: &mut Session, v: &Value, e: &mut Event, before: &Event) -
 fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let before = changing(s, v)?;
     let id = before.id;
+    // (Its form may have been opened for one of its days before it was made to happen once.)
+    if p::date(v, "occurrence")?.is_some() && before.recurrence.is_none() {
+        return Err(fail("that event doesn't repeat"));
+    }
     let one = part(s, &before, v)?;
     let mut e = edited(s, &before, v, one)?;
     if e.title.is_empty() {

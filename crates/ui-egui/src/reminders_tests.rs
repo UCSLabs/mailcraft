@@ -178,6 +178,31 @@ fn a_message_opened_after_a_reminder_opens_without_asking_about_the_series() {
     assert!(crate::dialogs::confirmation(&app, "ui.openWindow", &json!({"event": daily})).is_some());
 }
 
+/// Yesterday's occurrence of a series is still open in its window when today's is opened from its
+/// reminder: there is a window about today's then (#3657).
+#[test]
+fn a_reminder_opens_its_own_day_while_another_day_of_the_series_is_open() {
+    let mut app = app();
+    let daily =
+        json!({"title": "Daily sync", "start": "2026-10-12T16:10", "end": "2026-10-12T16:30", "recurrence": {"freq": "daily"}, "reminder": 15});
+    let daily = app.execute("calendar.new", daily).unwrap()["id"].as_u64().unwrap();
+    // The day each open window saves to.
+    let days = |app: &mut MailApp| -> Vec<String> {
+        (1..=app.windows.newest())
+            .filter_map(|w| {
+                let form = app.windows.form_mut(w)?.event()?;
+                Some(form.command().1["occurrence"].as_str().unwrap_or_default().to_string())
+            })
+            .collect()
+    };
+    open(&mut app, daily, mailcraft_time::parse_iso("2026-10-13T16:10").unwrap().0);
+    assert_eq!(days(&mut app), ["2026-10-13"]);
+    open(&mut app, daily, mailcraft_time::parse_iso("2026-10-14T16:10").unwrap().0);
+    // Whether in a window beside the first or in its place: today's is what was opened.
+    let now = days(&mut app);
+    assert!(now.iter().any(|day| day == "2026-10-14"), "the open windows save to {now:?}");
+}
+
 #[test]
 fn a_dismissed_server_reminder_stays_dismissed_when_a_read_gives_it_a_new_id_here() {
     use mailcraft_model::{Event, Origin};

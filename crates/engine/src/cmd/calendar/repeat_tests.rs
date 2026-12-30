@@ -128,3 +128,19 @@ fn an_opened_file_says_what_of_it_cannot_be_kept() {
     ];
     assert_eq!((said["events"].as_u64(), said["messages"].clone()), (Some(4), json!(lines)));
 }
+
+/// A change to one day of something that happens once is refused, as deleting one is, and not made
+/// to all of it (#3657).
+#[test]
+fn a_day_of_what_does_not_repeat_is_not_changed() {
+    let mut s = session();
+    let id = s.run("calendar.new", &json!({"title": "Once", "start": "2027-01-04T09:00"})).unwrap()["id"].as_u64().unwrap();
+    let before = s.mailbox.event(id).cloned();
+    for command in ["calendar.edit", "calendar.delete"] {
+        let refused = s.run(command, &json!({"id": id, "scope": "occurrence", "occurrence": "2027-01-05", "title": "Twice"})).unwrap_err();
+        assert_eq!(refused.to_string(), "that event doesn't repeat", "{command}");
+    }
+    assert_eq!(s.mailbox.event(id), before.as_ref());
+    s.run("calendar.edit", &json!({"id": id, "title": "Twice"})).unwrap();
+    assert_eq!(s.mailbox.event(id).unwrap().title, "Twice");
+}

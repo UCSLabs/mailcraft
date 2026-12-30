@@ -41,7 +41,7 @@ use serde_json::{Value, json};
 
 use crate::dialogs::Unsaved;
 use crate::forms::kit::Host;
-use crate::forms::{Ask, Form, Verdict};
+use crate::forms::{Ask, Form, Scope, Verdict};
 use crate::module_window::{self, ModuleWindow};
 use crate::reading::Place;
 use crate::theme::{Tokens, semibold};
@@ -112,6 +112,11 @@ impl What {
             What::Event { event, .. } => event.as_ref().map(|(id, _)| (false, *id)),
             What::File { .. } | What::Compose { .. } | What::Module(_) => None,
         }
+    }
+
+    /// Which of a series its form is about, when that was said on opening it.
+    fn scope(&self) -> Option<Scope> {
+        self.form().and_then(Form::event).and_then(|form| form.scope())
     }
 
     /// The bytes of the message file it shows; 0 for anything else.
@@ -282,12 +287,25 @@ struct Out {
     held: usize,
     /// [`What::subject`].
     subject: Option<(bool, Id)>,
+    /// [`What::scope`].
+    scope: Option<Scope>,
 }
 
 impl Out {
     fn of(window: &Open) -> Self {
-        Out { id: window.id, compose: window.what.compose(), held: window.what.held(), subject: window.what.subject() }
+        let what = &window.what;
+        Out { id: window.id, compose: what.compose(), held: what.held(), subject: what.subject(), scope: what.scope() }
     }
+}
+
+/// Whether two windows of one series are about the same of it: the same day, or neither about one
+/// day alone (a window that wasn't told which is about the series, whose first day it shows).
+fn same_scope(a: Option<Scope>, b: Option<Scope>) -> bool {
+    let day = |scope: Option<Scope>| match scope {
+        Some(Scope::One(day)) => Some(day),
+        Some(Scope::Series) | None => None,
+    };
+    day(a) == day(b)
 }
 
 /// Whose window, other than the main one, opened the dialog that is open.
@@ -347,15 +365,27 @@ impl Windows {
             .collect()
     }
 
-    /// The window that shows `event`, by its number.
+    /// The window that shows `event`, by its number; of a series, whichever of it that is about.
     pub fn of_event(&self, event: Id) -> Option<u64> {
         self.showing((false, event))
     }
 
+    /// The window that shows `scope` of the series `event`, by its number: one of its days, or all
+    /// of it.
+    fn of_scope(&self, event: Id, scope: Scope) -> Option<u64> {
+        self.showing_as((false, event), |shown| same_scope(shown, Some(scope)))
+    }
+
     /// The window whose [`What::subject`] is `subject`, one being laid out too.
     fn showing(&self, subject: (bool, Id)) -> Option<u64> {
-        let open = self.open.iter().find(|w| w.what.subject() == Some(subject)).map(|w| w.id);
-        open.or_else(|| self.out.iter().find(|w| w.subject == Some(subject)).map(|w| w.id))
+        self.showing_as(subject, |_| true)
+    }
+
+    /// The window whose [`What::subject`] is `subject` and whose [`What::scope`] is `right`, one
+    /// being laid out too.
+    fn showing_as(&self, subject: (bool, Id), right: impl Fn(Option<Scope>) -> bool) -> Option<u64> {
+        let open = self.open.iter().find(|w| w.what.subject() == Some(subject) && right(w.what.scope())).map(|w| w.id);
+        open.or_else(|| self.out.iter().find(|w| w.subject == Some(subject) && right(w.scope)).map(|w| w.id))
     }
 
     /// Open a window for a message file ([`crate::opened_message`]); `Err` at the bound
@@ -580,13 +610,19 @@ fn open_message(app: &mut MailApp, id: Id) -> Result<Value, String> {
 }
 
 /// A window for the appointment or meeting `id`. When `p` says which of a series is meant
-/// (`scope`, `occurrence`: the owner was asked on opening it), its form is about that.
+/// (`scope`, `occurrence`: the owner was asked on opening it), its form is about that, and only
+/// a window about the same is one it is open in already.
 fn open_event(app: &mut MailApp, id: Id, p: &Value) -> Result<Value, String> {
-    let Some(uid) = app.session.mailbox.event(id).map(|e| e.uid.clone()) else { return Err(format!("no event with id {id}")) };
+    let Some(event) = app.session.mailbox.event(id) else { return Err(format!("no event with id {id}")) };
+    let (uid, scope) = (event.uid.clone(), Scope::said(&app.session, event, p));
+    let open = match scope {
+        Some(scope) => app.windows.of_scope(id, scope),
+        None => app.windows.of_event(id),
+    };
     // Opened to take up another time that somebody proposed (`"proposed": {"start", "end"}`):
     // that time goes into its fields, for the owner to send as an update or not.
     let proposed = p.get("proposed").filter(|proposed| proposed.is_object());
-    if let Some(window) = app.windows.of_event(id) {
+    if let Some(window) = open {
         app.windows.raise(window);
         let time = |key: &str| proposed.and_then(|proposed| proposed.get(key)).and_then(Value::as_str).and_then(mailcraft_time::parse_iso);
         if let (Some((start, _)), Some((end, _))) = (time("start"), time("end")) {
@@ -933,8 +969,14 @@ pub(crate) fn takes_away(app: &MailApp, id: &str, p: &Value, item: Id) -> bool {
 pub(crate) fn overwrites_unsaved(app: &MailApp, id: &str, p: &Value) -> bool {
     match id {
         "ui.openWindow" if p.get("proposed").is_some_and(Value::is_object) => {
-            let window = p.get("event").and_then(Value::as_u64).and_then(|event| app.windows.of_event(event));
-            app.windows.open.iter().find(|w| Some(w.id) == window).is_some_and(|w| w.what.form().is_some_and(Form::dirty))
+            let event = p.get("event").and_then(Value::as_u64).and_then(|id| app.session.mailbox.event(id));
+            event.is_some_and(|event| {
+                // The window `open_event` puts it into; any of the series' when it isn't said which.
+                let scope = Scope::said(&app.session, event, p);
+                let into = |w: &&Open| scope.is_none_or(|scope| same_scope(w.what.scope(), Some(scope)));
+                let windows = app.windows.open.iter().filter(|w| w.what.subject() == Some((false, event.id)));
+                windows.filter(into).any(|w| w.what.form().is_some_and(Form::dirty))
+            })
         }
         "ui.eventWindow" if p.get("recurrence").and_then(Value::as_bool) == Some(false) || p.get("do").and_then(Value::as_str) == Some("close") => {
             // The window `event_window` acts on.
@@ -1436,7 +1478,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     // What ran inside may have opened more: nothing twice, and no more than there may be.
     for new in std::mem::take(&mut app.windows.open) {
         let twice = |window: &Open| {
-            (new.what.subject().is_some() && window.what.subject() == new.what.subject())
+            (new.what.subject().is_some() && window.what.subject() == new.what.subject() && same_scope(window.what.scope(), new.what.scope()))
                 || (new.what.compose().is_some() && window.what.compose() == new.what.compose())
         };
         if kept.len() < MAX_WINDOWS && !kept.iter().any(twice) {
@@ -1891,7 +1933,7 @@ pub(crate) fn show_dialog(app: &mut MailApp, ctx: &egui::Context) {
     // (Out of its place meanwhile, so that what the dialog runs has the windows to itself.)
     let Some(at) = app.windows.open.iter().position(|w| w.id == id) else { return crate::dialogs::show(app, ctx) };
     let mut window = app.windows.open.remove(at);
-    app.windows.out = vec![Out { id, compose: None, held: 0, subject: None }];
+    app.windows.out = vec![Out { id, compose: None, held: 0, subject: None, scope: None }];
     if let What::Module(module) = &mut window.what {
         module_window::inside(app, ctx, id, Some(embedded_layer(id)), module, |app| crate::dialogs::show(app, ctx));
     }
@@ -3736,6 +3778,10 @@ mod window_identity_tests;
 #[cfg(test)]
 #[path = "window_places_show_tests.rs"]
 mod window_places_show_tests;
+
+#[cfg(test)]
+#[path = "window_series_tests.rs"]
+mod window_series_tests;
 
 #[cfg(test)]
 #[path = "window_dialog_tests.rs"]

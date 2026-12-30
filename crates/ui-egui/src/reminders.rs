@@ -759,9 +759,11 @@ pub(crate) fn open(app: &mut MailApp, event: u64, start: mailcraft_time::DateTim
     let _ = app.execute("calendar.select", json!({"id": event, "day": day}));
     // Which of a series is meant, in the words the question about it would have been answered in.
     let which = if repeats { json!({"event": event, "scope": "occurrence", "occurrence": day}) } else { json!({"event": event}) };
-    crate::dialogs::go_ahead(app, "ui.openWindow", which);
-    if app.windows.of_event(event).is_none() && app.dialog.is_none() {
-        let _ = app.run("ui.dialog", json!({"name": "editEvent", "id": event}));
+    let opened = crate::dialogs::go_ahead(app, "ui.openWindow", which.clone()).is_some_and(|opened| opened.is_ok());
+    if !opened && app.dialog.is_none() {
+        let mut form = which;
+        (form["name"], form["id"]) = (json!("editEvent"), json!(event));
+        let _ = app.run("ui.dialog", form);
     }
 }
 

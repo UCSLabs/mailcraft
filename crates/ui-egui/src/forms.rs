@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::MailApp;
 
-pub(crate) use event::Page;
+pub(crate) use event::{Page, Scope};
 
 /// A form the dialog window hosts, with what was typed into it so far.
 pub enum Form {
@@ -1712,6 +1712,25 @@ mod event {
         One(Date),
     }
 
+    impl Scope {
+        /// Which of `e` is meant by what `p` says (`scope`, `occurrence`): `None` when it doesn't
+        /// say, names a day the series isn't on, or `e` happens once. (The day that is said is
+        /// the day the occurrence starts on here; the series names it by a day of its own, which
+        /// is another on some nights for a series that repeats by another zone's clock.)
+        pub(crate) fn said(s: &Session, e: &mailcraft_model::Event, p: &Value) -> Option<Scope> {
+            e.recurrence.as_ref()?;
+            match p.get("scope").and_then(Value::as_str)? {
+                "series" => Some(Scope::Series),
+                "occurrence" => {
+                    let said = p.get("occurrence").and_then(Value::as_str).and_then(Date::parse_iso);
+                    let day = said.or(s.sel.event_day.filter(|_| s.sel.event == Some(e.id)))?;
+                    e.series_day_on(day, &|instant| s.offset_at(instant)).map(|_| Scope::One(day))
+                }
+                _ => None,
+            }
+        }
+    }
+
     /// What is to happen to the window once a command of the form has gone through.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     enum After {
@@ -2446,22 +2465,8 @@ mod event {
             };
             let here = |instant: mailcraft_time::Timestamp| s.offset_at(instant);
             // Which of a series is meant, when that is said: one occurrence shows on its own day.
-            // (The day that is said is the day the occurrence starts on here; the series names
-            // it by a day of its own, which is another on some nights for a series that repeats
-            // by another zone's clock.)
-            f.scope = match (p.get("scope").and_then(Value::as_str), e.recurrence.is_some()) {
-                (Some("series"), true) => Some(Scope::Series),
-                (Some("occurrence"), true) => {
-                    let said = p.get("occurrence").and_then(Value::as_str).and_then(Date::parse_iso);
-                    let day = said.or(s.sel.event_day.filter(|_| s.sel.event == Some(id)));
-                    day.filter(|day| e.series_day_on(*day, &here).is_some()).map(Scope::One)
-                }
-                _ => None,
-            };
-            f.apart = match f.scope {
-                Some(Scope::One(day)) => e.start.date.days_until(e.series_day_on(day, &here).unwrap_or(day)),
-                _ => 0,
-            };
+            f.scope = Scope::said(s, e, p);
+            f.apart = f.apart_in(s).unwrap_or(0);
             let (mut start, mut end) = (e.start.add_days(f.apart), e.end.add_days(f.apart));
             // An event with zones of its own shows its times by their clocks, with the zones
             // beside them, as Outlook does; and a series counts its days there.
@@ -2802,6 +2807,43 @@ mod event {
         /// The day the start field says (the last one that read as a day).
         fn shown_day(&self) -> Date {
             Date::parse_iso(&self.start_date).or(self.last_start).unwrap_or_default()
+        }
+
+        /// Which of a series it is about, when that was said on opening it.
+        pub(crate) fn scope(&self) -> Option<Scope> {
+            self.scope
+        }
+
+        /// For one occurrence: how many days after the series' first day it is now
+        /// ([`EventForm::apart`]). `None` for anything else, and when the series isn't on that day
+        /// any more.
+        fn apart_in(&self, s: &Session) -> Option<i64> {
+            let Some(Scope::One(day)) = self.scope else { return None };
+            let e = s.mailbox.event(self.id?)?;
+            Some(e.start.date.days_until(e.series_day_on(day, &|instant| s.offset_at(instant))?))
+        }
+
+        /// The series starts on another day than when the form opened: it was moved in the
+        /// calendar, or in a window of its own, while this one stood open for one of its days.
+        /// The commands are told that day by the series' first one, so the days they are told, and
+        /// those the form compares them with, go along; what the fields show stays as it is.
+        pub(crate) fn follow_series(&mut self, s: &Session) {
+            let Some(apart) = self.apart_in(s).filter(|apart| *apart != self.apart) else { return };
+            let days = self.apart.saturating_sub(apart);
+            self.apart = apart;
+            for key in ["start", "end"] {
+                let was = self.baseline.get(key).and_then(Value::as_str).and_then(|text| {
+                    let (day, time) = text.split_at_checked(10)?;
+                    Some(format!("{}{time}", Date::parse_iso(day)?.add_days(days).iso()))
+                });
+                if let Some(was) = was {
+                    self.baseline.insert(key.into(), json!(was));
+                }
+            }
+            // (Its rule isn't this form's to change, and reads by the series' first day.)
+            if let Some(rule) = self.fields().remove("recurrence") {
+                self.baseline.insert("recurrence".into(), rule);
+            }
         }
 
         /// The day the series starts on, for its rule.
@@ -3641,6 +3683,7 @@ mod event {
                 act = Some(if self.meeting && !self.guest && windowed { Act::Send { pressed: false } } else { Act::Save { close: true } });
             }
             let Some(act) = act.filter(|_| !modal && self.waiting.is_none()) else { return Verdict::Stay };
+            self.follow_series(&app.session);
             let (command, params, after) = match act {
                 Act::Delete => match self.id {
                     Some(id) => ("calendar.delete", self.scoped(json!({"id": id})), After::Close),
