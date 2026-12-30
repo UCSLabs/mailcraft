@@ -5003,8 +5003,9 @@ msgstr "Yhdistetään sähköpostipalvelimeen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "Connection refused on port {port}"
-msgstr ""
+msgstr "Yhteys hylättiin portissa {port}"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
@@ -5400,8 +5401,9 @@ msgstr "viestiä \"{subject}\" ei voitu etsiä palvelimen kansiosta \"{folder}\"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "Couldn't look up the server's name"
-msgstr ""
+msgstr "Palvelimen nimeä ei löytynyt"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -5567,8 +5569,9 @@ msgstr "lähettäminen Outlook.comin sähköpostipalvelimen kautta ei onnistunut
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "Couldn't sign in"
-msgstr ""
+msgstr "Kirjautuminen epäonnistui"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -9858,8 +9861,9 @@ msgstr "Sisällytä alkuperäinen viesti vastattaessa"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "Incoming (IMAP)"
-msgstr ""
+msgstr "Saapuva (IMAP)"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10441,8 +10445,9 @@ msgstr "kt"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
 msgid "Keep"
-msgstr ""
+msgstr "Säilytä"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -13656,8 +13661,9 @@ msgstr "Osoitteita ei löytynyt: {reason}"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "No answer on port {port}"
-msgstr ""
+msgstr "Ei vastausta portista {port}"
 
 #. android, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/mobile/src/attachments.rs
@@ -15845,8 +15851,9 @@ msgstr "Lähtevät"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "Outgoing (SMTP)"
-msgstr ""
+msgstr "Lähtevä (SMTP)"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -18804,8 +18811,9 @@ msgstr "Toinen aikavyöhyke"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "Secure connection failed"
-msgstr ""
+msgstr "Suojattu yhteys epäonnistui"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
@@ -20933,8 +20941,9 @@ msgstr "Lähdekoodi: {subject}"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
 msgid "Space"
-msgstr ""
+msgstr "Tila"
 
 #. command label
 #: crates/engine/src/cmd/offline.rs
@@ -23714,8 +23723,9 @@ msgstr "Alueelle tarvitaan alkamispäivä"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "The reason isn't known"
-msgstr ""
+msgstr "Syytä ei tiedetä"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -27299,8 +27309,9 @@ msgstr "Käyttäjänimi"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "User name or password not accepted"
-msgstr ""
+msgstr "Käyttäjänimeä tai salasanaa ei hyväksytty"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -36188,8 +36199,9 @@ msgstr "{server} (Tämä palvelin vaatii kirjautumisen: poista valinta ”Lähte
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "{server}: {problem}"
-msgstr ""
+msgstr "{server}: {problem}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

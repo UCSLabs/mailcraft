@@ -4994,8 +4994,9 @@ msgstr "메일 서버에 연결"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "Connection refused on port {port}"
-msgstr ""
+msgstr "포트 {port}에서 연결이 거부됨"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
@@ -5391,8 +5392,9 @@ msgstr "서버의 \"{folder}\"에서 \"{subject}\"을(를) 찾을 수 없습니�
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "Couldn't look up the server's name"
-msgstr ""
+msgstr "서버 이름을 찾을 수 없음"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -5558,8 +5560,9 @@ msgstr "Outlook.com의 메일 서버를 통해 보낼 수 없습니다"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "Couldn't sign in"
-msgstr ""
+msgstr "로그인할 수 없음"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -9836,8 +9839,9 @@ msgstr "회신할 때 원본 메시지를 포함하세요."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "Incoming (IMAP)"
-msgstr ""
+msgstr "받는 메일(IMAP)"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10418,8 +10422,9 @@ msgstr "KB"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
 msgid "Keep"
-msgstr ""
+msgstr "유지"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -13630,8 +13635,9 @@ msgstr "주소를 찾지 못했습니다: {reason}"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "No answer on port {port}"
-msgstr ""
+msgstr "포트 {port}에서 응답 없음"
 
 #. android, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/mobile/src/attachments.rs
@@ -15818,8 +15824,9 @@ msgstr "보낼 편지함"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "Outgoing (SMTP)"
-msgstr ""
+msgstr "보내는 메일(SMTP)"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -18773,8 +18780,9 @@ msgstr "두 번째 시간대"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "Secure connection failed"
-msgstr ""
+msgstr "보안 연결 실패"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
@@ -20901,8 +20909,9 @@ msgstr "{subject}의 출처"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
 msgid "Space"
-msgstr ""
+msgstr "공간"
 
 #. command label
 #: crates/engine/src/cmd/offline.rs
@@ -23677,8 +23686,9 @@ msgstr "범위를 시작하려면 하루가 필요합니다."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "The reason isn't known"
-msgstr ""
+msgstr "이유를 알 수 없음"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -27236,8 +27246,9 @@ msgstr "사용자 이름"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "User name or password not accepted"
-msgstr ""
+msgstr "사용자 이름 또는 암호가 허용되지 않음"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -35956,8 +35967,9 @@ msgstr "{server} (이 서버는 로그인을 원합니다: 계정 설정에서 \
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
 msgid "{server}: {problem}"
-msgstr ""
+msgstr "{server}: {problem}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
