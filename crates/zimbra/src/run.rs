@@ -146,14 +146,32 @@ async fn sign_in<E: HttpExchange>(run: &Run<'_, E>, user: &str, credentials: &Cr
     }
     let first = run.ask(Phase::SignIn, auth::request(&run.base, user, credentials)).await?;
     match auth::answer(&first).map_err(|e| Phase::SignIn.failed(e))? {
-        Answer::Token(token, trust) => Ok((token, trust)),
+        Answer::Token(token, mut trust) => {
+            own_device(&mut trust, credentials);
+            Ok((token, trust))
+        }
         Answer::Code(pending) => {
             let Some(code) = credentials.code.as_ref() else { return Err(Phase::SignIn.failed(Error::TwoFactor)) };
             let second = run.ask(Phase::SignIn, auth::second(&run.base, user, &pending, code)).await?;
             match auth::answer(&second).map_err(|e| Phase::SignIn.failed(e))? {
-                Answer::Token(token, trust) => Ok((token, trust)),
+                Answer::Token(token, mut trust) => {
+                    own_device(&mut trust, credentials);
+                    Ok((token, trust))
+                }
                 Answer::Code(_) => Err(Phase::SignIn.failed(Error::TwoFactor)),
             }
+        }
+    }
+}
+
+/// The device id a trusted token the answer brings goes with, when the answer names none: the
+/// one the sign-in went with (a server may roll the token on use and say only the new one). A
+/// token no device belongs to is not kept: without the id it can't stand in for one again.
+fn own_device(trust: &mut Trust, credentials: &Credentials) {
+    if trust.token.is_some() && trust.device.is_empty() {
+        match credentials.trusted.as_ref() {
+            Some((_, device)) if !device.trim().is_empty() => trust.device = device.clone(),
+            _ => trust.token = None,
         }
     }
 }

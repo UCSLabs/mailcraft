@@ -191,6 +191,7 @@ pub(crate) fn run_mail(job: ZimbraJob, wake: &egui::Context) -> Receiver<ZimbraM
         // with the last one.
         let mut keep = |token: &Secret, brought: &mailcraft_zimbra::Trust| {
             if let Some(trusted) = &brought.token
+                && !brought.device.is_empty()
                 && let Ok(mut slot) = trust.lock()
             {
                 *slot = Some((mailcraft_model::secret::Secret::new(trusted.expose()), brought.device.clone()));
@@ -251,7 +252,7 @@ pub(crate) fn run_fetch(job: ZimbraFetchJob, wake: &egui::Context) -> Receiver<G
     let (tx, rx) = std::sync::mpsc::channel();
     let wake = wake.clone();
     let spawned = std::thread::Builder::new().name("zimbra message download".into()).spawn(move || {
-        let ZimbraFetchJob { request, secret, trusted, session, session_back, cancel } = job;
+        let ZimbraFetchJob { request, secret, trusted, session, session_back, trust, cancel } = job;
         if let Err(why) = mailcraft_model::ZimbraServer::check_url(request.url.trim()) {
             let mut result = GraphFetchResult { account: request.account, ..GraphFetchResult::default() };
             result.errors.push(format!("The Zimbra server's address {why}"));
@@ -261,6 +262,12 @@ pub(crate) fn run_fetch(job: ZimbraFetchJob, wake: &egui::Context) -> Receiver<G
         let transport = Transport::new(&request.trusted);
         let credentials = credentials(&secret, None, trusted.as_ref(), session.as_ref());
         let mut keep = |token: &Secret, brought: &mailcraft_zimbra::Trust| {
+            if let Some(trusted) = &brought.token
+                && !brought.device.is_empty()
+                && let Ok(mut slot) = trust.lock()
+            {
+                *slot = Some((mailcraft_model::secret::Secret::new(trusted.expose()), brought.device.clone()));
+            }
             if brought.lifetime > 0
                 && let Ok(mut slot) = session_back.lock()
             {

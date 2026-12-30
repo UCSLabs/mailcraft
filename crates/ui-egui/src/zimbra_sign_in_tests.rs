@@ -278,3 +278,30 @@ fn removing_the_account_takes_the_code_mark_with_it() {
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert!(!a.zimbra_code_wanted.contains(&id));
 }
+
+/// A trusted-device token a fetch's sign-in brought back — a server rolling the token on use
+/// says only the new one — is kept for the sign-in the fetch went with, and a session token too;
+/// for an account whose sign-in changed meanwhile, neither is kept.
+#[test]
+fn a_trusted_device_token_a_fetch_brought_is_kept_for_its_own_sign_in() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    let result = GraphFetchResult { account: id, ..Default::default() };
+    let key = MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap());
+    let (session_back, trust) = (crate::zimbra_mail::SessionSlot::default(), crate::zimbra_mail::TrustSlot::default());
+    *session_back.lock().unwrap() = Some((Secret::new("ses"), 60_000));
+    *trust.lock().unwrap() = Some((Secret::new("rolled"), "dev".to_string()));
+    let before = a.session.mailbox.account(id).unwrap().clone();
+    a.fetching.zimbra_slots.push((id, session_back, trust, before));
+    a.take_zimbra_session(id, &result, SignInFor::Background);
+    assert_eq!(store.get(&key).as_deref(), Some("rolled\ndev"));
+    assert!(a.zimbra_sessions.contains_key(&id));
+    // A brought token is not kept under a sign-in named since.
+    let (session_back, trust) = (crate::zimbra_mail::SessionSlot::default(), crate::zimbra_mail::TrustSlot::default());
+    *trust.lock().unwrap() = Some((Secret::new("rolled2"), "dev".to_string()));
+    let mut before = a.session.mailbox.account(id).unwrap().clone();
+    before.zimbra.as_mut().unwrap().url = "https://elsewhere.example.org/".into();
+    a.fetching.zimbra_slots.push((id, session_back, trust, before));
+    a.take_zimbra_session(id, &result, SignInFor::Background);
+    assert_eq!(store.get(&key).as_deref(), Some("rolled\ndev"), "a rolled token landed under another server's name");
+}

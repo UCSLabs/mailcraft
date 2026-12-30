@@ -74,7 +74,9 @@ pub struct Fetching {
     pub(crate) progress: String,
     /// Sign-in tokens a Zimbra fetch under way signed in afresh, to pick up when its answer
     /// comes: the account's id and where the host put it.
-    pub(crate) zimbra_slots: Vec<(Id, crate::zimbra_mail::SessionSlot)>,
+    /// Slot a Zimbra fetch puts what its sign-in brought back in, and the account that
+    /// sign-in went for: session token (and its lifetime) plus a rolled trusted-device token.
+    pub(crate) zimbra_slots: Vec<(Id, crate::zimbra_mail::SessionSlot, crate::zimbra_mail::TrustSlot, mailcraft_model::Account)>,
     /// What the background brought that isn't taken in yet, under which opening: taken in a few
     /// messages at a time over the next frames ([`MailApp::take_in_leftover`]).
     leftover: Option<(u64, GraphFetchResult)>,
@@ -352,8 +354,10 @@ impl MailApp {
                     |r| &mut r.ids,
                 )?;
                 let session_back: crate::zimbra_mail::SessionSlot = Default::default();
-                self.fetching.zimbra_slots.push((account, session_back.clone()));
-                Some(fetch(crate::zimbra_mail::ZimbraFetchJob { request, secret, trusted, session, session_back, cancel }))
+                let trust: crate::zimbra_mail::TrustSlot = Default::default();
+                let before = self.session.mailbox.account(account).cloned()?;
+                self.fetching.zimbra_slots.push((account, session_back.clone(), trust.clone(), before));
+                Some(fetch(crate::zimbra_mail::ZimbraFetchJob { request, secret, trusted, session, session_back, trust, cancel }))
             }
             Way::Imap(secret) => {
                 let fetch = self.services.imap_fetch.as_ref()?;
@@ -368,17 +372,26 @@ impl MailApp {
     /// sign-in wants the code of the owner's authenticator app: the account's fetches wait for
     /// the answer, which the code dialog asks for once — after a fetch the owner asked for; a
     /// background one's `code_needed` already reached the window with the problems.
-    fn take_zimbra_session(&mut self, account: Id, result: &GraphFetchResult, by: SignInFor) {
+    pub(crate) fn take_zimbra_session(&mut self, account: Id, result: &GraphFetchResult, by: SignInFor) {
         let mut rest = Vec::new();
-        for (whose, slot) in std::mem::take(&mut self.fetching.zimbra_slots) {
+        for (whose, slot, trust, before) in std::mem::take(&mut self.fetching.zimbra_slots) {
             if whose == account {
+                let its_own = self.session.mailbox.account(account).is_some_and(|after| crate::zimbra_mail::trust_is_its_own(&before, after));
                 if let Ok(mut s) = slot.lock()
                     && let Some((token, lifetime)) = s.take()
                 {
                     self.zimbra_sessions.insert(account, (token, mailcraft_time::now() as u64 + lifetime / 1_000));
                 }
+                // A trusted-device token a rolled sign-in brought: kept for the account the
+                // sign-in went for, never for a server or name changed meanwhile.
+                if its_own
+                    && let Ok(mut t) = trust.lock()
+                    && let Some((token, device)) = t.take()
+                {
+                        self.remember("trust", account, crate::zimbra_mail::trust_text(&token, &device).as_str());
+                }
             } else {
-                rest.push((whose, slot));
+                rest.push((whose, slot, trust, before));
             }
         }
         self.fetching.zimbra_slots = rest;

@@ -10,7 +10,7 @@ use mailcraft_model::sync::{ZimbraFetchRequest, ZimbraMailRequest, ZimbraMailRes
 
 use crate::auth::Credentials;
 use crate::http::{HttpResponse, Method, Secret};
-use crate::standin::{CODE, DEVICE, PASSWORD, StandIn, TOKEN, TRUSTED, USER, block_on};
+use crate::standin::{CODE, DEVICE, PASSWORD, ROLLED, StandIn, TOKEN, TRUSTED, USER, block_on};
 use crate::{Trust, fetch_messages, probe, revoke_trust, sync_mail};
 
 const URL: &str = "http://127.0.0.1:7070";
@@ -1551,6 +1551,28 @@ fn a_refused_password_gives_nothing_back() {
     let done = block_on(revoke_trust(&server, URL, "", USER, &credentials, &AtomicBool::new(false))).unwrap();
     assert_eq!(done, Err(crate::Error::AuthRefused));
     assert_eq!(server.state.borrow().log, ["AuthRequest"]);
+}
+
+#[test]
+fn a_rolled_trusted_token_keeps_the_device_it_signed_in_with() {
+    // The server answers a sign-in that used the stored trusted device with the next token and
+    // no device id: the token then belongs to the device it signed in with, not an empty one.
+    let server = StandIn::new();
+    server.state.borrow_mut().two_factor = true;
+    server.state.borrow_mut().rolls_trust = true;
+    let (_, trust) = run_with(&server, &request(""), &trusted());
+    assert_eq!(trust.token.as_ref().map(|token| token.expose()), Some(ROLLED));
+    assert_eq!(trust.device, DEVICE);
+}
+
+#[test]
+fn a_trusted_token_with_no_device_is_not_kept_at_all() {
+    // The sign-in went with no device to roll the token onto: a device-less token can't stand
+    // in for one again, so it is dropped.
+    let server = StandIn::new();
+    server.state.borrow_mut().rolls_trust = true;
+    let (_, trust) = run_with(&server, &request(""), &Credentials::password(PASSWORD));
+    assert!(trust.token.is_none() && trust.device.is_empty());
 }
 
 #[test]
