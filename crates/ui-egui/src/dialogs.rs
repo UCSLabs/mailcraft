@@ -73,6 +73,8 @@ pub enum Dialog {
     /// Delay Delivery, Send Later and Change Send Time (#950): a date and a time; runs
     /// `compose.delay`, `compose.sendLater` or `mail.setSendTime`.
     SendLater(crate::send_later::Ask),
+    /// Snooze › Choose a date and time… (#949); runs `mail.snooze`.
+    Snooze(crate::snooze::Ask),
     /// The password of an account's calendar servers (#209).
     DavPassword(Box<crate::dav_password_ask::DavPasswordAsk>),
     /// Where an account's calendars and contacts are kept (#209).
@@ -383,6 +385,7 @@ impl Dialog {
             Dialog::AddReminder(d) => d.name(),
             Dialog::ReplyTo { .. } => "replyTo",
             Dialog::SendLater(d) => d.name(),
+            Dialog::Snooze(d) => d.name(),
             Dialog::DavPassword(d) => d.name(),
             Dialog::DavSettings(d) => d.name(),
             Dialog::SharedMailbox { .. } => "sharedMailbox",
@@ -581,6 +584,10 @@ impl Dialog {
 /// a meeting (`proposeTime`, `forwardMeeting`, `proposals`) and Folder Properties
 /// (`folderProperties`).
 pub(crate) fn open_dialog(app: &mut MailApp, name: &str, params: &Value) -> Option<Dialog> {
+    // (Its own way in: what Snooze acts on is worked out from the list.)
+    if name == "snooze" {
+        return crate::snooze::Ask::open(app).map(Dialog::Snooze);
+    }
     if name == "folderProperties" {
         return crate::folder_properties::FolderProperties::open(app, params).map(|d| Dialog::FolderProperties(Box::new(d)));
     }
@@ -2396,6 +2403,7 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "people.moveToFolder" if !has("folder") => Some("moveContacts"),
         "tasks.new" if !has("title") => Some("task"),
         "tasks.edit" if empty => Some("editTask"),
+        "tasks.recurrence" if !params.as_object().is_some_and(|m| m.contains_key("recurrence")) => Some("taskRecurrence"),
         "view.goToDate" if !has("date") => Some("goToDate"),
         // The printer and how to print are asked first; with a path it writes the PDF.
         "file.print" if !has("path") => Some("print"),
@@ -2403,6 +2411,7 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         // (#1176).
         // The dialog moves the selection, so a call that names messages (`id`, `ids`, even as
         // null) isn't sent there: it runs, and is refused for want of a folder.
+        "mail.snooze" if !has("until") && !names_messages => Some("snooze"),
         "mail.move" if !has("folder") && !names_messages => Some("moveItems"),
         "mail.copy" if !has("folder") && !names_messages => Some("copyItems"),
         "compose.attachItem" if !has("id") => Some("attachItem"),
@@ -2983,6 +2992,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         }
         Dialog::SendLater(d) => {
             if matches!(crate::send_later::show(ctx, d, app, &t, enter), crate::send_later::Outcome::Close) {
+                close = true;
+            }
+        }
+        Dialog::Snooze(d) => {
+            if matches!(crate::snooze::show(ctx, d, app, &t, enter), crate::snooze::Outcome::Close) {
                 close = true;
             }
         }
