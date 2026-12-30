@@ -6431,6 +6431,12 @@ msgid "Download the bytes this message came as again, to check its Digital signa
 msgstr "Download de bytes zoals dit bericht binnenkwam opnieuw, om de digitale ondertekening te controleren"
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Download these too, for this message only. Whoever sent it can then tell that you opened it."
+msgstr "Ook deze downloaden, alleen voor dit bericht. Degene die het heeft verzonden, kan dan zien dat u het hebt geopend."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Download without encryption"
@@ -10735,6 +10741,12 @@ msgstr "Taken weergeven"
 #, fuzzy
 msgid "List {n}"
 msgstr "Lijst {n}"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Load anyway"
+msgstr "Toch laden"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -20741,6 +20753,12 @@ msgstr "Geabonneerde agenda's"
 #, fuzzy
 msgid "Subscribed to {name}. It is listed under Other Calendars, read-only, and brought up to date from the web every hour."
 msgstr "Geabonneerd op {name}. De agenda staat onder Andere agenda's, alleen-lezen, en wordt elk uur vanaf het web bijgewerkt."
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Such a picture only tells the sender that you opened the message."
+msgstr "Zo'n afbeelding laat de afzender alleen weten dat u het bericht hebt geopend."
 
 #. command label
 #: crates/engine/src/cmd/account.rs
@@ -35270,6 +35288,14 @@ msgid "{n} thing you shared can't be attached"
 msgid_plural "{n} things you shared can't be attached"
 msgstr[0] "{n} gedeeld item kan niet worden bijgevoegd"
 msgstr[1] "{n} gedeelde items kunnen niet worden bijgevoegd"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} tracking picture blocked."
+msgid_plural "{n} tracking pictures blocked."
+msgstr[0] "{n} trackingafbeelding geblokkeerd."
+msgstr[1] "{n} trackingafbeeldingen geblokkeerd."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs

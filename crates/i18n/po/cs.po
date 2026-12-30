@@ -6619,6 +6619,12 @@ msgid "Download the bytes this message came as again, to check its Digital signa
 msgstr "Znovu stáhnout bajty, ve kterých tato zpráva přišla, a ověřit její digitální podpis"
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Download these too, for this message only. Whoever sent it can then tell that you opened it."
+msgstr "Stáhnout i tyto, jen u této zprávy. Odesílatel se pak může dozvědět, že jste ji otevřeli."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Download without encryption"
@@ -11079,6 +11085,12 @@ msgstr "Vypsat úkoly"
 #, fuzzy
 msgid "List {n}"
 msgstr "Seznam {n}"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Load anyway"
+msgstr "Přesto načíst"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -21350,6 +21362,12 @@ msgstr "Odebírané kalendáře"
 #, fuzzy
 msgid "Subscribed to {name}. It is listed under Other Calendars, read-only, and brought up to date from the web every hour."
 msgstr "Přihlášen odběr kalendáře {name}. Je uveden v části Další kalendáře, jen pro čtení, a aktualizuje se z webu každou hodinu."
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Such a picture only tells the sender that you opened the message."
+msgstr "Takový obrázek odesílateli jen prozradí, že jste zprávu otevřeli."
 
 #. command label
 #: crates/engine/src/cmd/account.rs
@@ -36163,6 +36181,15 @@ msgid_plural "{n} things you shared can't be attached"
 msgstr[0] "{n} sdílenou věc nelze přiložit"
 msgstr[1] "{n} sdílené věci nelze přiložit"
 msgstr[2] "{n} sdílených věcí nelze přiložit"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} tracking picture blocked."
+msgid_plural "{n} tracking pictures blocked."
+msgstr[0] "{n} sledovací obrázek zablokován."
+msgstr[1] "{n} sledovací obrázky zablokovány."
+msgstr[2] "Zablokováno sledovacích obrázků: {n}."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs

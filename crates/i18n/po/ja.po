@@ -6605,6 +6605,12 @@ msgid "Download the bytes this message came as again, to check its Digital signa
 msgstr "このメッセージの元のデータを再ダウンロードして、デジタル署名を確認します"
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Download these too, for this message only. Whoever sent it can then tell that you opened it."
+msgstr "このメッセージに限り、これらもダウンロードします。ダウンロードすると、差出人はメッセージが開かれたことを知ることができます。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Download without encryption"
@@ -11035,6 +11041,12 @@ msgstr "To Do 項目を一覧表示"
 #, fuzzy
 msgid "List {n}"
 msgstr "リスト {n}"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Load anyway"
+msgstr "それでも読み込む"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -21284,6 +21296,12 @@ msgstr "購読中の予定表"
 #, fuzzy
 msgid "Subscribed to {name}. It is listed under Other Calendars, read-only, and brought up to date from the web every hour."
 msgstr "{name}を購読しました。その他の予定表に読み取り専用で表示され、Web から 1 時間ごとに更新されます。"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Such a picture only tells the sender that you opened the message."
+msgstr "このような画像は、メッセージを開いたことを差出人に伝えるためだけのものです。"
 
 #. command label
 #: crates/engine/src/cmd/account.rs
@@ -35707,6 +35725,13 @@ msgstr[0] "その中の{n} 件が他と整合しなかったため、修正さ�
 msgid "{n} thing you shared can't be attached"
 msgid_plural "{n} things you shared can't be attached"
 msgstr[0] "共有された {n} 件は添付できません"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} tracking picture blocked."
+msgid_plural "{n} tracking pictures blocked."
+msgstr[0] "{n} 個のトラッキング画像をブロックしました。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs

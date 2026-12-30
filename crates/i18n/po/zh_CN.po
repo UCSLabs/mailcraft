@@ -6604,6 +6604,12 @@ msgid "Download the bytes this message came as again, to check its Digital signa
 msgstr "重新下载此邮件的原始字节，以检查其数字签名"
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Download these too, for this message only. Whoever sent it can then tell that you opened it."
+msgstr "仅对此邮件也下载这些图片。发件人可能因此得知您已打开邮件。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Download without encryption"
@@ -11032,6 +11038,12 @@ msgstr "列出待办事项"
 #, fuzzy
 msgid "List {n}"
 msgstr "列表 {n}"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Load anyway"
+msgstr "仍要加载"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -21273,6 +21285,12 @@ msgstr "已订阅的日历"
 #, fuzzy
 msgid "Subscribed to {name}. It is listed under Other Calendars, read-only, and brought up to date from the web every hour."
 msgstr "已订阅 {name}。它列在“其他日历”下，为只读，并每小时从网络更新。"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Such a picture only tells the sender that you opened the message."
+msgstr "此类图片只用于让发件人知道您打开了邮件。"
 
 #. command label
 #: crates/engine/src/cmd/account.rs
@@ -35702,6 +35720,13 @@ msgstr[0] "其中 {n} 项与其他内容不一致，已修正。"
 msgid "{n} thing you shared can't be attached"
 msgid_plural "{n} things you shared can't be attached"
 msgstr[0] "您共享的 {n} 项无法附加"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} tracking picture blocked."
+msgid_plural "{n} tracking pictures blocked."
+msgstr[0] "已阻止 {n} 张跟踪图片。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs

@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: MailCraft contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# The addresses mailing services count openings by (#1559). Read by trackers.rs, one a line:
+#
+#   HOST PATH [WORD...]
+#
+# HOST is a host, `.host` for it and every host under it, or `*` for any. PATH is what the address
+# goes on with after the host. Each WORD is a parameter its query has too, `name=value`, or
+# `name=` whatever its value.
+#
+# Only what a service (or one that sends through it) publishes itself goes in, with the page
+# above it; never a line of somebody else's list. Not the address of anything a reader is meant
+# to see: a service may serve that from the same host. A picture of a pixel or two needs no line.
+
+# Litmus: https://docs.litmus.com/email-analytics
+.emltrk.com /
+
+# Amazon SES (the host is for openings and clicks alone):
+# https://docs.aws.amazon.com/ses/latest/dg/configure-custom-open-click-domains.html
+.awstrack.me /
+
+# SparkPost: https://developers.sparkpost.com/api/tracking-domains/ for the hosts,
+# https://www.braze.com/docs/user_guide/channels/email/email_setup/ssl for the path
+.spgo.io /q/
+
+# Oracle Eloqua, under its customers' names:
+# https://docs.oracle.com/en/cloud/saas/marketing/eloqua-user/Help/Emails/CalculatingEmailOpens.htm
+* /e/FooterImages/ elq=
+
+# Oracle Infinity:
+# https://docs.oracle.com/en/cloud/saas/marketing/infinity-develop/docs/pixel_tracking/pixeltracking_impguide.htm
+dc.oracleinfinity.io /v1/p wt.email_action=open
+
+# Pixlee TurnTo (its album's pictures come from the same host):
+# https://help.listrak.com/en/articles/1519152-adding-a-pixlee-turnto-email-album-to-a-listrak-composer-message
+email.pixlee.com /emailOpen

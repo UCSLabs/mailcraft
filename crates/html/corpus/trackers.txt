@@ -1,0 +1,31 @@
+# Addresses openings are counted by ("counts"), as the services' own pages write them, with
+# made-up numbers, and pictures that are there to be seen ("shows"), for trackers.txt (#1559).
+counts https://xyz123.emltrk.com/xyz123?d=20261014
+counts HTTPS://XYZ123.EmlTrk.com/xyz123?d=20261014
+counts http://emltrk.com/a
+counts https://xyz123.emltrk.com?d=1
+counts https://xyz123.emltrk.com:443/xyz123?p&d=1
+counts https://xyz123.emltrk.com./xyz123?d=1
+counts https://r.us-east-1.awstrack.me/I0/0100/abc=1
+counts https://spgo.io/q/nInKCLCf9wnO2brop7RTsg
+counts https://eu.spgo.io/q/nInKCLCf9wnO2brop7RTsg
+counts http://s3.t.shop.example/e/FooterImages/FooterImage1?elq=8a7dda67&siteid=3
+counts https://t.shop.example/e/FooterImages/FooterImage2?siteid=3&elq=8a7dda67
+counts https://dc.oracleinfinity.io/v1/p?ora.inf.account=abc&wt.email_action=open&wt.x=1
+counts https://email.pixlee.com/emailOpen?api_key=1234&photo_count=3
+
+shows https://shop.example/hat.png
+shows https://emltrk.com.shop.example/hat.png
+shows https://notemltrk.com/hat.png
+shows https://emltrk.com@shop.example/hat.png
+shows https://shop.example/?from=https://a.emltrk.com/a
+shows https://spgo.io/f/nInKCLCf9wnO2brop7RTsg
+shows https://t.shop.example/e/FooterImages/FooterImage1
+shows https://t.shop.example/e/FooterImages/logo.png?relq=1
+shows https://t.shop.example/EloquaImages/hat.png?elq=8a7dda67
+shows https://dc.oracleinfinity.io/v1/p?wt.email_action=click
+shows https://email.pixlee.com/redirect?photo=1
+shows cid:emltrk.com
+shows data:image/png;base64,emltrk.com
+shows https://
+shows https://ä

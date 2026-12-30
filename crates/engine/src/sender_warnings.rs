@@ -282,7 +282,8 @@ pub fn links_in_every_look(html: &str) -> (Vec<(String, String)>, bool) {
     let mut seen: HashSet<(String, String)> = HashSet::new();
     let (envs, every) = mailcraft_html::media_envs(&lists);
     for env in envs {
-        for link in links(&mailcraft_html::parse_in(html, &env).blocks) {
+        // (With the pictures that are there to be counted: one the owner loads can be a link too.)
+        for link in links(&mailcraft_html::parse_in(html, &env.with_trackers(true)).blocks) {
             if out.len() >= sender_warnings::MAX_LINKS {
                 return (out, every);
             }

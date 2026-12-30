@@ -47,6 +47,7 @@ mod shown;
 mod style;
 mod text;
 mod tokenizer;
+mod trackers;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -65,6 +66,7 @@ pub use found::{MAX_FOUND_LINKS, link_addresses};
 pub use grid::{Grid, Place, grid};
 pub use imgs::{ImgTag, TextImg, img_tags, text_imgs};
 pub use media::{Env, MAX_ENVS as MAX_MEDIA_ENVS, envs as media_envs, verdicts as media_verdicts};
+pub use trackers::is_tracker;
 
 /// The media lists of a message's style sheets and `<style media>` attributes, each once, in the
 /// order they are met (inside `@media` too, to its depth): what its look can change with. A

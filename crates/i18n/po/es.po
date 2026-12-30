@@ -6608,6 +6608,12 @@ msgid "Download the bytes this message came as again, to check its Digital signa
 msgstr "Descargar de nuevo los bytes tal como llegó este mensaje, para comprobar su firma digital"
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Download these too, for this message only. Whoever sent it can then tell that you opened it."
+msgstr "Descargar también estas, solo para este mensaje. Quien lo envió podrá saber entonces que usted lo abrió."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Download without encryption"
@@ -11044,6 +11050,12 @@ msgstr "Mostrar tareas pendientes"
 #, fuzzy
 msgid "List {n}"
 msgstr "Lista {n}"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Load anyway"
+msgstr "Cargar de todos modos"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -21293,6 +21305,12 @@ msgstr "Calendarios suscritos"
 #, fuzzy
 msgid "Subscribed to {name}. It is listed under Other Calendars, read-only, and brought up to date from the web every hour."
 msgstr "Suscrito a {name}. Aparece en Otros calendarios, de solo lectura, y se actualiza desde la web cada hora."
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Such a picture only tells the sender that you opened the message."
+msgstr "Una imagen así solo le indica al remitente que usted abrió el mensaje."
 
 #. command label
 #: crates/engine/src/cmd/account.rs
@@ -35900,6 +35918,14 @@ msgid "{n} thing you shared can't be attached"
 msgid_plural "{n} things you shared can't be attached"
 msgstr[0] "No se puede adjuntar {n} elemento compartido"
 msgstr[1] "No se pueden adjuntar {n} elementos compartidos"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} tracking picture blocked."
+msgid_plural "{n} tracking pictures blocked."
+msgstr[0] "{n} imagen de seguimiento bloqueada."
+msgstr[1] "{n} imágenes de seguimiento bloqueadas."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs

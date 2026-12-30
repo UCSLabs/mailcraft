@@ -5492,6 +5492,11 @@ msgid "Download the bytes this message came as again, to check its Digital signa
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "Download these too, for this message only. Whoever sent it can then tell that you opened it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "Download without encryption"
 msgstr ""
@@ -9170,6 +9175,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 msgid "List {n}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "Load anyway"
 msgstr ""
 
 #. android, interface
@@ -17665,6 +17675,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/subscribed.rs
 msgid "Subscribed to {name}. It is listed under Other Calendars, read-only, and brought up to date from the web every hour."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "Such a picture only tells the sender that you opened the message."
 msgstr ""
 
 #. command label
@@ -29890,6 +29905,13 @@ msgstr[1] ""
 #: crates/ui-egui/src/shared_in.rs
 msgid "{n} thing you shared can't be attached"
 msgid_plural "{n} things you shared can't be attached"
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "{n} tracking picture blocked."
+msgid_plural "{n} tracking pictures blocked."
 msgstr[0] ""
 msgstr[1] ""
 

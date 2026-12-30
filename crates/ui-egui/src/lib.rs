@@ -2267,7 +2267,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.downloadPictures",
         "Download Pictures",
         "Message",
-        r#"{"message"?: number (default: the selected message)} — its pictures from the web, until the app closes"#,
+        r#"{"message"?: number (default: the selected message), "trackers"?: bool (default: false; true: also those that only tell the sender it was opened)} — its pictures from the web, until the app closes"#,
     ),
     (
         "ui.alwaysDownloadPictures",

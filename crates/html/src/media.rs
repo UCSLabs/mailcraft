@@ -45,12 +45,14 @@ const MAX_WIDTH: f32 = 16_384.0;
 pub struct Env {
     width: u16,
     dark: bool,
+    /// The owner said to load the message's tracking pictures too.
+    trackers: bool,
 }
 
 impl Default for Env {
     /// A wide pane in the light theme: a desktop's, and what a reader with no pane gets.
     fn default() -> Env {
-        Env { width: WIDEST, dark: false }
+        Env { width: WIDEST, dark: false, trackers: false }
     }
 }
 
@@ -59,7 +61,18 @@ impl Env {
     /// width is whole pixels, rounded down; a width that is not a number is a wide pane's.
     pub fn for_pane(points: f32, dark: bool) -> Env {
         let width = if points.is_finite() { points.clamp(0.0, MAX_WIDTH) as u16 } else { WIDEST };
-        Env { width, dark }
+        Env { width, dark, ..Env::default() }
+    }
+
+    /// The same, for a message whose tracking pictures ([`crate::is_tracker`]) the owner said to
+    /// load (`load`), or not: then those that can be seen are pictures like any other.
+    pub fn with_trackers(self, load: bool) -> Env {
+        Env { trackers: load, ..self }
+    }
+
+    /// Whether tracking pictures are to be loaded.
+    pub fn trackers(&self) -> bool {
+        self.trackers
     }
 
     /// The width the queries are tested against, in pixels.
@@ -115,8 +128,8 @@ pub fn envs(lists: &[String]) -> (Vec<Env>, bool) {
     // lean: the looks are still found when not every one can be (≈170 ms at the caps): the
     // sender warnings judge links in each of those it has; a reply's quote doesn't use them.
     let mut seen = vec![verdicts(lists, &Env::default())];
-    let candidates = std::iter::once(Env { width: WIDEST, dark: true })
-        .chain(widths.iter().flat_map(|width| [false, true].map(|dark| Env { width: *width, dark })));
+    let candidates = std::iter::once(Env { width: WIDEST, dark: true, trackers: false })
+        .chain(widths.iter().flat_map(|width| [false, true].map(|dark| Env { width: *width, dark, trackers: false })));
     for env in candidates {
         let said = verdicts(lists, &env);
         if !seen.contains(&said) {

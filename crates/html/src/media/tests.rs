@@ -625,7 +625,7 @@ proptest::proptest! {
             let looks: Vec<Vec<bool>> = found.iter().map(|env| verdicts(&lists, env)).collect();
             for width in 0..=4_000u16 {
                 for dark in [false, true] {
-                    let env = Env { width, dark };
+                    let env = Env { width, dark, trackers: false };
                     proptest::prop_assert!(looks.contains(&verdicts(&lists, &env)), "{lists:?} {width} {dark}");
                 }
             }

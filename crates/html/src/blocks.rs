@@ -18,6 +18,7 @@ use crate::media::Env;
 use crate::sheet;
 use crate::style::{self, BASE_FONT_PX, Css, MsoList, RAISED_SCALE, Rise, Size, TableDisplay, Weight, WhiteSpace};
 use crate::tokenizer::{Tag, Token, Tokenizer};
+use crate::trackers;
 use crate::{
     Align, BgPicture, Block, BlockKind, Cell, Insets, Length, Line, LineHeight, MAX_BLOCKS, MAX_BOX_PX, MAX_CELLS, MAX_INLINE_BOXES, MAX_INPUT,
     MAX_ROW_SPAN, MAX_TABLE_COLUMNS, MAX_TABLE_DEPTH, MAX_TABLE_ROWS, Marker, Rgb, Row, Sides, Span, Table, VAlign, is_blank, is_safe_url, truncate,
@@ -97,7 +98,7 @@ pub fn parse(html: &str) -> Vec<Block> {
 /// the `@media` of the message's style sheets (and a `<style media>`) tested against it.
 pub fn parse_in(html: &str, env: &Env) -> Read {
     let built = build(html, true, env, false);
-    Read { blocks: built.blocks, dark_design: built.dark_design }
+    Read { blocks: built.blocks, dark_design: built.dark_design, trackers: built.trackers }
 }
 
 /// A message read for a pane and a theme ([`parse_in`]).
@@ -108,6 +109,10 @@ pub struct Read {
     /// its colours are the sender's own design for the dark theme, and are not turned over to
     /// make them readable on it when they already are.
     pub dark_design: bool,
+    /// The addresses of the pictures on the web that are there to be counted, not seen
+    /// ([`crate::is_tracker`], or of two pixels or less), each once: not in the blocks, unless
+    /// `env` asks for them and they can be seen.
+    pub trackers: Vec<String>,
 }
 
 /// The most text of what a message hides that is kept, in bytes.
@@ -158,6 +163,8 @@ pub(crate) fn cid_pictures(html: &str, env: &Env) -> Vec<String> {
 pub(crate) struct Built {
     pub blocks: Vec<Block>,
     pub dark_design: bool,
+    /// See [`Read::trackers`].
+    pub trackers: Vec<String>,
     /// The text of what the message hides, when it was asked for.
     pub hidden: String,
     /// What of it is shown, token by token, when that was asked for.
@@ -538,6 +545,7 @@ fn build_in_place(
     in_place: &[InPlace],
 ) -> Built {
     let mut builder = Builder::new(decode);
+    builder.load_trackers = env.trackers();
     builder.seen = (!matches!(record, Record::No)).then(Seen::default);
     builder.count_only = matches!(record, Record::Seen) && !decode;
     builder.looks = matches!(record, Record::Looks);
@@ -625,8 +633,9 @@ fn build_in_place(
     }
     let dark_design = look.dark_design();
     let hidden = builder.unseen.take().unwrap_or_default();
+    let trackers = std::mem::take(&mut builder.trackers);
     let (blocks, seen) = builder.finish();
-    Built { blocks, dark_design, hidden, seen }
+    Built { blocks, dark_design, trackers, hidden, seen }
 }
 
 /// Whether a picture's address is a `cid:` one: an attached picture.
@@ -1246,6 +1255,10 @@ struct Builder {
     hidden: usize,
     /// The text of what is hidden, when it is wanted: only the owner's search and agents read it.
     unseen: Option<String>,
+    /// See [`Read::trackers`].
+    trackers: Vec<String>,
+    /// Those that can be seen are drawn as any other picture.
+    load_trackers: bool,
     /// How a link's address is judged, when the HTML is the owner's own ([`parse_text_own`]).
     own_link: Option<fn(&str) -> Option<String>>,
     compose_tables: ComposeTables,
@@ -1357,6 +1370,8 @@ impl Builder {
             inline_overflow: 0,
             hidden: 0,
             unseen: None,
+            trackers: Vec::new(),
+            load_trackers: false,
             own_link: None,
             compose_tables: ComposeTables::Off,
             unseen_gap: false,
@@ -2140,10 +2155,11 @@ impl Builder {
 
     fn image(&mut self, tag: &Tag<'_>) {
         let in_place = self.in_place.take();
+        let css = css_of(tag);
+        let tracker = self.note_tracker(tag, &css);
         if self.hidden > 0 {
             return;
         }
-        let css = css_of(tag);
         if let Some(text) = in_place {
             // Read as text where it stands, whatever its size ([`parse_text_in_place`]), unless it
             // hides itself; text too small to read leaves it out, as it leaves out any text.
@@ -2154,7 +2170,7 @@ impl Builder {
             }
             return;
         }
-        if left_out(tag, &css) {
+        if left_out(tag, &css) || (tracker && !self.load_trackers) {
             if let Some(seen) = self.seen.as_mut()
                 && !hides(tag, &css)
                 && let Some(src) = tag.attr("src").filter(|src| crate::is_cid(src)).and_then(|src| picture_url(Some(src)))
@@ -2253,6 +2269,19 @@ impl Builder {
                 }
             }
         }
+    }
+
+    /// Whether the `<img>` is a picture on the web that is there to be counted, and if so note it
+    /// ([`Read::trackers`]). Also where it is hidden, which is no less of a try. (A picture that is
+    /// low but wide, or narrow but high, is a line or a spacer.)
+    fn note_tracker(&mut self, tag: &Tag<'_>, css: &Css) -> bool {
+        let src = tag.attr("src").filter(|src| !data::is_data(src));
+        let Some(url) = picture_url(src).filter(|url| trackers::after_scheme(url).is_some()) else { return false };
+        let known = trackers::is_tracker(&url);
+        if (known || is_pixel(tag, css)) && self.trackers.len() < trackers::MAX_TRACKERS && !self.trackers.contains(&url) {
+            self.trackers.push(url);
+        }
+        known
     }
 
     /// The `<img>` being read is one a picture of the composer's text may stand for
@@ -4201,6 +4230,16 @@ fn is_speck(tag: &Tag<'_>, css: &Css) -> bool {
     let px = |name: &str| tag.attr(name).and_then(|v| style::attr_px(&v));
     let tiny = |v: Option<f32>| v.is_some_and(|v| v <= 2.0);
     tiny(px("width")) || tiny(px("height")) || tiny(css.width) || tiny(css.height)
+}
+
+/// Whether a picture is a speck in both directions, as far as its sizes are said.
+fn is_pixel(tag: &Tag<'_>, css: &Css) -> bool {
+    let px = |name: &str| tag.attr(name).and_then(|v| style::attr_px(&v));
+    let large = |v: Option<f32>| v.is_some_and(|v| v > 2.0);
+    // A share of the line it is in is no pixel, however low: that is how a dividing line is written.
+    let share = |name: &str| tag.attr(name).is_some_and(|v| v.trim_end().ends_with('%'));
+    let shared = matches!(css.layout_width, Some(Length::Percent(_))) || (css.width.is_none() && share("width")) || share("height");
+    is_speck(tag, css) && !shared && !large(css.width.or(px("width"))) && !large(css.height.or(px("height")))
 }
 
 /// What an element's style sheet rules and its `style` attribute say, in the order of the

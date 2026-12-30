@@ -95,7 +95,12 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `mailcraft_html::quotable_with_pictures`); one refused, hidden or past the caps is left out, and
   a `data:` address is never sent on. Pictures on the web only on the owner's say-so, and only
   `<img>` addresses (no backgrounds, style sheets, fonts or frames, nothing 2 px or smaller), so a
-  tracking pixel doesn't fire.
+  tracking pixel doesn't fire. Nor does one of any size at an address a mailing service
+  documents for counting openings (`crates/html/src/trackers.txt`, #1559): whatever allowed the
+  message's pictures, it is left out, and counted in a line above the message, until the owner
+  says Load anyway for that message. The list is short, so a tracker with neither an address on it
+  nor a tiny size still fires once pictures are allowed, as any picture's address can carry who it
+  was sent to.
 - **An SVG picture is a stranger's program for a renderer that was not made for strangers, so
   only the plainest drawings are shown** (#565, `crates/ui-egui/src/reading/svg.rs`; fuzzed by the
   `svg` target). An `<img>` of one (attached by `cid:`, written into the message, or on the web

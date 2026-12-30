@@ -58,8 +58,14 @@ pub struct Doc {
     /// The addresses of the pictures on the web that may be asked for: each once, in reading
     /// order, as the message wrote them, [`super::remote::MAX_PER_MESSAGE`] at most.
     pub remote: Vec<Arc<str>>,
+    /// How many of those, the first, are pictures that are shown: the others are tracking
+    /// pictures of a pixel or two, or hidden, that the owner said to load.
+    pub remote_shown: usize,
     /// How many more such addresses the message has than may be asked for.
     pub remote_left_out: usize,
+    /// How many pictures on the web are there to tell the sender that the message was opened:
+    /// neither shown nor asked for (0 once the owner said to load them, #1559).
+    pub trackers: usize,
     /// Per block: `Some` when it goes on in the paragraph of the block before, which was cut for
     /// its length, with what was dropped at the cut. Empty when nothing was cut.
     pub cuts: Arc<[Option<Glue>]>,
@@ -109,16 +115,34 @@ impl Doc {
         // the text: decided as for everyone who reads the message (`mailcraft_html::shows_html`).
         let shows =
             |blocks: &[Block]| mailcraft_html::shows_html(blocks, &message.body.text, can_download, |src| images::attachment(message, src).is_some());
+        let mut trackers = Vec::new();
         let (blocks, sender_dark, from_text) = match parsed {
             Some(mut read) if shows(&read.blocks) => {
                 if link_addresses {
                     mailcraft_html::link_addresses(&mut read.blocks);
                 }
+                trackers = read.trackers;
                 (read.blocks, read.dark_design, false)
             }
             _ => (mailcraft_html::text_blocks(&message.body.text), false, true),
         };
-        Doc { lists, responsive, sender_dark, from_text, ..Doc::from_blocks(blocks) }
+        let mut doc = Doc { lists, responsive, sender_dark, from_text, ..Doc::from_blocks(blocks) };
+        if env.trackers() {
+            for url in &trackers {
+                doc.may_ask_for(url);
+            }
+        } else {
+            // (One that is a picture elsewhere in the message comes with the others.)
+            doc.trackers = trackers.iter().filter(|url| !doc.remote.iter().any(|known| **known == ***url)).count();
+        }
+        doc
+    }
+
+    /// One more address to ask for that is not shown, unless it is there already or there are too many.
+    fn may_ask_for(&mut self, url: &str) {
+        if self.remote.len() < super::remote::MAX_PER_MESSAGE && !self.remote.iter().any(|known| **known == *url) {
+            self.remote.push(Arc::from(url));
+        }
     }
 
     /// The blocks as a body, with what is known of their pictures on the web.
@@ -144,6 +168,7 @@ impl Doc {
                 doc.remote_left_out += 1;
             }
         }
+        doc.remote_shown = doc.remote.len();
         let (blocks, cuts) = in_pieces(blocks);
         doc.blocks = blocks;
         doc.cuts = cuts.into();
@@ -202,6 +227,8 @@ fn in_pieces(blocks: Vec<Block>) -> (Vec<Block>, Vec<Option<Glue>>) {
 pub struct Look {
     verdicts: Vec<bool>,
     dark: bool,
+    /// The message's tracking pictures are loaded too.
+    trackers: bool,
 }
 
 impl Look {
@@ -218,7 +245,7 @@ impl Look {
     }
 
     fn of(lists: &[String], env: Env) -> Look {
-        Look { verdicts: mailcraft_html::media_verdicts(lists, &env), dark: env.dark() }
+        Look { verdicts: mailcraft_html::media_verdicts(lists, &env), dark: env.dark(), trackers: env.trackers() }
     }
 }
 
@@ -337,7 +364,7 @@ impl Store {
                 // The body may be known from the other place it is shown in, when both have the
                 // same links ([`Doc::at`]).
                 let known =
-                    |e: &Entry| e.place.is_read() == place.is_read() && shows(e) && (!e.doc.responsive || e.look == Look::of(&e.doc.lists, env));
+                    |e: &Entry| e.place.is_read() == place.is_read() && shows(e) && (e.fits_all(env) || e.look == Look::of(&e.doc.lists, env));
                 let doc = self.entries.iter().find(|e| known(e)).map(|e| e.doc.clone());
                 // What was kept here of this message before it changed is of no use any more.
                 self.entries.retain(|e| e.place != place || e.message.id != message.id || message.id == 0);
@@ -402,21 +429,27 @@ pub fn doc_where(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_
 /// message whose blocks are made before the body is: the room less the body's margins, and the
 /// page's theme (light on a light page, [`on_light_page`]). [`show`] then fits the blocks to the
 /// width it really lays out at.
-pub fn env_of(app: &MailApp, ui: &Ui, place: Place) -> Env {
+pub fn env_of(app: &MailApp, ui: &Ui, place: Place, message: &Message) -> Env {
     let width = (ui.available_width() - BODY_MARGINS).min(super::MAX_TEXT_WIDTH);
-    Env::for_pane(width, Tokens::get(ui.ctx()).dark && !on_light_page(app, place))
+    Env::for_pane(width, Tokens::get(ui.ctx()).dark && !on_light_page(app, place)).with_trackers(super::remote::loads_trackers(app, message, place))
 }
 
 /// The left and right margins of the body, which the room it is laid out in is less than the pane.
 const BODY_MARGINS: f32 = 40.0;
 
 impl Entry {
+    /// Whether the blocks are the same in every pane, and are made for what `env` says of the
+    /// message's tracking pictures.
+    fn fits_all(&self, env: Env) -> bool {
+        !self.doc.responsive && self.env.trackers() == env.trackers()
+    }
+
     /// Make the blocks fit the body width and theme `env`: another look of the message when one
     /// of its media lists says something else for it. Another look is taken from those kept, or
     /// made (and the look in use is kept); one that has the same blocks as the one in use leaves
     /// them, and the layout, as they are. How many times blocks were made.
     fn fit(&mut self, message: &Arc<Message>, can_download: bool, env: Env) -> usize {
-        if !self.doc.responsive || self.env == env {
+        if self.fits_all(env) || self.env == env {
             self.env = env;
             return 0;
         }
@@ -434,7 +467,11 @@ impl Entry {
                 let fresh = Arc::new(Doc::at(self.place, message, can_download, env));
                 // A look that has the blocks of the one in use keeps them, and what is laid out
                 // and selected in them.
-                if fresh.blocks == self.doc.blocks && fresh.sender_dark == self.doc.sender_dark { self.doc.clone() } else { fresh }
+                if fresh.blocks == self.doc.blocks && fresh.sender_dark == self.doc.sender_dark && fresh.trackers == self.doc.trackers {
+                    self.doc.clone()
+                } else {
+                    fresh
+                }
             }
         };
         // The layout was made from the blocks that are gone.
@@ -541,7 +578,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     let mut begun = 0;
     // The width the body is laid out at, to the pixel, tests the message's `@media`: it is the
     // room this `ui` has (the body's margins are already outside it), in the steps above.
-    let env = Env::for_pane(width, t.dark);
+    let env = Env::for_pane(width, t.dark).with_trackers(super::remote::loads_trackers(app, message, place));
     let can_download = super::remote::available(app, message);
     let Some(made) = store.entry(message, place, images::frame(&ctx), can_download, env).map(|entry| entry.fit(message, can_download, env)) else {
         return;
@@ -562,7 +599,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         Place::Quote | Place::Preview => None,
     };
     if let Some(here) = here {
-        app.session.read_at(message.id, here, env, entry.doc.from_text && message.body.html.is_some());
+        app.session.read_at(message.id, here, env.with_trackers(false), entry.doc.from_text && message.body.html.is_some());
     }
     if entry.doc.blocks.is_empty() {
         // Not of one whose body isn't here: the line above it says so, and why (`unfetched_said`).

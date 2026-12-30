@@ -390,3 +390,12 @@ fn a_forged_verdict_takes_no_link_warning_away() {
     assert!(kinds(&mut s, "Invoice").contains(&"linkMismatch".to_string()));
     assert!(kinds(&mut s, "Paid").contains(&"linkMismatch".to_string()));
 }
+
+/// A picture openings are counted by isn't shown until the owner loads it, and a link round it is
+/// judged as any other (#1559).
+#[test]
+fn a_link_round_a_tracking_picture_is_judged_too() {
+    let html = "<a href=\"https://evil.example/login\"><img src=\"https://a.emltrk.com/x?d=1\" width=400 height=80 alt=\"www.bank.example\"></a>";
+    let (links, _) = crate::sender_warnings::links_in_every_look(html);
+    assert_eq!(links, [("www.bank.example".to_string(), "https://evil.example/login".to_string())]);
+}

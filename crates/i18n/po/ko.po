@@ -6606,6 +6606,12 @@ msgid "Download the bytes this message came as again, to check its Digital signa
 msgstr "이 메시지의 바이트를 다시 다운로드하여 디지털 서명을 확인하세요."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Download these too, for this message only. Whoever sent it can then tell that you opened it."
+msgstr "이 메시지에서만 이 사진도 다운로드합니다. 그러면 보낸 사람이 메시지를 열었다는 것을 알 수 있습니다."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Download without encryption"
@@ -11037,6 +11043,12 @@ msgstr "할 일 항목 나열"
 #, fuzzy
 msgid "List {n}"
 msgstr "목록 {n}"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Load anyway"
+msgstr "그래도 불러오기"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -21284,6 +21296,12 @@ msgstr "구독한 캘린더"
 #, fuzzy
 msgid "Subscribed to {name}. It is listed under Other Calendars, read-only, and brought up to date from the web every hour."
 msgstr "{name}을(를) 구독했습니다. 기타 캘린더 아래에 읽기 전용으로 나열되며 매시간 웹에서 최신 정보를 가져옵니다."
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Such a picture only tells the sender that you opened the message."
+msgstr "이런 사진은 보낸 사람에게 메시지를 열었다는 사실을 알리기만 합니다."
 
 #. command label
 #: crates/engine/src/cmd/account.rs
@@ -35714,6 +35732,13 @@ msgstr[0] "{n} 안에 있는 물건이 나머지 부분과 맞지 않아 올바�
 msgid "{n} thing you shared can't be attached"
 msgid_plural "{n} things you shared can't be attached"
 msgstr[0] "공유한 항목 {n}개를 첨부할 수 없습니다"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} tracking picture blocked."
+msgid_plural "{n} tracking pictures blocked."
+msgstr[0] "추적 사진 {n}개를 차단했습니다."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs
