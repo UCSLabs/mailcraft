@@ -164,4 +164,29 @@ fn addresses_the_server_had_once_make_room_and_a_full_mailbox_is_tried_again() {
     s.mailbox.signatures.pop();
     super::take(&mut s.mailbox, account, &[signature(ME, "Ada")]);
     assert_eq!(plain(&s, MINE), "Ada");
+    // Full, but with nothing that found no room: not asked for at every run.
+    for listed in [vec![], vec![signature(ME, "Ada L.")]] {
+        super::take(&mut s.mailbox, account, &listed);
+        assert!(s.mailbox.signatures.len() == MAX_SIGNATURES && s.mailbox.account(account).unwrap().server_signatures.read);
+    }
+    assert_eq!(plain(&s, MINE), "Ada L.");
+    // Nor when what the server has is more than a signature holds: it has its room.
+    super::take(&mut s.mailbox, account, &[IdentitySignature { text: String::new(), ..signature(ME, &"x".repeat(10_001)) }]);
+    assert!(s.mailbox.account(account).unwrap().server_signatures.read);
+    assert_eq!(plain(&s, MINE), "Ada L.");
+}
+
+#[test]
+fn long_addresses_alike_at_the_start_and_addresses_past_the_most_cost_no_signature() {
+    let (mut s, account) = session();
+    let long = |end: &str| format!("{}@{}.example", "a".repeat(60), "b".repeat(60) + end);
+    let listed: Vec<_> = [long("c"), long("d")].into();
+    let a = s.mailbox.account_mut(account).unwrap();
+    a.sender_addresses = listed.iter().map(|email| SenderAddress { email: email.clone(), ..Default::default() }).collect();
+    // (Those the account doesn't have are no reason to pass over its own.)
+    let mut signatures: Vec<_> = (0..MAX_SENDER_ADDRESSES).map(|n| signature(&format!("no{n}@example.org"), "No")).collect();
+    signatures.extend(listed.iter().map(|email| signature(email, &email[email.len() - 9..])));
+    let names = super::take(&mut s.mailbox, account, &signatures);
+    assert_eq!(names.iter().map(|name| plain(&s, name)).collect::<Vec<_>>(), ["c.example", "d.example"]);
+    assert!(names[0].ends_with(" (JMAP)") && names[1].ends_with(" (JMAP 2)"), "{names:?}");
 }

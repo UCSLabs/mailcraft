@@ -340,10 +340,14 @@ fn the_signatures_are_read_from_a_hostile_list() {
         {"id": "I5", "email": "di@example.org", "textSignature": "Di"}, {"id": "I6", "email": "DI@example.org", "textSignature": "a second one"},
     ]});
     let only = vec![IdentitySignature { email: "di@example.org".into(), text: "Di".into(), ..Default::default() }];
-    assert_eq!(signatures_of(&list, ME), Some(only));
-    assert_eq!(signatures_of(&json!({"list": 5}), ME), None);
+    assert_eq!(signatures_of(&list, &list, ME), Some(only.clone()));
+    // Listed the other way round, the address's signature is still that of the identity it is sent as.
+    let turned = json!({"list": list["list"].as_array().unwrap().iter().rev().collect::<Vec<_>>()});
+    assert_eq!(signatures_of(&turned, &list, ME), Some(only));
+    assert_eq!(signatures_of(&json!({"list": 5}), &list, ME), None);
     let many: Vec<_> = (0..1_000).map(|n| json!({"id": format!("I{n}"), "email": format!("a{n}@example.org"), "textSignature": "x"})).collect();
-    assert_eq!(signatures_of(&json!({"list": many}), ME).map(|all| all.len()), Some(MAX_SENDER_ADDRESSES + 1));
+    let many = json!({"list": many});
+    assert_eq!(signatures_of(&many, &many, ME).map(|all| all.len()), Some(MAX_SENDER_ADDRESSES + 1));
 }
 
 #[test]

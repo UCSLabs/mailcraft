@@ -76,7 +76,7 @@
 //! ends between two exchanges leaves at the most a blob, or a copy marked `$draft` in Sent, and the engine
 //! holds what it had marked as being sent.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 
 use mailcraft_mime_model::WriteOptions;
@@ -234,23 +234,27 @@ pub(super) fn senders_of(answer: &Value) -> Option<Vec<SenderAddress>> {
     (usable || list.is_empty()).then_some(out)
 }
 
-/// The signatures an answer to `Identity/get` gives, `main`'s first (#3185): of the first identity
-/// of each address, as the one a message goes as is ([`identity_of`]), those that say something and
-/// are no longer than is taken in.
-pub(super) fn signatures_of(answer: &Value, main: &str) -> Option<Vec<IdentitySignature>> {
-    let list = answer.get("list").and_then(Value::as_array)?;
-    let mut addresses = std::collections::HashSet::new();
+/// The signatures an answer to `Identity/get` gives for the `identities` an answer before it listed,
+/// `main`'s first (#3185): of the first identity of each address there, the one a message goes as
+/// ([`identity_of`]), known by its id (a server may list them in another order each time); those that
+/// say something and are no longer than is taken in.
+pub(super) fn signatures_of(answer: &Value, identities: &Value, main: &str) -> Option<Vec<IdentitySignature>> {
+    let list = |of: &Value| of.get("list").and_then(Value::as_array).cloned();
+    let text = |identity: &Value, key: &str| identity.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+    let mut said = HashMap::new();
+    for identity in list(answer)?.into_iter().take(MAX_IDENTITIES) {
+        said.entry(text(&identity, "id")).or_insert(identity);
+    }
+    let mut addresses = HashSet::new();
     let mut out = Vec::new();
-    for identity in list.iter().take(MAX_IDENTITIES) {
-        let text = |key: &str| identity.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
-        let Some(email) = mailcraft_model::mailbox_address(&text("email")).filter(|email| !email.starts_with("*@")) else { continue };
-        if Id::new(&text("id")).is_err() {
+    for identity in list(identities)?.iter().take(MAX_IDENTITIES) {
+        let id = text(identity, "id");
+        let Some(email) = mailcraft_model::mailbox_address(&text(identity, "email")).filter(|email| !email.starts_with("*@")) else { continue };
+        if Id::new(&id).is_err() || !addresses.insert(email.to_ascii_lowercase()) {
             continue;
         }
-        if !addresses.insert(email.to_ascii_lowercase()) {
-            continue;
-        }
-        let found = EwsSignature { html: text("htmlSignature"), text: text("textSignature"), ..Default::default() };
+        let Some(identity) = said.get(&id) else { continue };
+        let found = EwsSignature { html: text(identity, "htmlSignature"), text: text(identity, "textSignature"), ..Default::default() };
         if !found.is_empty() && found.within_bounds() {
             out.push(IdentitySignature { email, html: found.html, text: found.text });
         }
@@ -650,7 +654,7 @@ impl<H: HttpExchange> Run<'_, H> {
                 if let Some(identities) = senders_of(&answer) {
                     let state = answer.get("state").and_then(Value::as_str).and_then(state_of);
                     emit(self.piece(JmapMailResult { identities: Some(identities), identities_state: state, partial: true, ..Default::default() }));
-                    self.signatures(emit).await?;
+                    self.signatures(&answer, emit).await?;
                 } else {
                     // An answer that arrived but is no list MailCraft takes (addresses that are none, or
                     // more than are taken in): the one kept stays and it is logged, but the run stays
@@ -672,12 +676,12 @@ impl<H: HttpExchange> Run<'_, H> {
     /// that an answer too long, or a server that won't say, costs the From list nothing. A server
     /// that can't be had now is asked again with the next run that reads every mailbox; one that
     /// answers with no signatures that can be taken gives none until its list changes.
-    async fn signatures(&self, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
+    async fn signatures(&self, identities: &Value, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
         self.check()?;
-        let args = json!({"accountId": self.account(), "properties": ["id", "email", "textSignature", "htmlSignature"]});
+        let args = json!({"accountId": self.account(), "properties": ["id", "textSignature", "htmlSignature"]});
         match self.submission_call("Identity/get", args, SIGNATURES_BYTES).await {
             Ok(answer) => {
-                if let Some(signatures) = signatures_of(&answer, &self.request.email) {
+                if let Some(signatures) = signatures_of(&answer, identities, &self.request.email) {
                     emit(self.piece(JmapMailResult { signatures: Some(signatures), partial: true, ..Default::default() }));
                 }
                 Ok(())

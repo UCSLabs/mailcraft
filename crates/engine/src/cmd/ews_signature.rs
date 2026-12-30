@@ -42,7 +42,7 @@
 use mailcraft_model::rich::RichText;
 use mailcraft_model::signature::Signature;
 use mailcraft_model::sync::{EwsSignature, fingerprint};
-use mailcraft_model::{Id, Mailbox, clean_name};
+use mailcraft_model::{Id, MAX_NAME, Mailbox, clean_name};
 
 /// Most signatures one mailbox keeps (`signature.set`'s).
 pub(super) const MAX_SIGNATURES: usize = 100;
@@ -52,10 +52,11 @@ pub(super) const MAX_SIGNATURES: usize = 100;
 const MAX_NAMES: usize = MAX_SIGNATURES + 1;
 
 /// What a signature taken from the account `email` on a server of `kind` is called: the `n`th name
-/// tried, from 1.
+/// tried, from 1. A long address is cut, so that the number that tells two of them apart stays.
 fn name_of(email: &str, kind: &str, n: usize) -> Option<String> {
-    let email = email.trim();
-    clean_name(&if n <= 1 { format!("{email} ({kind})") } else { format!("{email} ({kind} {n})") })
+    let end = if n <= 1 { format!(" ({kind})") } else { format!(" ({kind} {n})") };
+    let start: String = email.trim().chars().take(MAX_NAME.saturating_sub(end.chars().count())).collect();
+    clean_name(&(start + &end))
 }
 
 /// A fingerprint of the words of `found`, its HTML and its text. (Whether the server adds it is

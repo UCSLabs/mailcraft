@@ -26,7 +26,10 @@ pub(crate) fn take(mb: &mut Mailbox, account: Id, listed: &[IdentitySignature]) 
     let of_main = listed.iter().find(|x| is_main(x)).map(|x| seen(&words(x)));
     // (The account's own first: an alias's default looks at the account's.)
     let own = listed.iter().filter(|x| is_main(x)).take(1);
-    for x in own.chain(listed.iter().filter(|x| !is_main(x)).take(MAX_SENDER_ADDRESSES)) {
+    // (Only those the account has count towards the most.)
+    let aliases = listed.iter().filter(|x| !is_main(x) && a.sender_address(x.email.trim()).is_some());
+    let taken: Vec<_> = own.chain(aliases.take(MAX_SENDER_ADDRESSES)).collect();
+    for x in taken {
         let found = words(x);
         let email = x.email.trim();
         // (One it had of its own follows the server, whatever that says now.)
@@ -35,12 +38,6 @@ pub(crate) fn take(mb: &mut Mailbox, account: Id, listed: &[IdentitySignature]) 
             continue;
         }
         names.extend(take_one(mb, account, email, &found));
-    }
-    // (One that found no room is asked for again.)
-    if mb.signatures.len() >= MAX_SIGNATURES
-        && let Ok(a) = mb.account_mut(account)
-    {
-        a.server_signatures.read = false;
     }
     names
 }
@@ -56,15 +53,19 @@ fn taken_for<'a>(a: &'a Account, email: &str) -> Option<&'a ServerSignature> {
 fn take_one(mb: &mut Mailbox, account: Id, email: &str, found: &EwsSignature) -> Option<String> {
     let a = mb.account(account)?;
     let main = a.email.trim().eq_ignore_ascii_case(email);
-    if !main && a.sender_address(email).is_none() {
-        return None;
-    }
     let before = taken_for(a, email).cloned();
     let fingerprint = seen(found);
     if before.as_ref().is_some_and(|x| x.seen == fingerprint) {
         return None;
     }
-    let name = write_in(mb, email, "JMAP", before.as_ref().map_or("", |x| x.name.as_str()), found)?;
+    let last = before.as_ref().map_or("", |x| x.name.as_str());
+    let Some(name) = write_in(mb, email, "JMAP", last, found) else {
+        // One that found no room is asked for again.
+        if mb.signatures.len() >= MAX_SIGNATURES && mb.signature(last).is_none() {
+            mb.account_mut(account).ok()?.server_signatures.read = false;
+        }
+        return None;
+    };
     let a = mb.account_mut(account).ok()?;
     if before.is_none() {
         if main && a.signature.is_empty() && a.reply_signature.is_none() {
