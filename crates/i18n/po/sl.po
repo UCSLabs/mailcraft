@@ -84,8 +84,9 @@ msgstr "„{name}“ ima neshranjene spremembe. Ali jih želite shraniti?"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
-msgstr ""
+msgstr "„{name}“ je v mapi stikov „{folder}“, ki je samo za branje, zato ga tukaj ni mogoče združiti."
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -5585,8 +5586,9 @@ msgstr "Posodobitev ni uspela: {why}. Vsebina ostane."
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Count Exact Copies of Contacts"
-msgstr ""
+msgstr "Preštej natančne kopije stikov"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -12207,8 +12209,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Merge All Exact Copies"
-msgstr ""
+msgstr "Združi vse natančne kopije"
 
 #. command label
 #: crates/engine/src/cmd/people_merge.rs
@@ -12240,12 +12243,13 @@ msgstr[3] "Združi {n} stikov…"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
 msgid "Merge {n} Exact Copy"
 msgid_plural "Merge All {n} Exact Copies"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "Združi {n} natančno kopijo"
+msgstr[1] "Združi obe natančni kopiji ({n})"
+msgstr[2] "Združi vse {n} natančne kopije"
+msgstr[3] "Združi vseh {n} natančnih kopij"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -22765,8 +22769,9 @@ msgstr "Stikov ni bilo mogoče naložiti: {error}"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
-msgstr ""
+msgstr "Mapa stikov „{name}“ je samo za branje, zato tukaj ni mogoče združevati."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -27824,8 +27829,9 @@ msgstr "Izrezano se je medtem spremenilo; izrežite znova, da prilepite"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "What was merged into {name} is back beside it."
-msgstr ""
+msgstr "Kar je bilo združeno v {name}, je spet poleg njega."
 
 #. name
 #: crates/ui-egui/src/start_view.rs
@@ -30693,8 +30699,9 @@ msgstr "ni koledarja z identifikatorjem {id}"
 
 #. what a command says
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "no contact has an exact copy"
-msgstr ""
+msgstr "noben stik nima natančne kopije"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -34762,6 +34769,12 @@ msgstr "{name} ne čaka na vrsto pri Pošlji/prejmi"
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} hrani vso svojo pošto v tem računalniku: samo račun Microsoft, račun strežnika Exchange ali račun IMAP hrani le obdobje pošte"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "{name} ima morda podatke, ki tukaj niso prikazani. Izbrišejo se skupaj s stikom."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

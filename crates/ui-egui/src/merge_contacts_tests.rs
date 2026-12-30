@@ -239,3 +239,22 @@ fn copies_without_an_address_have_the_button_too() {
     assert_eq!(h.state().session.mailbox.contacts.values().filter(|c| c.first == "Nameonly").count(), 1);
     assert!(matches!(h.state().dialog, Some(Dialog::MergeContacts(_))));
 }
+
+#[test]
+fn a_contact_that_goes_with_more_than_the_window_shows_is_named() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut app = app();
+    let png = [b"\x89PNG\r\n\x1a\n".as_slice(), &[1; 40]].concat();
+    let picture = |byte: u8| mailcraft_model::ContactPicture::new([png.as_slice(), &[byte]].concat());
+    let same = |picture| Contact { first: "Rowan".into(), emails: vec![Labeled::new("work", "two@dup.example")], picture, ..Default::default() };
+    let ids: Vec<Id> = [1, 1, 2].map(|byte| app.session.mailbox.add_contact(same(picture(byte)))).to_vec();
+    let mut h = window(app);
+    let more = "Rowan may have details that aren't shown here. They are deleted with it.";
+    let nothing = "Their details are the same; the kept contact loses nothing.";
+    assert_eq!(kept(&h), ids[0]);
+    assert!(h.query_all_by_label(more).count() == 1 && h.query_by_label(nothing).is_none(), "only the one with another picture");
+    let Some(Dialog::MergeContacts(d)) = &mut h.state_mut().dialog else { panic!() };
+    d.leave_out(ids[2]);
+    h.run_steps(4);
+    assert!(h.query_by_label(more).is_none() && h.query_by_label(nothing).is_some());
+}

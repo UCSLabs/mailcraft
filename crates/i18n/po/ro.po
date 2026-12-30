@@ -84,8 +84,9 @@ msgstr "„{name}” are modificări nesalvate. Le salvați?"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
-msgstr ""
+msgstr "„{name}” este în dosarul de contacte „{folder}”, care poate fi doar citit, deci nu poate fi îmbinat aici."
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -5576,8 +5577,9 @@ msgstr "Nu s-a putut actualiza: {why}. Conținutul existent rămâne."
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Count Exact Copies of Contacts"
-msgstr ""
+msgstr "Numără copiile exacte ale contactelor"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -12179,8 +12181,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Merge All Exact Copies"
-msgstr ""
+msgstr "Îmbină toate copiile exacte"
 
 #. command label
 #: crates/engine/src/cmd/people_merge.rs
@@ -12211,11 +12214,12 @@ msgstr[2] "Îmbinare {n} de contacte…"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
 msgid "Merge {n} Exact Copy"
 msgid_plural "Merge All {n} Exact Copies"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Îmbină {n} copie exactă"
+msgstr[1] "Îmbină toate cele {n} copii exacte"
+msgstr[2] "Îmbină toate cele {n} de copii exacte"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -22724,8 +22728,9 @@ msgstr "Contactele nu au putut fi preluate: {error}"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
-msgstr ""
+msgstr "Dosarul de contacte „{name}” poate fi doar citit, deci nu se poate îmbina aici."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -27754,8 +27759,9 @@ msgstr "Ce s-a decupat s-a schimbat între timp; decupați din nou pentru a lipi
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "What was merged into {name} is back beside it."
-msgstr ""
+msgstr "Ce a fost îmbinat în {name} este din nou alături."
 
 #. name
 #: crates/ui-egui/src/start_view.rs
@@ -30614,8 +30620,9 @@ msgstr "nu există calendar cu ID-ul {id}"
 
 #. what a command says
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "no contact has an exact copy"
-msgstr ""
+msgstr "niciun contact nu are o copie exactă"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -34677,6 +34684,12 @@ msgstr "{name} nu își așteaptă rândul într-o Trimitere/primire"
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} păstrează tot e-mailul pe acest computer: doar un cont Microsoft, Exchange sau IMAP păstrează o fereastră din el"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "{name} poate avea detalii care nu apar aici. Ele sunt șterse odată cu contactul."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

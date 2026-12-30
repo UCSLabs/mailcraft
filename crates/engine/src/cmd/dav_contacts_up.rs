@@ -182,6 +182,13 @@ impl KeptCard {
         let raw = dav_cards::read(s.path.as_deref()?, self.0, &self.1, &self.2)?;
         Some(rest(&raw)).filter(|mark| !mark.is_empty())
     }
+
+    /// Whether the card says something that isn't shown here; `true` when it can't be told: it
+    /// isn't kept here as its server has it, or can't be read. Reads its file.
+    pub fn may_hide(&self, s: &Session) -> bool {
+        let raw = s.path.as_deref().and_then(|file| dav_cards::read(file, self.0, &self.1, &self.2));
+        raw.and_then(|raw| mailcraft_vcard::unshown(&raw).ok()).is_none_or(|unshown| !unshown.is_empty())
+    }
 }
 
 /// Which card of a contacts server is `c`'s: `Some(None)` for a contact no such server keeps, `None`

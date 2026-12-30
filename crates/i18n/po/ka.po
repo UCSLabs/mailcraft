@@ -84,8 +84,9 @@ msgstr "„{name}“ შეიცავს შეუნახავ ცვლი
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
-msgstr ""
+msgstr "„{name}“ არის კონტაქტების საქაღალდეში „{folder}“, რომელიც მხოლოდ წასაკითხია, ამიტომ აქ მისი გაერთიანება შეუძლებელია."
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -5571,8 +5572,9 @@ msgstr "ვერ განახლდა: {why}. რაც მასში ი
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Count Exact Copies of Contacts"
-msgstr ""
+msgstr "კონტაქტების ზუსტი ასლების დათვლა"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -12159,8 +12161,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Merge All Exact Copies"
-msgstr ""
+msgstr "ყველა ზუსტი ასლის გაერთიანება"
 
 #. command label
 #: crates/engine/src/cmd/people_merge.rs
@@ -12190,10 +12193,11 @@ msgstr[1] "{n} კონტაქტის გაერთიანება…"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
 msgid "Merge {n} Exact Copy"
 msgid_plural "Merge All {n} Exact Copies"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{n} ზუსტი ასლის გაერთიანება"
+msgstr[1] "ყველა {n} ზუსტი ასლის გაერთიანება"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -22691,8 +22695,9 @@ msgstr "კონტაქტების ჩაწერა ვერ მოხ
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
-msgstr ""
+msgstr "კონტაქტების საქაღალდე „{name}“ მხოლოდ წასაკითხია, ამიტომ აქ გაერთიანება შეუძლებელია."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -27691,8 +27696,9 @@ msgstr "ამოჭრილი მას შემდეგ შეიცვა
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "What was merged into {name} is back beside it."
-msgstr ""
+msgstr "რაც გაერთიანდა კონტაქტთან {name}, ისევ მის გვერდითაა."
 
 #. name
 #: crates/ui-egui/src/start_view.rs
@@ -30548,8 +30554,9 @@ msgstr "კალენდარი id-ით {id} არ არსებობ�
 
 #. what a command says
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "no contact has an exact copy"
-msgstr ""
+msgstr "არცერთ კონტაქტს არ აქვს ზუსტი ასლი"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -34607,6 +34614,12 @@ msgstr "{name} „გაგზავნა/მიღებაში“ თავ
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} მთელ ფოსტას ამ კომპიუტერზე ინახავს. შენახვის პერიოდის შეზღუდვა მხოლოდ Microsoft-ის, Exchange-ის სერვერის ან IMAP-ის ანგარიშისთვის შეიძლება."
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "{name}: შესაძლოა ჰქონდეს დეტალები, რომლებიც აქ არ ჩანს. ისინი მასთან ერთად წაიშლება."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

@@ -79,8 +79,9 @@ msgstr "\"{name}\" contient des modifications non enregistrées. Les enregistrer
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
-msgstr ""
+msgstr "« {name} » est dans le dossier de contacts « {folder} », qui est en lecture seule : la fusion est impossible ici."
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -5223,8 +5224,9 @@ msgstr "Impossible de mettre à jour : {why}. Son contenu actuel est conservé."
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Count Exact Copies of Contacts"
-msgstr ""
+msgstr "Compter les copies exactes de contacts"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -11693,8 +11695,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Merge All Exact Copies"
-msgstr ""
+msgstr "Fusionner toutes les copies exactes"
 
 #. command label
 #: crates/engine/src/cmd/people_merge.rs
@@ -11724,10 +11727,11 @@ msgstr[1] "Fusionner {n} contacts…"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
 msgid "Merge {n} Exact Copy"
 msgid_plural "Merge All {n} Exact Copies"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Fusionner {n} copie exacte"
+msgstr[1] "Fusionner les {n} copies exactes"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -22090,8 +22094,9 @@ msgstr "Les contacts n'ont pas pu être intégrés : {error}"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
-msgstr ""
+msgstr "Le dossier de contacts « {name} » est en lecture seule : la fusion est impossible ici."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -27066,8 +27071,9 @@ msgstr "Ce qui a été coupé a changé depuis ; coupez-le de nouveau pour le 
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "What was merged into {name} is back beside it."
-msgstr ""
+msgstr "Ce qui avait été fusionné avec {name} est de nouveau à côté."
 
 #. name
 #: crates/ui-egui/src/start_view.rs
@@ -29886,8 +29892,9 @@ msgstr "aucun calendrier avec l'id {id}"
 
 #. what a command says
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "no contact has an exact copy"
-msgstr ""
+msgstr "aucun contact n’a de copie exacte"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -33937,6 +33944,12 @@ msgstr "{name} n'attend pas son tour dans un Envoyer/Recevoir"
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} conserve tous ses messages sur cet ordinateur. Seuls les comptes Microsoft, les comptes de serveur Exchange et les comptes IMAP peuvent limiter la période conservée."
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "{name} a peut-être des informations qui ne sont pas affichées ici. Elles sont supprimées avec ce contact."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

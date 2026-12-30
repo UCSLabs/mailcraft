@@ -84,8 +84,9 @@ msgstr "„{name}” bevat wijzigingen die niet zijn opgeslagen. Wilt u deze ops
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
-msgstr ""
+msgstr "\"{name}\" staat in de contactenmap \"{folder}\", die alleen-lezen is, en kan hier dus niet worden samengevoegd."
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -5423,8 +5424,9 @@ msgstr "Bijwerken is mislukt: {why}. De huidige inhoud blijft."
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Count Exact Copies of Contacts"
-msgstr ""
+msgstr "Exacte kopieën van contacten tellen"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -11816,8 +11818,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Merge All Exact Copies"
-msgstr ""
+msgstr "Alle exacte kopieën samenvoegen"
 
 #. command label
 #: crates/engine/src/cmd/people_merge.rs
@@ -11846,10 +11849,11 @@ msgstr[1] "{n} contactpersonen samenvoegen…"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
 msgid "Merge {n} Exact Copy"
 msgid_plural "Merge All {n} Exact Copies"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{n} exacte kopie samenvoegen"
+msgstr[1] "Alle {n} exacte kopieën samenvoegen"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -22097,8 +22101,9 @@ msgstr "De contactpersonen konden niet worden opgehaald: {error}"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
-msgstr ""
+msgstr "De contactenmap \"{name}\" is alleen-lezen; hier kan dus niets worden samengevoegd."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -27060,8 +27065,9 @@ msgstr "Wat geknipt is, is sindsdien veranderd; knip het opnieuw om het te plakk
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "What was merged into {name} is back beside it."
-msgstr ""
+msgstr "Wat met {name} was samengevoegd, staat er weer naast."
 
 #. name
 #: crates/ui-egui/src/start_view.rs
@@ -29892,8 +29898,9 @@ msgstr "geen agenda met id {id}"
 
 #. what a command says
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "no contact has an exact copy"
-msgstr ""
+msgstr "geen enkel contact heeft een exacte kopie"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -33940,6 +33947,12 @@ msgstr "{name} wacht niet op zijn beurt in een Verzenden/ontvangen"
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} bewaart alle e-mail op deze computer. Alleen Microsoft-, Exchange-server- en IMAP-accounts kunnen de bewaarperiode beperken."
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "{name} heeft mogelijk gegevens die hier niet worden getoond. Die worden mee verwijderd."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

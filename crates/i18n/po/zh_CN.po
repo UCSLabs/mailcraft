@@ -84,8 +84,9 @@ msgstr "“{name}”有未保存的更改。要保存吗？"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
-msgstr ""
+msgstr "“{name}”位于只读的联系人文件夹“{folder}”中，因此无法在此合并。"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -5562,8 +5563,9 @@ msgstr "无法更新：{why}。它原有的内容保留不变。"
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Count Exact Copies of Contacts"
-msgstr ""
+msgstr "统计完全相同的联系人副本"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -12132,8 +12134,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Merge All Exact Copies"
-msgstr ""
+msgstr "合并所有完全相同的副本"
 
 #. command label
 #: crates/engine/src/cmd/people_merge.rs
@@ -12162,9 +12165,10 @@ msgstr[0] "合并 {n} 个联系人…"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
 msgid "Merge {n} Exact Copy"
 msgid_plural "Merge All {n} Exact Copies"
-msgstr[0] ""
+msgstr[0] "合并 {n} 个完全相同的副本"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -22643,8 +22647,9 @@ msgstr "无法接收联系人：{error}"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
-msgstr ""
+msgstr "联系人文件夹“{name}”为只读，因此无法在此合并。"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -27615,8 +27620,9 @@ msgstr "剪切的内容此后已更改；请重新剪切后再粘贴"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "What was merged into {name} is back beside it."
-msgstr ""
+msgstr "合并到 {name} 的内容已重新显示在其旁边。"
 
 #. name
 #: crates/ui-egui/src/start_view.rs
@@ -30466,8 +30472,9 @@ msgstr "没有 ID 为 {id} 的日历"
 
 #. what a command says
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "no contact has an exact copy"
-msgstr ""
+msgstr "没有联系人存在完全相同的副本"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -34520,6 +34527,12 @@ msgstr "{name} 不在发送/接收队列中"
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} 将其所有邮件保存在此计算机上：只有 Microsoft、Exchange 服务器或 IMAP 账户才会保留一段时间范围内的邮件"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "{name} 可能有未在此显示的信息。这些信息会随该联系人一起删除。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

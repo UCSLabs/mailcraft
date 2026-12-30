@@ -88,6 +88,12 @@ msgstr "Kohteessa ”{name}” on tallentamattomia muutoksia. Tallennetaanko ne?
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
+msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
+msgstr "\"{name}\" on yhteystietokansiossa \"{folder}\", jota voi vain lukea, joten sitä ei voi yhdistää täällä."
+
+#. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is kept by the server of {who}. Changes made here are not sent back yet, so it can't be merged here."
 msgstr "”{name}” on henkilön {who} palvelimella. Täällä tehtyjä muutoksia ei vielä lähetetä takaisin, joten sitä ei voi yhdistää täällä."
 
@@ -5566,6 +5572,12 @@ msgstr "Kohdetta {name} ei voitu päivittää: {why}. Sen sisältö säilyy."
 #, fuzzy
 msgid "Couldn't update: {why}. What it held stays."
 msgstr "Päivitys ei onnistunut: {why}. Sisältö säilyy."
+
+#. command label
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "Count Exact Copies of Contacts"
+msgstr "Laske yhteystietojen täsmälliset kopiot"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -12150,6 +12162,12 @@ msgstr ""
 "kaksoiskappaleet"
 
 #. command label
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "Merge All Exact Copies"
+msgstr "Yhdistä kaikki täsmälliset kopiot"
+
+#. command label
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "Merge Contacts"
@@ -12174,6 +12192,14 @@ msgid "Merge {n} Contact…"
 msgid_plural "Merge {n} Contacts…"
 msgstr[0] "Yhdistä {n} yhteystieto…"
 msgstr[1] "Yhdistä {n} yhteystietoa…"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "Merge {n} Exact Copy"
+msgid_plural "Merge All {n} Exact Copies"
+msgstr[0] "Yhdistä {n} täsmällinen kopio"
+msgstr[1] "Yhdistä kaikki {n} täsmällistä kopiota"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -16138,7 +16164,7 @@ msgid "Pending development"
 msgstr "Kehitys kesken"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Yhteystiedot"
@@ -22666,6 +22692,12 @@ msgid "The contacts couldn't be taken in: {error}"
 msgstr "Yhteystietoja ei voitu ottaa vastaan: {error}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
+msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
+msgstr "Yhteystietokansiota \"{name}\" voi vain lukea, joten sitä ei voi yhdistää täällä."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: a new contact can't be put there."
@@ -27661,6 +27693,12 @@ msgstr "Kopioidulla tai leikatulla sisällöllä ei ole aikaa, johon se liitett�
 msgid "What was cut has changed since; cut it again to paste it"
 msgstr "Leikattu sisältö on muuttunut sen jälkeen; leikkaa se uudelleen, jotta voit liittää sen"
 
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "What was merged into {name} is back beside it."
+msgstr "Yhteystietoon {name} yhdistetyt ovat taas sen rinnalla."
+
 #. name
 #: crates/ui-egui/src/start_view.rs
 #, fuzzy
@@ -30513,6 +30551,12 @@ msgid "no calendar with id {id}"
 msgstr "ei kalenteria tunnuksella {id}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "no contact has an exact copy"
+msgstr "millään yhteystiedolla ei ole täsmällistä kopiota"
+
+#. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "no contact with id {id}"
@@ -31780,7 +31824,7 @@ msgid "the connection couldn't be set up"
 msgstr "yhteyttä ei voitu muodostaa"
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
+#: crates/engine/src/cmd/contacts_merge.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "the contact is gone"
 msgstr "yhteystietoa ei enää ole"
@@ -34568,6 +34612,12 @@ msgstr "{name} ei odota vuoroaan lähetyksessä/vastaanotossa"
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} säilyttää kaiken sähköpostinsa tällä tietokoneella: vain Microsoft-, Exchange-palvelin- tai IMAP-tili säilyttää siitä tietyn ajanjakson"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "Yhteystiedolla {name} voi olla tietoja, joita ei näytetä tässä. Ne poistetaan sen mukana."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

@@ -259,6 +259,28 @@ fn exact_copies_go_at_once_and_a_card_that_says_more_is_none() {
 }
 
 #[test]
+fn what_would_go_with_a_copy_and_is_not_shown_is_known_before_the_merge() {
+    let mut d = people("merge-unshown", &["Ben"]);
+    let plain = |who: &str| format!("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:uid-{who}\r\nFN:{who}\r\nN:;{who};;;\r\nEND:VCARD\r\n");
+    for who in ["Plain", "Lost"] {
+        d.server.put(&format!("{BOOK}{who}.vcf"), &plain(who));
+    }
+    d.read();
+    crate::dav_cards::Cards::open(d.s.path.as_deref().unwrap(), d.id).drop_one(&format!("{BOOK}Lost.vcf"));
+    let png = [b"\x89PNG\r\n\x1a\n".as_slice(), &[1; 40]].concat();
+    let picture = |byte: u8| mailcraft_model::ContactPicture::new([png.as_slice(), &[byte]].concat());
+    let own =
+        |d: &mut Desk, first: &str, byte: u8| d.s.mailbox.add_contact(Contact { first: first.into(), picture: picture(byte), ..Default::default() });
+    assert!(picture(1).is_some());
+    let (same, other) = (own(&mut d, "Same", 1), own(&mut d, "Other", 2));
+    let [ada, ben, plain, lost] = ["Ada", "Ben", "Plain", "Lost"].map(|who| id_of(&d, who));
+    let merged = Contact { picture: picture(1), ..d.s.mailbox.contact(ada).unwrap().clone() };
+    // Ben's card has what isn't shown, Lost's can't be looked at, and Other's picture is another.
+    let may_lose = crate::cmd::people_merge::may_lose(&d.s, &merged, &[ben, plain, lost, same, other]);
+    assert_eq!(may_lose, [ben, lost, other]);
+}
+
+#[test]
 fn an_exact_copy_waits_for_what_its_kept_one_has_still_to_say() {
     let mut d = people("exact-waiting", &[]);
     copy(&mut d, "Ada", 1, "");

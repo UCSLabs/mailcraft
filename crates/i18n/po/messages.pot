@@ -28741,6 +28741,11 @@ msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/merge_contacts.rs
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 msgid "{name} organizes \"{title}\"."
 msgstr ""

@@ -88,6 +88,12 @@ msgstr "\"{name}\"에 저장되지 않은 변경사항이 있습니다. 저장�
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
+msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
+msgstr "\"{name}\"은(는) 읽기만 가능한 연락처 폴더 \"{folder}\"에 있어 여기에서 병합할 수 없습니다."
+
+#. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is kept by the server of {who}. Changes made here are not sent back yet, so it can't be merged here."
 msgstr "\"{name}\"은(는) {who} 서버에 보관됩니다. 여기에서 변경한 사항은 아직 다시 전송되지 않으므로 여기에서 병합할 수 없습니다."
 
@@ -5557,6 +5563,12 @@ msgstr "{name}: {why}을(를) 업데이트할 수 없습니다. 그것이 간직
 #, fuzzy
 msgid "Couldn't update: {why}. What it held stays."
 msgstr "업데이트할 수 없음: {why}. 그것이 간직한 것은 그대로 유지됩니다."
+
+#. command label
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "Count Exact Copies of Contacts"
+msgstr "똑같은 연락처 사본 세기"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -12126,6 +12138,12 @@ msgstr ""
 "병합"
 
 #. command label
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "Merge All Exact Copies"
+msgstr "똑같은 사본 모두 병합"
+
+#. command label
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "Merge Contacts"
@@ -12149,6 +12167,13 @@ msgstr "이 연락처 병합"
 msgid "Merge {n} Contact…"
 msgid_plural "Merge {n} Contacts…"
 msgstr[0] "{n} 연락처 병합…"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "Merge {n} Exact Copy"
+msgid_plural "Merge All {n} Exact Copies"
+msgstr[0] "똑같은 사본 {n}개 병합"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -16111,7 +16136,7 @@ msgid "Pending development"
 msgstr "개발 대기 중"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "사람"
@@ -22632,6 +22657,12 @@ msgid "The contacts couldn't be taken in: {error}"
 msgstr "연락처를 가져올 수 없습니다: {error}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
+msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
+msgstr "연락처 폴더 \"{name}\"은(는) 읽기만 가능하여 여기에서 병합할 수 없습니다."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: a new contact can't be put there."
@@ -27598,6 +27629,12 @@ msgstr "복사하거나 잘라낸 내용을 붙여넣을 시간이 없습니다.
 msgid "What was cut has changed since; cut it again to paste it"
 msgstr "그 이후로 잘린 내용이 변경되었습니다. 다시 잘라 붙여넣기"
 
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "What was merged into {name} is back beside it."
+msgstr "{name}에 병합된 연락처가 다시 따로 표시됩니다."
+
 #. name
 #: crates/ui-egui/src/start_view.rs
 #, fuzzy
@@ -30446,6 +30483,12 @@ msgid "no calendar with id {id}"
 msgstr "ID가 {id}인 캘린더가 없습니다."
 
 #. what a command says
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "no contact has an exact copy"
+msgstr "똑같은 사본이 있는 연락처가 없습니다"
+
+#. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "no contact with id {id}"
@@ -31712,7 +31755,7 @@ msgid "the connection couldn't be set up"
 msgstr "연결을 설정할 수 없습니다"
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
+#: crates/engine/src/cmd/contacts_merge.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "the contact is gone"
 msgstr "연락처가 사라졌습니다"
@@ -34496,6 +34539,12 @@ msgstr "{name}이(가) 보내기/받기에서 차례를 기다리고 있지 않�
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name}은(는) 모든 메일을 이 컴퓨터에 보관합니다. Microsoft, Exchange 서버 또는 IMAP 계정만 기간을 정해 보관합니다"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "{name}에 여기 표시되지 않은 정보가 있을 수 있습니다. 연락처와 함께 삭제됩니다."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

@@ -27,6 +27,8 @@ use crate::widgets::primary_button;
 pub const WIDTH: f32 = 600.0;
 /// Characters of a value a choice shows.
 const SHOWN: usize = 70;
+/// Most contacts named one by one as having more than the window shows.
+const MOST_SAID: usize = 5;
 
 /// What the choices come to, worked out again only when one of them or the mailbox changes.
 struct Worked {
@@ -34,6 +36,8 @@ struct Worked {
     differ: Vec<(&'static str, Vec<(Id, String)>)>,
     /// The kept contact as the merge would leave it, or why the merge would be refused.
     preview: Result<Contact, String>,
+    /// The names of those that may lose something the window doesn't show.
+    may_lose: Vec<String>,
 }
 
 /// How long a frame may look through contacts servers' cards.
@@ -237,7 +241,9 @@ impl MergeContacts {
                 let lang = crate::i18n::current();
                 let differ = people_merge::differing(mailbox, &self.ticked());
                 let preview = people_merge::merged(mailbox, self.keep, &self.others(), &self.picks).map_err(|e| e.in_lang(lang));
-                Worked { key, differ, preview }
+                let may_lose = preview.as_ref().map(|merged| people_merge::may_lose(&app.session, merged, &self.others())).unwrap_or_default();
+                let may_lose = may_lose.iter().filter_map(|id| mailbox.contact(*id)).map(|c| c.shown_name(60)).collect();
+                Worked { key, differ, preview, may_lose }
             }
         }
     }
@@ -393,7 +399,9 @@ impl MergeContacts {
         ui.add_space(6.0);
         if mergeable {
             if differ.is_empty() {
-                ui.label(RichText::new(tl!("Their details are the same; the kept contact loses nothing.")).color(t.text_dim));
+                if worked.may_lose.is_empty() {
+                    ui.label(RichText::new(tl!("Their details are the same; the kept contact loses nothing.")).color(t.text_dim));
+                }
             } else {
                 ui.label(tl!("Where they differ, the kept contact has:"));
                 egui::ScrollArea::vertical().id_salt("merge_fields").max_height(220.0).auto_shrink([false, true]).show(ui, |ui| {
@@ -405,6 +413,10 @@ impl MergeContacts {
                         }
                     });
                 });
+            }
+            for name in worked.may_lose.iter().take(MOST_SAID) {
+                let said = crate::i18n::fmt(tl!("{name} may have details that aren't shown here. They are deleted with it."), &[("name", name)]);
+                ui.label(RichText::new(said).color(t.orange));
             }
             ui.add_space(4.0);
             let n = others.len() as u64;

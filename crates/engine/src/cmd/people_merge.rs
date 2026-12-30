@@ -41,6 +41,7 @@ use mailcraft_model::{Contact, Id, Labeled, Mailbox, PostalAddress};
 use mailcraft_time::Date;
 use serde_json::{Value, json};
 
+use super::dav_contacts_up::card_kept;
 use super::{bad, fail};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
@@ -140,6 +141,17 @@ pub fn locked(mailbox: &Mailbox, c: &Contact) -> Option<mailcraft_i18n::Text> {
     let account = super::remote::keeper(mailbox, &c.origin)?;
     let who = super::remote::who(account);
     Some(said!("It is kept by the server of {who}, and changes made here are not sent back yet, so it can't be merged here.", who))
+}
+
+/// Of `others`, those that may say something the merge window doesn't show and that goes with them:
+/// a picture that `merged` (the kept contact as the merge leaves it) doesn't have, or what a contacts
+/// server's card says that MailCraft doesn't show ([`super::dav_contacts_up`]). Reads those cards.
+pub fn may_lose(s: &Session, merged: &Contact, others: &[Id]) -> Vec<Id> {
+    let lost = |c: &Contact| {
+        c.picture.as_ref().is_some_and(|p| merged.picture.as_ref() != Some(p))
+            || card_kept(s, c).is_none_or(|card| card.is_some_and(|card| card.may_hide(s)))
+    };
+    others.iter().copied().filter(|id| s.mailbox.contact(*id).is_some_and(lost)).collect()
 }
 
 /// How much of a contact is filled in.

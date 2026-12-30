@@ -86,8 +86,9 @@ msgstr "「{name}」に未保存の変更があります。保存しますか?"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
-msgstr ""
+msgstr "「{name}」は読み取り専用の連絡先フォルダー「{folder}」にあるため、ここでは統合できません。"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -5564,8 +5565,9 @@ msgstr "更新できませんでした: {why}。保持していた内容はそ�
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Count Exact Copies of Contacts"
-msgstr ""
+msgstr "連絡先の完全な重複を数える"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -12135,8 +12137,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Merge All Exact Copies"
-msgstr ""
+msgstr "完全な重複をすべて統合"
 
 #. command label
 #: crates/engine/src/cmd/people_merge.rs
@@ -12165,9 +12168,10 @@ msgstr[0] "{n} 件の連絡先の統合…"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
 msgid "Merge {n} Exact Copy"
 msgid_plural "Merge All {n} Exact Copies"
-msgstr[0] ""
+msgstr[0] "完全な重複 {n} 件を統合"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -22654,8 +22658,9 @@ msgstr "連絡先を取り込めませんでした: {error}"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
-msgstr ""
+msgstr "連絡先フォルダー「{name}」は読み取り専用のため、ここでは統合できません。"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -27626,8 +27631,9 @@ msgstr "切り取った内容がその後変更されました。貼り付ける
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "What was merged into {name} is back beside it."
-msgstr ""
+msgstr "{name} に統合したものは、再び別の連絡先に戻りました。"
 
 #. name
 #: crates/ui-egui/src/start_view.rs
@@ -30471,8 +30477,9 @@ msgstr "ID {id}の予定表はありません"
 
 #. what a command says
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "no contact has an exact copy"
-msgstr ""
+msgstr "完全な重複のある連絡先はありません"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -34525,6 +34532,12 @@ msgstr "{name}は送受信で順番待ちになっていません"
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name}はすべてのメールをこのコンピューターに保持しています。一定期間分だけを保持するのは Microsoft、Exchange サーバー、IMAP の各アカウントのみです"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "{name} には、ここに表示されていない情報があるかもしれません。連絡先と一緒に削除されます。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

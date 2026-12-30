@@ -87,8 +87,9 @@ msgstr "\"{name}\" öğesinde kaydedilmemiş değişiklikler var. Kaydedilsin mi
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
-msgstr ""
+msgstr "\"{name}\", yalnızca okunabilen \"{folder}\" kişiler klasöründe olduğundan burada birleştirilemez."
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -5574,8 +5575,9 @@ msgstr "Güncellenemedi: {why}. İçerdikleri olduğu gibi kaldı."
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Count Exact Copies of Contacts"
-msgstr ""
+msgstr "Kişilerin Birebir Kopyalarını Say"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -12162,8 +12164,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "Merge All Exact Copies"
-msgstr ""
+msgstr "Tüm Birebir Kopyaları Birleştir"
 
 #. command label
 #: crates/engine/src/cmd/people_merge.rs
@@ -12193,10 +12196,11 @@ msgstr[1] "{n} Kişiyi Birleştir…"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
 msgid "Merge {n} Exact Copy"
 msgid_plural "Merge All {n} Exact Copies"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{n} Birebir Kopyayı Birleştir"
+msgstr[1] "{n} Birebir Kopyanın Tümünü Birleştir"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -22694,8 +22698,9 @@ msgstr "Kişiler alınamadı: {error}"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
-msgstr ""
+msgstr "\"{name}\" kişiler klasörü yalnızca okunabildiğinden burada birleştirilemez."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -27695,8 +27700,9 @@ msgstr "Kesilen öğe o zamandan beri değişti; yapıştırmak için yeniden ke
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "What was merged into {name} is back beside it."
-msgstr ""
+msgstr "{name} ile birleştirilenler yeniden onun yanında."
 
 #. name
 #: crates/ui-egui/src/start_view.rs
@@ -30550,8 +30556,9 @@ msgstr "{id} kimlikli takvim yok"
 
 #. what a command says
 #: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
 msgid "no contact has an exact copy"
-msgstr ""
+msgstr "hiçbir kişinin birebir kopyası yok"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -34609,6 +34616,12 @@ msgstr "{name} bir Gönder/Al işleminde sırasını beklemiyor"
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} tüm postasını bu bilgisayarda tutuyor: yalnızca bir Microsoft, Exchange sunucusu ya da IMAP hesabı onun bir dönemini tutar"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "{name} kişisinin burada gösterilmeyen bilgileri olabilir. Bunlar kişiyle birlikte silinir."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
