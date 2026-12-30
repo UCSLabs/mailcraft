@@ -85,6 +85,11 @@ const MAX_ROWS: usize = 24;
 /// Where the mini month, the time grid's first scroll and a drag keep their state between frames.
 const MINI_MONTH_ID: &str = "calendar_mini_month";
 const NAV_DRAG_ID: &str = "calendar_nav_drag";
+/// Where the days of the date navigator were drawn, while an event is dragged; and which of its
+/// arrows the event is held over, since when. Held there for `NAV_TURN` seconds it turns a month.
+const NAV_CELLS_ID: &str = "calendar_nav_cells";
+const NAV_TURN_ID: &str = "calendar_nav_turn";
+const NAV_TURN: f64 = 0.7;
 const GRID_VIEW_ID: &str = "calendar_grid_view";
 const DRAG_ID: &str = "calendar_drag";
 /// Where the question a drop with the right button asks is kept until it is answered.
@@ -1305,6 +1310,11 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, rows: usize) {
     let mut cells: Vec<(Rect, Date)> = Vec::with_capacity(months * 42);
     let mut week_rows = Vec::with_capacity(months * 6);
     let mut step = 0;
+    // An event dragged here from the calendar (#3570): its days take it, and its arrows turn.
+    let carried = ui.ctx().data(|d| d.get_temp::<Drag>(module_window::id(DRAG_ID))).is_some_and(|d| d.grip == Grip::Move && !d.cancelled);
+    let (now, pointer) = ui.input(|i| (i.time, i.pointer.interact_pos().filter(|_| carried)));
+    let turn_id = module_window::id(NAV_TURN_ID);
+    let waited: Option<(i32, f64)> = ui.ctx().data_mut(|d| d.remove_temp(turn_id));
     let mut corner = ui.cursor().min;
     for m in 0..months {
         let month = first_month.add_months(i32::try_from(m).unwrap_or(0));
@@ -1325,7 +1335,16 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, rows: usize) {
                 let br = Rect::from_center_size(pos2(x, r.center().y), vec2(24.0, 24.0));
                 let resp = ui.interact(br, ui.scope_id().with(("mini_step", by)), Sense::click());
                 app.hit.add("miniStep", if by > 0 { 1 } else { 0 }, br);
-                if resp.hovered() {
+                let held_over = pointer.is_some_and(|pos| br.contains(pos));
+                if held_over {
+                    let mut since = waited.filter(|(arrow, _)| *arrow == by).map_or(now, |(_, since)| since);
+                    if now - since >= NAV_TURN {
+                        (step, since) = (by, now);
+                    }
+                    ui.ctx().data_mut(|d| d.insert_temp(turn_id, (by, since)));
+                    ui.ctx().request_repaint_after_secs((since + NAV_TURN - now) as f32);
+                }
+                if resp.hovered() || held_over {
                     ui.painter().rect_filled(br, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
                 }
                 icons::paint(ui.painter(), Rect::from_center_size(br.center(), vec2(12.0, 12.0)), icon, t.icon, t.accent);
@@ -1449,6 +1468,9 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, rows: usize) {
         first_month = first_month.add_months(step);
     }
     ui.ctx().data_mut(|d| d.insert_temp(memory, (view_date, first_month)));
+    if carried {
+        ui.ctx().data_mut(|d| d.insert_temp(module_window::id(NAV_CELLS_ID), cells.clone()));
+    }
 
     // Days being dragged over: they are marked as the pointer goes, and shown when it lets go.
     // Escape gives the drag up (when it is the main window's, #406).
@@ -2971,6 +2993,14 @@ impl Drag {
         self.start.minutes_until(self.end).max(0)
     }
 
+    /// When the occurrence would be dropped on `day` of the date navigator: as many days earlier
+    /// or later as it was dragged, at the time and as long as it is. An edge can't go there.
+    fn on_day(&self, day: Date) -> Option<Span> {
+        let (Under::Time { day: from, .. } | Under::Day(from)) = self.press;
+        let days = from.days_until(day);
+        (self.grip == Grip::Move).then(|| Span { start: self.start.add_days(days), end: self.end.add_days(days), all_day: self.all_day })
+    }
+
     /// When the occurrence would be with the pointer over `under`. In the hours it goes by
     /// `step` minutes, and a pointer that has gone less than half a step leaves it as it is;
     /// whole days dropped into the hours get the half hour of the `slot` they land in.
@@ -3203,6 +3233,7 @@ impl Frame {
     fn finish(&mut self, app: &mut MailApp, ui: &Ui, items: &[Item]) {
         let id = module_window::id(DRAG_ID);
         let Some(mut drag) = self.drag.take() else { return };
+        let days: Vec<(Rect, Date)> = ui.ctx().data_mut(|d| d.remove_temp(module_window::id(NAV_CELLS_ID))).unwrap_or_default();
         if !self.alive {
             // The dragged event went away (deleted, hidden, another view).
             ui.ctx().data_mut(|d| d.remove::<Drag>(id));
@@ -3217,11 +3248,17 @@ impl Frame {
         drag.cancelled |= escape;
         drag.copy = copy && drag.grip == Grip::Move && !drag.menu;
         let under = self.pointer.and_then(|pos| self.zones.under(pos));
-        drag.target = under.map(|under| drag.span(under, scale.step(), scale.slot)).filter(|_| !drag.cancelled);
+        let nav = self.pointer.and_then(|pos| days.into_iter().find(|(cell, _)| cell.contains(pos)));
+        drag.target = match nav {
+            Some((_, day)) => drag.on_day(day),
+            None => under.map(|under| drag.span(under, scale.step(), scale.slot)),
+        }
+        .filter(|_| !drag.cancelled);
         // Over another calendar's block, the event itself would go into that calendar (an edge
         // that is dragged stays its own block's, wherever the pointer strays).
         let moving = drag.grip == Grip::Move && drag.target.is_some();
-        drag.over = self.pointer.filter(|_| moving).map_or(drag.pane, |pos| self.zones.block_at(pos));
+        // (Nor does the date navigator belong to any block: dropped there it stays in its calendar.)
+        drag.over = self.pointer.filter(|_| moving && nav.is_none()).map_or(drag.pane, |pos| self.zones.block_at(pos));
         drag.into = if drag.over == drag.pane { 0 } else { self.zones.fronts.get(drag.over).copied().unwrap_or(0) };
         if self.dropped {
             ui.ctx().data_mut(|d| d.remove::<Drag>(id));
@@ -3241,6 +3278,19 @@ impl Frame {
         }
         ui.ctx().data_mut(|d| d.insert_temp(id, drag));
         let Some(span) = drag.target else { return };
+        if let Some((cell, day)) = nav {
+            let accent = Tokens::get(ui.ctx()).accent;
+            ui.painter().with_clip_rect(cell).rect(
+                cell.shrink(1.0),
+                4.0,
+                accent.linear_multiply(0.28),
+                Stroke::new(1.5, accent),
+                egui::StrokeKind::Inside,
+            );
+            if let Ok(id) = u64::try_from(day.to_days()) {
+                app.hit.add("miniDrop", id, cell);
+            }
+        }
         let item = items.iter().find(|i| i.ev.id == drag.event);
         if let Some(at) = paint_ghost(ui, &self.zones, item, span, drag.copy, app.session.prefs.twelve_hour, drag.over) {
             app.hit.add(if drag.copy { "ghostCopy" } else { "ghost" }, drag.event, at);
@@ -4788,7 +4838,8 @@ fn hour_grid(app: &mut MailApp, ui: &mut Ui, g: &Grid, frame: &mut Frame, segs: 
         // While an event is dragged against their upper or lower edge the hours scroll along,
         // at about five hours a second. (Above them is the row of whole days, which is
         // somewhere to drop an event; an edge that is being dragged only has the hours.)
-        if let (Some(drag), Some(pos)) = (frame.drag.filter(|d| !d.cancelled), pointer) {
+        // (Beside them is the side pane, whose date navigator takes an event too.)
+        if let (Some(drag), Some(pos)) = (frame.drag.filter(|d| !d.cancelled), pointer.filter(|pos| pos.x >= seen.min.x)) {
             let step = AUTO_SCROLL * ui.input(|i| i.stable_dt).clamp(0.0, 0.05);
             let edge = drag.grip != Grip::Move;
             let pull = if pos.y < seen.min.y + 24.0 && (pos.y >= seen.min.y || (edge && !drag.bar)) {
@@ -5867,6 +5918,116 @@ mod tests {
         fn selected(&self) -> (Option<Id>, Option<Date>) {
             (self.app.session.sel.event, self.app.session.sel.event_day)
         }
+    }
+
+    /// An event dragged onto a day of the date navigator goes to that day, at its time and as long
+    /// as it is, and the calendar stays on the days it shows (#3570).
+    #[test]
+    fn a_day_of_the_date_navigator_takes_a_dragged_event() {
+        let mut rig = Rig::sample();
+        for view in ["view.week", "view.month"] {
+            rig.run(view, json!({}));
+            let shown = rig.app.session.view.date;
+            let (before, from) = (rig.event("Design review"), rig.at("Design review").center());
+            let to = rig.day("miniDay", d(2026, 11, 13)).unwrap().center();
+            // Escape gives it up, and beside the days it can't be dropped.
+            rig.drag(from, to);
+            assert!(rig.day("miniDrop", d(2026, 11, 13)).is_some(), "{view}: the day is marked");
+            assert_eq!(rig.target().map(|(start, _, _)| start.date), Some(d(2026, 11, 13)));
+            assert_eq!(rig.cursor, egui::CursorIcon::Grabbing);
+            rig.key(egui::Key::Escape);
+            rig.drop_at(to);
+            rig.drag(from, pos2(to.x, rig.day("miniDay", d(2026, 11, 30)).unwrap().max.y + 60.0));
+            assert_eq!(rig.target(), None);
+            rig.drop_at(pos2(to.x, rig.day("miniDay", d(2026, 11, 30)).unwrap().max.y + 60.0));
+            // The day it is on already changes nothing, a copy of it neither.
+            let same = rig.day("miniDay", before.start.date).unwrap().center();
+            let count = rig.app.session.mailbox.events.len();
+            for copy in [false, true] {
+                rig.drag(from, same);
+                rig.mods = if copy { COPY } else { egui::Modifiers::NONE };
+                rig.drop_at(same);
+                rig.mods = egui::Modifiers::NONE;
+            }
+            assert_eq!((rig.event("Design review").start, rig.app.session.mailbox.events.len()), (before.start, count));
+            // With the copy key: a copy there, and the original stays.
+            rig.drag(from, to);
+            rig.mods = COPY;
+            rig.frames(1);
+            assert_eq!(rig.cursor, egui::CursorIcon::Copy);
+            rig.drop_at(to);
+            rig.mods = egui::Modifiers::NONE;
+            let days = before.start.date.days_until(d(2026, 11, 13));
+            assert_eq!(rig.app.session.mailbox.events.len(), count + 1);
+            assert!(
+                rig.app
+                    .session
+                    .mailbox
+                    .events
+                    .values()
+                    .any(|e| e.id != before.id && e.title == before.title && e.start == before.start.add_days(days))
+            );
+            rig.run("edit.undo", json!({}));
+            // And dropped: moved, with the calendar where it was.
+            rig.drag(from, to);
+            rig.drop_at(to);
+            if rig.dialog().is_some() {
+                rig.key(egui::Key::Enter);
+                rig.frames(2);
+            }
+            let after = rig.event("Design review");
+            assert_eq!(
+                (after.id, after.start, after.end),
+                (before.id, before.start.add_days(days), before.end.add_days(days)),
+                "{view}: {:?}",
+                rig.dialog()
+            );
+            assert_eq!(rig.app.session.view.date, shown);
+            assert!(rig.day("miniDay", before.start.date).is_some());
+            rig.run("edit.undo", json!({}));
+        }
+    }
+
+    /// Dropped with the right button, it is asked there; held over an arrow, the months turn, once
+    /// for each moment it is held; and an edge can't be dropped there (#3570).
+    #[test]
+    fn a_dragged_event_turns_the_date_navigator_and_the_right_button_asks() {
+        let mut rig = Rig::sample();
+        rig.run("view.week", json!({}));
+        let before = rig.event("Dentist");
+        let from = rig.at("Dentist").center();
+        let first = |rig: &Rig| (0..24).map(|n| d(2026, 1, 1).add_months(n)).find(|month| rig.day("miniMonth", *month).is_some()).unwrap();
+        let shown = first(&rig);
+        let arrow = rig.app.hit.rect("miniStep", 1).unwrap().center();
+        rig.drag_with(egui::PointerButton::Secondary, from, arrow);
+        assert_eq!(first(&rig), shown, "not at once");
+        for months in 1..=3 {
+            rig.time += NAV_TURN;
+            rig.frames(3);
+            assert_eq!(first(&rig), shown.add_months(months));
+        }
+        let to = d(2027, 1, 13);
+        let day = rig.day("miniDay", to).unwrap().center();
+        rig.time += NAV_TURN;
+        rig.frame(vec![egui::Event::PointerMoved(day)]);
+        rig.frames(2);
+        assert_eq!(first(&rig), shown.add_months(3));
+        rig.drop_with(egui::PointerButton::Secondary, day);
+        assert_eq!(rig.event("Dentist").start, before.start, "it is asked first");
+        rig.click(rig.app.hit.rect("dropMenu", 0).unwrap().center(), 1);
+        let after = rig.event("Dentist");
+        assert_eq!(
+            (after.start.date, after.start.minutes_of_day(), after.start.minutes_until(after.end)),
+            (to, before.start.minutes_of_day(), before.start.minutes_until(before.end))
+        );
+        assert!(rig.day("miniDay", to).is_some(), "the months stay where they were turned to");
+
+        let block = rig.at("Lunch with Dev");
+        let day = rig.day("miniDay", to).unwrap().center();
+        rig.drag(pos2(block.center().x, block.max.y - 1.0), day);
+        assert_eq!((rig.dragging().map(|drag| drag.grip), rig.target()), (Some(Grip::End), None));
+        rig.drop_at(day);
+        assert_eq!(rig.at("Lunch with Dev"), block);
     }
 
     /// While an account's calendar waits for the owner's say-so, the calendar says so and offers
