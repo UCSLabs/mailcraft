@@ -361,6 +361,15 @@ impl Walk {
         !self.too_long
     }
 
+    /// Take the room of `size` bytes of text, when there is that much.
+    fn take_room(&mut self, size: usize) -> bool {
+        let room = self.has_room(size);
+        if room {
+            self.text_room = self.text_room.saturating_sub(size);
+        }
+        room
+    }
+
     fn part(&mut self, headers: &Headers, body: &[u8], depth: usize, parent: Parent) {
         if self.too_long {
             return;
@@ -385,10 +394,9 @@ impl Walk {
                     return;
                 }
                 let text = charset::unix_lines(&charset::guess(body));
-                if !self.has_room(text.len()) {
+                if !self.take_room(text.len()) {
                     return;
                 }
-                self.text_room = self.text_room.saturating_sub(text.len());
                 self.add_text(text, parent);
                 return;
             };
@@ -428,10 +436,9 @@ impl Walk {
                 return;
             }
             let text = shown_text(&decoded, &content_type);
-            if !self.has_room(text.len()) {
+            if !self.take_room(text.len()) {
                 return;
             }
-            self.text_room = self.text_room.saturating_sub(text.len());
             if media_type == "text/html" {
                 self.add_html(text, parent)
             } else {
@@ -532,19 +539,24 @@ impl Walk {
                 if self.html.is_some() {
                     // (Written into the HTML as well, where a character may take several.)
                     let added = mailcraft_html::from_text(&text);
-                    if !self.has_room(added.len()) {
+                    if !self.take_room(added.len()) {
                         return;
                     }
-                    self.text_room = self.text_room.saturating_sub(added.len());
                     if let Some(html) = &mut self.html {
                         html.push_str(&added);
                     }
                 }
-                let Some(body) = &mut self.text else { return };
-                if !body.is_empty() {
-                    body.push_str(if body.ends_with('\n') { "\n" } else { "\n\n" });
+                let between = match &self.text {
+                    Some(body) if body.is_empty() => "",
+                    Some(body) if body.ends_with('\n') => "\n",
+                    _ => "\n\n",
+                };
+                if self.take_room(between.len())
+                    && let Some(body) = &mut self.text
+                {
+                    body.push_str(between);
+                    body.push_str(&text);
                 }
-                body.push_str(&text);
             }
         }
     }
@@ -553,9 +565,13 @@ impl Walk {
         match &mut self.html {
             None => self.html = Some(html),
             Some(_) if parent == Parent::Alternative => {}
-            Some(body) => {
-                body.push('\n');
-                body.push_str(&html);
+            Some(_) => {
+                if self.take_room(1)
+                    && let Some(body) = &mut self.html
+                {
+                    body.push('\n');
+                    body.push_str(&html);
+                }
             }
         }
     }

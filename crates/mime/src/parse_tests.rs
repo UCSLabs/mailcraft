@@ -661,6 +661,13 @@ fn a_message_with_more_text_than_asked_for_is_not_read_and_a_file_does_not_count
     let after = |text: &str| of(&[part("text/plain", "7bit", "x"), part("text/html", "7bit", &"h".repeat(400)), part("text/plain", "7bit", text)]);
     assert!(fits(&after(&"a".repeat(150))));
     assert!(!fits(&after(&"&".repeat(150))));
+    // What stands between two parts counts with them.
+    for (kind, read) in [("text/plain", "a\n\nb"), ("text/html", "a\nb")] {
+        let two = of(&[part(kind, "7bit", "a"), part(kind, "7bit", "b")]);
+        let whole = parse_within(&two, read.len()).unwrap();
+        assert_eq!(whole.body.html.as_deref().unwrap_or(&whole.body.text), read);
+        assert!(parse_within(&two, read.len() - 1).is_none(), "{kind}");
+    }
     // A file of any size is no text.
     let file = of(&[part("text/plain", "7bit", &words), part("application/octet-stream", "7bit", &words.repeat(50))]);
     assert_eq!(parse_within(&file, 1_000).unwrap().attachments.len(), 1);
