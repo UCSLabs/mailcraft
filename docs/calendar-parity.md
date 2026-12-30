@@ -261,8 +261,13 @@ Manual and native acceptance remain unperformed; this is not whole-platform acce
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | #209: the CalDAV row says what is sent to the server and what is refused |
+| 2026-12-28 | #2088: a request for a series says at how many of its times something else is on the calendar |
+| 2026-12-27 | #2353: a member of a Microsoft 365 group changes its calendar once the administrator allows `Group.ReadWrite.All`, its changes up after the rest of the job's, before the calendar comes down; read-only to anybody else, with the reason, the changes already made in it waiting until it may be changed again |
 | 2026-12-17 | #2839: the daily task list in Day, Work Week, Week and Month, split from the To-Do bar row |
 | 2026-12-17 | #2776: Reminders: a card for each reminder, and Snooze All |
+| 2026-12-14 | #2860: Reminders: Dismiss and Snooze reach the server of a Microsoft 365 account's own calendars, so Outlook on other devices follows; Outlook's own dismissals are not read yet |
+| 2026-12-13 | patch · #2807 covers answering an invitation when Microsoft 365 has wrapped its original UID in an Exchange meeting ID. |
 | 2026-12-13 | #1090: a meeting, or one day of a series, from a JMAP account's calendar is forwarded as mail, as a calendar server's is |
 | 2026-12-12 | #209: the CalDAV row says when changes to the server's contacts go up |
 | 2026-12-12 | #209: calendars on a CalDAV server, a read-only preview in the desktop app: the row after Internet Calendars |

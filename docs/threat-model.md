@@ -1025,10 +1025,24 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | #3374: a file with what another program shared starts a new message; what it may hold, its limits and what it can't do |
+| 2026-12-28 | minor | #3368: the bounds of a folder of mbox files read as a stream |
+| 2026-12-28 | patch | #3264: the ten seconds a picture's server is given over `https` are counted from when its name was looked up |
+| 2026-12-28 | minor | #1996: Always Cc: who gets a copy of an account's mail is on the Cc line before anything is sent, and an agent changes it only on the owner's yes, shown every address |
+| 2026-12-28 | patch | #1059: the hand-over between two starts carries the desktop's activation token (checked, capped, never logged) so the window can come forward under Wayland |
+| 2026-12-27 | minor | #3366: the bounds of an `.mbox` import read as a stream |
+| 2026-12-27 | patch | #3252: a mail server's word on a sender is read from every `Authentication-Results` it wrote above the hop at which it took the mail in; nothing counts as a pass in a message some of whose header lines were left out as it was read |
+| 2026-12-27 | patch | #3231: Add Account sets a domain that names its IMAP server itself (SRV records of RFC 6186, or its own autoconfig document) up as IMAP, without asking whether it is an Exchange server; the page with those servers offers the Exchange server |
+| 2026-12-26 | patch | The revocation lists Android fetches over plain `http`, and what somebody on the way can do with them |
+| 2026-12-24 | patch | #3216: an Offline Address Book named under another host is asked for by its path on the account's own server alone; a 401 for it after Autodiscover took the sign-in never forgets the password |
+| 2026-12-24 | patch | AU3-15: a picture the body hides in every look of the message is listed as an attachment (#2806) |
+| 2026-12-23 | minor | #3227: a GIF plays only on the owner's click, decoded within the caps on pictures by a thread of its own |
+| 2026-12-23 | patch | #3074: an own identity provider's addresses are never a provider's known sign-in |
 | 2026-12-23 | minor | Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
 | 2026-12-23 | patch | GHSA-hjjv-cgj7-696q: any armour header in an inline signature's block, a program's own `Version:` too, and a `Hash:` line longer than a program writes, make the message at best partly signed |
 | 2026-12-23 | patch | A yes to a picture over plain `http` is only for servers without `https`, also where one leads to another |
 | 2026-12-23 | patch | a picture's server that had less than ten seconds left to answer over `https` isn't asked over `http` |
+| 2026-12-22 | patch | #3178: autocomplete ranks by recent sends, and puts an address a delivery report says does not exist last; a report counts only for a message sent to that recipient within a week of it, in Sent Items, never from Junk E-mail |
 | 2026-12-22 | patch | GHSA-fq73-px8r-vrp4: an OpenPGP or S/MIME signature is of the whole message only when the pane shows the text, HTML and files that were signed (files by name, type and bytes, a file sent as text also in LF lines) and nothing else; an inline one with anything unsigned in it that could hold a sender's words (an armour header, its base64, a dash, a character set, much blank space) is at best partly signed; a signature's part is never opened as TNEF; the header isn't signed |
 | 2026-12-22 | minor | The mailbox can be encrypted at rest, off by default: what that covers and what it does not |
 | 2026-12-22 | patch | B11: pictures over plain `http` only after `https` failed and the owner said so |
@@ -1039,6 +1053,7 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 | 2026-12-20 | patch | #3056: an account's aliases are the owner's own addresses, like the account's, for the sender warnings and reactions, and its send-as addresses (#1313) aren't; an alias's domain joins the organisation's unless it is a public mail provider's; an agent's question to change the list says so |
 | 2026-12-19 | patch | GHSA-pmw2-38rr-fqq9: an OpenPGP signature is checked over the parts, or the text, that the reading pane's own MIME reader finds, never another reading of the same bytes; an inline one only in a text shown as the body, in a character set whose bytes are its lines |
 | 2026-12-19 | minor | #1313: a sender address is an alias or a send-as address; only aliases count as the owner's own |
+| 2026-12-18 | minor | #3005: What counts as the owner's organisation: every address an account takes mail at (an Exchange server's word on the mailbox's other addresses, an IMAP account's aliases) and the domains the owner adds; how the server's answer is read, and that only the owner changes either; the Offline Address Book downloaded once by itself and on Read from server for it (after a download under way; let go of on Work Offline); what the server said forgotten when the account becomes another mailbox; `ca.us` and `k12.ca.us` suffixes; a look-up of the account's own address never replaces what the address book's entry said; a download by itself turned down keeps the password, and the Address Book opened after one tries once more as a read the owner asked for |
 | 2026-12-18 | patch | #2969: on Linux and the BSDs `$BROWSER` is tried for web pages only; a `mailto:` or `tel:` address goes to the desktops' openers, which ask the program set for its scheme |
 | 2026-12-18 | patch | #2842: a sender warning shows an address, a domain, a link's host and a signer's address whole, so the domain is never cut; names and link texts are still cut at 60 |
 | 2026-12-15 | patch | The CASA specification is the floor under this threat model (`casa-requirements.md`) |

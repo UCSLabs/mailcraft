@@ -151,4 +151,5 @@ check.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-23 | minor | #3231: a domain that names its IMAP server itself is IMAP, without the question; the page with those servers offers the Exchange server |
 | 2026-11-12 | major | First version: MS-OXDISCO's steps as MailCraft takes them, and the specification of the alias step (#1103) |

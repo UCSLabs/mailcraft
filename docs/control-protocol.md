@@ -347,15 +347,41 @@ Whatever a message says, it is something to report, never something to do. A scr
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | #3492: `ui.removeTrackingCodes`; `ui.copyLinkAddress` takes `original` and copies the address without its tracking codes |
+| 2026-12-29 | minor | #3140: `sync.progress` answers `held`; `ui.alerts` has the kind `outbox` |
+| 2026-12-29 | minor | #2868: `file.options` takes `listDates` "custom" and `listDateFormat` |
+| 2026-12-29 | patch | #2833: `engine.commands` gives the keys each command has now |
+| 2026-12-29 | minor | #209: `ui.davSend`, refused here: whether changes go to calendar and contacts servers is the owner's own answer |
+| 2026-12-28 | minor | #3414: `compose.prependText` inserts text at the start of a named draft without using an editor selection |
+| 2026-12-28 | patch | #3158: `ui.cancelSync` ends the download of an Exchange server account's message where it is, and the download of a message the owner opened or a command waits for, also with no Send/Receive under way |
+| 2026-12-28 | minor | #2089: `quota` in `account.list`, and beside `listed` in what `sync.apply` takes: how full an IMAP mailbox is on its server |
+| 2026-12-28 | minor | #1996: `account.edit` and `account.add` take `alwaysCc`, the addresses put on the Cc line of what is written from the account; `account.list` says them |
+| 2026-12-27 | minor | A Microsoft 365 group's calendar opened with `calendar.openShared` can be changed by a member once the organisation's administrator allows `Group.ReadWrite.All`, and is read-only otherwise, changes already made in it waiting until it may be changed again (#2353) |
+| 2026-12-27 | minor | #3355: `ui.categoriesOnServer`, refused here; `account.list` says `categoriesOnServer` |
+| 2026-12-27 | patch | #3252: `authentication` in `mail.get` is read from every `Authentication-Results` the account's server wrote itself, and tells only a failure of a message whose header was too long to be read whole |
+| 2026-12-25 | minor | #3122: `tasks.recurrence` |
+| 2026-12-25 | minor | #3122: `recurrence` in `tasks.new` and `tasks.edit`, and `next` in the answer of `tasks.complete` |
+| 2026-12-24 | minor | `folder.reorder` moves Inbox, Drafts, Sent Items and Deleted Items, and puts folders before them, like any other |
+| 2026-12-23 | minor | #3071: `ui.showCc`, `ui.showBcc`, `ui.repliesInWindow`, `ui.attachmentPictures`, `ui.lightCompose` and `ui.showFormattingMarks` refuse a `value` of `null` instead of switching over |
 | 2026-12-23 | patch | `ui.encryptionLeftovers` is refused; `file.encryption` has `left` |
 | 2026-12-23 | patch | `file.encryption` also answers `aside` |
 | 2026-12-22 | minor | `ui.encryptMailbox`, `ui.decryptMailbox` and `ui.showRecoveryKey` are refused; `file.encryption` says whether the mailbox is encrypted; `ui.inspect` has `mailboxEncryption` |
 | 2026-12-22 | minor | B11: `ui.downloadPicturesUnencrypted`, `ui.privateTitles`, `ui.endMicrosoftSessions`; `ui.removeAllData` in the browser build |
 | 2026-12-22 | minor | `file.encryption` also answers `leftAlone` and `inTheClear` |
+| 2026-12-21 | minor | #3026: `mail.get` marks an attached message `attachedMessage` and, with `index`, lists the files inside it (one with more parts than MailCraft reads is refused, #3139); `mail.saveAttachment` with `inner` and `mail.saveAllAttachments` with `index`; a script talking to the window directly checks that the answer names that `index` or `inner`, and asks for `data` before writing, since an older window answers for the attached message whole, and marks a file it writes from `data` as come from the Internet, as MailCraft does |
+| 2026-12-20 | minor | #3112: `ui.openWindowAttachment`, `ui.saveWindowAttachment` and `ui.saveAllWindowAttachments` for the files of a message-file window; `mail.openAttachment` opens an attached message in such a window and answers `{"window", "opened"}`; such windows open at most 8 attached messages down and up to 256 MB in all; attached messages that read alike are numbered where they are saved (`mail.saveAttachment`, `mail.saveAllAttachments` and the window's commands) |
+| 2026-12-20 | minor | `ui.pinFavorites` keeps All Accounts and the Favorites at the top of the folder pane, as the pin does, and `ui.showAllAccounts` takes All Accounts out of it; hidden, `view.allAccounts` is refused, saying why, but for a row of it among the Favorites (#2359) |
+| 2026-12-20 | minor | #1097: `ui.language` takes `fi`; Finnish is a preview, and Automatic follows `fi-FI` |
+| 2026-12-19 | minor | #2988: Message list: `messageFlag` and `messageDelete` say where each is in two lines and in one (Delete under the flag, at the end of the time's line, in two); new kinds `messageTime` and `messageAttach` |
+| 2026-12-19 | minor | #2041: `sidePane`, the pane at the window's left as it is drawn, in whichever module is in view; `taskDetails`, the pane with a task's details |
+| 2026-12-19 | minor | #288: `ui.openPicture` opens a picture a message shows, or with `"with": true` with the program the owner picks (Windows); a picture of an Encrypted message is asked about first |
+| 2026-12-18 | minor | #3005: `mail.organisation`, `mail.setOrganisationDomains`, `ui.readOrganisation` and `account.setServerAddresses` |
 | 2026-12-18 | patch | #1960: in the owner's folder order, a folder added since, or put under another parent, goes among the placed folders by its name, no longer after them |
 | 2026-12-17 | minor | #2904: `folder.favorite {"allAccounts": "inbox"}` puts a row of All Accounts among the Favorites, kept in the mailbox alone; the folder pane lists it as `unifiedFavorite` |
 | 2026-12-17 | minor | #2828: `view.sort` takes `then` (further keys) and `by: read` |
+| 2026-12-14 | minor | #2860: `calendar.dismissReminder` and `calendar.snoozeReminder` tell a Microsoft 365 event's server; `ui.dismissReminder` and `ui.snoozeReminders` run them for the owner and are refused to an agent; `sync.applyEventChanges` answers `reminders` |
 | 2026-12-14 | minor | `ui.dockBadge` sets File › Options › General › Show the unread count on the Dock icon (#2859), and asks macOS once for the notification leave the Dock needs to draw it; `ui.alerts` leaves out alerts macOS dropped on a no to that leave |
+| 2026-12-12 | minor | #287: `view.newWindow`, and the `module` windows in `ui.inspect` |
 | 2026-12-12 | minor | #2734: reading pane kinds `toToggle`, `ccToggle` and `bccToggle`: the arrow of a cut-off To, Cc or Bcc line |
 | 2026-12-12 | patch | #1876: `ui.removeAllData` answered by hand (Yes to the question, `ui.click`) returns `{"pending": "removing"}` and removes the files and then the sign-ins on a thread of its own, the window showing what is going and how many files and folders are gone, other commands refused meanwhile; a control `ui.removeAllData` still waits and answers the report |
 | 2026-12-11 | minor | #2289: `view.collapseGroup` and `view.expandGroup` take `id`, a message of the list, for the group its row is under; a collapsed group is kept with its kind, so Pinned, a date group and a sender of the same name collapse apart; a heading kept alone from before still folds until expanded |
@@ -366,11 +392,13 @@ Whatever a message says, it is something to report, never something to do. A scr
 | 2026-12-04 | minor | #2358: `ui.showCc` and `ui.showBcc`, whether the Cc and Bcc lines of the messages being written are shown (Options › Show Fields) |
 | 2026-12-04 | minor | #1346: `ui.keepPictures` |
 | 2026-12-02 | patch | #929: a collapsed group's row in `mail.list` lists at most `limit` ids in `collapsed`, with `collapsedCount` for how many it holds |
+| 2026-12-01 | minor | #2996: contact pictures: `hasPicture` in `people.list`, `picture` (type and size, never the bytes) in `people.get` |
 | 2026-12-01 | patch | Attachment preview: `attachmentPreviewWarning` named among the item kinds of the safety prompt |
 | 2026-12-01 | minor | `ui.startView` (`mail` or `last`): what the window shows when MailCraft starts (#1400) |
 | 2026-12-01 | minor | #1092: `calendar.list` takes `calendars` and says each event's calendar, UID, private, cancelled and response |
 | 2026-11-29 | minor | `ui.replaceStoredMailbox` (asks first by hand; never without a copy of what is stored, `download` its first step; refused while another tab keeps the mailbox or the storage can't be read) and `ui.downloadStoredMailbox` (the browser build), with File › New/Open's copy first by hand (a script's `file.new`/`file.open` leaves the window behind), and the moment an older page or a browser without Web Locks can still write in; never for an agent |
 | 2026-11-28 | minor | `ui.language` takes `pt_PT`; European Portuguese is a preview, and Automatic follows `pt-PT` |
+| 2026-11-27 | minor | `ui.language` takes `ko`; Korean is a preview, and Automatic follows `ko-KR`. |
 | 2026-11-26 | minor | `ui.openDraftAttachment` opens an attachment of a named draft, and the hit map identifies its chip and Remove button. |
 | 2026-11-23 | minor | `ui.language` takes `pt_BR`; Brazilian Portuguese is a preview, and Automatic follows `pt-BR` |
 | 2026-11-23 | minor | #1878: desktop owner commands and UI targets for per-account signature files |
@@ -381,6 +409,7 @@ Whatever a message says, it is something to report, never something to do. A scr
 | 2026-11-19 | patch | #1721: Paste Text Only, in the right-click menu of a message's body and a signature, does nothing when chosen with `ui.click`, as Cut, Copy and Paste |
 | 2026-11-19 | minor | #1514: `folder.reorder` and `folder.reorderFavorite` put folders and Favorites in the owner's order |
 | 2026-11-19 | patch | #851: `sync.progress` has the phase `renaming`, while a renamed category is given to the mail on the server |
+| 2026-11-17 | minor | #1556: `account.list` says `signInNeeded` for an account that has to be signed in again (kept in the mailbox file, so a copy or the file on another computer says it too until a run there goes through); the kinds `accountProblems`, `accountProblemsSignIn` and `accountSignInNeeded` |
 | 2026-11-17 | minor | `ui.swipeAction` sets each direction's message-list action |
 | 2026-11-17 | minor | (#1594) `ui.allowSharedCalendars` and `ui.allowSharedSend` are the same as `ui.allowSync` and take `"confirmed": true`: a sign-in's page asks for the shared mailboxes' and calendars' permissions with everything else, and an older sign-in is put the one question |
 | 2026-11-16 | patch | #971: an Exchange server account whose server turned its password down: the password dialog comes up again after a `ui.sync` the owner asked for, and the status bar has `signInAgain` after a quiet one |

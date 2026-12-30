@@ -405,6 +405,8 @@ File › Open, and give the token when Send/Receive asks.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-23 | minor | #3041: the order of a contact's numbers and addresses goes up as each entry's preference |
+| 2026-12-14 | minor | #2377: the server's identities are the account's From list, read again when `Identity/changes` says they changed, and each message goes as the identity of its From |
 | 2026-12-13 | minor | #1524: pictures on the web in the messages of a server that stores them encrypted come through its `imageProxyUrl`; a failure is a placeholder, never a direct download |
 | 2026-12-13 | minor | #1520: a server that stores every message encrypted is asked only for the properties it lists; the first words, the paperclip and the Cc of a message come from what it opened to, in memory; a rule, or a search for attachments, never takes what the server can't say for "none" (a search for what lacks a word goes by what is listed); what the server lists never gives way to the header of the encrypted message, and a sender, a To or a subject it doesn't list is known to no rule; and a reply says when it left out people named only inside the encryption |
 | 2026-12-09 | minor | #2405: the desktop app listens to a JMAP account's event source too, as the browser build does: new mail starts the account's Send/Receive the moment the server has it |

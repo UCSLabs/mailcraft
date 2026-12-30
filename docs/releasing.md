@@ -676,6 +676,9 @@ The Flatpak is also granted `org.kde.StatusNotifierWatcher` (and nothing wider) 
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | patch: #3337: the `.msi` installs over an existing install into that install's folder (read from the per-machine `App Paths` value), an explicit `INSTALLFOLDER` wins; what is not yet covered (per-user, #2492) |
+| 2026-12-28 | The Flatpak may talk to the StatusNotifier watcher (and nothing wider) so the tray icon can register (#1443) |
+| 2026-12-26 | #2688: CI's run on a push to `main` leaves out the suite when the merge queue passed the same commit, but to make a missing build cache; what a release run asks for is unchanged |
 | 2026-12-23 | Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
 | 2026-12-23 | patch: the status line names v0.19.0; an API edit of the draft names its tag, or GitHub replaces it |
 | 2026-12-22 | B11: The GPG key: signing the .deb files and `SHA256SUMS.txt` |

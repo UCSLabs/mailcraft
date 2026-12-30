@@ -91,15 +91,42 @@ For composing (gap 7), automatic sentence capitals follow the writing language a
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | patch | Gap 14: how an event or a task repeats is still said in English in every language. |
+| 2026-12-29 | patch | #3492: rough edges: links in a message's body can't be reached by keyboard |
+| 2026-12-29 | patch | #3140: gap 11: a desktop alert for a message held in an Outbox |
+| 2026-12-29 | patch | Gap 17 catalog figures brought up to date (54 of 324 lack a command, #3122); `vcard` keeps a contact's picture (#2996). |
+| 2026-12-28 | minor | Gap 5: changes to a CalDAV server's calendars and a CardDAV server's contacts go up, by a tick for each account (#209) |
+| 2026-12-28 | patch | #1652: HTML signatures: what a draft opened again keeps of its signature, and when its words become text |
+| 2026-12-28 | patch | Gap 13: the face of a CJK font collection that matches the interface language or the system's locale (Simplified, Traditional, Hong Kong, Japanese, Korean) is drawn first, found by its name, and a variable font at the regular weight (#3358) |
+| 2026-12-28 | patch | #3264: rough edges: Remove, for what a change of the mailbox's encryption left, can take another computer's content in two rare cases |
+| 2026-12-28 | minor | #949: Snooze is in the window; gap 17 keeps a JMAP account's server mail, what undoing an earlier change does to a message that is back, a reply linked to its conversation late, and an old time given to a later snooze of the same mail |
+| 2026-12-27 | patch | Gap 19: what is done on the Android app goes to the server at once, from a notification's button and as the app is left too |
+| 2026-12-27 | patch | #3383: which rules of a repeating event in a calendar document can't be kept, and what is shown then |
+| 2026-12-27 | minor | #3144: an Exchange server mailbox with more folders than are listed |
+| 2026-12-27 | minor | #3129: the largest message an Exchange server account downloads, and what is still held up |
+| 2026-12-26 | patch | Gap 19: a new-mail notification's buttons on Android take the notification away and leave the others open; Reply comes first |
+| 2026-12-26 | minor | #3355: gap 2 and Categories: an IMAP account's categories and forwarded mark go both ways as keywords, the categories once the owner says yes, and what that lacks |
+| 2026-12-25 | patch | Gap 17: how a task repeats is set in the window; files and To Do are open (#3122). |
+| 2026-12-25 | patch | #3328: gap 16: a large message's Digital signature is checked while the window goes on; what a large Encrypted message opens to is still read and checked while it waits |
+| 2026-12-25 | patch | Gap 17: a task on this computer can repeat, through commands; the window, files and To Do are open (#3122). |
+| 2026-12-24 | patch | #1652: rough edges: an HTML signature with a picture from a file is refused when it is saved |
+| 2026-12-24 | patch | #3391: Mail moved between accounts, and the copy of a sent message: a copy the server's search doesn't find is looked for among the newest messages there, and one the server drops the connection on no longer keeps the account's new mail away |
+| 2026-12-24 | patch | #3389: an IMAP server that answers a user only so many commands a minute: added |
+| 2026-12-24 | minor | Gap 19: the Android app has accounts over IMAP and SMTP with a password, what those lack, and how the phone keeps within its room (#2804) |
+| 2026-12-23 | minor | #1584: Gap 7 records a File › Options › Mail setting (`editOriginal`, off by default) that opens replies and forwards the owner opened with the original already editable, and leaves the original when the message is plain text or a picture would be lost; a draft an agent or a script started stays unfolded after a restart, including one a headless MCP session or the CLI started |
 | 2026-12-22 | minor | B11: row 20 says what of the CASA and DASA floor is still open |
 | 2026-12-22 | minor | Gap 20 covers DASA beside CASA: ten gaps in the desktop app and its packages, and what is not verified; gap 18 says which files are signed since v0.17.0 |
+| 2026-12-20 | minor | #1097: gap 14: Finnish as a preview language; Automatic follows `fi-FI` |
 | 2026-12-19 | minor | Gap 19 describes the All Accounts views in the Android folder drawer (#3061). |
 | 2026-12-19 | patch | Gap 3: Yahoo, AOL, iCloud and Fastmail walk through making an app password (#3028) |
 | 2026-12-19 | patch | #984: gap 3 no longer waits on Google's verification; gap 20 notes the CASA assessment passed at AL1 |
 | 2026-12-19 | patch | Gap 18: macOS takes `mailto:` links (#514) |
 | 2026-12-18 | minor | #2909: gap 6: a number or a Latin word inside a Hebrew or Arabic line reads from the left (message, subject, attachment names); a Latin phrase's word order, a wrapped paragraph's line order and the rest of a mixed line stay with #483 |
 | 2026-12-15 | minor | Gap 20: the CASA security floor, its three gaps and three owner items (`casa-requirements.md`) |
+| 2026-12-14 | patch | Gap 11: a Microsoft 365 event's Dismiss and Snooze in the reminders window go to its server, so Outlook on other devices follows (#2860); one dismissed in Outlook still comes up here |
+| 2026-12-14 | patch | Gap 5: a JMAP account sends from any address its server lists an identity for (#2377) |
 | 2026-12-14 | patch | Gap 11: on macOS the Dock icon shows the unread count (#2859); the Windows taskbar button and Linux launchers still have no number |
+| 2026-12-13 | patch | Gap 9 covers invitations whose original UID is inside the Exchange meeting ID (#2807). |
 | 2026-12-13 | patch | #1520: gap 16: what a message opened to is shown in its row of the list, from memory, on a JMAP account whose server stores every message encrypted |
 | 2026-12-12 | patch | Gap 5: changes to a contacts server's contacts can go up, behind `MAILCRAFT_DAV=1` (#209 D9) |
 | 2026-12-12 | patch | #1876: the full removal by hand no longer holds the window while the files and sign-ins go; what remains is said |
@@ -108,6 +135,7 @@ For composing (gap 7), automatic sentence capitals follow the writing language a
 | 2026-12-12 | patch | Gap 5: contacts are read from a contacts server (CardDAV) too, in the same preview (#209 D8) |
 | 2026-12-12 | patch | #2603: rough edge for newer personal Microsoft accounts, for which Microsoft has turned SMTP sending off |
 | 2026-12-11 | patch | #2603: rough edge for meeting mail from a personal Microsoft account (answers, cancellations, forwards, invitations), which still goes through Graph |
+| 2026-12-09 | patch | #2369: gap 17 catalog figures brought up to date (56 of 323 in-scope features lack a command) |
 | 2026-12-09 | patch | Gap 5: #2405, push for JMAP accounts in the desktop app too |
 | 2026-12-08 | patch | Gap 18: twenty-five releases published, v0.16.0 the newest |
 | 2026-12-08 | patch | #1415: Gap 17 catalog figures brought up to date (56 of 321 lack a command) |

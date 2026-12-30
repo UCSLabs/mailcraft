@@ -1,1 +1,0 @@
-| 2026-12-29 | Phone apps: a change goes up within seconds though something else (a calendar check that ended, tidying after a Send/Receive) wakes Send/Receive in between; it then waited up to 30 seconds for the next |

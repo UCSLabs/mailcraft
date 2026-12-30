@@ -268,6 +268,12 @@ and modern sign-in (not built), a shared mailbox, and Autodiscover from an addre
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-28 | minor | #2747: what a new contact is sent as, and what happens when the server says it made one and doesn't list it |
+| 2026-12-28 | patch | #2302: which labels a contact has after an Exchange server gave it back |
+| 2026-12-24 | patch | #3296: a send turned away with a 429 (too many requests) is waited out and asked again, as `ErrorServerBusy` is, and one over a limit that passes waits for a later run |
+| 2026-12-22 | patch | #3189: Exchange Server 2010 and Zimbra: the check before a folder is deleted for good asks for the ids alone, where it asked for what the one refuses and the other answers without ids; run against the tests' stand-in only |
+| 2026-12-21 | minor | #1270: own address books: how a contact a listing leaves out is confirmed by its own id, that a new contact whose answer was lost is sent again after a day without a whole read, once a run has read its own book, and that it was run against a stand-in server only |
+| 2026-12-12 | minor | #977: servers whose TLS offers only CBC suites: what one offers, what MailCraft says of it on each path, and the way out (the server's suite order) |
 | 2026-12-02 | minor | #962: the calendar round trip on Grommunio (a preview): what works and what was not tried |
 | 2026-11-28 | minor | #2045: Zimbra: its EWS leaves the ids out of a folder's changes; the listing steps down to the ids and asks each message with `GetItem`; seen working on a real server |
 | 2026-11-20 | minor | #1783: Kerio Connect 10.0.8 seen; its list pages carry whole messages, which now cost smaller pages instead of a stalled account |

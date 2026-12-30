@@ -32,6 +32,21 @@ The detailed rules behind `AGENTS.md` › Mail is private and mail is hostile. R
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | The presentation whitelist adds `white-space` (#3119): `pre` and `pre-wrap` keep the text's white space and line breaks, `pre-line` its line breaks; no line is drawn wider than the pane |
+| 2026-12-29 | minor | #3492: the phone takes tracking codes off a message's links by the desktop's rules |
+| 2026-12-28 | minor | #209: what is written to a calendar or contacts server needs the owner's yes for that account, which an agent, an undo or a mailbox from a file can't give; what a server doesn't take is kept |
+| 2026-12-28 | minor | #3516: an address that is the owner's by the calendar server's word alone leaves the owner out of a Reply All, and does nothing else |
+| 2026-12-28 | minor | #3492: tracking codes come off a link as it is opened or copied; where that is done and what is left alone |
+| 2026-12-27 | minor | `Group.ReadWrite.All` (writing to the calendars of the Microsoft 365 groups the owner opened and is a member of) and `User.Read` (checking that membership, `POST /me/checkMemberGroups`, before anything is sent) (#2353): a calendar job asks for a token with them by itself, in place of `Group.Read.All`'s, only when it has a group's calendar to list or a group's changes to send; never on a sign-in's page nor in the one question; in the administrator's approval with the rest; a change that can't be made yet waits on this computer, saying why |
+| 2026-12-27 | minor | #3373: a calendar or contacts server's Digest challenge is answered too, when it doesn't offer Basic, under the same rules |
+| 2026-12-27 | minor | #3355: an IMAP account's categories go to its server only after the owner's own yes |
+| 2026-12-27 | patch | #3231: Add Account sets a domain that names its IMAP server itself (SRV records of RFC 6186, or its own autoconfig document) up as IMAP, without asking whether it is an Exchange server; the page with those servers offers the Exchange server |
+| 2026-12-26 | patch | Encrypt or refuse: Android fetches two certificate authorities' signed revocation lists over plain `http` |
+| 2026-12-24 | patch | #3252: a server that writes its checks in several `Authentication-Results` headers under its one id, above its own hop, is read in all of them; a message some of whose header lines were left out as it was read is never vouched for |
+| 2026-12-24 | patch | #2856: `mailcraft-cli sync` sends a personal Microsoft account's mail over SMTP as the app does, with a token for `SMTP.Send` alone |
+| 2026-12-24 | minor | #2804: a mail password on the phone: where it goes and where it is kept; the look-up of a provider on the phone; which refusals forget a password and which ask for it, and the one saved state that says when a password may be shown again by itself, on the desktop too |
+| 2026-12-23 | minor | The whitelist reads superscript and subscript: `<sup>`, `<sub>` and `vertical-align` on text in a line, how far clamped |
+| 2026-12-23 | minor | #3074: an own identity provider never has an address Microsoft, Google, Yahoo or AOL is known to sign people in at |
 | 2026-12-23 | patch | What an interrupted change of encryption left goes only on the owner's say-so; `ui.encryptionLeftovers` is refused |
 | 2026-12-22 | minor | An encrypted mailbox leaves nothing in the clear beside it, and its key is the owner's alone |
 | 2026-12-22 | minor | B11: a picture's `http` address is asked for over `https` first, and over `http` only on the owner's yes; ending every Microsoft session |

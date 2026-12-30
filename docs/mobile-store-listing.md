@@ -81,4 +81,6 @@ specifications. The source and the privacy statement are at github.com/UCSLabs/m
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-26 | patch | Encryption in transit: the signed revocation lists Android fetches over plain `http` |
+| 2026-12-24 | minor | #2804: mail accounts with a password: the domain look-up and where the password goes, in the data-safety answers and the descriptions |
 | 2026-11-13 | major | MB4.3: first version, the Play data-safety answers and the listing texts |

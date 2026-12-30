@@ -1,1 +1,0 @@
-- A rule made before the first account was added now goes to that account when it is added, and its move into a standard folder goes to that account's folder of the same kind; the rule was dropped ([#566](https://github.com/GITHUB_REPOSITORY/issues/566)).

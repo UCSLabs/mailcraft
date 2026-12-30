@@ -680,6 +680,13 @@ requirements by number.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | patch | #3374: DASA-1.4.1 counts the `share` fuzz target; no status changed |
+| 2026-12-28 | patch | #3337: DASA-1.5.2 says an MSI install is in Program Files unless an administrator chose another folder, which an update keeps |
+| 2026-12-28 | patch | #1875: DASA-1.6.3 evidence says the MSI's Start menu shortcut is not advertised and what `windows-smoke` checks of it; no status changed |
+| 2026-12-27 | minor | #2353: CASA-3.1.1 says what `Group.ReadWrite.All` (writing to the calendars of groups the owner opened and belongs to) and `User.Read` (checking that membership) are used for, that they are asked for only for a group's calendar and never on a sign-in's page, and that without them the calendar stays read-only, its changes waiting on this computer |
+| 2026-12-27 | patch | #3373: CASA-4.1.3 names Digest sign-in at a calendar or contacts server, whose MD5 the server asks for; no status changed |
+| 2026-12-26 | minor | CASA-4.1.1 and DASA-1.1.1 evidence: the signed revocation lists Android fetches over plain `http`; the owner's exception for them, until 2027-06-30; no status changed |
+| 2026-12-24 | patch | #2804: DASA-1.3.2 names where a refused mail password is dealt with, now shared with the phones; no status changed |
 | 2026-12-23 | minor | CASA-6.1.1 evidence: Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
 | 2026-12-23 | patch | V15: a contributor's runs of v0.18.0 on Windows with two accounts, with a mailbox and the program's named objects, in CASA-3.1.2, DASA-1.7.1, DASA-1.7.2, DASA-1.9.1 and DASA-2.3.1, with what each still waits for; no status changed |
 | 2026-12-23 | patch | DASA-1.2.1 and DASA-1.3.2: tests that a store which is shut keeps the settings' key, and that no sealing key is taken for a sign-in |

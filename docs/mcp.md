@@ -311,7 +311,21 @@ Use `compose.set` with `body` only when you want to replace the entire editable 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | #3140: `sync.progress`'s `held`, the messages that wait for the owner in an Outbox |
+| 2026-12-28 | minor | #949: Snooze for agents: `mail.snooze` and `mail.unsnooze` are filing, and what they file is message content |
+| 2026-12-27 | patch | #3414: the reply example uses `compose.prependText` on the named draft to keep the signature and quoted original |
+| 2026-12-27 | patch | #3413: `list_messages`, and `mail.list` with `folder` or `query`, give the whole list, pinned messages first, then newest first, whatever filter, Gmail category, order or collapsed groups the window has |
+| 2026-12-27 | patch | #3252: `authentication` is read from every `Authentication-Results` the account's server wrote itself, the failure told where two don't agree on DMARC; of a message whose header was too long to be read whole, only a failure is told |
+| 2026-12-24 | patch | #3139: `partsCut` in `read_message`, `mail.get` and `mail.saveAllAttachments` for a message with more MIME parts than are read |
+| 2026-12-24 | patch | #2856: `mailcraft-cli sync` delivers an Outlook.com account's Outbox with a sign-in, not with a token handed in |
+| 2026-12-23 | minor | #1584: `compose.editQuote` takes `opening`, and `file.options` `editOriginal` (off by default) folds the original only for a reply or forward the owner opened, and leaves it when the message is plain text or a picture would be lost; a draft an agent or a script started stays unfolded after it is saved, closed, MailCraft restarted, a headless MCP session wrote it, or the CLI wrote it |
+| 2026-12-20 | patch | #3112: never for an agent: an attached message opened in a window, and `ui.openWindowAttachment`, `ui.saveWindowAttachment`, `ui.saveAllWindowAttachments` |
+| 2026-12-20 | patch | #2359: `view.allAccounts` is refused, with the reason, while All Accounts is hidden in the folder pane (`ui.showAllAccounts` off), but for a row of it among the Favorites; `ui.pinFavorites` keeps All Accounts and the Favorites at the top of the pane |
+| 2026-12-19 | minor | #3026: `read_message` and `mail.get` mark an attached message `attachedMessage` without opening it, and with its `index` list the files inside it, each with its `inner` number (one that can't be read is refused, never listed as empty, and one read in part (#3139) is refused too; the bridge refuses a window's answer that doesn't name that `index`); `save_attachment` and `mail.saveAttachment` take `inner` for a file inside the message attached at `index`, and answer with that `inner` (the bridge refuses a window's answer that doesn't name it, writes a `path` only after, and names that `inner` in its answer for a `path` too); `mail.saveAllAttachments` takes `index` for the files of the message attached there; a script without the bridge makes the same checks, and an agent that may be given an older server checks `tools/list` for `inner` and `index` first |
+| 2026-12-18 | minor | #3005: `mail.organisation` says which domains count as the owner's organisation for the send warnings |
+| 2026-12-11 | patch | #1436: a line over 1 MiB is refused with the request's own `id`, so the call fails at once |
 | 2026-12-07 | patch | #2420: an Encrypted message's `digitalSignature` is null for an agent, even once the window has opened it and shows a signature found inside |
+| 2026-12-05 | minor | #2369: `list_tasks` with `flagged` lists the To-Do List, the flagged messages among the to-dos (a `flagged` other than true or false is refused) |
 | 2026-12-05 | minor | #1006: `compose.editQuote` and `compose.removeQuote` (class `safe`) fold or remove a reply's or forward's HTML original without returning message text |
 | 2026-12-04 | patch | #1831: opening a mailbox file (and `ui.confirmServers`) names where an own identity provider's sign-in and tokens go |
 | 2026-12-03 | patch | #1420: `mail.savePicture` is a command whose `path` an agent names only inside `--files DIR` |
@@ -319,6 +333,7 @@ Use `compose.set` with `body` only when you want to replace the entire editable 
 | 2026-12-01 | minor | #1092: `list_events` passes `calendars`; an event's `uid` is framed as untrusted |
 | 2026-11-30 | minor | #30 part 5: `compose.sign` and `account.setSigning`; turning Sign off asks the owner, and the Send question says how the message is signed |
 | 2026-11-30 | patch | #2184: `mcp --file` takes the mailbox's lock the window takes and refuses a file that is open; several clients at once use one app with `--control` and `mcp --connect` |
+| 2026-11-29 | patch | #566: `rules.add` without `account`, with an online archive's folder in view, makes the rule for the archive's owner |
 | 2026-11-23 | patch | `read_message` and `mail.get`: `body` is the text of what the reading pane shows in every look of the message (the HTML as text, or the text part when the pane shows that), never a text part beside HTML that the pane doesn't show, and a picture's alt text only as its stand-in shows it; `bodyWithheld` says when words the wide pane shows were left out, or the HTML couldn't be read; `hiddenText` has what one look hides and alt text the pane doesn't show; `mail.digitalSignature`: a signed part beside others counts only when the pane shows what was signed; `list_messages` and `mail.list` say `unsearched`: how many messages the search had no time to read the text of, not listed and not known not to match; a row whose snippet there was no time to read has `snippetUnread` |
 | 2026-11-23 | minor | #625: `view.allAccounts` lists every account's Inbox (Drafts, Sent Items, Deleted Items, Archive) together |
 | 2026-11-22 | patch | SEC-2: files an agent may not have written include Markdown and keys, certificates and signatures, the kinds the attachment opener asks about first |

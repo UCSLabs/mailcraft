@@ -70,7 +70,19 @@ IMAP and SMTP servers, a Graph stand-in and a JMAP stand-in, not yet against oth
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | #3374: `.mailcraftshare`, what another program shares with MailCraft, is read |
+| 2026-12-28 | minor | #209: CalDAV calendars and CardDAV contacts are kept in step both ways, as a preview |
+| 2026-12-28 | minor | #3368: `file.importFolderTree` has no cap on bytes where the mailbox has a file; what stays capped; `stopped` and the exit code |
+| 2026-12-28 | patch | #2089: IMAP: QUOTA (RFC 9208), the storage of the Inbox's quota root |
+| 2026-12-27 | patch | #3439: `.ics` and `.vcf`: a line break written as `\r\n` in characters is one line break |
+| 2026-12-27 | patch | #3383: `.ics` repeating events are on the days RFC 5545 gives their rule, on some of them, or on their first day only |
+| 2026-12-27 | minor | #3366: an `.mbox` file imported by its path may be of any size; the limits that remain |
+| 2026-12-26 | minor | #3355: IMAP: categories and the forwarded mark both ways, as keywords (the categories once the owner says so) |
+| 2026-12-25 | patch | #3329: a copy by Save Mailbox As is written without what can't be read of the content folder, says how many files it is without, holds back in the copy what was still to go and lost something, and never replaces a file that is there |
+| 2026-12-25 | minor | #3122: the mailbox file's `repeat`, how a task repeats |
+| 2026-12-24 | patch | #3139: a message says its MIME parts ran past what is read of one (`partsCut`, written only when so) |
 | 2026-12-22 | minor | `.mailcraft` can be encrypted on the desktop, off by default |
+| 2026-12-20 | patch | #2996: at most 64 MB of pictures from one vCard file; at most 64 MB of a .pst file's contact pictures, apart from its mail's memory; a picture past it is left out and named, the import goes on |
 | 2026-12-17 | minor | `.mailcraft` keeps the rows of All Accounts put among the Favorites as `allAccountsFavorites` (#2904) |
 | 2026-12-12 | patch | #2790: text encodings: a UTF-8 character that a line fold cut in two is read whole in contact and calendar files |
 | 2026-12-12 | patch | #209: calendars on a CalDAV server are read in the desktop app, as a read-only preview; CardDAV and MAPI still no |
@@ -79,6 +91,7 @@ IMAP and SMTP servers, a Graph stand-in and a JMAP stand-in, not yet against oth
 | 2026-12-05 | minor | #775: the default account the owner chose (`defaultAccountId`), and what an older build does with it |
 | 2026-12-03 | patch | #454 part 4: a folder tree of mbox files keeps two folders side by side whose names are one once tidied as two, the second `name (2)` |
 | 2026-12-02 | patch | #1014: JMAP runs in the desktop app too, and keeps contacts in step both ways where the server offers JMAP for Contacts |
+| 2026-12-01 | minor | #2996: contact pictures: vCard `PHOTO` given inline read and written; a `.pst` contact's picture kept |
 | 2026-11-27 | patch | #1415: a Microsoft message that asks for a delivery receipt and was never saved as a draft is made as one, then sent |
 | 2026-11-23 | patch | #566: `readHeader` and `readHeaderCut`, the header lines kept as they came for a rule with words in the header, only for the mail of an account such a rule is for, and what an older build does with them; 0.15.0 and earlier refuse a mailbox holding such a rule |
 | 2026-11-22 | patch | #566: the builds that can't open such a mailbox are 0.14.0 and earlier, since 0.14.0 came out before the new rule parts |
