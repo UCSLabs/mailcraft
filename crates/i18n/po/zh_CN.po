@@ -992,6 +992,12 @@ msgid "A preview may omit some content from the original file."
 msgstr "预览可能无法显示原始文件中的全部内容。"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "A quote is opened and not closed."
+msgstr "引号未闭合。"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -1764,6 +1770,12 @@ msgstr "5 秒后"
 #, fuzzy
 msgid "After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."
 msgstr "点击发送后，邮件会在发件箱中等待这么久并显示撤销。关闭则随下一次发送/接收发出。"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "After a time from now"
+msgstr "从现在起一段时间后"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3432,6 +3444,12 @@ msgid "Bring in"
 msgstr "导入"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Bring it back:"
+msgstr "何时返回："
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Bring mail from your GNOME accounts into MailCraft."
@@ -3712,6 +3730,12 @@ msgstr "拨打"
 #, fuzzy
 msgid "Call {number}"
 msgstr "呼叫 {number}"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Came back {back}, due {due}"
+msgstr "{back} 返回，原定 {due}"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -4426,6 +4450,12 @@ msgstr "选择签名文件"
 #, fuzzy
 msgid "Choose a category"
 msgstr "选择一个类别"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Choose a date and time…"
+msgstr "选择日期和时间…"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -5574,6 +5604,12 @@ msgid "Current View"
 msgstr "当前视图"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Custom"
+msgstr "自定义"
+
+#. interface
 #: crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Custom Dictionary…"
@@ -5676,7 +5712,7 @@ msgid "Data on this computer"
 msgstr "这台计算机上的数据"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Date"
 msgstr "日期"
@@ -5710,6 +5746,12 @@ msgid "Date and Time"
 msgstr "日期和时间"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Date format"
+msgstr "日期格式"
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Date received"
@@ -5732,6 +5774,12 @@ msgstr "日"
 #, fuzzy
 msgid "Day by day"
 msgstr "逐日"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Days"
+msgstr "天"
 
 #. date and time
 #: crates/i18n/src/date.rs
@@ -7097,10 +7145,16 @@ msgid "Enter Password…"
 msgstr "输入密码…"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Enter a date and a time."
 msgstr "请输入日期和时间。"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Enter a time from now."
+msgstr "请输入从现在起的时间。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9107,6 +9161,12 @@ msgid "Horizontal Line"
 msgstr "水平线"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Hours"
+msgstr "小时"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "How do I make an app password?"
@@ -10698,6 +10758,12 @@ msgid "Later keeps this account on IMAP for now. You can switch whenever you lik
 msgstr "选择“稍后”会暂时让此账户继续使用 IMAP。您可以随时切换：在命令中搜索“Switch to Microsoft Graph”。"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Later today"
+msgstr "今天晚些时候"
+
+#. interface
 #: crates/ui-egui/src/reading/react.rs
 #, fuzzy
 msgid "Laugh"
@@ -11074,6 +11140,12 @@ msgstr "正在查找…目前有 {folders}、{files}、{messages}"
 #, fuzzy
 msgid "Looks like a brand."
 msgstr "看起来像某个品牌。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Looks like: {example}"
+msgstr "显示效果：{example}"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -12474,6 +12546,12 @@ msgid "Minimize"
 msgstr "最小化"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Minutes"
+msgstr "分钟"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -13411,7 +13489,7 @@ msgid "Next message"
 msgstr "下一封邮件"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Next week"
 msgstr "下周"
@@ -14729,6 +14807,12 @@ msgstr "在 Wayland 上，启用此选项后请重启 MailCraft。需要可用�
 #, fuzzy
 msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
 msgstr "在日历服务器上，目前只能从此处更改约会的标题、时间、地点、说明、提醒、类别、隐私和重复：其余内容请在服务器上更改。"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "On a date and time"
+msgstr "在指定日期和时间"
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -17758,8 +17842,8 @@ msgstr "重试"
 msgid "Retry Skipped Messages"
 msgstr "重试跳过的邮件"
 
-#. command label
-#: crates/engine/src/cmd/snooze.rs
+#. command label, interface
+#: crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Return Now"
 msgstr "立即返回"
@@ -17775,6 +17859,18 @@ msgstr "返回已暂缓的邮件"
 #, fuzzy
 msgid "Return path"
 msgstr "回复路径"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Returns"
+msgstr "返回时间"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Returns {when}"
+msgstr "{when} 返回"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -20577,8 +20673,8 @@ msgstr "智能卡 PIN"
 msgid "Smartcard {label}"
 msgstr "智能卡 {label}"
 
-#. android, command label
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "稍后提醒"
@@ -20612,6 +20708,12 @@ msgstr "稍后提醒"
 #, fuzzy
 msgid "Snoozed"
 msgstr "已暂缓"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Snoozed until {when}"
+msgstr "已暂停至 {when}"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -22742,6 +22844,24 @@ msgstr "文件夹已不存在：请选择其他文件夹"
 #, fuzzy
 msgid "The folder isn't there."
 msgstr "该文件夹不存在。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The format can't have control or direction characters."
+msgstr "格式不能包含控制字符或文字方向字符。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The format is longer than {n} characters."
+msgstr "格式超过 {n} 个字符。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The format needs the day (d) and the month (M)."
+msgstr "格式需要包含日 (d) 和月 (M)。"
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -25998,6 +26118,12 @@ msgstr "此版本的 MailCraft 无法搜索地址列表"
 msgid "This was copied from another mailbox than the one open now"
 msgstr "这是从另一个邮箱复制的，而不是当前打开的邮箱"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "This weekend"
+msgstr "本周末"
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -26075,7 +26201,7 @@ msgid "Tighter Spacing"
 msgstr "更紧密的间距"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Time"
 msgstr "时间"
@@ -26319,7 +26445,7 @@ msgid "Token address"
 msgstr "令牌地址"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "明天"
@@ -26509,6 +26635,12 @@ msgstr "这些账户中有两个或更多账户使用相同地址。仅当它们
 #, fuzzy
 msgid "Type"
 msgstr "类型"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Type a format."
+msgstr "请输入格式。"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -29193,6 +29325,12 @@ msgstr "联系人的更改不会发送到此帐户的服务器：文件 › 信�
 msgid "choose a time within a year"
 msgstr "请选择一年以内的时间"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "choose a time within five years"
+msgstr "请选择五年以内的时间"
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -29300,6 +29438,12 @@ msgstr "无法在此计算机上打开供登录返回的端口"
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
 msgstr "无法连接到 {host}：{reason}"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "d, dd: day · ddd, dddd: the day's name · M, MM: month · MMM, MMMM: the month's name · yy, yyyy: year · h, hh: hour (1–12) · H, HH: hour (0–23) · mm: minutes · tt: AM or PM"
+msgstr "d, dd: 日 · ddd, dddd: 星期名称 · M, MM: 月 · MMM, MMMM: 月份名称 · yy, yyyy: 年 · h, hh: 时 (1–12) · H, HH: 时 (0–23) · mm: 分钟 · tt: 上午或下午"
 
 #. name
 #: crates/model/src/calendar.rs
@@ -31153,8 +31297,8 @@ msgstr "该系列没有可选择的日期"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "此步骤会更改一封打开用于写作的邮件：请先关闭它"
 
-#. what a command says
-#: crates/engine/src/cmd/send_later.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "that time has passed: choose a time in the future"
 msgstr "该时间已过：请选择未来的时间"
@@ -35771,6 +35915,12 @@ msgstr "{why}：请从其他账户发送此邮件，或将其保存为草稿"
 #, fuzzy
 msgid "ΔLines"
 msgstr "Δ行"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "“{letters}” isn't one of the letters below. Put other text in quotes."
+msgstr "“{letters}”不是下列字母之一。其他文字请放在引号内。"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

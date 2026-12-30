@@ -998,6 +998,12 @@ msgid "A preview may omit some content from the original file."
 msgstr "Previzualizarea poate omite o parte din conținutul fișierului original."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "A quote is opened and not closed."
+msgstr "Ghilimele deschise și neînchise."
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -1770,6 +1776,12 @@ msgstr "După 5 secunde"
 #, fuzzy
 msgid "After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."
 msgstr "După Trimite, un mesaj așteaptă atât în Mesaje de trimis și arată Anulare. Dezactivat îl trimite la următorul Trimitere/Primire."
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "After a time from now"
+msgstr "După un timp de acum"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3446,6 +3458,12 @@ msgid "Bring in"
 msgstr "Preluare"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Bring it back:"
+msgstr "Readuceți-l:"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Bring mail from your GNOME accounts into MailCraft."
@@ -3726,6 +3744,12 @@ msgstr "Apelează"
 #, fuzzy
 msgid "Call {number}"
 msgstr "Apelează {number}"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Came back {back}, due {due}"
+msgstr "A revenit {back}, scadent {due}"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -4440,6 +4464,12 @@ msgstr "Alege fișierul de semnătură"
 #, fuzzy
 msgid "Choose a category"
 msgstr "Alegeți o categorie"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Choose a date and time…"
+msgstr "Alegeți data și ora…"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -5588,6 +5618,12 @@ msgid "Current View"
 msgstr "Vizualizarea curentă"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Custom"
+msgstr "Particularizat"
+
+#. interface
 #: crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Custom Dictionary…"
@@ -5690,7 +5726,7 @@ msgid "Data on this computer"
 msgstr "Date pe acest computer"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Date"
 msgstr "Dată"
@@ -5724,6 +5760,12 @@ msgid "Date and Time"
 msgstr "Dată și oră"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Date format"
+msgstr "Format de dată"
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Date received"
@@ -5746,6 +5788,12 @@ msgstr "Zi"
 #, fuzzy
 msgid "Day by day"
 msgstr "Zi de zi"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Days"
+msgstr "Zile"
 
 #. date and time
 #: crates/i18n/src/date.rs
@@ -7118,10 +7166,16 @@ msgid "Enter Password…"
 msgstr "Introduceți parola…"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Enter a date and a time."
 msgstr "Introduceți o dată și o oră."
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Enter a time from now."
+msgstr "Introduceți un timp de acum."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9148,6 +9202,12 @@ msgid "Horizontal Line"
 msgstr "Linie orizontală"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Hours"
+msgstr "Ore"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "How do I make an app password?"
@@ -10743,6 +10803,12 @@ msgid "Later keeps this account on IMAP for now. You can switch whenever you lik
 msgstr "Mai târziu păstrează deocamdată acest cont pe IMAP. Puteți schimba oricând: căutați în comenzi „Trecere la Microsoft Graph”."
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Later today"
+msgstr "Mai târziu azi"
+
+#. interface
 #: crates/ui-egui/src/reading/react.rs
 #, fuzzy
 msgid "Laugh"
@@ -11119,6 +11185,12 @@ msgstr "Se caută… {folders}, {files}, {messages} până acum"
 #, fuzzy
 msgid "Looks like a brand."
 msgstr "Seamănă cu o marcă."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Looks like: {example}"
+msgstr "Va arăta așa: {example}"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -12523,6 +12595,12 @@ msgid "Minimize"
 msgstr "Minimizare"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Minutes"
+msgstr "Minute"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -13464,7 +13542,7 @@ msgid "Next message"
 msgstr "Mesajul următor"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Next week"
 msgstr "Săptămâna viitoare"
@@ -14782,6 +14860,12 @@ msgstr "În Wayland, reporniți MailCraft după activarea acestei opțiuni. Sunt
 #, fuzzy
 msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
 msgstr "Pe un server de calendar se pot modifica deocamdată de aici doar titlul, ora, locul, descrierea, memento-ul, categoriile, confidențialitatea și repetarea unei programări: modificați restul pe server."
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "On a date and time"
+msgstr "La o dată și oră"
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -17817,8 +17901,8 @@ msgstr "Reîncercare"
 msgid "Retry Skipped Messages"
 msgstr "Reîncearcă mesajele omise"
 
-#. command label
-#: crates/engine/src/cmd/snooze.rs
+#. command label, interface
+#: crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Return Now"
 msgstr "Returnare acum"
@@ -17834,6 +17918,18 @@ msgstr "Returnare e-mailuri amânate"
 #, fuzzy
 msgid "Return path"
 msgstr "Cale de retur"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Returns"
+msgstr "Revine"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Returns {when}"
+msgstr "Revine {when}"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -20650,8 +20746,8 @@ msgstr "PIN smartcard"
 msgid "Smartcard {label}"
 msgstr "Smartcard {label}"
 
-#. android, command label
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "Amânare"
@@ -20685,6 +20781,12 @@ msgstr "Amânare mementouri"
 #, fuzzy
 msgid "Snoozed"
 msgstr "Amânate"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Snoozed until {when}"
+msgstr "Amânat până la {when}"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -22827,6 +22929,24 @@ msgstr "Dosarul nu mai există: alegeți altul"
 #, fuzzy
 msgid "The folder isn't there."
 msgstr "Dosarul nu există."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The format can't have control or direction characters."
+msgstr "Formatul nu poate conține caractere de control sau de direcție a textului."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The format is longer than {n} characters."
+msgstr "Formatul are mai mult de {n} caractere."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The format needs the day (d) and the month (M)."
+msgstr "Formatul are nevoie de zi (d) și de lună (M)."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -26125,6 +26245,12 @@ msgstr "Această versiune de MailCraft nu poate căuta într-o listă de adrese"
 msgid "This was copied from another mailbox than the one open now"
 msgstr "Aceasta a fost copiată din altă cutie poștală decât cea deschisă acum"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "This weekend"
+msgstr "În acest weekend"
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -26202,7 +26328,7 @@ msgid "Tighter Spacing"
 msgstr "Spațiere mai strânsă"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Time"
 msgstr "Oră"
@@ -26446,7 +26572,7 @@ msgid "Token address"
 msgstr "Adresă token"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "Mâine"
@@ -26636,6 +26762,12 @@ msgstr "Două sau mai multe dintre aceste conturi au aceeași adresă. Confirma�
 #, fuzzy
 msgid "Type"
 msgstr "Tip"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Type a format."
+msgstr "Introduceți un format."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -29336,6 +29468,12 @@ msgstr "modificările contactelor nu sunt trimise la serverul acestui cont: Fiș
 msgid "choose a time within a year"
 msgstr "alegeți o oră în decurs de un an"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "choose a time within five years"
+msgstr "alegeți o oră în decurs de cinci ani"
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -29443,6 +29581,12 @@ msgstr "nu s-a putut deschide un port pe acest computer la care să revină cone
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
 msgstr "{host} nu a putut fi contactat: {reason}"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "d, dd: day · ddd, dddd: the day's name · M, MM: month · MMM, MMMM: the month's name · yy, yyyy: year · h, hh: hour (1–12) · H, HH: hour (0–23) · mm: minutes · tt: AM or PM"
+msgstr "d, dd: ziua · ddd, dddd: numele zilei · M, MM: luna · MMM, MMMM: numele lunii · yy, yyyy: anul · h, hh: ora (1–12) · H, HH: ora (0–23) · mm: minutele · tt: AM sau PM"
 
 #. name
 #: crates/model/src/calendar.rs
@@ -31301,8 +31445,8 @@ msgstr "seria aceea nu are nicio zi de selectat"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "acest pas schimbă un mesaj deschis pentru scriere: închideți-l mai întâi"
 
-#. what a command says
-#: crates/engine/src/cmd/send_later.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "that time has passed: choose a time in the future"
 msgstr "acea oră a trecut: alegeți o oră viitoare"
@@ -36244,6 +36388,12 @@ msgstr "{why}: trimiteți acest mesaj din alt cont sau salvați-l ca ciornă"
 #, fuzzy
 msgid "ΔLines"
 msgstr "ΔLinii"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "“{letters}” isn't one of the letters below. Put other text in quotes."
+msgstr "„{letters}” nu este una dintre literele de mai jos. Puneți alt text între ghilimele."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
