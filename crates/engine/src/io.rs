@@ -598,13 +598,14 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             let mut short = crate::cmd::repeats::Short::default();
             file.events.iter().for_each(|event| short.add(event));
             let (mut events, mut tasks, mut updated) = (Vec::new(), Vec::new(), 0);
-            // Match local unsubscribed events by (UID, normalized organizer), matching `same_organizer`.
+            // Match local unsubscribed events by (UID, normalized organizer), matching `same_organizer`,
+            // and by the title where the UID is only a number.
             let organizer_key = |event: &mailcraft_model::Event| event.organizer.as_ref().map_or("", |who| who.email.trim()).to_ascii_lowercase();
-            let mut own_uids: std::collections::HashMap<(String, String), (mailcraft_model::Id, mailcraft_model::Id)> =
-                std::collections::HashMap::new();
+            let own_key = |event: &mailcraft_model::Event| (event.uid.clone(), organizer_key(event), again::numbered_title(event));
+            let mut own_uids = std::collections::HashMap::<_, (mailcraft_model::Id, mailcraft_model::Id)>::new();
             for x in s.mailbox.events.values() {
                 if !x.uid.is_empty() && again::replaceable(&s.mailbox, x) {
-                    own_uids.entry((x.uid.clone(), organizer_key(x))).or_insert((x.id, x.calendar));
+                    own_uids.entry(own_key(x)).or_insert((x.id, x.calendar));
                 }
             }
             let offset_at = crate::cmd::remote::offset_of(s);
@@ -621,7 +622,7 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 let saved = again::saved_event(s, &e, &offset_at).filter(|id| taken.insert(*id));
                 let saved = saved.and_then(|id| s.mailbox.event(id)).map(|have| (have.id, have.calendar));
                 // (It goes on without a UID of its own.)
-                let key = (saved.is_none() && !e.uid.is_empty()).then(|| (e.uid.clone(), organizer_key(&e)));
+                let key = (saved.is_none() && !e.uid.is_empty()).then(|| own_key(&e));
                 let existing = saved.or_else(|| {
                     let same = key.as_ref().and_then(|k| own_uids.get(k).copied());
                     same.filter(|(id, _)| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, &e)))

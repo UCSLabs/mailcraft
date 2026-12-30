@@ -198,27 +198,90 @@ fn a_copy_from_before_stays_the_copy() {
     assert_eq!([id, copy].map(|id| s.mailbox.event(id).unwrap().location.as_str()), ["New St", "Main St"]);
 }
 
-/// Of a to-do that came from another mailbox, a third mailbox has its number too: only the title
-/// tells them apart then.
+/// Of what came from another mailbox, a third mailbox has the numbers too: only the title tells them
+/// apart then.
 #[test]
-fn a_todo_of_a_third_mailbox_replaces_none() {
+fn what_a_third_mailbox_has_replaces_nothing() {
     let mut s = empty();
-    let from = |title: &str, due: &str| {
+    let from = |title: &str, day: &str| {
         let mut other = empty();
-        new(&mut other, "tasks.new", json!({"title": title, "due": due}));
+        new(&mut other, "calendar.new", json!({"title": title, "start": format!("{day}T09:00"), "location": title}));
+        new(&mut other, "tasks.new", json!({"title": title, "due": day}));
         saved(&mut other)
     };
-    for (title, due, updated, now) in [
+    for (title, day, updated, now) in [
         ("Lunch", "2026-10-20", 0, vec!["Lunch"]),
         ("Buy milk", "2026-10-20", 0, vec!["Buy milk", "Lunch"]),
         // Put off there since: the same one.
         ("Lunch", "2026-10-22", 1, vec!["Buy milk", "Lunch"]),
+        // Each of them is still known.
+        ("Buy milk", "2026-10-20", 1, vec!["Buy milk", "Lunch"]),
     ] {
-        assert_eq!(import(&mut s, &from(title, due)), (0, updated));
-        assert_eq!(titles(&s).1, now);
+        assert_eq!(import(&mut s, &from(title, day)), (updated, updated), "{title}");
+        assert_eq!(titles(&s), (now.clone(), now));
     }
+    let days: Vec<_> = s.mailbox.events.values().map(|e| (e.title.as_str(), e.location.as_str(), e.start.date.day)).collect();
+    assert_eq!(days, [("Lunch", "Lunch", 22), ("Buy milk", "Buy milk", 20)]);
     let lunch = s.mailbox.tasks.values().find(|t| t.title == "Lunch").unwrap();
     assert_eq!(lunch.due, Date::new(2026, 10, 22));
+}
+
+/// What came from another mailbox is still the same one after it was given a title here that an import
+/// writes another way; and a changed day of a series goes by its title as well.
+#[test]
+fn an_event_with_a_number_is_known_by_its_title_as_it_comes_in() {
+    let (mut s, mut other) = (empty(), empty());
+    new(&mut other, "calendar.new", json!({"title": "Lunch", "start": "2026-10-20T12:00"}));
+    let file = saved(&mut other);
+    assert_eq!(import(&mut s, &file), (0, 0));
+    let id = *s.mailbox.events.keys().next().unwrap();
+    assert!(s.mailbox.event(id).unwrap().uid.starts_with("mailcraft-"));
+    s.run("calendar.edit", &json!({"id": id, "title": "Lunch\twith Bo"})).unwrap();
+    let before = all(&s);
+    let file = saved(&mut s);
+    assert_eq!(import(&mut s, &file), (1, 0));
+    assert_eq!(all(&s), before);
+    let day = "BEGIN:VEVENT\nUID:mailcraft-5@mailcraft.local\nRECURRENCE-ID:20261023T090000\nDTSTART:20261023T100000\nSUMMARY:Stand-up\nEND:VEVENT\n";
+    let mut s = empty();
+    assert_eq!(import_text(&mut s, day), (0, 0));
+    assert_eq!(import_text(&mut s, &day.replace("Stand-up", "Yoga")), (0, 0));
+    assert_eq!(import_text(&mut s, day), (1, 0));
+    assert_eq!(titles(&s).0, ["Stand-up", "Yoga"]);
+}
+
+/// A to-do's title can have a tab, which a file has too: without it, it is another title. What a file
+/// doesn't have makes no other title.
+#[test]
+fn a_title_is_the_one_that_a_file_gives_back() {
+    for (here, there, same) in [("Buymilk", "Buy\tmilk", 0), ("Buy\tmilk", "Buy\tmilk", 1), ("Buy\u{7}milk", "Buymilk", 1)] {
+        let (mut s, mut other) = (empty(), empty());
+        let id = new(&mut s, "tasks.new", json!({"title": here}));
+        assert_eq!(new(&mut other, "tasks.new", json!({"title": there})), id);
+        let file = saved(&mut other);
+        assert_eq!(import(&mut s, &file), (0, same), "{here:?}, {there:?}");
+        assert_eq!(import(&mut s, &file), (0, 1), "{here:?}, {there:?}");
+    }
+}
+
+/// The reminder of a to-do that repeats was at a time that the clocks skipped that day. As it is, the
+/// next one is at that time again; at the time that a file gives it, the next one is at that.
+#[test]
+fn a_reminder_out_of_a_file_is_the_one_that_goes_on() {
+    let mut s = empty();
+    let rent = json!({"title": "Rent", "due": "2026-10-31", "recurrence": {"freq": "monthly"}, "reminder": "2026-10-31T09:00"});
+    let id = new(&mut s, "tasks.new", rent);
+    let nine = saved(&mut s);
+    s.run("tasks.edit", &json!({"id": id, "reminder": "2026-10-31T03:00"})).unwrap();
+    s.mailbox.task_mut(id).unwrap().repeat.as_mut().unwrap().remind_at = Some(150);
+    let as_it_is = saved(&mut s);
+    for (file, remind_at, hour) in [(as_it_is, Some(150), 3), (nine, None, 9)] {
+        assert_eq!(import(&mut s, &file), (0, 1));
+        let task = s.mailbox.task(id).unwrap();
+        assert_eq!((task.repeat.as_ref().unwrap().remind_at, s.local(task.reminder.unwrap()).hour), (remind_at, hour));
+    }
+    let next = s.run("tasks.complete", &json!({"id": id})).unwrap()["next"].as_u64().unwrap();
+    let next = s.local(s.mailbox.task(next).unwrap().reminder.unwrap());
+    assert_eq!((next.date, next.hour, next.minute), (Date::new(2026, 11, 30).unwrap(), 9, 0));
 }
 
 const TODO: &str = "BEGIN:VTODO\nUID:todo-1@example.org\nSUMMARY:Order the cake\nDUE;VALUE=DATE:20261020\nEND:VTODO\n";

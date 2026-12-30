@@ -10,7 +10,7 @@ use mailcraft_model::{Event, Id, Mailbox, Task};
 use mailcraft_time::Timestamp;
 
 use crate::Session;
-use crate::cmd::calendar::{same_organizer, tidy_imported};
+use crate::cmd::calendar::{same_organizer, tidy_imported, tidy_title};
 
 /// Whether an import may replace `event`: one of this computer, and not a copy of a calendar on the
 /// web (the next refresh would take the import away).
@@ -38,6 +38,14 @@ pub(crate) fn saved_event(s: &Session, e: &Event, offset_at: &dyn Fn(Timestamp) 
         was.title == e.title && was.instants(offset_at).0 == e.instants(offset_at).0
     };
     same.then_some(have.id)
+}
+
+/// The title of an event whose `UID` was made of its number, which another mailbox gives to another
+/// event: with the same `UID` it is the same one only with the same title. Empty for any other.
+pub(crate) fn numbered_title(e: &Event) -> String {
+    // (A changed day of a series has the series' and its day: `<uid>#<day>`.)
+    let uid = e.uid.split_once('#').map_or(e.uid.as_str(), |(series, _)| series);
+    mailcraft_ical::unnamed_event(uid).map_or_else(String::new, |_| tidy_title(&e.title))
 }
 
 fn take<T: PartialEq>(out: &mut T, new: T, was: &T) {
@@ -104,8 +112,8 @@ impl Tasks {
     /// another mailbox gives to something else, only one with the same title.
     fn find(&mut self, mailbox: &Mailbox, t: &Task) -> Option<Id> {
         let number = mailcraft_ical::unnamed_task(&t.uid);
-        let title = one_line(&t.title);
-        let titled = |have: &Task| one_line(&have.title) == title;
+        let title = as_written(&t.title);
+        let titled = |have: &Task| as_written(&have.title) == title;
         let saved =
             number.and_then(|id| mailbox.task(id)).filter(|have| have.uid.is_empty() && have.origin.is_local() && have.due == t.due && titled(have));
         let id = match saved.map(|have| have.id).filter(|id| !self.taken.contains(id)) {
@@ -151,10 +159,17 @@ fn replace(have: &mut Task, t: Task) {
     have.start = t.start;
     have.importance = t.importance;
     have.categories = t.categories;
-    have.reminder = t.reminder;
+    if have.reminder != t.reminder {
+        have.reminder = t.reminder;
+        // (The time that the clocks skipped was the other reminder's.)
+        if let Some(series) = &mut have.repeat {
+            series.remind_at = None;
+        }
+    }
 }
 
-/// A title as a file gives it back: without the characters that aren't written.
-fn one_line(title: &str) -> String {
-    title.split(|c: char| c.is_control()).collect::<Vec<_>>().concat()
+/// The title of a to-do as a file gives it back: every line break the same, and without the characters that
+/// aren't written.
+fn as_written(title: &str) -> String {
+    title.replace("\r\n", "\n").replace('\r', "\n").replace(|c: char| c.is_control() && !matches!(c, '\t' | '\n'), "")
 }
