@@ -701,8 +701,13 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     if let Some(deltas) = &result.folders {
         // (Which folders are the server's own, and a deletion of one that is dropped, aren't counted.)
         let (folders, queued) = (s.mailbox.folders.clone(), s.mailbox.queued.len());
+        let messages = s.mailbox.messages.clone();
         let ews_down::FoldersTaken { removed, lost, kept, joined } = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
         down.removed = removed;
+        if folders.iter().any(|f| f.account == account && s.mailbox.folder(f.id).is_none()) {
+            ews_moved::gone_with_folders(s, account, &messages);
+        }
+        drop(messages);
         to_save |= lost || !ews_down::same_folders(deltas) || folders != s.mailbox.folders || queued != s.mailbox.queued.len();
         if let Some((old, new)) = joined {
             if s.view.folder == old {
@@ -825,22 +830,21 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     // said, but is no failed read (#1834 review); the window judges a read by this too.
     let read_failed = !result.errors.is_empty() || result.auth_refused || !result.blocked.is_empty() || cut || left_out > 0;
     let archive_clean = archive && !read_failed && !result.stopped;
-    let read = if result.partial { None } else { s.ews_run_read.remove(&account) };
+    let read = if result.partial { None } else { s.ews_run_read.remove(&account) }.unwrap_or_default();
     let all = !result.partial && s.ews_run_all.remove(&account);
     // What was changed here of messages another program moved (#3544).
     if !result.partial {
-        let folders = read.as_ref().map_or(0, std::collections::HashSet::len);
         let how_far = if result.whole && !archive && !run_cut {
             ews_moved::Read::Every
-        } else if archive_clean && !run_cut && folders > 0 {
+        } else if archive_clean && !run_cut && !read.is_empty() {
             ews_moved::Read::Archive
-        } else if all && !result.stopped && (run_cut || (read_failed && folders > 0)) {
+        } else if all && !result.stopped && (run_cut || (read_failed && !read.is_empty())) {
             ews_moved::Read::InPart
         } else {
             ews_moved::Read::Few
         };
         let mut refusals = Refusals::default();
-        taken.updated += ews_moved::settle(s, account, how_far, &mut refusals);
+        taken.updated += ews_moved::settle(s, account, how_far, &read, &mut refusals);
         errors.extend(refusals.lines());
     }
     if !result.partial && !run_cut {
@@ -853,7 +857,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         } else if archive_clean {
             // Only what the folders this run read said is gone goes: a mark left in a folder
             // by a read cut short before stays until that folder is read again (#1834 review).
-            sweep_read(&mut s.mailbox, account, &read.unwrap_or_default(), &mut down);
+            sweep_read(&mut s.mailbox, account, &read, &mut down);
         }
     }
     // The conversations of mail listed before they were asked for (#795).

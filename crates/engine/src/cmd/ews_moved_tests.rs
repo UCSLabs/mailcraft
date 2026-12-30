@@ -174,26 +174,91 @@ fn a_message_changed_after_it_went_is_told_of_too() {
 fn a_copy_that_came_beside_it_is_given_nothing() {
     let (mut s, account, a, _) = start();
     ask(&mut s, account, false);
-    took(&mut s, account, EwsMailResult { pages: vec![first_page("F5", vec![moved("N1", "F5")])], blocked: vec!["F6".into()], ..piece(account) });
+    let pages = vec![inbox_without(&[]), first_page("F5", vec![moved("N1", "F5")])];
+    took(&mut s, account, EwsMailResult { pages, blocked: vec!["F6".into()], ..piece(account) });
     s.run("mail.flag", &json!({"ids": [a]})).unwrap();
     let messages = gone(&s, account);
-    let said = took(&mut s, account, EwsMailResult { messages, pages: vec![inbox_without(&["A1"])], whole: true, ..piece(account) });
+    let pages = vec![EwsMessagePage { from: "S2".into(), ..inbox_without(&["A1"]) }];
+    let said = took(&mut s, account, EwsMailResult { messages, pages, whole: true, ..piece(account) });
     assert_eq!(errors(&said), [NO_FLAG]);
     assert_eq!(under(&s, "N1").unwrap().flag, FlagStatus::None);
+}
+
+/// A copy that came in a run that read a few folders, and had the message in its place still, is no
+/// more it than one of a run that read nearly all: not even with a third one in a folder that wasn't
+/// read. One that came while the message's folder wasn't read may be it.
+#[test]
+fn a_copy_that_came_in_a_light_run_is_given_nothing() {
+    for (inbox_read, third) in [(true, false), (true, true), (false, false)] {
+        let (mut s, account, a, b) = start();
+        if third {
+            let junk = s.mailbox.folder_by_server(account, "F6").unwrap();
+            let m = s.mailbox.message_mut(b).unwrap();
+            (m.folder, m.message_id) = (junk, "A1@example.org".into());
+            m.server.as_mut().unwrap().folder = "F6".into();
+        }
+        ask(&mut s, account, true);
+        let mut pages = vec![first_page("F5", vec![moved("N1", "F5")])];
+        pages.extend(inbox_read.then(|| EwsMessagePage { state: "S1b".into(), ..inbox_without(&[]) }));
+        took(&mut s, account, EwsMailResult { pages, ..piece(account) });
+        s.run("mail.flag", &json!({"ids": [a]})).unwrap();
+        let messages = gone(&s, account);
+        let from = if inbox_read { "S1b" } else { "S1" };
+        let pages = vec![EwsMessagePage { from: from.into(), ..inbox_without(&["A1"]) }];
+        let said = took(&mut s, account, EwsMailResult { messages, pages, whole: true, ..piece(account) });
+        assert_eq!(errors(&said), if inbox_read { vec![NO_FLAG] } else { vec![] }, "third: {third}");
+        assert_eq!(under(&s, "N1").unwrap().flag, if inbox_read { FlagStatus::None } else { FlagStatus::Flagged }, "third: {third}");
+    }
+}
+
+/// An account's online archive with Kickoff (K9) in its folder Old, and an empty folder New.
+fn archive() -> (Session, Id, Id) {
+    let (mut s, account, ..) = start();
+    took(&mut s, account, EwsMailResult { archive: Some(ArchiveSeen::Present), ..piece(account) });
+    let archive = s.mailbox.archive_of(account).unwrap().id;
+    let folder = |id: &str, name: &str| GraphFolder { id: id.into(), name: name.into(), kind: FolderKind::Custom, ..Default::default() };
+    let folders = Some(EwsFolderDeltas { changed: vec![folder("OLD", "Old"), folder("NEW", "New")], afresh: true, ..Default::default() });
+    let pages = vec![first_page("OLD", vec![moved("K9", "OLD")])];
+    took(&mut s, archive, EwsMailResult { folders, hierarchy: "H".into(), pages, ..piece(archive) });
+    let kept = under(&s, "K9").unwrap().id;
+    (s, archive, kept)
+}
+
+/// What was changed of a message of an online archive while a run was under way, so that the server never
+/// answered for it. A run that reads its folder lets go of it: that goes onto the one that came in its
+/// place, or is told. One that reads another folder does neither.
+#[test]
+fn a_change_in_an_archive_is_not_lost_without_a_word() {
+    for deleted in [false, true] {
+        let (mut s, archive, kept) = archive();
+        ask(&mut s, archive, true);
+        s.run("mail.flag", &json!({"ids": [kept]})).unwrap();
+        let said = took(&mut s, archive, EwsMailResult { pages: vec![first_page("NEW", Vec::new())], ..piece(archive) });
+        assert!(errors(&said).is_empty(), "{said}");
+        assert_eq!(s.mailbox.message(kept).unwrap().flag, FlagStatus::Flagged);
+        ask(&mut s, archive, true);
+        let old = EwsMessagePage {
+            folder: "OLD".into(),
+            removed: vec!["K9".into()],
+            from: "OLD-1".into(),
+            last: true,
+            state: "OLD-2".into(),
+            ..Default::default()
+        };
+        let there = if deleted { Vec::new() } else { vec![moved("N1", "NEW")] };
+        let new = EwsMessagePage { from: "NEW-1".into(), state: "NEW-2".into(), afresh: false, ..first_page("NEW", there) };
+        let said = took(&mut s, archive, EwsMailResult { pages: vec![old, new], ..piece(archive) });
+        assert_eq!(errors(&said), if deleted { vec![NO_FLAG] } else { vec![] });
+        assert!(s.mailbox.message(kept).is_none());
+        assert_eq!(under(&s, "N1").map(|m| m.flag), (!deleted).then_some(FlagStatus::Flagged));
+    }
 }
 
 /// An online archive, whose runs read its Inbox and the folder on screen: one that can never be read
 /// doesn't keep the change for good.
 #[test]
 fn an_archive_that_can_not_be_read_whole_tells_in_the_end() {
-    let (mut s, account, ..) = start();
-    took(&mut s, account, EwsMailResult { archive: Some(ArchiveSeen::Present), ..piece(account) });
-    let archive = s.mailbox.archive_of(account).unwrap().id;
-    let old = GraphFolder { id: "OLD".into(), name: "Old".into(), kind: FolderKind::Custom, ..Default::default() };
-    let folders = Some(EwsFolderDeltas { changed: vec![old], afresh: true, ..Default::default() });
-    let there = GraphMessage { message_id: "K9@example.org".into(), ..moved("K9", "OLD") };
-    took(&mut s, archive, EwsMailResult { folders, hierarchy: "H".into(), pages: vec![first_page("OLD", vec![there])], ..piece(archive) });
-    let kept = under(&s, "K9").unwrap().id;
+    let (mut s, archive, kept) = archive();
     s.run("mail.flag", &json!({"ids": [kept]})).unwrap();
     let messages = gone(&s, archive);
     took(&mut s, archive, EwsMailResult { messages, partial: true, ..piece(archive) });
@@ -259,21 +324,71 @@ fn a_message_that_is_kept_keeps_its_change() {
 fn a_message_gone_with_its_folder_is_told_of_too() {
     for deleted in [false, true] {
         let (mut s, account, a, _) = start();
-        let projects = s.mailbox.folder_by_server(account, "F5").unwrap();
-        let m = s.mailbox.message_mut(a).unwrap();
-        m.folder = projects;
-        m.server.as_mut().unwrap().folder = "F5".into();
+        in_projects(&mut s, account, a);
         s.run("mail.flag", &json!({"ids": [a]})).unwrap();
         let messages = gone(&s, account);
-        let work = GraphFolder { id: "F7".into(), name: "Work".into(), ..Default::default() };
-        let folders = Some(EwsFolderDeltas { changed: vec![work], deleted: vec!["F5".into()], ..Default::default() });
-        took(&mut s, account, EwsMailResult { messages, folders, hierarchy: "H2".into(), partial: true, ..piece(account) });
+        took(&mut s, account, EwsMailResult { messages, ..projects_deleted(account) });
         assert!(s.mailbox.message(a).is_none());
         let there = if deleted { Vec::new() } else { vec![moved("N1", "F7")] };
         let said = took(&mut s, account, EwsMailResult { pages: vec![first_page("F7", there)], whole: true, ..piece(account) });
         assert_eq!(errors(&said), if deleted { vec![NO_FLAG] } else { vec![] });
         assert_eq!(under(&s, "N1").map(|m| m.flag), (!deleted).then_some(FlagStatus::Flagged));
     }
+}
+
+/// The message `id` in Projects (F5), as if it had been there all along.
+fn in_projects(s: &mut Session, account: Id, id: Id) {
+    let projects = s.mailbox.folder_by_server(account, "F5").unwrap();
+    let m = s.mailbox.message_mut(id).unwrap();
+    m.folder = projects;
+    m.server.as_mut().unwrap().folder = "F5".into();
+}
+
+/// A piece of a run whose folder list has Work (F7) and no longer Projects.
+fn projects_deleted(account: Id) -> EwsMailResult {
+    let work = GraphFolder { id: "F7".into(), name: "Work".into(), ..Default::default() };
+    let folders = Some(EwsFolderDeltas { changed: vec![work], deleted: vec!["F5".into()], ..Default::default() });
+    EwsMailResult { folders, hierarchy: "H2".into(), partial: true, ..piece(account) }
+}
+
+/// Changed again while the run was under way, and only then gone with its folder: what goes along is
+/// how it was last, and nothing when the change was undone. So does a change the server was never
+/// asked.
+#[test]
+fn a_message_gone_with_its_folder_goes_as_it_was_last() {
+    for (asked, last) in [(true, FlagStatus::Complete), (true, FlagStatus::None), (false, FlagStatus::Complete)] {
+        let (mut s, account, a, _) = start();
+        in_projects(&mut s, account, a);
+        if asked {
+            s.run("mail.flag", &json!({"ids": [a]})).unwrap();
+            let messages = gone(&s, account);
+            took(&mut s, account, EwsMailResult { messages, partial: true, ..piece(account) });
+        }
+        s.mailbox.message_mut(a).unwrap().flag = last;
+        took(&mut s, account, projects_deleted(account));
+        assert!(s.mailbox.message(a).is_none());
+        let pages = vec![first_page("F7", vec![moved("N1", "F7")])];
+        let said = took(&mut s, account, EwsMailResult { pages, whole: true, ..piece(account) });
+        assert!(errors(&said).is_empty(), "{said}");
+        assert_eq!(under(&s, "N1").unwrap().flag, last, "{asked}");
+    }
+}
+
+/// Two copies of the message went with their folder, one of them changed: the one that came may be
+/// either's.
+#[test]
+fn of_two_gone_with_their_folder_which_one_came_can_not_be_told() {
+    let (mut s, account, a, b) = start();
+    in_projects(&mut s, account, a);
+    in_projects(&mut s, account, b);
+    s.mailbox.message_mut(b).unwrap().message_id = "A1@example.org".into();
+    s.run("mail.flag", &json!({"ids": [a]})).unwrap();
+    let messages = gone(&s, account);
+    took(&mut s, account, EwsMailResult { messages, ..projects_deleted(account) });
+    let pages = vec![first_page("F7", vec![moved("N1", "F7")])];
+    let said = took(&mut s, account, EwsMailResult { pages, whole: true, ..piece(account) });
+    assert_eq!(errors(&said), [NO_FLAG]);
+    assert_eq!(under(&s, "N1").unwrap().flag, FlagStatus::None);
 }
 
 /// Changed while the run was under way, so that the server was never asked: whichever folder is read
@@ -352,6 +467,25 @@ fn what_was_done_here_since_stays() {
         assert!(s.mailbox.message(a).is_none());
         assert_eq!(under(&s, "N1").unwrap().flag, if undone { FlagStatus::None } else { FlagStatus::Complete });
     }
+}
+
+/// A category put on the message where it was, which the one that came has from the server too, and
+/// which was taken off that one here since: it stays off.
+#[test]
+fn a_category_taken_off_since_stays_off() {
+    let (mut s, account, a, _) = start();
+    s.run("mail.categorize", &json!({"ids": [a], "category": "Blue category"})).unwrap();
+    let messages = gone(&s, account);
+    let mut there = moved("N1", "F5");
+    there.server.categories = vec!["Blue category".into(), "Red category".into()];
+    took(&mut s, account, EwsMailResult { messages, pages: vec![first_page("F5", vec![there])], partial: true, ..piece(account) });
+    let now = under(&s, "N1").unwrap().id;
+    s.mailbox.message_mut(now).unwrap().categories = vec!["Red category".into()];
+    let said = took(&mut s, account, EwsMailResult { pages: vec![inbox_without(&["A1"])], whole: true, ..piece(account) });
+    assert!(errors(&said).is_empty(), "{said}");
+    assert_eq!(s.mailbox.message(now).unwrap().categories, ["Red category"]);
+    let next = ews_mail_request(&s, account, false).unwrap().messages;
+    assert!(matches!(&next[..], [MessageChange::Update { id, categories: Some(_), .. }] if id == "N1"), "{next:?}");
 }
 
 /// The server lists the message under its id after all: the change goes up again.

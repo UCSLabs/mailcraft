@@ -13,7 +13,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use mailcraft_model::sync::{MAX_MESSAGE_CHANGES, MessageChange, MessageChangeDone, MessageOutcome, merge_categories};
+use mailcraft_model::messages::Messages;
+use mailcraft_model::sync::{MAX_MESSAGE_CHANGES, MessageChange, MessageChangeDone, MessageOutcome, Shown, merge_categories};
 use mailcraft_model::{FlagStatus, FolderKind, Id, Mailbox, Message};
 
 use super::graph_up::{self, Refusals};
@@ -30,6 +31,11 @@ pub(crate) struct Moved {
     waiting: Vec<Waiting>,
     /// The messages its server listed that weren't here, each with the run it came in.
     came: Vec<(Id, u32)>,
+    /// The messages with the `Message-ID` of one that came, each with the last run that read its
+    /// folder and had it there still.
+    stayed: HashMap<Id, u32>,
+    /// The messages that went from here with their folder.
+    with_folder: Vec<WithFolder>,
     /// How many runs have ended since.
     runs: u32,
 }
@@ -40,6 +46,17 @@ struct Waiting {
     message_id: String,
     /// For the line that says the change couldn't be made, should the message be gone here by then.
     subject: String,
+    /// The runs since that couldn't read everything.
+    in_part: u8,
+}
+
+/// A message that went from here with its folder. One that came with its `Message-ID` may be in its
+/// place, whether it had a change or not.
+#[derive(Debug)]
+struct WithFolder {
+    message: Id,
+    /// Its `Message-ID`, as a [`Shown::key`].
+    key: u64,
     /// The runs since that couldn't read everything.
     in_part: u8,
 }
@@ -83,12 +100,45 @@ pub(super) fn note_came(s: &mut Session, account: Id, came: &mut Vec<Id>) {
     }
 }
 
-/// A run of `account` that `read` so much is over: each change that waits goes onto the message that
-/// came in place of its own. When none did and the folders were read, it is put back and noted in
-/// `refusals`; so is what was changed of a message about to be let go of that the server was never
-/// asked (made while the run was under way, or before a restart). How many messages were changed.
-pub(super) fn settle(s: &mut Session, account: Id, read: Read, refusals: &mut Refusals) -> usize {
-    let Moved { waiting, mut came, runs } = s.ews_moved.remove(&account).unwrap_or_default();
+/// Folders of `account` went, and the messages that were in them, as they were `before`: what was
+/// changed of each waits as it was by then. (One the server has in a folder that stayed hasn't gone
+/// from there.)
+pub(super) fn gone_with_folders(s: &mut Session, account: Id, before: &Messages) {
+    let folders = s.mailbox.folders.iter().filter(|f| f.account == account).filter_map(|f| f.server.as_ref());
+    let folders: HashSet<&str> = folders.map(|f| f.id.as_str()).collect();
+    let went = |m: &&Message| {
+        let there = m.server.as_ref().is_some_and(|server| !server.id.is_empty() && !folders.contains(server.folder.as_str()));
+        m.account == account && there && !m.message_id.is_empty() && s.mailbox.message(m.id).is_none()
+    };
+    let went: HashMap<Id, &Message> = before.values().map(|m| &**m).filter(went).map(|m| (m.id, m)).collect();
+    if went.is_empty() {
+        return;
+    }
+    let moved = s.ews_moved.entry(account).or_default();
+    let mut in_part: HashMap<Id, u8> = HashMap::new();
+    moved.waiting.retain(|w| {
+        let gone = message_of(&w.change).filter(|id| went.contains_key(id));
+        in_part.extend(gone.map(|id| (id, w.in_part)));
+        gone.is_none()
+    });
+    for (id, m) in went {
+        moved.with_folder.push(WithFolder { message: id, key: Shown::key(&m.message_id), in_part: 0 });
+        let change = m.server.as_ref().filter(|_| !m.draft).and_then(|server| graph_up::update_of(m, server, 0, 0));
+        if let Some(change) = change.filter(|_| moved.waiting.len() < MAX_MESSAGE_CHANGES) {
+            let in_part = in_part.get(&id).copied().unwrap_or_default();
+            moved.waiting.push(Waiting { change, message_id: m.message_id.clone(), subject: m.subject.clone(), in_part });
+        }
+    }
+}
+
+/// A run of `account` that `read` so much, `folders` to their end, is over: each change that waits
+/// goes onto the message that came in place of its own. When none did and the folders were read, it
+/// is put back and noted in `refusals`; so is what was changed of a message about to be let go of
+/// that the server was never asked (made while the run was under way, or before a restart). How many
+/// messages were changed.
+pub(super) fn settle(s: &mut Session, account: Id, read: Read, folders: &HashSet<String>, refusals: &mut Refusals) -> usize {
+    let mut moved = s.ews_moved.remove(&account).unwrap_or_default();
+    let waiting = std::mem::take(&mut moved.waiting);
     let mb = &mut s.mailbox;
     let mut keep: Vec<Waiting> = Vec::new();
     let mut changed = 0usize;
@@ -106,16 +156,17 @@ pub(super) fn settle(s: &mut Session, account: Id, read: Read, refusals: &mut Re
                 Some((m, _)) if m.returned > 0 && read == Read::Every => None,
                 // As it is here by now.
                 Some((m, server)) => graph_up::update_of(m, server, 0, 0),
-                // Gone here with its folder.
+                // Gone here with its folder ([`gone_with_folders`]).
                 None => Some(w.change),
             };
             asked.extend(now.map(|change| Waiting { change, in_part: w.in_part.saturating_add(1), ..w }));
         }
-        if read == Read::Every {
+        if matches!(read, Read::Every | Read::Archive) {
             let known: HashSet<Id> = asked.iter().filter_map(|w| message_of(&w.change)).collect();
-            asked.extend(let_go_of(mb, account).filter(|w| message_of(&w.change).is_none_or(|id| !known.contains(&id))));
+            let only = (read == Read::Archive).then_some(folders);
+            asked.extend(let_go_of(mb, account, only).filter(|w| message_of(&w.change).is_none_or(|id| !known.contains(&id))));
         }
-        let found = in_their_place(mb, account, &asked, &came);
+        let found = in_their_place(mb, account, &asked, &moved);
         for w in asked {
             let carried = found.get(w.message_id.as_str()).and_then(|id| mb.message_mut(*id).ok()).map(|m| put_onto(m, &w.change)).is_some();
             if !carried && read == Read::InPart && w.in_part < MOST_IN_PART {
@@ -130,19 +181,54 @@ pub(super) fn settle(s: &mut Session, account: Id, read: Read, refusals: &mut Re
                 told.note(graph_up::kind_of(&done.change), graph_up::Why::Gone, &w.subject, None);
             }
         }
-        if read != Read::InPart {
-            came.clear();
-        } else if !came.is_empty() {
-            // Only what may be in place of one that went: that is still shown, and can be changed yet.
-            let gone = mb.messages.values().filter(|m| m.account == account && m.server.as_ref().is_some_and(|s| s.gone));
-            let went: HashSet<&str> = gone.map(|m| m.message_id.as_str()).chain(keep.iter().map(|w| w.message_id.as_str())).collect();
-            came.retain(|(id, _)| mb.message(*id).is_some_and(|m| went.contains(m.message_id.as_str())));
-        }
     }
-    if !(keep.is_empty() && came.is_empty()) {
-        s.ews_moved.insert(account, Moved { waiting: keep, came, runs: runs.saturating_add(1) });
+    if matches!(read, Read::Every | Read::Archive) {
+        return changed;
+    }
+    moved.waiting = keep;
+    if read == Read::InPart {
+        moved.with_folder.iter_mut().for_each(|w| w.in_part = w.in_part.saturating_add(1));
+        moved.with_folder.retain(|w| w.in_part < MOST_IN_PART);
+    }
+    only_in_place(mb, account, &mut moved, folders);
+    if !(moved.waiting.is_empty() && moved.came.is_empty() && moved.with_folder.is_empty()) {
+        moved.runs = moved.runs.saturating_add(1);
+        s.ews_moved.insert(account, moved);
     }
     changed
+}
+
+/// Notes which messages with the `Message-ID` of one that came are still where they were, after a run
+/// that read `folders`. Of those that came, what stays is what may be in place of another: of one
+/// whose change waits, that went, or that wasn't seen in its folder since.
+fn only_in_place(mb: &Mailbox, account: Id, moved: &mut Moved, folders: &HashSet<String>) {
+    // (Not after a run that only told the server something: the messages aren't walked for that.)
+    if folders.is_empty() {
+        return;
+    }
+    let Moved { waiting, came, stayed, with_folder, runs } = moved;
+    let id_of = |id: Id| mb.message(id).map(|m| m.message_id.as_str()).filter(|message_id| !message_id.is_empty());
+    let those: HashSet<&str> = came.iter().filter_map(|(id, _)| id_of(*id)).collect();
+    // Those with each `Message-ID`, the one not seen for longest first.
+    let mut alike: HashMap<&str, BTreeSet<(Option<u32>, Id)>> = HashMap::new();
+    if !those.is_empty() {
+        for m in mb.messages.values().filter(|m| m.account == account && those.contains(m.message_id.as_str())) {
+            let Some(server) = m.server.as_ref().filter(|s| !s.id.is_empty()) else { continue };
+            if !server.gone && folders.contains(&server.folder) {
+                stayed.insert(m.id, *runs);
+            }
+            alike.entry(&m.message_id).or_default().insert((stayed.get(&m.id).copied(), m.id));
+        }
+    }
+    let went: HashSet<u64> = with_folder.iter().map(|w| w.key).collect();
+    let waits: HashSet<&str> = waiting.iter().map(|w| w.message_id.as_str()).collect();
+    came.retain(|(id, run)| {
+        let Some(message_id) = id_of(*id) else { return false };
+        let another = || alike.get(message_id).is_some_and(|all| all.iter().take(2).any(|(last, one)| one != id && *last < Some(*run)));
+        waits.contains(message_id) || went.contains(&Shown::key(message_id)) || another()
+    });
+    let still: HashSet<&str> = came.iter().filter_map(|(id, _)| id_of(*id)).collect();
+    stayed.retain(|id, _| id_of(*id).is_some_and(|message_id| still.contains(message_id)));
 }
 
 /// A run of `account` ended without its last piece: what comes next comes in another.
@@ -152,16 +238,18 @@ pub(crate) fn run_unfinished(s: &mut Session, account: Id) {
     }
 }
 
-/// The changes of the messages of `account` that the sweep of a whole run takes. (Not of those it
-/// keeps: a draft, what is in the Outbox, one put back after a refused copy, #451, and one sent that
-/// Sent Items may be yet to list, #1175.)
-fn let_go_of(mb: &Mailbox, account: Id) -> impl Iterator<Item = Waiting> + '_ {
+/// The changes of the messages of `account` that the sweep of a whole run takes, or that of an online
+/// archive's, of the folders it read (`only`). (Not of those it keeps: a draft, what is in the
+/// Outbox, one put back after a refused copy, #451, and one sent that Sent Items may be yet to list,
+/// #1175.)
+fn let_go_of<'a>(mb: &'a Mailbox, account: Id, only: Option<&'a HashSet<String>>) -> impl Iterator<Item = Waiting> + 'a {
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
     let goes = move |m: &&Message| {
         m.account == account && !m.draft && Some(m.folder) != outbox && m.returned == 0 && !m.message_id.is_empty() && !awaited(m)
     };
-    mb.messages.values().map(|m| &**m).filter(goes).filter_map(|m| {
-        let change = graph_up::update_of(m, m.server.as_ref().filter(|s| s.gone)?, 0, 0)?;
+    mb.messages.values().map(|m| &**m).filter(goes).filter_map(move |m| {
+        let server = m.server.as_ref().filter(|s| s.gone && only.is_none_or(|only| only.contains(&s.folder)))?;
+        let change = graph_up::update_of(m, server, 0, 0)?;
         Some(Waiting { change, message_id: m.message_id.clone(), subject: m.subject.clone(), in_part: 0 })
     })
 }
@@ -172,9 +260,10 @@ fn awaited(m: &Message) -> bool {
 
 /// The message that came in place of each of those `asked`, by `Message-ID`: the one that came, when
 /// one alone went: of two copies of a message, which went where can't be told. It came in a later run
-/// than the one that went, or both were there at once. Not one in Sent Items, which is the copy of
+/// than the one that went, and than the last that had that one still there, or both were there at
+/// once. Not one in Sent Items, which is the copy of
 /// what was sent, as of a message to oneself.
-fn in_their_place(mb: &Mailbox, account: Id, asked: &[Waiting], came: &[(Id, u32)]) -> HashMap<String, Id> {
+fn in_their_place(mb: &Mailbox, account: Id, asked: &[Waiting], moved: &Moved) -> HashMap<String, Id> {
     if asked.is_empty() {
         return HashMap::new();
     }
@@ -188,12 +277,20 @@ fn in_their_place(mb: &Mailbox, account: Id, asked: &[Waiting], came: &[(Id, u32
             went.insert(m.id);
         }
     }
-    let run_of: HashMap<Id, u32> = came.iter().copied().collect();
+    let mut also: HashMap<u64, Vec<Id>> = HashMap::new();
+    for w in &moved.with_folder {
+        also.entry(w.key).or_default().push(w.message);
+    }
+    for (message_id, (went, _)) in &mut places {
+        went.extend(also.get(&Shown::key(message_id)).into_iter().flatten());
+    }
+    let run_of: HashMap<Id, u32> = moved.came.iter().copied().collect();
+    let last_there = |id: &Id| run_of.get(id).max(moved.stayed.get(id));
     let sent = mb.folder_of_kind(account, FolderKind::Sent);
     let listed = |m: &&Message| m.account == account && !m.draft && Some(m.folder) != sent && m.server.as_ref().is_some_and(|s| !s.gone);
-    for m in came.iter().filter_map(|(id, _)| mb.message(*id)).filter(listed) {
+    for (m, run) in moved.came.iter().filter_map(|(id, run)| Some((mb.message(*id).filter(listed)?, run))) {
         if let Some((went, came)) = places.get_mut(m.message_id.as_str())
-            && went.iter().all(|went| run_of.get(went).is_none_or(|run| Some(run) < run_of.get(&m.id)))
+            && went.iter().all(|went| last_there(went) < Some(run))
         {
             came.insert(m.id);
         }
@@ -206,7 +303,8 @@ fn in_their_place(mb: &Mailbox, account: Id, asked: &[Waiting], came: &[(Id, u32
 }
 
 /// Puts the marks of `change` on `m`, as the server lists it now: what was changed of it here since
-/// it came stays, and what was added to and taken from the categories goes onto the server's (S17).
+/// it came stays, and what was added to and taken from the categories goes onto the server's (S17),
+/// what was here since after it.
 fn put_onto(m: &mut Message, change: &MessageChange) {
     let MessageChange::Update { read, flag, categories, importance, .. } = change else { return };
     let Some(there) = m.server.clone() else { return };
@@ -221,7 +319,8 @@ fn put_onto(m: &mut Message, change: &MessageChange) {
         }
     }
     if let Some(up) = categories {
-        m.categories = merge_categories(&up.synced, &up.here, &m.categories);
+        let with_these = merge_categories(&up.synced, &up.here, &there.categories);
+        m.categories = merge_categories(&there.categories, &m.categories, &with_these);
     }
     if let Some(importance) = importance.filter(|_| m.importance == there.importance) {
         m.importance = importance;
