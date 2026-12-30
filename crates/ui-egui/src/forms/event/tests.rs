@@ -1044,6 +1044,29 @@ fn the_end_of_every_other_week_follows_the_start_in_the_weeks_it_is_saved_with()
     }
 }
 
+/// The first day of the week is set to another one while the window of a series is open: what is
+/// changed there from then on is counted in those weeks, as it is when it is saved (#3659).
+#[test]
+fn an_open_window_counts_in_the_weeks_the_calendar_shows_now() {
+    let mut w = crate::people_view::testing::window("view.calendar");
+    let mut run = |id: &str, params: Value| {
+        let answer = w.state_mut().execute(id, params).unwrap();
+        w.run_steps(3);
+        answer
+    };
+    let rule = json!({"freq": "weekly", "byDay": ["mon", "fri"], "until": "2027-02-15"});
+    let event = run("calendar.new", json!({"title": "Watering", "start": "2027-02-01T09:00", "recurrence": rule}))["id"].clone();
+    let window = run("ui.openWindow", json!({"event": event}))["window"].as_u64().unwrap();
+    run("file.options", json!({"weekStart": "sun"}));
+    let Some(crate::forms::Form::Event(f)) = w.state_mut().windows.form_mut(window) else { panic!("no form") };
+    f.repeat.interval = 2;
+    f.start_date = "2027-01-31".into();
+    f.start_moved(true);
+    f.settle_repeat();
+    // February 1, 5 and 15, as many as before the move.
+    assert_eq!(f.repeat.until, "2027-02-15");
+}
+
 #[test]
 fn a_start_typed_on_the_way_does_not_move_a_monthly_rule_until_it_is_settled() {
     // The 4th Wednesday of October 2026 (28 October). A day typed on the way (2 October, 2026) and

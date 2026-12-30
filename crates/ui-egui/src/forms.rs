@@ -3557,6 +3557,8 @@ mod event {
             }
             let mut pass = Pass::new(ui, &app.session, &mut self.focus);
             let twelve = pass.twelve;
+            // (It can be set to another day while the form is open, and a save goes by it as it is.)
+            self.weeks.owners = pass.week_start;
             let mut act = ask.map(|ask| match ask {
                 Ask::Save => Act::Save { close: false },
                 Ask::SaveAndClose => Act::Save { close: true },
