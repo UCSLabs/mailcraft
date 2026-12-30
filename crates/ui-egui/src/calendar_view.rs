@@ -1335,7 +1335,7 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, rows: usize) {
                 let br = Rect::from_center_size(pos2(x, r.center().y), vec2(24.0, 24.0));
                 let resp = ui.interact(br, ui.scope_id().with(("mini_step", by)), Sense::click());
                 app.hit.add("miniStep", if by > 0 { 1 } else { 0 }, br);
-                let held_over = pointer.is_some_and(|pos| br.contains(pos));
+                let held_over = pointer.is_some_and(|pos| br.intersect(ui.clip_rect()).contains(pos));
                 if held_over {
                     let mut since = waited.filter(|(arrow, _)| *arrow == by).map_or(now, |(_, since)| since);
                     if now - since >= NAV_TURN {
@@ -1469,7 +1469,10 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, rows: usize) {
     }
     ui.ctx().data_mut(|d| d.insert_temp(memory, (view_date, first_month)));
     if carried {
-        ui.ctx().data_mut(|d| d.insert_temp(module_window::id(NAV_CELLS_ID), cells.clone()));
+        // Only what is in sight takes it: the pane may be scrolled.
+        let seen = ui.clip_rect();
+        let days: Vec<(Rect, Date)> = cells.iter().map(|(cell, day)| (cell.intersect(seen), *day)).filter(|(cell, _)| cell.is_positive()).collect();
+        ui.ctx().data_mut(|d| d.insert_temp(module_window::id(NAV_CELLS_ID), days));
     }
 
     // Days being dragged over: they are marked as the pointer goes, and shown when it lets go.
@@ -5986,6 +5989,56 @@ mod tests {
             assert!(rig.day("miniDay", before.start.date).is_some());
             rig.run("edit.undo", json!({}));
         }
+    }
+
+    /// An event of several days goes by as many days as it was dragged, wherever it was grabbed
+    /// (#3570).
+    #[test]
+    fn an_event_of_several_days_goes_by_days_in_the_date_navigator() {
+        let mut rig = Rig::sample();
+        rig.run("view.week", json!({}));
+        rig.run("view.next", json!({}));
+        let (before, bar) = (rig.event("Planning days"), rig.at("Planning days"));
+        let second = before.start.date.add_days(1);
+        let from = pos2(bar.min.x + bar.width() * 0.75, bar.center().y);
+        for (to, by) in [(second, 0), (second.add_days(1), 1), (before.start.date, -1)] {
+            let day = rig.day("miniDay", to).unwrap().center();
+            rig.drag(from, day);
+            rig.drop_at(day);
+            let after = rig.event("Planning days");
+            assert_eq!((after.start, after.end), (before.start.add_days(by), before.end.add_days(by)), "{to:?}");
+            if by != 0 {
+                rig.run("edit.undo", json!({}));
+            }
+        }
+    }
+
+    /// A day that is scrolled out of the side pane takes no event (#3570).
+    #[test]
+    fn a_day_scrolled_out_of_sight_takes_no_event() {
+        let mut rig = Rig::sample();
+        for n in 0..40 {
+            rig.run("calendar.addCalendar", json!({"name": format!("Calendar {n}")}));
+        }
+        rig.run("view.week", json!({}));
+        let top = rig.day("miniDay", d(2026, 10, 1)).unwrap();
+        rig.frame(vec![egui::Event::PointerMoved(top.center())]);
+        rig.frame(vec![egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, -90.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        rig.frames(40);
+        let hidden = rig.day("miniDay", d(2026, 10, 1)).unwrap();
+        assert!(hidden.min.y < top.min.y - 60.0, "{top:?} {hidden:?}");
+        let (before, from) = (rig.event("Design review"), rig.at("Design review").center());
+        rig.drag(from, hidden.center());
+        assert!(rig.dragging().is_some());
+        assert_eq!((rig.target(), rig.day("miniDrop", d(2026, 10, 1))), (None, None));
+        rig.drop_at(hidden.center());
+        assert_eq!(rig.event("Design review").start, before.start);
     }
 
     /// Dropped with the right button, it is asked there; held over an arrow, the months turn, once
