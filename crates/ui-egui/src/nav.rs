@@ -677,14 +677,14 @@ pub(crate) struct FolderDrag {
 }
 
 /// What a folder's row moves among (#1514), top to bottom, it among them: under Favorites
-/// (`favorite`) the favourites kept in MailCraft, in its account's list the folders beside it
-/// but Inbox, Drafts, Sent Items and Deleted Items, which lead. Empty where it doesn't move.
+/// (`favorite`) the favourites kept in MailCraft, in its account's list the folders beside it,
+/// but those that lead a shared mailbox. Empty where it doesn't move.
 pub(crate) fn reorder_peers(app: &MailApp, id: Id, favorite: bool) -> Vec<Id> {
     if favorite {
         let own = mailcraft_engine::cmd::folder::own_favorites(&app.session);
         if own.contains(&id) { own } else { Vec::new() }
     } else {
-        // (Nor the ones that lead a shared mailbox, #1496.)
+        // (Not the ones that lead a shared mailbox, #1496.)
         let leads = |id: &Id| app.shared_leads(*id);
         if leads(&id) { Vec::new() } else { app.session.mailbox.reorder_siblings(id).into_iter().filter(|id| !leads(id)).collect() }
     }
@@ -889,7 +889,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     let from_outlook = mailcraft_engine::cmd::folder::favorites_from_server(&app.session, f.account);
     // Dragged up or down among the folders beside it, or among the Favorites kept here (#1514).
     let favorite_row = key == "fav";
-    let movable = if favorite_row { f.favorite && !from_outlook } else { !mailcraft_model::leads(f) && !app.shared_leads(f.id) };
+    let movable = if favorite_row { f.favorite && !from_outlook } else { !app.shared_leads(f.id) };
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
     let resp = ui.interact(r, ui.scope_id().with((key, f.id)), if movable { Sense::click_and_drag() } else { Sense::click() });
     app.hit.add("folder", f.id, r);
