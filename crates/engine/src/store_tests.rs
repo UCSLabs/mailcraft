@@ -1065,7 +1065,7 @@ fn the_saver_says_when_the_disk_has_little_room_and_when_it_has_some_again() {
 
 #[test]
 fn the_disk_is_looked_at_between_saves_that_never_stop_waiting() {
-    let tmp = Temp::new("busy");
+    let tmp = Temp::new("busy-disk");
     let path = tmp.file();
     lock(&FREE_AT).insert(path.clone(), 1);
     let saver = Saver::spawn(|| {}).unwrap();
