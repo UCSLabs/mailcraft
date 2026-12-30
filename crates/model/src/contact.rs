@@ -406,6 +406,19 @@ impl Contact {
             || self.emails.iter().chain(&self.phones).any(|l| crate::contains_ci(&l.value, n))
             || self.categories.iter().any(|c| crate::contains_ci(c, n))
     }
+
+    /// Whether `typed`, a name on a recipient or attendee line, can stand for this contact: it is in
+    /// one of its names (the one shown, first, middle, last, nickname, company) or its addresses
+    /// (case-insensitive). What else [`Contact::matches`] finds a contact by (its notes, title,
+    /// department, phones, categories) says nothing about what it is called (#3644).
+    pub fn is_called(&self, typed: &str) -> bool {
+        let typed = typed.trim();
+        !typed.is_empty()
+            && ([&self.name(), &self.first, &self.middle, &self.last, &self.nickname, &self.company]
+                .into_iter()
+                .any(|name| crate::contains_ci(name, typed))
+                || self.emails.iter().any(|email| crate::contains_ci(&email.value, typed)))
+    }
 }
 
 #[cfg(test)]

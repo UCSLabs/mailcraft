@@ -857,6 +857,19 @@ fn a_pattern_on_another_day_starts_the_series_on_the_first_such_day() {
     }
 }
 
+/// A contact is put on an attendee line for a name of its own, not for one its notes mention (#3644).
+#[test]
+fn a_name_in_a_contacts_notes_is_not_that_contact_on_an_attendee_line() {
+    let mut s = session();
+    let bea =
+        json!({"first": "Bea", "last": "Lund", "email": "bea@boats.example", "notes": "Took over from Wilhelmina in May", "title": "Harbourmaster"});
+    s.run("people.new", &bea).unwrap();
+    for typed in ["wilhelmina", "harbourmaster"] {
+        assert_eq!(check_names(&s, typed), (typed.to_string(), vec![typed.to_string()]));
+    }
+    assert_eq!(check_names(&s, "bea lund"), ("Bea Lund <bea@boats.example>".to_string(), Vec::new()));
+}
+
 #[test]
 fn names_on_the_attendee_lines_are_checked_as_the_composer_checks_them() {
     let s = session();

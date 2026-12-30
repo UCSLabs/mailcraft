@@ -1571,7 +1571,7 @@ mod event {
                     return a;
                 }
                 let typed = a.email.clone();
-                let mut hits = s.mailbox.contacts.values().filter(|k| k.matches(&typed)).filter_map(|k| k.address()).filter(Address::is_valid);
+                let mut hits = s.mailbox.contacts.values().filter(|k| k.is_called(&typed)).filter_map(|k| k.address()).filter(Address::is_valid);
                 match (hits.next(), hits.next()) {
                     (Some(one), None) => one,
                     _ => {

@@ -198,3 +198,30 @@ fn an_account_that_is_no_exchange_server_account_has_no_address_list_to_ask() {
     assert_eq!(check(&mut s, json!({}))["directory"], json!(false));
     assert!(ews_resolve_request(&s, &["grace".into()]).is_err());
 }
+
+/// What else is known of a contact isn't its name (#3644): a name found only there is nobody's, and
+/// is asked of the address list.
+#[test]
+fn a_name_only_a_contacts_notes_mention_is_not_that_contact() {
+    let mut s = session();
+    let bea = json!({
+        "first": "Bea", "last": "Lund", "nickname": "Bibi", "company": "Lund Ltd", "email": "b.l@boats.example", "phone": "+1 555 0100",
+        "notes": "Took over from Grace in May", "title": "Planning lead", "department": "Harbour", "categories": ["Rowing club"],
+    });
+    s.run("people.new", &bea).unwrap();
+    for typed in ["grace", "ann", "planning", "harbour", "rowing", "555"] {
+        to(&mut s, typed);
+        let answer = check(&mut s, json!({}));
+        assert_eq!((s.compose.as_ref().unwrap().to.as_str(), &answer["unresolved"]), (typed, &json!([typed])));
+    }
+    // Somebody the address list has for the name is put in, where Bea was.
+    to(&mut s, "grace");
+    check(&mut s, json!({"found": {"grace": [person("Grace Hopper", "grace@example.org")]}}));
+    assert_eq!(s.compose.as_ref().unwrap().to, "Grace Hopper <grace@example.org>");
+    // Every name Bea has, the whole one too, and a part of the address still do.
+    for typed in ["bea", "LUND", "bea lund", "bibi", "lund ltd", "b.l@boats"] {
+        to(&mut s, typed);
+        assert_eq!(check(&mut s, json!({}))["unresolved"], json!([]), "{typed}");
+        assert_eq!(s.compose.as_ref().unwrap().to, "Bea Lund <b.l@boats.example>", "{typed}");
+    }
+}

@@ -2638,7 +2638,7 @@ fn check_names(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 let mut hits: Vec<Value> = Vec::new();
                 let mut addresses: Vec<Address> = Vec::new();
-                for k in s.mailbox.contacts.values().filter(|k| k.matches(&typed)) {
+                for k in s.mailbox.contacts.values().filter(|k| k.is_called(&typed)) {
                     if let Some(address) = k.address().filter(|x| !addresses.iter().any(|y| y.same_mailbox(x))) {
                         hits.push(choice(&address, "contacts", &k.company, &k.department, &k.title, None));
                         addresses.push(address);
