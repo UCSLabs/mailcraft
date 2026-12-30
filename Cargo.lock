@@ -3578,6 +3578,7 @@ dependencies = [
  "mailcraft-spell",
  "mailcraft-time",
  "mailcraft-ui-egui",
+ "mailcraft-zimbra",
  "muda",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -4142,7 +4143,9 @@ dependencies = [
 name = "mailcraft-zimbra"
 version = "0.20.0-rc.1"
 dependencies = [
+ "log",
  "mailcraft-ews",
+ "mailcraft-mime-model",
  "mailcraft-model",
  "proptest",
  "serde_json",

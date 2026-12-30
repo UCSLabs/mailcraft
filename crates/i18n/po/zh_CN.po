@@ -3252,7 +3252,7 @@ msgid "Available formats:"
 msgstr "可用格式："
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Back"
 msgstr "返回"
@@ -3334,6 +3334,12 @@ msgstr "请谨慎处理此邮件。"
 #, fuzzy
 msgid "Before anything changes, a copy of your whole mailbox is saved next to it, with today's date in its name."
 msgstr "进行任何更改前，会先在原邮箱文件旁保存一份完整副本，并在文件名中注明今天的日期。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Beside its name and on its mail"
+msgstr "名称旁边及其邮件上"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -4769,6 +4775,12 @@ msgstr "关闭页面了吗？这将重新打开提供商的登录页面。"
 msgid "Closes this window. Nothing is kept."
 msgstr "关闭此窗口，不会保留任何内容。"
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Code from your authenticator app for {account}"
+msgstr "{account} 的身份验证器应用验证码"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4906,7 +4918,7 @@ msgid "Confirm servers"
 msgstr "确认服务器"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Connect"
 msgstr "连接"
@@ -9335,6 +9347,12 @@ msgid "If you use what is there now, the mail MailCraft keeps here from now on i
 msgstr "如果使用当前的内容，MailCraft 此后保存在这里的邮件将不会加密。其旁边的加密内容会留在原处。"
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "If your account signs in with a second step, MailCraft asks for the code of your authenticator app when it first connects."
+msgstr "如果您的账户使用第二步登录，MailCraft 会在首次连接时询问您的身份验证器应用代码。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
 msgstr "如果您的组织阻止 MailCraft，请联系其 Workspace 管理员。此页面可能不会返回此处：请取消，待授权后重试；如果允许，也可使用应用密码。"
@@ -11386,6 +11404,12 @@ msgstr "MailCraft 暂时无法以此方式登录该服务器（服务器要求�
 #, fuzzy
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft 包含下列软件。其核心的 Rust 库及版本列在源代码仓库中。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "MailCraft connects to Zimbra through its own web service over HTTPS: the SOAP API (in JSON) and REST, not IMAP or SMTP. It needs Zimbra Collaboration 8.8 or later."
+msgstr "MailCraft 通过 HTTPS 连接 Zimbra 自己的 Web 服务：SOAP API（JSON）和 REST，而非 IMAP 或 SMTP。需要 Zimbra Collaboration 8.8 或更高版本。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -19123,7 +19147,7 @@ msgid "Send/Receive signs in to Microsoft; then the server can be searched."
 msgstr "发送/接收会登录 Microsoft；之后即可搜索服务器。"
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Send/Receive stopped unexpectedly"
 msgstr "发送/接收意外中断"
@@ -19219,7 +19243,7 @@ msgid "Sending"
 msgstr "正在发送"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "正在发送和接收…"
@@ -21838,6 +21862,12 @@ msgstr "Microsoft 365 组的日历“{name}”目前只能读取，原因是以�
 msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
 msgstr "UCS Labs 的名称和标志是 UCS Care Group Limited 的商标；请参阅 TRADEMARKS.md。"
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The Zimbra server is asked to trust this computer, so that it doesn't ask for a code every time."
+msgstr "将请求 Zimbra 服务器信任此计算机，这样就不必每次都输入验证码。"
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -21857,7 +21887,7 @@ msgid "The account could not be removed. It and its sign-in are still here. Try 
 msgstr "无法删除该账户。它及其登录信息仍在这里。请重试。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs
 #, fuzzy
 msgid "The account couldn't be added"
 msgstr "无法添加账户"
@@ -21975,6 +22005,12 @@ msgstr "地址列表中同名的人比显示的更多：请输入更多姓名内
 #, fuzzy
 msgid "The address of the calendar"
 msgstr "日历的地址"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The address your browser opens Zimbra's web client at. It must begin with https://."
+msgstr "您的浏览器打开 Zimbra Web 客户端的地址。必须以 https:// 开头。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
@@ -24014,6 +24050,12 @@ msgid "The server's address or the user name can't be used. Check them in Server
 msgstr "无法使用该服务器地址或用户名。请在服务器设置中检查。"
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The server's address {why}"
+msgstr "服务器地址：{why}"
+
+#. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The server's answer couldn't be read, or led somewhere that isn't followed. Type the server's address."
@@ -24478,6 +24520,12 @@ msgstr "待办事项未能同步：查询期间该账户的登录发生了变化
 #, fuzzy
 msgid "The user name is too long or has a character in it that a name can't have"
 msgstr "用户名太长或包含名称中不能包含的字符"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The user name {why}"
+msgstr "用户名：{why}"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
@@ -26529,6 +26577,12 @@ msgid "Type the account's password with Send/Receive first, then change your aut
 msgstr "请先在“发送/接收”中键入该账户的密码，然后再更改自动回复。"
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Type the address of your Zimbra server, as your browser opens its web client"
+msgstr "输入您的 Zimbra 服务器地址，与浏览器打开其 Web 客户端时相同"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Type the name of the incoming mail server"
@@ -27006,7 +27060,7 @@ msgid "Use {format}"
 msgstr "使用 {format}"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "User name"
 msgstr "用户名"
@@ -27028,6 +27082,12 @@ msgstr "用户名"
 #, fuzzy
 msgid "Usually the whole address"
 msgstr "通常是完整地址"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Usually the whole address; empty for your address"
+msgstr "通常为完整地址；您的地址则留空"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -28382,6 +28442,24 @@ msgstr "您的 {name} 版本作为联系人保留在此计算机上。"
 msgid "Z on top"
 msgstr "Z 位于顶部"
 
+#. name
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra"
+msgstr "Zimbra"
+
+#. name
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra Collaboration 8.8 or later, through its web service"
+msgstr "Zimbra Collaboration 8.8 或更高版本，通过其 Web 服务"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Zimbra account"
+msgstr "Zimbra 账户"
+
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
@@ -28394,17 +28472,17 @@ msgstr "Zimbra 账户正在测试中：使用 MAILCRAFT_ZIMBRA=1 启动 MailCraf
 msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
 msgstr "Zimbra 账户通过 Zimbra 的 Web 服务发送和接收，而不是像 IMAP 账户那样"
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
 #, fuzzy
-msgid "Zimbra accounts can't send mail yet: that part is not built"
-msgstr "Zimbra 账户暂时还不能发送邮件：这部分尚未实现"
+msgid "Zimbra server address (web client, HTTPS)"
+msgstr "Zimbra 服务器地址（Web 客户端，HTTPS）"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · 尚未同步：该部分尚未构建"
+msgid "Zimbra {host}"
+msgstr "Zimbra {host}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -28417,6 +28495,12 @@ msgstr "Zimbra {host} · 未同步：Zimbra 账户已关闭（使用 MAILCRAFT_Z
 #, fuzzy
 msgid "Zimbra · no usable server address"
 msgstr "Zimbra · 没有可用的服务器地址"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra · signs in with a user name and password, and a code when the account asks for one"
+msgstr "Zimbra · 使用用户名和密码登录，账户要求时使用验证码"
 
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/view/display.rs crates/ui-egui/src/attachment_preview.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -33881,6 +33965,12 @@ msgstr "{line} · 上次运行时无法读取：{folders}"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "{line} · the server's certificate isn't trusted by this computer"
+msgstr "{line} · 此计算机不信任服务器证书"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · 服务器证书需要您确认"
 
@@ -35760,12 +35850,6 @@ msgstr "{why}，因此无法保存登录信息：MailCraft 每次启动时都会
 msgid "{why}. {n} changes made in it here wait on this computer."
 msgstr "{why}。此处对它所做的 {n} 项更改保留在此计算机上，等待发送。"
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
-#, fuzzy
-msgid "{why}: send this message from another account, or save it as a draft"
-msgstr "{why}：请从其他账户发送此邮件，或将其保存为草稿"
-
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -35868,6 +35952,18 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't send mail yet: that part is not built"
+#~ msgstr "Zimbra 账户暂时还不能发送邮件：这部分尚未实现"
+
+#, fuzzy
+#~ msgid "{why}: send this message from another account, or save it as a draft"
+#~ msgstr "{why}：请从其他账户发送此邮件，或将其保存为草稿"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · 尚未同步：该部分尚未构建"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

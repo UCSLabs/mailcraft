@@ -95,18 +95,22 @@ impl MailApp {
                 // The outgoing server's own password is read only where the account has one
                 // (#1089): an account without it never asks the store for a name it can't have.
                 let kinds: &[&str] = if a.outgoing_own_sign_in { &["password", "refresh", "smtp"] } else { &["password", "refresh"] };
-                kinds.iter().map(|kind| {
-                    let kind = *kind;
-                    Ask {
-                        key: Self::secret_key(kind, a),
-                        // (An Exchange server account is newer than the old names: nothing moves to it;
-                        // nor to either of two accounts with one address: the old name doesn't say
-                        // whose it was, AU3-03.)
-                        old: (migrate && kind != "smtp" && !self.address_shared(&a.email))
-                            .then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a))
-                            .flatten(),
-                    }
-                })
+                kinds
+                    .iter()
+                    .map(|kind| {
+                        let kind = *kind;
+                        Ask {
+                            key: Self::secret_key(kind, a),
+                            // (An Exchange server account is newer than the old names: nothing moves to it;
+                            // nor to either of two accounts with one address: the old name doesn't say
+                            // whose it was, AU3-03.)
+                            old: (migrate && kind != "smtp" && !self.address_shared(&a.email))
+                                .then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a))
+                                .flatten(),
+                        }
+                    })
+                    // A Zimbra account's trusted device, kept as its password is.
+                    .chain((a.kind == mailcraft_model::AccountKind::Zimbra).then(|| Ask { key: Self::secret_key("trust", a), old: None }))
             })
             .collect();
         // The client secret of an account that signs in with an own identity provider and has one.

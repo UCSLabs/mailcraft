@@ -24,7 +24,8 @@
 use std::collections::BTreeMap;
 
 use mailcraft_model::sync::{
-    FolderListing, GraphFolder, GraphMessage, MAX_LISTED_FOLDERS, MessagePage, ZimbraMailResult, ZimbraMessagePage, ZimbraResume, zimbra_id_ok,
+    FolderListing, GraphFolder, GraphMessage, MAX_LISTED_FOLDERS, MAX_ZIMBRA_PAGES, MessagePage, ZimbraMailResult, ZimbraMessagePage, ZimbraResume,
+    zimbra_id_ok,
 };
 use mailcraft_model::{FolderKind, Id, Mailbox};
 
@@ -33,8 +34,9 @@ use super::jmap_down::{MAX_BUSY, MAX_PREVIEW, MAX_TEXT, line, lines, people, per
 
 /// Longest name of a folder kept, in characters.
 const MAX_NAME: usize = 255;
-/// Most pages one piece brings.
-const MAX_PAGES: usize = 1_000;
+/// Most pages one piece brings: the number the piece's own check already allows, so a piece
+/// inside it is never cut only for its length.
+const MAX_PAGES: usize = MAX_ZIMBRA_PAGES;
 
 /// A message of a page: whether it can be taken in at all (its ids are ids), and if so with its
 /// text held to its sizes.
@@ -99,40 +101,86 @@ fn bounded_folder(f: &mut GraphFolder) -> bool {
 /// A piece of a run held to its sizes, as the module documentation says, and whether it had to be
 /// cut. A piece is the end of a run that went well (`whole`) only if it is the last, came whole,
 /// and tells of no trouble; a cut one keeps no token.
-pub(crate) fn bounded(mut result: ZimbraMailResult) -> (ZimbraMailResult, bool) {
+pub(crate) fn bounded(mut result: ZimbraMailResult) -> (ZimbraMailResult, bool, bool) {
+    bounded_up(&mut result);
     let reported_errors = !result.errors.is_empty();
     let mut cut = reported_errors;
+    let mut malformed = false;
     if let Some(listing) = result.listing.as_mut() {
         let before = listing.folders.len();
         listing.folders.retain_mut(bounded_folder);
         let whole = listing.folders.len() == before;
         // (A listing with no folder is not one: an account always has an Inbox.)
         listing.complete &= whole && !listing.folders.is_empty();
-        cut |= !listing.complete;
+        malformed |= !listing.complete;
     }
     result.well_known.retain(|id| zimbra_id_ok(id));
-    cut |= result.pages.len() > MAX_PAGES;
+    malformed |= result.pages.len() > MAX_PAGES;
     result.pages.truncate(MAX_PAGES);
     for page in &mut result.pages {
-        cut |= !bounded_page(page);
+        malformed |= !bounded_page(page);
     }
+    cut |= malformed;
     // A page that came cut is no part of a fresh read that ends: nothing is removed for it.
     if cut {
         result.pages.iter_mut().for_each(|page| (page.afresh, page.last) = (false, false));
         result.token.clear();
-        result.resume = None;
     }
     result.errors = lines(&result.errors);
     result.busy_for = result.busy_for.map(|seconds| seconds.min(MAX_BUSY));
-    let trouble = reported_errors || result.stopped || result.auth_refused || result.busy_for.is_some() || !result.untrusted.is_empty();
+    let trouble =
+        reported_errors || result.stopped || result.auth_refused || result.code_needed || result.busy_for.is_some() || !result.untrusted.is_empty();
     result.whole &= !cut && !trouble && !result.partial;
     // A last piece with no token to go on from never prunes or sweeps.
     result.whole &= !result.token.is_empty();
     if cut || trouble || result.partial {
         result.token.clear();
-        result.resume = None;
+        // Only a run's last piece may say where each half-read folder goes on from — with no
+        // token, under the one the run went on from: the checkpoint a stopped or failed run
+        // leaves. A piece that came cut keeps none: what it says was already suspect.
+        if result.partial || malformed {
+            result.resume = None;
+        }
     }
-    (result, cut)
+    (result, cut, malformed)
+}
+
+/// The answers to what went up, held to sizes: what can't be taken in is left out (and worked out
+/// again for the next run), as an Exchange server account's are. A send whose answer can't be taken
+/// in was handed to the server all the same: it is held as one that may have gone.
+fn bounded_up(result: &mut ZimbraMailResult) {
+    use mailcraft_model::sync::{ChangeOutcome, MessageChange, MessageOutcome, SendDone, SendOutcome};
+    let ok = |id: &str| id.is_empty() || zimbra_id_ok(id);
+    result.changes.retain(|done| match &done.outcome {
+        ChangeOutcome::Done { folder } => ok(&folder.id) && ok(&folder.parent) && folder.name.len() <= 4096,
+        ChangeOutcome::Refused { why } | ChangeOutcome::OwnFolder { why } => why.len() <= 4096,
+        ChangeOutcome::Gone | ChangeOutcome::NotShown { .. } => true,
+    });
+    result.messages.retain(|done| {
+        let change = match &done.change {
+            MessageChange::Update { id, .. } | MessageChange::Delete { id } | MessageChange::MovedOut { id, .. } => zimbra_id_ok(id),
+            MessageChange::Move { id, to, .. } | MessageChange::Copy { id, to, .. } => zimbra_id_ok(id) && ok(to),
+        };
+        let outcome = match &done.outcome {
+            MessageOutcome::Done { folder, id, categories, .. } => {
+                ok(folder) && ok(id) && categories.as_ref().is_none_or(|c| c.len() <= 200 && c.iter().all(|c| c.len() <= 4096))
+            }
+            _ => true,
+        };
+        change && outcome && done.there.is_none()
+    });
+    // (A Zimbra account keeps no draft of this program's on its server yet.)
+    result.drafts.clear();
+    for done in result.sent.iter_mut().filter(|d| d.draft.is_some() || !d.draft_left.is_empty()) {
+        *done = SendDone {
+            message: done.message,
+            outcome: SendOutcome::Held { lost: true, why: String::new() },
+            draft: None,
+            draft_left: String::new(),
+            blind_sent: Vec::new(),
+            filed_as: String::new(),
+        };
+    }
 }
 
 /// Take in the listing of a run: every folder of mail the server has, by server id, the server's
@@ -171,8 +219,8 @@ fn take_folder_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page
 /// ends, and a run cut there leaves the marks: a run that then ends whole as a plain delta would
 /// remove mail the server still has. So an account that went on from a token names `folder` to be
 /// read again before that can happen: it joins the saved resume entries (from its start) unless
-/// one is there already. False when `folder` is no folder id, or when the list can hold no more
-/// live folders — the caller takes no page then and counts the run cut.
+/// one is there already. False when `folder` is no folder id, or when the list can hold no more — the caller takes no
+/// page then and counts the run cut.
 pub(crate) fn read_again(mb: &mut Mailbox, account: Id, folder: &str) -> bool {
     if !zimbra_id_ok(folder) {
         return false;

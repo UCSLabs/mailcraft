@@ -3261,7 +3261,7 @@ msgid "Available formats:"
 msgstr "ხელმისაწვდომი ფორმატები:"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Back"
 msgstr "უკან"
@@ -3343,6 +3343,12 @@ msgstr "ამ წერილთან ფრთხილად იყავი
 #, fuzzy
 msgid "Before anything changes, a copy of your whole mailbox is saved next to it, with today's date in its name."
 msgstr "სანამ რამე შეიცვლება, თქვენი მთელი საფოსტო ყუთის ასლი მის გვერდით ინახება, სახელში დღევანდელი თარიღით."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Beside its name and on its mail"
+msgstr "სახელის გვერდით და მის წერილებზე"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -4778,6 +4784,12 @@ msgstr "გვერდი დაიხურა? ეს პროვაიდ�
 msgid "Closes this window. Nothing is kept."
 msgstr "ხურავს ამ ფანჯარას. არაფერი შეინახება."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Code from your authenticator app for {account}"
+msgstr "კოდი თქვენი ავთენტიფიკატორი აპლიკაციიდან {account}-ისთვის"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4915,7 +4927,7 @@ msgid "Confirm servers"
 msgstr "სერვერების დადასტურება"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Connect"
 msgstr "დაკავშირება"
@@ -9359,6 +9371,12 @@ msgid "If you use what is there now, the mail MailCraft keeps here from now on i
 msgstr "თუ იმას გამოიყენებთ, რაც ახლა აქ არის, ფოსტა, რომელსაც MailCraft ამიერიდან აქ შეინახავს, დაშიფრული არ იქნება. მის გვერდით არსებული დაშიფრული შიგთავსი თავის ადგილას რჩება."
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "If your account signs in with a second step, MailCraft asks for the code of your authenticator app when it first connects."
+msgstr "თუ თქვენი ანგარიში მეორე ნაბიჯით შედის, MailCraft პირველ დაკავშირებაზე თქვენი ავთენტიფიკატორი აპლიკაციის კოდს იკითხავს."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
 msgstr "თუ თქვენი ორგანიზაცია MailCraft-ს ბლოკავს, მიმართეთ მის Workspace-ის ადმინისტრატორს. ის გვერდი შეიძლება აქ არ დაბრუნდეს: გააუქმეთ და წვდომის მიღების შემდეგ კიდევ სცადეთ, ან, თუ ნებადართულია, აპლიკაციის პაროლი გამოიყენეთ."
@@ -11412,6 +11430,12 @@ msgstr "MailCraft ამ სერვერზე ამ გზით შეს�
 #, fuzzy
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft შეიცავს ქვემოთ ჩამოთვლილ პროგრამებს. მისი ბირთვის Rust ბიბლიოთეკები ვერსიებით ჩამოთვლილია წყაროს რეპოზიტორიაში."
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "MailCraft connects to Zimbra through its own web service over HTTPS: the SOAP API (in JSON) and REST, not IMAP or SMTP. It needs Zimbra Collaboration 8.8 or later."
+msgstr "MailCraft Zimbra-ს უერთდება მისი საკუთარი ვებსერვისით HTTPS-ით: SOAP API (JSON-ში) და REST, არა IMAP ან SMTP. საჭიროა Zimbra Collaboration 8.8 ან უფრო ახალი."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -19162,7 +19186,7 @@ msgid "Send/Receive signs in to Microsoft; then the server can be searched."
 msgstr "გაგზავნა/მიღება Microsoft-ში შედის; შემდეგ სერვერზე ძიება შესაძლებელი გახდება."
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Send/Receive stopped unexpectedly"
 msgstr "გაგზავნა/მიღება მოულოდნელად შეწყდა"
@@ -19258,7 +19282,7 @@ msgid "Sending"
 msgstr "გაგზავნა"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "გაგზავნა და მიღება…"
@@ -21883,6 +21907,12 @@ msgstr "Microsoft 365 ჯგუფის კალენდრის „{name}�
 msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
 msgstr "UCS Labs-ის სახელი და ლოგო UCS Care Group Limited-ის სავაჭრო ნიშნებია; იხილეთ TRADEMARKS.md."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The Zimbra server is asked to trust this computer, so that it doesn't ask for a code every time."
+msgstr "Zimbra-სერვერს ეთხოვება ენდობოდეს ამ კომპიუტერს, რათა ყოველ ჯერზე კოდი არ მოითხოვოს."
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -21902,7 +21932,7 @@ msgid "The account could not be removed. It and its sign-in are still here. Try 
 msgstr "ანგარიშის წაშლა ვერ მოხერხდა. ის და მისი შესვლა ისევ აქაა. კიდევ სცადეთ."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs
 #, fuzzy
 msgid "The account couldn't be added"
 msgstr "ანგარიში ვერ დაემატა"
@@ -22020,6 +22050,12 @@ msgstr "მისამართების სიაში ამ სახე
 #, fuzzy
 msgid "The address of the calendar"
 msgstr "კალენდრის მისამართი"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The address your browser opens Zimbra's web client at. It must begin with https://."
+msgstr "მისამართი, რომლითაც თქვენი ბრაუზერი Zimbra-ს ვებკლიენტს ხსნის. ის უნდა იწყებოდეს https://-ით."
 
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
@@ -24067,6 +24103,12 @@ msgid "The server's address or the user name can't be used. Check them in Server
 msgstr "სერვერის მისამართის ან მომხმარებლის სახელის გამოყენება შეუძლებელია. შეამოწმეთ ისინი სერვერის პარამეტრებში."
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The server's address {why}"
+msgstr "სერვერის მისამართი: {why}"
+
+#. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The server's answer couldn't be read, or led somewhere that isn't followed. Type the server's address."
@@ -24535,6 +24577,12 @@ msgstr "ამოცანები არ დასინქრონდა: �
 #, fuzzy
 msgid "The user name is too long or has a character in it that a name can't have"
 msgstr "მომხმარებლის სახელი ზედმეტად გრძელია ან შეიცავს სიმბოლოს, რომელიც სახელში არ შეიძლება იყოს"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The user name {why}"
+msgstr "მომხმარებლის სახელი: {why}"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
@@ -26599,6 +26647,12 @@ msgid "Type the account's password with Send/Receive first, then change your aut
 msgstr "ჯერ „გაგზავნა/მიღებისას“ აკრიფეთ ანგარიშის პაროლი, შემდეგ შეცვალეთ ავტომატური პასუხები."
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Type the address of your Zimbra server, as your browser opens its web client"
+msgstr "შეიყვანეთ თქვენი Zimbra-სერვერის მისამართი, როგორც თქვენი ბრაუზერი მის ვებკლიენტს ხსნის"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Type the name of the incoming mail server"
@@ -27081,7 +27135,7 @@ msgid "Use {format}"
 msgstr "გამოიყენეთ {format}"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "User name"
 msgstr "მომხმარებლის სახელი"
@@ -27103,6 +27157,12 @@ msgstr "მომხმარებლის სახელი"
 #, fuzzy
 msgid "Usually the whole address"
 msgstr "როგორც წესი, მთლიანი მისამართი"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Usually the whole address; empty for your address"
+msgstr "ჩვეულებრივ მთელი მისამართი; ცარიელი თქვენი მისამართისთვის"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -28457,6 +28517,24 @@ msgstr "{name}: თქვენი ვერსია ინახება კ�
 msgid "Z on top"
 msgstr "ჯერ Z"
 
+#. name
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra"
+msgstr "Zimbra"
+
+#. name
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra Collaboration 8.8 or later, through its web service"
+msgstr "Zimbra Collaboration 8.8 ან უფრო ახალი, მისი ვებსერვისით"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Zimbra account"
+msgstr "Zimbra-ანგარიში"
+
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
@@ -28469,17 +28547,17 @@ msgstr "Zimbra-ის ანგარიშები მოწმდება: �
 msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
 msgstr "Zimbra ანგარიშები აგზავნის და იღებს Zimbra-ს ვებსერვისით და არა როგორც IMAP ანგარიში"
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
 #, fuzzy
-msgid "Zimbra accounts can't send mail yet: that part is not built"
-msgstr "Zimbra ანგარიშებს ჯერ ფოსტის გაგზავნა არ შეუძლიათ: ეს ნაწილი ჯერ არ არის შექმნილი"
+msgid "Zimbra server address (web client, HTTPS)"
+msgstr "Zimbra-სერვერის მისამართი (ვებკლიენტი, HTTPS)"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · ჯერ არ სინქრონიზდება: ეს ნაწილი ჯერ არ არის შექმნილი"
+msgid "Zimbra {host}"
+msgstr "Zimbra {host}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -28492,6 +28570,12 @@ msgstr "Zimbra {host} · არ სინქრონიზდება: Zimbra-
 #, fuzzy
 msgid "Zimbra · no usable server address"
 msgstr "Zimbra · გამოყენებადი სერვერის მისამართი არ არის"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra · signs in with a user name and password, and a code when the account asks for one"
+msgstr "Zimbra · შედის მომხმარებლის სახელითა და პაროლით, და კოდით, როდესაც ანგარიში მოითხოვს"
 
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/view/display.rs crates/ui-egui/src/attachment_preview.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -33966,6 +34050,12 @@ msgstr "{line} · ბოლო გაშვებისას წაკითხ
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "{line} · the server's certificate isn't trusted by this computer"
+msgstr "{line} · სერვერის სერტიფიკატს ეს კომპიუტერი არ ენდობა"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · სერვერის სერტიფიკატს თქვენი გადაწყვეტილება სჭირდება"
 
@@ -36005,12 +36095,6 @@ msgstr "{why}, ამიტომ შესვლები არ ინახ�
 msgid "{why}. {n} changes made in it here wait on this computer."
 msgstr "{why}. მასში აქ შეტანილი ცვლილებები ({n}) ამ კომპიუტერზე ელოდება."
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
-#, fuzzy
-msgid "{why}: send this message from another account, or save it as a draft"
-msgstr "{why}: გაგზავნეთ ეს წერილი სხვა ანგარიშიდან ან შეინახეთ მონახაზად"
-
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -36114,6 +36198,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't send mail yet: that part is not built"
+#~ msgstr "Zimbra ანგარიშებს ჯერ ფოსტის გაგზავნა არ შეუძლიათ: ეს ნაწილი ჯერ არ არის შექმნილი"
+
+#, fuzzy
+#~ msgid "{why}: send this message from another account, or save it as a draft"
+#~ msgstr "{why}: გაგზავნეთ ეს წერილი სხვა ანგარიშიდან ან შეინახეთ მონახაზად"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · ჯერ არ სინქრონიზდება: ეს ნაწილი ჯერ არ არის შექმნილი"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

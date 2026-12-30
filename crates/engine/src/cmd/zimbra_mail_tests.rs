@@ -4,7 +4,9 @@
 //! brings back, with results made by hand. (Against `mailcraft-zimbra`'s stand-in: the desktop
 //! app's runner.)
 
-use mailcraft_model::sync::{FolderListing, GraphFetched, GraphFolder, GraphMessage, ServerMessage, ZimbraMessagePage, ZimbraResume};
+use mailcraft_model::sync::{
+    FolderListing, GraphFetched, GraphFolder, GraphMessage, MessageChange, ServerMessage, ZimbraMailRequest, ZimbraMessagePage, ZimbraResume,
+};
 use mailcraft_model::{Address, FlagStatus};
 use serde_json::json;
 
@@ -151,6 +153,98 @@ fn an_incomplete_success_keeps_its_checkpoint_without_sweeping() {
         assert_eq!(server.resume, resume);
         assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
     }
+}
+
+#[test]
+fn a_failed_runs_checkpoint_narrows_the_half_read_folders() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    // Two folders a run before left half-read, kept with the token they were made under.
+    let stored =
+        vec![ZimbraResume { folder: "2".into(), cursor: "257".into(), sort: 1 }, ZimbraResume { folder: "5".into(), cursor: "300".into(), sort: 2 }];
+    s.mailbox.account_mut(account).unwrap().zimbra.as_mut().unwrap().resume = stored.clone();
+    // The next run finishes the Inbox and stops inside Sent: its last piece narrows the list to
+    // what is still to read, under the token it went on from — which is not moved.
+    let mut end = result(account, "4711");
+    end.errors.push("Couldn't send and receive with the Zimbra server while reading message headers: service.PERM_DENIED".into());
+    end.resume = Some(vec![stored[1].clone()]);
+    apply(&mut s, end);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!(server.token, "4711");
+    assert_eq!(server.resume, [stored[1].clone()]);
+    // A checkpoint that names a folder never left half-read is no narrowing: nothing is taken.
+    let mut forged = result(account, "4711");
+    forged.errors.push("stopped".into());
+    forged.resume = Some(vec![ZimbraResume { folder: "3".into(), cursor: "1".into(), sort: 0 }]);
+    apply(&mut s, forged);
+    assert_eq!(s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap().resume, [stored[1].clone()]);
+    // And an empty one is no checkpoint at all: no run's piece carries it, so it says nothing.
+    let mut none = result(account, "4711");
+    none.errors.push("stopped".into());
+    none.resume = Some(Vec::new());
+    apply(&mut s, none);
+    assert_eq!(s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap().resume, [stored[1].clone()]);
+}
+
+#[test]
+fn a_fresh_folder_named_to_be_read_again_survives_a_checkpoint_that_still_names_it() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    // A run from the saved token begins the Inbox's fresh read and stops there: the folder is
+    // named to be read again, under the token the run went on from.
+    let mut page = result(account, "4711");
+    page.partial = true;
+    page.pages.push(ZimbraMessagePage {
+        folder: "2".into(),
+        messages: vec![mail("257", "2", "Hello", false)],
+        afresh: true,
+        last: false,
+        ..Default::default()
+    });
+    apply(&mut s, page);
+    let again = ZimbraResume { folder: "2".into(), ..Default::default() };
+    assert_eq!(s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap().resume, [again.clone()].as_slice());
+    // The run's checkpoint — its own say of what is still to read — names the folder where it
+    // stopped: the entry survives with the cursor the read reached, and the token does not move.
+    let mut end = result(account, "4711");
+    end.errors.push("Couldn't send and receive with the Zimbra server while reading message headers: service.PERM_DENIED".into());
+    end.resume = Some(vec![ZimbraResume { folder: "2".into(), cursor: "257".into(), sort: 2 }]);
+    apply(&mut s, end);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!(server.token, "4711");
+    assert_eq!(server.resume, [ZimbraResume { folder: "2".into(), cursor: "257".into(), sort: 2 }]);
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
+}
+
+#[test]
+fn a_checkpoint_after_a_fresh_read_to_its_end_lets_the_folders_entry_go() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    // A folder half-read before is still in the saved list; the run also begins the Inbox's
+    // fresh read — and reads it to its end in one page.
+    let prior = ZimbraResume { folder: "300".into(), cursor: "300".into(), sort: 2 };
+    s.mailbox.account_mut(account).unwrap().zimbra.as_mut().unwrap().resume = vec![prior.clone()];
+    let mut page = result(account, "4711");
+    page.partial = true;
+    page.pages.push(ZimbraMessagePage {
+        folder: "2".into(),
+        messages: vec![mail("257", "2", "Hello", false), mail("258", "2", "Later", false)],
+        afresh: true,
+        last: true,
+        ..Default::default()
+    });
+    apply(&mut s, page);
+    assert_eq!(s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap().resume.len(), 2);
+    // The run's checkpoint names only the folder still half-read: the one read to its end leaves
+    // the list — the piece says it is done, by the run's own logic.
+    let mut end = result(account, "4711");
+    end.errors.push("stopped".into());
+    end.resume = Some(vec![prior.clone()]);
+    apply(&mut s, end);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!(server.resume, [prior]);
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
+    assert_eq!(subjects(&s, account, "Projects"), ["Filed"]);
 }
 
 #[test]
@@ -679,13 +773,12 @@ fn a_folder_whose_name_cleans_to_nothing_is_kept_under_its_id() {
 }
 
 #[test]
-fn rules_leave_zimbra_arrivals_alone_but_a_blocked_sender_still_sorts() {
+fn rules_sort_zimbra_arrivals_and_the_move_waits_to_go_up() {
     let (mut s, account) = session();
     s.mailbox.junk_lists_mut(account).blocked.push("zoe@example.org".into());
     first_read(&mut s, account);
     let projects = s.mailbox.folder_by_server(account, "300").unwrap();
-    // A rule that would file Bob's mail into Projects waits for nothing yet: nothing of a
-    // Zimbra account's changes goes up in this part, so no rule sorts its arrivals.
+    // A rule files Bob's mail into Projects, and the move waits to go up with the next run.
     let rule = json!({"name": "File Bob", "account": account, "server": false,
         "conditions": [{"type": "fromContains", "value": "bob"}],
         "actions": [{"type": "moveTo", "value": projects}]});
@@ -707,10 +800,17 @@ fn rules_leave_zimbra_arrivals_alone_but_a_blocked_sender_still_sorts() {
         ..Default::default()
     });
     apply(&mut s, next);
-    // The rule's move didn't happen; the Blocked Senders list still sorts.
-    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later", "Rule arrival"]);
+    // The rule's move was made and waits to go up; the Blocked Senders list still sorts.
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
     assert_eq!(subjects(&s, account, "Junk"), ["Blocked arrival"]);
-    assert_eq!(subjects(&s, account, "Projects"), ["Filed"]);
+    assert_eq!(subjects(&s, account, "Projects"), ["Filed", "Rule arrival"]);
+    let request: ZimbraMailRequest = serde_json::from_value(s.run("sync.zimbraRequest", &json!({"account": account})).unwrap()).unwrap();
+    let moved = s.mailbox.messages.iter().find(|(_, m)| m.subject == "Rule arrival").map(|(id, _)| *id).unwrap();
+    assert!(
+        request.messages.iter().any(|c| matches!(c, MessageChange::Move { message, id, to, .. } if *message == moved && id == "260" && to == "300")),
+        "{:?}",
+        request.messages
+    );
 }
 fn subjects(s: &Session, account: Id, kind_or_name: &str) -> Vec<String> {
     let folder = s.mailbox.folders.iter().find(|f| f.account == account && f.name == kind_or_name).map(|f| f.id).unwrap();
@@ -920,6 +1020,29 @@ fn messages_are_fetched_whole_by_server_id() {
     let hello = s.mailbox.message(hello).unwrap();
     assert!(hello.body.text.contains("The whole text"));
     assert_eq!(hello.flag, FlagStatus::None);
+}
+
+#[test]
+fn a_change_made_here_goes_up_and_is_settled_by_its_answer() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    let hello = s.mailbox.messages.values().find(|m| m.subject == "Hello").map(|m| m.id).unwrap();
+    s.run("mail.markRead", &json!({"ids": [hello]})).unwrap();
+    assert!(crate::cmd::account::unpushed(&s, account) > 0);
+    let request = zimbra_mail_request(&s, account).unwrap();
+    let change = request.messages.iter().find(|c| c.id() == "257").cloned().unwrap();
+    assert!(matches!(&change, mailcraft_model::sync::MessageChange::Update { read: Some(true), .. }));
+    let mut answered = result(account, "4711");
+    answered.messages = vec![mailcraft_model::sync::MessageChangeDone {
+        change,
+        outcome: mailcraft_model::sync::MessageOutcome::Done { categories: None, flag: None, folder: String::new(), id: String::new() },
+        there: None,
+    }];
+    (answered.token, answered.whole, answered.resume) = ("4712".into(), true, Some(Vec::new()));
+    let said = apply(&mut s, answered);
+    assert_eq!(said["pushed"], 1);
+    assert_eq!(crate::cmd::account::unpushed(&s, account), 0);
+    assert!(zimbra_mail_request(&s, account).unwrap().messages.is_empty());
 }
 
 /// A message larger than is taken is passed over, in later sessions too (#3129), and named once.

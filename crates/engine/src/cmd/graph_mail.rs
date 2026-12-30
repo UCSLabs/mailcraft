@@ -763,7 +763,7 @@ pub(super) fn changes_done(
 }
 
 /// Take in what became of one change. Answers what to tell the owner, when there is something.
-fn change_done(
+pub(super) fn change_done(
     mb: &mut Mailbox,
     account: Id,
     change: &FolderChange,
