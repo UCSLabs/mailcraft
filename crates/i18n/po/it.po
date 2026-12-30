@@ -6437,8 +6437,9 @@ msgstr "Fatto: {n} nuovi"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
+#, fuzzy
 msgid "Dot for new mail"
-msgstr ""
+msgstr "Punto per nuova posta"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -14445,8 +14446,9 @@ msgstr "Note"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
+#, fuzzy
 msgid "Nothing"
-msgstr ""
+msgstr "Niente"
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -18592,8 +18594,9 @@ msgstr "Indicare quale promemoria (`event` e `occurrence`), oppure `all`"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
-msgstr ""
+msgstr "Indica quale: `newMail` o `reminders` (true o false), oppure `taskbar` (`off`, `dot` o `count`)"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -21532,8 +21535,9 @@ msgstr "Attività:"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
+#, fuzzy
 msgid "Taskbar icon"
-msgstr ""
+msgstr "Icona sulla barra delle applicazioni"
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -26900,8 +26904,9 @@ msgstr "Da leggere"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
+#, fuzzy
 msgid "Unread count"
-msgstr ""
+msgstr "Numero di messaggi da leggere"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -28743,8 +28748,9 @@ msgstr "`notice` è installsItself o didntStart"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "`taskbar` is `off`, `dot` or `count`"
-msgstr ""
+msgstr "`taskbar` è `off`, `dot` o `count`"
 
 #. interface
 #: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs

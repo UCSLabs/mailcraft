@@ -6449,8 +6449,9 @@ msgstr "Tamamlandı: {n} yeni"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
+#, fuzzy
 msgid "Dot for new mail"
-msgstr ""
+msgstr "Yeni posta için nokta"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -14471,8 +14472,9 @@ msgstr "Notlar"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
+#, fuzzy
 msgid "Nothing"
-msgstr ""
+msgstr "Hiçbir şey"
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -18630,8 +18632,9 @@ msgstr "Hangi anımsatıcı (`event` ve `occurrence`) ya da `all` olduğunu beli
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
-msgstr ""
+msgstr "Hangisi olduğunu belirtin: `newMail` veya `reminders` (true veya false) ya da `taskbar` (`off`, `dot` veya `count`)"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -21579,8 +21582,9 @@ msgstr "Görev:"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
+#, fuzzy
 msgid "Taskbar icon"
-msgstr ""
+msgstr "Görev çubuğu simgesi"
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -26954,8 +26958,9 @@ msgstr "Okunmamış"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
+#, fuzzy
 msgid "Unread count"
-msgstr ""
+msgstr "Okunmamış sayısı"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -28804,8 +28809,9 @@ msgstr "`notice` değeri installsItself veya didntStart olmalıdır"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "`taskbar` is `off`, `dot` or `count`"
-msgstr ""
+msgstr "`taskbar`, `off`, `dot` veya `count` olur"
 
 #. interface
 #: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs
