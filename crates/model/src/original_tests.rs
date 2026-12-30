@@ -206,6 +206,12 @@ fn a_mailbox_kept_in_a_file_holds_originals_in_memory_within_its_cap() {
         last = id;
     }
     assert!(!add(&mut mb, Original::new(vec![b'x'; 1]).unwrap()).1);
+    // A copy of a message whose original is stored holds no more of it in memory: it keeps it.
+    let first = *mb.messages.keys().next().unwrap();
+    let copy = Message { id: 0, ..mb.message(first).unwrap().clone() };
+    assert!(copy.has_original());
+    let copy = mb.add_message(copy).unwrap();
+    assert!(mb.message(copy).unwrap().has_original());
     // Saved, one goes from memory: room for another.
     Arc::make_mut(mb.messages.get_mut(&last).unwrap()).original = Some(Original { data: Arc::default(), kept: Some(stored) });
     assert!(add(&mut mb, Original::new(vec![b'x'; 1]).unwrap()).1);

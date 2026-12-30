@@ -100,7 +100,7 @@ fn read(bytes: &[u8], mut walk: Walk) -> Option<Message> {
     let mut message = Message::default();
     read_headers(&headers, &mut message);
     walk.part(&headers, body, 0, Parent::None);
-    if walk.too_long || walk.tnef_text.as_ref().is_some_and(|t| t.len() > walk.text_room) {
+    if walk.too_long {
         return None;
     }
     // The HTML is read once: its text (when there is no plain part to use) and the words it hides.
@@ -111,6 +111,9 @@ fn read(bytes: &[u8], mut walk: Walk) -> Option<Message> {
         && walk.text.as_deref().is_none_or(|t| t.trim().is_empty())
         && let Some(text) = walk.tnef_text.take()
     {
+        if text.len() > walk.text_room {
+            return None;
+        }
         walk.text = Some(text);
     }
     message.body.text = match (walk.text, html_text) {

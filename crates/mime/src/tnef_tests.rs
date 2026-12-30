@@ -70,6 +70,10 @@ fn its_text_is_the_body_only_when_the_message_has_none() {
         Writer::new().message_props(&[Prop::Unicode(0x1000, "Text from inside\r\nline two".into())]).file("a.txt", "text/plain", b"a").finish();
     let m = parse(&message(None, "application/ms-tnef", "winmail.dat", &stream));
     assert_eq!(m.body.text, "Text from inside\nline two");
+    // (Which counts towards the most text that is read only where it is the message's.)
+    let within = |own: Option<&str>| crate::parse_within(&message(own, "application/ms-tnef", "winmail.dat", &stream), 24);
+    assert!(within(None).is_none());
+    assert_eq!(within(Some("The message's own text.")).unwrap().body.text.trim_end(), "The message's own text.");
     let m = parse(&message(Some("The message's own text."), "application/ms-tnef", "winmail.dat", &stream));
     assert_eq!(m.body.text.trim(), "The message's own text.");
 }

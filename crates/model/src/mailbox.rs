@@ -3407,7 +3407,9 @@ impl Mailbox {
         // Within what the mailbox keeps of originals in all (#30). Not of a message kept
         // Encrypted, whose bytes are all it holds: refused, never kept as only its note (CodeRabbit
         // on #1116).
-        if m.original.as_ref().is_some_and(|o| !self.room_for_original(o.size())) {
+        if let Some(takes) = m.original.as_ref().map(|o| self.messages.original_takes(o))
+            && !self.room_for_original(takes)
+        {
             if m.sealed_draft {
                 return Err(ModelError::Invalid("this mailbox has no room left for another Encrypted message".into()));
             }
