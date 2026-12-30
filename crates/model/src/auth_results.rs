@@ -246,9 +246,7 @@ fn is_accounts_hop(account: &Account, value: &str) -> bool {
 /// [`MAX_DELIVERY_HOPS`] hops to the store nothing more is read: each is read whole. Mail this
 /// version did not split ([`Message::hops_kept`]) is never believed: a version before may have
 /// put the server's own hop in the block and left a sender's on the message (one too long for
-/// its block, for one), and which it did can't be told. Mail whose header the reader could not
-/// keep whole ([`Message::headers_cut`]) is never believed either: a result's place can't be
-/// relied on then.
+/// its block, for one), and which it did can't be told.
 fn above_intake(m: &Message) -> bool {
     if !m.hops_kept {
         return false;
@@ -625,8 +623,11 @@ fn named_run<'a>(account: Option<&Account>, m: &'a Message, for_failure: bool) -
     let account = account?;
     let named = account.trusted_servers();
     // (Mail split by a version that may have lost where a run of them ended, as in
-    // [`provider_block`].)
-    if (m.uid == 0 && m.server.is_none()) || named.is_empty() || !m.results_ends_kept {
+    // [`provider_block`].) A message some of whose header lines were left out as it was read
+    // ([`Message::headers_cut`]) never vouches, whichever way the server is known (as [`own_results`]
+    // has it for the account's own): the line left out may be the named server's hop or its word
+    // that the sender failed. A failure is still read, so padding a message takes no warning away.
+    if (m.uid == 0 && m.server.is_none()) || named.is_empty() || !m.results_ends_kept || (m.headers_cut && !for_failure) {
         return None;
     }
     let headers = || m.headers.iter().take(MAX_HEADERS_READ);
@@ -1031,7 +1032,10 @@ pub fn failed_check<'a>(to: impl Into<Receiver<'a>>, m: &Message) -> Option<Fail
         // when they are read as one. Of the failures left, the gravest is told.)
         let judged = block.first().is_some_and(|top| clauses(top).0.iter().filter_map(|words| result(words)).any(|(method, _)| method == "dmarc"));
         let failures = block.iter().filter_map(|value| failed_in(to, m, &clauses(value).0, named));
-        return failures.filter(|failed| !judged || *failed != Failed::Spf).min();
+        // A placed DMARC verdict on top lets a lower SPF failure go, but only for the account's own
+        // block: on a named run (unplaced, hostile) an SPF failure must stand, as the ordinary path
+        // keeps it with `dmarc_said && !named`, or padding a named message would drop its warning.
+        return failures.filter(|failed| named || !judged || *failed != Failed::Spf).min();
     }
     failed_in(to, m, &block.iter().flat_map(|value| clauses(value).0).collect::<Vec<_>>(), named)
 }

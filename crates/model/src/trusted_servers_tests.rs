@@ -3,7 +3,7 @@
 //! A server the owner names (#2198): a mail filter that receives the mail before the account's own
 //! server, whose verdict is believed above its own hop. Invented hosts and addresses.
 
-use crate::auth_results::{Failed, dkim_passed, failed_check, summary, vouched};
+use crate::auth_results::{Failed, dkim_passed, dkim_passed_by_own_server, failed_check, summary, vouched};
 use crate::headers::split;
 use crate::{Account, AccountKind, Address, MAX_TRUSTED_SERVERS, Mailbox, Message, Security, Server, TrustedServerProblem, clean_trusted_servers};
 
@@ -647,4 +647,74 @@ fn the_named_path_reads_a_receiver_as_it_reads_the_account() {
     // A genuine failure reads the same through either.
     let failed = message(vec![own_hop(), result(NAMED, DMARC_FAIL), filter_hop()]);
     assert_eq!(failed_check(mailbox.receiver(1), &failed), Some(Failed::Dmarc));
+}
+
+/// #3289 review, gap 1: a message some of whose header lines were left out as it was read
+/// (`headers_cut`) never vouches through a named server either. The missing line may be the named
+/// server's hop or its word that the sender failed. `own_results` already blocks this for the
+/// account's own server; `named_run` must do the same for a vouching read, while a failure the run
+/// reports is still warned of so that padding a message takes no warning away.
+#[test]
+fn a_named_run_does_not_vouch_on_a_message_with_header_lines_left_out() {
+    let named = account(&[NAMED]);
+    let whole = message(vec![own_hop(), result(NAMED, DMARC), filter_hop()]);
+    assert!(pass(&named, &whole), "the well-placed run vouches when read whole");
+    let cut = Message { headers_cut: true, ..whole.clone() };
+    assert!(!pass(&named, &cut), "cut, it does not vouch");
+    assert_eq!(summary(Some(&named), &cut).and_then(|found| found.dmarc), None);
+    // A failure the run reports is still read, cut or not.
+    let failed = Message { headers_cut: true, ..message(vec![own_hop(), result(NAMED, DMARC_FAIL), filter_hop()]) };
+    assert_eq!(failed_check(Some(&named), &failed), Some(Failed::Dmarc));
+}
+
+/// #3289 review, gap 2 (malard's third point in the cut branch): a named run whose top header has a
+/// DMARC pass and a lower one an SPF failure must read the same cut and uncut. The per-header
+/// `.min()` path for cut mail drops a lower SPF failure under a top DMARC verdict only for the
+/// account's own placed block; on an unplaced named run the failure must stand, as the ordinary
+/// path keeps it with `dmarc_said && !named`, or padding a message would take the warning away.
+#[test]
+fn a_named_spf_failure_under_a_dmarc_pass_reads_the_same_cut_and_uncut() {
+    let named = account(&[NAMED]);
+    let spf_fail = "spf=fail smtp.mailfrom=sender.example";
+    let m = message(vec![own_hop(), result(NAMED, DMARC), result(NAMED, spf_fail), filter_hop()]);
+    let cut = Message { headers_cut: true, ..m.clone() };
+    assert_eq!(failed_check(Some(&named), &cut), failed_check(Some(&named), &m), "cut and uncut agree");
+    assert_eq!(failed_check(Some(&named), &cut), Some(Failed::Spf));
+}
+
+/// The account's own server's hop as it takes the mail in from the sender (not from the filter).
+fn own_intake() -> (String, String) {
+    h(
+        "Received",
+        "from out.sender.example (out.sender.example [198.51.100.9]) by imap.mail.example (Postfix) with ESMTPS id 3; Tue, 1 Dec 2026 10:00:00 +0000",
+    )
+}
+
+/// malard's first point (#3289 review): with a filter also named, the account's own server writing
+/// more than one header above its intake hop is still read exactly as on main
+/// (`above_intake_with_id_of`). The named feature takes over only when the own server's word is not
+/// the topmost, so naming a filter must not change this reading.
+#[test]
+fn the_accounts_own_two_headers_above_intake_read_as_on_main_with_a_filter_named() {
+    let own = "mx.mail.example";
+    let m = message(vec![result(own, SPF), result(own, DKIM), own_intake()]);
+    assert_eq!(summary(Some(&account(&[NAMED])), &m), summary(Some(&account(&[])), &m), "a named filter changes nothing here");
+    let found = summary(Some(&account(&[NAMED])), &m).unwrap();
+    assert_eq!((found.spf.as_deref(), found.dkim_domain.as_deref()), (Some("pass"), Some("sender.example")));
+}
+
+/// malard's second point (#3289 review): one-click unsubscribe reads only the account's own
+/// server's block (`dkim_passed_by_own_server`), never a named server's. With the own server's two
+/// headers above its intake it finds the signature in the second; when only the named server
+/// reports the signature it finds nothing, though the general `dkim_passed` (which the named
+/// feature feeds) does see it.
+#[test]
+fn own_server_dkim_is_read_for_unsubscribe_but_a_named_servers_is_not() {
+    let named = account(&[NAMED]);
+    let own = "mx.mail.example";
+    let own_block = message(vec![result(own, SPF), result(own, DKIM), own_intake()]);
+    assert_eq!(dkim_passed_by_own_server(Some(&named), &own_block), [("sender.example".to_string(), Some("abcd".to_string()))]);
+    let named_only = message(vec![own_hop(), result(NAMED, DKIM), filter_hop()]);
+    assert!(dkim_passed_by_own_server(Some(&named), &named_only).is_empty(), "unsubscribe never trusts a named server's signature");
+    assert_eq!(dkim_passed(Some(&named), &named_only), [("sender.example".to_string(), Some("abcd".to_string()))]);
 }
