@@ -270,12 +270,13 @@ fn an_archive_that_can_not_be_read_whole_tells_in_the_end() {
     let messages = gone(&s, archive);
     took(&mut s, archive, EwsMailResult { messages, partial: true, ..piece(archive) });
     let mut told = Vec::new();
-    for _ in 0..4 {
+    // (Not counted: a run that a busy server cut short as well.)
+    for busy_for in [None, None, Some(7), None, None] {
         ask(&mut s, archive, true);
-        let said = took(&mut s, archive, EwsMailResult { blocked: vec!["INBOX".into()], ..piece(archive) });
+        let said = took(&mut s, archive, EwsMailResult { blocked: vec!["INBOX".into()], busy_for, ..piece(archive) });
         told.push(errors(&said).contains(&NO_FLAG));
     }
-    assert_eq!(told, [false, false, true, false]);
+    assert_eq!(told, [false, false, false, true, false]);
 }
 
 /// The server was too busy before the folder the message was moved to could be read: its change waits for

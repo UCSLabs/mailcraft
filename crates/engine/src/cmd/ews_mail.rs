@@ -833,8 +833,10 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     // a page that couldn't be read or taken in. A change of the owner's the server refused is
     // said, but is no failed read (#1834 review); the window judges a read by this too.
     let read_failed = !result.errors.is_empty() || result.auth_refused || !result.blocked.is_empty() || cut || left_out > 0;
-    // (Nor is a run that a busy server cut short: the folders after that weren't read, #3544.)
-    let archive_clean = archive && !read_failed && !result.stopped && result.busy_for.is_none();
+    // (A run that a busy server cut short is as one that was stopped: the folders after that weren't
+    // read, #3544.)
+    let stopped = result.stopped || result.busy_for.is_some();
+    let archive_clean = archive && !read_failed && !stopped;
     let read = if result.partial { None } else { s.ews_run_read.remove(&account) }.unwrap_or_default();
     let all = !result.partial && s.ews_run_all.remove(&account);
     // What was changed here of messages another program moved (#3544).
@@ -843,7 +845,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
             ews_moved::Read::Every
         } else if archive_clean && !run_cut && !read.is_empty() {
             ews_moved::Read::Archive
-        } else if all && !result.stopped && (run_cut || (read_failed && !read.is_empty())) {
+        } else if all && !stopped && (run_cut || (read_failed && !read.is_empty())) {
             ews_moved::Read::InPart
         } else {
             ews_moved::Read::Few
