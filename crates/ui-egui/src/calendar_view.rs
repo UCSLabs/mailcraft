@@ -2095,10 +2095,10 @@ fn connect_notice(app: &mut MailApp, ui: &mut Ui) {
     }
 }
 
-/// A line under the header: `text`, and the button `action` (told apart by `salt`) at its end.
+/// A line under the header: `text`, and the button `action` (told apart by `name`) at its end.
 /// With `marked` a mark in the colour of a warning, so the line isn't taken for a heading. Where
 /// the button is, and what was done to it.
-fn notice_strip(ui: &mut Ui, text: &str, action: &str, salt: &str, marked: bool) -> (Rect, egui::Response) {
+fn notice_strip(ui: &mut Ui, text: &str, action: &str, name: &str, marked: bool) -> (Rect, egui::Response) {
     let t = Tokens::get(ui.ctx());
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
     let p = ui.painter().clone();
@@ -2109,7 +2109,7 @@ fn notice_strip(ui: &mut Ui, text: &str, action: &str, salt: &str, marked: bool)
     }
     let wide = text_w(ui, action, medium(12.0)) + 26.0;
     let button = Rect::from_min_size(pos2(r.max.x - 12.0 - wide, r.center().y - 11.0), vec2(wide, 22.0));
-    let resp = ui.interact(button, ui.scope_id().with(salt), Sense::click());
+    let resp = ui.interact(button, ui.scope_id().with(name), Sense::click());
     let fill = if resp.is_pointer_button_down_on() {
         t.pressed
     } else if resp.hovered() {
