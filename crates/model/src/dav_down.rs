@@ -198,6 +198,9 @@ pub struct DavAsk {
     /// The settings the read is made under ([`crate::DavServer::identity`]), handed back in the
     /// download: one read under settings that have changed since is not taken in.
     pub server: String,
+    /// Ask which addresses are the owner's own, besides ([`DavDownload::own_addresses`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_addresses: bool,
     /// The collections already known, with their state: only those that have a calendar here.
     pub collections: Vec<DavAskCollection>,
     /// The mailbox has no room for another calendar: a listing reads only `collections`, never
@@ -288,8 +291,11 @@ impl std::fmt::Debug for DavDelete {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DavGone {
-    /// Deleted (or it was gone already: 404, 410).
+    /// Deleted.
     Deleted,
+    /// It had nothing there (404, 410): gone already, or a server out of order. Its calendar is
+    /// read whole, which says which.
+    Missing,
     /// It changed there since it was read (412): it stays, and is read again.
     Changed,
     /// It won't delete it (403 and the like): it stays, and is read again.
@@ -487,6 +493,9 @@ pub enum DavProblem {
     /// The server answered some requests with errors (or answers that are none): what it holds
     /// may be out of date here. Asked again at the next run.
     ServerErrors,
+    /// The server names only part of what a calendar or an address book holds at a time, and the
+    /// rest couldn't be had: some of it is missing here.
+    CutShort,
     /// The mailbox holds as much from this server as it may (events, their text, or calendars):
     /// what is over is not taken in. Said by the engine, never by a host.
     Full,
@@ -528,6 +537,10 @@ pub struct DavDownload {
     pub deleted: Vec<DavDeleted>,
     /// What became of the documents the request gave to be put over ([`DavAsk::updates`]).
     pub updated: Vec<DavUpdated>,
+    /// The mail addresses the server knows who is signed in by ([`DavAsk::own_addresses`]); none when
+    /// it didn't answer, and an empty list when it did and there are none to go by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_addresses: Option<Vec<String>>,
 }
 
 impl std::fmt::Debug for DavDownload {

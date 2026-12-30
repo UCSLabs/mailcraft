@@ -46,12 +46,22 @@ pub struct Quirks {
     pub sogo_plain_in_home: bool,
     /// A sync answers at most this many changes, then `507` for the collection.
     pub page_size: Option<usize>,
+    /// A listing (`PROPFIND` Depth 1 of a collection, `calendar-query`) names at most this many
+    /// members, then `507` for the collection (RFC 4791 §7.8: `number-of-matches-within-limits`).
+    pub listing_size: Option<usize>,
     /// Every sync token but the empty one is unknown (`valid-sync-token`).
     pub token_expiry: bool,
     /// The 401 has no `DAV` header: a web front that is not a DAV server.
     pub bare_401: bool,
     /// A `PUT` answers without an `ETag` (RFC 4791 §5.3.4: the server may change what it stored).
     pub no_put_etag: bool,
+    /// What `calendar-user-address-set` of the principal holds; empty: the server hasn't it.
+    pub user_addresses: Vec<String>,
+    /// Its `calendar-user-type`; empty: not said.
+    pub user_type: String,
+    /// It signs in with Digest (RFC 7616) and not with Basic, as Baïkal does (#3373); a nonce is good
+    /// for this many requests, and then too old (`stale=true`).
+    pub digest: Option<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -96,6 +106,8 @@ struct State {
     next_etag: u64,
     violations: Vec<String>,
     seen: Vec<Seen>,
+    /// The Digest counts taken, each with its nonce and client nonce.
+    counts: Vec<[String; 3]>,
     writes: usize,
 }
 
@@ -141,6 +153,7 @@ impl StandIn {
             next_etag: 1,
             violations: Vec::new(),
             seen: Vec::new(),
+            counts: Vec::new(),
             writes: 0,
         };
         Ok(Self { origin: parsed, trusted, state: Mutex::new(state) })
@@ -158,7 +171,7 @@ impl StandIn {
     /// An endpoint on this server with its credential (the account's own origin, as the settings
     /// would have it).
     pub fn endpoint(&self) -> crate::request::Endpoint {
-        crate::request::Endpoint::new(self.trusted.clone(), Some(self.credential()))
+        crate::request::Endpoint::new(self.trusted.clone(), Some(self.credential().into()))
     }
     /// Sets the quirks.
     pub fn set_quirks(&self, quirks: Quirks) {
@@ -302,6 +315,51 @@ impl HttpExchange for StandIn {
     }
 }
 
+/// What a Digest `Authorization` came to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Signed {
+    In,
+    /// The password is right, the nonce one given before.
+    TooOld,
+    No,
+}
+
+/// The nonce that is good now: another one after every `uses` requests that were signed in.
+fn nonce(s: &State, uses: usize) -> String {
+    format!("n{}", s.seen.iter().filter(|seen| seen.authorized).count().checked_div(uses).unwrap_or(0))
+}
+
+/// Whether the `Authorization` of `request` is a Digest one made with the password for this very
+/// request, and with a nonce count that wasn't used before.
+fn digest(s: &mut State, uses: usize, request: &HttpRequest) -> Signed {
+    use crate::login::{challenges, md5};
+    let sent = challenges(request.field("authorization").unwrap_or(""));
+    let get = |name: &str| {
+        sent.first().filter(|c| c.is_digest()).and_then(|c| c.params.iter().find(|(have, _)| have == name)).map_or("", |(_, value)| value.as_str())
+    };
+    let target = request.url().strip_prefix(s.host.as_str()).unwrap_or("");
+    let who = md5(&format!("{}:dav:{}", s.user, s.password));
+    let what = md5(&format!("{}:{target}", request.method().as_str()));
+    let right = md5(&format!("{who}:{}:{}:{}:auth:{what}", get("nonce"), get("nc"), get("cnonce")));
+    let count = ["nonce", "cnonce", "nc"].map(|name| get(name).to_owned());
+    if get("response") != right
+        || get("qop") != "auth"
+        || get("uri") != target
+        || get("username") != s.user
+        || get("realm") != "dav"
+        || get("opaque") != "o"
+    {
+        Signed::No
+    } else if get("nonce") != nonce(s, uses) {
+        Signed::TooOld
+    } else if s.counts.contains(&count) {
+        Signed::No
+    } else {
+        s.counts.push(count);
+        Signed::In
+    }
+}
+
 impl StandIn {
     /// Answers one request.
     pub fn handle(&self, request: &HttpRequest) -> HttpResponse {
@@ -312,7 +370,8 @@ impl StandIn {
         let path = if on_origin { self.origin.path(&url).unwrap_or_default() } else { String::new() };
         let sent = request.field("authorization");
         let expected = Secret::basic(&s.user, &s.password).unwrap_or_else(|_| Secret::new(""));
-        let authorized = sent == Some(expected.expose());
+        let signed = s.quirks.digest.map(|uses| digest(&mut s, uses, request));
+        let authorized = signed.map_or(sent == Some(expected.expose()), |signed| signed == Signed::In);
         s.seen.push(Seen { method: request.method().as_str().into(), path: path.clone(), authorized, credential: sent.is_some() });
         if !on_origin {
             return HttpResponse::new(421, Vec::new());
@@ -321,7 +380,17 @@ impl StandIn {
             return HttpResponse::new(301, Vec::new()).with_field("Location", layout.root);
         }
         if !authorized {
-            let mut r = HttpResponse::new(401, Vec::new()).with_field("WWW-Authenticate", "Basic realm=\"dav\", charset=\"UTF-8\"");
+            let mut r = HttpResponse::new(401, Vec::new());
+            r = match (s.quirks.digest, signed) {
+                (Some(uses), Some(signed)) => {
+                    let stale = if signed == Signed::TooOld { ", stale=true" } else { "" };
+                    r.with_field(
+                        "WWW-Authenticate",
+                        &format!("Digest realm=\"dav\", qop=\"auth\", nonce=\"{}\", opaque=\"o\"{stale}", nonce(&s, uses)),
+                    )
+                }
+                _ => r.with_field("WWW-Authenticate", "Basic realm=\"dav\", charset=\"UTF-8\""),
+            };
             if !s.quirks.bare_401 {
                 r = r.with_field("DAV", DAV_HEADER);
             }
@@ -440,6 +509,10 @@ fn value(res: &Res, s: &State, layout: &Layout, ns: &str, name: &str) -> Option<
         (DAV, "sync-token", Res::Coll(c)) if !s.quirks.no_sync_collection => token(c.rev),
         (DAV, "current-user-principal", _) => url(layout.principal),
         (CALDAV, "calendar-home-set", Res::Principal) => url(layout.cal_home),
+        (CALDAV, "calendar-user-address-set", Res::Principal) if !s.quirks.user_addresses.is_empty() => {
+            s.quirks.user_addresses.iter().map(|a| format!("<d:href>{}</d:href>", escape(a))).collect()
+        }
+        (CALDAV, "calendar-user-type", Res::Principal) if !s.quirks.user_type.is_empty() => escape(&s.quirks.user_type),
         (CARDDAV, "addressbook-home-set", Res::Principal) if !s.quirks.google => url(layout.card_home),
         (CALDAV, "supported-calendar-component-set", Res::Coll(c)) if !c.address_book => {
             if c.tasks_only { "<c:comp name=\"VTODO\"/>" } else { "<c:comp name=\"VEVENT\"/><c:comp name=\"VTODO\"/>" }.into()
@@ -539,11 +612,20 @@ fn propfind(s: &mut State, layout: &Layout, request: &HttpRequest, path: &str) -
             Res::Root => vec![Res::Principal],
             _ => Vec::new(),
         };
-        for child in &children {
+        let limit = s.quirks.listing_size.filter(|_| matches!(res, Res::Coll(_))).unwrap_or(children.len());
+        for child in children.iter().take(limit) {
             out.push_str(&response_for(s, layout, child, &want));
+        }
+        if children.len() > limit {
+            out.push_str(&cut_short(s, layout, &res));
         }
     }
     multistatus(&out, "")
+}
+
+/// What an answer that is cut short ends with: `507` for the collection asked.
+fn cut_short(s: &State, layout: &Layout, res: &Res) -> String {
+    format!("<d:response><d:href>{}</d:href><d:status>{}</d:status></d:response>", escape(&href_for(s, &path_of(layout, res))), status_line(507))
 }
 
 fn hrefs_of(body: &Node) -> Vec<String> {
@@ -703,7 +785,8 @@ fn report_inner(s: &State, layout: &Layout, request: &HttpRequest, path: &str, v
         let bounds = match range {
             None => None,
             Some(r) => {
-                let a = r.attribute("start").and_then(utc);
+                // (Without a start: from the first there is.)
+                let a = r.attribute("start").or(r.attribute("end").map(|_| "00010101T000000Z")).and_then(utc);
                 let b = r.attribute("end").map(utc);
                 match (a, b) {
                     (Some(a), None) => Some((a, None)),
@@ -715,13 +798,19 @@ fn report_inner(s: &State, layout: &Layout, request: &HttpRequest, path: &str, v
                 }
             }
         };
+        let (mut named, limit) = (0usize, s.quirks.listing_size.unwrap_or(usize::MAX));
         for (n, m) in coll.members.iter().filter(|_| depth == "1" && events) {
             let fits = match (inner.is_some(), bounds) {
                 (true, Some((a, b))) => overlaps(&m.body, a, b),
                 (true, None) => has_event(&m.body),
                 (false, _) => true,
             };
+            if fits && named >= limit {
+                out.push_str(&cut_short(s, layout, &Res::Coll(coll)));
+                break;
+            }
             if fits {
+                named += 1;
                 out.push_str(&response_for(s, layout, &Res::Member(coll, n, m), &want));
             }
         }
@@ -790,11 +879,7 @@ fn sync(s: &State, layout: &Layout, coll: &Coll, body: &Node, want: &[(String, S
         }
     }
     if truncated {
-        out.push_str(&format!(
-            "<d:response><d:href>{}</d:href><d:status>{}</d:status></d:response>",
-            escape(&href_for(s, &path_of(layout, &Res::Coll(coll)))),
-            status_line(507)
-        ));
+        out.push_str(&cut_short(s, layout, &Res::Coll(coll)));
     }
     multistatus(&out, &format!("<d:sync-token>{}</d:sync-token>", token(end)))
 }
