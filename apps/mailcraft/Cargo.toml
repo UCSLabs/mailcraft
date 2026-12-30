@@ -225,8 +225,9 @@ ksni = { version = "0.4", default-features = false, features = ["zruntime", "blo
 # on these systems: read from the XDG desktop portal's settings over the session's D-Bus, and
 # followed as it changes (`desktop_theme.rs`, #73). Already in the tree (the Secret Service store's,
 # the tray's): the client side on its own runtime, nothing more. 6.9 at least: before it, one
-# message with an unknown header field cut the program off from the bus (RUSTSEC-2026-0724).
-zbus = { version = "6.9", default-features = false, features = ["default-rt", "proxy"] }
+# message with an unknown header field cut the program off from the bus (RUSTSEC-2026-0724), and before 6.10 one
+# message could also use up its memory (RUSTSEC-2026-0740).
+zbus = { version = "6.10", default-features = false, features = ["default-rt", "proxy"] }
 # The next signal of a zbus stream (`StreamExt`). Already in the tree (zbus's users'), MIT OR Apache-2.0.
 futures-util = { version = "0.3", default-features = false }
 

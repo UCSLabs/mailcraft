@@ -29,7 +29,7 @@ use crate::{
 #[cfg(test)]
 pub(crate) use bulk::{MOVE_EACH_CALLS, WAITING_SCANS};
 pub use followup::{FollowUp, FollowUpsSettled, MAX_FOLLOW_UP_AHEAD, PendingFollowUp};
-pub use snooze::{MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, Settled, Snooze};
+pub use snooze::{KeptSnooze, MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, Settled, Snooze};
 
 /// Deepest a folder tree may nest (a hostile file could otherwise chain folders without end).
 const MAX_DEPTH: usize = 32;
@@ -913,6 +913,9 @@ pub struct Account {
     /// or another language makes no second one. `None` until the first message is snoozed.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub snoozed_folder: Option<Id>,
+    /// Snoozes of mail that comes down from the server afresh ([`Mailbox::keep_snoozes`], #949).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub snoozes_kept: Vec<KeptSnooze>,
     /// The account's server turned its sign-in down, or the sign-in ran out (#1556): its mail
     /// stops arriving until the owner signs in again, and the window says so (Account Problems,
     /// and beside the account in the folder pane) until a sign-in goes through. One mark for
@@ -1678,7 +1681,20 @@ impl MailIdentity {
 
     /// Whether `m` is the mail this was taken from (a mail with no date is never known again).
     pub fn fits(&self, m: &Message) -> bool {
-        self.date != 0 && *self == MailIdentity::of(m)
+        self.is_mail(m, None)
+    }
+
+    /// Whether `m` is the mail this was taken from: the one rule for handing on what only this
+    /// computer knows of a message, its Return time (#949). `same_id` is what the Message-IDs say:
+    /// the same, two different ones, or nothing (`None`: one of the two has none), when it takes a
+    /// date to tell. The same Message-ID alone is never enough: a sender chooses it.
+    pub fn is_mail(&self, m: &Message, same_id: Option<bool>) -> bool {
+        same_id.unwrap_or(self.date != 0) && *self == MailIdentity::of(m)
+    }
+
+    /// What two Message-IDs say, for [`MailIdentity::is_mail`].
+    pub fn same_id(a: &str, b: &str) -> Option<bool> {
+        (!a.is_empty() && !b.is_empty()).then_some(a == b)
     }
 }
 
@@ -3532,8 +3548,22 @@ impl Mailbox {
     }
 
     /// [`Mailbox::move_message_anyway`]; `waits`: what waited for `id` when the command that
-    /// moves it started ([`Mailbox::move_each`]).
+    /// moves it started ([`Mailbox::move_each`]). A move that is refused ends nothing that being
+    /// moved on ends: the mark of snoozed mail that came back (#949), the rules that wait.
     fn move_anyway(&mut self, id: Id, folder: Id, waits: Waits) -> Result<(), ModelError> {
+        let was = self.message(id).map(|m| (m.folder, m.snooze, m.returned, m.rules_waiting.clone()));
+        let moved = self.move_now(id, folder, waits);
+        if moved.is_err()
+            && let Some((was_in, snooze, returned, rules)) = was
+            && self.message(id).is_some_and(|m| m.folder == was_in && (m.snooze, m.returned, &m.rules_waiting) != (snooze, returned, &rules))
+        {
+            let m = self.message_mut(id)?;
+            (m.snooze, m.returned, m.rules_waiting) = (snooze, returned, rules);
+        }
+        moved
+    }
+
+    fn move_now(&mut self, id: Id, folder: Id, waits: Waits) -> Result<(), ModelError> {
         let (account, remote, holds_only) = {
             let f = self.folder(folder).ok_or(not_found("folder", folder))?;
             (f.account, f.remote.clone(), f.holds_only)
@@ -3563,11 +3593,11 @@ impl Mailbox {
         if self.is_imap_outbox(folder) && m.only_a_part_here() {
             return Err(invalid(not_downloaded_yet(&subject_said(m))));
         }
-        if m.snooze.is_some_and(|z| z.returning) {
-            // Moved by someone: the return the server was to make isn't in flight any more (#949).
-            if let Some(z) = self.message_mut(id)?.snooze.as_mut() {
-                z.returning = false;
-            }
+        if m.snooze.is_some_and(|z| !z.waiting()) {
+            // It came back and is moved on, or deleted: its owner has dealt with it, so its mark
+            // and its place on top end, and no return is in flight any more (#949). (The return
+            // itself is marked after its move.)
+            self.message_mut(id)?.snooze = None;
         }
         let m = self.message(id).ok_or(not_found("message", id))?;
         if m.returned > 0 {
