@@ -116,6 +116,9 @@ pub struct Down {
     pub left: usize,
     /// The new messages, in the order they came.
     pub(crate) came: Vec<Id>,
+    /// New here but not new mail: of a folder's first round, or one read afresh
+    /// ([`crate::Session::filled`]).
+    pub filled: Vec<Id>,
     /// The clock the rules run by on what arrives ([`Session::rule_clock`](crate::Session::rule_clock));
     /// without one, this computer's.
     pub clock: Option<mailcraft_model::RuleClock>,
@@ -238,6 +241,8 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     };
     // The server's copies of messages being moved out of the account are not new mail.
     let mut moving_out: HashSet<String> = index.moving.of(mb, account);
+    let mut added: Vec<Id> = Vec::new();
+    let mut restored: Vec<Id> = Vec::new();
     if page.afresh {
         for m in mb.messages.values_mut() {
             if m.account == account
@@ -341,6 +346,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 m.folder = folder;
                 m.rules_waiting = None;
                 mb.messages.insert(id, kept);
+                restored.push(id);
                 index.note(mb, account, &there.server.id, id);
                 update(mb, account, id, folder, &page.folder, there, answers);
                 down.changed += 1;
@@ -477,6 +483,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 if let Ok(m) = mb.add_message(message) {
                     index.note(mb, account, &there.server.id, m);
                     down.came.push(m);
+                    added.push(m);
                     // By the Safe and Blocked Senders lists first (#504), then the rules: mail a
                     // list sends to Junk E-mail isn't the rules' to file, and a safe sender's taken
                     // out of Junk E-mail goes through them as any mail arriving in the Inbox does.
@@ -500,6 +507,13 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 }
             }
         }
+    }
+    // Snoozed mail the server lists under a new id waits on (#949); what is here as it was needs
+    // nothing kept for it.
+    mb.snoozes_found(account, &restored);
+    mb.resume_snoozes(account, &added);
+    if !sorting {
+        down.filled.append(&mut added);
     }
     // A listing afresh that ended without a copy being moved out: it left that folder (#30).
     if page.caught_up {
@@ -855,7 +869,8 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
                 && !awaiting.contains(&m.id)
                 && since.is_some_and(|since| received != 0 && received < since)
                 && m.server.as_ref().is_some_and(|s| s.gone)
-                && super::graph_up::has_unsent(mb, account, m)
+                // (Nor does one lose its Return time, which only this device has, #949.)
+                && (m.snooze.is_some() || super::graph_up::has_unsent(mb, account, m))
         })
         .map(|m| m.id)
         .collect();
@@ -866,6 +881,8 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
             server.gone = false;
         }
     }
+    // (Before the snoozed mail that is gone takes its Return time with it, #949.)
+    down.changed += mb.resume_snoozes_by_id(account);
     let before = mb.messages.len();
     mb.messages.retain(|id, m| !(m.account == account && m.server.as_ref().is_some_and(|s| s.gone)) || awaiting.contains(id));
     down.removed += before - mb.messages.len();

@@ -234,6 +234,26 @@ pub fn mi(ui: &mut Ui, app: &mut MailApp, label: &str, id: &str, params: Value) 
     }
 }
 
+/// A menu's items, `add`, scrolled where they are taller than the window: a menu doesn't scroll by
+/// itself, and its last items would be off the screen. One the keyboard comes to is brought into
+/// sight.
+pub(crate) fn tall_menu(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    // (The menu's own frame and a little of the window round it.)
+    let most = (ui.ctx().content_rect().height() - 24.0).max(64.0);
+    // The bar, where there is one, beside the shortcuts rather than over them.
+    let scroll = &mut ui.spacing_mut().scroll;
+    if scroll.floating {
+        scroll.floating_allocated_width = scroll.bar_width + scroll.bar_outer_margin;
+    }
+    egui::ScrollArea::vertical().max_height(most).min_scrolled_height(most).show(ui, |ui| {
+        add(ui);
+        let focused = ui.memory(|m| m.focused()).and_then(|id| ui.ctx().read_response(id));
+        if let Some(item) = focused.filter(|item| item.gained_focus() && item.layer_id == ui.layer_id()) {
+            ui.scroll_to_rect(item.rect, None);
+        }
+    });
+}
+
 /// A menu item with a check mark when `checked` (the current choice of several).
 pub fn mi_check(ui: &mut Ui, app: &mut MailApp, label: &str, checked: bool, id: &str, params: Value) {
     // An invisible mark keeps the unchecked labels aligned with the checked one.

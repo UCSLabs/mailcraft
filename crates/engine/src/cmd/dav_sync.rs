@@ -337,6 +337,26 @@ fn make_anew(s: &mut Session, account: Id, href: &str, took: &mut Took) -> bool 
     true
 }
 
+/// The server had nothing at `href` to delete, and the owner undid the deletion meanwhile: gone, or a
+/// server out of order. What the undo left waiting ([`after_undo`]) waits for its collection to be
+/// read whole: still there, nothing is to be sent; gone, it is made anew ([`gone_there`]). Whether
+/// anything waits for it.
+fn wait_for_the_read(s: &mut Session, account: Id, href: &str, took: &mut Took) -> bool {
+    let undone = |c: &&mut EventChange| c.account == account && c.kind == EventChangeKind::Update && c.remote == href && c.asked;
+    let Some(c) = s.mailbox.event_changes.iter_mut().find(undone) else { return false };
+    let Some(base) = c.base.as_deref_mut() else { return false };
+    base.origin.change_key.clear();
+    let id = c.event;
+    if let Ok(e) = s.mailbox.event_mut(id)
+        && e.origin.id == href
+    {
+        e.origin.change_key.clear();
+    }
+    s.dav_sent.remove(&id);
+    took.reread.push(href.to_string());
+    true
+}
+
 /// What is here of the resource `href`, which its server has deleted though the owner undid that:
 /// an appointment is made anew there; a series, or one that can't be, is kept in a calendar on this
 /// computer, and the owner told. Never lost.
@@ -969,9 +989,12 @@ fn take_deleted(s: &mut Session, account: Id, deleted: &[DavDeleted], took: &mut
     for answer in deleted.iter().take(MAX_EVENT_OPS) {
         let at = s.mailbox.event_changes.iter().position(|c| c.account == account && c.kind == EventChangeKind::Delete && c.remote == answer.href);
         let Some(at) = at else {
-            if matches!(answer.outcome, DavGone::Deleted | DavGone::Missing) {
-                changed |= make_anew(s, account, &answer.href, took);
-            }
+            // (Undone while it was on its way.)
+            changed |= match answer.outcome {
+                DavGone::Missing if wait_for_the_read(s, account, &answer.href, took) => true,
+                DavGone::Deleted | DavGone::Missing => make_anew(s, account, &answer.href, took),
+                _ => false,
+            };
             continue;
         };
         match answer.outcome {
