@@ -3418,6 +3418,12 @@ msgid "Call"
 msgstr "Appeler"
 
 #. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Call {number}"
+msgstr "Appeler le {number}"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 msgid "Can only be read"
 msgstr "En lecture seule"
@@ -3465,7 +3471,7 @@ msgid "Can't sign"
 msgstr "Impossible de signer"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -4774,8 +4780,8 @@ msgstr "Copier l'événement"
 msgid "Copy Items"
 msgstr "Copier les éléments"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Copy Link"
 msgstr "Copier le lien"
@@ -4786,8 +4792,8 @@ msgstr "Copier le lien"
 msgid "Copy Link Address"
 msgstr "Copier l'adresse du lien"
 
-#. interface
-#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Original Link"
 msgstr "Copier le lien d’origine"
@@ -5487,7 +5493,7 @@ msgid "Delayed until {when}"
 msgstr "Différé jusqu'à {when}"
 
 #. android, command label, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 msgid "Delete"
 msgstr "Supprimer"
 
@@ -6276,7 +6282,7 @@ msgid "Downloading {done} of {all} · {large} large messages download when opene
 msgstr "Téléchargement : {done} sur {all} · {large} messages volumineux seront téléchargés à leur ouverture"
 
 #. interface, ribbon
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
 msgid "Draft"
 msgstr "Brouillon"
 
@@ -7864,7 +7870,7 @@ msgid "From {sender}"
 msgstr "De {sender}"
 
 #. interface, what a command says
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "From:"
 msgstr "De :"
@@ -10436,8 +10442,8 @@ msgstr "Associez un compte de messagerie GNOME existant ou configurez-le sépar�
 msgid "Link with GNOME"
 msgstr "Lien avec GNOME"
 
-#. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/BodyText.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 msgid "Links"
 msgstr "Liens"
 
@@ -14644,7 +14650,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "Vous seul choisissez, dans la fenêtre, comment ce compte signe"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 msgid "Open"
 msgstr "Ouvrir"
 
@@ -14741,8 +14747,8 @@ msgstr "Ouvrir un fichier de boîte aux lettres"
 msgid "Open Microsoft's page"
 msgstr "Ouvrir la page de Microsoft"
 
-#. interface
-#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Open Original Link"
 msgstr "Ouvrir le lien d’origine"
@@ -15571,7 +15577,7 @@ msgid "Pick the last day"
 msgstr "Choisissez le dernier jour"
 
 #. interface
-#: crates/ui-egui/src/reading/layout.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/layout.rs
 #, fuzzy
 msgid "Picture"
 msgstr "Image"
@@ -15802,6 +15808,12 @@ msgstr "Préférences"
 #, fuzzy
 msgid "Preparing attachment preview…"
 msgstr "Préparation de l'aperçu de la pièce jointe…"
+
+#. command label
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "Prepend Text"
+msgstr "Ajouter du texte au début"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -16414,8 +16426,8 @@ msgstr "Clé de récupération"
 msgid "Recovery key"
 msgstr "Clé de récupération"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Recurrence"
 msgstr "Périodicité"
@@ -16852,8 +16864,8 @@ msgstr "Supprimer cette condition"
 msgid "Remove this exception"
 msgstr "Supprimer cette exception"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Remove tracking codes from links I open or copy"
 msgstr "Retirer les codes de suivi des liens que j’ouvre ou copie"
@@ -20784,8 +20796,8 @@ msgstr "Retirer de votre calendrier la réunion annulée. Personne n'est contact
 msgid "Take this key off the card"
 msgstr "Retirer cette clé de la carte"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
 msgstr "Retire d’un lien les codes connus, comme utm_source, fbclid et gclid. Un lien de suivi qui passe par le serveur de l’expéditeur ou d’un service de sécurité les informe toujours de votre clic."
@@ -20794,6 +20806,12 @@ msgstr "Retire d’un lien les codes connus, comme utm_source, fbclid et gclid. 
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 msgid "Task"
 msgstr "Tâche"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Task Recurrence"
+msgstr "Récurrence de la tâche"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -25819,8 +25837,8 @@ msgstr "Taille totale"
 msgid "Tracking"
 msgstr "Suivi"
 
-#. interface
-#: crates/ui-egui/src/links.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/links.rs
 #, fuzzy
 msgid "Tracking codes removed"
 msgstr "Codes de suivi retirés"
@@ -27987,6 +28005,12 @@ msgid "a colour is written #rrggbb"
 msgstr "une couleur s'écrit #rrggbb"
 
 #. what a command says
+#: crates/engine/src/cmd/tasks.rs
+#, fuzzy
+msgid "a completed task can't repeat"
+msgstr "une tâche terminée ne peut pas se répéter"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "a contact needs a name, a company or an e-mail address"
@@ -28340,6 +28364,12 @@ msgstr "les images d'une signature sont au format PNG, JPEG ou GIF (de nombreux 
 #, fuzzy
 msgid "a task needs a title"
 msgstr "une tâche doit avoir un titre"
+
+#. what a command says
+#: crates/engine/src/cmd/tasks.rs
+#, fuzzy
+msgid "a task that repeats needs a due date"
+msgstr "une tâche qui se répète doit avoir une date d'échéance"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -29947,6 +29977,12 @@ msgstr "seule une partie de « {subject} » est sur cet ordinateur, le message n
 #, fuzzy
 msgid "only a part of “{subject}” is on this computer, so it can't be sent"
 msgstr "seule une partie de « {subject} » est sur cet ordinateur, le message ne peut donc pas être envoyé"
+
+#. what a command says
+#: crates/engine/src/cmd/tasks.rs
+#, fuzzy
+msgid "only a task on this computer can repeat, not one in Microsoft To Do"
+msgstr "seule une tâche sur cet ordinateur peut se répéter, pas une tâche de Microsoft To Do"
 
 #. what a command says
 #: crates/model/src/archive.rs
