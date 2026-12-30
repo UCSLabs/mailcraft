@@ -136,6 +136,8 @@ struct Outcome {
     incomplete: bool,
     /// The folders (their server ids) whose pages hold a change that can't be taken in.
     blocked: Vec<String>,
+    /// The folders (their server ids) the account may not read.
+    denied: Vec<String>,
 }
 
 impl Outcome {
@@ -905,6 +907,7 @@ async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailReques
         stopped: out.stopped,
         auth_refused: out.auth_refused,
         blocked: out.blocked,
+        denied: out.denied,
         threads,
         signature,
         ..base(request)
@@ -1083,9 +1086,12 @@ impl<E: HttpExchange> Run<'_, E> {
                         out.blocked.push(folder.clone());
                     }
                 }
-                Err(_) => {
+                Err(why) => {
                     out.incomplete = true;
                     out.line("Some folders couldn't be read from the server");
+                    if matches!(why, Asked::Code(ResponseCode::AccessDenied)) && out.denied.len() < MAX_FOLDERS {
+                        out.denied.push(folder.clone());
+                    }
                     failed_in_a_row = failed_in_a_row.saturating_add(1);
                     if failed_in_a_row >= MAX_IN_A_ROW {
                         return Ok(());

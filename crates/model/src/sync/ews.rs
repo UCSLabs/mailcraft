@@ -790,6 +790,9 @@ pub struct EwsMailResult {
     /// it was, is read again next time, and blocks the end of the run that would sweep.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub blocked: Vec<String>,
+    /// The folders (server ids) the account may not read (`ErrorAccessDenied`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub denied: Vec<String>,
     /// Problems worth telling the owner; empty when all went well.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<String>,
@@ -908,8 +911,10 @@ impl EwsMailResult {
         {
             return Err(TOO_MANY);
         }
-        if self.blocked.len() > MAX_LISTED_FOLDERS || !self.blocked.iter().all(|id| id_ok(id)) {
-            return Err(ODD_ID);
+        for ids in [&self.blocked, &self.denied] {
+            if ids.len() > MAX_LISTED_FOLDERS || !ids.iter().all(|id| id_ok(id)) {
+                return Err(ODD_ID);
+            }
         }
         if self.threads.len() > MAX_THREAD_ASKS {
             return Err(TOO_MANY);
@@ -1128,6 +1133,7 @@ impl std::fmt::Debug for EwsMailResult {
             .field("folders", &self.folders.as_ref().map(|folders| (folders.changed.len(), folders.deleted.len(), folders.afresh)))
             .field("pages", &self.pages.len())
             .field("blocked", &self.blocked.len())
+            .field("denied", &self.denied.len())
             .field("messages", &messages)
             .field("errors", &self.errors.len())
             .field("busy_for", &self.busy_for)

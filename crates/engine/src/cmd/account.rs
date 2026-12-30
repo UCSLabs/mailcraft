@@ -2648,6 +2648,8 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
             run.problems = true;
         }
     }
+    // (Before the news is taken out of it.)
+    s.folder_news.take_imap(&result);
     let (mut counts, sent) = if result.has_news() { take_in_news(s, account, &mut result) } else { (Counts::default(), 0) };
     s.filled.extend(std::mem::take(&mut counts.filled));
     // A reading that wasn't taken in (the folder it was worked out against is gone) read nothing.

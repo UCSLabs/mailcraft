@@ -479,6 +479,9 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         stopped: result.stopped,
         timings: None,
     };
+    s.folder_news.listed(account, result.listing.iter().flat_map(|l| &l.folders));
+    s.folder_news.read(account, result.pages.iter().map(|p| (p.folder.as_str(), true)));
+    s.folder_news.progress(account, result.progress.as_ref(), !result.partial);
     s.sync_progress.take(account, piece);
     let summary = errors.first().cloned().unwrap_or_else(|| "Up to date".to_string());
     // What the server refused in the run, said in the status at its end, once and ahead of

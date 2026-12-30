@@ -9,17 +9,16 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
-use mailcraft_engine::cmd::sync_progress::RunState;
 use mailcraft_engine::list::Row;
 use mailcraft_engine::{Drawn, Filter, ListDates, Pane, SortBy};
-use mailcraft_model::sync::SyncPhase;
-use mailcraft_model::{AccountKind, FlagStatus, FolderKind, Id, Importance, Message, Quota};
+use mailcraft_model::{FlagStatus, Id, Importance, Message, Quota};
 use serde_json::json;
 
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::widgets::{OVERLAY_SCROLL_INSET, overlay_scroll_style, scroll_ink};
 use crate::{MailApp, icons};
 
+mod arriving;
 pub(crate) mod columns;
 mod server_rows;
 
@@ -798,20 +797,6 @@ fn list_notices(app: &mut MailApp, ui: &mut Ui) {
     }
 }
 
-/// Whether the selected server folder's IMAP account is receiving mail.
-fn receiving_mail(app: &MailApp) -> bool {
-    let mailbox = &app.session.mailbox;
-    let Some(folder) = mailbox.folder(app.session.view.folder) else { return false };
-    if folder.remote.is_empty() || !mailbox.account(folder.account).is_some_and(|a| a.kind == AccountKind::Imap) {
-        return false;
-    }
-    app.session.sync_progress.accounts.iter().any(|run| {
-        run.account == folder.account
-            && run.state == RunState::Running
-            && (run.phase == Some(SyncPhase::NewMail) || (run.phase == Some(SyncPhase::Inbox) && folder.kind == FolderKind::Inbox))
-    })
-}
-
 #[derive(Clone, Copy)]
 struct ListTouch {
     device: egui::TouchDeviceId,
@@ -918,16 +903,19 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
         // Painting the placeholder alone takes no space: keep the panel at its chosen size,
         // including while its splitter is dragged in an empty folder or search.
         ui.expand_to_include_rect(r);
-        let msg = if searching {
-            tl!("Nothing matches the search.")
+        let none = if searching {
+            Some(tl!("Nothing matches the search."))
         } else if app.session.view.filter != Filter::All {
-            tl!("Nothing matches this filter.")
-        } else if receiving_mail(app) {
-            tl!("Receiving mail…")
+            Some(tl!("Nothing matches this filter."))
         } else {
-            tl!("Nothing here yet.")
+            None
         };
-        ui.painter().text(pos2(r.center().x, r.min.y + 60.0), Align2::CENTER_CENTER, msg, regular(12.5), t.text_dim);
+        match none {
+            Some(msg) => {
+                ui.painter().text(pos2(r.center().x, r.min.y + 60.0), Align2::CENTER_CENTER, msg, regular(12.5), t.text_dim);
+            }
+            None => arriving::paint(app, ui, r),
+        }
         if below > 0.0 {
             let room = Rect::from_min_max(pos2(r.min.x, r.min.y + 90.0), r.max);
             ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {

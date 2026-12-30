@@ -13900,6 +13900,12 @@ msgid "Not connected: the rest of this message is on the server"
 msgstr "Niet verbonden: de rest van dit bericht staat op de server"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "Not downloaded yet"
+msgstr "Nog niet gedownload"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Not every layout checked."
@@ -14115,7 +14121,7 @@ msgid "Nothing has been sent or received yet."
 msgstr "Er is nog niets verzonden of ontvangen."
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view/arriving.rs
 #, fuzzy
 msgid "Nothing here yet."
 msgstr "Hier nog niets."
@@ -16525,7 +16531,7 @@ msgid "Received between takes one day or two, the earlier first."
 msgstr "„Ontvangen tussen” vraagt één of twee dagen, de eerdere eerst."
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view/arriving.rs
 #, fuzzy
 msgid "Receiving mail…"
 msgstr "E-mail wordt ontvangen…"
@@ -23646,6 +23652,12 @@ msgid "The server wants a way of signing in that MailCraft can't do yet."
 msgstr "De server wil een aanmeldmethode die MailCraft nog niet kan."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "The server wouldn't open this folder."
+msgstr "De server wilde deze map niet openen."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server wouldn't sign in."
@@ -26825,6 +26837,12 @@ msgid "Waiting for another message to be opened first…"
 msgstr "Wachten tot eerst een ander bericht is geopend…"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "Waiting for its turn"
+msgstr "Wacht op zijn beurt"
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Waiting for the approval stopped unexpectedly"
@@ -27564,6 +27582,12 @@ msgstr "U hebt geen toegang tot de agenda van {address}. De persoon moet de agen
 #, fuzzy
 msgid "You don't have access to {address}. If access was just given, try again in an hour."
 msgstr "U hebt geen toegang tot {address}. Als de toegang net is verleend, probeert u het over een uur opnieuw."
+
+#. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "You don't have permission to read this folder."
+msgstr "U hebt geen toestemming om deze map te lezen."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -33420,6 +33444,12 @@ msgid "{done} of {total}"
 msgstr "{done} van {total}"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{done} of {total} messages"
+msgstr "{done} van {total} berichten"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{folders} will be made under a new folder called {name} on this computer, with {messages}."
@@ -34763,6 +34793,14 @@ msgid "{n} message of unknown size"
 msgid_plural "{n} messages of unknown size"
 msgstr[0] "{n} bericht van onbekende grootte"
 msgstr[1] "{n} berichten van onbekende grootte"
+
+#. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{n} message on the server"
+msgid_plural "{n} messages on the server"
+msgstr[0] "{n} bericht op de server"
+msgstr[1] "{n} berichten op de server"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

@@ -1825,6 +1825,9 @@ pub struct Session {
     /// Send/Receive Progress: the run under way, or the last one, account by account. Kept up
     /// to date by `sync.apply` and `sync.applyGraph`; in memory only, never saved.
     pub sync_progress: crate::cmd::sync_progress::SyncProgress,
+    /// What the servers said of their folders in the runs so far ([`Session::folder_arrival`]):
+    /// in memory only, never saved.
+    pub(crate) folder_news: crate::folder_arrival::FolderNews,
     /// Messages kept in step by server id (through Graph, over JMAP): kept between the pages of a run.
     pub(crate) graph_index: crate::cmd::graph_down::ServerIndex,
     /// The Exchange server accounts whose run now under way has had a piece refused, cut or left
@@ -2341,6 +2344,7 @@ impl Session {
             undo_send_step: None,
             driver: Default::default(),
             sync_progress: Default::default(),
+            folder_news: Default::default(),
             graph_index: Default::default(),
             ews_run_cut: Default::default(),
             ews_run_read: Default::default(),
@@ -5687,6 +5691,8 @@ impl Session {
         self.put_steps_aside();
         if from.is_none() || from != self.path {
             self.prefs.collapsed_groups.clear();
+            // What was heard of the old mailbox's folders: its accounts' ids may name others.
+            self.folder_news = Default::default();
         }
         self.put_dav_aside();
         self.mailbox = mailbox;

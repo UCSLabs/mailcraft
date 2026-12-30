@@ -14299,6 +14299,12 @@ msgid "Not connected: the rest of this message is on the server"
 msgstr "לא מחובר: שאר ההודעה נמצא בשרת"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "Not downloaded yet"
+msgstr "עדיין לא הורדה"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Not every layout checked."
@@ -14515,7 +14521,7 @@ msgid "Nothing has been sent or received yet."
 msgstr "עדיין לא נשלחו או התקבלו הודעות."
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view/arriving.rs
 #, fuzzy
 msgid "Nothing here yet."
 msgstr "אין כאן הודעות עדיין."
@@ -16971,7 +16977,7 @@ msgid "Received between takes one day or two, the earlier first."
 msgstr "״התקבל בין״ מקבל יום אחד או שניים, המוקדם קודם."
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view/arriving.rs
 #, fuzzy
 msgid "Receiving mail…"
 msgstr "דואר מתקבל…"
@@ -24241,6 +24247,12 @@ msgid "The server wants a way of signing in that MailCraft can't do yet."
 msgstr "השרת דורש שיטת התחברות ש-MailCraft עדיין לא יודע לבצע."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "The server wouldn't open this folder."
+msgstr "השרת סירב לפתוח תיקייה זו."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server wouldn't sign in."
@@ -27453,6 +27465,12 @@ msgid "Waiting for another message to be opened first…"
 msgstr "בהמתנה לפתיחת הודעה אחרת תחילה…"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "Waiting for its turn"
+msgstr "ממתינה לתורה"
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Waiting for the approval stopped unexpectedly"
@@ -28211,6 +28229,12 @@ msgstr "אין גישה ללוח השנה של {address}. בעל החשבון צ
 #, fuzzy
 msgid "You don't have access to {address}. If access was just given, try again in an hour."
 msgstr "אין הרשאת גישה אל {address}. אם ההרשאה ניתנה זה עתה, יש לנסות שוב בעוד שעה."
+
+#. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "You don't have permission to read this folder."
+msgstr "אין לך הרשאה לקרוא תיקייה זו."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -34084,6 +34108,12 @@ msgid "{done} of {total}"
 msgstr "{done} מתוך {total}"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{done} of {total} messages"
+msgstr "{done} מתוך {total} הודעות"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{folders} will be made under a new folder called {name} on this computer, with {messages}."
@@ -35430,6 +35460,14 @@ msgid "{n} message of unknown size"
 msgid_plural "{n} messages of unknown size"
 msgstr[0] "{n} הודעה בגודל לא ידוע"
 msgstr[1] "{n} הודעות בגודל לא ידוע"
+
+#. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{n} message on the server"
+msgid_plural "{n} messages on the server"
+msgstr[0] "הודעה {n} בשרת"
+msgstr[1] "{n} הודעות בשרת"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

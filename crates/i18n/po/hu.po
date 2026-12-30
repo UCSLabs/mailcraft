@@ -14277,6 +14277,12 @@ msgid "Not connected: the rest of this message is on the server"
 msgstr "Nincs kapcsolat. Az üzenet többi része a kiszolgálón van."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "Not downloaded yet"
+msgstr "Még nincs letöltve"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Not every layout checked."
@@ -14493,7 +14499,7 @@ msgid "Nothing has been sent or received yet."
 msgstr "Még nem küldtek vagy kaptak semmit."
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view/arriving.rs
 #, fuzzy
 msgid "Nothing here yet."
 msgstr "Itt még nincs semmi."
@@ -16947,7 +16953,7 @@ msgid "Received between takes one day or two, the earlier first."
 msgstr "Az Érkezés ideje egy vagy két napot vár, a korábbit elöl."
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view/arriving.rs
 #, fuzzy
 msgid "Receiving mail…"
 msgstr "Levelek fogadása…"
@@ -24209,6 +24215,12 @@ msgid "The server wants a way of signing in that MailCraft can't do yet."
 msgstr "A kiszolgáló olyan bejelentkezési módot kér, amelyet a MailCraft még nem ismer."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "The server wouldn't open this folder."
+msgstr "A kiszolgáló nem nyitotta meg ezt a mappát."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server wouldn't sign in."
@@ -27419,6 +27431,12 @@ msgid "Waiting for another message to be opened first…"
 msgstr "Várakozás egy másik levél előzetes megnyitására…"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "Waiting for its turn"
+msgstr "Várja a sorát"
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Waiting for the approval stopped unexpectedly"
@@ -28171,6 +28189,12 @@ msgstr "Nincs hozzáférésed a {address} naptárához, meg kell osztaniuk veled
 #, fuzzy
 msgid "You don't have access to {address}. If access was just given, try again in an hour."
 msgstr "Ehhez a címhez nincs hozzáférése: {address}. Ha most kapott hozzáférést, próbálkozzon újra egy óra múlva."
+
+#. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "You don't have permission to read this folder."
+msgstr "Nincs engedélye a mappa olvasására."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -34044,6 +34068,12 @@ msgid "{done} of {total}"
 msgstr "{done} / {total}"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{done} of {total} messages"
+msgstr "{done}/{total} üzenet"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{folders} will be made under a new folder called {name} on this computer, with {messages}."
@@ -35390,6 +35420,14 @@ msgid "{n} message of unknown size"
 msgid_plural "{n} messages of unknown size"
 msgstr[0] "{n} ismeretlen méretű üzenet"
 msgstr[1] "{n} ismeretlen méretű üzenet"
+
+#. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{n} message on the server"
+msgid_plural "{n} messages on the server"
+msgstr[0] "{n} üzenet a kiszolgálón"
+msgstr[1] "{n} üzenet a kiszolgálón"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

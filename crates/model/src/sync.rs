@@ -1230,12 +1230,35 @@ pub struct SyncResult {
     /// how many. None in the last piece, and from a host that only says the line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub step: Option<SyncStep>,
+    /// The mailbox on the server the step is at, by the name it is read as ([`FolderState::remote`]):
+    /// the step's own name of it is for a person. Empty when it is at none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub at: String,
+    /// How many messages the server says a mailbox has, for mailboxes this run is to read (or is
+    /// reading): by its STATUS, or as it opened. For what an empty folder says while its mail
+    /// comes; the mailbox file keeps none of it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub counted: Vec<(String, u32)>,
+    /// Mailboxes the server wouldn't open or list the messages of (see `errors`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unopened: Vec<Unopened>,
     /// The run was called off before it had done all there was to do (in the last piece).
     #[serde(skip_serializing_if = "is_false")]
     pub stopped: bool,
     /// How long this piece's part of the run took, and how many requests it made (#276).
     #[serde(skip_serializing_if = "Timings::is_empty")]
     pub timings: Timings,
+}
+
+/// A mailbox the server wouldn't open ([`SyncResult::unopened`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Unopened {
+    /// The name it is read as ([`FolderState::remote`]).
+    pub remote: String,
+    /// The server said why: the account hasn't the right to read it (RFC 5530's `NOPERM`).
+    #[serde(skip_serializing_if = "is_false")]
+    pub no_right: bool,
 }
 
 impl SyncResult {
@@ -1356,6 +1379,9 @@ impl SyncResult {
             partial: _,
             progress: _,
             step: _,
+            at: _,
+            counted: _,
+            unopened: _,
             stopped: _,
             timings: _,
         } = &later;
@@ -1376,6 +1402,9 @@ impl SyncResult {
         self.smtp_sign_in_unclear = later.smtp_sign_in_unclear.or(self.smtp_sign_in_unclear.take());
         (self.account, self.email, self.server) = (later.account, later.email, later.server);
         (self.partial, self.progress, self.step, self.stopped) = (later.partial, later.progress, later.step, later.stopped);
+        self.at = later.at;
+        self.counted.extend(later.counted);
+        self.unopened.extend(later.unopened);
         self.timings.absorb(&later.timings);
         if !later.listed.is_empty() || later.quota.is_some() {
             self.quota = later.quota;

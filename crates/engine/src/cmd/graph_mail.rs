@@ -663,6 +663,9 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
         errors.extend(super::graph_place::held_for_this_computer(s, account));
     }
     let piece = Piece { step, folders, new: down.new, sent, problems: &errors, last, stopped: result.stopped, timings: Some(&result.timings) };
+    s.folder_news.listed(account, result.listing.iter().flat_map(|l| &l.folders));
+    s.folder_news.read(account, result.pages.iter().map(|p| (p.folder.as_str(), p.caught_up)));
+    s.folder_news.progress(account, result.progress.as_ref(), !result.partial);
     s.sync_progress.take(account, piece);
     // Full messages: counting them goes through every message, so a run's pages are counted at
     // most once a second while it goes on, and exactly when the account's part of it ends.

@@ -14277,6 +14277,12 @@ msgid "Not connected: the rest of this message is on the server"
 msgstr "Non connesso: il resto di questo messaggio è sul server"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "Not downloaded yet"
+msgstr "Non ancora scaricata"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Not every layout checked."
@@ -14493,7 +14499,7 @@ msgid "Nothing has been sent or received yet."
 msgstr "Non è stato ancora inviato o ricevuto nulla."
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view/arriving.rs
 #, fuzzy
 msgid "Nothing here yet."
 msgstr "Ancora niente qui."
@@ -16942,7 +16948,7 @@ msgid "Received between takes one day or two, the earlier first."
 msgstr "«Ricevuto tra» richiede uno o due giorni, il precedente per primo."
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view/arriving.rs
 #, fuzzy
 msgid "Receiving mail…"
 msgstr "Ricezione della posta…"
@@ -24194,6 +24200,12 @@ msgid "The server wants a way of signing in that MailCraft can't do yet."
 msgstr "Il server richiede un metodo di accesso che MailCraft non supporta ancora."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "The server wouldn't open this folder."
+msgstr "Il server non ha aperto questa cartella."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server wouldn't sign in."
@@ -27397,6 +27409,12 @@ msgid "Waiting for another message to be opened first…"
 msgstr "In attesa che venga aperto prima un altro messaggio…"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "Waiting for its turn"
+msgstr "In attesa del proprio turno"
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Waiting for the approval stopped unexpectedly"
@@ -28153,6 +28171,12 @@ msgstr "Non hai accesso al calendario di {address}. Deve condividerlo con te; se
 #, fuzzy
 msgid "You don't have access to {address}. If access was just given, try again in an hour."
 msgstr "Non si dispone dell'accesso a {address}. Se l'accesso è stato appena concesso, riprovare tra un'ora."
+
+#. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "You don't have permission to read this folder."
+msgstr "Non si dispone dell'autorizzazione per leggere questa cartella."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -34023,6 +34047,12 @@ msgid "{done} of {total}"
 msgstr "{done} di {total}"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{done} of {total} messages"
+msgstr "{done} di {total} messaggi"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{folders} will be made under a new folder called {name} on this computer, with {messages}."
@@ -35368,6 +35398,14 @@ msgid "{n} message of unknown size"
 msgid_plural "{n} messages of unknown size"
 msgstr[0] "{n} messaggio di dimensione sconosciuta"
 msgstr[1] "{n} messaggi di dimensione sconosciuta"
+
+#. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{n} message on the server"
+msgid_plural "{n} messages on the server"
+msgstr[0] "{n} messaggio sul server"
+msgstr[1] "{n} messaggi sul server"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

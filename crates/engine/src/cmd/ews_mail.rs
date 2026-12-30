@@ -594,6 +594,8 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         // piece that would go over is refused whole, and what it was for is read again.)
         return Err(fail(STATES_TOO_LARGE));
     }
+    // (Before the folders and the pages are taken out of it.)
+    s.folder_news.take_ews(&result);
     if s.file_is_current() {
         s.note_saved();
     }

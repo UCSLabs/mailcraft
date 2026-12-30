@@ -335,6 +335,8 @@ pub struct ImapWorld {
     /// Scripted password-authentication verdicts; DROP closes the connection. `EARLY <verdict>`
     /// answers AUTHENTICATE PLAIN before any `+`, as a server without the command does.
     pub password_replies: Vec<String>,
+    /// The mailboxes that say, when they refuse to be opened, that the right to is wanting.
+    pub no_right: Vec<String>,
     /// How many LOGINs `password` is taken for; after that it is refused, as if changed on the server.
     pub password_good_for: Option<usize>,
     /// Release later greetings explicitly, so cancellation tests need no timing assumption.
@@ -1067,6 +1069,7 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                         reply.extend(format!("* OK [UIDVALIDITY {}] UIDs valid\r\n* OK [UIDNEXT {next}] next\r\n", mailbox.uid_validity).bytes());
                         reply.extend(format!("{tag} OK [{}] done\r\n", if read_only { "READ-ONLY" } else { "READ-WRITE" }).bytes());
                     }
+                    None if world.no_right.contains(&name) => reply.extend(format!("{tag} NO [NOPERM] not yours to read\r\n").bytes()),
                     None => reply.extend(format!("{tag} NO [NONEXISTENT] no such mailbox\r\n").bytes()),
                 }
             }

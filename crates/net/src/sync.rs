@@ -22,7 +22,7 @@ use mailcraft_model::device_limits::DeviceRoom;
 use mailcraft_model::gmail::tidy_labels;
 use mailcraft_model::sync::{
     FolderDelta, FolderState, GmailLabels, GmailSorted, MAX_GMAIL_MOVES, MAX_TRIES, MessageKeywords, Placed, RemoteFlags, RemoteOp, SENT_COPY_MARKER,
-    SENT_SIGNED_COPY_MARKER, SignInNo, SignedFiling, SyncPhase, SyncRequest, SyncResult, SyncStage, SyncStep,
+    SENT_SIGNED_COPY_MARKER, SignInNo, SignedFiling, SyncPhase, SyncRequest, SyncResult, SyncStage, SyncStep, Unopened,
 };
 use mailcraft_model::{Account, Body, FlagStatus, FolderKind, GmailCategory, Id, Message, OAuthProvider, SaslChoice, Security, Server, keywords};
 use mailcraft_proto::ProtoError;
@@ -193,6 +193,7 @@ pub(crate) fn sync_as(request: &SyncRequest, limits: Limits, host: Host, cancel:
         stopped: false,
         handed_over: Instant::now(),
         phase: SyncPhase::Sending,
+        at: String::new(),
         asked: 0,
         counted: 0,
         reconnects: 0,
@@ -242,6 +243,9 @@ pub(crate) struct Run<'a> {
     handed_over: Instant,
     /// The phase the time since then is spent in: the one the last piece said (#276).
     phase: SyncPhase,
+    /// The mailbox being read, by the name it is read as ([`SyncResult::at`]); empty before the
+    /// first.
+    at: String,
     /// Requests (commands, messages sent) since the last piece.
     asked: u32,
     /// How many of the connection's commands `asked` has taken in.
@@ -294,6 +298,9 @@ impl Run<'_> {
         self.phase = step.stage.phase();
         piece.partial = true;
         piece.progress = step.line();
+        if matches!(step.stage, SyncStage::Checking | SyncStage::Reading) {
+            piece.at.clone_from(&self.at);
+        }
         piece.step = Some(step);
         self.send(piece);
     }
@@ -1444,6 +1451,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         Ok(statuses) => statuses,
         Err(()) => return None,
     };
+    count_ahead(run, &plan, &states, &statuses);
     // On a device with limits, folders never read before share what room is left: each has its
     // newest mail, rather than the first few all of theirs (#2804).
     let first_time = |mailbox: &Mailbox, remote: &str, kind: FolderKind| {
@@ -1526,6 +1534,21 @@ fn ask_quota<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>) -> bool {
         Err(e) => return run.failed(said!("Couldn't ask the server how full the mailbox is"), &e.into()),
     }
     true
+}
+
+/// Say how many messages the server counts in each folder that is still to be read, so that one
+/// with nothing in it here can say what is to come while it waits its turn: by the STATUS that was
+/// asked anyway. A folder that is passed over isn't named, as nothing comes of it.
+fn count_ahead(run: &mut Run<'_>, plan: &[(&Mailbox, FolderKind)], states: &States<'_>, statuses: &HashMap<String, FolderStatus>) {
+    for (mailbox, kind) in plan.iter().take(MAX_FOLDERS) {
+        let remote = kinds::remote_name(mailbox);
+        let Some(status) = statuses.get(&remote) else { continue };
+        // (Only for one with no mail here: the others show what they have.)
+        let shows = |state: &FolderState| !state.known_uids.is_empty() || unchanged(state, *status, run.request.max_per_folder);
+        if !states.get(&remote, *kind).is_some_and(shows) {
+            run.out.counted.push((remote, status.messages));
+        }
+    }
 }
 
 /// The Inbox, read before the folders are listed (#276): `Ok(Some(id))` with the local folder
@@ -2166,12 +2189,14 @@ impl FolderSync<'_> {
     fn run<'r>(&self, imap: &mut Imap<Stream<'r>>, run: &mut Run<'r>) -> bool {
         let name = shown(&self.remote);
         let label = label(&self.remote);
+        run.at.clone_from(&self.remote);
         run.hand_over_in(imap, SyncStep::new(SyncStage::Checking, &label, self.place.0, self.place.1));
         let selected = match imap.select(&self.mailbox.raw, true) {
             Ok(selected) => selected,
             Err(e) => {
                 let refused = matches!(e, ProtoError::Rejected(_));
                 let e = NetError::from(e);
+                self.note_refused(run, &e);
                 // (Refused by the server, not cut off by the network, nor for the commands before it.)
                 if refused && !over_limit(&e) {
                     run.out.not_opened.push(self.remote.clone());
@@ -2179,6 +2204,9 @@ impl FolderSync<'_> {
                 return run.failed(said!("Couldn't open \"{name}\"", name), &e);
             }
         };
+        if self.state.is_none_or(|state| state.known_uids.is_empty()) {
+            run.out.counted.push((self.remote.clone(), selected.exists));
+        }
         let uid_seen = self.state.map_or(0, |s| s.uid_seen);
         let mut delivered = InboxDelivery::default();
         // On a return visit, ask for the new end first (#3528). Use numbers at both ends:
@@ -2226,7 +2254,11 @@ impl FolderSync<'_> {
             Ok(listed) => listed,
             // Some servers refuse `1:*` in an empty mailbox rather than answer with nothing.
             Err(ProtoError::Rejected(_)) if selected.exists == 0 => Vec::new(),
-            Err(e) => return run.failed(said!("Couldn't read \"{name}\"", name), &e.into()),
+            Err(e) => {
+                let e = NetError::from(e);
+                self.note_refused(run, &e);
+                return run.failed(said!("Couldn't read \"{name}\"", name), &e);
+            }
         };
         if listed.is_empty() && selected.exists > 0 {
             // Believing this would delete every message we have of the mailbox.
@@ -2784,6 +2816,18 @@ impl FolderSync<'_> {
         }
     }
 
+    /// The server wouldn't open the mailbox or list its messages: say so apart from the problem's
+    /// words, and whether it was for want of the right (RFC 5530 section 3, `NOPERM`). Not for a
+    /// connection that broke, nor for too many commands before it.
+    fn note_refused(&self, run: &mut Run<'_>, error: &NetError) {
+        if let NetError::Proto(ProtoError::Rejected(why)) = error
+            && !over_limit(error)
+        {
+            let no_right = why.to_string().trim_start().get(..8).is_some_and(|code| code.eq_ignore_ascii_case("[NOPERM]"));
+            run.out.unopened.push(Unopened { remote: self.remote.clone(), no_right });
+        }
+    }
+
     /// Whether the mailbox names the message as one that failed to download and is to be tried
     /// again, wherever the folder has been read up to (#1581).
     fn failing(&self, uid: u32) -> bool {
@@ -3196,6 +3240,9 @@ mod skip_tests;
 #[path = "sync_listed_all_tests.rs"]
 mod listed_all_tests;
 
+#[cfg(test)]
+#[path = "sync_counted_tests.rs"]
+mod counted_tests;
 #[cfg(test)]
 #[path = "sync_status_batch_tests.rs"]
 mod status_batch_tests;
