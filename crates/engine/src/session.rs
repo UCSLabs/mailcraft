@@ -20,6 +20,8 @@ use crate::{CmdError, Registry};
 
 mod reader;
 pub(crate) use reader::NOBODY_WAITS;
+#[cfg(test)]
+pub(crate) use reader::listed;
 pub use reader::{Bodies, Finished, Found, IN_BACKGROUND, ReadFrom, Reader};
 
 /// Undo steps kept.

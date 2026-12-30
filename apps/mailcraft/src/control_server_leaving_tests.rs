@@ -57,6 +57,25 @@ fn a_client_that_sent_more_and_went_is_noticed() {
     panic!("nobody noticed");
 }
 
+/// Also when what it had sent is a line as long as one may be.
+#[test]
+fn a_client_that_sent_the_longest_line_and_went_is_noticed() {
+    for more in 0..=1 {
+        let (mut client, _rx, request) = asked();
+        let start = format!(r#"{{"id":2,"key":"{KEY}","method":"app.status","pad":""#);
+        let pad = "x".repeat(super::MAX_LINE - start.len() - 3 + more);
+        let line = format!("{start}{pad}\"}}\n");
+        assert_eq!(line.len(), super::MAX_LINE + more);
+        client.write_all(line.as_bytes()).unwrap();
+        drop(client);
+        let noticed = (0..200).any(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            request.asker.gone()
+        });
+        assert!(noticed, "{more} over");
+    }
+}
+
 /// What it sent meanwhile is run in its turn, whole, when it only closed its side then.
 #[test]
 fn a_client_that_sent_more_and_closed_its_side_is_answered_to_all_of_it() {

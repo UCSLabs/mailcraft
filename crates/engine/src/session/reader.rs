@@ -83,11 +83,12 @@ impl ReadFrom {
         let mut out = ReadFrom::default();
         let named = |v: &Value| v.get("id").and_then(Value::as_u64);
         match id {
-            "mail.get" => out.messages = crate::p::ids_strict(params).ok().flatten().unwrap_or_default(),
-            "mail.list" => {
-                let rows = answer.and_then(|a| a.get("messages")).and_then(Value::as_array);
-                out.messages.extend(rows.into_iter().flatten().filter_map(named));
+            "mail.get" => {
+                out.messages = crate::p::ids_strict(params).ok().flatten().unwrap_or_default();
+                out.messages.extend(answer.and_then(named));
             }
+            "mail.list" => out.messages = answer.map(listed).unwrap_or_default(),
+            "compose.suggest" => out.suggested(mb, answer),
             "file.exportFolder" => {
                 let folder = crate::p::id_strict(params, "id").ok().flatten().unwrap_or(s.view.folder);
                 out.messages.extend(mb.messages_in(folder).map(|m| m.id));
@@ -117,6 +118,32 @@ impl ReadFrom {
         out
     }
 
+    /// The contacts the people suggested in `answer` are, and the messages those are known from
+    /// who are no contact.
+    fn suggested(&mut self, mb: &mailcraft_model::Mailbox, answer: Option<&Value>) {
+        let people = answer.and_then(|a| a.get("suggestions")).and_then(Value::as_array);
+        let mut people: Vec<&str> = people.into_iter().flatten().filter_map(|p| p.get("email")).filter_map(Value::as_str).collect();
+        let is = |a: &str, b: &str| a.trim().to_lowercase() == b.to_lowercase();
+        let mut of_contacts: Vec<&str> = Vec::new();
+        for c in mb.contacts.values() {
+            for person in &people {
+                if c.emails.iter().any(|e| is(&e.value, person)) {
+                    self.contacts.push(c.id);
+                    of_contacts.push(person);
+                }
+            }
+        }
+        people.retain(|p| !of_contacts.contains(p));
+        if people.is_empty() {
+            return;
+        }
+        let from = |m: &Message| {
+            let mut all = std::iter::once(&m.from).chain(&m.to).chain(&m.cc).chain(&m.bcc);
+            all.any(|a| people.iter().any(|p| a.email.trim().eq_ignore_ascii_case(p)))
+        };
+        self.messages.extend(mb.messages.values().filter(|m| from(m)).map(|m| m.id));
+    }
+
     /// Whether `mb` still has all of it.
     pub fn all_in(&self, mb: &mailcraft_model::Mailbox) -> bool {
         self.messages.iter().all(|id| mb.message(*id).is_some())
@@ -124,6 +151,22 @@ impl ReadFrom {
             && self.events.iter().all(|id| mb.event(*id).is_some())
             && self.tasks.iter().all(|id| mb.task(*id).is_some())
     }
+}
+
+/// Every message the rows of a list `answer` name: their own, and those of the conversation or
+/// the closed group a row stands for, those elsewhere, and the one it is listed under.
+pub(crate) fn listed(answer: &Value) -> Vec<Id> {
+    let mut out = Vec::new();
+    for row in answer.get("messages").and_then(Value::as_array).into_iter().flatten() {
+        for key in ["id", "under", "conversation", "collapsed", "elsewhere"] {
+            match row.get(key) {
+                Some(Value::Array(ids)) => out.extend(ids.iter().filter_map(Value::as_u64)),
+                Some(id) => out.extend(id.as_u64()),
+                None => {}
+            }
+        }
+    }
+    out
 }
 
 /// What a reader worked out that the session it is a copy of has a use for.
@@ -159,6 +202,9 @@ impl Session {
             _ if unnamed && crate::print::prints(id) => ("ids", crate::print::printed(self, id, &params).map(Value::from)),
             _ => return params,
         };
+        if params.is_null() {
+            params = Value::Object(serde_json::Map::new());
+        }
         if let (Some(named), Some(map)) = (named, params.as_object_mut()) {
             map.insert(key.into(), named);
         }

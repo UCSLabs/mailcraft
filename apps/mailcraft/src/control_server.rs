@@ -21,6 +21,9 @@ use serde_json::{Value, json};
 
 /// Longer request lines are refused (and the connection closed).
 const MAX_LINE: usize = 1 << 20;
+/// How much of what a client sends while it waits is taken in ([`take_ahead`]), about: the longest
+/// line, and some to see what comes after it.
+const MOST_AHEAD: usize = MAX_LINE + (64 << 10);
 
 /// How long a client waits for an answer before it is told that its time is up.
 const ANSWER_IN: Duration = Duration::from_secs(60);
@@ -235,10 +238,10 @@ fn lost(e: &std::io::Error) -> bool {
 
 /// Take in what the client has sent since, without waiting for more, for the next line to be read
 /// from (`ahead`): the end of what it sends shows only behind that. Whether that end was there; at
-/// about [`MAX_LINE`] bytes no more is taken, and it isn't looked for.
+/// [`MOST_AHEAD`] bytes no more is taken, and it isn't looked for.
 fn take_ahead(mut client: &TcpStream, ahead: &mut VecDeque<u8>) -> std::io::Result<bool> {
     let mut buf = [0_u8; 8192];
-    while ahead.len() < MAX_LINE {
+    while ahead.len() < MOST_AHEAD {
         match client.read(&mut buf) {
             Ok(0) => return Ok(true),
             Ok(n) => ahead.extend(buf.get(..n).unwrap_or_default()),

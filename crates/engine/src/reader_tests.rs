@@ -193,6 +193,62 @@ fn it_writes_no_file_itself() {
     }
 }
 
+/// What `s` answers `id` with `params`, read apart, and what that was made from.
+fn made_from(s: &mut Session, id: &str, params: Value) -> (Value, crate::ReadFrom) {
+    let params = s.naming_selected(id, params);
+    let mut reader = s.reader(&params);
+    let answer = reader.run(id, &params).unwrap();
+    let from = reader.finish().read_from;
+    assert!(from.all_in(&s.mailbox), "{id}: nothing has gone yet");
+    (answer, from)
+}
+
+/// The answer to a client that sent no params at all doesn't stand once the message it is of,
+/// the selected one, has gone.
+#[test]
+fn an_answer_of_the_selected_message_goes_with_it() {
+    let (mut s, long) = sample();
+    s.sel.messages = vec![long];
+    let (answer, from) = made_from(&mut s, "mail.get", Value::Null);
+    assert_eq!(answer["id"], long);
+    s.mailbox.remove_message(long).unwrap();
+    assert!(!from.all_in(&s.mailbox));
+}
+
+/// A list names more messages than those its rows are of.
+#[test]
+fn a_list_was_made_from_every_message_it_names() {
+    let rows = json!([{"id": 1, "conversation": [1, 2], "elsewhere": [3]}, {"id": 4, "collapsed": [4, 5]}, {"id": 6, "under": 7}]);
+    let mut named = crate::session::listed(&json!({"messages": rows}));
+    named.sort_unstable();
+    named.dedup();
+    assert_eq!(named, [1, 2, 3, 4, 5, 6, 7]);
+}
+
+/// Somebody suggested as a contact, or for their mail alone, is suggested no more without it.
+#[test]
+fn a_suggestion_goes_with_what_it_is_known_from() {
+    let (mut s, long) = sample();
+    let emails = vec![mailcraft_model::Labeled::new("Work", "zeno.quill@example.org")];
+    let zeno = mailcraft_model::Contact { display_name: "Zeno Quill".into(), emails, ..Default::default() };
+    let contact = s.mailbox.add_contact(zeno);
+    let mut m = (**s.mailbox.messages.get(&long).unwrap()).clone();
+    (m.id, m.message_id) = (0, "<zelda@example.org>".into());
+    m.from = Address::new("Zelda Marsh", "Zelda.Marsh@example.org");
+    let mail = s.mailbox.add_message(m).unwrap();
+    s.mailbox_changed();
+
+    let (answer, from) = made_from(&mut s, "compose.suggest", json!({"query": "zeno"}));
+    assert_eq!(answer["suggestions"][0]["email"], "zeno.quill@example.org");
+    s.mailbox.remove_contact(contact).unwrap();
+    assert!(!from.all_in(&s.mailbox), "the contact");
+
+    let (answer, from) = made_from(&mut s, "compose.suggest", json!({"query": "zelda"}));
+    assert!(answer["suggestions"][0]["email"].as_str().unwrap().eq_ignore_ascii_case("zelda.marsh@example.org"));
+    s.mailbox.remove_message(mail).unwrap();
+    assert!(!from.all_in(&s.mailbox), "the message");
+}
+
 /// A message is worth a copy of the session for a long text alone, and only when nothing of it
 /// is known to the session itself.
 #[test]
