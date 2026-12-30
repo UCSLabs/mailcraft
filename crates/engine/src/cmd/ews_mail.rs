@@ -610,7 +610,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         // passes (#3296) is told while the changes go up, and the read after it may go well.
         s.graph_said.entry(account).or_default().extend(result.errors.iter().cloned());
     }
-    let held = graph_mail::held_deletions(s, account, &result.changes, &result.messages);
+    let held = if result.changes.is_empty() && result.messages.is_empty() { Vec::new() } else { graph_mail::held_deletions(s) };
     let folders = graph_mail::changes_done(&mut s.mailbox, account, &result.changes, s.interface_language, &mut taken);
     // (Said at the run's end too, as what else was refused is: the status line would say "Up to
     // date" over a folder that came back, #3303.)

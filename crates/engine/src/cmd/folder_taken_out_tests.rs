@@ -5,15 +5,15 @@
 //! invented. (Against the stand-in: `apps/mailcraft/src/ews_up_flow.rs`.)
 
 use mailcraft_model::sync::{
-    ArchiveSeen, ChangeOutcome, EwsFolderDeltas, EwsMailResult, FolderChange, FolderChangeDone, FolderListing, GraphFolder, GraphMailResult,
-    MessageChange, MessageChangeDone, MessageOutcome, ServerMessage, Shown,
+    ArchiveSeen, ChangeOutcome, EwsFolderDeltas, EwsMailResult, FolderChange, FolderChangeDone, FolderListing, GraphFetchResult, GraphFolder,
+    GraphMailResult, MAX_FOLDER_CHANGES, MessageChange, MessageChangeDone, MessageOutcome, ServerMessage, Shown,
 };
-use mailcraft_model::{FolderKind, Id, Message};
+use mailcraft_model::{FolderKind, Id, Message, Queued};
 use serde_json::json;
 
 use super::account::unpushed;
 use super::ews_mail::{apply_ews_mail, ews_mail_request};
-use super::graph_mail::{apply_graph_mail, graph_mail_request};
+use super::graph_mail::{apply_graph_fetch, apply_graph_mail, graph_mail_request};
 use crate::Session;
 use crate::sync_driver::Waiting;
 
@@ -114,6 +114,25 @@ impl Desk {
         (self.deletions().into_iter().map(|(id, _)| id).collect(), self.changes().1)
     }
 
+    /// An online archive beside the mailbox: its account, and its folder Archived.
+    fn archive(&mut self) -> (Id, Id) {
+        let (account, email, url) = (self.account, ME.to_owned(), URL.to_owned());
+        let seen = EwsMailResult { account, email: email.clone(), url: url.clone(), archive: Some(ArchiveSeen::Present), ..Default::default() };
+        apply_ews_mail(&mut self.s, seen).unwrap();
+        let archive = self.s.mailbox.archive_of(account).unwrap().id;
+        let folder = GraphFolder { id: "Archived".into(), name: "Archived".into(), kind: FolderKind::Custom, ..Default::default() };
+        let folders = Some(EwsFolderDeltas { changed: vec![folder], afresh: true, ..Default::default() });
+        let list = EwsMailResult { account: archive, email, url, folders, hierarchy: "H".into(), ..Default::default() };
+        apply_ews_mail(&mut self.s, list).unwrap();
+        (archive, self.s.mailbox.folder_by_server(archive, "Archived").unwrap())
+    }
+
+    /// A folder New, which has no server's id, in another account.
+    fn elsewhere(&mut self, account: serde_json::Value) -> (Id, Id) {
+        let other = self.s.run("account.add", &account).unwrap()["id"].as_u64().unwrap();
+        (other, self.s.mailbox.add_folder(other, None, "New").unwrap())
+    }
+
     /// A run that was answered so.
     fn take_in(&mut self, changes: Vec<FolderChangeDone>, messages: Vec<MessageChangeDone>) {
         let (account, email) = (self.account, ME.to_owned());
@@ -145,6 +164,12 @@ impl Desk {
         let round = &mut self.s.driver.round;
         round.note_pushed(self.account, count, now);
         !round.pushes_due(&[Waiting { account: self.account, count }], now + 1.0).is_empty()
+    }
+
+    /// Whether a run starts at `now`, with none that has just ended.
+    fn starts(&self, now: f64) -> bool {
+        let count = unpushed(&self.s, self.account);
+        !self.s.driver.round.pushes_due(&[Waiting { account: self.account, count }], now).is_empty()
     }
 }
 
@@ -190,24 +215,90 @@ fn a_folder_deleted_for_good_is_deleted_there_once_the_mail_taken_out_of_it_went
 }
 
 /// Moved into a folder on this computer: the server's copy is removed once the message is safe here,
-/// which it never is when it can't be fetched whole.
+/// which it never is when it can't be fetched whole. The folder then goes at the next look.
 #[test]
 fn a_folder_mail_was_moved_out_of_the_account_from_waits_for_that_too() {
-    for fetched in [true, false] {
+    for (fetched, there) in [(true, true), (false, true), (false, false)] {
         let mut desk = Desk::new(Kind::Microsoft);
         let local = desk.s.run("account.add", &json!({"email": "local@example.org", "kind": "local"})).unwrap()["id"].as_u64().unwrap();
         let kept = desk.s.mailbox.add_folder(local, None, "Kept").unwrap();
+        let id = desk.message("Kickoff");
+        desk.s.mailbox.message_mut(id).unwrap().unfetched = true;
         desk.put("mail.move", "Kickoff", kept);
         desk.delete();
-        let id = desk.message("Kickoff");
         assert!(desk.s.mailbox.message(id).unwrap().moving_out.is_some());
         assert_eq!(desk.asks().0, Vec::<String>::new());
+        assert!(!desk.follows(1_000.0));
         if fetched {
             desk.s.mailbox.message_mut(id).unwrap().moving_out = None;
         } else {
-            desk.s.graph_unfetchable.insert((desk.account, "Kickoff".into()));
+            let no = vec!["Kickoff".to_owned()];
+            let (failed, missing) = if there { (no, Vec::new()) } else { (Vec::new(), no) };
+            apply_graph_fetch(&mut desk.s, GraphFetchResult { account: desk.account, failed, missing, ..Default::default() }).unwrap();
+            assert!(desk.starts(1_002.0), "{there}");
+            assert!(desk.follows(1_003.0), "{there}: after a run that was under way too");
         }
-        assert_eq!(desk.asks().0, ["Old"], "{fetched}");
+        assert_eq!(desk.asks().0, ["Old"], "{fetched}, {there}");
+    }
+}
+
+/// Moved into a new folder of another account, whose server refuses twice to make it: the message
+/// never gets there, and nothing waits for that.
+#[test]
+fn a_folder_another_account_would_not_make_holds_nothing_back() {
+    let mut desk = Desk::new(Kind::Microsoft);
+    let account = desk.account;
+    let (other, new) = desk.elsewhere(json!({"email": "bob@example.org", "kind": "microsoft"}));
+    desk.put("mail.move", "Kickoff", new);
+    desk.delete();
+    assert!(!desk.follows(1_000.0));
+    for refused in [1, 2] {
+        assert_eq!(desk.asks().0, Vec::<String>::new(), "{refused}");
+        let new = FolderChange::Create { folder: new, name: "New".into(), parent: String::new(), parent_folder: None };
+        let outcome = ChangeOutcome::Refused { why: "not allowed".into() };
+        let changes = vec![FolderChangeDone { change: new, outcome }];
+        apply_graph_mail(&mut desk.s, GraphMailResult { account: other, email: "bob@example.org".into(), changes, ..Default::default() }).unwrap();
+        assert_eq!(desk.starts(1_002.0), refused == 2, "{refused}");
+    }
+    assert_eq!((desk.account, desk.asks().0), (account, vec!["Old".to_owned()]));
+}
+
+/// An Exchange server account's folder: its server is never given the message, which leaves the old
+/// folder once it is safe here. So the deletion waits for that, also when the new one isn't made.
+#[test]
+fn mail_moved_into_an_exchange_account_is_waited_for_whatever_becomes_of_its_folder() {
+    let mut desk = Desk::new(Kind::Microsoft);
+    let (other, new) = desk.elsewhere(json!({"email": "bob@example.org", "kind": "exchange", "ews": {"url": URL}}));
+    for _ in 0..2 {
+        let change = FolderChange::Create { folder: new, name: "New".into(), parent: String::new(), parent_folder: None };
+        let changes = vec![FolderChangeDone { change, outcome: ChangeOutcome::Refused { why: "not allowed".into() } }];
+        let result = EwsMailResult { account: other, email: "bob@example.org".into(), url: URL.into(), changes, ..Default::default() };
+        apply_ews_mail(&mut desk.s, result).unwrap();
+    }
+    desk.put("mail.move", "Kickoff", new);
+    desk.delete();
+    let id = desk.message("Kickoff");
+    assert!(desk.s.mailbox.message(id).unwrap().moving_out.is_some());
+    assert_eq!(desk.asks().0, Vec::<String>::new());
+    desk.s.mailbox.message_mut(id).unwrap().moving_out = None;
+    assert_eq!(desk.asks().0, ["Old"]);
+}
+
+/// More deletions wait than one run asks for: one behind them that waits for nothing goes all the same.
+#[test]
+fn a_deletion_behind_many_that_wait_goes_all_the_same() {
+    for kind in KINDS {
+        let mut desk = Desk::new(kind);
+        let work = desk.folder("Work");
+        for n in 0..MAX_FOLDER_CHANGES {
+            let (id, folder) = (format!("Mail {n}"), format!("Folder {n}"));
+            let shown = Shown::of(&folder, [folder.as_str()], []);
+            desk.s.mailbox.queued.push(Queued::DeleteFolder { account: desk.account, id: folder.clone(), shown });
+            let server = Some(ServerMessage { id: id.clone(), folder, ..Default::default() });
+            desk.s.mailbox.add_message(Message { folder: work, subject: id, server, ..Default::default() }).unwrap();
+        }
+        desk.delete();
+        assert_eq!(desk.asks().0, ["Old"], "{kind:?}");
     }
 }
 
@@ -298,20 +389,87 @@ fn mail_moved_out_of_it_and_deleted_for_good_goes_first() {
     }
 }
 
+/// The same when the folder it was put in is deleted too, after the first one. One deleted for good
+/// where it was, before the folder, is among what the owner was shown of it: nothing waits.
+#[test]
+fn mail_deleted_for_good_with_the_folder_it_was_put_in_goes_first() {
+    for kind in KINDS {
+        let mut desk = Desk::new(kind);
+        let short = desk.s.mailbox.add_folder(desk.account, None, "Short").unwrap();
+        desk.put("mail.move", "Kickoff", short);
+        desk.delete();
+        let id = desk.message("Kickoff");
+        desk.s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
+        while desk.s.mailbox.folder(short).is_some() {
+            desk.s.run("folder.delete", &json!({"id": short})).unwrap();
+        }
+        let (deletes, messages) = desk.asks();
+        assert!(deletes.is_empty() && matches!(messages.as_slice(), [MessageChange::Delete { .. }]), "{kind:?}: {deletes:?} {messages:?}");
+        desk.run(made);
+        assert_eq!(desk.asks(), (vec!["Old".to_owned()], vec![]), "{kind:?}");
+        assert!(desk.follows(1_000.0), "{kind:?}");
+
+        let mut desk = Desk::new(kind);
+        let id = desk.message("Kickoff");
+        desk.s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
+        desk.delete();
+        assert_eq!(desk.asks().0, ["Old"], "{kind:?}");
+    }
+}
+
+/// The same of mail moved out of the account: into a folder on this computer, or into another account,
+/// whose server may have it already. The copy to delete is the one in the folder.
+#[test]
+fn mail_moved_out_of_the_account_and_deleted_for_good_goes_first() {
+    for (to, placed) in [("local", false), ("microsoft", false), ("microsoft", true)] {
+        let what = format!("{to}, {placed}");
+        let mut desk = Desk::new(Kind::Microsoft);
+        let (_, new) = desk.elsewhere(json!({"email": "bob@example.org", "kind": to}));
+        desk.put("mail.move", "Kickoff", new);
+        desk.delete();
+        let id = desk.message("Kickoff");
+        if placed {
+            let server = ServerMessage { id: "Placed".into(), folder: "New there".into(), ..Default::default() };
+            desk.s.mailbox.message_mut(id).unwrap().server = Some(server);
+        }
+        desk.s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
+        let (deletes, messages) = desk.asks();
+        assert!(deletes.is_empty(), "{what}: {deletes:?}");
+        assert!(matches!(messages.as_slice(), [MessageChange::Delete { id }] if id == "Kickoff"), "{what}: {messages:?}");
+        desk.run(made);
+        assert_eq!(desk.asks(), (vec!["Old".to_owned()], vec![]), "{what}");
+        assert!(desk.follows(1_000.0), "{what}");
+    }
+}
+
+/// Moved into the online archive, and deleted for good there before the archive's run: that run
+/// deletes it, out of the mailbox's folder.
+#[test]
+fn mail_moved_into_the_archive_and_deleted_for_good_goes_first() {
+    let mut desk = Desk::new(Kind::Exchange);
+    let account = desk.account;
+    let (archive, archived) = desk.archive();
+    desk.put("mail.move", "Kickoff", archived);
+    desk.delete();
+    let id = desk.message("Kickoff");
+    desk.s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
+    assert_eq!(desk.asks(), (vec![], vec![]));
+    desk.account = archive;
+    let (_, messages) = desk.asks();
+    assert!(matches!(messages.as_slice(), [MessageChange::Delete { id }] if id == "Kickoff"), "{messages:?}");
+    desk.run(made);
+    desk.account = account;
+    assert_eq!(desk.asks().0, ["Old"]);
+    assert!(desk.starts(1_002.0));
+}
+
 /// Between a mailbox and its online archive, the archive's run moves the message, and the folder is
 /// the mailbox's: its run follows at once.
 #[test]
 fn a_folder_mail_was_moved_into_the_archive_from_waits_for_the_archives_run() {
     let mut desk = Desk::new(Kind::Exchange);
     let account = desk.account;
-    let seen = EwsMailResult { account, email: ME.into(), url: URL.into(), archive: Some(ArchiveSeen::Present), ..Default::default() };
-    apply_ews_mail(&mut desk.s, seen).unwrap();
-    let archive = desk.s.mailbox.archive_of(account).unwrap().id;
-    let work = GraphFolder { id: "Archived".into(), name: "Archived".into(), kind: FolderKind::Custom, ..Default::default() };
-    let folders = Some(EwsFolderDeltas { changed: vec![work], afresh: true, ..Default::default() });
-    let list = EwsMailResult { account: archive, email: ME.into(), url: URL.into(), folders, hierarchy: "H".into(), ..Default::default() };
-    apply_ews_mail(&mut desk.s, list).unwrap();
-    let archived = desk.s.mailbox.folder_by_server(archive, "Archived").unwrap();
+    let (archive, archived) = desk.archive();
     desk.put("mail.move", "Kickoff", archived);
     desk.delete();
     assert_eq!(desk.asks(), (vec![], vec![]));
@@ -321,8 +479,8 @@ fn a_folder_mail_was_moved_into_the_archive_from_waits_for_the_archives_run() {
     desk.run(made);
     desk.account = account;
     assert_eq!(desk.asks().0, ["Old"]);
-    let waiting = [Waiting { account, count: unpushed(&desk.s, account) }];
-    assert_eq!(desk.s.driver.round.pushes_due(&waiting, 1_002.0), [account]);
+    assert!(desk.starts(1_002.0));
+    assert!(desk.follows(1_003.0), "the mailbox's own run was under way beside it");
 }
 
 /// A move the server refuses has no folder here to go back to, and isn't asked again: the folder is

@@ -282,6 +282,10 @@ pub(crate) struct TakenOut {
     messages: HashSet<u64>,
     /// Those whose copy goes into a folder that the server won't make.
     uncopied: HashSet<u64>,
+    /// The messages deleted for good, each with the server's folder it is in.
+    deleted: HashMap<u64, u64>,
+    /// How many of them are in each folder.
+    deleted_in: HashMap<u64, usize>,
 }
 
 impl TakenOut {
@@ -289,7 +293,9 @@ impl TakenOut {
     /// its online archive, or out of a Microsoft account, mail copied, and mail deleted for good after
     /// it was moved. Not what nothing takes out of there as things are: mail whose move isn't asked
     /// for, that couldn't be fetched whole this session, or that goes into a folder the server won't
-    /// make (beside the old one of the same name, say: each would wait for the other).
+    /// make (beside the old one of the same name, say: each would wait for the other). Mail moved out into
+    /// an account whose server isn't given it ([`Mailbox::puts_on_server`]) goes whatever became of its
+    /// folder there.
     pub(super) fn of(s: &Session, account: Id) -> TakenOut {
         let mb = &s.mailbox;
         let archive = mb.archive_of(account).or_else(|| mb.archive_owner(account)).map(|a| a.id);
@@ -298,7 +304,8 @@ impl TakenOut {
         let mut from: HashSet<&str> = HashSet::new();
         for m in mb.messages.values() {
             let out = m.moving_out.as_ref().filter(|out| out.account == account && !out.left && !out.folder.is_empty());
-            if let Some(out) = out.filter(|out| !s.graph_unfetchable.contains(&(account, out.id.clone()))) {
+            let never = |id: &String| s.graph_unfetchable.contains(&(account, id.clone())) || (mb.puts_on_server(m.account) && not_made(s, m.folder));
+            if let Some(out) = out.filter(|out| !never(&out.id)) {
                 from.insert(&out.folder);
             }
             let Some(server) = m.server.as_ref().filter(|server| !server.gone && !server.id.is_empty()) else { continue };
@@ -319,9 +326,16 @@ impl TakenOut {
                     let copies = if not_made(s, copy.folder) { &mut out.uncopied } else { &mut out.messages };
                     copies.insert(Shown::key(id));
                 }
-                // (One deleted in the folder itself is among what was shown of it.)
-                Queued::DeleteMessage { account: a, kept: Some(kept), .. } if *a == account && mb.folder(kept.folder).is_some() => {
-                    from.extend(kept.server.as_ref().map(|server| server.folder.as_str()));
+                // (Of one that was being moved out of the account, the copy to delete is where it was moved from;
+                // one moved into the online archive, or out of it, is deleted by the run of where it was put.)
+                Queued::DeleteMessage { account: a, id, kept: Some(kept) } if *a == account || Some(*a) == archive => {
+                    let moved_out = kept.moving_out.as_ref().filter(|out| out.account == *a && out.id == *id).map(|out| &out.folder);
+                    let there = || kept.server.as_ref().filter(|server| server.id == *id).map(|server| &server.folder);
+                    let Some(folder) = moved_out.or_else(there).filter(|folder| !folder.is_empty()) else { continue };
+                    let folder = Shown::key(folder);
+                    if out.deleted.insert(Shown::key(id), folder).is_none() {
+                        *out.deleted_in.entry(folder).or_default() += 1;
+                    }
                 }
                 _ => {}
             }
@@ -333,7 +347,19 @@ impl TakenOut {
     /// Whether the deletion of the folder that `shown` is of waits for any of it.
     pub(super) fn holds(&self, shown: &Shown) -> bool {
         let any = |of: &HashSet<u64>, keys: &[u64]| !of.is_empty() && keys.iter().any(|key| of.contains(key));
-        any(&self.folders, &shown.folders) || any(&self.messages, &shown.messages)
+        any(&self.folders, &shown.folders) || any(&self.messages, &shown.messages) || self.deleted_since(shown)
+    }
+
+    /// Whether a message was deleted for good that is in one of the folders there and wasn't `shown`. (One
+    /// deleted before its folder was, here, is among what was shown.)
+    fn deleted_since(&self, shown: &Shown) -> bool {
+        let folders: HashSet<u64> = shown.folders.iter().copied().filter(|folder| self.deleted_in.contains_key(folder)).collect();
+        if folders.is_empty() {
+            return false;
+        }
+        let deleted = |key: &u64| self.deleted.get(key).is_some_and(|folder| folders.contains(folder));
+        let known: HashSet<u64> = shown.messages.iter().copied().filter(deleted).collect();
+        known.len() < folders.iter().filter_map(|folder| self.deleted_in.get(folder)).sum()
     }
 
     /// Takes out of `shown` the messages whose copy the server can't make yet: the check before the
