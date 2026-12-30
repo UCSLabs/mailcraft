@@ -26,7 +26,8 @@ fn words(arrival: FolderArrival) -> (&'static str, Option<String>, Option<f32>) 
                 return (tl!("Receiving mail…"), None, None);
             }
             let done = done.min(total);
-            let line = crate::i18n::fmt(tl!("{done} of {total} messages"), &[("done", &done.to_string()), ("total", &total.to_string())]);
+            let line = tln!(u64::from(total), "{done} of {n} message", "{done} of {n} messages");
+            let line = crate::i18n::fmt(&line, &[("done", &done.to_string())]);
             (tl!("Receiving mail…"), Some(line), Some(done as f32 / total as f32))
         }
         FolderArrival::Waiting { on_server: held } => (tl!("Waiting for its turn"), on_server(held), None),

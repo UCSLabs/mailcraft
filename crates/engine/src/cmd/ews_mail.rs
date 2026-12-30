@@ -762,6 +762,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
             for passed_over in &renewed {
                 s.graph_unfetchable.remove(passed_over);
             }
+            s.folder_news.read(account, [(page.folder.as_str(), page.last)]);
         } else {
             left_out = left_out.saturating_add(1);
         }

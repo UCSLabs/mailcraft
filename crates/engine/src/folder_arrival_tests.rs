@@ -117,6 +117,10 @@ fn a_refused_folder_says_so_until_the_server_opens_it() {
     assert_eq!(s.folder_arrival(plans), Refused { no_right: true });
     apply(&mut s, &mut run, SyncResult { account: a, unopened: refused(false), ..Default::default() });
     assert_eq!(s.folder_arrival(plans), Refused { no_right: false }, "and after the run");
+    // Opened, and then the connection was lost: the refusal is over, though nothing came.
+    let opened = SyncResult { counted: vec![(PLANS.into(), 4)], ..piece(a, SyncStep::new(SyncStage::Checking, PLANS, 2, 2), PLANS) };
+    apply(&mut s, &mut run, SyncResult { partial: false, ..opened });
+    assert_eq!(s.folder_arrival(plans), NotYet { on_server: 4 });
 
     let read = FolderDelta { id: Some(plans), remote: PLANS.into(), uid_validity: 7, complete: true, ..Default::default() };
     cmd::account::apply_sync(&mut s, SyncResult { account: a, folders: vec![read], ..Default::default() }).unwrap();
@@ -164,4 +168,101 @@ fn an_exchange_folder_says_how_many_wait_and_that_it_may_not_be_read() {
     take(&mut s, EwsMailResult { denied: vec!["pay".into()], partial: false, ..base() });
     assert_eq!(s.folder_arrival(pay), Refused { no_right: true });
     assert_eq!(s.folder_arrival(plans), NotYet { on_server: 3478 });
+}
+
+/// A Custom folder "plans" as a server lists it by id.
+fn plans(total: u32) -> GraphFolder {
+    GraphFolder { id: "plans".into(), name: "Plans".into(), kind: FolderKind::Custom, total, counted: true, ..Default::default() }
+}
+
+#[test]
+fn an_exchange_page_that_is_left_out_reads_nothing() {
+    let (mut s, _) = session();
+    let added = s.run("account.add", &json!({"kind": "exchange", "email": ME, "ews": {"url": URL}}));
+    let a = added.unwrap()["id"].as_u64().unwrap();
+    let base = || EwsMailResult { account: a, email: ME.into(), url: URL.into(), partial: true, ..Default::default() };
+    let take = |s: &mut Session, result: EwsMailResult| {
+        s.run("sync.applyEws", &json!({"result": result})).unwrap();
+    };
+    let folders = Some(EwsFolderDeltas { changed: vec![plans(5)], afresh: true, ..Default::default() });
+    take(&mut s, EwsMailResult { folders, hierarchy: "h1".into(), ..base() });
+    let id = s.mailbox.folder_by_server(a, "plans").unwrap();
+    // It goes on from a state the folder never had.
+    let lost = EwsMessagePage { folder: "plans".into(), from: "p1".into(), state: "p2".into(), last: true, ..Default::default() };
+    take(&mut s, EwsMailResult { pages: vec![lost], partial: false, ..base() });
+    assert_eq!(s.folder_arrival(id), NotYet { on_server: 5 });
+
+    let whole = EwsMessagePage { folder: "plans".into(), state: "p1".into(), afresh: true, last: true, ..Default::default() };
+    take(&mut s, EwsMailResult { pages: vec![whole], partial: false, ..base() });
+    assert_eq!(s.folder_arrival(id), Settled);
+}
+
+#[test]
+fn a_folder_read_empty_has_mail_to_come_once_the_server_counts_more() {
+    let mut news = crate::folder_arrival::FolderNews::default();
+    let (mut s, a) = session();
+    let id = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
+    // (A server that names its folders by id, as Microsoft's does.)
+    s.mailbox.account_mut(a).unwrap().kind = mailcraft_model::AccountKind::Microsoft;
+    let f = s.mailbox.folder_mut(id).unwrap();
+    f.server = Some(mailcraft_model::ServerFolder { id: "plans".into(), caught_up: true, ..Default::default() });
+    news.listed(a, [&plans(0)]);
+    news.read(a, [("plans", true)]);
+    s.folder_news = news.clone();
+    assert_eq!(s.folder_arrival(id), Settled);
+    news.listed(a, [&plans(5)]);
+    s.folder_news = news.clone();
+    assert_eq!(s.folder_arrival(id), NotYet { on_server: 5 });
+    news.read(a, [("plans", true)]);
+    news.listed(a, [&plans(5)]);
+    s.folder_news = news;
+    assert_eq!(s.folder_arrival(id), Settled, "read since, and nothing of it is kept here");
+
+    // Read empty in an earlier session: the count kept with it says so.
+    let kept = |total| Some(mailcraft_model::FolderCounts { total, ..Default::default() });
+    for (before, now) in [(0, NotYet { on_server: 5 }), (5, Settled)] {
+        s.mailbox.folder_mut(id).unwrap().server.as_mut().unwrap().counts = kept(before);
+        s.folder_news = Default::default();
+        s.folder_news.listed(a, [&plans(5)]);
+        assert_eq!(s.folder_arrival(id), now);
+    }
+}
+
+#[test]
+fn a_jmap_folder_whose_mail_the_server_didnt_hand_over_isnt_empty() {
+    use mailcraft_model::sync::{FolderListing, JmapMailResult, MessagePage};
+    let mut s = Session::empty();
+    let added = s.run("account.add", &json!({"email": ME, "kind": "jmap", "jmap": {"session": "https://jmap.corp.example/session", "bearer": true}}));
+    let a = added.unwrap()["id"].as_u64().unwrap();
+    let base = || JmapMailResult { account: a, email: ME.into(), partial: true, ..Default::default() };
+    let take = |s: &mut Session, result| {
+        cmd::jmap_mail::apply_jmap_mail(s, result).unwrap();
+    };
+    take(&mut s, JmapMailResult { listing: Some(FolderListing { folders: vec![plans(1)], complete: true }), ..base() });
+    let id = s.mailbox.folder_by_server(a, "plans").unwrap();
+    let page = |afresh| vec![MessagePage { folder: "plans".into(), afresh, ..Default::default() }];
+    take(&mut s, JmapMailResult { pages: page(false), partial: false, ..base() });
+    assert_eq!(s.folder_arrival(id), NotYet { on_server: 1 });
+    take(&mut s, JmapMailResult { pages: page(true), partial: false, ..base() });
+    assert_eq!(s.folder_arrival(id), Settled);
+}
+
+#[test]
+fn a_zimbra_folder_listed_with_mail_isnt_empty_until_it_is_read() {
+    use mailcraft_model::sync::{FolderListing, ZimbraMailResult, ZimbraMessagePage};
+    let mut s = Session::empty();
+    s.zimbra = true;
+    let url = "https://zimbra.corp.example";
+    let a = s.run("account.add", &json!({"email": ME, "kind": "zimbra", "zimbra": {"url": url}})).unwrap()["id"].as_u64().unwrap();
+    let base = || ZimbraMailResult { account: a, email: ME.into(), url: url.into(), username: ME.into(), ..Default::default() };
+    let take = |s: &mut Session, result: ZimbraMailResult| {
+        s.run("sync.applyZimbra", &json!({"result": result})).unwrap();
+    };
+    let listing = Some(FolderListing { folders: vec![GraphFolder { id: "300".into(), ..plans(5) }], complete: true });
+    take(&mut s, ZimbraMailResult { listing, ..base() });
+    let id = s.mailbox.folder_by_server(a, "300").unwrap();
+    assert_eq!(s.folder_arrival(id), NotYet { on_server: 5 });
+    let page = ZimbraMessagePage { folder: "300".into(), afresh: true, last: true, ..Default::default() };
+    take(&mut s, ZimbraMailResult { pages: vec![page], ..base() });
+    assert_eq!(s.folder_arrival(id), Settled);
 }

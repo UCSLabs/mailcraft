@@ -28312,13 +28312,15 @@ msgid "{domain} says its mail signs in with an identity provider (OAuth 2.0)."
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/import_pst.rs crates/ui-egui/src/sync_panel.rs
-msgid "{done} of {total}"
-msgstr ""
+#: crates/ui-egui/src/mail_view/arriving.rs
+msgid "{done} of {n} message"
+msgid_plural "{done} of {n} messages"
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
-#: crates/ui-egui/src/mail_view/arriving.rs
-msgid "{done} of {total} messages"
+#: crates/ui-egui/src/import_pst.rs crates/ui-egui/src/sync_panel.rs
+msgid "{done} of {total}"
 msgstr ""
 
 #. interface

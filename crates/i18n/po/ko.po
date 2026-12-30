@@ -34029,16 +34029,17 @@ msgid "{domain} says its mail signs in with an identity provider (OAuth 2.0)."
 msgstr "{domain}의 메일은 ID 공급자로 로그인한다고 합니다(OAuth 2.0)."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{done} of {n} message"
+msgid_plural "{done} of {n} messages"
+msgstr[0] "메시지 {n}개 중 {done}개"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{done} of {total}"
 msgstr "{done}/{total}"
-
-#. interface
-#: crates/ui-egui/src/mail_view/arriving.rs
-#, fuzzy
-msgid "{done} of {total} messages"
-msgstr "메시지 {total}개 중 {done}개"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs
@@ -36201,4 +36202,8 @@ msgstr "−빈"
 #, fuzzy
 msgid "−Lines"
 msgstr "−라인"
+
+#, fuzzy
+#~ msgid "{done} of {total} messages"
+#~ msgstr "메시지 {total}개 중 {done}개"
 

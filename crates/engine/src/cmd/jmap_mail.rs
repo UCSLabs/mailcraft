@@ -480,7 +480,8 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         timings: None,
     };
     s.folder_news.listed(account, result.listing.iter().flat_map(|l| &l.folders));
-    s.folder_news.read(account, result.pages.iter().map(|p| (p.folder.as_str(), true)));
+    // (A page that isn't all of its folder has messages the server didn't hand over.)
+    s.folder_news.read(account, result.pages.iter().map(|p| (p.folder.as_str(), p.afresh)));
     s.folder_news.progress(account, result.progress.as_ref(), !result.partial);
     s.sync_progress.take(account, piece);
     let summary = errors.first().cloned().unwrap_or_else(|| "Up to date".to_string());

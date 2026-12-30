@@ -34100,16 +34100,18 @@ msgid "{domain} says its mail signs in with an identity provider (OAuth 2.0)."
 msgstr "{domain} ilmoittaa, että sen sähköpostiin kirjaudutaan identiteetintarjoajan kautta (OAuth 2.0)."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{done} of {n} message"
+msgid_plural "{done} of {n} messages"
+msgstr[0] "{done}/{n} viesti"
+msgstr[1] "{done}/{n} viestiä"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{done} of {total}"
 msgstr "{done}/{total}"
-
-#. interface
-#: crates/ui-egui/src/mail_view/arriving.rs
-#, fuzzy
-msgid "{done} of {total} messages"
-msgstr "{done}/{total} viestiä"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs
@@ -36436,4 +36438,8 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Rivit"
+
+#, fuzzy
+#~ msgid "{done} of {total} messages"
+#~ msgstr "{done}/{total} viestiä"
 

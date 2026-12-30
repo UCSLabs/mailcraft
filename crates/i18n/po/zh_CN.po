@@ -34017,16 +34017,17 @@ msgid "{domain} says its mail signs in with an identity provider (OAuth 2.0)."
 msgstr "{domain} 表明其邮件通过身份提供程序登录（OAuth 2.0）。"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{done} of {n} message"
+msgid_plural "{done} of {n} messages"
+msgstr[0] "{done}/{n} 封邮件"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{done} of {total}"
 msgstr "{total} 中的 {done}"
-
-#. interface
-#: crates/ui-egui/src/mail_view/arriving.rs
-#, fuzzy
-msgid "{done} of {total} messages"
-msgstr "{done}/{total} 封邮件"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs
@@ -36189,6 +36190,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "{done} of {total} messages"
+#~ msgstr "{done}/{total} 封邮件"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

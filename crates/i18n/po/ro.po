@@ -34170,16 +34170,19 @@ msgid "{domain} says its mail signs in with an identity provider (OAuth 2.0)."
 msgstr "{domain} indică faptul că e-mailul său se conectează printr-un furnizor de identitate (OAuth 2.0)."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{done} of {n} message"
+msgid_plural "{done} of {n} messages"
+msgstr[0] "{done} din {n} mesaj"
+msgstr[1] "{done} din {n} mesaje"
+msgstr[2] "{done} din {n} de mesaje"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{done} of {total}"
 msgstr "{done} din {total}"
-
-#. interface
-#: crates/ui-egui/src/mail_view/arriving.rs
-#, fuzzy
-msgid "{done} of {total} messages"
-msgstr "{done} din {total} mesaje"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs
@@ -36670,6 +36673,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "{done} of {total} messages"
+#~ msgstr "{done} din {total} mesaje"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

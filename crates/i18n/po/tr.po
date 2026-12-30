@@ -34104,16 +34104,18 @@ msgid "{domain} says its mail signs in with an identity provider (OAuth 2.0)."
 msgstr "{domain}, postasının bir kimlik sağlayıcıyla (OAuth 2.0) oturum açtığını söylüyor."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{done} of {n} message"
+msgid_plural "{done} of {n} messages"
+msgstr[0] "{done} / {n} ileti"
+msgstr[1] "{done} / {n} ileti"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{done} of {total}"
 msgstr "{done} / {total}"
-
-#. interface
-#: crates/ui-egui/src/mail_view/arriving.rs
-#, fuzzy
-msgid "{done} of {total} messages"
-msgstr "{done} / {total} ileti"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs
@@ -36440,6 +36442,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "{done} of {total} messages"
+#~ msgstr "{done} / {total} ileti"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

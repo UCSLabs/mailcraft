@@ -79,6 +79,10 @@ impl FolderNews {
         for (remote, count) in &result.counted {
             if let Some(heard) = self.of(account, remote) {
                 (heard.count, heard.due) = (Some(*count), *count > 0);
+                // (The folder the run is at, counted, is one the server just opened.)
+                if *remote == result.at {
+                    heard.refused = None;
+                }
             }
         }
         for delta in &result.folders {
@@ -95,11 +99,11 @@ impl FolderNews {
         self.at(account, &result.at, !result.partial);
     }
 
-    /// A piece of an Exchange server's run.
+    /// A piece of an Exchange server's run, but for its pages ([`FolderNews::read`]): only one that
+    /// is taken in was read.
     pub(crate) fn take_ews(&mut self, result: &EwsMailResult) {
         let account = result.account;
         self.listed(account, result.folders.iter().flat_map(|f| &f.changed));
-        self.read(account, result.pages.iter().map(|p| (p.folder.as_str(), p.last)));
         for id in &result.denied {
             if let Some(heard) = self.of(account, id) {
                 heard.refused = Some(true);
@@ -113,6 +117,8 @@ impl FolderNews {
         // (A count of 0 may only be one the server didn't give.)
         for folder in folders.into_iter().filter(|f| f.counted || f.total > 0) {
             if let Some(heard) = self.of(account, &folder.id) {
+                // (More than there was when it was read, or counted last: that is still to come.)
+                heard.due = folder.total > 0 && (heard.due || heard.count.map_or(heard.read, |before| folder.total > before));
                 heard.count = Some(folder.total);
             }
         }
@@ -124,7 +130,16 @@ impl FolderNews {
             if let Some(heard) = self.of(account, folder) {
                 heard.refused = None;
                 heard.read |= last;
+                heard.due &= !last;
             }
+        }
+    }
+
+    /// The changes of every folder of `account` were read to their end, for a server that gives them
+    /// together.
+    pub(crate) fn read_changes(&mut self, account: Id) {
+        for heard in self.heard.get_mut(&account).into_iter().flat_map(HashMap::values_mut) {
+            heard.due = false;
         }
     }
 
@@ -181,13 +196,16 @@ impl Session {
         let run = self.sync_progress.accounts.iter().find(|r| r.account == f.account);
         let reading = |r: &&AccountRun| r.state == RunState::Running && matches!(r.phase, Some(SyncPhase::NewMail | SyncPhase::Inbox));
         let known = heard.read || read_before(f, kind);
-        if (!known || heard.due)
+        // (More than when it was last read whole, in whichever session: a run reads it again.)
+        let before = f.server.as_ref().and_then(|s| s.counts).map(|c| c.total);
+        let due = heard.due || before.is_some_and(|before| on_server > before);
+        if (!known || due)
             && let Some(run) = run.filter(reading).filter(|r| is_at(r, self.folder_news.at.get(&f.account), f, key))
         {
             return FolderArrival::Receiving { done: run.done, total: run.total, on_server };
         }
         // The server says it has none, or it was read to its end and nothing more is to come.
-        if !heard.due && (known || heard.count == Some(0)) {
+        if !due && (known || heard.count == Some(0)) {
             return settled;
         }
         // (After its mail, a run may go on with the calendar and contacts.)
