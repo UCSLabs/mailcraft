@@ -388,7 +388,8 @@ impl MailApp {
                     && let Ok(mut t) = trust.lock()
                     && let Some((token, device)) = t.take()
                 {
-                        self.remember("trust", account, crate::zimbra_mail::trust_text(&token, &device).as_str());
+                    log::info!("zimbra, account {account}: trusted device kept (device id length {})", device.len());
+                    self.remember("trust", account, crate::zimbra_mail::trust_text(&token, &device).as_str());
                 }
             } else {
                 rest.push((whose, slot, trust, before));

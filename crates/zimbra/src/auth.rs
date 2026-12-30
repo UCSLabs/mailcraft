@@ -54,6 +54,8 @@ pub struct Trust {
     /// How many milliseconds the sign-in token the server gave lives, when it said (`lifetime`).
     /// 0 for a kept token that was reused: its time left isn't known here.
     pub lifetime: u64,
+    /// The kept sign-in token still stood, so no sign-in went: diagnostics say which one it was.
+    pub kept_session: bool,
 }
 
 /// What the server answered a sign-in with.
@@ -135,7 +137,12 @@ pub fn answer(response: &HttpResponse) -> Result<Answer, Error> {
     }
     let device = json::raw(answer.get("deviceId")).unwrap_or_default().trim().to_string();
     let lifetime = answer.get("lifetime").and_then(|v| v.get("_content").unwrap_or(v).as_u64()).unwrap_or(0);
-    let trust = Trust { token: token(answer.get("trustedToken")), device: if device.len() <= MAX_DEVICE { device } else { String::new() }, lifetime };
+    let trust = Trust {
+        token: token(answer.get("trustedToken")),
+        device: if device.len() <= MAX_DEVICE { device } else { String::new() },
+        lifetime,
+        ..Trust::default()
+    };
     Ok(Answer::Token(signed, trust))
 }
 

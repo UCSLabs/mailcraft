@@ -189,6 +189,9 @@ pub(crate) fn run_mail(job: ZimbraJob, wake: &egui::Context) -> Receiver<ZimbraM
         let credentials = credentials(&secret, code.as_ref(), trusted.as_ref(), session.as_ref());
         // The trust the sign-in brought is in the slot before any piece, so that the window finds it
         // with the last one.
+        let account = request.account;
+        let sent_trusted = trusted.is_some();
+        let sent_device = trusted.as_ref().map(|(_, device)| device.len()).unwrap_or(0);
         let mut keep = |token: &Secret, brought: &mailcraft_zimbra::Trust| {
             if let Some(trusted) = &brought.token
                 && !brought.device.is_empty()
@@ -201,6 +204,12 @@ pub(crate) fn run_mail(job: ZimbraJob, wake: &egui::Context) -> Receiver<ZimbraM
             {
                 *slot = Some((mailcraft_model::secret::Secret::new(token.expose()), brought.lifetime));
             }
+            log::info!(
+                "zimbra sign-in, account {account}: sent trusted token: {sent_trusted}, device id length sent: {sent_device}, kept session used: {}, answer brought trusted token: {}, device id length brought: {}",
+                brought.kept_session,
+                brought.token.is_some(),
+                brought.device.len()
+            );
         };
         crate::block_on::block_on(mailcraft_zimbra::sync_mail(&transport, &request, &credentials, &cancel, &mut keep, &mut |piece| {
             let piece = settled(piece, transport.problem().as_ref());
@@ -228,6 +237,12 @@ pub(crate) fn run_revoke(job: ZimbraRevokeJob) {
             log::warn!("a Zimbra account's trusted device could not be given back");
             return;
         }
+        log::info!(
+            "zimbra revoke: trusted token length {}, device id length {}, password present: {}",
+            trusted.0.as_str().len(),
+            trusted.1.len(),
+            !secret.as_str().is_empty()
+        );
         let transport = Transport::new(&trusted_certificate);
         let credentials = Credentials {
             password: Secret::new(secret.as_str()),
@@ -238,8 +253,8 @@ pub(crate) fn run_revoke(job: ZimbraRevokeJob) {
             crate::block_on::block_on(mailcraft_zimbra::revoke_trust(&transport, &url, &username, &email, &credentials, &AtomicBool::new(false)));
         match done {
             Ok(()) => log::info!("a Zimbra account's trusted device was given back"),
-            // The error's own words are fixed texts: no address, name or secret is in them.
-            Err(e) => log::warn!("a Zimbra account's trusted device could not be given back: {e}"),
+            // The phase and the error's own words are fixed texts: no address, name or secret.
+            Err(e) => log::warn!("a Zimbra account's trusted device could not be given back while {}: {}", e.phase, e.error),
         }
     });
     if let Err(e) = spawned {
@@ -261,6 +276,9 @@ pub(crate) fn run_fetch(job: ZimbraFetchJob, wake: &egui::Context) -> Receiver<G
         }
         let transport = Transport::new(&request.trusted);
         let credentials = credentials(&secret, None, trusted.as_ref(), session.as_ref());
+        let account = request.account;
+        let sent_trusted = trusted.is_some();
+        let sent_device = trusted.as_ref().map(|(_, device)| device.len()).unwrap_or(0);
         let mut keep = |token: &Secret, brought: &mailcraft_zimbra::Trust| {
             if let Some(trusted) = &brought.token
                 && !brought.device.is_empty()
@@ -273,6 +291,12 @@ pub(crate) fn run_fetch(job: ZimbraFetchJob, wake: &egui::Context) -> Receiver<G
             {
                 *slot = Some((mailcraft_model::secret::Secret::new(token.expose()), brought.lifetime));
             }
+            log::info!(
+                "zimbra sign-in, account {account}: sent trusted token: {sent_trusted}, device id length sent: {sent_device}, kept session used: {}, answer brought trusted token: {}, device id length brought: {}",
+                brought.kept_session,
+                brought.token.is_some(),
+                brought.device.len()
+            );
         };
         let mut result = crate::block_on::block_on(mailcraft_zimbra::fetch_messages(&transport, &request, &credentials, &cancel, &mut keep));
         if let Some(problem) = transport.problem() {

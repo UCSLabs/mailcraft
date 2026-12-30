@@ -1549,7 +1549,7 @@ fn a_refused_password_gives_nothing_back() {
     let credentials =
         Credentials { password: Secret::new("not-the-password"), trusted: Some((Secret::new(TRUSTED), DEVICE.into())), ..Credentials::default() };
     let done = block_on(revoke_trust(&server, URL, "", USER, &credentials, &AtomicBool::new(false))).unwrap();
-    assert_eq!(done, Err(crate::Error::AuthRefused));
+    assert_eq!(done, Err(crate::RevokeFailed { phase: "signing in", error: crate::Error::AuthRefused }));
     assert_eq!(server.state.borrow().log, ["AuthRequest"]);
 }
 
@@ -1587,5 +1587,6 @@ fn a_broken_answer_to_giving_back_the_trust_is_an_error_not_a_crash() {
         server.server.state.borrow_mut().two_factor = true;
         let done = block_on(revoke_trust(&server, URL, "", USER, &trusted(), &AtomicBool::new(false))).unwrap();
         assert!(done.is_err(), "{}", failure.error());
+        assert_eq!(done.unwrap_err().phase, "giving back the trusted device");
     }
 }

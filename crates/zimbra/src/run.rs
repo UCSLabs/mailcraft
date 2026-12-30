@@ -140,7 +140,7 @@ async fn sign_in<E: HttpExchange>(run: &Run<'_, E>, user: &str, credentials: &Cr
     if let Some(kept) = credentials.session.as_ref().filter(|t| !t.is_empty()) {
         match run.ask(Phase::SignIn, auth::verify(&run.base, kept)).await {
             Err(Stop::Cancelled) => return Err(Stop::Cancelled),
-            Ok(answered) if auth::verified(&answered) => return Ok((kept.clone(), Trust::default())),
+            Ok(answered) if auth::verified(&answered) => return Ok((kept.clone(), Trust { kept_session: true, ..Trust::default() })),
             _ => {}
         }
     }
@@ -1030,6 +1030,14 @@ pub async fn fetch_messages<E: HttpExchange>(
 /// standing in for a code: one sign-in, then `RevokeTrustedDeviceRequest`. With no trusted token
 /// there is nothing to give back and nothing is sent. A sign-in that wants a code is the whole
 /// answer — `Err(Error::TwoFactor)`, nothing more sent.
+/// A giving back that failed: the phase it was in when it stopped ("signing in" or "giving
+/// back the trusted device") and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RevokeFailed {
+    pub phase: &'static str,
+    pub error: Error,
+}
+
 pub async fn revoke_trust<E: HttpExchange>(
     exchange: &E,
     url: &str,
@@ -1037,14 +1045,14 @@ pub async fn revoke_trust<E: HttpExchange>(
     email: &str,
     credentials: &Credentials,
     cancel: &AtomicBool,
-) -> Result<(), Error> {
+) -> Result<(), RevokeFailed> {
     let Some((trusted, _)) = credentials.trusted.as_ref() else { return Ok(()) };
     let run = Run { exchange, cancel, base: url.trim().trim_end_matches('/').to_string(), token: Secret::new("") };
     let stop = |stop: Stop| match stop {
-        Stop::Cancelled => Error::Transport(TransportError::Aborted),
-        Stop::Failed(e, _) => e,
+        Stop::Cancelled => RevokeFailed { phase: Phase::Revoke.text(), error: Error::Transport(TransportError::Aborted) },
+        Stop::Failed(e, phase) => RevokeFailed { phase: phase.text(), error: e },
     };
     let (token, _) = sign_in(&run, &login(username, email), credentials).await.map_err(stop)?;
     let answered = run.ask(Phase::Revoke, auth::revoke(&run.base, &token, trusted)).await.map_err(stop)?;
-    soap::answer("RevokeTrustedDeviceRequest", &answered).map(|_| ())
+    soap::answer("RevokeTrustedDeviceRequest", &answered).map(|_| ()).map_err(|error| RevokeFailed { phase: Phase::Revoke.text(), error })
 }
