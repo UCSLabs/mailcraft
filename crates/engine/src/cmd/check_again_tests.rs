@@ -312,6 +312,26 @@ fn an_original_taken_again_counts_only_what_it_adds() {
     assert_eq!(s.mailbox.message(id).unwrap().original_bytes(), Some(SIGNED));
 }
 
+/// In a mailbox kept in a file, one stored beside it took no room in memory, so the copy that comes
+/// for it takes all of its own.
+#[test]
+fn an_original_taken_again_for_one_on_disk_counts_whole() {
+    let (mut s, id) = read_before(AccountKind::Imap, SIGNED);
+    s.mailbox.messages.limit_originals(false);
+    let on_disk = mailcraft_model::ContentRef { sha256: [7; 32], len: SIGNED.len() as u64 };
+    s.mailbox.message_mut(id).unwrap().original = Some(mailcraft_model::Original { data: std::sync::Arc::default(), kept: Some(on_disk) });
+    let folder = s.mailbox.message(id).unwrap().folder;
+    let data = std::sync::Arc::new(vec![b'x'; 4 << 20]);
+    for _ in 0..mailcraft_model::MAX_ORIGINALS / (4 << 20) {
+        let original = Some(mailcraft_model::Original { data: data.clone(), kept: None });
+        s.mailbox.add_message(mailcraft_model::Message { folder, original, ..Default::default() }).unwrap();
+    }
+    s.mailbox.message_mut(id).unwrap().refetch = true;
+    imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(SIGNED));
+    let kept = s.mailbox.message(id).unwrap().original.clone().unwrap();
+    assert!(kept.data.is_empty() && kept.kept == Some(on_disk), "the one on disk stays named");
+}
+
 /// After Remove Attachment, a download again by UID (#650) takes the text alone, not the files,
 /// so not the original either; a fetch whole (Microsoft Graph) takes the files and the original
 /// from the same download, and the message is that download again.

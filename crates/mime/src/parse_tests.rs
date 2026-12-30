@@ -644,6 +644,23 @@ fn a_message_with_more_text_than_asked_for_is_not_read_and_a_file_does_not_count
     // A message that is text alone, and one whose parts have no boundary.
     assert!(!fits(format!("Subject: x\r\n\r\n{}", words.repeat(3)).as_bytes()));
     assert!(!fits(format!("Content-Type: multipart/mixed\r\n\r\n{}", words.repeat(3)).as_bytes()));
+    // It counts as it is read: UTF-16 and lines that end in CR LF get shorter, Windows-1252 longer.
+    let wide = |n: usize| {
+        let bytes: Vec<u8> = "a".repeat(n).encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let head = "Content-Type: text/plain; charset=utf-16le\r\nContent-Transfer-Encoding: base64\r\n\r\n";
+        format!("{head}{}", crate::transfer::base64(&bytes)).into_bytes()
+    };
+    assert!(fits(&wide(900)));
+    assert!(!fits(&wide(1_100)));
+    assert!(fits(format!("Subject: x\r\n\r\n{}", "x\r\n".repeat(450)).as_bytes()));
+    assert!(!fits(format!("Subject: x\r\n\r\n{}", "x\r\n".repeat(550)).as_bytes()));
+    let euros = |n: usize| [b"Content-Type: multipart/mixed\r\n\r\n".as_slice(), &vec![0x80; n]].concat();
+    assert!(fits(&euros(300)));
+    assert!(!fits(&euros(400)));
+    // Text after HTML is written into the HTML too, with `&` as `&amp;`.
+    let after = |text: &str| of(&[part("text/plain", "7bit", "x"), part("text/html", "7bit", &"h".repeat(400)), part("text/plain", "7bit", text)]);
+    assert!(fits(&after(&"a".repeat(150))));
+    assert!(!fits(&after(&"&".repeat(150))));
     // A file of any size is no text.
     let file = of(&[part("text/plain", "7bit", &words), part("application/octet-stream", "7bit", &words.repeat(50))]);
     assert_eq!(parse_within(&file, 1_000).unwrap().attachments.len(), 1);

@@ -105,6 +105,12 @@ impl Messages {
         self.originals.limited = limited;
     }
 
+    /// How much of the room for originals `original`, one of those held, takes
+    /// ([`Messages::room_for_original`]): what another in its place gives back.
+    pub fn original_takes(&self, original: &crate::Original) -> u64 {
+        if self.originals.limited { original.size() } else { original.data.len() as u64 }
+    }
+
     /// Whether an original of `size` more bytes can be kept beside those held.
     pub fn room_for_original(&mut self, size: u64) -> bool {
         let (all, in_memory) = self.originals_held();

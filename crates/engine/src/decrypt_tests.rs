@@ -845,4 +845,8 @@ fn a_message_that_opens_to_too_much_text_is_not_opened_and_a_large_file_is() {
     open(&mut s, id, Plain { data: Zeroizing::new(file.into_bytes()), ..plain("") });
     assert_eq!(s.decryption(id), Decryption::Opened(SignatureFormat::Smime));
     assert!(s.decrypted_message(id).unwrap().body.text.contains(SECRET));
+    // What counts is the text as it is read, with line ends of one byte: inline alike.
+    s.run("mail.decryptAgain", &json!({"id": id})).unwrap();
+    open(&mut s, id, inline_plain("words\r\n".repeat(MAX_OPENED_TEXT / 7 + 1).as_bytes()));
+    assert_eq!(s.decryption(id), Decryption::Opened(SignatureFormat::Smime));
 }

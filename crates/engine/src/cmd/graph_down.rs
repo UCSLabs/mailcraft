@@ -1112,7 +1112,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     // Not known of this copy alone while the one it is being moved out of may hold them.
     let another = check_again::another_copy(mb, here, account);
     // Within what the mailbox keeps of originals in all (#30), counting the one it replaces.
-    let replaced = mb.message(here).and_then(|m| m.original.as_ref()).map_or(0, mailcraft_model::Original::size);
+    let replaced = mb.message(here).and_then(|m| m.original.as_ref()).map_or(0, |o| mb.messages.original_takes(o));
     // (No room for it: how much room it needs, which there must be before it is asked again.)
     let mut no_room = 0;
     let needs = read.original.as_ref().map_or(0, |o| o.size().saturating_sub(replaced));
@@ -1365,7 +1365,10 @@ pub fn thin_message(m: &mut Message, preview: String) {
     m.kept = None;
     // The bytes a Digitally signed or Encrypted message came as stay (#30): the server's copy
     // may be one put there from its parts, which brings none back.
-    m.original_wanted = false;
+    // (An ask for them alone goes, the mark by an IMAP copy's UID with it: what it brings is no body.)
+    if std::mem::take(&mut m.original_wanted) {
+        m.refetch = false;
+    }
     m.unfetched = true;
 }
 

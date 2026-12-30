@@ -247,6 +247,27 @@ fn a_move_out_of_microsoft_waits_for_the_original_from_its_copy() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// One of only its headers and preview (thinned to save room) is never asked for its bytes alone,
+/// which would leave the preview as its text: it comes whole, and its original with it.
+#[test]
+fn a_message_thinned_while_it_moves_comes_whole() {
+    use crate::cmd::mail::check_again;
+    let (mut s, to, ms, id, dir) = moved_out_of_microsoft("thinned");
+    assert!(sync_request(&s, to).unwrap().places.is_empty());
+    s.ask_for_lost_originals();
+    assert!(s.mailbox.message(id).unwrap().original_wanted);
+    crate::cmd::graph_down::thin_message(s.mailbox.message_mut(id).unwrap(), "preview".into());
+    let source = check_again::source_copy(&s.mailbox, id);
+    let m = s.mailbox.message_mut(id).unwrap();
+    assert!(!m.original_wanted && !m.refetch);
+    assert!(source.is_some() && !check_again::ask_source(source, m));
+    let mut index = Default::default();
+    assert!(crate::cmd::graph_down::take_fetched_as(&mut s.mailbox, &mut index, ms, "AAkA2", &long_signed()).is_some());
+    let m = s.mailbox.message(id).unwrap();
+    assert!(!m.unfetched && m.body.text != "preview" && m.original_bytes().is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The Microsoft copy gone meanwhile (deleted there by the owner): the ask is let go of, and the
 /// move goes made of its parts, there being nothing left to hold the bytes.
 #[test]

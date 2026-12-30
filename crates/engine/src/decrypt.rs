@@ -684,9 +684,6 @@ impl Session {
     /// read. What is beside what was encrypted is not kept, only said. `None` when it opened to more
     /// text than [`MAX_OPENED_TEXT`].
     fn open_plain(&mut self, stored: &Message, format: SignatureFormat, plain: &Plain) -> Option<Decrypted> {
-        if plain.inline && plain.data.len() > MAX_OPENED_TEXT {
-            return None;
-        }
         // (A message that is MIME is read from the bytes as they are: no second copy of them.)
         // (The character set the text part the block was in names in its own header.)
         let charset = plain.inline.then(|| {

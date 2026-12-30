@@ -93,7 +93,7 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     // What came brought no original (#30): its server's copy isn't protected either.
     let brought = read.original.is_some();
     // Within what the mailbox keeps of originals in all (#30), counting the one it replaces.
-    let replaced = mb.message(id).and_then(|m| m.original.as_ref()).map_or(0, mailcraft_model::Original::size);
+    let replaced = mb.message(id).and_then(|m| m.original.as_ref()).map_or(0, |o| mb.messages.original_takes(o));
     // (No room for it: how much room it needs, which there must be before it is asked again.)
     let mut no_room = 0;
     let needs = read.original.as_ref().map_or(0, |o| o.size().saturating_sub(replaced));

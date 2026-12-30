@@ -381,11 +381,15 @@ impl Walk {
             }
             let Some(boundary) = content_type.get("boundary").filter(|b| !b.is_empty()) else {
                 // Nothing to split on: show what is there rather than nothing.
-                if !self.has_room(body.len()) {
+                if !self.has_room(least_text(body, "")) {
                     return;
                 }
-                self.text_room = self.text_room.saturating_sub(body.len());
-                self.add_text(charset::unix_lines(&charset::guess(body)), parent);
+                let text = charset::unix_lines(&charset::guess(body));
+                if !self.has_room(text.len()) {
+                    return;
+                }
+                self.text_room = self.text_room.saturating_sub(text.len());
+                self.add_text(text, parent);
                 return;
             };
             let kind = match subtype {
@@ -412,14 +416,15 @@ impl Walk {
         if !attached && (media_type == "text/plain" || media_type == "text/html") {
             // The line end that closes a message is not part of its text.
             let raw = if depth == 0 { body.strip_suffix(b"\r\n").or_else(|| body.strip_suffix(b"\n")).unwrap_or(body) } else { body };
-            // (Asked before each copy is made: what is encoded leaves a third of it at the least, and
-            // the character set may make a text longer.)
-            let least = if matches!(encoding.as_str(), "base64" | "quoted-printable") { raw.len() / 3 } else { raw.len() };
-            if !self.has_room(least) {
+            // (Asked before each copy is made, but for what is encoded: that is shorter decoded. The
+            // character set may make a text shorter or longer: it counts as it is read.)
+            let label = content_type.get("charset").map_or("", |c| c);
+            let encoded = matches!(encoding.as_str(), "base64" | "quoted-printable");
+            if !encoded && !self.has_room(least_text(raw, label)) {
                 return;
             }
             let decoded = decode(raw, &encoding);
-            if !self.has_room(decoded.len()) {
+            if encoded && !self.has_room(least_text(&decoded, label)) {
                 return;
             }
             let text = shown_text(&decoded, &content_type);
@@ -523,10 +528,19 @@ impl Walk {
             // Another rendering of the same body.
             Some(_) if parent == Parent::Alternative => {}
             Some(_) if text.trim().is_empty() => {}
-            Some(body) => {
-                if let Some(html) = &mut self.html {
-                    html.push_str(&mailcraft_html::from_text(&text));
+            Some(_) => {
+                if self.html.is_some() {
+                    // (Written into the HTML as well, where a character may take several.)
+                    let added = mailcraft_html::from_text(&text);
+                    if !self.has_room(added.len()) {
+                        return;
+                    }
+                    self.text_room = self.text_room.saturating_sub(added.len());
+                    if let Some(html) = &mut self.html {
+                        html.push_str(&added);
+                    }
                 }
+                let Some(body) = &mut self.text else { return };
                 if !body.is_empty() {
                     body.push_str(if body.ends_with('\n') { "\n" } else { "\n\n" });
                 }
@@ -564,6 +578,16 @@ fn file_name(content_type: &Params, disposition: &Params) -> Option<String> {
 fn shown_text(bytes: &[u8], content_type: &Params) -> String {
     let text = charset::decode(bytes, content_type.get("charset").unwrap_or(""));
     charset::unix_lines(text.trim_start_matches('\u{feff}'))
+}
+
+/// How long `bytes` in the character set named `label` are at the least once they are read
+/// ([`shown_text`]): a line end of two bytes is one there, and in UTF-16, ISO-2022-JP and GB18030 a
+/// character may take up to four times the bytes it has in UTF-8.
+fn least_text(bytes: &[u8], label: &str) -> usize {
+    if !charset::keeps_ascii(label) || label.trim().trim_matches(['"', '\'']).to_ascii_lowercase().starts_with("gb") {
+        return bytes.len() / 4;
+    }
+    bytes.len().saturating_sub(bytes.windows(2).filter(|two| *two == b"\r\n").count())
 }
 
 /// `type/subtype`, both there.

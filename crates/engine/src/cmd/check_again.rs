@@ -209,7 +209,7 @@ pub(crate) fn given_up(m: &Message) -> bool {
 /// for them no more (#30, [`given_up`]) or not before a while (refused, [`Message::original_retry`]):
 /// Check again asks it once more, now.
 pub(crate) fn held_move(mb: &Mailbox, m: &Message) -> bool {
-    (given_up(m) || m.original_retry != 0) && !m.draft && !m.parts_removed && !m.original_asked && source_copy(mb, m.id).is_some()
+    (given_up(m) || m.original_retry != 0) && !m.draft && !m.unfetched && !m.parts_removed && !m.original_asked && source_copy(mb, m.id).is_some()
 }
 
 /// Where the copy message `id` is being moved out of is, on a server that still has it (#451):
@@ -277,7 +277,8 @@ pub(crate) fn source_may_hold(mb: &Mailbox, id: Id) -> bool {
 /// it was asked for.
 pub(crate) fn ask_source(source: Option<(Id, bool)>, m: &mut Message) -> bool {
     let Some((_, imap)) = source else { return false };
-    if m.draft || m.parts_removed || m.original_asked || m.original_wanted || m.refetch || given_up(m) {
+    // (One of only its headers and preview is fetched whole, original and all, as [`on_server`] says.)
+    if m.draft || m.unfetched || m.parts_removed || m.original_asked || m.original_wanted || m.refetch || given_up(m) {
         return false;
     }
     // (From Microsoft's server, fetched for them alone: `graph_down::wants_from_source`. The

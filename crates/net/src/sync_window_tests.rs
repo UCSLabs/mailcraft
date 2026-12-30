@@ -200,6 +200,30 @@ fn a_size_said_too_small_does_not_make_a_cut_message_whole() {
     assert!(by_subject(&inbox.new, "Short and said large").unfetched);
 }
 
+/// A start that ends just before the signature's data says nothing of whether its server has the
+/// message whole and signed.
+#[test]
+fn the_start_of_a_signed_message_does_not_say_that_it_has_no_original() {
+    let head = "From: Bob <bob@example.org>\r\nSubject: Signed\r\nMessage-ID: <signed@example.org>\r\nMIME-Version: 1.0\r\n\
+         Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=b\r\n\r\n\
+         --b\r\nContent-Type: text/html\r\n\r\n";
+    let sig = "\r\n--b\r\nContent-Type: application/pkcs7-signature; name=smime.p7s\r\nContent-Transfer-Encoding: base64\r\n\r\n";
+    let words = "w".repeat(16 * 1024 - head.len() - sig.len());
+    let whole = format!("{head}{words}{sig}{}--b--\r\n", "MIIBAgYJKoZIhvcNAQcDoIIB8zCCAe8CAQAxggGqMIIBpgIBADCBjTCBhzELMAkGA1UE\r\n".repeat(90));
+    let imap = Fake::imap(ImapWorld {
+        user: "ada".into(),
+        password: PASSWORD.into(),
+        mailboxes: vec![mailbox("INBOX", "\\HasNoChildren", vec![message(1, "", OLD, whole.into_bytes())])],
+        ..Default::default()
+    });
+    let since = internal_date(NEW).unwrap() - 365 * 86_400;
+    let result = crate::sync(&request(&imap, Some(since)));
+    assert_eq!(result.errors, Vec::<String>::new());
+    let m = by_subject(&result.folders.iter().find(|f| f.remote == "INBOX").unwrap().new, "Signed");
+    assert!(m.unfetched && m.looks_protected() && m.original.is_none());
+    assert!(!m.original_asked);
+}
+
 #[test]
 fn the_start_of_a_protected_message_is_no_original_of_it() {
     // An S/MIME message (#30) older than the window: its start alone is not the bytes it came

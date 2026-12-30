@@ -2021,6 +2021,8 @@ fn only_the_start(start: Start, size: u64) -> Message {
     message.unfetched = true;
     // (Its start alone is no original of it, #30: it comes with the whole message when opened.)
     message.original = None;
+    // (Nor is it known to have none: the start may end within its signature.)
+    message.original_asked = false;
     message
 }
 
