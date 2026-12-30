@@ -134,7 +134,7 @@ fn goes_nowhere(app: &mut MailApp, id: &str, params: &Value) -> bool {
         return true;
     }
     if id == "mail.selectAll" {
-        let all: HashSet<Id> = rows.iter().filter(|r| r.copy == 0 && r.under.is_none()).map(|r| r.id).collect();
+        let all: HashSet<Id> = rows.iter().filter(|r| r.under.is_none() && r.folded.is_none()).map(|r| r.id).collect();
         let whole: HashSet<Id> = rows.iter().filter(|r| r.conversation() && all.contains(&r.id)).map(|r| r.id).collect();
         return s.sel.messages.iter().copied().collect::<HashSet<Id>>() == all && s.sel.whole.iter().copied().collect::<HashSet<Id>>() == whole;
     }

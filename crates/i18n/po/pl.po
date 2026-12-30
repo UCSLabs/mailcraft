@@ -32056,12 +32056,6 @@ msgstr "grupa jest zwinięta"
 msgid "the group is open"
 msgstr "grupa jest rozwinięta"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "grup listy ułożonej według kategorii nie można zwinąć"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36637,6 +36631,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "grup listy ułożonej według kategorii nie można zwinąć"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

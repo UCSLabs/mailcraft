@@ -31987,12 +31987,6 @@ msgstr "grup daraltılmış"
 msgid "the group is open"
 msgstr "grup açık"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "kategoriye göre düzenlenmiş bir listenin grupları daraltılamaz"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36402,6 +36396,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "kategoriye göre düzenlenmiş bir listenin grupları daraltılamaz"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

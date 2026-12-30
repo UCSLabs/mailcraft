@@ -30567,12 +30567,6 @@ msgstr "die Gruppe ist zugeklappt"
 msgid "the group is open"
 msgstr "die Gruppe ist aufgeklappt"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "die Gruppen einer nach Kategorien angeordneten Liste lassen sich nicht zuklappen"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 msgid "the heading \"{group}\" is longer than 254 characters"
@@ -34823,6 +34817,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "die Gruppen einer nach Kategorien angeordneten Liste lassen sich nicht zuklappen"
 
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
 #~ msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."

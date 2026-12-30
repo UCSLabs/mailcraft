@@ -32056,12 +32056,6 @@ msgstr "skupina je sbalená"
 msgid "the group is open"
 msgstr "skupina je rozbalená"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "skupiny seznamu uspořádaného podle kategorie nelze sbalit"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36637,6 +36631,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "skupiny seznamu uspořádaného podle kategorie nelze sbalit"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

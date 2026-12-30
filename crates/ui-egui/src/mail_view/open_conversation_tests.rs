@@ -748,7 +748,7 @@ fn what_the_list_keeps_of_the_rows_drawn_selected_follows_every_change_of_the_se
         w.run_steps(2);
         let rows = w.state_mut().session.rows();
         let now = w.state().session.drawn(&rows);
-        let kept = w.state().drawn.as_ref().map(|d| d.3.clone()).unwrap();
+        let kept = w.state().drawn.as_ref().map(|d| d.4.clone()).unwrap();
         let drawn = |d: &mailcraft_engine::Drawn| rows.iter().map(|r| d.shows(r)).collect::<Vec<_>>();
         assert_eq!(drawn(&kept), drawn(&now), "{step}");
     };

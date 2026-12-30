@@ -26545,11 +26545,6 @@ msgstr ""
 msgid "the group is open"
 msgstr ""
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-msgid "the groups of a list arranged by category don't collapse"
-msgstr ""
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 msgid "the heading \"{group}\" is longer than 254 characters"

@@ -179,6 +179,7 @@ impl ModuleWindow {
                     theirs.messages = std::mem::take(&mut ours.messages);
                     theirs.whole = std::mem::take(&mut ours.whole);
                     (theirs.focus_row, theirs.anchor_row) = (ours.focus_row.take(), ours.anchor_row.take());
+                    theirs.on_group = ours.on_group.take();
                     theirs.stays = ours.stays.take();
                 }
                 Module::Calendar => {

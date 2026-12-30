@@ -120,7 +120,7 @@ pub fn specs() -> Vec<CommandSpec> {
 
 const TOGGLE: &str = r#"{"value"?: bool} (default: toggle)"#;
 /// For collapsing and expanding the message list's groups (#929).
-const GROUP: &str = r#"{"group"?: string (a heading as the list names it: "Last Month", "Older", a sender; where two groups have the same heading, the first), "id"?: number (a message of the list: the group its row is under)} (default: the group the focus is in) — in the folder in view, kept for it; while something is searched for, every group shows whole"#;
+const GROUP: &str = r#"{"group"?: string (a heading as the list names it: "Last Month", "Older", a sender; where two groups have the same heading, the first), "id"?: number (a message of the list: the group its row is under), "copy"?: number (which of the message's rows, for one listed under several categories; default 0, the first)} (default: the group the focus is in) — in the folder in view, kept for it; while something is searched for, every group shows whole"#;
 
 fn module(s: &mut Session, m: Module) -> CmdResult {
     s.view.module = m;
@@ -435,7 +435,7 @@ fn groups(s: &mut Session, v: &Value) -> CmdResult {
 /// The list's rows as the window last had them, and where the focus is in them; nothing while
 /// the list has no groups or something is searched for (#929).
 fn grouped_focus(s: &Session) -> Option<(std::sync::Arc<Vec<crate::list::Row>>, usize)> {
-    if !collapsible(s) || !mailcraft_model::search::Query::parse(&s.view.search).is_empty() {
+    if !s.groups_collapse() {
         return None;
     }
     let rows = s.rows_in_view()?;
@@ -443,33 +443,18 @@ fn grouped_focus(s: &Session) -> Option<(std::sync::Arc<Vec<crate::list::Row>>, 
     Some((rows, at))
 }
 
-/// Whether the list in view has groups that collapse: shown in groups, and not arranged by
-/// category, where a message is listed under each of its categories and one heading can't stand
-/// for its messages alone (#929).
-fn collapsible(s: &Session) -> bool {
-    s.prefs.show_groups && s.view.sort != SortBy::Categories
-}
-
-/// Whether the list folds at all, which is the part of the question that needs no rows (#929):
-/// the groups on, not arranged by categories, and nothing searched for.
-fn folds_at_all(s: &Session) -> bool {
-    collapsible(s) && mailcraft_model::search::Query::parse(&s.view.search).is_empty()
-}
-
 /// Whether the rows this reads are simply not there yet: a session that has drawn no list has none
 /// (the control channel, the CLI, an agent), and a question asked for a menu must not refuse a
 /// focus that may well be in a group. The command builds the rows and answers for itself (#1318).
 fn rows_not_built_yet(s: &Session) -> bool {
-    folds_at_all(s) && s.sel.focus().is_some() && s.rows_in_view().is_none()
+    s.groups_collapse() && s.sel.focus().is_some() && s.rows_in_view().is_none()
 }
 
 /// Collapse All Groups: while the list shows groups that collapse, and nothing is searched for
 /// (a search shows every group whole, and isn't what is kept for the folder).
 fn can_collapse_all(s: &Session) -> Option<&'static str> {
     // (Written out at each state: the catalogue takes a reason from where it is given.)
-    if s.view.sort == SortBy::Categories {
-        Some("the groups of a list arranged by category don't collapse")
-    } else if !s.prefs.show_groups {
+    if !s.in_groups() {
         Some("the list isn't shown in groups")
     } else if !mailcraft_model::search::Query::parse(&s.view.search).is_empty() {
         Some("while something is searched for, every group shows whole")
@@ -490,7 +475,7 @@ fn can_collapse_group(s: &Session) -> Option<&'static str> {
     match grouped_focus(s) {
         Some((rows, at)) => match rows.get(at) {
             Some(r) if r.folded.is_some() => Some("the group is collapsed"),
-            Some(r) if crate::list::group_of(s, r.under.unwrap_or(r.id)).is_some() => None,
+            Some(r) if crate::list::group_of_row(s, &rows, r).is_some() => None,
             _ => Some("select a message in a list arranged in groups first"),
         },
         None if rows_not_built_yet(s) => None,
@@ -517,7 +502,15 @@ fn named_group(s: &mut Session, v: &Value) -> Result<String, crate::CmdError> {
     if v.get("id").is_some() {
         let id = p::id(v, "id").ok_or_else(|| bad("`id` is a message of the list"))?;
         let rows = s.rows();
-        let row = rows.iter().find(|r| r.id == id || r.members.contains(&id)).ok_or_else(|| bad("`id` is a message of the list"))?;
+        let copy = match v.get("copy") {
+            None => 0,
+            Some(c) => c
+                .as_u64()
+                .and_then(|c| u16::try_from(c).ok())
+                .filter(|c| rows.iter().any(|r| r.id == id && r.copy == *c))
+                .ok_or_else(|| bad("`copy` names none of the rows the list shows the message in"))?,
+        };
+        let row = crate::list::position_of(&rows, id, copy).and_then(|i| rows.get(i)).ok_or_else(|| bad("`id` is a message of the list"))?;
         return crate::list::group_of_row(s, &rows, row).ok_or_else(|| bad("the message is in no group"));
     }
     if let Some(group) = v.get("group") {
@@ -547,7 +540,7 @@ fn group_named(s: &mut Session, heading: &str) -> String {
     let here = s.view.sort.group_kind();
     let kept = s.prefs.collapsed_in(s.view.folder).find(|k| {
         let (kind, h) = crate::Prefs::split_group_key(k);
-        h == heading && kind.is_none_or(|kind| kind == here || kind == "pinned" || kind == crate::Prefs::ANY_KIND)
+        h == heading && kind.is_none_or(|kind| s.view.sort.has_kind(kind))
     });
     kept.map_or_else(|| crate::Prefs::group_key(here, heading), str::to_string)
 }
@@ -557,12 +550,11 @@ fn group_named(s: &mut Session, heading: &str) -> String {
 /// folds nothing here).
 fn collapsed_now(s: &Session) -> CmdResult {
     let folder = s.view.folder;
-    let here = s.view.sort.group_kind();
     let collapsed: Vec<&str> = s
         .prefs
         .collapsed_in(folder)
         .map(crate::Prefs::split_group_key)
-        .filter(|(kind, _)| kind.is_none_or(|kind| kind == here || kind == "pinned" || kind == crate::Prefs::ANY_KIND))
+        .filter(|(kind, _)| kind.is_none_or(|kind| s.view.sort.has_kind(kind)))
         .map(|(_, heading)| heading)
         .collect();
     Ok(json!({"folder": folder, "collapsed": collapsed}))
@@ -640,6 +632,13 @@ fn collapse(s: &mut Session, groups: Vec<String>, trim: bool) -> CmdResult {
         new.truncate(room);
     }
     if !new.is_empty() {
+        // The focus goes to the row of the group it is in, also where its message is shown under
+        // another category (#1999).
+        let rows = s.rows();
+        let on = s.sel.focus_in(&rows).and_then(|i| rows.get(i)).and_then(|r| crate::list::group_of_row(s, &rows, r));
+        if let (Some(id), Some(key)) = (s.sel.focus(), on.filter(|key| new.contains(key))) {
+            s.sel.on_group = Some((id, key));
+        }
         s.prefs.collapsed_groups.entry(folder).or_default().extend(new);
         // The list is due again, and built, so that what reads the rows without building them
         // answers about this list and not the one before (`Session::groups_changed`).

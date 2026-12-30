@@ -31982,12 +31982,6 @@ msgstr "o grupo está recolhido"
 msgid "the group is open"
 msgstr "o grupo está aberto"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "os grupos de uma lista organizada por categoria não podem ser recolhidos"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36397,6 +36391,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "os grupos de uma lista organizada por categoria não podem ser recolhidos"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

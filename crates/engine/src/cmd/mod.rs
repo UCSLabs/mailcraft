@@ -163,6 +163,8 @@ mod graph_send_smtp_tests;
 pub mod graph_switch;
 pub mod graph_up;
 #[cfg(test)]
+mod group_categories_tests;
+#[cfg(test)]
 mod group_collapse_tests;
 pub mod help;
 #[cfg(test)]
@@ -706,7 +708,12 @@ pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], rem
     // Where each removed message is listed, in one pass for a whole folder selected: its first
     // row, its first row under an open conversation, the first row it is one of (#503).
     let mut at: HashMap<Id, [Option<usize>; 3]> = HashMap::new();
-    for (i, r) in before.iter().enumerate() {
+    // (One listed under two categories, one of them collapsed, counts where it is shown, #1999.)
+    let shown_first = |rows: &[crate::list::Row]| -> Vec<usize> {
+        let (folded, shown): (Vec<usize>, Vec<usize>) = (0..rows.len()).partition(|i| rows.get(*i).is_some_and(|r| r.folded.is_some()));
+        shown.into_iter().chain(folded).collect()
+    };
+    for (i, r) in shown_first(before).into_iter().filter_map(|i| before.get(i).map(|r| (i, r))) {
         if gone.contains(&r.id) {
             let e = at.entry(r.id).or_default();
             e[0].get_or_insert(i);
@@ -742,9 +749,16 @@ pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], rem
     // is one of. A message under two categories is one of two rows (#327), each of its copies.
     let mut now: HashMap<(Id, bool), usize> = HashMap::new();
     let mut copies: HashMap<(Id, u16), usize> = HashMap::new();
-    for (i, r) in rows.iter().enumerate() {
+    // A collapsed group's row, by its group: another message may be the first of it now.
+    let mut groups: HashMap<&str, usize> = HashMap::new();
+    for (i, r) in shown_first(&rows).into_iter().filter_map(|i| rows.get(i).map(|r| (i, r))) {
         if r.under.is_some() {
             now.entry((r.id, true)).or_insert(i);
+        } else if r.folded.is_some() {
+            groups.extend(r.group_key.as_deref().map(|key| (key, i)));
+            for m in &r.members {
+                now.entry((*m, false)).or_insert(i);
+            }
         } else {
             for m in &r.members {
                 now.entry((*m, false)).or_insert(i);
@@ -757,6 +771,7 @@ pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], rem
     // with it (#503). A row of a message listed twice is the same copy of it, if still listed.
     let listed = |r: &Row| match r.under {
         Some(_) => now.get(&(r.id, true)).copied(),
+        None if let Some(i) = r.folded.and(r.group_key.as_deref()).and_then(|key| groups.get(key)) => Some(*i),
         None => r.members.iter().filter(|m| !gone.contains(m)).find_map(|m| copies.get(&(*m, r.copy)).or_else(|| now.get(&(*m, false))).copied()),
     };
     let next = first.map(|i| match way {
@@ -770,6 +785,7 @@ pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], rem
         // switch that expands the group and stands for no message (#929): the focus goes there,
         // so the keyboard carries on from it, and no command acts on it.
         s.sel.whole = if row.conversation() && row.folded.is_none() { vec![row.id] } else { Vec::new() };
+        s.sel.note_group(Some(row));
         // The row it is on, which a Shift range then runs from: its own row under its open
         // conversation, or the copy of it found.
         if row.under.is_some() || row.copy != 0 {

@@ -2537,10 +2537,12 @@ pub struct MailApp {
     /// The list was rearranged (#1511): the scroll to the selected row puts it in the middle of
     /// the list, not at the nearest edge as for a move from the keyboard.
     pub(crate) reveal_centered: bool,
-    /// The rows the message list was last drawn from, the selection then (its messages, and those
-    /// picked as their conversation) and what the rows drew selected: worked out again only when
-    /// one of them changes, not at every frame (#503).
-    pub(crate) drawn: Option<(std::sync::Weak<Vec<mailcraft_engine::list::Row>>, Vec<Id>, Vec<Id>, std::sync::Arc<mailcraft_engine::Drawn>)>,
+    /// The rows the message list was last drawn from, the selection then (its messages, those
+    /// picked as their conversation, and the row the focus is on) and what the rows drew selected:
+    /// worked out again only when one of them changes, not at every frame (#503).
+    #[allow(clippy::type_complexity)]
+    pub(crate) drawn:
+        Option<(std::sync::Weak<Vec<mailcraft_engine::list::Row>>, Vec<Id>, Vec<Id>, Option<(Id, u16)>, std::sync::Arc<mailcraft_engine::Drawn>)>,
     /// The rows the number of items listed was last counted from, and that number
     /// ([`MailApp::listed_in`]): the status bar and the list's header ask at every frame.
     pub(crate) listed_count: Option<(std::sync::Weak<Vec<mailcraft_engine::list::Row>>, usize)>,

@@ -210,6 +210,14 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
         s.sel.clear_messages();
         return done();
     };
+    // The row named is a collapsed group's: the owner is on that, not on a message of it that is
+    // shown under another category (#1999). A Ctrl+click adds messages, so it lets go of it.
+    let extend = p::bool(v, "extend") == Some(true) && p::bool(v, "range") != Some(true);
+    let group = if v.get("copy").is_some() && !extend && s.folds_now() {
+        s.rows().iter().find(|r| r.id == last && r.copy == copy && r.folded.is_some()).cloned()
+    } else {
+        None
+    };
     // A Shift+click from an anchor the list shows, in the list in view: the selection is that
     // span of the list's own rows, every one of them listed, so none of what is asked below of
     // whether the list shows them is (over a span of thousands of messages, that took 60 ms).
@@ -221,6 +229,7 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
             s.sel.messages = span(&rows, anchor, a, last, b);
             s.sel.whole = heads_in(&rows, a, b);
             s.sel.focus_row = Some((last, copy));
+            s.sel.note_group(group.as_ref());
             s.keep_listed();
             mark_opened(s, open);
             return Ok(json!({"selected": s.sel.messages}));
@@ -232,6 +241,7 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
     // A Ctrl+click or a Shift+click adds to what the list shows selected, never to a message it
     // doesn't show (#485).
     if p::bool(v, "range") == Some(true) || p::bool(v, "extend") == Some(true) {
+        let_go_of_group(s, extend);
         let before = s.sel.messages.clone();
         let shown = s.in_list(&before);
         s.sel.messages.retain(|id| shown.contains(id));
@@ -265,6 +275,7 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
         _ => rows_before.into_iter().flatten().find(|(x, _)| *x == id).map_or(0, |(_, c)| c),
     };
     s.sel.focus_row = s.sel.focus().map(|id| (id, row_of(id, s.sel.whole.contains(&id))));
+    s.sel.note_group(group.as_ref());
     // A range keeps its anchor; any other click is the next one's.
     if p::bool(v, "range") != Some(true) || s.sel.anchor_row.is_none_or(|(id, _)| !s.sel.messages.contains(&id)) {
         s.sel.anchor_row = s.sel.messages.first().map(|id| (*id, row_of(*id, s.sel.whole.contains(id))));
@@ -370,8 +381,10 @@ fn select_all(s: &mut Session, _: &Value) -> CmdResult {
     let focus = s.sel.focus();
     // Every row once: a message under its open conversation is its conversation's (#503). Not a
     // collapsed group's row (#929): it stands for no message, so Select All leaves its group out.
+    // (Not its row 0 alone: that one may be in a collapsed category and another shown, #1999.)
+    let mut seen = HashSet::new();
     let mut ids: Vec<Id> =
-        rows.iter().filter(|r| r.copy == 0 && r.under.is_none() && r.folded.is_none()).map(|r| r.id).filter(|id| Some(*id) != focus).collect();
+        rows.iter().filter(|r| r.under.is_none() && r.folded.is_none() && seen.insert(r.id)).map(|r| r.id).filter(|id| Some(*id) != focus).collect();
     // The message in the reading pane stays the focus, unless the row it is on is a collapsed
     // group's: that row stands for no message, so Select All leaves it out as it does the rest
     // of its group (#929). The row it is on, not only its own: a fold that came over it with no
@@ -380,6 +393,7 @@ fn select_all(s: &mut Session, _: &Value) -> CmdResult {
     let picked: HashSet<Id> = ids.iter().copied().collect();
     s.sel.whole = rows.iter().filter(|r| r.conversation() && r.folded.is_none() && picked.contains(&r.id)).map(|r| r.id).collect();
     s.sel.messages = ids;
+    s.sel.on_group = None;
     s.keep_selected(&rows);
     Ok(json!({"selected": s.sel.messages.len()}))
 }
@@ -395,10 +409,17 @@ fn range_anchor(s: &Session) -> Option<(Id, u16)> {
 /// focus last, so that the reading pane shows the focus.
 fn span(rows: &[Row], anchor: Id, a: usize, focus: Id, b: usize) -> Vec<Id> {
     let (lo, hi) = (a.min(b), a.max(b));
-    let mut seen = std::collections::HashSet::new();
-    let mut picked: Vec<Id> =
-        rows.iter().skip(lo).take((hi - lo).saturating_add(1)).map(|r| r.id).filter(|id| *id != anchor && *id != focus && seen.insert(*id)).collect();
-    if focus != anchor {
+    let range = || rows.iter().skip(lo).take((hi - lo).saturating_add(1));
+    // A collapsed category's row stands for no message, so it brings in none that is shown under
+    // another category (#1999).
+    let heads: HashSet<Id> = range().filter(|r| r.folded.is_some()).map(|r| r.id).collect();
+    let elsewhere: HashSet<Id> =
+        if heads.is_empty() { HashSet::new() } else { rows.iter().filter(|r| r.folded.is_none() && heads.contains(&r.id)).map(|r| r.id).collect() };
+    let stands = |r: &&Row| r.folded.is_none() || !elsewhere.contains(&r.id);
+    let from = rows.get(a).filter(stands).map(|_| anchor).filter(|id| *id != focus);
+    let mut seen = HashSet::new();
+    let mut picked: Vec<Id> = range().filter(stands).map(|r| r.id).filter(|id| Some(*id) != from && *id != focus && seen.insert(*id)).collect();
+    if let Some(anchor) = from {
         picked.insert(0, anchor);
     }
     picked.push(focus);
@@ -422,6 +443,12 @@ impl Placed {
         let (mut exact, mut first) = (HashMap::new(), HashMap::new());
         for (i, r) in rows.iter().enumerate() {
             exact.entry((r.id, r.copy)).or_insert(i);
+            if r.folded.is_none() {
+                first.entry(r.id).or_insert(i);
+            }
+        }
+        // (A collapsed group's row only where the message has no other, #1999.)
+        for (i, r) in rows.iter().enumerate().filter(|(_, r)| r.folded.is_some()) {
             first.entry(r.id).or_insert(i);
         }
         Placed { rows, exact, first }
@@ -440,6 +467,20 @@ impl Placed {
     }
 }
 
+/// Before a Ctrl+click (`extend`): the row of a collapsed category stays behind where its message
+/// is shown under another, or that message would be selected with what is added (#1999).
+fn let_go_of_group(s: &mut Session, extend: bool) {
+    if !extend || s.sel.on_group.is_none() {
+        return;
+    }
+    let rows = s.rows();
+    let on = s.sel.focus_in(&rows).and_then(|i| rows.get(i)).is_some_and(|r| r.folded.is_some());
+    if let Some(id) = s.sel.focus().filter(|id| on && rows.iter().any(|r| r.id == *id && r.folded.is_none())) {
+        s.sel.messages.retain(|m| *m != id);
+    }
+    s.sel.on_group = None;
+}
+
 /// A Ctrl+click on row `copy` of message `id`: a row drawn selected leaves the selection, and any
 /// other joins it. By rows, as they are drawn (#503: [`crate::Drawn::shows`]): a
 /// conversation's row and its newest message's own row under it are two rows of one message.
@@ -451,8 +492,13 @@ fn ctrl_click(s: &mut Session, placed: &Placed, id: Id, copy: u16) {
         |s: &Session, r: &Row| -> Vec<Id> { r.members.iter().copied().filter(|m| s.sel.whole.contains(m) && s.sel.messages.contains(m)).collect() };
     match row {
         // A collapsed group's row (#929) stands for itself, as the switch that expands the group:
-        // it joins the selection and leaves it on its own, and no command acts on it.
-        Some(r) if r.folded.is_some() => toggle(s, id, selected),
+        // it joins the selection and leaves it on its own, and no command acts on it. Where its
+        // message is shown under another category, that one would be selected: nothing is (#1999).
+        Some(r) if r.folded.is_some() => {
+            if placed.first.get(&id).and_then(|i| placed.rows.get(*i)).is_none_or(|first| first.folded.is_some()) {
+                toggle(s, id, selected);
+            }
+        }
         Some(r) if r.conversation() => {
             let picked = by_row(s, r);
             if !picked.is_empty() || (!r.open && selected) {
@@ -529,6 +575,7 @@ fn land(s: &mut Session, rows: &[Row], i: usize, extend: bool) -> CmdResult {
         }
     }
     s.sel.focus_row = Some((row.id, row.copy));
+    s.sel.note_group(Some(row));
     s.keep_selected(rows);
     mark_opened(s, false);
     Ok(json!({"selected": s.sel.messages}))

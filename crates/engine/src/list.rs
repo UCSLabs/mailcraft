@@ -62,6 +62,11 @@ pub struct Row {
 }
 
 impl Row {
+    /// Whether message `id` is one of those this row stands for or lists.
+    pub(crate) fn holds(&self, id: Id) -> bool {
+        self.id == id || self.members.contains(&id) || self.others.contains(&id)
+    }
+
     /// The row of one message, `copy` of its rows.
     pub(crate) fn of(m: &Message, copy: u16) -> Row {
         Row {
@@ -219,8 +224,13 @@ pub(crate) fn group_of(s: &Session, id: Id) -> Option<String> {
 
 /// The group `row` of `rows` is shown in, as it is kept when it is collapsed ([`group_of`]): a row
 /// under an open conversation in that conversation's, and a conversation any of whose messages
-/// came back (#949) in Pinned, whatever its newest is.
+/// came back (#949) in Pinned, whatever its newest is. Arranged by categories, the group it is
+/// listed in, of those the message is in (#1999).
 pub(crate) fn group_of_row(s: &Session, rows: &[Row], row: &Row) -> Option<String> {
+    if s.view.sort == SortBy::Categories {
+        let at = rows.iter().position(|r| r.id == row.id && r.copy == row.copy)?;
+        return rows.get(..=at)?.iter().rev().find_map(|r| r.group_key.clone());
+    }
     let head = row.under.map_or(Some(row), |top| rows.iter().find(|r| r.under.is_none() && r.id == top));
     if s.view.sort == SortBy::Date && head.is_some_and(|r| came_back(s, r)) {
         return Some(Heading::Pinned.key(SortBy::Date));
@@ -644,7 +654,9 @@ pub(crate) fn listing(
     }
 
     if s.view.sort == SortBy::Categories {
-        return (by_category(s, &shown, desc), kept_only, unfetched, unsearched);
+        let rows = by_category(s, &shown, desc);
+        let rows = if s.folds_now() { folded(s, rows, &HashSet::new()) } else { rows };
+        return (rows, kept_only, unfetched, unsearched);
     }
 
     let mut out: Vec<Row> = Vec::new();
@@ -721,12 +733,7 @@ pub(crate) fn listing(
             }
         }
         // The groups the owner collapsed in this folder, while nothing is searched for (#929).
-        // Arranged by categories nothing folds today either way, because those headings come from
-        // `by_category` and not from `heading`, so `folded` finds none to fold; the arrangement is
-        // named here all the same, where `collapse` and `can_collapse_all` name it, so that a
-        // change to how those rows are built can't quietly start folding a list in which a message
-        // is listed under each of its categories.
-        if Query::parse(&s.view.search).is_empty() && s.view.sort != SortBy::Categories && s.prefs.collapsed_in(s.view.folder).next().is_some() {
+        if s.folds_now() {
             out = folded(s, out, &no_heading);
         }
     }
@@ -753,9 +760,10 @@ fn folded(s: &Session, rows: Vec<Row>, no_heading: &HashSet<usize>) -> Vec<Row> 
             if folding {
                 // A conversation's messages under it come with it (they are its members). The
                 // rows it stands for are counted as `listed` counts them: a message's second row
-                // (under a second category) not again.
+                // (under a second category) not again. It keeps its own `copy`: the message may be
+                // listed under another category too (#1999).
                 let listed = usize::from(row.copy == 0);
-                out.push(Row { folded: Some(listed), open: false, under: None, copy: 0, ..row });
+                out.push(Row { folded: Some(listed), open: false, under: None, ..row });
                 continue;
             }
         }
@@ -1001,7 +1009,12 @@ fn by_category(s: &Session, shown: &[&Message], desc: bool) -> Vec<Row> {
         };
         let key = (fold(&label), category);
         if last.as_ref() != Some(&key) {
-            let kind = if m.pinned { "pinned" } else { SortBy::Categories.group_kind() };
+            let kind = match (m.pinned, category) {
+                (true, _) => "pinned",
+                (_, true) => SortBy::Categories.group_kind(),
+                // (One of the owner's may be called "No category" too.)
+                _ => SortBy::NO_CATEGORY_KIND,
+            };
             row.group_key = Some(crate::Prefs::group_key(kind, &label));
             row.group = Some(label);
             row.category = category;
@@ -1015,7 +1028,8 @@ fn by_category(s: &Session, shown: &[&Message], desc: bool) -> Vec<Row> {
 /// The row a message is in (its first, when it is listed more than once): its own before a
 /// conversation's that has it (#503: under its open conversation).
 pub fn position(rows: &[Row], id: Id) -> Option<usize> {
-    rows.iter().position(|r| r.id == id).or_else(|| rows.iter().position(|r| r.members.contains(&id)))
+    let first = |shown: bool| rows.iter().position(|r| r.id == id && r.folded.is_none() == shown);
+    first(true).or_else(|| first(false)).or_else(|| rows.iter().position(|r| r.members.contains(&id)))
 }
 
 /// The row numbered `copy` of a message's rows, or its first when it has fewer.
@@ -1027,7 +1041,7 @@ pub fn position_of(rows: &[Row], id: Id, copy: u16) -> Option<usize> {
 /// counts once, and the messages listed under an open conversation are its row's. A collapsed
 /// group (#929) counts what it stands for, as it did open.
 pub fn listed(rows: &[Row]) -> usize {
-    rows.iter().filter(|r| r.copy == 0 && r.under.is_none()).map(|r| r.folded.unwrap_or(1)).sum()
+    rows.iter().filter(|r| r.under.is_none()).map(|r| r.folded.unwrap_or(usize::from(r.copy == 0))).sum()
 }
 
 /// Items arranged by categories, as Outlook lists them: each under each of its categories, those
