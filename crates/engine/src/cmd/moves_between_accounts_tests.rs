@@ -3,7 +3,7 @@
 //! Mail moved between accounts (#451): out of an IMAP account into a Microsoft account or onto
 //! this computer, and between two Microsoft accounts. The servers' side of each run is written
 //! out by hand, as `mailcraft-net` answers it. (Against the fake IMAP server and the Graph
-//! stand-in: `apps/mailcraft-cli/tests/moves_between_accounts.rs`.)
+//! stand-in: `apps/mailcraft-cli/tests/all/moves_between_accounts.rs`.)
 
 use mailcraft_model::sync::{
     Deleted, FolderDelta, FolderListing, GraphFolder, GraphMailResult, GraphMessage, MessageChange, MessageChangeDone, MessageOutcome, MessagePage,

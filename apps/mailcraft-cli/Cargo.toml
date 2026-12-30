@@ -28,15 +28,15 @@ zeroize = "1"
 winresource = "0.1.34"
 
 [dev-dependencies]
-# Synthetic .pst files for `tests/import_pst.rs` (the reader's test writer, a dev-only feature).
+# Synthetic .pst files for `tests/all/import_pst.rs` (the reader's test writer, a dev-only feature).
 mailcraft-pst = { workspace = true, features = ["test-writer"] }
 # Base64, which the Graph tests that read or write a whole message speak.
 mailcraft-charset = { workspace = true }
 # The Graph stand-in and the fake IMAP and SMTP servers: in a test's build only.
 mailcraft-net = { workspace = true, features = ["stand-in"] }
-# The JMAP client and its server in the process, for `tests/jmap_mail.rs` and `tests/jmap_loopback.rs`:
+# The JMAP client and its server in the process, for `tests/all/jmap_mail.rs` and `tests/all/jmap_loopback.rs`:
 # in a test's build only.
 mailcraft-jmap = { workspace = true, features = ["stand-in"] }
-# The strict calendar and contacts server in the process, for `tests/dav_contacts.rs`: in a test's
+# The strict calendar and contacts server in the process, for `tests/all/dav_contacts.rs`: in a test's
 # build only.
 mailcraft-dav = { workspace = true, features = ["stand-in"] }
