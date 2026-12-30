@@ -77,10 +77,7 @@ fn an_attachments_size_is_always_shown_whole() {
     let mut h = window("view.mail");
     let app = h.state_mut();
     let compose = draft(app, "The entrance", "ZHJhZnQgY29weQ==");
-    let named = [
-        "East Entrance 2026-10-12 11.51.43 (small).mp4",
-        "The minutes of the meeting about the long corridor on the second floor, corrected twice.docx",
-    ];
+    let named = ["East Entrance (small).mp4", "The minutes of the meeting about the long corridor on the second floor, corrected twice.docx"];
     for name in named {
         app.execute("compose.attach", json!({"compose": compose, "name": name, "data": "ZHJhZnQgY29weQ=="})).unwrap();
     }
