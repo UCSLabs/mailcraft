@@ -161,10 +161,10 @@ impl SortBy {
 #[serde(rename_all = "camelCase")]
 pub enum PeopleSort {
     /// A to Z by the name each is filed as, favourites first, under their first letters.
-    #[default]
     Name,
     /// A to Z by first name, as the names are shown ("Aisha Rahman" under A), favourites first,
     /// under their first letters (#1702).
+    #[default]
     FirstName,
     /// A to Z by the categories each carries, those with none first, then by name.
     Categories,
@@ -528,7 +528,7 @@ impl Default for ViewState {
             overlay: Vec::new(),
             overlay_front: 0,
             people_search: String::new(),
-            people_sort: PeopleSort::Name,
+            people_sort: PeopleSort::default(),
             task_filter: TaskFilter::Active,
             task_sort: TaskSort::DueDate,
             task_account: AccountChoice::All,
@@ -1009,6 +1009,21 @@ pub struct Compose {
     /// out its first picture, and the pictures it carries. `None` when there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signature: Option<InsertedSignature>,
+    /// The message has no signature because the account it is from has none, from the start or
+    /// since its From changed: a change of From to an account with one puts that one in.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub signature_left_out: bool,
+    /// A reply or forward with its original in the text (started so with a plain-text original,
+    /// while the owner's setting said to quote it, or made so by Edit Original): the From line written under that original's
+    /// opening line, which tells that opening line from one the owner wrote or pasted (an
+    /// original quoted inside it comes after it). A signature put in later goes above it. In any
+    /// other message, such a line is the owner's text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_in_text: Option<String>,
+    /// The lines of that original as they went in, which tell it from a copy of its first lines in
+    /// the owner's text. (Not written anywhere: without it, the first such lines are taken.)
+    #[serde(skip)]
+    pub(crate) original_lines: Option<std::sync::Arc<[String]>>,
     /// The pictures put in the text with Insert › Pictures (#547): the text has a picture run for
     /// each it shows (ids from `mailcraft_model::pictures::FIRST_ID`). Those the text no longer
     /// shows stay until a cap needs the room, so that undo can bring one back; none is sent then.
@@ -2066,8 +2081,9 @@ pub struct Session {
     /// window offers nothing. On, nothing is sent until the owner gives an account a server.
     /// Never saved.
     pub dav_enabled: bool,
-    /// Whether changes may go up to calendar and contacts servers (#209 D6, D9): off unless the desktop app is
-    /// started with `MAILCRAFT_DAV=1`. Ask [`Session::dav_writes_on`], not this. Never saved.
+    /// Whether this session may send changes to calendar and contacts servers at all (#209 D6, D9):
+    /// each account's own word comes on top. Ask [`Session::sends_calendar_changes`] and
+    /// [`Session::sends_contact_changes`], not this. Never saved.
     pub dav_writes: bool,
     /// When each account's calendar server was last asked which calendars it has (Unix seconds):
     /// the homes are listed again after an hour ([`crate::cmd::dav_sync`]). Never saved.
@@ -2117,6 +2133,10 @@ pub struct Session {
     /// is kept in a file ([`crate::words`]).
     #[cfg(not(target_arch = "wasm32"))]
     words: Option<crate::words::Words>,
+    /// A cancelled index whose worker can still be finishing an operation. Wait for it to
+    /// finish before opening another, in case the owner switches back to the same file.
+    #[cfg(not(target_arch = "wasm32"))]
+    words_retiring: Option<crate::words::Words>,
     /// Set by [`Session::let_go_of_words`] so the index stays unloaded while the window is out of
     /// sight: holds the mailbox path, the account ids present when it was parked and the search in
     /// the box then. Cleared on a new search, account removal, path change, or
@@ -2393,6 +2413,8 @@ impl Session {
             #[cfg(not(target_arch = "wasm32"))]
             words: None,
             #[cfg(not(target_arch = "wasm32"))]
+            words_retiring: None,
+            #[cfg(not(target_arch = "wasm32"))]
             words_parked: None,
         };
         s.view.date = s.today();
@@ -2401,20 +2423,33 @@ impl Session {
         s
     }
 
-    /// Calendar servers (#209) as the desktop app has them, from what `MAILCRAFT_DAV` says: read
-    /// unless it is `0`, and written to only when it is `1`.
+    /// Calendar servers (#209) as the desktop app has them, from what `MAILCRAFT_DAV` says: `0`
+    /// turns them off, `read` has them read only, whatever the accounts say. Not set (or `1`, which
+    /// earlier versions wanted for it), each account's own word decides what is sent. (Anything else is
+    /// taken for `read`: a misspelt one sends nothing.)
     pub fn switch_dav(&mut self, said: Option<&str>) {
-        let said = said.map(str::trim);
-        self.dav_enabled = said != Some("0");
-        self.dav_writes = said == Some("1");
+        let said = said.map(str::trim).unwrap_or_default();
+        self.dav_enabled = said != "0";
+        self.dav_writes = matches!(said, "" | "1");
     }
 
-    /// Whether a change made here may be sent to a calendar or contacts server (#209 D6, D9). The
-    /// one place this is decided: whatever lets a server's calendar or address book be changed, or
-    /// puts a change in a request, asks here and never `dav_enabled`, which only says that they
-    /// are read.
-    pub fn dav_writes_on(&self) -> bool {
+    /// Whether this session sends changes to calendar and contacts servers at all, for an account
+    /// whose owner lets it ([`Session::switch_dav`]).
+    pub fn dav_may_send(&self) -> bool {
         self.dav_enabled && self.dav_writes
+    }
+
+    /// Whether a change made here in a calendar of the account's calendar server is sent there
+    /// (#209 D6): the owner said so for this account. The one place this is decided, with
+    /// [`Session::sends_contact_changes`]: whatever lets a server's calendar be changed, or puts a change in
+    /// a request, asks here and never `dav_enabled`, which only says that they are read.
+    pub fn sends_calendar_changes(&self, account: Id) -> bool {
+        self.dav_may_send() && self.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| d.send_calendars == Some(true))
+    }
+
+    /// [`Session::sends_calendar_changes`] for the address books of the account's contacts server (D9).
+    pub fn sends_contact_changes(&self, account: Id) -> bool {
+        self.dav_may_send() && self.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| d.send_contacts == Some(true))
     }
 
     /// A session on an empty mailbox with one local account.
@@ -2873,6 +2908,8 @@ impl Session {
     /// as [`Session::search_time`] allows; what it didn't get to is counted in
     /// [`Session::unsearched`].
     pub fn rows(&mut self) -> Arc<Vec<Row>> {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.retire_previous_words();
         let key = |s: &Session| s.list_key();
         let list = self.list_of();
         Stays::follow(&mut self.sel.stays, &self.sel.messages, &list);
@@ -3380,6 +3417,34 @@ impl Session {
         format!("{}|{}:{:x}", self.list_state(), self.view.open.len(), open.finish())
     }
 
+    /// Cancel an index for a mailbox that is no longer open. Its worker may still be in
+    /// a disk operation, so leave the join for a later tick and search without the index.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn retire_previous_words(&mut self) -> bool {
+        if self.words.as_ref().is_some_and(|words| !self.index_words || self.path.as_deref() != Some(words.mailbox()))
+            && let Some(words) = self.words.take()
+        {
+            words.cancel();
+            self.words_retiring = Some(words);
+            self.list_cache = None;
+        }
+        if self.words_retiring.as_ref().is_some_and(crate::words::Words::worker_running) {
+            return false;
+        }
+        if self.words_retiring.take().is_some() {
+            self.list_cache = None;
+        }
+        true
+    }
+
+    /// The old mailbox whose index worker has not exited yet. The desktop keeps its lock
+    /// until this returns no path, so another process cannot write the same index.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn retiring_word_index_mailbox(&mut self) -> Option<&std::path::Path> {
+        self.retire_previous_words();
+        self.words_retiring.as_ref().map(crate::words::Words::worker_mailbox)
+    }
+
     /// Keep the word index of the mailbox file ([`crate::words`]) while [`Session::index_words`]
     /// is on and the mailbox is kept in a file: the one beside the file it is kept in now (read,
     /// and built where it lacks messages, in the background), brought in step with the mailbox
@@ -3387,8 +3452,10 @@ impl Session {
     /// done.
     #[cfg(not(target_arch = "wasm32"))]
     fn words_in_step(&mut self, search: bool) {
+        if !self.retire_previous_words() {
+            return;
+        }
         let Some(path) = self.path.clone().filter(|_| self.index_words) else {
-            self.words = None;
             self.words_parked = None;
             return;
         };
@@ -3402,13 +3469,9 @@ impl Session {
             }
             self.words_parked = None;
         }
-        let mut words = match self.words.take() {
-            Some(words) if words.mailbox() == path => words,
-            _ => crate::words::Words::open(
-                &path,
-                self.mailbox.messages.values().filter(|m| crate::words::on_disk(&self.mailbox, m)).cloned().collect(),
-            ),
-        };
+        let mut words = self.words.take().unwrap_or_else(|| {
+            crate::words::Words::open(&path, self.mailbox.messages.values().filter(|m| crate::words::on_disk(&self.mailbox, m)).cloned().collect())
+        });
         // Also once the background is done: what came while it read is looked at then.
         if search || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
             words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
@@ -3528,6 +3591,10 @@ impl Session {
                 None => WordIndex::Building { done: 0, total: 0 },
             };
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.words_retiring.is_some() && self.index_words && self.path.is_some() {
+            return WordIndex::Building { done: 0, total: 0 };
+        }
         WordIndex::Off
     }
 
@@ -3539,6 +3606,10 @@ impl Session {
             self.words_parked = None;
             for _ in 0..8 {
                 self.words_in_step(false);
+                if let Some(words) = &mut self.words_retiring {
+                    words.wait();
+                    self.words_in_step(false);
+                }
                 let Some(words) = &mut self.words else { return };
                 words.wait();
                 self.words_in_step(true);
@@ -3559,7 +3630,7 @@ impl Session {
         {
             // (Not held back by a search's `search_pass`: that is kept until the list changes,
             // and the index reads no message into memory; #2883 review.)
-            if self.swaps.is_some() {
+            if self.swaps.is_some() || !self.retire_previous_words() {
                 return false;
             }
             // If already parked for this mailbox, preserve account-removal evidence across
@@ -3582,19 +3653,17 @@ impl Session {
                     return true;
                 }
             }
-            // The index of a mailbox open before (another opened by a command since) is dropped
-            // as it is: nothing of this mailbox goes into its file (#2883 review).
-            if let Some(mut words) = self.words.take().filter(|w| self.path.as_deref() == Some(w.mailbox())) {
-                if words.building() {
+            // The current mailbox's index can still be reading. Park it on a later tick.
+            if self.words.as_ref().is_some_and(crate::words::Words::building) {
+                return false;
+            }
+            if let Some(mut words) = self.words.take()
+                && (!words.complete() || words.account_gone(&self.mailbox))
+            {
+                words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
+                if words.building() || !words.complete() || words.account_gone(&self.mailbox) {
                     self.words = Some(words);
                     return false;
-                }
-                if !words.complete() || words.account_gone(&self.mailbox) {
-                    words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
-                    if words.building() || !words.complete() || words.account_gone(&self.mailbox) {
-                        self.words = Some(words);
-                        return false;
-                    }
                 }
             }
             self.words_parked = self

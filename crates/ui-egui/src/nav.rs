@@ -1518,6 +1518,40 @@ pub(crate) fn left_sheet(app: &mut MailApp, ui: &mut Ui, t: &Tokens, fill: Color
     whole
 }
 
+/// Where the rows of a list that fills the rest of a pane at the window's left go ([`left_sheet`]):
+/// at the foot right down to the line there, through the room of the corner; [`round_foot`] rounds
+/// them off, and [`sheet_line`] draws the line at the left over them. With how much of that room there is: what
+/// the list leaves free after its last row, which then ends inside the curve.
+pub(crate) fn rows_to_foot(app: &MailApp, ui: &Ui) -> (Rect, f32) {
+    let mut rows = ui.available_rect_before_wrap();
+    let room = if foot_in_use(&app.session) { 0.0 } else { f32::from(SHEET_CORNER) - 1.0 };
+    rows.max.y += room;
+    (rows, room)
+}
+
+/// The corner at the foot of the pane at the window's left again, after rows that went through its
+/// `room` ([`rows_to_foot`]): the window's colour outside the curve, and the line.
+pub(crate) fn round_foot(painter: &Painter, rows: Rect, room: f32, t: &Tokens) {
+    if room <= 0.0 {
+        return;
+    }
+    let radius = f32::from(SHEET_CORNER);
+    let whole = Rect::from_min_max(rows.min, pos2(rows.max.x, rows.max.y + 1.0));
+    let corner = whole.left_bottom();
+    // (A mesh, not polygons: those are smoothed at their edges, and one this narrow far past them.)
+    let mut outside = egui::Mesh::default();
+    outside.colored_vertex(corner, t.canvas);
+    for i in 0..=8u32 {
+        let a = (90.0 + 90.0 * i as f32 / 8.0).to_radians();
+        outside.colored_vertex(pos2(corner.x + radius + radius * a.cos(), corner.y - radius + radius * a.sin()), t.canvas);
+        if i > 0 {
+            outside.add_triangle(0, i, i + 1);
+        }
+    }
+    painter.add(Shape::mesh(outside));
+    sheet_foot(painter, whole, t, 0.0);
+}
+
 /// The pane at the window's left, at its foot: the line along the bottom, rounded where it meets
 /// the left edge. Drawn after the module bar, which would paint over it.
 fn sheet_foot(painter: &Painter, r: Rect, t: &Tokens, foot: f32) {

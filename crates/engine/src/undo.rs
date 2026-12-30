@@ -617,9 +617,23 @@ fn categories_answer_stays(accounts: &mut [mailcraft_model::Account], now: &Mail
     }
 }
 
+/// Whether changes go to an account's calendar and contacts servers (#209) is the owner's word, and
+/// no step: an undo never turns sending on again, nor off. Where it brings back another server, or
+/// another name that signs in, the answer there is now was not for it: the owner is asked.
+pub(crate) fn dav_sending_stays(accounts: &mut [mailcraft_model::Account], now: &Mailbox) {
+    for a in accounts {
+        let Some(account) = now.account(a.id) else { continue };
+        if let (Some(was), Some(is)) = (a.dav.as_mut(), account.dav.as_ref()) {
+            let same = !is.is_another_place(&account.email, was, &a.email);
+            (was.send_calendars, was.send_contacts) = if same { (is.send_calendars, is.send_contacts) } else { (None, None) };
+            was.no_answer_without_a_home();
+        }
+    }
+}
+
 /// Whether the accounts an undo (or redo) to `to` brings back differ from `now`'s, besides what
 /// their servers said they take mail at ([`server_addresses_stay`]) and the owner's answer about
-/// categories ([`categories_answer_stays`]), both of which the undo leaves.
+/// categories ([`categories_answer_stays`]) and sending ([`dav_sending_stays`]), which the undo leaves.
 pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
     if to.accounts == now.accounts {
         return false;
@@ -627,6 +641,7 @@ pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
     let mut restored = to.accounts.clone();
     server_addresses_stay(&mut restored, now);
     categories_answer_stays(&mut restored, now);
+    dav_sending_stays(&mut restored, now);
     restored != now.accounts
 }
 
@@ -638,6 +653,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     out.ids_after(now);
     servers_word_stays(&mut out, now);
     categories_answer_stays(&mut out.accounts, now);
+    dav_sending_stays(&mut out.accounts, now);
     server_addresses_stay(&mut out.accounts, now);
     // The certificates Digital signatures brought are what was learnt, not what the owner did
     // (#30): an undo leaves them, and puts back only the keys the change imported, removed or
@@ -653,6 +669,8 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     let mut reminders = now.reminder_actions.clone();
     reminders.retain(|action| out.account(action.account).is_some());
     out.reminder_actions = reminders;
+    // What the owner was told of changes a calendar server didn't take is no step to undo (#209).
+    out.dav_said = now.dav_said.iter().filter(|said| out.account(said.account).is_some()).cloned().collect();
     // Mail set aside with a folder its server deleted waits for the delta that lists it elsewhere
     // (#2400): what the server did, not the owner, so an undo leaves it as it is now; but for the
     // accounts the undo takes away, whose mail goes with them, and the categories the change
@@ -2106,6 +2124,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
     }
     // (With its parts, whether they are its own, #1520.)
     back!(subject, from, reply_to, to, cc, bcc, date, attachments, parts_sealed, sealed_listing, in_reply_to, references);
+    back!(signature);
     // The body goes back as one with where it is kept and what the sender hid (#688): a body only
     // brought in from disk while the change ran differs from the one there before, which named
     // its text on disk; put back without that name, it would be no text at all.

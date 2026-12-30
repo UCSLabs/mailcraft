@@ -21,6 +21,7 @@ fn session() -> (Session, Id) {
         .as_u64()
         .unwrap();
     s.run("account.davSet", &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"]})).unwrap();
+    crate::cmd::dav_account::answer_sending(&mut s, id, Some(true), Some(true)).unwrap();
     (s, id)
 }
 
@@ -454,7 +455,7 @@ fn putting_the_server_away_or_changing_it_takes_what_it_gave() {
     s.run("calendar.new", &json!({"title": "Mine", "start": "2026-11-05T09:00", "calendar": calendar})).unwrap();
     s.run("calendar.edit", &json!({"id": a, "title": "Mine"})).unwrap();
     s.run("calendar.delete", &json!({"id": a})).unwrap();
-    s.run("account.davSet", &json!({"id": id, "username": "grace"})).unwrap();
+    s.run("account.davSet", &json!({"id": id, "username": "grace", "discard": true})).unwrap();
     assert!(!titles(&s).contains(&"A".to_string()));
     apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &event("a", 2, "A"))], true, true, "")]);
     s.run("account.davOff", &json!({"id": id})).unwrap();
@@ -1645,7 +1646,7 @@ fn meetings_and_changes_to_the_servers_events_stay_refused() {
 #[test]
 fn an_unsent_appointment_stays_the_owners_when_the_server_is_put_away() {
     let (mut s, id, _, event) = made();
-    s.run("account.davOff", &json!({"id": id})).unwrap();
+    s.run("account.davOff", &json!({"id": id, "discard": true})).unwrap();
     let e = s.mailbox.event(event).expect("still here");
     assert_eq!(e.origin.account, 0);
     assert!(!s.mailbox.event_changes.iter().any(|c| c.event == event));
@@ -2026,6 +2027,10 @@ fn what_was_settled_with_the_server_is_not_undone_here_alone() {
         s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
         assert_eq!(updates(&mut s, id).len(), 1);
         update_answer(&mut s, id, outcome);
+        if outcome == DavPutOver::Conflict {
+            // (What the server has says whether it is the change itself.)
+            apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"9\"", &self::event("a", 22, "Am Telefon"))], true, true, "t2")]);
+        }
         assert!(!s.can_undo() && !s.can_redo(), "{outcome:?}");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -2314,7 +2319,7 @@ fn what_waits_from_a_session_with_writes_on_stays_in_one_without() {
         assert_eq!(ask.collections.len(), 1, "read all the same");
         (ask.creates.len(), ask.updates.len(), ask.deletes.len())
     };
-    s.switch_dav(None);
+    s.switch_dav(Some("read"));
     let waiting = s.mailbox.event_changes.clone();
     assert_eq!((waiting.len(), going(&mut s)), (3, (0, 0, 0)));
     assert!(super::remote::held_for_rights(&s.mailbox, id).is_empty(), "not for want of rights");
@@ -2322,7 +2327,7 @@ fn what_waits_from_a_session_with_writes_on_stays_in_one_without() {
     assert_eq!(s.mailbox.event_changes, waiting);
     for (command, params) in [("calendar.edit", json!({"id": c, "title": "Anders"})), ("calendar.delete", json!({"id": c}))] {
         let refused = s.run(command, &params).unwrap_err().to_string();
-        assert!(refused.contains("reads it but can't send changes to it yet"), "{command}: {refused}");
+        assert!(refused.contains("can only be read"), "{command}: {refused}");
     }
     assert_eq!(s.mailbox.event_changes, waiting);
     s.switch_dav(Some("1"));
@@ -2334,7 +2339,7 @@ fn what_waits_from_a_session_with_writes_on_stays_in_one_without() {
     s.run("calendar.delete", &json!({"id": e})).unwrap();
     assert_eq!(deletes(&mut s, id).len(), 1);
     assert!(s.undo());
-    s.switch_dav(None);
+    s.switch_dav(Some("read"));
     let said = gone_answer(&mut s, id, mailcraft_model::DavGone::Deleted);
     assert_eq!((said["refused"].clone(), s.mailbox.event_changes.len()), (json!(["Vom Server"]), 0));
     apply(&mut s, id, None, vec![read(vec![], true, true, "t2")]);
@@ -3522,8 +3527,9 @@ fn what_waited_for_a_server_that_is_put_away_is_named_and_goes_nowhere() {
         s.mailbox.event_changes.push(other);
         let mut params = params;
         params["id"] = json!(id);
+        params["discard"] = json!(true);
         let said = s.run(command, &params).unwrap();
-        assert_eq!(said["lost"], json!(["Meins", "Weg"]), "{command}");
+        assert_eq!((&said["lost"], &said["notDeleted"]), (&json!(["Meins"]), &json!(["Weg"])), "{command}");
         assert_eq!(s.mailbox.event_changes.iter().map(|c| c.account).collect::<Vec<_>>(), [77], "{command}");
         // Nothing waited: nothing is said.
         assert_eq!(s.run(command, &params).unwrap()["lost"], json!([]), "{command}");
@@ -3569,9 +3575,9 @@ fn appointments_are_pasted_and_moved_into_a_calendar_servers_calendar() {
     refused(&mut s, "calendar.paste", at(meeting, true, cal), "not meetings yet");
     refused(&mut s, "calendar.paste", at(e, true, own), "can't send that change");
     s.dav_writes = false;
-    refused(&mut s, "calendar.paste", at(here, false, cal), "can't send changes to it yet");
-    refused(&mut s, "calendar.paste", at(here, true, cal), "can't send changes to it yet");
-    refused(&mut s, "calendar.edit", json!({"id": here, "calendar": cal}), "can't send changes to it yet");
+    refused(&mut s, "calendar.paste", at(here, false, cal), "can only be read");
+    refused(&mut s, "calendar.paste", at(here, true, cal), "can only be read");
+    refused(&mut s, "calendar.edit", json!({"id": here, "calendar": cal}), "can only be read");
     // Nor a time change of one whose document isn't kept here.
     s.switch_dav(Some("1"));
     let file = s.path.clone().unwrap();
@@ -3915,7 +3921,7 @@ fn a_home_that_goes_takes_only_what_waited_in_it() {
     s.run("calendar.delete", &json!({"id": gone})).unwrap();
     assert_eq!(updates(&mut s, id).len(), 1);
     s.run("calendar.edit", &json!({"id": there, "title": "Deins"})).unwrap();
-    let homes = json!({"id": id, "calendarHomes": [ADA], "contactHomes": ["https://dav.example.org/card/ada/"]});
+    let homes = json!({"id": id, "calendarHomes": [ADA], "contactHomes": ["https://dav.example.org/card/ada/"], "discard": true});
     assert_eq!(s.run("account.davSet", &homes).unwrap()["lost"], json!(["Deins"]));
     assert_eq!(titles(&s), ["Meins"]);
     let up = updates(&mut s, id);

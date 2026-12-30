@@ -677,19 +677,19 @@ msgstr "İmzalamak için bir sertifika veya anahtar seçildi"
 msgid "A change of this mailbox's encryption left these files and folders beside it:"
 msgstr "Bu posta kutusunun şifrelemesindeki bir değişiklik, yanında şu dosya ve klasörleri bıraktı:"
 
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
-msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
-msgstr[0] "Önceki takvim sunucusuna gönderilmeyi bekleyen bir değişiklik kayboldu: {titles}."
-msgstr[1] "Önceki takvim sunucusuna gönderilmeyi bekleyen {n} etkinliğin değişiklikleri kayboldu: {titles}."
-
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
 msgid "A change to a shared mailbox's calendar was refused: this account may not edit it. It is tried once more, and then put back."
 msgstr "Paylaşılan bir posta kutusunun takvimindeki değişiklik reddedildi: bu hesap takvimi düzenleyemeyebilir. Bir kez daha denenecek ve ardından geri alınacak."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "A change wasn't sent to the previous calendar server: {titles}. What you wrote is kept in a calendar on this computer."
+msgid_plural "Changes to {n} events weren't sent to the previous calendar server: {titles}. What you wrote is kept in a calendar on this computer."
+msgstr[0] "Bir değişiklik önceki takvim sunucusuna gönderilmedi: {titles}. Yazdıklarınız bu bilgisayardaki bir takvimde saklanıyor."
+msgstr[1] "{n} etkinlikteki değişiklikler önceki takvim sunucusuna gönderilmedi: {titles}. Yazdıklarınız bu bilgisayardaki bir takvimde saklanıyor."
 
 #. interface
 #: crates/ui-egui/src/symbol.rs
@@ -3617,8 +3617,8 @@ msgstr "Takvim ve kişiler izninizi gerektiriyor: Dosya › Bilgi › Takvim ve 
 msgid "Calendars"
 msgstr "Takvimler"
 
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
+#. interface, ribbon location
+#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Calendars and Contacts"
 msgstr "Takvimler ve Kişiler"
@@ -3720,6 +3720,12 @@ msgid "Call"
 msgstr "Ara"
 
 #. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Call {number}"
+msgstr "{number} numarasını ara"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Can only be read"
@@ -3768,7 +3774,7 @@ msgid "Can't sign"
 msgstr "İmzalanamıyor"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "İptal"
@@ -4154,10 +4160,34 @@ msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "Değiştirildi: başka bir imza seçtiğinizde veya bu sayfadan ayrıldığınızda kaydedilir."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_account.rs
+#, fuzzy
+msgid "Changes made here still wait to be sent to these servers ({n}): send them first, or say \"discard\": true to stop without sending them."
+msgstr "Burada yapılan değişiklikler hâlâ bu sunuculara gönderilmeyi bekliyor ({n}): önce onları gönderin veya göndermeden durmak için \"discard\": true belirtin."
+
+#. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
 #, fuzzy
 msgid "Changes to calendars and contacts on a server are not sent yet in this version."
 msgstr "Sunucudaki takvim ve kişi değişiklikleri bu sürümde henüz gönderilmiyor."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Changes to calendars are sent to the server. Contacts can only be read here."
+msgstr "Takvim değişiklikleri sunucuya gönderilir. Kişiler burada yalnızca okunabilir."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Changes to contacts are sent to the server. Calendars can only be read here."
+msgstr "Kişi değişiklikleri sunucuya gönderilir. Takvimler burada yalnızca okunabilir."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "Changes to the calendar \"{name}\" aren't sent to its server, so it can only be read: File › Info › Calendars and Contacts turns sending on for this account."
+msgstr "\"{name}\" takvimindeki değişiklikler sunucusuna gönderilmiyor, bu yüzden yalnızca okunabilir: Dosya › Bilgi › Takvimler ve Kişiler bu hesap için göndermeyi açar."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -4564,6 +4594,12 @@ msgstr "Biçimlendirmeyi Temizle"
 #, fuzzy
 msgid "Clear Recent Searches"
 msgstr "Son Aramaları Temizle"
+
+#. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Clear calendar and contact lines"
+msgstr "Takvim ve kişi satırlarını temizle"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -5093,17 +5129,23 @@ msgstr "Etkinliği Kopyala"
 msgid "Copy Items"
 msgstr "Öğeleri Kopyala"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Copy Link"
 msgstr "Bağlantıyı Kopyala"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Link Address"
 msgstr "Bağlantı Adresini Kopyala"
+
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Copy Original Link"
+msgstr "Özgün Bağlantıyı Kopyala"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -5814,7 +5856,7 @@ msgid "Delayed until {when}"
 msgstr "{when} zamanına kadar geciktirildi"
 
 #. android, command label, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Delete"
 msgstr "Sil"
@@ -6268,7 +6310,7 @@ msgid "Don't Delete"
 msgstr "Silme"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Don't Save"
 msgstr "Kaydetme"
@@ -6612,7 +6654,7 @@ msgid "Downloading {done} of {all} · {large} large messages download when opene
 msgstr "{done} / {all} indiriliyor · {large} büyük ileti açıldığında indirilir"
 
 #. interface, ribbon
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Draft"
 msgstr "Taslak"
@@ -8248,7 +8290,7 @@ msgid "From {sender}"
 msgstr "Kimden: {sender}"
 
 #. interface, what a command says
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "From:"
 msgstr "Kimden:"
@@ -10342,6 +10384,12 @@ msgstr "Postaları Bu Cihazın Sınırları İçinde Tut"
 msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
 msgstr "Penceresini kapattığınızda posta ve anımsatıcılar için MailCraft'ı çalışır durumda tutun. Yeniden göstermek için saatin yanındaki simgesine tıklayın veya simge menüsünden Çık'ı seçin. Sistem tepsisi yoksa pencereyi kapatmak MailCraft'tan çıkar."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Keep Read-Only"
+msgstr "Salt okunur tut"
+
 #. command label, interface
 #: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -10353,6 +10401,12 @@ msgstr "Kuralı Sunucuda Tut"
 #, fuzzy
 msgid "Keep Style"
 msgstr "Stili Koru"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Keep Using Them"
+msgstr "Kullanmaya devam et"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -10846,8 +10900,8 @@ msgstr "Var olan bir GNOME posta hesabını bağlayın ya da ayrı olarak kurun"
 msgid "Link with GNOME"
 msgstr "GNOME ile bağla"
 
-#. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/BodyText.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Links"
 msgstr "Bağlantılar"
@@ -11307,6 +11361,24 @@ msgstr "Posta veya MailCraft kapatıldığında açık olan modül: Posta, Takvi
 #, fuzzy
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft artık {account} hesabını IMAP yerine web üzerindeki Outlook gibi Microsoft Graph üzerinden Microsoft ile eşzamanlı tutabilir. Böylece klasörleriniz, bayraklarınız, kategorileriniz ve taslaklarınız Outlook'ta gördüklerinizle eşleşir ve kuruluşunuz IMAP'i kapatmış olsa bile postalarınız gelmeye devam eder."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "MailCraft can now send what you change in the calendars and contacts of {account} to {server}, so your other devices see it too. Until you say so, they can only be read here. You can change this in File › Info."
+msgstr "MailCraft artık {account} takvimlerinde ve kişilerinde değiştirdiklerinizi {server} sunucusuna gönderebilir; böylece diğer cihazlarınız da görür. Siz onaylayana kadar burada yalnızca okunabilirler. Bunu Dosya › Bilgi altında değiştirebilirsiniz."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "MailCraft can now send what you change in the calendars of {account} to {server}, so your other devices see it too. Until you say so, they can only be read here. You can change this in File › Info."
+msgstr "MailCraft artık {account} takvimlerinde değiştirdiklerinizi {server} sunucusuna gönderebilir; böylece diğer cihazlarınız da görür. Siz onaylayana kadar burada yalnızca okunabilirler. Bunu Dosya › Bilgi altında değiştirebilirsiniz."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "MailCraft can now send what you change in the contacts of {account} to {server}, so your other devices see it too. Until you say so, they can only be read here. You can change this in File › Info."
+msgstr "MailCraft artık {account} kişilerinde değiştirdiklerinizi {server} sunucusuna gönderebilir; böylece diğer cihazlarınız da görür. Siz onaylayana kadar burada yalnızca okunabilirler. Bunu Dosya › Bilgi altında değiştirebilirsiniz."
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -14113,7 +14185,7 @@ msgid "Not Junk"
 msgstr "Gereksiz Değil"
 
 #. interface
-#: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/server_sync.rs
+#: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Not Now"
 msgstr "Şimdi değil"
@@ -14316,6 +14388,12 @@ msgstr "Kaydedilmedi"
 msgid "Not saved: some of the mailbox can't be read, so this copy would not be complete, and “{name}” is already there. Save it under another name"
 msgstr "Kaydedilmedi: posta kutusunun bir bölümü okunamıyor, bu yüzden bu kopya eksik olurdu ve “{name}” zaten orada. Başka bir adla kaydedin"
 
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "Not sent to the calendar server: sending your calendar changes is off"
+msgstr "Takvim sunucusuna gönderilmedi: takvim değişikliklerinizin gönderilmesi kapalı"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonPlaces.kt crates/ui-egui/src/people_view.rs
 #, fuzzy
@@ -14459,6 +14537,12 @@ msgstr "Bu günlerde planlanmış bir şey yok."
 #, fuzzy
 msgid "Nothing is sent or received. Click to connect again."
 msgstr "Hiçbir şey gönderilmiyor veya alınmıyor. Yeniden bağlanmak için tıklayın."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Nothing is sent to the server: Change… lets your changes be sent."
+msgstr "Sunucuya hiçbir şey gönderilmiyor: Değiştir… değişikliklerinizin gönderilmesini sağlar."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -15111,6 +15195,12 @@ msgid "Only you can choose where categories are kept: it is never done for a scr
 msgstr "Kategorilerin nerede tutulacağını yalnızca siz seçebilirsiniz: bunu bir betik veya aracı asla yapmaz"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Only you can choose whether your changes are sent to a calendar or contacts server: it is never done for a script or an agent"
+msgstr "Değişikliklerinizin bir takvim veya kişi sunucusuna gönderilip gönderilmeyeceğini yalnızca siz seçebilirsiniz: bunu bir betik veya aracı asla yapmaz"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Only you can do this, with a click in File › Info: it is never done for a script or an agent"
@@ -15129,7 +15219,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "Bu hesabın nasıl imzalayacağını yalnızca siz, pencerede seçersiniz"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "Aç"
@@ -15227,6 +15317,12 @@ msgstr "Posta Kutusu Dosyasını Aç"
 #, fuzzy
 msgid "Open Microsoft's page"
 msgstr "Microsoft'un sayfasını aç"
+
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open Original Link"
+msgstr "Özgün Bağlantıyı Aç"
 
 #. command label, interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
@@ -16057,7 +16153,7 @@ msgid "Pick the last day"
 msgstr "Son günü seçin"
 
 #. interface
-#: crates/ui-egui/src/reading/layout.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/layout.rs
 #, fuzzy
 msgid "Picture"
 msgstr "Resim"
@@ -16298,6 +16394,12 @@ msgstr "Tercihler"
 msgid "Preparing attachment preview…"
 msgstr "Ek önizlemesi hazırlanıyor…"
 
+#. command label
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "Prepend Text"
+msgstr "Başa Metin Ekle"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -16355,14 +16457,14 @@ msgstr "İleti listesindeki önizleme satırları"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: appointments and contacts can be changed here too where the server allows it."
-msgstr "Önizleme: sunucunun izin verdiği yerlerde randevular ve kişiler buradan da değiştirilebilir."
+msgid "Preview: MailCraft was started so that it only reads calendars and contacts from these servers and sends nothing to them."
+msgstr "Önizleme sürümü: MailCraft, bu sunuculardan takvimleri ve kişileri yalnızca okuyacak ve onlara hiçbir şey göndermeyecek şekilde başlatıldı."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars and contacts are read-only for now."
-msgstr "Önizleme sürümü: takvimler ve kişiler şimdilik salt okunur."
+msgid "Preview: keep a backup of calendars and contacts you can't lose."
+msgstr "Önizleme sürümü: kaybetmeyi göze alamayacağınız takvim ve kişilerin yedeğini tutun."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -16920,8 +17022,8 @@ msgstr "Kurtarma Anahtarı"
 msgid "Recovery key"
 msgstr "Kurtarma anahtarı"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Recurrence"
 msgstr "Yineleme"
@@ -17217,6 +17319,12 @@ msgstr "Kaldır"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Remove Tracking Codes from Links"
+msgstr "Bağlantılardan İzleme Kodlarını Kaldır"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove Your Imported Key"
 msgstr "İçe Aktarılan Anahtarınızı Kaldır"
 
@@ -17355,6 +17463,12 @@ msgstr "Bu koşulu kaldır"
 #, fuzzy
 msgid "Remove this exception"
 msgstr "Bu istisnayı kaldır"
+
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove tracking codes from links I open or copy"
+msgstr "Açtığım veya kopyaladığım bağlantılardan izleme kodlarını kaldır"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -18200,6 +18314,12 @@ msgstr "Gönderilen Öğeyi Şuraya Kaydet"
 msgid "Save Signature"
 msgstr "İmzayı Kaydet"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Save Without Sending"
+msgstr "Göndermeden kaydet"
+
 #. command label, interface
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -18814,6 +18934,18 @@ msgstr "Yerel Görevleri To Do'ya Gönder"
 msgid "Send Mail"
 msgstr "Posta Gönder"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Send My Changes"
+msgstr "Değişikliklerimi gönder"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Send My Changes to the Calendar and Contacts Server"
+msgstr "Değişikliklerimi takvim ve kişi sunucusuna gönder"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18847,6 +18979,12 @@ msgstr "Bu Davet Gönderilsin mi?"
 #, fuzzy
 msgid "Send Update"
 msgstr "Güncellemeyi Gönder"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Send Your Changes to the Server?"
+msgstr "Değişiklikleriniz sunucuya gönderilsin mi?"
 
 #. interface
 #: crates/ui-egui/src/task_sync.rs
@@ -18889,6 +19027,18 @@ msgstr "Paylaşılan posta kutularından gönderilsin mi?"
 #, fuzzy
 msgid "Send invitations"
 msgstr "Davetleri gönder"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Send my calendar changes"
+msgstr "Takvim değişikliklerimi gönder"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Send my contact changes"
+msgstr "Kişi değişikliklerimi gönder"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs
@@ -20674,6 +20824,14 @@ msgstr "Bu toplantıyı başka biri düzenliyor: toplantı, davetinin geldiği t
 msgid "Something did not go through, or did not arrive as it was sent. The steps below say what."
 msgstr "Bir şey iletilmedi ya da gönderildiği gibi ulaşmadı. Aşağıdaki adımlar ne olduğunu açıklar."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Something you deleted here wasn't deleted on the previous calendar server, and is still there: {titles}."
+msgid_plural "{n} things you deleted here weren't deleted on the previous calendar server, and are still there: {titles}."
+msgstr[0] "Burada sildiğiniz bir öğe önceki takvim sunucusunda silinmedi ve hâlâ orada: {titles}."
+msgstr[1] "Burada sildiğiniz {n} öğe önceki takvim sunucusunda silinmedi ve hâlâ orada: {titles}."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -20913,6 +21071,18 @@ msgstr "İzlemeyi Bırak"
 #, fuzzy
 msgid "Stop Using Calendar and Contacts Server"
 msgstr "Takvim ve Kişiler Sunucusunu Kullanmayı Durdur"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Stop Using These Servers?"
+msgstr "Bu sunucuları kullanmayı bırakmak istiyor musunuz?"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Stop Without Sending"
+msgstr "Göndermeden bırak"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -21304,11 +21474,23 @@ msgstr "İptal edilen toplantıyı takviminizden kaldırın. Kimseye ileti gönd
 msgid "Take this key off the card"
 msgstr "Bu anahtarı karttan kaldır"
 
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "utm_source, fbclid ve gclid gibi bilinen kodları bağlantıdan çıkarır. Gönderenin ya da bir güvenlik hizmetinin sunucusundan geçen izleme bağlantısı tıklamanızı onlara yine bildirir."
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Task"
 msgstr "Görev"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Task Recurrence"
+msgstr "Görev Yinelemesi"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -21973,6 +22155,18 @@ msgstr "Tarayıcı sistemden dosya açamıyor"
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" can only be read: MailCraft was started so that nothing is sent to calendar servers."
+msgstr "\"{name}\" takvimi yalnızca okunabilir: MailCraft, takvim sunucularına hiçbir şey gönderilmeyecek şekilde başlatıldı."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar \"{name}\" can only be read: calendar servers are only used in the desktop app, and not when it is started with them off."
+msgstr "\"{name}\" takvimi yalnızca okunabilir: takvim sunucuları yalnızca masaüstü uygulamasında kullanılır, onlar kapalı olarak başlatıldığında ise kullanılmaz."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" can only be read: its owner hasn't let this account change it."
 msgstr "\"{name}\" takvimi yalnızca okunabilir: sahibi bu hesabın takvimi değiştirmesine izin vermemiş."
 
@@ -21993,12 +22187,6 @@ msgstr "\"{name}\" takvimi bir JMAP sunucusunda: bu sürüm onu okur ancak henü
 #, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
 msgstr "\"{name}\" takvimi bir takvim sunucusunda: bu sürüm bu değişikliği ona henüz gönderemez."
-
-#. what a command says
-#: crates/engine/src/cmd/remote.rs
-#, fuzzy
-msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
-msgstr "\"{name}\" takvimi bir takvim sunucusunda: bu sürüm onu okur ancak henüz değişiklik gönderemez."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -22154,9 +22342,13 @@ msgstr ""
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
 msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on this computer."
-msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
-msgstr[0] "Takvim sunucusu \"{title}\" etkinliğini kabul etmedi: bu bilgisayardaki bir takvimde tutuluyor."
-msgstr[1] "Takvim sunucusu {n} yeni etkinliği kabul etmedi: bu bilgisayardaki bir takvimde tutuluyorlar."
+msgstr "Takvim sunucusu \"{title}\" öğesini kabul etmedi: bu bilgisayardaki bir takvimde saklanıyor."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "The calendar server doesn't say which version of this appointment it has, so changing or deleting it from here could undo somebody else's change: do that on the server."
+msgstr "Takvim sunucusu bu randevunun hangi sürümüne sahip olduğunu söylemiyor; buradan değiştirmek veya silmek başka birinin değişikliğini geri alabilir: bunu sunucuda yapın."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -22168,9 +22360,13 @@ msgstr "Takvim sunucusunda MailCraft'ın gösterdiğinden fazlası var (çok uzu
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
 msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
-msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
-msgstr[0] "Takvim sunucusu \"{title}\" etkinliğini olduğu gibi bıraktı: orada değiştirilmiş veya buradan değiştirilemiyor ya da silinemiyor. Yeniden gösteriliyor."
-msgstr[1] "Takvim sunucusu {n} etkinliği olduğu gibi bıraktı: orada değiştirilmişler veya buradan değiştirilemiyor ya da silinemiyorlar. Yeniden gösteriliyorlar."
+msgstr "Takvim sunucusu \"{title}\" öğesini korudu: orada değiştirildi ya da buradan değiştirilemez veya silinemez. Yeniden gösteriliyor."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server kept its own \"{title}\": it was changed or deleted there, or can't be changed from here. Your version is in the calendar \"{calendar}\" on this computer."
+msgstr "Takvim sunucusu \"{title}\" için kendi sürümünü korudu: orada değiştirildi veya silindi ya da buradan değiştirilemez. Sizin sürümünüz bu bilgisayardaki \"{calendar}\" takviminde."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -22207,6 +22403,12 @@ msgstr "{account} hesabının takvim sunucusunda oturum açılamadı. MailCraft 
 #, fuzzy
 msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
 msgstr "Takvim güncellenmedi: hesabın oturum açma bilgisi sorgulanırken değişti. Sonraki Gönder/Al yeniden soracak."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "The calendar {calendar} is no longer at its address on the server, so what you deleted in it wasn't deleted there: {titles}."
+msgstr "{calendar} takvimi sunucuda artık kendi adresinde değil; bu yüzden içinde sildikleriniz orada silinmedi: {titles}."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -26342,6 +26544,12 @@ msgstr "Toplam boyut"
 msgid "Tracking"
 msgstr "İzleme"
 
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/links.rs
+#, fuzzy
+msgid "Tracking codes removed"
+msgstr "İzleme kodları kaldırıldı"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -27185,6 +27393,12 @@ msgid "Waiting for your permission to change this account's contacts on its serv
 msgstr "Bu hesabın kişilerini sunucusunda değiştirmek için izniniz bekleniyor: Dosya › Bilgi › Yeniden sor"
 
 #. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "Waiting to be sent to the calendar server"
+msgstr "Takvim sunucusuna gönderilmeyi bekliyor"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "Want to be one? Sign up in #11"
@@ -27593,6 +27807,12 @@ msgstr "Windows, sertifikayı ve özel anahtarını sertifika deponuzda saklar; 
 #, fuzzy
 msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
 msgstr "Bu kapalıyken web görsellerinden hiçbir şey bu bilgisayarın diskine yazılmaz. MailCraft çalıştığı sürece yalnızca bellekte tutulur, pencere gizlendiğinde veya görselleri temizlediğinizde bırakılır. Bir görsel sonra bir sonraki gereksinimde yeniden indirilir, bu yüzden sunucusu daha fazla açılış görebilir. Zaten saklanmış görseller siz temizleyene kadar kalır."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
+msgstr "İşaret olmadan burada yalnızca okunabilirler. Başka kişilerle yapılan toplantılar MailCraft'ta henüz değiştirilemez: bunları sağlayıcınızın kendi takviminde değiştirin."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -28038,6 +28258,12 @@ msgstr "Takviminiz: {day}"
 msgid "Your certificates and keys"
 msgstr "Sertifikalarınız ve anahtarlarınız"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Your changes are sent to the server."
+msgstr "Değişiklikleriniz sunucuya gönderilir."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -28337,6 +28563,12 @@ msgstr "Kendi adınız."
 msgid "Your smartcard needs its PIN to open this message."
 msgstr "Akıllı kartınızın bu iletiyi açması için PIN'i gerekiyor."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "Your version of {name} is kept as a contact on this computer."
+msgstr "{name} için sizin sürümünüz bu bilgisayarda bir kişi olarak saklanır."
+
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
@@ -28410,7 +28642,7 @@ msgid "[Draft]"
 msgstr "[Taslak]"
 
 #. interface
-#: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "`account` is required"
 msgstr "`account` gereklidir"
@@ -28540,6 +28772,12 @@ msgstr "bir bulut sürücüsü posta kutusu içeriğinin bir bölümünü kaldı
 #, fuzzy
 msgid "a colour is written #rrggbb"
 msgstr "bir renk #rrggbb biçiminde yazılır"
+
+#. what a command says
+#: crates/engine/src/cmd/tasks.rs
+#, fuzzy
+msgid "a completed task can't repeat"
+msgstr "tamamlanmış bir görev yinelenemez"
 
 #. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
@@ -28897,6 +29135,12 @@ msgstr "bir imzanın resimleri PNG, JPEG veya GIF olmalıdır (birçok posta pro
 msgid "a task needs a title"
 msgstr "bir görev için başlık gereklidir"
 
+#. what a command says
+#: crates/engine/src/cmd/tasks.rs
+#, fuzzy
+msgid "a task that repeats needs a due date"
+msgstr "yinelenen bir görev için bitiş tarihi gereklidir"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
 #, fuzzy
@@ -29137,8 +29381,8 @@ msgstr "kategori {words}"
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
-msgid "changes to contacts on a contacts server are not sent in this version"
-msgstr "kişi sunucusundaki kişilerde yapılan değişiklikler bu sürümde gönderilmez"
+msgid "changes to contacts are not sent to this account's server: File › Info › Calendars and Contacts turns that on"
+msgstr "kişilerdeki değişiklikler bu hesabın sunucusuna gönderilmiyor: Dosya › Bilgi › Takvimler ve Kişiler bunu açar"
 
 #. what a command says
 #: crates/engine/src/cmd/send_later.rs
@@ -29199,6 +29443,18 @@ msgstr "gizli"
 #, fuzzy
 msgid "connection problem: {reason}"
 msgstr "bağlantı sorunu: {reason}"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "contacts on a contacts server can only be changed in the desktop app, and not when it is started with those servers off"
+msgstr "bir kişi sunucusundaki kişiler yalnızca masaüstü uygulamasında değiştirilebilir, bu sunucular kapalı olarak başlatıldığında ise değiştirilemez"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "contacts on a contacts server can only be read: MailCraft was started so that nothing is sent to contacts servers"
+msgstr "bir kişi sunucusundaki kişiler yalnızca okunabilir: MailCraft, kişi sunucularına hiçbir şey gönderilmeyecek şekilde başlatıldı"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30506,6 +30762,12 @@ msgstr "“{subject}” iletisinin yalnızca bir bölümü bu bilgisayarda, bu y
 #, fuzzy
 msgid "only a part of “{subject}” is on this computer, so it can't be sent"
 msgstr "“{subject}” iletisinin yalnızca bir bölümü bu bilgisayarda, bu yüzden gönderilemez"
+
+#. what a command says
+#: crates/engine/src/cmd/tasks.rs
+#, fuzzy
+msgid "only a task on this computer can repeat, not one in Microsoft To Do"
+msgstr "yalnızca bu bilgisayardaki bir görev yinelenebilir, Microsoft To Do'daki bir görev yinelenemez"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -32839,6 +33101,12 @@ msgstr "bu hesabın Giden Kutusu klasörü yok"
 #. what a command says
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
+msgid "this account has no calendar and contacts server"
+msgstr "bu hesabın takvim ve kişi sunucusu yok"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_account.rs
+#, fuzzy
 msgid "this account has no calendar and contacts server of its own: a Microsoft account keeps its calendars through Microsoft, and a shared mailbox follows its owner's"
 msgstr "bu hesabın kendi takvim ve kişiler sunucusu yok: Microsoft hesabı takvimlerini Microsoft üzerinden tutar, paylaşılan posta kutusu ise sahibininkini izler"
 
@@ -33469,6 +33737,12 @@ msgstr "{account} şimdilik IMAP üzerinde kalıyor. Daha sonra geçmek için ko
 #, fuzzy
 msgid "{account} · No access"
 msgstr "{account} · Erişim yok"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "{account}: calendars and contacts"
+msgstr "{account}: takvimler ve kişiler"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -34207,6 +34481,12 @@ msgstr "{name} burada silindikten sonra sunucuda değiştirildi: geri geldi."
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it, and your version is kept as a contact on this computer."
+msgstr "{name} hem sunucuda hem burada değiştirildi: kişi sunucudaki gibidir ve sizin sürümünüz bu bilgisayarda bir kişi olarak saklanır."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "{name} was changed on the server as well as here: it is as the server has it."
 msgstr "{name} hem sunucuda hem burada değiştirildi: sunucudaki hâliyle duruyor."
 
@@ -34215,6 +34495,12 @@ msgstr "{name} hem sunucuda hem burada değiştirildi: sunucudaki hâliyle duruy
 #, fuzzy
 msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
 msgstr "{name} sunucuda silinemeden önce orada değiştirildi: {folder} içinde de var."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was deleted on the server after it was changed here: your version is kept as a contact on this computer."
+msgstr "{name} burada değiştirildikten sonra sunucuda silindi: sizin sürümünüz bu bilgisayarda bir kişi olarak saklanır."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
@@ -34447,6 +34733,14 @@ msgstr[0] "{n} kategori geri eklenemedi: kategori listesi dolu."
 msgstr[1] "{n} kategori geri eklenemedi: kategori listesi dolu."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "{n} change is waiting to be sent."
+msgid_plural "{n} changes are waiting to be sent."
+msgstr[0] "{n} değişiklik gönderilmeyi bekliyor."
+msgstr[1] "{n} değişiklik gönderilmeyi bekliyor."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} change made here hasn't reached the server and will be lost."
@@ -34469,6 +34763,30 @@ msgid "{n} change waiting for the IMAP server won't reach it; it stays in the ba
 msgid_plural "{n} changes waiting for the IMAP server won't reach it; they stay in the backup copy."
 msgstr[0] "IMAP sunucusunu bekleyen {n} değişiklik sunucuya ulaşmayacak; yedek kopyada kalacak."
 msgstr[1] "IMAP sunucusunu bekleyen {n} değişiklik sunucuya ulaşmayacak; yedek kopyada kalacak."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "{n} change waits, and is only sent once sending is on."
+msgid_plural "{n} changes wait, and are only sent once sending is on."
+msgstr[0] "{n} değişiklik bekliyor ve ancak gönderme açılınca gönderilir."
+msgstr[1] "{n} değişiklik bekliyor ve ancak gönderme açılınca gönderilir."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "{n} change you made here before is sent too."
+msgid_plural "{n} changes you made here before are sent too."
+msgstr[0] "Daha önce burada yaptığınız {n} değişiklik de gönderilir."
+msgstr[1] "Daha önce burada yaptığınız {n} değişiklik de gönderilir."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "{n} change you made here hasn't been sent to the server yet, and won't be. New and changed items stay on this computer, but something you deleted here is still on the server."
+msgid_plural "{n} changes you made here haven't been sent to the server yet, and won't be. New and changed items stay on this computer, but anything you deleted here is still on the server."
+msgstr[0] "Burada yaptığınız {n} değişiklik henüz sunucuya gönderilmedi ve gönderilmeyecek. Yeni ve değiştirilen öğeler bu bilgisayarda kalır, ancak burada sildiğiniz öğe hâlâ sunucuda."
+msgstr[1] "Burada yaptığınız {n} değişiklik henüz sunucuya gönderilmedi ve gönderilmeyecek. Yeni ve değiştirilen öğeler bu bilgisayarda kalır, ancak burada sildikleriniz hâlâ sunucuda."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -35924,6 +36242,28 @@ msgstr "−Satır"
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
 #~ msgstr "Exchange sunucusu ve JMAP hesapları, başlattıktan sonra bunlarda oturum açtığınızda eşitlenir: parolaları hatırlanmaz."
 
+#~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
+#~ msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
+#~ msgstr[0] "Önceki takvim sunucusuna gönderilmeyi bekleyen bir değişiklik kayboldu: {titles}."
+#~ msgstr[1] "Önceki takvim sunucusuna gönderilmeyi bekleyen {n} etkinliğin değişiklikleri kayboldu: {titles}."
+
+#, fuzzy
+#~ msgid "Preview: appointments and contacts can be changed here too where the server allows it."
+#~ msgstr "Önizleme: sunucunun izin verdiği yerlerde randevular ve kişiler buradan da değiştirilebilir."
+
+#, fuzzy
+#~ msgid "Preview: calendars and contacts are read-only for now."
+#~ msgstr "Önizleme sürümü: takvimler ve kişiler şimdilik salt okunur."
+
+#, fuzzy
+#~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
+#~ msgstr "\"{name}\" takvimi bir takvim sunucusunda: bu sürüm onu okur ancak henüz değişiklik gönderemez."
+
+#, fuzzy
+#~ msgid "changes to contacts on a contacts server are not sent in this version"
+#~ msgstr "kişi sunucusundaki kişilerde yapılan değişiklikler bu sürümde gönderilmez"
+
+#, fuzzy
 #~ msgid "+ action"
 #~ msgstr "+ eylem"
 
