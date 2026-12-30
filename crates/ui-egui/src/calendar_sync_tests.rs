@@ -586,6 +586,18 @@ fn a_change_that_cannot_be_sent_is_given_up_out_loud() {
     assert!(app.has_sync_problems() && app.sync_problem_lines().iter().any(|said| said.trim() == line));
 }
 
+/// Two meetings of the same title are told in the same words: each change given up is a line of its
+/// own, in one go or later (#3546).
+#[test]
+fn each_change_given_up_is_a_line_of_its_own() {
+    let (mut app, _, account, _) = calendar(Vec::new());
+    let message = "A change to \"Sync\" was not sent: it is no longer in the calendar.".to_string();
+    let one = remote::Dropped { account, kind: EventChangeKind::Update, reason: "the event is gone", message };
+    app.tell_dropped(&[one.clone(), one.clone()]);
+    app.tell_dropped(std::slice::from_ref(&one));
+    assert_eq!(app.account_problem_lines(account), vec![one.message; 3]);
+}
+
 #[test]
 fn a_change_to_what_is_only_on_this_computer_says_that_it_stays_here() {
     let (mut app, _, _, _) = calendar(Vec::new());

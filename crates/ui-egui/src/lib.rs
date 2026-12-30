@@ -7182,16 +7182,16 @@ impl MailApp {
     /// their values put aside); a free text names subjects and folders in quotes that nothing
     /// here can be sure of, so of those the log has the count alone.
     fn note_problems_from(&mut self, source: &'static str, account: Id, errors: &[String], logged: Option<&[String]>, finished: bool) {
-        self.log_problems_from(source, account, errors.len(), logged, finished);
+        self.log_problems_from(source, account, errors, logged, finished);
         self.keep_sync_problems(account, errors);
     }
 
-    /// [`MailApp::note_problems_from`] for `count` problems, but for keeping them.
-    fn log_problems_from(&mut self, source: &'static str, account: Id, count: usize, logged: Option<&[String]>, finished: bool) {
+    /// [`MailApp::note_problems_from`] but for keeping them, whatever they were told as.
+    fn log_problems_from<T>(&mut self, source: &'static str, account: Id, errors: &[T], logged: Option<&[String]>, finished: bool) {
         // Mail's answers come piece by piece and its run ends with `finished`; another job's
         // answer is its whole run.
         let ends = finished || source != "mail";
-        if count == 0 {
+        if errors.is_empty() {
             if finished {
                 self.sync_problems.retain(|(a, ..)| *a != account);
             }
@@ -7203,7 +7203,7 @@ impl MailApp {
         }
         // The lines name subjects, addresses and folders: the log gets how many there were and,
         // for a text told with its values apart, each new text cut short (see `problem_log`).
-        log::warn!("send/receive, account {account} ({source}): {count} problem(s) reported");
+        log::warn!("send/receive, account {account} ({source}): {} problem(s) reported", errors.len());
         if let Some(logged) = logged {
             self.logged_problems.log_new(account, source, logged);
         }
@@ -7216,7 +7216,7 @@ impl MailApp {
     /// interface's language (#872). What is logged has every value of the texts put aside.
     fn note_said_problems(&mut self, account: Id, errors: Vec<mailcraft_i18n::Text>, finished: bool) {
         let logged: Vec<String> = errors.iter().map(problem_log::masked).collect();
-        self.log_problems_from("mail", account, errors.len(), Some(&logged), finished);
+        self.log_problems_from("mail", account, &errors, Some(&logged), finished);
         self.keep_said_problems(account, errors);
     }
 
@@ -7230,24 +7230,33 @@ impl MailApp {
     /// [`MailApp::keep_sync_problems`] for problems a host told as texts. One that an earlier run (or
     /// another part of this one) said too is there once, as the newest (#3546).
     fn keep_said_problems(&mut self, account: Id, problems: Vec<mailcraft_i18n::Text>) {
+        let problems: Vec<mailcraft_i18n::Text> = problems.into_iter().map(bounded_problem).collect();
+        // (Two of one run stay two: they are of two messages, say.)
+        if let Some((.., lines)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == account) {
+            let again: Vec<[String; 2]> = problems.iter().map(problem_words).collect();
+            lines.retain(|line| {
+                let [shown, english] = problem_words(line);
+                !again.iter().any(|[s, e]| *s == shown || *e == english)
+            });
+        }
+        self.add_problems(account, problems);
+    }
+
+    /// [`MailApp::keep_sync_problems`] for what became of the owner's own changes: each line is of
+    /// another one, though it may read as one before it (#209, #3546).
+    pub(crate) fn keep_each_problem(&mut self, account: Id, lines: &[String]) {
+        self.add_problems(account, lines.iter().map(|line| bounded_problem(mailcraft_i18n::Text::verbatim(line.clone()))).collect());
+    }
+
+    fn add_problems(&mut self, account: Id, problems: Vec<mailcraft_i18n::Text>) {
         if problems.is_empty() {
             return;
         }
         let name = self.session.mailbox.account(account).map(crate::nav::account_title).unwrap_or_default();
         let at = crate::dates::clock(self.session.local_now(), self.session.prefs.twelve_hour);
-        let problems: Vec<mailcraft_i18n::Text> = problems.into_iter().map(bounded_problem).collect();
         match self.sync_problems.iter_mut().find(|(a, ..)| *a == account) {
             Some((_, _, when, lines)) => {
                 *when = at;
-                // (Not what became of the owner's own changes, where each line is of another one, #209;
-                // nor are two of one run, which are of two messages, say.)
-                if !dav_contacts_job::is_said(account) {
-                    let again: Vec<[String; 2]> = problems.iter().map(problem_words).collect();
-                    lines.retain(|line| {
-                        let [shown, english] = problem_words(line);
-                        !again.iter().any(|[s, e]| *s == shown || *e == english)
-                    });
-                }
                 lines.extend(problems);
                 let extra = lines.len().saturating_sub(60);
                 lines.drain(..extra);

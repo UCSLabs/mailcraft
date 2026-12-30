@@ -25,7 +25,7 @@ fn said_of(account: Id) -> Id {
 /// The highest id an account has.
 const SAID: Id = 1 << 53;
 
-pub(crate) fn is_said(account: Id) -> bool {
+fn is_said(account: Id) -> bool {
     account >= Id::MAX - SAID
 }
 
@@ -130,7 +130,7 @@ impl MailApp {
     fn show_dav_said(&mut self, account: Id, lines: &[String]) {
         let name = self.session.mailbox.account(account).map(crate::nav::account_title).unwrap_or_default();
         let key = said_of(account);
-        self.keep_sync_problems(key, lines);
+        self.keep_each_problem(key, lines);
         if let Some((_, at, ..)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == key) {
             *at = crate::i18n::fmt(tl!("{account}: calendars and contacts"), &[("account", &name)]);
         }

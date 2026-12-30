@@ -392,7 +392,7 @@ impl MailApp {
     fn tell_dropped(&mut self, dropped: &[remote::Dropped]) {
         for one in dropped.iter().filter(|one| !one.message.is_empty()).take(20) {
             self.status(one.message.clone());
-            self.keep_sync_problems(one.account, std::slice::from_ref(&one.message));
+            self.keep_each_problem(one.account, std::slice::from_ref(&one.message));
         }
     }
 
