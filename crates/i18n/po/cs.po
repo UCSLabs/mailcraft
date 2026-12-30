@@ -6289,6 +6289,12 @@ msgid "Dismiss All"
 msgstr "Zavřít vše"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Dismiss Control Port Notice"
+msgstr "Zavřít upozornění na řídicí port"
+
+#. command label
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Dismiss Reminder"

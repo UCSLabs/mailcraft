@@ -6111,6 +6111,12 @@ msgid "Dismiss All"
 msgstr "Alles negeren"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Dismiss Control Port Notice"
+msgstr "Melding over de besturingspoort sluiten"
+
+#. command label
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/lib.rs
 msgid "Dismiss Reminder"
 msgstr "Herinnering negeren"
@@ -35363,7 +35369,7 @@ msgstr "{n},{tenth} MB"
 #: crates/ui-egui/src/control_notice.rs
 #, fuzzy
 msgid "{option} needs a port number, such as 7991. Agents and scripts can't connect."
-msgstr "{option} heeft een poortnummer nodig, zoals 7991. Agents en scripts kunnen geen verbinding maken."
+msgstr "{option} heeft een poortnummer nodig, zoals 7991. Agenten en scripts kunnen geen verbinding maken."
 
 #. what a command says
 #: crates/engine/src/import_mbox.rs

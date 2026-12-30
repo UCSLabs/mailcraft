@@ -6274,6 +6274,12 @@ msgid "Dismiss All"
 msgstr "Összes elvetése"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Dismiss Control Port Notice"
+msgstr "A vezérlőport értesítésének bezárása"
+
+#. command label
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Dismiss Reminder"
@@ -35991,7 +35997,7 @@ msgstr "{n},{tenth} MB"
 #: crates/ui-egui/src/control_notice.rs
 #, fuzzy
 msgid "{option} needs a port number, such as 7991. Agents and scripts can't connect."
-msgstr "A(z) {option} portszámot igényel, például: 7991. Az ügynökök és a parancsfájlok nem tudnak csatlakozni."
+msgstr "A(z) {option} portszámot igényel, például: 7991. Az ügynökök és a szkriptek nem tudnak csatlakozni."
 
 #. what a command says
 #: crates/engine/src/import_mbox.rs

@@ -5914,6 +5914,12 @@ msgid "Dismiss All"
 msgstr "Ignorer tout"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Dismiss Control Port Notice"
+msgstr "Masquer l'avis sur le port de contrôle"
+
+#. command label
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Dismiss Reminder"

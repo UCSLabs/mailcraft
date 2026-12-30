@@ -6282,6 +6282,12 @@ msgid "Dismiss All"
 msgstr "סגירת כל התזכורות"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Dismiss Control Port Notice"
+msgstr "סגור את ההודעה על יציאת הבקרה"
+
+#. command label
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Dismiss Reminder"

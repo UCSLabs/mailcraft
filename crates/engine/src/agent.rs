@@ -722,6 +722,7 @@ const SETTINGS: &[&str] = &[
     "ui.updateInstall",
     "ui.dismissUpdateNotice",
     "ui.dismissSettingsNotice",
+    "ui.dismissControlNotice",
     "ui.dismissSoftwareNotice",
 ];
 

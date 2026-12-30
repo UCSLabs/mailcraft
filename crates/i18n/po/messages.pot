@@ -5217,6 +5217,11 @@ msgid "Dismiss All"
 msgstr ""
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Dismiss Control Port Notice"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/lib.rs
 msgid "Dismiss Reminder"
 msgstr ""

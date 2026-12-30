@@ -6283,6 +6283,12 @@ msgid "Dismiss All"
 msgstr "Dispensar Todos"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Dismiss Control Port Notice"
+msgstr "Dispensar o aviso da porta de controlo"
+
+#. command label
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Dismiss Reminder"

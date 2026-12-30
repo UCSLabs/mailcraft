@@ -2381,6 +2381,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{} — puts away the line that says the settings file couldn't be read at start, so MailCraft started with its own settings (for this run). Answers {"dismissed": bool}"#,
     ),
     (
+        "ui.dismissControlNotice",
+        "Dismiss Control Port Notice",
+        "Above the status bar",
+        r#"{} — puts away the line that says `--control` or `MAILCRAFT_CONTROL_PORT` came without a port number, so agents and scripts can't connect (for this run). Answers {"dismissed": bool}"#,
+    ),
+    (
         "ui.dismissSoftwareNotice",
         "Dismiss Software Drawing Notice",
         "Above the status bar",
@@ -4357,6 +4363,7 @@ impl MailApp {
             "ui.downloadStoredMailbox" => opening::download_stored(self),
             "ui.confirmServers" => self.confirm_servers(),
             "ui.dismissSettingsNotice" => settings_notice::dismiss(self),
+            "ui.dismissControlNotice" => control_notice::dismiss(self),
             "ui.dismissSoftwareNotice" => software::dismiss(self),
             "ui.tab" => {
                 let Some(tab) = s("tab") else { return Some(Err("missing `tab`".into())) };

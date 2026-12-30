@@ -1930,7 +1930,9 @@ fn main() -> eframe::Result {
     // Mail a drag out of an earlier run left in the temporary folder (it ended without its sweep).
     #[cfg(target_os = "windows")]
     mailcraft_ui_egui::drag_out::sweep();
-    let mut control = control_option::Control::from_variable(std::env::var(control_option::VARIABLE).ok().as_deref());
+    // (Text that isn't UTF-8 is no port number: it is said like any other.)
+    let mut control =
+        control_option::Control::from_variable(std::env::var_os(control_option::VARIABLE).as_deref().map(|v| v.to_string_lossy()).as_deref());
     let mut control_agents_only = std::env::var("MAILCRAFT_CONTROL_AGENTS_ONLY").is_ok_and(|v| v == "1");
     let mut files = Vec::new();
     let mut sample = false;

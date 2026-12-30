@@ -5,6 +5,7 @@
 //! place to say it.
 
 use egui::Ui;
+use serde_json::{Value, json};
 
 use crate::MailApp;
 
@@ -13,7 +14,14 @@ use crate::MailApp;
 pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
     let Some(given) = app.control_unread else { return };
     let said = crate::i18n::fmt(tl!("{option} needs a port number, such as 7991. Agents and scripts can't connect."), &[("option", given)]);
-    crate::updates::bar(app, ui, "control_unread", &said, &[("controlNoticeOk", tl!("OK"), false)], |app, _| app.control_unread = None);
+    crate::updates::bar(app, ui, "control_unread", &said, &[("controlNoticeOk", tl!("OK"), false)], |app, _| {
+        let _ = app.run("ui.dismissControlNotice", json!({}));
+    });
+}
+
+/// `ui.dismissControlNotice`: puts the line away for this run.
+pub(crate) fn dismiss(app: &mut MailApp) -> Result<Value, String> {
+    Ok(json!({"dismissed": app.control_unread.take().is_some()}))
 }
 
 #[cfg(test)]
