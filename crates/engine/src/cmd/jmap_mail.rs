@@ -147,7 +147,9 @@ pub fn jmap_mail_request(s: &Session, account: Id, light: bool) -> Result<JmapMa
         window,
         list_folders: !light || !listed || s.graph_listed_short.contains(&account),
         identities: !light,
-        identities_since: (!light && a.sender_addresses_from_server() && !a.sender_state.is_empty()).then(|| a.sender_state.clone()),
+        // (Whole while the signatures of the list there is weren't read, #3185.)
+        identities_since: (!light && a.sender_addresses_from_server() && !a.sender_state.is_empty() && a.server_signatures.read)
+            .then(|| a.sender_state.clone()),
         scope,
         known: jmap_down::known(mb, account, read.as_deref(), usize::try_from(window).unwrap_or(usize::MAX)),
         changes: jmap_up::changes(mb, account, MAX_JMAP_CHANGES).0,
@@ -371,9 +373,15 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
             };
             let state_changed = a.sender_state != state;
             a.sender_state = state;
+            a.server_signatures.read = false;
             a.take_server_senders(listed) | state_changed
         })
     });
+    // The signatures it keeps for them (#3185).
+    let signed = result.signatures.as_deref().map(|listed| super::jmap_signatures::take(&mut s.mailbox, account, listed));
+    for name in signed.iter().flatten() {
+        super::signature::follow_unedited(s, name);
+    }
     if let Some(listing) = &result.listing {
         down.removed = jmap_down::keep_what_is_only_here(&mut s.mailbox, account, listing);
         graph_mail::take_listing(&mut s.mailbox, account, listing, &mut taken);
@@ -434,6 +442,7 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         || waits_changed
         || contacts_changed
         || senders_changed
+        || signed.is_some()
     {
         s.mailbox_changed();
     }

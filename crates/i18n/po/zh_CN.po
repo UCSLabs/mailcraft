@@ -606,6 +606,12 @@ msgstr "“{subject}”的密送副本已发送，但没有送达回执：外发
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "数字签名表明来自 {account} 的邮件确实由您发出，且在传输途中未被更改。"
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "JMAP 账户会导入其服务器为您的地址保存的签名，并且只读取它们。"
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

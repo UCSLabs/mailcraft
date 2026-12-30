@@ -612,6 +612,12 @@ msgstr "Skrita kopija »{subject}« je bila poslana brez potrdila o dostavi: odh
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "Digitalni podpis kaže, da je sporočilo z računa {account} prišlo od vas in da ni bilo spremenjeno na poti."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "Račun JMAP prevzame podpise, ki jih njegov strežnik hrani za vaše naslove, in jih le prebere."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

@@ -45,21 +45,22 @@ use mailcraft_model::sync::{EwsSignature, fingerprint};
 use mailcraft_model::{Id, Mailbox, clean_name};
 
 /// Most signatures one mailbox keeps (`signature.set`'s).
-const MAX_SIGNATURES: usize = 100;
+pub(super) const MAX_SIGNATURES: usize = 100;
 
 /// Most names tried for the signature taken in when the ones before are the owner's own: one more
 /// than a mailbox keeps signatures, so a name is always free while there is room for one more.
 const MAX_NAMES: usize = MAX_SIGNATURES + 1;
 
-/// What a signature taken from the account `email` is called: the `n`th name tried, from 1.
-fn name_of(email: &str, n: usize) -> Option<String> {
+/// What a signature taken from the account `email` on a server of `kind` is called: the `n`th name
+/// tried, from 1.
+fn name_of(email: &str, kind: &str, n: usize) -> Option<String> {
     let email = email.trim();
-    clean_name(&if n <= 1 { format!("{email} (Exchange)") } else { format!("{email} (Exchange {n})") })
+    clean_name(&if n <= 1 { format!("{email} ({kind})") } else { format!("{email} ({kind} {n})") })
 }
 
 /// A fingerprint of the words of `found`, its HTML and its text. (Whether the server adds it is
 /// only read the first time, so it is left out: a change of that alone is no new signature.)
-fn seen(found: &EwsSignature) -> u64 {
+pub(super) fn seen(found: &EwsSignature) -> u64 {
     let mut bytes = Vec::with_capacity(found.html.len().saturating_add(found.text.len()).saturating_add(1));
     bytes.extend_from_slice(found.html.as_bytes());
     bytes.push(0);
@@ -99,11 +100,30 @@ pub(crate) fn take(mb: &mut Mailbox, account: Id, found: &EwsSignature) -> Optio
         return None;
     }
     let first = server.signature_seen == 0;
+    let (email, before) = (a.email.clone(), server.signature_name.clone());
+    let name = write_in(mb, &email, "Exchange", &before, found)?;
+    if let Ok(a) = mb.account_mut(account) {
+        if first && a.signature.is_empty() && a.reply_signature.is_none() {
+            a.signature = if found.on_new { name.clone() } else { String::new() };
+            a.reply_signature = Some(if found.on_reply { name.clone() } else { String::new() });
+        }
+        if let Some(server) = a.ews.as_mut() {
+            server.signature_seen = fingerprint;
+            server.signature_name.clone_from(&name);
+        }
+    }
+    Some(name)
+}
+
+/// Write `found` as the mailbox's signature `before`, the one taken in for `email` last time, or,
+/// when that is empty or gone, as a new one named after `email` and the `kind` of its server. The
+/// name it has, or `None` when it can't be kept and the mailbox is as it was.
+pub(super) fn write_in(mb: &mut Mailbox, email: &str, kind: &str, before: &str, found: &EwsSignature) -> Option<String> {
     // The one taken in before, while it is there; else a name nobody's signature has.
-    let ours = Some(server.signature_name.as_str()).filter(|name| !name.is_empty()).and_then(|name| mb.signature(name)).map(|x| x.name.clone());
+    let ours = Some(before).filter(|name| !name.is_empty()).and_then(|name| mb.signature(name)).map(|x| x.name.clone());
     let name = match ours {
         Some(name) => name,
-        None => (1..=MAX_NAMES).filter_map(|n| name_of(&a.email, n)).find(|name| mb.signature(name).is_none())?,
+        None => (1..=MAX_NAMES).filter_map(|n| name_of(email, kind, n)).find(|name| mb.signature(name).is_none())?,
     };
     let (html, text) = (found.html.trim(), found.text.trim());
     let rich = (!html.is_empty()).then(|| mailcraft_mime_model::rich::from_html(html));
@@ -133,16 +153,6 @@ pub(crate) fn take(mb: &mut Mailbox, account: Id, found: &EwsSignature) -> Optio
     match at.and_then(|i| mb.signatures.get_mut(i)) {
         Some(slot) => *slot = signature,
         None => mb.signatures.push(signature),
-    }
-    if let Ok(a) = mb.account_mut(account) {
-        if first && a.signature.is_empty() && a.reply_signature.is_none() {
-            a.signature = if found.on_new { name.clone() } else { String::new() };
-            a.reply_signature = Some(if found.on_reply { name.clone() } else { String::new() });
-        }
-        if let Some(server) = a.ews.as_mut() {
-            server.signature_seen = fingerprint;
-            server.signature_name.clone_from(&name);
-        }
     }
     Some(name)
 }

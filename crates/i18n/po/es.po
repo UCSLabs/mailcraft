@@ -608,6 +608,12 @@ msgstr "Una copia CCO de \"{subject}\" se envió sin confirmación de entrega: e
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "Una firma digital demuestra que un mensaje de {account} procede de usted y no se modificó por el camino."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "Una cuenta JMAP incorpora las que su servidor guarda para sus direcciones y solo las lee."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

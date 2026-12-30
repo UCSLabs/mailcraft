@@ -608,6 +608,12 @@ msgstr "Una copia Ccn di \"{subject}\" è stata inviata senza conferma di conseg
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "Una firma digitale dimostra che un messaggio da {account} proviene da te e non è stato modificato durante il tragitto."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "Un account JMAP importa quelle che il suo server conserva per i tuoi indirizzi e si limita a leggerle."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

@@ -889,6 +889,10 @@ pub struct Account {
     /// Empty when there is none yet, and in a file from before there was one.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub sender_state: String,
+    /// The signatures its server keeps for its sender addresses, as far as they were taken in
+    /// (a JMAP account's identities, #3185). Not a setting.
+    #[serde(skip_serializing_if = "crate::senders::ServerSignatures::is_none", deserialize_with = "crate::sync::lenient_or_default")]
+    pub server_signatures: crate::ServerSignatures,
     /// How much of the mailbox's room on its server is taken, as the server said at the last
     /// Send/Receive (#2089). `None` for a server that sets no limit or doesn't say.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]

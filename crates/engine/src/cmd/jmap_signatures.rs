@@ -1,0 +1,90 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The signatures a JMAP server keeps for its identities (RFC 8621 §6), taken in (#3185).
+//!
+//! By the rules an Exchange server's is taken in by ([`super::ews_signature`]): read, never written
+//! back; taken in again only when the server's words change; never over a signature of the
+//! owner's; cleaned as any HTML signature is. Each address has its own, named `<address> (JMAP)`,
+//! and an alias whose signature is the account's own one gets no copy of it.
+//!
+//! The first time, the account starts its mail with the signature of its own address, when it has
+//! none chosen. An alias starts with its own for as long as the account does too
+//! ([`Account::server_signature`]).
+
+use mailcraft_model::sync::{EwsSignature, IdentitySignature};
+use mailcraft_model::{Account, Id, MAX_SENDER_ADDRESSES, Mailbox, ServerSignature};
+
+use super::ews_signature::{MAX_SIGNATURES, seen, write_in};
+
+/// Take in the signatures `listed` for `account`: the names of those it wrote.
+pub(crate) fn take(mb: &mut Mailbox, account: Id, listed: &[IdentitySignature]) -> Vec<String> {
+    let mut names = Vec::new();
+    let Some(a) = mb.account_mut(account).ok().filter(|a| a.sender_addresses_from_server()) else { return names };
+    a.server_signatures.read = true;
+    let main = a.email.trim().to_string();
+    let is_main = |x: &IdentitySignature| x.email.trim().eq_ignore_ascii_case(&main);
+    let of_main = listed.iter().find(|x| is_main(x)).map(|x| seen(&words(x)));
+    // (The account's own first: an alias's default looks at the account's.)
+    let own = listed.iter().filter(|x| is_main(x)).take(1);
+    for x in own.chain(listed.iter().filter(|x| !is_main(x)).take(MAX_SENDER_ADDRESSES)) {
+        let found = words(x);
+        let email = x.email.trim();
+        // (One it had of its own follows the server, whatever that says now.)
+        let copy = !is_main(x) && of_main == Some(seen(&found)) && mb.account(account).is_some_and(|a| taken_for(a, email).is_none());
+        if found.is_empty() || !found.within_bounds() || copy {
+            continue;
+        }
+        names.extend(take_one(mb, account, email, &found));
+    }
+    // (One that found no room is asked for again.)
+    if mb.signatures.len() >= MAX_SIGNATURES
+        && let Ok(a) = mb.account_mut(account)
+    {
+        a.server_signatures.read = false;
+    }
+    names
+}
+
+fn words(x: &IdentitySignature) -> EwsSignature {
+    EwsSignature { html: x.html.clone(), text: x.text.clone(), on_new: true, on_reply: true }
+}
+
+fn taken_for<'a>(a: &'a Account, email: &str) -> Option<&'a ServerSignature> {
+    a.server_signatures.taken.iter().find(|x| x.email.eq_ignore_ascii_case(email))
+}
+
+fn take_one(mb: &mut Mailbox, account: Id, email: &str, found: &EwsSignature) -> Option<String> {
+    let a = mb.account(account)?;
+    let main = a.email.trim().eq_ignore_ascii_case(email);
+    if !main && a.sender_address(email).is_none() {
+        return None;
+    }
+    let before = taken_for(a, email).cloned();
+    let fingerprint = seen(found);
+    if before.as_ref().is_some_and(|x| x.seen == fingerprint) {
+        return None;
+    }
+    let name = write_in(mb, email, "JMAP", before.as_ref().map_or("", |x| x.name.as_str()), found)?;
+    let a = mb.account_mut(account).ok()?;
+    if before.is_none() {
+        if main && a.signature.is_empty() && a.reply_signature.is_none() {
+            a.signature.clone_from(&name);
+        }
+        // Full of addresses the server had once: those make room.
+        if a.server_signatures.taken.len() > MAX_SENDER_ADDRESSES {
+            let mut taken = std::mem::take(&mut a.server_signatures.taken);
+            taken.retain(|x| x.email.eq_ignore_ascii_case(a.email.trim()) || a.sender_address(&x.email).is_some());
+            a.server_signatures.taken = taken;
+        }
+    }
+    let now = ServerSignature { email: email.to_string(), seen: fingerprint, name: name.clone() };
+    match a.server_signatures.taken.iter_mut().find(|x| x.email.eq_ignore_ascii_case(email)) {
+        Some(x) => *x = now,
+        None => a.server_signatures.taken.push(now),
+    }
+    Some(name)
+}
+
+#[cfg(test)]
+#[path = "jmap_signatures_tests.rs"]
+mod tests;

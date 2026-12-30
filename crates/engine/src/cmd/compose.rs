@@ -226,15 +226,20 @@ fn compose_mut(s: &mut Session) -> Result<&mut Compose, CmdError> {
 }
 
 /// The signature `name` names, else that of the sender address `from` when it has one of its
-/// own (#797; a signature that is gone is passed over), else the account's for new messages, or
-/// for replies and forwards when `reply`; `None` when that is none, or one with nothing in it.
+/// own (#797) or its server keeps one for it (#3185; a signature that is gone is passed over),
+/// else the account's for new messages, or for replies and forwards when `reply`; `None` when that is none, or one with nothing in it.
 fn chosen_signature(s: &Session, account: Id, from: &str, name: Option<&str>, reply: bool) -> Option<Signature> {
     if let Ok(mut warning) = s.signature_file_warning.lock() {
         *warning = None;
     }
     let a = s.mailbox.account(account);
     let own = a.and_then(|a| a.sender_address(from)).map(|x| x.signature.clone()).filter(|n| s.mailbox.signature(n).is_some());
-    let name = name.map(str::to_string).or(own).or_else(|| a.map(|a| if reply { a.reply_signature().to_string() } else { a.signature.clone() }))?;
+    let served = || a.and_then(|a| a.server_signature(from, reply)).filter(|n| s.mailbox.signature(n).is_some()).map(str::to_string);
+    let name = name
+        .map(str::to_string)
+        .or(own)
+        .or_else(served)
+        .or_else(|| a.map(|a| if reply { a.reply_signature().to_string() } else { a.signature.clone() }))?;
     if let Some(load) = &s.signature_file {
         match load(&name) {
             Ok(Some(signature)) => {

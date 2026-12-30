@@ -8,8 +8,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use mailcraft_model::sync::{JmapChange, MAX_SENDS, SendDone, SendOutcome, SendUp};
-use mailcraft_model::{Address, Body, Message, SenderAddress};
+use mailcraft_model::sync::{IdentitySignature, JmapChange, MAX_SENDS, SendDone, SendOutcome, SendUp};
+use mailcraft_model::{Address, Body, MAX_SENDER_ADDRESSES, Message, SenderAddress};
 use proptest::prelude::*;
 use serde_json::json;
 
@@ -20,7 +20,7 @@ use super::changes_tests::{
 use super::send::{
     BAD_RECIPIENT, BAD_SENDER, BAD_SENDER_ACCOUNT, Filing, MAX_RECIPIENTS, NO_IDENTITY, NO_MAILBOX, NO_RECIPIENTS, NO_SUBMISSION, NOT_SIGNED,
     NOTHING, Settled, TOO_LARGE, TOO_MANY, blob_of_size, existing_of, filing_for, filing_of, identity_of, is_address, not_made, recipients,
-    same_octets, senders_of, settled, state_of, unchanged, written,
+    same_octets, senders_of, settled, signatures_of, state_of, unchanged, written,
 };
 use super::*;
 use crate::connection::tests::any_json;
@@ -243,7 +243,11 @@ fn a_run_that_asks_for_the_identities_brings_them_back_and_sends_with_the_same_a
     let address = |email: &str, name: &str| SenderAddress { email: email.into(), display_name: name.into(), ..Default::default() };
     // Every identity but the one for a whole domain, with its name, in the server's order.
     assert_eq!(listed, [&vec![address(USER, ""), address(ME, ""), address("ada@work.example", "Ada at work")]]);
-    assert_eq!(stand_in.calls().iter().filter(|call| *call == "Identity/get").count(), 1, "the Outbox goes with the same answer");
+    assert_eq!(
+        stand_in.calls().iter().filter(|call| *call == "Identity/get").count(),
+        2,
+        "the list and its signatures: the Outbox goes with the same answer"
+    );
 
     // Identity/get that fails: no list, a line, and a run that is not whole; the mail is read all the same.
     let (stand_in, _) = world();
@@ -276,7 +280,7 @@ fn with_a_state_kept_only_what_changed_is_asked_and_the_list_read_again_when_som
     };
     // No state: the whole list, with the state it was read at.
     let (calls, listed) = run(None);
-    assert_eq!(calls, ["Identity/get"]);
+    assert_eq!(calls, ["Identity/get", "Identity/get"], "the list, then its signatures");
     let (had, state) = listed.expect("the list is read");
     let state = state.expect("a state comes with the list");
     // Nothing changed since: one call, and no list, so the one kept stays.
@@ -286,15 +290,60 @@ fn with_a_state_kept_only_what_changed_is_asked_and_the_list_read_again_when_som
         d.identity("ada@work.example");
     });
     let (calls, listed) = run(Some(&state));
-    assert_eq!(calls, ["Identity/changes", "Identity/get"]);
+    assert_eq!(calls, ["Identity/changes", "Identity/get", "Identity/get"]);
     let (count, new_state) = listed.unwrap();
     assert_eq!(count, had + 1);
     assert!(new_state.is_some_and(|new| new != state));
     // A server that can't count the changes from that state, and a state that is none: the whole list.
     stand_in.with(|d| d.forget_identity_states = true);
-    assert_eq!(run(Some(&state)).0, ["Identity/changes", "Identity/get"]);
+    assert_eq!(run(Some(&state)).0, ["Identity/changes", "Identity/get", "Identity/get"]);
     stand_in.with(|d| d.forget_identity_states = false);
-    assert_eq!(run(Some("a state\r\nwith a line break")).0, ["Identity/get"]);
+    assert_eq!(run(Some("a state\r\nwith a line break")).0, ["Identity/get", "Identity/get"]);
+}
+
+/// #3185: the signatures come after the list, the account's own first, and a server that won't
+/// give them, or gives more than is taken in, costs the list nothing.
+#[test]
+fn the_signatures_of_the_identities_come_apart_from_the_list() {
+    let (stand_in, _) = world();
+    stand_in.with(|d| {
+        d.identity("ada@work.example");
+        d.identities.last_mut().unwrap().html_signature = "<p>Ada, at work</p>".into();
+        d.identities.iter_mut().find(|x| x.email == ME).unwrap().text_signature = "Ada".into();
+        d.identities.iter_mut().find(|x| x.email == USER).unwrap().text_signature = "The first".into();
+    });
+    let request = JmapMailRequest { identities: true, ..asks(SESSION) };
+    let signatures = |pieces: &[JmapMailResult]| pieces.iter().find_map(|piece| piece.signatures.clone());
+    let one = |email: &str, html: &str, text: &str| IdentitySignature { email: email.into(), html: html.into(), text: text.into() };
+    let found = signatures(&run_stand_in(&stand_in, &request));
+    assert_eq!(found, Some(vec![one(ME, "", "Ada"), one(USER, "", "The first"), one("ada@work.example", "<p>Ada, at work</p>", "")]));
+
+    // Some 5 MB of them: none, and the list and the run are whole.
+    stand_in.with(|d| {
+        for n in 0..60 {
+            d.identity(&format!("alias{n}@example.org"));
+            d.identities.last_mut().unwrap().html_signature = "x".repeat(90_000);
+        }
+    });
+    let pieces = run_stand_in(&stand_in, &request);
+    assert_eq!(signatures(&pieces), Some(Vec::new()), "not asked for at every run");
+    assert!(pieces.iter().any(|piece| piece.identities.is_some()) && last(&pieces).whole);
+}
+
+#[test]
+fn the_signatures_are_read_from_a_hostile_list() {
+    let long = "x".repeat(mailcraft_model::sync::MAX_SIGNATURE_HTML + 1);
+    let list = json!({"list": [
+        null, 7, {"id": "I1", "textSignature": "nobody's"}, {"id": "I2", "email": "*@example.org", "textSignature": "a domain's"},
+        {"id": "I3", "email": "bo@example.org", "textSignature": 7, "htmlSignature": ["x"]}, {"id": "I4", "email": "cy@example.org", "htmlSignature": long},
+        {"id": "no id", "email": "di@example.org", "textSignature": "nothing is sent as it"},
+        {"id": "I5", "email": "di@example.org", "textSignature": "Di"}, {"id": "I6", "email": "DI@example.org", "textSignature": "a second one"},
+    ]});
+    let only = vec![IdentitySignature { email: "di@example.org".into(), text: "Di".into(), ..Default::default() }];
+    assert_eq!(signatures_of(&list, ME), Some(only));
+    assert_eq!(signatures_of(&json!({"list": 5}), ME), None);
+    let many: Vec<_> = (0..1_000).map(|n| json!({"id": format!("I{n}"), "email": format!("a{n}@example.org"), "textSignature": "x"})).collect();
+    assert_eq!(signatures_of(&json!({"list": many}), ME).map(|all| all.len()), Some(MAX_SENDER_ADDRESSES + 1));
 }
 
 #[test]

@@ -608,6 +608,12 @@ msgstr "„{subject}“-ის ფარული ასლი გაიგზ�
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "ციფრული ხელმოწერა აჩვენებს, რომ {account}-დან გამოგზავნილი წერილი თქვენგან არის და გზაში არ შეცვლილა."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "JMAP ანგარიში იღებს ხელმოწერებს, რომლებსაც მისი სერვერი თქვენი მისამართებისთვის ინახავს, და მხოლოდ კითხულობს მათ."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

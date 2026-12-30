@@ -610,6 +610,12 @@ msgstr "Kopia UDW „{subject}” została wysłana bez potwierdzenia dostarczen
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "Podpis cyfrowy pokazuje, że wiadomość z konta {account} pochodzi od Ciebie i nie została zmieniona w drodze."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "Konto JMAP przejmuje podpisy przechowywane na jego serwerze dla Twoich adresów i tylko je odczytuje."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

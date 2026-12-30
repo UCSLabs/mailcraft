@@ -334,7 +334,7 @@ impl Data {
             max_set: 500,
             max_upload: 25_000_000,
             submission: true,
-            identities: vec![Identity { id: "I0".into(), name: String::new(), email: USER.into() }],
+            identities: vec![Identity { id: "I0".into(), email: USER.into(), ..Default::default() }],
             identity_states: BTreeMap::new(),
             forget_identity_states: false,
             uploads: BTreeMap::new(),

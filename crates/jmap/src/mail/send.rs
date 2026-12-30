@@ -7,7 +7,7 @@
 //! 1. Nothing, when the session does not offer `urn:ietf:params:jmap:submission`, or offers it and the
 //!    account's own capabilities are without it (RFC 8620 §2: the methods of a capability an account does not
 //!    list are not for that account): every message is held, with a line that says so.
-//! 2. `Identity/get`, once. Each message goes as the identity whose address is its From (the account's
+//! 2. `Identity/get`, once (and once more for the signatures, in a run that brings the list back). Each message goes as the identity whose address is its From (the account's
 //!    address when it has none; letters compared without regard to case), else one for the whole of that
 //!    domain (`*@domain`). A message with neither is held.
 //! 3. `Mailbox/get` for the roles alone, once: the copy of what is sent is filed in the mailbox whose role
@@ -80,8 +80,9 @@ use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
 use mailcraft_mime_model::WriteOptions;
+use mailcraft_model::sync::{EwsSignature, IdentitySignature};
 use mailcraft_model::sync::{JmapMailResult, MAX_LISTED_FOLDERS, MAX_SENDS, SendDone, SendOutcome, SendUp};
-use mailcraft_model::{Message, SenderAddress};
+use mailcraft_model::{MAX_SENDER_ADDRESSES, Message, SenderAddress};
 use serde_json::{Map, Value, json};
 
 use super::{LIST_BYTES, Outcome, Run, Stop, arguments, get, mail_request, refusal, said};
@@ -102,6 +103,8 @@ const MAX_ADDRESS: usize = 254;
 const MAX_LOCAL: usize = 64;
 /// The most an answer may be, in bytes: the identities, and the import with the submission.
 const IDENTITY_BYTES: usize = 1 << 20;
+/// The most an answer with the identities' signatures may be, in bytes.
+const SIGNATURES_BYTES: usize = 4 << 20;
 /// The most an answer to `Identity/changes` may be, in bytes.
 const IDENTITY_CHANGES_BYTES: usize = 1 << 16;
 const SUBMIT_BYTES: usize = 1 << 20;
@@ -229,6 +232,32 @@ pub(super) fn senders_of(answer: &Value) -> Option<Vec<SenderAddress>> {
     // A list of nothing but entries that are no identity, or whose address is none, is no answer: the From list stays as it was.
     // (One that is empty, or lists only identities for a whole domain, says the account has none.)
     (usable || list.is_empty()).then_some(out)
+}
+
+/// The signatures an answer to `Identity/get` gives, `main`'s first (#3185): of the first identity
+/// of each address, as the one a message goes as is ([`identity_of`]), those that say something and
+/// are no longer than is taken in.
+pub(super) fn signatures_of(answer: &Value, main: &str) -> Option<Vec<IdentitySignature>> {
+    let list = answer.get("list").and_then(Value::as_array)?;
+    let mut addresses = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for identity in list.iter().take(MAX_IDENTITIES) {
+        let text = |key: &str| identity.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+        let Some(email) = mailcraft_model::mailbox_address(&text("email")).filter(|email| !email.starts_with("*@")) else { continue };
+        if Id::new(&text("id")).is_err() {
+            continue;
+        }
+        if !addresses.insert(email.to_ascii_lowercase()) {
+            continue;
+        }
+        let found = EwsSignature { html: text("htmlSignature"), text: text("textSignature"), ..Default::default() };
+        if !found.is_empty() && found.within_bounds() {
+            out.push(IdentitySignature { email, html: found.html, text: found.text });
+        }
+    }
+    out.sort_by_key(|x| !x.email.eq_ignore_ascii_case(main.trim()));
+    out.truncate(MAX_SENDER_ADDRESSES + 1);
+    Some(out)
 }
 
 /// A state as it is kept: a string of a few printable characters, else none
@@ -621,6 +650,7 @@ impl<H: HttpExchange> Run<'_, H> {
                 if let Some(identities) = senders_of(&answer) {
                     let state = answer.get("state").and_then(Value::as_str).and_then(state_of);
                     emit(self.piece(JmapMailResult { identities: Some(identities), identities_state: state, partial: true, ..Default::default() }));
+                    self.signatures(emit).await?;
                 } else {
                     // An answer that arrived but is no list MailCraft takes (addresses that are none, or
                     // more than are taken in): the one kept stays and it is logged, but the run stays
@@ -633,6 +663,33 @@ impl<H: HttpExchange> Run<'_, H> {
                 log::info!("jmap mail: the server's sending identities could not be read now");
                 out.identities.get_or_insert_with(|| self.said(&error));
                 Ok(None)
+            }
+            Err(stop) => Err(stop),
+        }
+    }
+
+    /// The signatures the server keeps for the identities just read (#3185): asked for apart, so
+    /// that an answer too long, or a server that won't say, costs the From list nothing. A server
+    /// that can't be had now is asked again with the next run that reads every mailbox; one that
+    /// answers with no signatures that can be taken gives none until its list changes.
+    async fn signatures(&self, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
+        self.check()?;
+        let args = json!({"accountId": self.account(), "properties": ["id", "email", "textSignature", "htmlSignature"]});
+        match self.submission_call("Identity/get", args, SIGNATURES_BYTES).await {
+            Ok(answer) => {
+                if let Some(signatures) = signatures_of(&answer, &self.request.email) {
+                    emit(self.piece(JmapMailResult { signatures: Some(signatures), partial: true, ..Default::default() }));
+                }
+                Ok(())
+            }
+            Err(Stop::Failed(_)) => {
+                log::info!("jmap mail: the server gives no signatures that can be taken for its sending identities");
+                emit(self.piece(JmapMailResult { signatures: Some(Vec::new()), partial: true, ..Default::default() }));
+                Ok(())
+            }
+            Err(Stop::Down(_)) => {
+                log::info!("jmap mail: the signatures of the server's sending identities could not be read now");
+                Ok(())
             }
             Err(stop) => Err(stop),
         }

@@ -606,6 +606,12 @@ msgstr "Een BCC-kopie van \"{subject}\" is verzonden zonder bezorgbevestiging: d
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "Een digitale handtekening laat zien dat een bericht van {account} van u afkomstig is en onderweg niet is gewijzigd."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "Een JMAP-account neemt de handtekeningen over die de server voor uw adressen bewaart en leest die alleen."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 msgid "A JMAP account's mail can't be snoozed yet."

@@ -280,6 +280,10 @@ fn remove(s: &mut Session, v: &Value) -> CmdResult {
         if let Some(server) = a.ews.as_mut().filter(|server| server.signature_name.eq_ignore_ascii_case(&name)) {
             server.signature_name.clear();
         }
+        // (And so is one a JMAP server gave, #3185.)
+        for x in a.server_signatures.taken.iter_mut().filter(|x| x.name.eq_ignore_ascii_case(&name)) {
+            x.name.clear();
+        }
     }
     done()
 }
@@ -309,6 +313,9 @@ fn rename(s: &mut Session, v: &Value) -> CmdResult {
         // The signature an Exchange server gave is still it, by its new name (#484).
         if let Some(server) = a.ews.as_mut().filter(|server| server.signature_name.eq_ignore_ascii_case(&from)) {
             server.signature_name.clone_from(&to);
+        }
+        for x in a.server_signatures.taken.iter_mut().filter(|x| x.name.eq_ignore_ascii_case(&from)) {
+            x.name.clone_from(&to);
         }
     }
     Ok(json!({"name": to}))

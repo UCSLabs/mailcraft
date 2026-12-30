@@ -609,6 +609,12 @@ msgstr "\"{subject}\"의 숨은 참조 사본이 배달 확인 없이 전송되�
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "디지털 서명은 {account}에서 보낸 메시지가 본인이 보낸 것이며 전송 중에 변경되지 않았음을 보여 줍니다."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "JMAP 계정은 서버가 사용자의 주소용으로 보관하는 서명을 가져오며 읽기만 합니다."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

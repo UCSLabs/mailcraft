@@ -188,10 +188,23 @@ to its server, and sends mail through it. The command line has no way to reach a
   Send/Receive that is not whole; one that was read but can't be taken (nothing usable in it, or
   more than 1,000 identities) leaves it as it was too, noted in the log only, so that the
   Send/Receive stays whole and what was deleted or moved on the server is still swept here. They
-  are not typed in: Account Settings › Your other addresses (aliases) shows them, read only, and
-  they have no signature of their own. Each counts as the owner's own, as an IMAP account's
+  are not typed in: Account Settings › Your other addresses (aliases) shows them, read only. Each counts as the owner's own, as an IMAP account's
   aliases do (#1313): a reply is from the one the original was sent to, and Reply All leaves them
   out.
+- **The signatures the server keeps for those addresses are taken in** (#3185): an identity's
+  `htmlSignature` and `textSignature` become a signature named `<address> (JMAP)` in File ›
+  Signatures, by the rules of an Exchange server's ([`exchange-servers.md`](exchange-servers.md)).
+  They are read, never written: nothing goes back to the server. A signature comes in again only
+  when the server's words change, so an edit made here stays until then; one you made yourself is
+  never written over, and one the server no longer has stays here. The HTML is cleaned as a pasted
+  signature's is, a picture that comes from elsewhere is not fetched, and a signature longer than
+  an Exchange server's may be is left out.
+  The first time, the account starts new mail and replies with its own address's, when none was
+  chosen for it. Another address starts with its own for as long as the account does so too: with
+  another signature, or none, chosen for the account, all its addresses go by that. An address with the same signature as the account's
+  own gets no copy. They are asked for after the list of addresses, in a request of their own,
+  and when that fails, the list is taken in all the same. A server that couldn't be reached is asked
+  again with the next Send/Receive, one that refuses when its list of addresses changes.
 - **Contacts are kept in step both ways** (#1068, #1076), when the server offers JMAP for
   Contacts (RFC 9610): with each Send/Receive, after the mail. Every address book the account may
   read is a contacts folder in People (its default one is the account's main Contacts), and so is

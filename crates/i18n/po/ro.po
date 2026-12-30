@@ -610,6 +610,12 @@ msgstr "O copie Cci a „{subject}” a fost trimisă fără confirmare de livra
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "O semnătură digitală arată că un mesaj de la {account} provine de la dvs. și nu a fost modificat pe parcurs."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "Un cont JMAP preia semnăturile pe care serverul său le păstrează pentru adresele dvs. și doar le citește."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

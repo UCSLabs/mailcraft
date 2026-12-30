@@ -576,6 +576,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         server_addresses: _,
         server_addresses_looked_up: _,
         sender_state: _,
+        server_signatures: _,
         // How full its server said it is.
         quota: _,
         // Hosts: shown and fingerprinted below, by kind.

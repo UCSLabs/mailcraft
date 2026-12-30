@@ -1333,6 +1333,8 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let session = |x: &Account| x.jmap.as_ref().map(|server| server.session.trim().to_string());
     if !a.email.trim().eq_ignore_ascii_case(before.email.trim()) || session(&a) != session(&before) {
         a.sender_state.clear();
+        // (And its signatures: the other address's are taken in beside them, #3185.)
+        a.server_signatures = Default::default();
     }
     // So is what its calendar server said of the owner's other addresses.
     if let Some(dav) = a.dav.as_mut().filter(|_| !a.email.trim().eq_ignore_ascii_case(before.email.trim())) {
@@ -1776,6 +1778,7 @@ pub fn sign_in_identity(a: &Account) -> String {
         listed_twice: _,
         sender_addresses: _,
         sender_state: _,
+        server_signatures: _,
         encrypted_bodies: _,
         skip_conversation_question: _,
         skip_sync_question: _,

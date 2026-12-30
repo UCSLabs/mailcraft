@@ -611,6 +611,12 @@ msgstr "A(z) „{subject}” titkos másolata kézbesítési visszaigazolás né
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "A digitális aláírás igazolja, hogy a(z) {account} fiókból érkező üzenetet Ön küldte, és útközben nem változott meg."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "Egy JMAP-fiók átveszi azokat az aláírásokat, amelyeket a kiszolgálója az Ön címeihez tárol, és csak olvassa őket."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

@@ -608,6 +608,12 @@ msgstr "「{subject}」のBCCコピーを配信確認なしで送信しました
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "デジタル署名は、{account} からのメッセージが本人から送られ、途中で変更されていないことを示します。"
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "JMAP アカウントは、サーバーがあなたのアドレス用に保存している署名を取り込み、読み取るだけです。"
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

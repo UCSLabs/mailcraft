@@ -271,6 +271,23 @@ pub struct JmapChangeDone {
     pub outcome: JmapOutcome,
 }
 
+/// The signature a JMAP server keeps for one of its identities (RFC 8621 §6, #3185). Hostile
+/// input, held to the bounds of an Exchange server's ([`super::EwsSignature::within_bounds`]).
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct IdentitySignature {
+    pub email: String,
+    pub html: String,
+    pub text: String,
+}
+
+/// Only sizes: a signature is the owner's own text.
+impl std::fmt::Debug for IdentitySignature {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IdentitySignature").field("html", &self.html.len()).field("text", &self.text.len()).finish()
+    }
+}
+
 /// What a run for a JMAP account brought back, or a piece of it.
 ///
 /// A run arrives in pieces, in the order things were done (`partial` on all but the last), each
@@ -305,6 +322,10 @@ pub struct JmapMailResult {
     /// when the server gave none (the next run then reads the whole list again).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub identities_state: Option<String>,
+    /// The signatures the server keeps for those addresses, when they were read this run (#3185):
+    /// the account's own address first, an address with none left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signatures: Option<Vec<IdentitySignature>>,
     /// What became of the messages sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sent: Vec<SendDone>,
@@ -387,6 +408,9 @@ impl JmapMailResult {
             self.identities = piece.identities;
             self.identities_state = piece.identities_state;
         }
+        if piece.signatures.is_some() {
+            self.signatures = piece.signatures;
+        }
         self.pages.extend(piece.pages);
         self.threads.extend(piece.threads);
         self.errors.extend(piece.errors);
@@ -454,6 +478,7 @@ impl std::fmt::Debug for JmapMailResult {
             .field("changes", &self.changes.len())
             .field("sent", &self.sent.len())
             .field("identities", &self.identities.as_ref().map(Vec::len))
+            .field("signatures", &self.signatures.as_ref().map(Vec::len))
             .field("listed", &self.listing.as_ref().map(|listing| listing.folders.len()))
             .field("pages", &self.pages.len())
             .field("messages", &messages)

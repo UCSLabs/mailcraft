@@ -611,6 +611,12 @@ msgstr "Viestin ”{subject}” piilokopio lähti ilman toimitusilmoitusta: läh
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "Digitaalinen allekirjoitus osoittaa, että tililtä {account} tullut viesti on sinulta eikä sitä ole muutettu matkalla."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "JMAP-tili ottaa käyttöön allekirjoitukset, joita sen palvelin säilyttää osoitteillesi, ja vain lukee niitä."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

@@ -611,6 +611,12 @@ msgstr "\"{subject}\" iletisinin gizli kopyası teslim bilgisi olmadan gönderil
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "Dijital imza, {account} hesabından gelen bir iletinin sizden geldiğini ve yolda değiştirilmediğini gösterir."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "Bir JMAP hesabı, sunucusunun adresleriniz için sakladığı imzaları alır ve yalnızca okur."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

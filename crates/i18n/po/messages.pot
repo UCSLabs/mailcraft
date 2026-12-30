@@ -507,6 +507,11 @@ msgstr ""
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr ""
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 msgid "A JMAP account's mail can't be snoozed yet."

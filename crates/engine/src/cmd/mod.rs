@@ -185,6 +185,7 @@ mod jmap_down;
 pub mod jmap_mail;
 #[cfg(test)]
 mod jmap_sending_tests;
+mod jmap_signatures;
 pub mod jmap_up;
 pub mod junk;
 #[cfg(test)]

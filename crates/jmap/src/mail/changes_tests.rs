@@ -210,7 +210,7 @@ pub(super) fn shaped(pieces: &[JmapMailResult]) {
     assert!(!last.partial && last.pages.is_empty() && last.listing.is_none() && last.changes.is_empty() && last.sent.is_empty(), "{last:?}");
     assert!(last.contacts.is_empty() && last.contacts_sent.is_none(), "{last:?}");
     assert!(last.calendar_list.is_none() && last.calendar_events.is_empty(), "{last:?}");
-    assert!(last.identities.is_none(), "{last:?}");
+    assert!(last.identities.is_none() && last.signatures.is_none(), "{last:?}");
     assert!(rest.iter().all(|piece| !piece.calendars_read), "{rest:?}");
     assert!(rest.iter().all(|piece| piece.partial && piece.errors.is_empty() && !piece.whole && !piece.stopped), "{rest:?}");
     assert!(pieces.iter().all(|piece| piece.account == ID && piece.email == ME && !piece.session.is_empty()));
@@ -223,6 +223,8 @@ pub(super) fn shaped(pieces: &[JmapMailResult]) {
             (0, 0, None, 0) if piece.calendar_list.is_some() || !piece.calendar_events.is_empty() => 6,
             // The identities, before the Outbox (#2377).
             (0, 0, None, 0) if piece.identities.is_some() => 1,
+            // And their signatures (#3185).
+            (0, 0, None, 0) if piece.signatures.is_some() => 1,
             (1.., 0, None, 0) => 0,
             (0, 1, None, 0) => 2,
             (0, 0, Some(_), 0) => 3,

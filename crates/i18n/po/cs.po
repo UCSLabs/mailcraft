@@ -610,6 +610,12 @@ msgstr "Skrytá kopie „{subject}“ odešla bez potvrzení o doručení: odcho
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "Digitální podpis dokazuje, že zpráva z účtu {account} pochází od vás a cestou nebyla změněna."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "Účet JMAP převezme podpisy, které jeho server uchovává pro vaše adresy, a pouze je čte."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy

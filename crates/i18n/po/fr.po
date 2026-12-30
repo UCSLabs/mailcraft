@@ -535,6 +535,12 @@ msgstr "Une copie Cci de « {subject} » a été envoyée sans accusé de récep
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "Une signature numérique montre qu'un message de {account} vient bien de vous et n'a pas été modifié en chemin."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "Un compte JMAP reprend celles que son serveur conserve pour vos adresses et ne fait que les lire."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 msgid "A JMAP account's mail can't be snoozed yet."

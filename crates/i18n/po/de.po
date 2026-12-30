@@ -575,6 +575,12 @@ msgstr "Eine Bcc-Kopie von „{subject}“ wurde ohne Übermittlungsbestätigung
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "Eine digitale Signatur zeigt, dass eine Nachricht von {account} von Ihnen stammt und unterwegs nicht verändert wurde."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "Ein JMAP-Konto übernimmt die Signaturen, die sein Server für Ihre Adressen hat, und liest sie nur."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 msgid "A JMAP account's mail can't be snoozed yet."

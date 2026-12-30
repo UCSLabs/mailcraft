@@ -607,6 +607,12 @@ msgstr "עותק מוסתר של \"{subject}\" נשלח בלי אישור מסי
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
 msgstr "חתימה דיגיטלית מראה שהודעה מ-{account} נשלחה מבעל החשבון ולא שונתה בדרך."
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "A JMAP account takes in the ones its server keeps for your addresses, and only reads them."
+msgstr "חשבון JMAP מקבל את החתימות שהשרת שלו שומר לכתובות שלך, ורק קורא אותן."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
