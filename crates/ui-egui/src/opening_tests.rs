@@ -111,7 +111,7 @@ fn ask(control: &Sender<ControlRequest>, method: &str, params: Value) -> std::sy
 #[test]
 fn snoozed_mail_is_not_looked_at_until_the_mailbox_has_opened() {
     let (mut app, _tx, _progress, _built, _control) = waiting();
-    app.snooze_tick();
+    app.snooze_tick(&egui::Context::default());
     // The first look is still to come, so it happens once the mailbox is in (#949).
     assert_eq!(app.snooze_last, 0);
 }

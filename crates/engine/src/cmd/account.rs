@@ -1748,6 +1748,7 @@ pub fn sign_in_identity(a: &Account) -> String {
         mute_desktop_mail: _,
         as_written: _,
         snoozed_folder: _,
+        snoozes_kept: _,
         sign_in_needed: _,
         sign_in_waits: _,
         keep_categories: _,
@@ -2598,6 +2599,7 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
         }
     }
     let (mut counts, sent) = if result.has_news() { take_in_news(s, account, &mut result) } else { (Counts::default(), 0) };
+    s.filled.extend(std::mem::take(&mut counts.filled));
     // A reading that wasn't taken in (the folder it was worked out against is gone) read nothing.
     for remote in &counts.unapplied {
         if run.unfinished.len() < mailcraft_model::sync::MAX_LISTED_FOLDERS {
@@ -2894,6 +2896,9 @@ struct Counts {
     unapplied: Vec<String>,
     /// Messages taken in whole (new, or read again), for the memory budget (#2616).
     took: Vec<Id>,
+    /// New here but not new mail: of a folder's first download, one numbered anew, or older mail
+    /// a raised limit brings ([`crate::Session::filled`]).
+    filled: Vec<Id>,
 }
 
 impl Counts {
@@ -3905,8 +3910,16 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
         None if m.placed.is_empty() => same_id(m),
         None => carries(&m.placed),
     };
-    let by_id = expected.iter().position(|id| waiting(id).is_some_and(known));
-    let loose = |m: &Message| m.placed.is_empty() && sent_marker(m).is_none() && same_mail(m, theirs);
+    // (A sender chooses the Message-ID: one that is the same mail too goes first, and a snoozed
+    // message, whose Return time would go with it, is no other's copy, #949:
+    // [`MailIdentity::is_mail`].)
+    let is_mail = |m: &Message, same_id| MailIdentity::of(m).is_mail(theirs, same_id);
+    let same = |id: &Id, loosely: bool| waiting(id).is_some_and(|m| known(m) && (loosely && m.snooze.is_none() || is_mail(m, Some(true))));
+    let by_id = expected.iter().position(|id| same(id, false)).or_else(|| expected.iter().position(|id| same(id, true)));
+    let loose = |m: &Message| {
+        let same_id = m.snooze.and_then(|_| MailIdentity::same_id(&m.message_id, &theirs.message_id));
+        m.placed.is_empty() && sent_marker(m).is_none() && is_mail(m, same_id)
+    };
     let at = by_id.or_else(|| expected.iter().position(|id| waiting(id).is_some_and(loose)))?;
     let id = expected.swap_remove(at);
     // The copy of a sent message that waited to go up is there (#2657): it no longer waits.
@@ -3945,7 +3958,7 @@ fn came_down(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, id: Id, the
 /// A server mailbox numbered anew (its UIDVALIDITY changed): the UIDs kept of it mean nothing
 /// any more, and what came from it goes, to come back as the server has it. What was changed
 /// here and not pushed yet is kept, to be found again by Message-ID as the mailbox comes down
-/// afresh: a message whose flags were changed stays, without a UID, until its new copy is
+/// afresh: a message whose flags were changed, or that is snoozed, stays, without a UID, until its new copy is
 /// matched to it ([`matched`]); a move or a deletion waits with UID 0 for the copy it is about
 /// ([`waited_for`]). What has no Message-ID to be found by can't be kept, and the owner is told.
 /// Returns the messages that go.
@@ -3985,19 +3998,24 @@ fn renumbered(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, folder: I
             let flags = m.synced.is_some_and(|base| flag_changes(m, base).is_some());
             let words =
                 m.synced.is_some() && (keyword_changes(mb, m).is_some() || keywords::only_here(m, |name| mb.category_of(account, name).is_some()));
-            (flags || words).then_some(!m.message_id.is_empty())
+            // (Its Return time is only here, #949: without it the message would lie in Snoozed for
+            // good. One with no Message-ID is known by its date and people, as `matched` knows it.)
+            let snoozed = m.snooze.is_some();
+            let findable = !m.message_id.is_empty() || (snoozed && m.date != 0);
+            (flags || words || snoozed).then_some((findable, flags || words))
         });
         match changed {
-            Some(true) => {
+            Some((true, to_push)) => {
                 if let Ok(m) = mb.message_mut(id) {
                     m.uid = 0;
                     m.keywords.there_anew();
-                    m.synced = m.synced.map(|flags| flags.at(0));
+                    m.synced = Some(m.synced.unwrap_or(RemoteFlags::of(m, 0)).at(0));
                 }
                 on_server.expected.entry(folder).or_default().push(id);
-                kept += 1;
+                // (A snooze is no change to make again: nothing to tell.)
+                kept += usize::from(to_push);
             }
-            Some(false) => {
+            Some((false, _)) => {
                 lost += 1;
                 gone.push(id);
             }
@@ -4022,15 +4040,16 @@ fn renumbered(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, folder: I
 /// ([`renumbered`]), by Message-ID and what it was: an arrival that is that mail is not new mail,
 /// and stays as it came until [`waited_for`] settles which copy, if any, the change is about. One
 /// that only carries the id is mail as any other, and goes through the owner's lists and rules.
-fn awaited(mb: &Mailbox, account: Id, remote: &str) -> Vec<(String, MailIdentity)> {
+/// (Third: whether it is snoozed, and so known without a date too, as [`waited_for`] knows it, #949.)
+fn awaited(mb: &Mailbox, account: Id, remote: &str) -> Vec<(String, MailIdentity, bool)> {
     mb.pending
         .iter()
         .filter(|p| p.account() == account && p.source() == (remote, 0))
         .filter_map(|p| match p {
-            Pending::Move { message, .. } => mb.message(*message).map(|m| (m.message_id.clone(), MailIdentity::of(m))),
-            Pending::Delete { message_id, seen, .. } => seen.clone().map(|seen| (message_id.clone(), seen)),
+            Pending::Move { message, .. } => mb.message(*message).map(|m| (m.message_id.clone(), MailIdentity::of(m), m.snooze.is_some())),
+            Pending::Delete { message_id, seen, .. } => seen.clone().map(|seen| (message_id.clone(), seen, false)),
         })
-        .filter(|(id, _)| !id.is_empty())
+        .filter(|(id, ..)| !id.is_empty())
         .collect()
 }
 
@@ -4078,8 +4097,12 @@ fn waited_for(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, (folder, 
             }
             Pending::Delete { message_id, seen, .. } => (message_id.clone(), seen.clone()),
         };
+        // (Snoozed mail on its way back, or to Snoozed, is known without a date too, #949: the
+        // Message-ID is the same.)
+        let snoozed = matches!(&*p, Pending::Move { message, .. } if mb.message(*message).is_some_and(|m| m.snooze.is_some()));
+        let same = |theirs: &&Message| seen.as_ref().is_some_and(|seen| seen.is_mail(theirs, snoozed.then_some(true)));
         let found = match copies.get(&message_id).map(Vec::as_slice) {
-            Some([Some(id)]) => mb.message(*id).filter(|theirs| seen.as_ref().is_some_and(|seen| seen.fits(theirs))).map(|m| (m.id, m.uid)),
+            Some([Some(id)]) => mb.message(*id).filter(same).map(|m| (m.id, m.uid)),
             _ => None,
         };
         let Some((id, uid)) = found else {
@@ -4783,7 +4806,7 @@ fn take_in(
         let spelled = spellings(mb, account, &words);
         keywords::arrived(&mut m, &words, |name| spelled.iter().find(|s| same_category(s, name)).cloned());
         // A copy of mail moved or deleted here: neither new nor sorted, while it waits.
-        let waited = awaited.iter().any(|(id, seen)| *id == m.message_id && seen.fits(&m));
+        let waited = awaited.iter().any(|(id, seen, snoozed)| *id == m.message_id && seen.is_mail(&m, snoozed.then_some(true)));
         // Mail the account had, moved into the Inbox on another device: the rules file it as
         // found (#566).
         // (New is what came since the folder was read last: also what there was no room for then,
@@ -4804,6 +4827,9 @@ fn take_in(
         let Ok(id) = mb.add_message(m) else { continue };
         if uid != 0 {
             on_server.by_uid.insert((folder, uid), id);
+        }
+        if !(sorting && since_read) {
+            counts.filled.push(id);
         }
         if waited || original {
             continue;

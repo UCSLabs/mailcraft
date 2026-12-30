@@ -295,6 +295,11 @@ pub fn weekday_month_day_long<W: Words + ?Sized>(w: &W, d: Day) -> String {
     fmt(w.t(WEEKDAY_MONTH_DAY), &[("weekday", weekday_name(w, d.weekday)), ("month", month_name(w, d.month)), ("day", &d.day.to_string())])
 }
 
+/// `AM` before noon (`hour` 0–23), `PM` from it.
+pub fn am_pm<W: Words + ?Sized>(w: &W, hour: u8) -> &str {
+    w.t(if hour % 24 < 12 { AM } else { PM })
+}
+
 /// `9:30 AM`, or `09:30` on a 24-hour clock. Out-of-range numbers wrap (hour 24 is 0).
 pub fn time<W: Words + ?Sized>(w: &W, hour: u8, minute: u8, twelve_hour: bool) -> String {
     let hour = hour % 24;
@@ -306,7 +311,7 @@ pub fn time<W: Words + ?Sized>(w: &W, hour: u8, minute: u8, twelve_hour: bool) -
         0 => 12,
         h => h,
     };
-    fmt(w.t(CLOCK_12), &[("hour", &h.to_string()), ("minute", &minute), ("ampm", w.t(if hour < 12 { AM } else { PM }))])
+    fmt(w.t(CLOCK_12), &[("hour", &h.to_string()), ("minute", &minute), ("ampm", am_pm(w, hour))])
 }
 
 /// The date column of a message list for something at `at` (`hour`:`minute`), `days_ago` days
