@@ -279,22 +279,23 @@ impl<S: Read + Write> ManageSieve<S> {
     }
 
     /// Sign in with a password: SASL PLAIN, with an empty authorisation identity (the server
-    /// takes the user's own).
+    /// takes the user's own). The server's no → [`ProtoError::Auth`]; one that takes no password →
+    /// [`ProtoError::SignInBusy`]; a sign-in that can't be sent → [`ProtoError::Unsent`].
     pub fn authenticate_plain(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
         if password.is_empty() {
-            return Err(ProtoError::Auth(said!("enter a password to sign in")));
+            return Err(ProtoError::Unsent(said!("enter a password to sign in")));
         }
         if user.is_empty() {
-            return Err(ProtoError::Auth(said!("enter a user name to sign in")));
+            return Err(ProtoError::Unsent(said!("enter a user name to sign in")));
         }
         if user.contains('\0') || password.contains('\0') {
-            return Err(ProtoError::Auth(said!("the user name or password has a character that can't be sent")));
+            return Err(ProtoError::Unsent(said!("the user name or password has a character that can't be sent")));
         }
         if user.len().saturating_add(password.len()) > 32 * 1024 {
-            return Err(ProtoError::Auth(said!("the user name or password is too long")));
+            return Err(ProtoError::Unsent(said!("the user name or password is too long")));
         }
         if !self.capabilities.offers("PLAIN") {
-            return Err(ProtoError::Auth(said!("the server offers no way to sign in with a password")));
+            return Err(ProtoError::SignInBusy(said!("the server offers no way to sign in with a password")));
         }
         self.secrets.add(password);
         let response = STANDARD.encode(format!("\0{user}\0{password}"));
@@ -306,7 +307,7 @@ impl<S: Read + Write> ManageSieve<S> {
     pub fn authenticate_xoauth2(&mut self, user: &str, token: &str) -> Result<(), ProtoError> {
         let response = xoauth2(user, token)?;
         if !self.capabilities.offers("XOAUTH2") {
-            return Err(ProtoError::Auth(said!("the server offers no way to sign in with an access token")));
+            return Err(ProtoError::Unsent(said!("the server offers no way to sign in with an access token")));
         }
         self.secrets.add(token);
         self.secrets.add(&response);
@@ -318,7 +319,7 @@ impl<S: Read + Write> ManageSieve<S> {
     pub fn authenticate_oauthbearer(&mut self, user: &str, token: &str) -> Result<(), ProtoError> {
         let response = oauthbearer(user, token)?;
         if !self.capabilities.offers("OAUTHBEARER") {
-            return Err(ProtoError::Auth(said!("the server offers no way to sign in with an access token")));
+            return Err(ProtoError::Unsent(said!("the server offers no way to sign in with an access token")));
         }
         self.secrets.add(token);
         self.secrets.add(&response);

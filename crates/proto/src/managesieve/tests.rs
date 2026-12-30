@@ -108,16 +108,16 @@ fn a_password_is_never_sent_to_a_server_that_doesnt_take_one() {
     let mut sieve = ManageSieve::connect(&mut s).unwrap();
     assert_eq!(
         sieve.authenticate_plain("ada@example.org", "hunter2").unwrap_err(),
-        ProtoError::Auth(said!("the server offers no way to sign in with a password"))
+        ProtoError::SignInBusy(said!("the server offers no way to sign in with a password"))
     );
     // Refused before anything was sent to that server.
     drop(sieve);
     assert!(s.sent().is_empty(), "{}", s.sent());
     let mut s = Script::new("\"SASL\" \"PLAIN\"\r\nOK\r\n");
     let mut sieve = ManageSieve::connect(&mut s).unwrap();
-    assert!(sieve.authenticate_token("ada@example.org", "tok").is_err());
+    assert!(matches!(sieve.authenticate_token("ada@example.org", "tok"), Err(ProtoError::Unsent(_))));
     for (user, password) in [("", "pw"), ("ada", ""), ("a\0da", "pw"), ("ada", "p\0w")] {
-        assert!(matches!(sieve.authenticate_plain(user, password), Err(ProtoError::Auth(_))), "{user:?}");
+        assert!(matches!(sieve.authenticate_plain(user, password), Err(ProtoError::Unsent(_))), "{user:?}");
     }
     assert!(!s.sent().contains("AUTHENTICATE"), "{}", s.sent());
 }
@@ -168,7 +168,7 @@ fn the_oauthbearer_header_escapes_the_user() {
     let decoded = |payload: String| String::from_utf8(STANDARD.decode(payload).unwrap()).unwrap();
     assert_eq!(decoded(oauthbearer("a,b=c@example.org", "t").unwrap()), "n,a=a=2Cb=3Dc@example.org,\x01auth=Bearer t\x01\x01");
     for (user, token) in [("ada\x01", "t"), ("ada", "t\r\n"), ("ada", "")] {
-        assert!(matches!(oauthbearer(user, token), Err(ProtoError::Auth(_))), "{user:?} {token:?}");
+        assert!(matches!(oauthbearer(user, token), Err(ProtoError::Unsent(_))), "{user:?} {token:?}");
     }
 }
 

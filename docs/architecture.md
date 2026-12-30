@@ -24,7 +24,7 @@ egui, eframe, winit or rfd.
 | L0 | `ber` | ASN.1 BER and DER (X.690) TLVs, BER to DER as CMS writers need it, and what an opaque signed CMS holds: for `smime` and the reader of `mime`. No dependencies (#1235) |
 | L0 | `charset` | Bytes to text in any character set of the WHATWG Encoding Standard (`encoding_rs`), one decoder for `mime` and `vcard`, which may not use each other |
 | L0 | `link` | Links: a strict reader of `http` and `https` addresses (RFC 3986) that writes the host a browser would reach (lower-case ASCII, international labels as Punycode per RFC 3492, numbers as dotted decimal, IPv6 in brackets) and the address as it is shown and launched; percent-encoding. Its one dependency is `names`, for the list of format characters, which it refuses in a host but for the joiners IDNA2008 allows (#454); replaces the `url` crate (#350) |
-| L0 | `names` | Names (people, folders, categories, calendars, accounts, signatures, rules): one list of Unicode's format characters (general category Cf, Unicode 17.0) and the zero-width joiner and non-joiner among them, and the two steps a name takes, coming in (`incoming`: one line, without control characters, format characters and Unicode's other default-ignorable code points (the Hangul fillers and the like, which show nothing), but with a joiner inside a word and one variation selector after a character that shows; trimmed, at most a given length, nothing when nothing is left) and being shown (`shown`: the same, cut with an ellipsis). Names coming in take `incoming` (`model::clean_name`, `net`): a folder's, a calendar's, a rule's and a signature's, typed here, read from a file or listed by a server that knows it by its id, the people of a server's events and of a meeting request, the senders and recipients of a Microsoft account's mail and the name of a Microsoft sign-in; a category's keeps its server's spelling, which a server finds it by, but for a control character, which becomes a space, and a cut at 120 characters (`model::remote::category_name`; a message's category with a control character in it is matched as the list keeps it, `model::sync::same_category`), and a sender's name in a message read as MIME is kept as the message has it. The window's labels, People, desktop alerts and the search box's suggestions (`model`) show names through `shown`; the message list, the reading pane's From line and the calendar show a name as it is kept. No dependencies (#454) |
+| L0 | `names` | Names (people, folders, categories, calendars, accounts, signatures, rules): one list of Unicode's format characters (general category Cf, Unicode 17.0) and the zero-width joiner and non-joiner among them, and the two steps a name takes, coming in (`incoming`: one line, without control characters, format characters and Unicode's other default-ignorable code points (the Hangul fillers and the like, which show nothing), but with a joiner inside a word and one variation selector after a character that shows; trimmed, at most a given length, nothing when nothing is left) and being shown (`shown`: the same, cut with an ellipsis where a letter ends, a grapheme cluster, so an accent stays with its letter and an emoji whole, and no more than the first 65,536 characters read). Names coming in take `incoming` (`model::clean_name`, `net`): a folder's, a calendar's, a rule's and a signature's, typed here, read from a file or listed by a server that knows it by its id, the people of a server's events and of a meeting request, the senders and recipients of a Microsoft account's mail and the name of a Microsoft sign-in; a category's keeps its server's spelling, which a server finds it by, but for a control character, which becomes a space, and a cut at 120 characters (`model::remote::category_name`; a message's category with a control character in it is matched as the list keeps it, `model::sync::same_category`), and a sender's name in a message read as MIME is kept as the message has it. The window's labels, People, desktop alerts, the search box's suggestions (`model`), the message list and its headings when arranged by From (`engine::columns`), the reading pane's From line and its bar for a shared calendar, a meeting's organizer and attendees, Reminders, Insert › Item's messages and a to-do's message show names through `shown`, a person by address when the name shows nothing (`model::Address::shown_name`). So do the reading pane's To, Cc and Bcc lines, the header of a quoted reply or forward and a printed message's header (`model::Address::shown_full`, `shown_list_capped`); React, Check Names' choices, the suggestions under To, Cc and Bcc and the Digital signature's Details, each name beside its address; the address book, the names in the sender warnings and on the Digital signature bar (an address, a domain or a host there goes through `model::shown_whole_address` and keeps its end, #2842) and a certificate's or a key's holder; and a contact in People's rows and card, Insert › Item, Merge Contacts, Delete Contact, Move to Folder, the Scheduling Assistant, a line of a run, a merge refusal, print, the agent's question and the .pst import report (`model::Contact::shown_name`: a display name that shows nothing gives way to the first and last name, the company or the address); and an account in the folder pane's heading and the label dragged with it, a shared mailbox's folder and a folder's label in results, the status bar's Updating line, the Send/Receive panel, the window's title, a calendar's name, an agent's question and what is said of its server (`model::Account::shown_name`, its address when the name shows nothing); a rule's name and a to-do's notes made from a message name the sender so too, and a contact made from one takes the sender's name through `incoming`. The recipients of a message being written (what a reply puts on To and Cc, what Check Names or a suggestion fills in) and the message's source keep each name as it is kept. Its one dependency is `unicode-segmentation`, for where a letter ends (#454) |
 | L0 | `spell` | US English spelling, offline: the bundled SCOWL `en_US` word list and a clean-room reader of its affix file, words checked and suggestions made (a replacement table, one edit away, then a shortlist by shared letter groups ranked by edit distance), every size and search bounded; no workspace crate, builds for wasm. `engine` checks a message with it (`review.spelling`) and the window as the owner types (#1797) |
 | L0 | `i18n` | Interface text in other languages: the languages (`Lang`), a reader of gettext `.po` catalogues (hostile input: sizes capped, never a panic) with plural rules, the catalogues compiled in from `crates/i18n/po/`, named `{placeholders}` (`fmt`), a text with values (`Text`, made with `said!`: English for the CLI, MCP and logs, the interface language in the window), and the pseudo language that shows text not yet marked for translation. `cargo xtask i18n` writes `po/messages.pot` from every `tl!`/`tln!`, the engine's labels and what `proto` and `net` say with `said!` (why a mail server couldn't be used) |
 | L0 | `jmap-types` | Serde types for JMAP Core (RFC 8620) and Mail (RFC 8621): the session, requests and responses, the standard methods' arguments and answers, errors at each level, Mailbox, Thread, Email, Identity, EmailSubmission and push's StateChange. No I/O and no workspace crate (standalone), so it is reusable outside the client; `jmap` writes its requests with it (#1236) |
@@ -45,7 +45,7 @@ egui, eframe, winit or rfd.
 | L3 | `assuan` | The Assuan protocol and gpg-agent over any `Read + Write` stream, so that OpenPGP keys stay in GnuPG (smartcards included) and MailCraft never sees a PIN: lines of at most 1000 bytes, percent-escaping, `D`/`S`/`OK`/`ERR`/`INQUIRE`, every size and count capped; gpg-agent's `HAVEKEY`, `KEYINFO`, `READKEY`, signing a SHA-256/384/512 digest (`PKSIGN`) and decrypting a session key (`PKDECRYPT`, answering `INQUIRE CIPHERTEXT`), with the hints its own pinentry needs; a bounded canonical S-expression reader; Assuan's socket files (a redirect, Windows' loopback port and nonce). No sockets: the desktop program finds the agent with `gpgconf` and opens it (`apps/mailcraft/src/gpg_agent.rs`); builds for wasm, which never uses it (#30) |
 | L3 | `net` | TCP + TLS (rustls), sending through SMTP, two-way IMAP synchronisation, the Sieve scripts an IMAP account's server keeps (`sieve`: ManageSieve on the IMAP host, STARTTLS, a script written only when it is still what MailCraft last wrote there, or, for the owner's own script edited whole, still the one read and active), OAuth sign-in (Microsoft, Google, and the owner's own identity provider, whose addresses `oauth::discovery` finds from its issuer), MX and Autodiscover SRV lookup, Microsoft Graph (`graph`), one HTTPS exchange with an Exchange server that can trust one certificate by its fingerprint, and a held connection that carries the legs of an NTLM sign-in on one socket and names its certificate's hash for channel binding (`https`); empty on wasm |
 | L3 | `ews` | Exchange Web Services (Microsoft's public documentation only) without sockets or browser APIs: the SOAP request writer, a hostile XML reader, the response-code and `ErrorServerBusy` judgement and `GetFolder`, Autodiscover as a state machine the host drives (the order of places, redirects, the owner's say for another host, Exchange Online told apart), Basic credentials, NTLMv2 written from MS-NLMP (the three legs, MIC, channel binding; MD4, MD5 and HMAC from RustCrypto) and the choice of NTLM or Basic from what the server offers, and mail down: `SyncFolderHierarchy`, `SyncFolderItems` and `GetItem` with their answer readers, and `sync_mail`/`fetch_messages`, which run them over any `HttpExchange` and hand the run back in pieces (waiting for a busy server through a hook the host gives); the program does the exchange (`HttpExchange`); a strict in-process stand-in of Exchange Web Services and of Autodiscover for tests (`stand-in` feature) (#252); going up: changes of messages and folders, drafts kept in the server's Drafts and found again by a marker, sending, never repeated after a lost answer (`changes`, `compose`, `up`); NTLM or Basic chosen from the server's offer (`auth`); the organisation's Offline Address Book downloaded from the account's own server and read by `oab` (`oab`, #1393) |
-| L3 | `zimbra` | A Zimbra Collaboration server's own web service (Zimbra's public SOAP and REST references only) without sockets or browser APIs: the SOAP request in JSON with the sign-in token in its header (never in an address), the reading of an answer as hostile JSON (a fault by its code alone, nothing a server wrote kept), `AuthRequest`, `GetFolderRequest` (the folders of mail as a complete listing), `SyncRequest` (what changed since a token), `SearchRequest` (headers and a preview by folder or by id), a message whole from its REST address with the token in a cookie, and `sync_mail`/`fetch_messages`, which run them over any `HttpExchange` and hand the run back in pieces; a strict in-process stand-in of a Zimbra server for tests (`stand-in` feature). Behind `MAILCRAFT_ZIMBRA=1`; nothing drives it yet |
+| L3 | `zimbra` | A Zimbra Collaboration server's own web service (Zimbra's public SOAP and REST references only) without sockets or browser APIs: the SOAP request in JSON with the sign-in token in its header (never in an address), the reading of an answer as hostile JSON (a fault by its code alone, nothing a server wrote kept), `AuthRequest`, `GetFolderRequest` (the folders of mail as a complete listing), `SyncRequest` (what changed since a token), `SearchRequest` (headers and a preview by folder or by id), a message whole from its REST address with the token in a cookie, and `sync_mail`/`fetch_messages`, which run them over any `HttpExchange` and hand the run back in pieces; a strict in-process stand-in of a Zimbra server for tests (`stand-in` feature). Experimental: the host sets `Session::zimbra` from `MAILCRAFT_ZIMBRA=1`; engine commands build requests and apply validated results, while normal Send/Receive still needs host-runner wiring |
 | L3 | `jmap` | JMAP (RFC 8620, 8621) without sockets or browser APIs: builds each HTTP request and judges the answer, the program does the exchange (`HttpExchange`); an in-process server for tests (`stand-in` feature). The browser build runs it over `fetch`, the desktop app over `mailcraft_net::https` (M6, [jmap.md](jmap.md)); the browser build and the desktop app also listen to the session's event source through it for push (`push`: the event stream format read without I/O, #1522, #2405) |
 | L4 | `engine` | `Session` (mailbox, selection, view, the message being written, undo), the **command registry** (`cmd/*.rs`), the message list (`list.rs`), the Outlook feature catalog (`catalog.rs`), the sample mailbox, file dispatch (`io.rs`) |
 | L5 | `host` | What a platform gives the program, below the window and without egui: the `Platform` trait (credential store, opening the sign-in page and files, notifications, a bounded connection, a memory budget), `init`, and `run_job`, which runs a background job on a thread of its own with the platform in hand; the Microsoft To Do, Graph, IMAP and SMTP, message-fetch and calendar runs (an IMAP run signs in with a password or with its provider's access token, renewed on the job's thread: `imap`), which build for wasm only as their plain request and result types; the calendar's and the to-dos' jobs in flight between Send/Receive runs (`calendar_job`, `tasks_job`: the request a plan of the engine's makes, and the answer taken in through the engine), which the desktop and the phone both drive. The desktop's platform is `crates/ui-egui/src/platform.rs` |
@@ -73,7 +73,9 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
    shortcuts, command search, CLI, control channel and MCP all dispatch by id). `Session::run`
    snapshots the mailbox for undo — items are `Arc`-shared, so a snapshot copies pointers, not mail —
    restores it if the command fails, and catches an escaped panic the same way (never-crash
-   standard).
+   standard). A command's own shortcut is Outlook's; the keys it has now are those of the key set
+   in force (`engine::keys::KeySet`, a table of what the set changes; `Session::key_set`), and
+   everything that shows a key or acts on one asks the set.
 3. **Show:** the front end reads session state each frame. The message list is computed by
    `engine::list` (filter, search, sort, conversations, group headings) and cached on the mailbox
    revision and the view; only the rows on screen are laid out. A message's body is turned into
@@ -108,9 +110,16 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
    client's address, the user name, a trusted certificate's fingerprint and the change token its
    `SyncRequest` goes on from), the request and result shapes in `model`'s `sync::zimbra` (one
    token for the whole mailbox, a complete folder listing, pages of changes or of a folder read
-   afresh), and `sync.zimbraRequest`, `sync.applyZimbra` and `sync.zimbraFetchRequest`, which
-   refuse with the switch off and say they are not built with it on. Off, a Zimbra account in a
-   mailbox opens and shows its mail, and nothing is sent or received for it.
+   afresh). With the switch on, the pure commands `sync.zimbraRequest` and
+   `sync.zimbraFetchRequest` build requests, and `sync.applyZimbra` and `sync.applyZimbraFetch`
+   validate and apply host results. They perform no server I/O; normal desktop/CLI Send/Receive
+   still needs host-runner wiring. With the switch off, those commands refuse, while a Zimbra
+   account in a mailbox opens and shows its downloaded mail without synchronising. Each sync
+   result echoes the effective sign-in name in `username` (the account's email address when no
+   user name was set), which is checked before any part is applied and stays out of debug output.
+   Successful protocol runs repeat the latest complete folder listing in their final piece;
+   missing folders are pruned only after the messages have been reconciled, never from an early
+   listing, a stopped or cut run, or while any folder resume remains unfinished.
 5. **Save:** the desktop app writes the mailbox file a few seconds after each change and on
    exit; the browser writes to its storage; File › Save As and the exports write other files (a
    download in the browser).
@@ -127,6 +136,15 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   was written in (`Event::start_zone`), so that it goes on repeating by that clock. A mailbox
   without the stamp (written before 2026-10-12) is read as it always was, by this computer's
   clock, and only stamped. Everything that converts goes through `mailcraft_model::zoned`.
+- **Accounts are asked about in one place** (#775): `crates/model/src/accounts.rs`. New code that needs
+  to know which accounts there are, in what order, which one is the default, which one to use or
+  what one can do asks there (`Mailbox::account_rows`, `account_row`, `default_account_row`,
+  `suitable_account`, the `can_…` checks of `AccountRow`) and doesn't read `mailbox.accounts`
+  itself; something about the accounts that isn't there yet is added there. `cargo xtask account-list`
+  fails on a new read outside `crates/model`; the older ones are listed in
+  `xtask/account-list-readers.txt`. A count there goes up only for code moved from another file, and
+  for code that changes every account at once, as an undo does, which no call does yet;
+  code that repairs a mailbox belongs in `Mailbox::repair`.
 - **Conversations are grouped by topic** (the subject without `RE:`/`FW:` prefixes) within an
   account, as the incumbent does, not by `References` chains.
 - **A mailbox file, and its content beside it.** On the desktop `mailbox.mailcraft` holds
@@ -206,20 +224,21 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
     says that a conversion began: which files it is between (an encrypted one by its id, one in the
     clear by its length and hash), on which computer, and, once the rename is made, that it was. **Only the run that has just
     written and checked the new form removes the old one by itself**, and of it only what it copied,
-    and only for as long as the mailbox file is the one it wrote: that is looked at before and while the
-    old form goes, as a cloud drive may put the earlier file back at any moment, and what is left then stays.
+    and only for as long as the mailbox file is the one it wrote: that is looked at right before each file of
+    the old form goes, as a cloud drive may put the earlier file back at any moment, and what is left then stays
+    (a file put back between the look and the removal can still cost that one piece).
     What a later opening finds stays where it is: a file put back or begun anew at that path, or a
     folder kept in step with another computer, can make any guess at what is spare wrong. File › Info
     lists it, and its owner has it removed (still only when the marker and the mailbox file agree on
     which form is the mailbox's, and all that the file names is in its own folder; once the marker didn't
-    fit a mailbox that was opened it says so, and nothing is removed by it any more) or moved aside,
+    fit a mailbox that was opened it says so, and nothing is removed by it any more; with nothing else beside the mailbox it goes by itself) or moved aside,
     which renames the folders to `….aside-<time>`, listed in File › Info for as long as they are there;
     until then the encryption isn't changed again. A mailbox whose file name isn't text isn't encrypted. The
     marker is read a line at a time, within limits. `<file>.encryption` remembers what doesn't fit, that a
     mailbox is encrypted (one with little mail has no folder to tell by) or in the clear by its owner's
     choice, the ids it was encrypted by, and the links it was opened through. A file in the clear, or
     none, where an encrypted mailbox was isn't opened or begun anew until its owner says so; that yes
-    ends when an encrypted one is opened there again, or, where it can't be written down (a full disk),
+    ends when encryption is turned on, or an encrypted one is opened there again, or, where it can't be written down (a full disk),
     with the program.
     Turning it on also removes the older plain copies MailCraft kept beside it
     (`.format*`, `.before-*`, `.damaged-*`, `(backup …)`) and the reports of imports, which its owner
@@ -309,7 +328,20 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   `SyncRequest`, answered in `SyncResult`). A server copy of a message that is already here (sent
   mail the server files itself, a move the server gave no new UID for) is matched to it rather
   than added. Nothing is expunged without UIDPLUS, and undo history ends at a move, delete or
-  send that reached the server. Not pushed yet: folder renames and deletes, drafts, categories.
+  send that reached the server. Not pushed yet: folder renames and deletes, drafts.
+- **An IMAP message's categories are its server's keywords.** `crates/model/src/keywords.rs` writes a
+  name as a keyword (what a keyword can't hold as `&` and two hexadecimal digits a byte) and reads
+  it back; a keyword with a meaning of its own is never a category. `Message::keywords` is what the
+  server last said, and the same three-way comparison as for the flags decides what goes up and
+  what comes down, keyword by keyword: only additions and removals are sent
+  (`RemoteOp::Keywords`), so what another program put there stays. After a STORE the flags are read
+  again: a keyword the server didn't keep stays on this computer and isn't sent again. One that
+  couldn't be looked for (the list of flags was cut short, or didn't come) isn't taken for kept:
+  when a later listing lacks it, it is sent again, not taken off here. A move to another account
+  forgets what the first one's server said, and not which categories came from the sender. No
+  category goes up before the account's owner said yes (`Account::keep_categories`, about that server
+  and sign-in name alone): the window asks once (`crates/ui-egui/src/categories_on_server.rs`), and no
+  command gives the answer. What the server has comes down all the same.
 - **Secrets stay out of our files.** A password or an OAuth refresh token lives in memory, and in
   the operating system's credential store when the owner wants it remembered (`Services::secrets`;
   Windows, macOS, and the Secret Service on Linux and FreeBSD; a store that can't be used is
@@ -378,7 +410,7 @@ a made-up mailbox of 64,000 messages (ignored by `cargo test`).
 - Unit tests in every crate; property tests feeding arbitrary bytes to the readers (`mime`,
   `ical`, `vcard`, `pst`, `tnef`, `oab`, `openpgp`, `proto`) and round-tripping what the writers produce; in-process fake IMAP and
   SMTP servers on loopback for `net`; cargo-fuzz targets in `fuzz/` (its own workspace, nightly)
-  for each reader (`mime`, `html`, `ical`, `vcard`, `pst`, `tnef`, `oab`, `openpgp`, `keylock`, `charset`, `dav_xml`, `dav_answers`, `dav_discovery`, `dav_document`, mailbox files in every form (`mailbox_file`), IMAP and SMTP replies), run a minute
+  for each reader (`mime`, `html`, `ical`, `vcard`, `pst`, `tnef`, `oab`, `openpgp`, `keylock`, `charset`, `dav_xml`, `dav_answers`, `dav_discovery`, `dav_document`, mailbox files in every form (`mailbox_file`), what another program shared (`share`), IMAP and SMTP replies), run a minute
   each by `fuzz.yml` weekly and when a pull request changes a reader; `engine/src/tests.rs::hostile_params_never_panic` runs every
   command with junk params; an MCP acceptance test drives a realistic triage through the protocol.
 - `cargo xtask ci`: fmt, clippy `-D warnings`, tests, asset attribution, layering, wasm build,
