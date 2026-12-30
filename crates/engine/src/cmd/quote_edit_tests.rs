@@ -673,3 +673,39 @@ fn autocorrect_leaves_an_original_made_text_alone() {
     let plain = type_at(&mut s, at);
     assert!(plain.contains("here the "), "{plain}");
 }
+
+/// What the owner pastes above the original is theirs, also when it looks like the start of one.
+#[test]
+fn autocorrect_goes_by_the_original_that_went_in() {
+    let mut s = session();
+    let id = thread(&mut s, THREAD, Vec::new());
+    run(&mut s, "mail.reply", json!({"id": id}));
+    run(&mut s, "compose.editQuote", json!({}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "edit.paste", json!({"html": "<div>Above</div><hr><div>From: here</div>"}));
+    assert!(compose(&s).body.plain().contains("\nFrom: here"), "{}", compose(&s).body.plain());
+    let type_after = |s: &mut Session, words: &str| {
+        let at = span(s, words).1;
+        run(s, "compose.select", json!({"from": at}));
+        for c in " teh ".chars() {
+            run(s, "compose.type", json!({"text": c.to_string(), "autoCorrect": true}));
+        }
+        compose(s).body.plain()
+    };
+    let plain = type_after(&mut s, "From: here");
+    assert!(plain.contains("From: here the "), "{plain}");
+    let plain = type_after(&mut s, "Latest news");
+    assert!(plain.contains("Latest news teh "), "{plain}");
+    // The original isn't as it went in any more: its From line still tells it.
+    let plain = type_after(&mut s, "Above");
+    assert!(plain.contains("Above the "), "{plain}");
+    let plain = type_after(&mut s, "From: here");
+    assert!(plain.contains("From: here the  the "), "{plain}");
+    let plain = type_after(&mut s, "Oldest part");
+    assert!(plain.contains("Oldest part teh "), "{plain}");
+    // Nor does that any more: from the first line that looks like it, nothing is replaced.
+    let plain = type_after(&mut s, "Rowan Vale");
+    assert!(plain.contains("Rowan Vale teh "), "{plain}");
+    let plain = type_after(&mut s, "Oldest part");
+    assert!(plain.contains("Oldest part teh  teh "), "{plain}");
+}

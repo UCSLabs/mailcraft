@@ -229,6 +229,10 @@ fn several_characters_at_once_are_corrected_as_one_by_one() {
     assert_eq!(body(&s), "see the cat, teh.example the\nthe teh");
     commit(&mut s, ". ");
     assert_eq!(body(&s), "see the cat, teh.example the\nthe the. ");
+    run(&mut s, "compose.set", json!({"body": ""}));
+    commit(&mut s, "see teh\r\nteh cat\r\n");
+    assert_eq!(body(&s), "see the\nthe cat\n");
+    run(&mut s, "compose.set", json!({"body": "see the cat, teh.example"}));
     // Over a selection, and without the keyboard's word as it is.
     run(&mut s, "compose.select", json!({"from": 0, "to": 11}));
     commit(&mut s, "teh dog");
@@ -246,6 +250,15 @@ fn several_characters_there_is_no_room_for_change_nothing() {
     run(&mut s, "compose.set", json!({"body": long}));
     run(&mut s, "compose.select", json!({"from": 0}));
     assert!(s.run("compose.type", &json!({"text": "teh cat ", "autoCorrect": true})).is_err());
+    assert_eq!(body(&s), long);
+    // What a correction takes of the room is never missed by what was typed: then it goes in as typed.
+    run(&mut s, "autoCorrect.set", json!({"replace": "omw", "with": "on my way"}));
+    let long = "x".repeat(mailcraft_model::rich::MAX_CHARS - 10);
+    run(&mut s, "compose.set", json!({"body": long}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "compose.type", json!({"text": "omw y", "autoCorrect": true}));
+    assert_eq!(body(&s), format!("omw y{long}"));
+    run(&mut s, "compose.undo", json!({}));
     assert_eq!(body(&s), long);
 }
 

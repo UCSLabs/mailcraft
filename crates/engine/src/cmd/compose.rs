@@ -324,12 +324,10 @@ pub(super) fn original_lines(text: &RichText) -> std::sync::Arc<[String]> {
     lines.get(from..to).unwrap_or_default().iter().map(Paragraph::text).collect()
 }
 
-/// Put `sig` in a message that has none because its account had none, where a message started
-/// with it has it: after the owner's text with a blank line above it, and in a reply or forward
-/// started with its original quoted in the text, above that original.
-fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> {
+/// Which line of the text the original of a reply or forward starts at, by what was kept of it as
+/// it went in. `None` when none did, or when the owner changed its first lines.
+fn original_heading(c: &Compose) -> Option<usize> {
     let paragraphs = c.body.text().paragraphs();
-    let start_of = |i: usize| paragraphs.iter().take(i).map(|p| p.chars() + 1).sum::<usize>();
     // The opening line of the original quoted in the text, told by the From line under it: one
     // the owner wrote or pasted above it is their text. Anywhere else (a new message, a reply
     // started without its original, a forward as an attachment) there is none.
@@ -345,7 +343,16 @@ fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> 
         .filter(|lines| !lines.is_empty())
         .and_then(|lines| paragraphs.windows(lines.len()).rposition(|w| w.iter().zip(lines).all(|(p, line)| p.text() == *line)));
     // (While the message carries its original, as when Edit Original was undone, none is in the text.)
-    let heading = whole.or_else(|| c.original_in_text.as_deref().and_then(by_from_line)).filter(|_| c.quote.is_none());
+    whole.or_else(|| c.original_in_text.as_deref().and_then(by_from_line)).filter(|_| c.quote.is_none())
+}
+
+/// Put `sig` in a message that has none because its account had none, where a message started
+/// with it has it: after the owner's text with a blank line above it, and in a reply or forward
+/// started with its original quoted in the text, above that original.
+fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> {
+    let paragraphs = c.body.text().paragraphs();
+    let start_of = |i: usize| paragraphs.iter().take(i).map(|p| p.chars() + 1).sum::<usize>();
+    let heading = original_heading(c);
     // A blank line above the signature, and one between it and the original: the blank line the
     // original starts with is cut in two (put back when the owner took it away).
     enum Place {
@@ -618,16 +625,18 @@ pub(super) fn plain_quote_start(text: &str) -> Option<usize> {
     best
 }
 
-/// Where an original in HTML that was made text of the message starts, in characters: the line
-/// drawn across above its From line, in whichever interface language wrote it. Also in a draft of
-/// it opened again, which no longer says what the original was. `None` when there is none.
-pub(super) fn html_quote_start(text: &RichText) -> Option<usize> {
-    let lines = text.paragraphs();
+/// Where the original in the text of a reply or forward starts, in characters, one in HTML that
+/// was made text of the message too: as it was kept ([`original_heading`]), else, in a draft
+/// opened again or once its first lines were changed, at the first line drawn across above a From
+/// line, in whichever interface language wrote it. `None` when there is none.
+pub(super) fn original_start(c: &Compose) -> Option<usize> {
+    let lines = c.body.text().paragraphs();
     let from_line = |line: &Paragraph| {
         let line = line.text();
         mailcraft_i18n::Lang::ALL.iter().any(|lang| line.trim_start().starts_with(lang.t("From:")))
     };
-    let at = lines.windows(2).position(|w| matches!(w, [rule, next] if is_rule_line(rule) && from_line(next)))?;
+    let first = || lines.windows(2).position(|w| matches!(w, [rule, next] if is_rule_line(rule) && from_line(next)));
+    let at = original_heading(c).or_else(first)?;
     Some(lines.iter().take(at).map(|p| p.chars() + 1).sum())
 }
 

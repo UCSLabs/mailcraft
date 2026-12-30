@@ -578,3 +578,65 @@ fn in_a_cell_of_the_quoted_original_nothing_is_replaced() {
     h.run_steps(3);
     assert_eq!(cell(&h, 0, 0), "Quantity teh cat teh", "nor when it is left");
 }
+
+/// Words put in at once, as typed, once they were replaced and undone; the caret is after them.
+const AT_ONCE: [(&str, &str); 3] = [("teh cat", "the cat"), ("teh cat, teh dog", "the cat, the dog"), ("teh teh.x", "the teh.x")];
+
+fn commit(h: &mut Window, text: &str) {
+    h.event(Event::Ime(egui::ImeEvent::Commit(text.into())));
+    h.run_steps(2);
+}
+
+#[test]
+fn in_the_subject_undo_gives_back_all_that_was_put_in_at_once() {
+    for (typed, corrected) in AT_ONCE {
+        let mut h = in_the_subject();
+        commit(&mut h, typed);
+        assert_eq!(subject(&h), corrected);
+        key_with(&mut h, Modifiers::COMMAND, Key::Z);
+        assert_eq!(subject(&h), typed);
+        keys(&mut h, "x");
+        assert_eq!(subject(&h), format!("{typed}x"));
+    }
+}
+
+#[test]
+fn in_a_cell_undo_gives_back_all_that_was_put_in_at_once() {
+    for (typed, corrected) in AT_ONCE {
+        let mut h = in_a_cell(GRID);
+        commit(&mut h, typed);
+        assert_eq!(cell(&h, 0, 1), corrected);
+        key_with(&mut h, Modifiers::COMMAND, Key::Z);
+        assert_eq!(cell(&h, 0, 1), typed);
+        keys(&mut h, "x");
+        assert_eq!(cell(&h, 0, 1), format!("{typed}x"));
+        key_with(&mut h, Modifiers::COMMAND, Key::Z);
+        key_with(&mut h, Modifiers::COMMAND, Key::Z);
+        assert_eq!(cell(&h, 0, 1), "");
+    }
+}
+
+/// Back in a box whose last word was replaced as it was left, the caret is after what went in.
+#[test]
+fn a_box_left_with_a_replacement_has_its_caret_after_it() {
+    let mut h = in_a_cell(GRID);
+    have(&mut h, "omw", "on my way");
+    keys(&mut h, "omw");
+    key(&mut h, Key::Tab);
+    h.run_steps(3);
+    key_with(&mut h, Modifiers::SHIFT, Key::Tab);
+    h.run_steps(3);
+    keys(&mut h, "x");
+    assert_eq!(cell(&h, 0, 1), "on my wayx");
+    let mut h = in_the_subject();
+    have(&mut h, "omw", "on my way");
+    let id = h.ctx.memory(|m| m.focused()).unwrap();
+    keys(&mut h, "omw");
+    key(&mut h, Key::Tab);
+    h.run_steps(3);
+    assert_eq!(subject(&h), "on my way");
+    h.ctx.memory_mut(|m| m.request_focus(id));
+    h.run_steps(3);
+    keys(&mut h, "x");
+    assert_eq!(subject(&h), "on my wayx");
+}

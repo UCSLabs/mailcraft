@@ -534,13 +534,20 @@ pub fn runs_on(ender: char, next: char) -> bool {
 }
 
 /// `text`, put in at the keyboard in one go, as the pieces that keys would have made of it: each
-/// character that ends a word by itself, and what stands between them.
+/// character that ends a word (or `\r\n`) by itself, and what stands between them.
 pub fn pieces(text: &str) -> Vec<&str> {
-    if text.is_empty() || text.len() > MAX_AT_ONCE || text.contains('\r') {
+    if text.is_empty() || text.len() > MAX_AT_ONCE {
         return vec![text];
     }
-    let ended = text.split_inclusive(ends_word).filter_map(|part| part.split_at_checked(part.trim_end_matches(ends_word).len()));
-    ended.flat_map(|(word, end)| [word, end]).filter(|piece| !piece.is_empty()).collect()
+    let mut out = Vec::new();
+    for (i, line) in text.split("\r\n").enumerate() {
+        if i > 0 {
+            out.push("\r\n");
+        }
+        let ended = line.split_inclusive(ends_word).filter_map(|part| part.split_at_checked(part.trim_end_matches(ends_word).len()));
+        out.extend(ended.flat_map(|(word, end)| [word, end]).filter(|piece| !piece.is_empty()));
+    }
+    out
 }
 
 /// `with`, in the capitals the text was typed in.

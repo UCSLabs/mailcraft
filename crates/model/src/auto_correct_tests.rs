@@ -286,7 +286,8 @@ fn what_ends_a_word() {
 fn text_put_in_at_once_is_taken_apart_where_keys_would_end_a_word() {
     assert_eq!(pieces("teh cat..\n"), ["teh", " ", "cat", ".", ".", "\n"]);
     assert_eq!(pieces("\u{4f60}\u{597d}\u{ff0c}teh"), ["\u{4f60}\u{597d}", "\u{ff0c}", "teh"]);
-    for whole in ["", "teh", " ", "\r\n", "a\r\nb"] {
+    assert_eq!(pieces("teh\r\n\r\ncat\r"), ["teh", "\r\n", "\r\n", "cat", "\r"], "one line end each");
+    for whole in ["", "teh", " ", "\r\n"] {
         assert_eq!(pieces(whole), [whole]);
     }
     let long = "teh ".repeat(MAX_AT_ONCE);

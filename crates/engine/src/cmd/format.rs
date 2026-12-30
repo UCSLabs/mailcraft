@@ -171,7 +171,7 @@ pub(crate) fn correction_stop(s: &Session) -> usize {
     if s.signature_edit.is_some() || !spelling_cuts_at_plain_quote(s) {
         return stop;
     }
-    s.compose.as_ref().and_then(|c| super::compose::html_quote_start(c.body.text())).map_or(stop, |at| at.min(stop))
+    s.compose.as_ref().and_then(super::compose::original_start).map_or(stop, |at| at.min(stop))
 }
 
 /// A reply or forward MailCraft wrote, so the plain-text opening line in the body is its quoted
@@ -260,19 +260,24 @@ fn type_text(s: &mut Session, v: &Value) -> CmdResult {
     let correct = s.prefs.auto_correct && p::bool(v, "autoCorrect").unwrap_or(false);
     let language = p::str(v, "capitalLanguage").filter(|tag| !tag.is_empty() && tag.len() <= 63).unwrap_or_else(|| s.interface_language.code());
     if correct {
-        // (Several characters at once are an input method's: as if typed one by one, where they fit.)
-        let mut pieces = auto_correct::pieces(&text);
-        let fits = |b: &RichBody| b.text().clone().insert(b.selection().start(), &text, &b.typing_style()).is_ok();
-        if pieces.len() > 1 && !s.doc().is_some_and(|(b, _)| fits(b)) {
-            pieces = vec![text.as_str()];
-        }
-        for piece in pieces {
+        let capitals = capitalize.then_some(language);
+        // (Several characters at once are an input method's: as if typed one by one.)
+        let pieces = auto_correct::pieces(&text);
+        let before = if pieces.len() > 1 { s.doc().map(|(b, _)| b.clone()) } else { None };
+        let typed = pieces.into_iter().try_for_each(|piece| {
             let found = s.doc().and_then(|(b, _)| b.correction(piece, &s.prefs.auto_correct_list, language));
             // (The quoted original is somebody else's text. It is looked for only when it matters.)
             let correction = found.filter(|(place, _)| place.1 <= correction_stop(s)).map(|(_, c)| c);
             corrected = correction.is_some();
-            let as_typed = AsTyped { correction, capitals: capitalize.then_some(language) };
-            edit(s, &json!({}), |b| b.type_as_keyed(piece, &as_typed))?;
+            edit(s, &json!({}), |b| b.type_as_keyed(piece, &AsTyped { correction, capitals }))
+        });
+        match (typed, before) {
+            // What went in for the first words may have taken the room of the rest: all as typed then.
+            (Err(_), Some(before)) => {
+                *doc_mut(s)?.body = before;
+                edit(s, &json!({}), |b| b.type_as_keyed(&text, &AsTyped { correction: None, capitals }))?;
+            }
+            (typed, _) => typed?,
         }
     } else if capitalize {
         edit(s, &json!({}), |b| b.type_with_auto_capitalization(&text, language))?;

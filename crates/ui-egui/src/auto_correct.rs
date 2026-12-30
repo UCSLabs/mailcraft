@@ -26,6 +26,8 @@ struct Followed {
     run: Run,
     /// The text up to the caret as it was typed, before the last replacement.
     as_typed: Vec<char>,
+    /// All of it as it was typed, after a frame that replaced something: what Undo puts back.
+    undo: Vec<char>,
 }
 
 /// What this frame's input did in a text box.
@@ -64,32 +66,38 @@ struct Typing {
     chars: Vec<char>,
     run: Run,
     as_typed: Vec<char>,
-    replaced: bool,
+    /// The same without any of the replacements: what differs from `chars` is for Undo.
+    raw: Vec<char>,
 }
 
 /// `typed` put between `before` and `next`, with the words it ends replaced from `list`.
 fn follow(list: &List, language: &str, (before, next): (&[char], Option<char>), typed: &str, run: Option<Run>, as_typed: Vec<char>) -> Typing {
     let start = run.unwrap_or_else(|| Run::typed(None, before.len(), 0));
-    let mut t = Typing { chars: before.to_vec(), run: start, as_typed, replaced: false };
+    let mut t = Typing { chars: before.to_vec(), run: start, as_typed, raw: before.to_vec() };
     let mut typed = typed.chars().peekable();
+    let mut first = true;
     while let Some(c) = typed.next() {
         if t.run.takes_back(c) {
             t.chars = std::mem::take(&mut t.as_typed);
             t.run = t.run.back(t.chars.len());
-            t.replaced = false;
+            // (A replacement of an earlier frame: what stood before it is what this one goes on from.)
+            if first {
+                t.raw = t.chars.clone();
+            }
         }
+        first = false;
         let at = t.chars.len();
         // (What is typed next takes a replacement back; what stands there already never comes.)
         let part = typed.peek().is_none() && next.is_some_and(|next| runs_on(c, next));
         let found = if ends_word(c) && !part { correction(list, language, &t.chars, t.run) } else { None };
         t.chars.push(c);
+        t.raw.push(c);
         t.run = Run::typed(Some(t.run), at, 1);
         if let Some(found) = found {
             t.as_typed = t.chars.clone();
             t.chars.splice(at.saturating_sub(found.chars)..at, found.with.chars());
             let caret = t.chars.len();
             t.run = t.run.replaced(caret.saturating_sub(1), caret, c);
-            t.replaced = true;
         }
     }
     t
@@ -141,22 +149,23 @@ pub(crate) fn field(app: &MailApp, ctx: &Context, out: &TextEditOutput, before: 
             let (run, as_typed) = followed.filter(|f| more && f.run.caret() == start).map(|f| (f.run, f.as_typed)).unzip();
             let list = &app.session.prefs.auto_correct_list;
             let done = follow(list, &language(app, ctx), (head, tail.first().copied()), &typed, run, as_typed.unwrap_or_default());
+            let raw = if done.raw == done.chars { Vec::new() } else { done.raw };
             let mut as_typed = None;
             if Some(done.chars.as_slice()) != chars.get(..caret) {
                 let text = |front: &[char]| front.iter().chain(tail).collect::<String>();
-                let undo = done.replaced.then(|| (done.as_typed.len(), text(&done.as_typed)));
+                let undo = (!raw.is_empty()).then(|| (raw.len(), text(&raw)));
                 as_typed = undo.as_ref().map(|(_, text)| text.clone());
                 *now = text(&done.chars);
                 put_caret(ctx, id, done.chars.len(), undo);
             }
-            ctx.data_mut(|d| d.insert_temp(key, Followed { text: now.clone(), run: done.run, as_typed: done.as_typed }));
+            ctx.data_mut(|d| d.insert_temp(key, Followed { text: now.clone(), run: done.run, as_typed: done.as_typed, undo: raw }));
             as_typed
         }
         Did::Erased if was.len() == chars.len() + 1 && was.get(..caret) == chars.get(..caret) => {
             if let Some(f) = followed
                 && let Some(run) = f.run.erased(caret.saturating_add(1))
             {
-                ctx.data_mut(|d| d.insert_temp(key, Followed { text: now.clone(), run, as_typed: Vec::new() }));
+                ctx.data_mut(|d| d.insert_temp(key, Followed { text: now.clone(), run, ..Default::default() }));
             }
             None
         }
@@ -180,11 +189,13 @@ fn put_caret(ctx: &Context, id: egui::Id, caret: usize, undo: Option<(usize, Str
 }
 
 /// The box `id`, which says `text`, is left: what it says once a word just typed at its end is
-/// replaced. `None` when nothing is.
+/// replaced, the caret after it for when it is come back to. `None` when nothing is.
 pub(crate) fn ended(app: &MailApp, ctx: &Context, id: egui::Id, text: &str) -> Option<String> {
     let f = ctx.data_mut(|d| d.remove_temp::<Followed>(id.with("auto-correct")))?;
     let (from, found) = last_word(app, ctx, &f, text)?;
-    Some(text.chars().take(from).chain(found.with.chars()).collect())
+    let replaced: String = text.chars().take(from).chain(found.with.chars()).collect();
+    put_caret(ctx, id, replaced.chars().count(), None);
+    Some(replaced)
 }
 
 /// The replacement of a word just typed at the end of `text`, and where it starts.
@@ -201,8 +212,8 @@ fn last_word(app: &MailApp, ctx: &Context, f: &Followed, text: &str) -> Option<(
 /// replacement, the caret goes after what was typed.
 pub(crate) fn undone(ctx: &Context, id: egui::Id, text: &str) {
     let Some(f) = ctx.data_mut(|d| d.remove_temp::<Followed>(id.with("auto-correct"))) else { return };
-    let typed = f.as_typed.len();
-    if typed > 0 && f.text != text && text.chars().take(typed).eq(f.as_typed.iter().copied()) {
+    let typed = f.undo.len();
+    if typed > 0 && f.text != text && text.chars().take(typed).eq(f.undo.iter().copied()) {
         put_caret(ctx, id, typed, None);
     }
 }
@@ -229,7 +240,10 @@ pub(crate) fn left(app: &mut MailApp, out: &TextEditOutput, subject: &str) {
     let Some((from, found)) = last_word(app, ctx, &f, subject) else { return };
     let expected: String = subject.chars().skip(from).collect();
     let to = from.saturating_add(found.chars);
-    let _ = app.execute("compose.replaceSubject", json!({"from": from, "to": to, "expected": expected, "text": found.with}));
+    let caret = from.saturating_add(found.with.chars().count());
+    if app.execute("compose.replaceSubject", json!({"from": from, "to": to, "expected": expected, "text": found.with})).is_ok() {
+        put_caret(ctx, out.response.id, caret, None);
+    }
 }
 
 /// Replace the misspelt `word` with the suggestion `with` from now on. A word that is only written
