@@ -940,3 +940,24 @@ fn removing_a_zimbra_account_sends_nothing_without_a_trusted_device() {
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert!(calls.lock().unwrap().is_empty());
 }
+
+/// A Zimbra account has no calendar, contacts, tasks or working hours: its removal question
+/// doesn't name them — unless it has a calendar/contacts server of its own; every other kind
+/// still names them.
+#[test]
+fn the_removal_question_names_no_calendar_for_a_zimbra_account_without_one() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let id = zimbra_account(&mut a);
+    let asked = crate::dialogs::confirmation(&a, "account.remove", &json!({"id": id})).unwrap();
+    assert!(asked.text.contains("remembered sign-in go with it"), "{}", asked.text);
+    assert!(!asked.text.contains("calendar"), "{}", asked.text);
+    // With a calendar/contacts server of its own it names them like every account.
+    a.session.mailbox.account_mut(id).unwrap().dav = Some(mailcraft_model::DavServer::default());
+    let asked = crate::dialogs::confirmation(&a, "account.remove", &json!({"id": id})).unwrap();
+    assert!(asked.text.contains("calendar, contacts, tasks and working hours"), "{}", asked.text);
+    // Every other kind still names them.
+    let other = a.session.mailbox.add_account(mailcraft_model::Account { email: "ada@example.org".into(), ..Default::default() });
+    let asked = crate::dialogs::confirmation(&a, "account.remove", &json!({"id": other})).unwrap();
+    assert!(asked.text.contains("calendar, contacts, tasks and working hours"), "{}", asked.text);
+}

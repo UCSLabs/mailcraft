@@ -10221,6 +10221,11 @@ msgstr "メッセージ、添付ファイル、設定、保存されたサイン
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+msgid "Its messages, attachments, settings and remembered sign-in go with it."
+msgstr "メッセージ、添付ファイル、設定、保存されたサインイン情報が一緒に削除されます。"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
 msgid_plural "Its {n} rules go too; those its server keeps stay there."

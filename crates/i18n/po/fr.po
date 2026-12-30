@@ -9799,6 +9799,11 @@ msgstr "Ses messages, pièces jointes, paramètres et connexion mémorisée disp
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+msgid "Its messages, attachments, settings and remembered sign-in go with it."
+msgstr "Ses messages, pièces jointes, paramètres et connexion mémorisée disparaissent avec lui."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
 msgid_plural "Its {n} rules go too; those its server keeps stay there."

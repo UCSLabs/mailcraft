@@ -10243,6 +10243,11 @@ msgstr "მასთან ერთად მიდის მისი წე�
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+msgid "Its messages, attachments, settings and remembered sign-in go with it."
+msgstr "მასთან ერთად მიდის მისი წერილები, დანართები, პარამეტრები და დამახსოვრებული შესვლა."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
 msgid_plural "Its {n} rules go too; those its server keeps stay there."

@@ -10224,6 +10224,11 @@ msgstr "Üzenetei, mellékletei, beállításai és emlékezetes bejelentkezése
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+msgid "Its messages, attachments, settings and remembered sign-in go with it."
+msgstr "Üzenetei, mellékletei, beállításai és emlékezetes bejelentkezése is vele együtt jár."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
 msgid_plural "Its {n} rules go too; those its server keeps stay there."

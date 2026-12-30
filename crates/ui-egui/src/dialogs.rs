@@ -893,11 +893,16 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
                 &[("address", &who)],
             );
             // Pictures and opened attachments are kept by their address and by file, not by account.
-            let text = format!(
-                "{text} {} {}",
+            // A Zimbra account without a calendar/contacts server has none of those to remove.
+            let goes = if matches!(a.kind, mailcraft_model::AccountKind::Zimbra) && a.dav.is_none() {
+                tl!("Its messages, attachments, settings and remembered sign-in go with it.")
+            } else {
                 tl!(
                     "Its messages, attachments, settings and remembered sign-in go with it, and so do the calendar, contacts, tasks and working hours that came from its server."
-                ),
+                )
+            };
+            let text = format!(
+                "{text} {goes} {}",
                 tl!(
                     "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
                 )
