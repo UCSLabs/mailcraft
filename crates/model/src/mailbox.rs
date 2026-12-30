@@ -3860,7 +3860,7 @@ impl Mailbox {
     fn sent_copy_marker(&mut self, id: Id, account: Id, marker: String) -> String {
         let Some(shared) = self.sent_copy_back(id, account) else { return marker };
         let signed = self.message(id).is_some_and(|m| m.sent_signed);
-        marker.replacen("mailcraft-place-", crate::sync::sent_copy_start(shared, signed), 1)
+        crate::sync::sent_copy_marker(shared, signed, marker.strip_prefix("mailcraft-place-").unwrap_or(&marker))
     }
 
     /// `id` leaves its account (deleted for good, moved out of it) while the copy of what was sent
@@ -3885,9 +3885,9 @@ impl Mailbox {
 
     /// `id` comes back into the IMAP `account` while the deletion of the copy of what was sent
     /// from there waits ([`Mailbox::sent_copy_gone_after`]): the deletion is called off, for that
-    /// copy is the message's again. Returns whether one was (#2657 review), and whether it was
-    /// that of a shared mailbox's Sent Items (#1660).
-    fn sent_copy_back(&mut self, id: Id, account: Id) -> Option<bool> {
+    /// copy is the message's again. Returns whether one was (#2657 review), and the shared
+    /// mailbox's Sent Items it was in, if it was in one (#1660).
+    fn sent_copy_back(&mut self, id: Id, account: Id) -> Option<Option<Id>> {
         if !self.account(account).is_some_and(|a| a.kind == AccountKind::Imap) {
             return None;
         }
@@ -3895,20 +3895,20 @@ impl Mailbox {
         let own = self.folder_of_kind(account, FolderKind::Sent);
         let shared = self.shared_folder(account, &m.from.email, FolderKind::Sent);
         let mut found = None;
-        for (folder, is_shared) in [(own, false), (shared, true)] {
+        for (folder, shared) in [(own, None), (shared, shared)] {
             let Some(sent) = folder.and_then(|f| self.folder(f)).map(|f| f.remote.as_str()).filter(|r| !r.is_empty()) else { continue };
             let ours = |p: &Pending| {
                 matches!(p, Pending::Delete { account: a, from, uid: 0, message_id, seen, .. }
                     if *a == account && *from == sent && *message_id == m.message_id && seen.as_ref().is_some_and(|s| s.fits(m)))
             };
             if self.pending.iter().any(ours) {
-                found = Some((self.pending.iter().filter(|p| !ours(p)).cloned().collect::<Vec<Pending>>(), is_shared));
+                found = Some((self.pending.iter().filter(|p| !ours(p)).cloned().collect::<Vec<Pending>>(), shared));
                 break;
             }
         }
-        let (kept, is_shared) = found?;
+        let (kept, shared) = found?;
         self.pending = kept;
-        Some(is_shared)
+        Some(shared)
     }
 
     /// Whether `m`'s copy of what was sent went up on its last try without the server saying where,

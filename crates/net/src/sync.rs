@@ -585,7 +585,7 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
                 // (Signed and Encrypted, it went as its sealed bytes, kept by the mailbox.)
                 let signed = (message.sign_with.is_some() && message.encrypt_with.is_none()) || mailcraft_mime_model::signed_kind(&message).is_some();
                 // (Sent as a shared mailbox's address, it goes into that one's Sent Items, #1660.)
-                let shared = request.shared_sent.iter().any(|to| to.message == message.id && !to.to.is_empty());
+                let shared = request.shared_sent.iter().find(|to| to.message == message.id && !to.to.is_empty()).map(|to| to.to_folder);
                 let marker = puts_copy.then(|| sent_copy_marker(shared, signed)).flatten();
                 if let Some(marker) = marker {
                     run.out.filing.push((message.id, marker.clone()));
@@ -838,18 +838,15 @@ fn file_sent(
 }
 
 /// A marker for the copy of a sent message this run keeps on the server
-/// ([`mailcraft_model::sync::sent_copy_start`]):
+/// ([`mailcraft_model::sync::sent_copy_marker`]; `shared`: the shared mailbox's Sent Items here):
 /// 128 bits nobody else knows, so that no mail sent there can carry it first. None when this
 /// computer can't make random numbers: the copy then goes without one, as before #2657.
-fn sent_copy_marker(shared: bool, signed: bool) -> Option<String> {
+fn sent_copy_marker(shared: Option<Id>, signed: bool) -> Option<String> {
     use ring::rand::SecureRandom;
     let mut bytes = [0u8; 16];
     ring::rand::SystemRandom::new().fill(&mut bytes).ok()?;
-    let start = mailcraft_model::sync::sent_copy_start(shared, signed);
-    Some(bytes.iter().fold(start.to_string(), |mut out, b| {
-        out.push_str(&format!("{b:02x}"));
-        out
-    }))
+    let rest: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    Some(mailcraft_model::sync::sent_copy_marker(shared, signed, &rest))
 }
 
 /// Connect to the account's incoming server, encrypt as it asks, and sign in: with `secret` as
@@ -1164,7 +1161,7 @@ fn astray<'r>(request: &'r SyncRequest, sent: &[Message], out: &SyncResult) -> A
     let now = |remote: &str, was: &str| -> (String, FolderKind) {
         match listed.get(remote).map(|f| (f.theirs, &f.place)) {
             Some((false, _)) => (String::new(), FolderKind::Custom),
-            Some((true, Some(p))) if out.namespaces.is_some() || !p.owner.trim().is_empty() => (p.owner.trim().to_ascii_lowercase(), p.job),
+            Some((true, Some(p))) if out.owners_said || !p.owner.trim().is_empty() => (p.owner.trim().to_ascii_lowercase(), p.job),
             _ => (was.trim().to_ascii_lowercase(), FolderKind::Deleted),
         }
     };
@@ -1399,6 +1396,8 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     let (others, personal) = match imap.namespaces() {
         Ok(namespaces) => {
             run.out.namespaces = namespaces_said(&namespaces);
+            let mut named = namespaces.personal.iter().chain(&namespaces.other_users).chain(&namespaces.shared);
+            run.out.owners_said = !namespaces.incomplete && named.next().is_some();
             (Others::of(&namespaces), namespaces.personal.into_iter().next())
         }
         // As a server without NAMESPACE: every folder listed is taken for the account's own, but
