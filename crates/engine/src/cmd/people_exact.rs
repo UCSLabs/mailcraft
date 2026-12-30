@@ -8,7 +8,8 @@
 //! whether the owner has confirmed what an agent wrote, the imported file they came from, and, on a
 //! contacts server (CardDAV), what the server's own card says that MailCraft doesn't show (a photo,
 //! which number is the preferred one). A copy whose card can't be looked at is not taken for one:
-//! it is not here, or the contact is still being sent. What is each contact's own by its nature
+//! it is not here, or the contact is still being sent; nor is a contact of a Microsoft, Exchange or
+//! JMAP account, whose server may have more of it (a photo) than is fetched. What is each contact's own by its nature
 //! doesn't count: which contact of its server it is, its vCard UID, where in an imported file it
 //! was, and whether it is a favourite.
 //!
@@ -35,7 +36,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-const COUNT: &str = r#"{} → {"people": number (contacts that have exact copies), "copies": number (what people.mergeExact would delete)}: contacts of one contacts folder that are the same in everything, shown or not"#;
+const COUNT: &str = r#"{} → {"people": number (contacts that have exact copies), "copies": number (what people.mergeExact would delete)}: contacts of one contacts folder that are the same in everything, shown or not; none of a Microsoft, Exchange or JMAP account, whose server may have more of a contact than MailCraft fetches"#;
 const MERGE: &str = r#"{} — of every contact that has exact copies in its contacts folder (people.exactDuplicates counts them) one is kept, a favourite if any was, and the copies are deleted, on their server too: {"people", "copies"}. One undo step"#;
 
 /// A contact and the exact copies of it.

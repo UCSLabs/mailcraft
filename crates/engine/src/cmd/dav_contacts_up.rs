@@ -191,12 +191,14 @@ impl KeptCard {
     }
 }
 
-/// Which card of a contacts server is `c`'s: `Some(None)` for a contact no such server keeps, `None`
-/// for one still being sent, or whose server doesn't say which version it has.
+/// Which card of a contacts server is `c`'s: `Some(None)` for a contact of this computer alone, `None`
+/// where it can't be told what its server has besides: it is still being sent, its server doesn't
+/// say which version it has, or it is another kind of account's (Microsoft, Exchange, JMAP), whose
+/// photo, say, isn't fetched.
 pub(super) fn card_kept(s: &Session, c: &Contact) -> Option<Option<KeptCard>> {
     let Some(folder) = home(&s.mailbox, c.folder) else { return Some(None) };
     if !s.mailbox.account(folder.account).is_some_and(mailcraft_model::Account::contacts_in_dav) {
-        return Some(None);
+        return None;
     }
     let noted = s.mailbox.contact_changes.iter().find(|n| n.contact == c.id);
     if noted.is_some_and(|n| n.unsure.is_some() || n.kind != ContactChangeKind::Change) {

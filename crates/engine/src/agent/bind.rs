@@ -33,6 +33,7 @@ use mailcraft_time::Date;
 use serde_json::Value;
 
 use crate::cmd::calendar::Part;
+use crate::cmd::people_exact::{self, Copies};
 use crate::{Compose, Selection, Session, ViewState, p};
 
 /// What a question is about, by the command asked for.
@@ -251,6 +252,14 @@ pub struct Shown {
     /// since the question changes it without changing the message, and the yes is then for another
     /// send (CodeRabbit on #1116, #2424).
     encryption: u64,
+    /// For Merge All Exact Copies: which contacts it keeps and which it deletes (the question only
+    /// counts them).
+    exact: Vec<Copies>,
+}
+
+/// The contacts `people.mergeExact` acts on, as they are now; none for any other command.
+fn exact(s: &Session, id: &str) -> Vec<Copies> {
+    if id == "people.mergeExact" { people_exact::find(s) } else { Vec::new() }
 }
 
 #[derive(Clone, Debug)]
@@ -380,6 +389,7 @@ impl Shown {
             dav,
             pinned,
             encryption,
+            exact: exact(s, id),
         })
     }
 
@@ -416,7 +426,7 @@ impl Shown {
         if window && !COUNTED.contains(&id) && (self.object != Object::FolderContent || s.view.folder != self.view.folder) {
             return changed();
         }
-        if people(s, id, self.object, params) != self.people || dav_identity(&self.keys, s, id, params) != self.dav {
+        if people(s, id, self.object, params) != self.people || dav_identity(&self.keys, s, id, params) != self.dav || exact(s, id) != self.exact {
             return changed();
         }
         if encryption(&self.keys, s, id, params) != self.encryption {

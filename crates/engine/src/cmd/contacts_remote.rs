@@ -740,8 +740,11 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 let mut mine = waiting.map(|c| c.stands(&old, &fresh));
                 // (On a contacts server, a field changed there too since the owner saw it is never
                 // written over: it is the server's, and the owner's version stays as a contact of its own.)
+                let mut merge_undone = false;
                 if owner_in_dav && let (Some((fields, told)), Some(note)) = (mine.as_mut(), waiting) {
                     let there = changed_on_both(note, &old, &fresh);
+                    let of_the_merge = |f: &ContactField| there.contains(f) && old.merge_hold.as_deref().is_some_and(|h| h.fields.contains(f));
+                    merge_undone = fields.iter().any(of_the_merge);
                     *told |= !there.is_disjoint(fields);
                     fields.retain(|f| !there.contains(f));
                 }
@@ -798,6 +801,10 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 } else if let Ok(c) = mailbox.contact_mut(old.id) {
                     *c = new;
                     merged.updated += 1;
+                }
+                if merge_undone {
+                    // (What the merge gave it doesn't go up: the contacts it came from stay.)
+                    contacts_merge::copies_back(mailbox, old.id);
                 }
                 if mine.is_some() {
                     let before = mailbox.contact_changes.iter().find(|c| c.contact == old.id).cloned();

@@ -27,8 +27,6 @@ use crate::widgets::primary_button;
 pub const WIDTH: f32 = 600.0;
 /// Characters of a value a choice shows.
 const SHOWN: usize = 70;
-/// Most contacts named one by one as having more than the window shows.
-const MOST_SAID: usize = 5;
 
 /// What the choices come to, worked out again only when one of them or the mailbox changes.
 struct Worked {
@@ -414,10 +412,12 @@ impl MergeContacts {
                     });
                 });
             }
-            for name in worked.may_lose.iter().take(MOST_SAID) {
-                let said = crate::i18n::fmt(tl!("{name} may have details that aren't shown here. They are deleted with it."), &[("name", name)]);
-                ui.label(RichText::new(said).color(t.orange));
-            }
+            egui::ScrollArea::vertical().id_salt("merge_may_lose").max_height(110.0).auto_shrink([false, true]).show(ui, |ui| {
+                for name in &worked.may_lose {
+                    let said = crate::i18n::fmt(tl!("{name} may have details that aren't shown here. They are deleted with it."), &[("name", name)]);
+                    ui.label(RichText::new(said).color(t.orange));
+                }
+            });
             ui.add_space(4.0);
             let n = others.len() as u64;
             ui.label(

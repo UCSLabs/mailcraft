@@ -96,3 +96,21 @@ fn contacts_that_are_all_copies_of_one_are_merged_in_one_go() {
     println!("5,000 copies of one merged in {:?}", at.elapsed());
     assert!(at.elapsed().as_secs() < 20);
 }
+
+/// The owner's yes is for the contacts there were, not for as many others.
+#[test]
+fn a_yes_to_the_merge_is_for_the_copies_it_was_asked_about() {
+    use crate::agent::bind::Shown;
+    let mut s = Session::empty();
+    let rowan = add(&mut s, &person("Rowan"), 2);
+    let sasha = add(&mut s, &person("Sasha"), 2);
+    s.mailbox.contact_mut(sasha[1]).unwrap().notes = "Another".into();
+    let (id, params) = ("people.mergeExact", json!({}));
+    let what = describe(&s, id, &params);
+    let shown = Shown::new(&s, id, &params, &what).unwrap();
+    assert!(shown.check(&s, id, &params).is_ok());
+    s.mailbox.contact_mut(rowan[1]).unwrap().notes = "Another".into();
+    s.mailbox.contact_mut(sasha[1]).unwrap().notes = person("Sasha").notes;
+    assert_eq!(describe(&s, id, &params), what, "the question reads the same");
+    assert!(shown.check(&s, id, &params).is_err());
+}

@@ -135,3 +135,17 @@ fn a_hostile_file_is_put_right() {
     assert!(hold.copies.iter().all(|c| c.merge_hold.is_none()));
     assert_eq!(r.due(r.ada), [(CHANGE, "c-bo".to_string())]);
 }
+
+/// What such a server has of a contact and doesn't say (a photo) is not known here: no two are
+/// taken for exact copies, and the window says so of one that goes.
+#[test]
+fn contacts_whose_server_may_have_more_are_no_exact_copies() {
+    let mut r = Rig::new();
+    let twins = vec![person("c-bo", "Bo"), person("c-bo2", "Bo"), person("c-cy", "Cy")];
+    run(&mut r.s, "sync.applyContacts", json!({"download": download(r.ada, ADA, twins)}));
+    let bos: Vec<Id> = r.s.mailbox.contacts.values().filter(|c| c.first == "Bo").map(|c| c.id).collect();
+    assert_eq!(bos.len(), 2);
+    assert_eq!(run(&mut r.s, "people.exactDuplicates", json!({})), json!({"people": 0, "copies": 0}));
+    let merged = r.s.mailbox.contact(bos[0]).unwrap().clone();
+    assert_eq!(crate::cmd::people_merge::may_lose(&r.s, &merged, &bos[1..]), bos[1..]);
+}

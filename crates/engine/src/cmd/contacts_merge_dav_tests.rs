@@ -429,3 +429,20 @@ fn a_large_address_book_is_counted_and_merged_in_no_time() {
     // (A few seconds; ten times that where the disk is busy. The reads are counted above.)
     assert!((counted + merged).as_secs() < 120, "{counted:?} {merged:?}");
 }
+
+/// The kept contact's addresses are changed on the server too before the merge got there: the
+/// server's stand, so what was merged into it is back and is not deleted there.
+#[test]
+fn a_merge_overtaken_on_the_server_brings_the_copies_back() {
+    let mut d = people("merge-both", &["Ben"]);
+    let kept = merge(&mut d, "Ada", &["Ben"]);
+    let (href, raw) = d.server.cards.iter().find(|(_, (_, raw))| raw.contains("uid-ada@")).map(|(h, (_, raw))| (h.clone(), raw.clone())).unwrap();
+    d.server.put(&href, &raw.replace("uid-ada@example.org", "ada.new@example.org"));
+    d.read();
+    d.settle();
+    assert!(d.server.cards.values().any(|(_, raw)| raw.contains("uid-ben@")), "Ben's card stays");
+    assert_eq!(d.server.cards.len(), 2);
+    let kept = d.s.mailbox.contact(kept).unwrap();
+    assert!(emails(kept) == ["ada.new@example.org"] && kept.merge_hold.is_none(), "{kept:?}");
+    assert_eq!(d.count("Ben"), (1, 1));
+}
