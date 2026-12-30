@@ -7112,6 +7112,12 @@ msgid "English (United States, built-in)"
 msgstr "Engleză (Statele Unite, încorporat)"
 
 #. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Enter Code…"
+msgstr "Introduceți codul…"
+
+#. interface
 #: crates/ui-egui/src/dav_password_ask.rs
 #, fuzzy
 msgid "Enter Password…"
@@ -16642,6 +16648,12 @@ msgstr "Violet"
 #, fuzzy
 msgid "Purple category"
 msgstr "Categoria violet"
+
+#. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Put in the code this Zimbra account's authenticator app shows"
+msgstr "Introduceți codul pe care îl afișează aplicația de autentificare a acestui cont Zimbra"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs

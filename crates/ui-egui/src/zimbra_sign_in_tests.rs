@@ -222,3 +222,59 @@ fn a_quiet_run_that_wants_a_code_opens_no_dialog() {
         || matches!(&a.dialog_next, Some(next) if matches!(next.dialog, crate::dialogs::Dialog::ZimbraCode { .. }));
     assert!(asks, "the code is asked for");
 }
+
+/// A run that wants a code marks the account for the panel's Enter Code button: a quiet one
+/// too (which opens no dialog itself), and its row says so.
+#[test]
+fn a_quiet_run_that_wants_a_code_offers_it_on_the_row() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.services.zimbra = Some(Box::new(wants_code()));
+    a.start_zimbra_mail(id, true, &json!({"password": "pw"})).unwrap();
+    a.poll_zimbra();
+    assert!(a.zimbra_code_wanted.contains(&id), "the panel's mark is set");
+    assert!(a.dialog.is_none() && a.dialog_next.is_none(), "a quiet run still opens no dialog");
+    let row = crate::sync_panel::rows(&a).into_iter().find(|row| row.account == id);
+    assert!(row.is_some_and(|row| row.code_wanted), "its row offers the code's question");
+}
+
+/// An owner-asked run marks the account the same way — and still opens the dialog itself.
+#[test]
+fn an_asked_for_run_that_wants_a_code_marks_it_too() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.services.zimbra = Some(Box::new(wants_code()));
+    a.start_zimbra_mail(id, false, &json!({"password": "pw"})).unwrap();
+    a.poll_zimbra();
+    assert!(a.zimbra_code_wanted.contains(&id));
+    let asks = matches!(a.dialog, Some(crate::dialogs::Dialog::ZimbraCode { .. }))
+        || matches!(&a.dialog_next, Some(next) if matches!(next.dialog, crate::dialogs::Dialog::ZimbraCode { .. }));
+    assert!(asks, "the code is asked for");
+}
+
+/// The next run for the account takes the mark down again — whoever starts it.
+#[test]
+fn the_next_zimbra_run_takes_the_code_mark_down() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.services.zimbra = Some(Box::new(wants_code()));
+    a.start_zimbra_mail(id, true, &json!({"password": "pw"})).unwrap();
+    a.poll_zimbra();
+    assert!(a.zimbra_code_wanted.contains(&id));
+    a.services.zimbra = Some(Box::new(run()));
+    a.start_zimbra_mail(id, true, &json!({"password": "pw"})).unwrap();
+    assert!(!a.zimbra_code_wanted.contains(&id), "the new run answers the question itself");
+}
+
+/// The account going takes the mark with it.
+#[test]
+fn removing_the_account_takes_the_code_mark_with_it() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.services.zimbra = Some(Box::new(wants_code()));
+    a.start_zimbra_mail(id, true, &json!({"password": "pw"})).unwrap();
+    a.poll_zimbra();
+    assert!(a.zimbra_code_wanted.contains(&id));
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    assert!(!a.zimbra_code_wanted.contains(&id));
+}
