@@ -43,6 +43,13 @@ fn first_page(folder: &str, messages: Vec<GraphMessage>) -> EwsMessagePage {
     EwsMessagePage { folder: folder.into(), messages, afresh: true, last: true, state: format!("{folder}-1"), ..Default::default() }
 }
 
+/// A folder of [`first_page`] read on from its state number `from`.
+fn read_on(folder: &str, from: u32, removed: &[&str], messages: Vec<GraphMessage>) -> EwsMessagePage {
+    let removed = removed.iter().map(|id| (*id).to_owned()).collect();
+    let (from, state) = (format!("{folder}-{from}"), format!("{folder}-{}", from + 1));
+    EwsMessagePage { removed, from, state, afresh: false, ..first_page(folder, messages) }
+}
+
 /// The Inbox read on from where `setup` left it, without `removed`.
 fn inbox_without(removed: &[&str]) -> EwsMessagePage {
     let removed = removed.iter().map(|id| (*id).to_owned()).collect();
@@ -269,6 +276,52 @@ fn an_archive_that_can_not_be_read_whole_tells_in_the_end() {
         told.push(errors(&said).contains(&NO_FLAG));
     }
     assert_eq!(told, [false, false, true, false]);
+}
+
+/// The server was too busy before the folder the message was moved to could be read: its change waits for
+/// the next run, whether the server was asked for it or not.
+#[test]
+fn an_archives_run_that_a_busy_server_cut_short_leaves_it_to_the_next() {
+    for asked in [false, true] {
+        let (mut s, archive, kept) = archive();
+        took(&mut s, archive, EwsMailResult { pages: vec![first_page("NEW", Vec::new())], ..piece(archive) });
+        ask(&mut s, archive, true);
+        s.run("mail.flag", &json!({"ids": [kept]})).unwrap();
+        let messages = if asked { gone(&s, archive) } else { Vec::new() };
+        let pages = vec![read_on("OLD", 1, &["K9"], Vec::new())];
+        let said = took(&mut s, archive, EwsMailResult { messages, pages, busy_for: Some(7), ..piece(archive) });
+        assert!(errors(&said).is_empty(), "{said}");
+        ask(&mut s, archive, true);
+        let pages = vec![read_on("OLD", 2, &[], Vec::new()), read_on("NEW", 1, &[], vec![moved("N1", "NEW")])];
+        let said = took(&mut s, archive, EwsMailResult { pages, ..piece(archive) });
+        assert!(errors(&said).is_empty(), "{said}");
+        assert!(s.mailbox.message(kept).is_none());
+        assert_eq!(under(&s, "N1").unwrap().flag, FlagStatus::Flagged);
+    }
+}
+
+/// A folder of an online archive opened for the first time has another copy of the message, which may
+/// always have been there. It isn't given the change, whether the run that brought it is the one that
+/// tells of the message or one before it that a busy server cut short.
+#[test]
+fn a_copy_found_as_an_archives_folder_is_opened_is_given_nothing() {
+    for before in [false, true] {
+        let (mut s, archive, kept) = archive();
+        let new = first_page("NEW", vec![moved("N1", "NEW")]);
+        let mut pages = Vec::new();
+        if before {
+            took(&mut s, archive, EwsMailResult { pages: vec![new], busy_for: Some(7), ..piece(archive) });
+        } else {
+            pages.push(new);
+        }
+        ask(&mut s, archive, true);
+        s.run("mail.flag", &json!({"ids": [kept]})).unwrap();
+        pages.push(read_on("OLD", 1, &["K9"], Vec::new()));
+        let said = took(&mut s, archive, EwsMailResult { pages, ..piece(archive) });
+        assert_eq!(errors(&said), [NO_FLAG]);
+        assert!(s.mailbox.message(kept).is_none());
+        assert_eq!(under(&s, "N1").unwrap().flag, FlagStatus::None);
+    }
 }
 
 /// The message came in an Inbox check that gave way to another run: that it came again elsewhere is

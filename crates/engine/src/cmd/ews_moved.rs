@@ -92,12 +92,20 @@ pub(super) fn wait(s: &mut Session, account: Id, done: &MessageChangeDone) -> bo
     true
 }
 
-/// Notes the messages a page of `account` brought that weren't here.
-pub(super) fn note_came(s: &mut Session, account: Id, came: &mut Vec<Id>) {
+/// Notes the messages the pages of `account` brought that weren't here, the `filled` among them by the
+/// first read of a folder.
+pub(super) fn note_came(s: &mut Session, account: Id, came: &mut Vec<Id>, filled: &[Id]) {
     if !came.is_empty() {
+        let archive = s.mailbox.account(account).is_some_and(mailcraft_model::Account::is_archive);
         let moved = s.ews_moved.entry(account).or_default();
         // (Of two that came in one run, neither is in place of the other.)
         moved.stayed.extend(came.iter().map(|id| (*id, moved.runs)));
+        // (An online archive's folder is first read when it is opened. What was moved there can't be
+        // told from what always was, so none of it is in place of another.)
+        if archive && !filled.is_empty() {
+            let filled: HashSet<Id> = filled.iter().copied().collect();
+            came.retain(|id| !filled.contains(id));
+        }
         moved.came.extend(came.drain(..).map(|id| (id, moved.runs)));
     }
 }
@@ -187,8 +195,8 @@ pub(super) fn settle(s: &mut Session, account: Id, read: Read, folders: &HashSet
             }
         }
     }
-    // (What came in one run of an online archive isn't kept for the next, which reads other folders: in
-    // one opened for the first time, what was moved there can't be told from what always was.)
+    // (What came in one run of an online archive isn't kept for the next, which reads other folders:
+    // whether the one it may be in place of was still there then isn't known.)
     if matches!(read, Read::Every | Read::Archive) {
         return changed;
     }
