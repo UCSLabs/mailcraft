@@ -110,7 +110,7 @@ pub fn object(id: &str) -> Option<Object> {
         // what goes, and is described again on the yes.)
         "file.import" | "calendar.deleteAnsweredRequests" | "mail.removeImportedDuplicates" => Folder,
         "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" => Contact,
-        "tasks.delete" | "tasks.edit" | "tasks.complete" | "tasks.categorize" | "tasks.new" | "tasks.fromMessage" => Task,
+        "tasks.delete" | "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" | "tasks.new" | "tasks.fromMessage" => Task,
         // A calendar command that writes to people is asked about whatever it is (`classify`).
         "calendar.forward" | "calendar.propose" | "calendar.delete" | "people.meeting" | "ui.joinMeeting" => Event,
         _ if id.starts_with("calendar.") && !CALENDARS.contains(&id) => Event,
@@ -173,6 +173,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.dockBadge"
         | "ui.repliesInWindow"
         | "ui.attachmentPictures"
+        | "ui.removeTrackingCodes"
         | "ui.swipeAction"
         | "ui.updateCheck"
         | "ui.updateInstall"
@@ -837,6 +838,9 @@ fn routing(out: &mut Digest, account: &mailcraft_model::Account) -> Option<()> {
         written(out, &dav.username)?;
         written(out, &dav.trusted)?;
         written(out, &dav.separate_password)?;
+        // (Whether the change goes there at all.)
+        written(out, &dav.send_calendars)?;
+        written(out, &dav.send_contacts)?;
     }
     Some(())
 }
@@ -882,6 +886,8 @@ fn dav_identity(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u6
                 out.write_u8(0xff);
             }
             out.write_u8(u8::from(dav.separate_password));
+            out.write_u8(u8::from(dav.send_calendars == Some(true)));
+            out.write_u8(u8::from(dav.send_contacts == Some(true)));
         }
     }
     out.finish()

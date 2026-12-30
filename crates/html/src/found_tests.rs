@@ -401,9 +401,16 @@ proptest::proptest! {
             proptest::prop_assert!(!span.found || span.link.as_deref().is_some_and(is_safe_url));
         }
         for (text, url, _) in links(&after).into_iter().filter(|(.., found)| *found) {
-            // (Two of them side by side with one address read as one here.)
+            // (Several side by side with one address, in paragraphs of their own, read as one here:
+            // each says the address, with its `https://` or without.)
             let says = url.strip_prefix("mailto:").unwrap_or(&url);
-            proptest::prop_assert!(text == says || format!("https://{text}") == url || text.contains(says), "{text:?} goes to {url:?}");
+            let bare = says.strip_prefix("https://").unwrap_or(says);
+            proptest::prop_assert!(!bare.is_empty(), "{text:?} goes to {url:?}");
+            let mut rest = text.as_str();
+            while let Some(next) = rest.strip_prefix(says).or_else(|| rest.strip_prefix(bare)) {
+                rest = next;
+            }
+            proptest::prop_assert!(rest.is_empty(), "{text:?} goes to {url:?}");
         }
         // Done again, nothing more is found.
         let once = after.clone();
