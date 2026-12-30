@@ -73,6 +73,8 @@ pub enum Dialog {
     /// Delay Delivery, Send Later and Change Send Time (#950): a date and a time; runs
     /// `compose.delay`, `compose.sendLater` or `mail.setSendTime`.
     SendLater(crate::send_later::Ask),
+    /// Snooze › Choose a date and time… (#949); runs `mail.snooze`.
+    Snooze(crate::snooze::Ask),
     /// The password of an account's calendar servers (#209).
     DavPassword(Box<crate::dav_password_ask::DavPasswordAsk>),
     /// Where an account's calendars and contacts are kept (#209).
@@ -383,6 +385,7 @@ impl Dialog {
             Dialog::AddReminder(d) => d.name(),
             Dialog::ReplyTo { .. } => "replyTo",
             Dialog::SendLater(d) => d.name(),
+            Dialog::Snooze(d) => d.name(),
             Dialog::DavPassword(d) => d.name(),
             Dialog::DavSettings(d) => d.name(),
             Dialog::SharedMailbox { .. } => "sharedMailbox",
@@ -581,6 +584,10 @@ impl Dialog {
 /// a meeting (`proposeTime`, `forwardMeeting`, `proposals`) and Folder Properties
 /// (`folderProperties`).
 pub(crate) fn open_dialog(app: &mut MailApp, name: &str, params: &Value) -> Option<Dialog> {
+    // (Its own way in: what Snooze acts on is worked out from the list.)
+    if name == "snooze" {
+        return crate::snooze::Ask::open(app).map(Dialog::Snooze);
+    }
     if name == "folderProperties" {
         return crate::folder_properties::FolderProperties::open(app, params).map(|d| Dialog::FolderProperties(Box::new(d)));
     }
@@ -872,6 +879,8 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             let ask = if mb.folder_delete_destination(f.id).is_none() { ask.permanent() } else { ask };
             Some(held_to_shown(app, id, f.id, ask))
         }
+        // Changes that still wait for the servers the owner stops using.
+        "account.davOff" => crate::dav_settings::stop_question(app, mb.account(params.get("id").and_then(Value::as_u64)?)?),
         // (The placeholder of an empty mailbox isn't removed, and the command says so.)
         "account.remove" => {
             let a = mb.account(params.get("id").and_then(Value::as_u64)?).filter(|a| mb.placeholder() != Some(a.id))?;
@@ -918,6 +927,19 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
                 format!("{text} {}", tl!("MailCraft will have no account afterwards: File › Add Account sets one up again."))
             } else {
                 text
+            };
+            // (Changes its calendar and contacts servers still wait for, #209.)
+            let (events, contacts) = mailcraft_engine::cmd::dav_sync::waiting(&app.session, a.id, None);
+            let text = match events.saturating_add(contacts) {
+                0 => text,
+                n => format!(
+                    "{text} {}",
+                    tln!(
+                        n,
+                        "{n} change made here hasn't reached the server and will be lost.",
+                        "{n} changes made here haven't reached the server and will be lost."
+                    )
+                ),
             };
             question(tl!("Remove Account"), text, tl!("Remove"))
         }
@@ -2381,6 +2403,7 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "people.moveToFolder" if !has("folder") => Some("moveContacts"),
         "tasks.new" if !has("title") => Some("task"),
         "tasks.edit" if empty => Some("editTask"),
+        "tasks.recurrence" if !params.as_object().is_some_and(|m| m.contains_key("recurrence")) => Some("taskRecurrence"),
         "view.goToDate" if !has("date") => Some("goToDate"),
         // The printer and how to print are asked first; with a path it writes the PDF.
         "file.print" if !has("path") => Some("print"),
@@ -2388,6 +2411,7 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         // (#1176).
         // The dialog moves the selection, so a call that names messages (`id`, `ids`, even as
         // null) isn't sent there: it runs, and is refused for want of a folder.
+        "mail.snooze" if !has("until") && !names_messages => Some("snooze"),
         "mail.move" if !has("folder") && !names_messages => Some("moveItems"),
         "mail.copy" if !has("folder") && !names_messages => Some("copyItems"),
         "compose.attachItem" if !has("id") => Some("attachItem"),
@@ -2968,6 +2992,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         }
         Dialog::SendLater(d) => {
             if matches!(crate::send_later::show(ctx, d, app, &t, enter), crate::send_later::Outcome::Close) {
+                close = true;
+            }
+        }
+        Dialog::Snooze(d) => {
+            if matches!(crate::snooze::show(ctx, d, app, &t, enter), crate::snooze::Outcome::Close) {
                 close = true;
             }
         }

@@ -218,6 +218,7 @@ const SAFE: &[&str] = &[
     "mail.resend",
     // Writing (sending is not).
     "compose.set",
+    "compose.prependText",
     "compose.replyTo",
     "compose.readReceipt",
     "compose.deliveryReceipt",
@@ -449,6 +450,7 @@ const SAFE: &[&str] = &[
     "tasks.statusReport",
     "tasks.new",
     "tasks.edit",
+    "tasks.recurrence",
     "tasks.complete",
     "tasks.select",
     "tasks.get",
@@ -850,6 +852,9 @@ const NEVER: &[&str] = &[
     // The owner's own answer to whether the categories of an IMAP account go to its mail server
     // (#3355): an agent never gives it, asked or not.
     "ui.categoriesOnServer",
+    // The owner's own answer to whether what is changed here goes to an account's calendar and
+    // contacts servers (#209): an agent never gives it, asked or not.
+    "ui.davSend",
     // Everything MailCraft keeps on this computer, gone (#177): only the owner's own click.
     "ui.removeAllData",
     // Another program (the file manager) started on the owner's screen, as for an attachment
@@ -1137,7 +1142,7 @@ fn new_task_onto(s: &Session, id: &str, params: &Value) -> Option<Id> {
 /// found as the command finds it (`id`, else the selected one); one that isn't there is left to
 /// the command, which changes nothing and says so.
 fn shared_task<'a>(s: &'a Session, id: &str, params: &Value) -> Option<&'a mailcraft_model::Task> {
-    if !matches!(id, "tasks.edit" | "tasks.complete" | "tasks.categorize" | "tasks.delete") {
+    if !matches!(id, "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" | "tasks.delete") {
         return None;
     }
     p::id_strict(params, "id").ok().and_then(|t| t.or(s.sel.task)).and_then(|t| s.mailbox.task(t)).filter(|t| s.mailbox.in_shared_task_list(t))
@@ -2488,6 +2493,18 @@ fn clip(s: &str, n: usize) -> String {
     if clean.chars().count() > n { format!("{}…", clean.chars().take(n).collect::<String>()) } else { clean.to_string() }
 }
 
+/// Who the account copies on all its mail from now on (#1996), every address whole: a copy of the
+/// owner's mail goes to each.
+fn always_cc_said(new: &mailcraft_model::Account) -> String {
+    match new.always_cc.as_slice() {
+        [] => "; its mail is no longer sent as Cc to anybody by itself".to_string(),
+        list => {
+            let to: Vec<String> = list.iter().map(|a| format!("\u{201c}{}\u{201d}", clip(&a.email, mailcraft_model::MAX_ADDRESS))).collect();
+            format!("; every message written from it is sent as Cc to {} too", to.join(", "))
+        }
+    }
+}
+
 /// How an account signs in, as what an agent asks to allow says it: where the owner's sign-in and
 /// tokens go (the sign-in page, the token and revocation addresses, the client), which identity
 /// provider it names and the permissions it asks for, and how it is checked. For a change
@@ -3570,7 +3587,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let shared = if shared_task(s, id, params).is_some() { SHARED_TASK } else { "" };
             format!("permanently delete the task {}{shared}", t.map(|t| quoted(&t.title)).unwrap_or_else(|| "(none selected)".to_string()))
         }
-        "tasks.edit" | "tasks.complete" | "tasks.categorize" if shared_task(s, id, params).is_some() => {
+        "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" if shared_task(s, id, params).is_some() => {
             let t = shared_task(s, id, params).map(|t| quoted(&t.title)).unwrap_or_default();
             // (A name new on a list kept in step with Outlook is made there too, #661.)
             // (For `tasks.edit`, said after it as for any to-do it changes.)
@@ -4019,7 +4036,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // (And where its sign-in goes, when it signs in on a provider's page: an own identity
             // provider's addresses are where the owner's sign-in and tokens go, #1844 review.)
             let signs_in = new.as_ref().map(|new| sign_in_said(None, new)).unwrap_or_default();
-            format!("add the account {}, which connects to {to}{signs_in}", clip(st("email"), 80))
+            let always_cc = new.as_ref().filter(|new| !new.always_cc.is_empty()).map(always_cc_said).unwrap_or_default();
+            format!("add the account {}, which connects to {to}{signs_in}{always_cc}", clip(st("email"), 80))
         }
         "file.open" => format!("open the mailbox {} as the mailbox in view; its {}", clip(st("path"), 160), crate::cmd::file::servers_in(params)),
         "ui.confirmServers" => {
@@ -4199,6 +4217,9 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 }
                 if let Some(new) = &new {
                     text.push_str(&sign_in_said(Some(account), new));
+                    if new.always_cc != account.always_cc {
+                        text.push_str(&always_cc_said(new));
+                    }
                 }
                 text.push_str(&rules);
                 text.push_str(&reads);
@@ -4209,7 +4230,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // removed (the command says so), so it isn't said to leave one.
             let only = s.mailbox.placeholder() != Some(account.id)
                 && s.mailbox.accounts.iter().all(|x| x.id == account.id || x.shared_of == Some(account.id));
-            if only { format!("remove the account {a} (the only account: leaves an empty mailbox)") } else { format!("remove the account {a}") }
+            let (events, contacts) = crate::cmd::dav_sync::waiting(s, account.id, None);
+            let waits = match events.saturating_add(contacts) {
+                0 => String::new(),
+                n => format!("; changes that still wait to be sent to its calendar and contacts servers are lost ({n})"),
+            };
+            if only {
+                format!("remove the account {a} (the only account: leaves an empty mailbox){waits}")
+            } else {
+                format!("remove the account {a}{waits}")
+            }
         }
         // The one question for keeping in step with Outlook (#661), which the older ids put too:
         // Microsoft's page, for everything it covers. (`account` read as the window reads it.)
