@@ -164,7 +164,7 @@ fn waits(s: &Session, event: &Event) -> bool {
 pub fn invitation_to_answer(s: &Session, event: Id) -> Option<Id> {
     let meeting = s.mailbox.event(event).filter(|event| waits(s, event))?;
     // (Also one that was filed: an older one left in the Inbox would bring back the time before.)
-    let all = s.mailbox.accounts.iter().flat_map(|account| carrying(s, account.id).take(MAX_LOOKED_AT));
+    let all = s.mailbox.account_rows().into_iter().flat_map(|row| carrying(s, row.id).take(MAX_LOOKED_AT));
     let latest = all.filter_map(|m| {
         let invitation = read(s, &json!({"message": m.id})).ok()?;
         let of_it = invitation.method == "REQUEST" && invitation.own_uid() == meeting.uid && is_genuine(s, &invitation, meeting);
