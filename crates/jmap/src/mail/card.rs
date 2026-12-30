@@ -104,13 +104,14 @@ fn labelled(mut entry: Map<String, Value>, label: &str, phone: bool) -> Map<Stri
         }
     };
     let low = label.trim().to_ascii_lowercase();
+    // (Only MailCraft's own words: `Business` or `Cell` is a label the owner typed, and stays one.)
     let context = match low.as_str() {
-        "work" | "business" => Some("work"),
-        "home" | "private" => Some("private"),
+        "work" => Some("work"),
+        "home" => Some("private"),
         _ => None,
     };
     let feature = match low.as_str() {
-        "mobile" | "cell" if phone => Some("mobile"),
+        "mobile" if phone => Some("mobile"),
         "fax" if phone => Some("fax"),
         _ => None,
     };

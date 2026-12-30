@@ -175,6 +175,20 @@ fn a_relabelled_entry_keeps_the_contexts_and_features_mailcraft_does_not_label_w
 }
 
 #[test]
+fn a_label_of_the_owners_own_comes_back_as_it_was_typed() {
+    let server = ada();
+    let mut values = read(&server).unwrap();
+    for label in ["Business", "Private", "Cell", "Workshop"] {
+        (values.emails[0].label, values.phones[0].label) = (label.into(), label.into());
+        let p = patch(&server, &values, &[ContactField::Emails, ContactField::Phones].into());
+        let mut card = server.clone();
+        (card["emails"], card["phones"]) = (p["emails"].clone(), p["phones"].clone());
+        let back = read(&card).unwrap();
+        assert_eq!((back.emails[0].label.as_str(), back.phones[0].label.as_str()), (label, label));
+    }
+}
+
+#[test]
 fn entries_past_those_read_are_kept_by_a_change_of_the_rest() {
     let mut server = ada();
     let emails: serde_json::Map<String, Value> = (0..70).map(|n| (format!("x{n:02}"), json!({"address": format!("a{n}@example.org")}))).collect();
