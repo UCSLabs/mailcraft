@@ -5107,7 +5107,8 @@ fn month_wheel(app: &mut MailApp, ui: &Ui, frame: &Frame, from: Date, to: Date) 
     if weeks == 0.0 {
         return false;
     }
-    let shown = (from.days_until(to) + 1) / 7;
+    // (The calendar's last week can end before its seventh day.)
+    let shown = (from.days_until(to) + 7) / 7;
     // The last day of the first week: the one in the month in view, for Month to go back to.
     let start = from.add_days(6 - 7 * weeks as i64);
     app.execute("view.month", json!({"weeks": shown.clamp(2, 6), "start": start.iso()})).is_ok()

@@ -94,3 +94,15 @@ fn the_wheel_leaves_a_title_being_typed() {
     let typed = rig.slot().and_then(|slot| slot.text);
     assert_eq!(typed.as_deref(), Some("Dentist"));
 }
+
+#[test]
+fn the_calendars_last_week_counts_as_one_in_view() {
+    let mut rig = Rig::sample();
+    rig.run("view.goToDate", json!({"date": "9999-12-15"}));
+    rig.run("view.month", json!({}));
+    // Five weeks, the last of them cut short by the last day there is.
+    assert_eq!(rig.range(), (d(9999, 11, 28), d(9999, 12, 31)));
+    let over = rig.day("day", d(9999, 12, 15)).unwrap().center();
+    wheel(&mut rig, over, 1.0);
+    assert_eq!(rig.range(), (d(9999, 11, 21), d(9999, 12, 25)));
+}
