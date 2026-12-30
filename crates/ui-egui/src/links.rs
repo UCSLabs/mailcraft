@@ -146,11 +146,15 @@ pub(crate) fn menu(response: &Response, url: &str, rules: &Rules) {
 /// [`menu`], whether or not codes came off: a link of a message, whose right click opens the
 /// message's own menu.
 pub(crate) fn key_menu(response: &Response, url: &str, rules: &Rules) {
-    let clean = rules.clean(url);
     let ctx = &response.ctx;
     let by_key = response.has_focus() && ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::F10) || i.consume_key(Modifiers::NONE, Key::Menu));
     let at_link = response.id.with("menu-by-key");
     let id = Popup::default_response_id(response);
+    // A message may have very many links: nothing is asked of one whose menu isn't wanted.
+    if !by_key && !response.secondary_clicked() && !Popup::is_id_open(ctx, id) && ctx.data(|d| d.get_temp::<bool>(at_link)).is_none() {
+        return;
+    }
+    let clean = rules.clean(url);
     if by_key {
         Popup::open_id(ctx, id);
         ctx.data_mut(|d| d.insert_temp(at_link, true));

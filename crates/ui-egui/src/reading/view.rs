@@ -1064,29 +1064,41 @@ fn key_links(
     flagged: &[String],
     rules: &crate::links::Rules,
 ) {
-    let mut count = 0;
+    let count = std::cell::Cell::new(0);
     for item in &laid.items {
+        if count.get() >= MAX_KEY_LINKS {
+            break;
+        }
         let rect = item.rect.translate(origin.to_vec2());
+        let in_view = ui.clip_rect().intersects(rect);
+        let mut galley = None;
         let mut link = |url: &Arc<str>, name: &str, flagged: bool, range: Option<(&TextItem, std::ops::Range<usize>)>| {
-            if count >= MAX_KEY_LINKS || !mailcraft_html::is_safe_url(url) || mailcraft_html::is_embedded(url) {
+            if !mailcraft_html::is_safe_url(url) || mailcraft_html::is_embedded(url) {
                 return;
             }
-            let id = ui.scope_id().with(("key-link", message, count));
-            count += 1;
+            // (By its address too: one that a new layout puts in its place doesn't have its focus.)
+            let id = ui.scope_id().with(("key-link", message, count.get(), url));
+            count.set(count.get() + 1);
             let ctx = ui.ctx().clone();
-            // Where its text is, a piece for each row; out of view the paragraph's place will do.
-            let near = ui.clip_rect().intersects(rect) || ctx.memory(|m| m.has_focus(id));
-            let mut pieces = vec![rect];
-            if let Some((text, range)) = range.filter(|_| near) {
-                let galley = ctx.fonts_mut(|f| f.layout_job((*text.job).clone()));
-                let at = vec2(rect.min.x + text.anchor, rect.min.y);
-                let rects = char_rects(&galley, &range);
-                if !rects.is_empty() {
-                    pieces = rects.into_iter().map(|r| r.translate(at)).collect();
-                }
+            // Where its text is, a piece for each row.
+            let mut pieces = || {
+                let rects = range.as_ref().map(|(text, range)| {
+                    let galley = galley.get_or_insert_with(|| ctx.fonts_mut(|f| f.layout_job((*text.job).clone())));
+                    let at = vec2(rect.min.x + text.anchor, rect.min.y);
+                    char_rects(galley, range).into_iter().map(|r| r.translate(at)).collect::<Vec<_>>()
+                });
+                rects.filter(|rects| !rects.is_empty()).unwrap_or_else(|| vec![rect])
+            };
+            let whole = |pieces: &[Rect]| pieces.iter().copied().reduce(Rect::union).unwrap_or(rect);
+            // Out of view the paragraph's place will do, until it has the keyboard.
+            let mut at = if in_view { pieces() } else { vec![rect] };
+            let resp = ui.interact(whole(&at), id, Sense::focusable_noninteractive());
+            // (Before its menu, which gives the keyboard back to it on the Enter that chose there.)
+            let focus = resp.has_focus();
+            if focus && !in_view {
+                at = pieces();
             }
-            let place = pieces.iter().copied().reduce(Rect::union).unwrap_or(rect);
-            let resp = ui.interact(place, id, Sense::focusable_noninteractive());
+            let place = whole(&at);
             resp.widget_info(|| {
                 let name = name.trim();
                 let name = if name.is_empty() { clipped(url, TIP_ADDRESS) } else { clipped(name, TIP_NOTE) };
@@ -1104,7 +1116,6 @@ fn key_links(
             crate::links::key_menu(&resp, url, rules);
             // (Held down, Enter opens it once.)
             let enter = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Enter, pressed: true, repeat: false, modifiers, .. } if modifiers.is_none());
-            let focus = resp.has_focus();
             let asked = ui.input(|i| (focus && i.events.iter().any(enter)) || i.has_accesskit_action_request(id, egui::accesskit::Action::Click));
             if asked {
                 follow(&ctx, url, rules);
@@ -1115,7 +1126,7 @@ fn key_links(
             if resp.gained_focus() {
                 ui.scroll_to_rect(place.expand(4.0), None);
             }
-            for piece in &pieces {
+            for piece in &at {
                 ui.painter().rect_stroke(piece.expand(1.5), 3.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Outside);
             }
             if ui.clip_rect().intersects(place) && !egui::Popup::is_any_open(&ctx) {
@@ -1128,7 +1139,7 @@ fn key_links(
         match &item.kind {
             ItemKind::Text(text) => {
                 let mut spans = text.links.iter().peekable();
-                while let Some(first) = spans.next() {
+                while let Some(first) = spans.next().filter(|_| count.get() < MAX_KEY_LINKS) {
                     // One link cut into spans (a word of it in bold) is one stop.
                     let (mut range, mut marked) = (first.range.clone(), is_flagged(first, flagged));
                     while let Some(next) = spans.next_if(|next| next.url == first.url && next.range.start == range.end) {

@@ -111,7 +111,13 @@ fn the_menu_key_opens_the_links_menu_and_the_link_has_the_keyboard_again_after()
         assert!(harness.query_by_label("Copy Original Link").is_some());
         // The first item has the keyboard: Enter copies the address, without its codes.
         harness.event(egui::Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
-        assert_eq!(copied_within(&mut harness, 3).as_deref(), Some(CLEAN));
+        let mut asked = Vec::new();
+        for _ in 0..3 {
+            harness.step();
+            asked.extend(harness.output().platform_output.commands.iter().cloned());
+        }
+        // (And that alone: the Enter that chose it doesn't open the link too.)
+        assert!(matches!(asked.as_slice(), [egui::OutputCommand::CopyText(text)] if text == CLEAN), "{asked:?}");
         harness.event(egui::Event::Key { key: Key::Enter, physical_key: None, pressed: false, repeat: false, modifiers: egui::Modifiers::NONE });
         harness.run_steps(3);
         assert!(harness.query_by_label("Copy Original Link").is_none());
@@ -121,4 +127,26 @@ fn the_menu_key_opens_the_links_menu_and_the_link_has_the_keyboard_again_after()
     tab_to(&mut harness, "Write to us");
     press(&mut harness, Key::F10, egui::Modifiers::SHIFT);
     assert!(harness.query_by_label("Copy Link Address").is_some() && harness.query_by_label("Copy Original Link").is_none());
+}
+
+/// A link far down a paragraph taller than the pane comes into view itself, not the paragraph's
+/// beginning.
+#[test]
+fn a_link_low_in_a_long_paragraph_is_scrolled_to() {
+    let mut m = web_message(0, "offers@shop.example", "Offer", &[]);
+    m.body.html = Some(format!(
+        "<p><a href=\"https://shop.example/first\">First</a></p>{}<p>{} <a href=\"https://shop.example/low\">Low down</a></p>{}",
+        "<p>More text.</p>".repeat(40),
+        "word ".repeat(700),
+        "<p>More text.</p>".repeat(40)
+    ));
+    let (app, ids) = app_with(vec![m]);
+    let mut harness = window(app, (900.0, 500.0));
+    select(&mut harness, ids[0]);
+    tab_to(&mut harness, "First");
+    press(&mut harness, Key::Tab, egui::Modifiers::NONE);
+    assert!(focused(&harness, "Low down"));
+    harness.run_steps(40);
+    let low = harness.get_by_role_and_label(egui::Role::Link, "Low down").rect();
+    assert!(low.height() < 40.0 && low.min.y > 60.0 && low.max.y < 500.0, "{low:?}");
 }
