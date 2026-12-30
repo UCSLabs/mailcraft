@@ -162,6 +162,9 @@ fn a_result_beyond_the_caps_is_refused() {
         ("a long folder id", Box::new(|r| r.folders.as_mut().unwrap().changed[0].id = long_id.clone())),
         ("too many of the server's own folders", Box::new(|r| r.folders.as_mut().unwrap().well_known = vec!["F".into(); MAX_LISTED_FOLDERS + 1])),
         ("a long id of the server's own folder", Box::new(|r| r.folders.as_mut().unwrap().well_known = vec![long_id.clone()])),
+        ("too many folders only named", Box::new(|r| r.folders.as_mut().unwrap().named_only = vec!["F".into(); MAX_LISTED_FOLDERS + 1])),
+        ("a long id of a folder only named", Box::new(|r| r.folders.as_mut().unwrap().named_only = vec![long_id.clone()])),
+        ("an empty id of a folder only named", Box::new(|r| r.folders.as_mut().unwrap().named_only = vec![String::new()])),
         ("a long folder name", Box::new(|r| r.folders.as_mut().unwrap().changed[0].name = "x".repeat(5000))),
         ("too many problems", Box::new(|r| r.errors = vec!["e".into(); MAX_EWS_ERRORS + 1])),
         ("a long problem", Box::new(|r| r.errors[0] = "e".repeat(MAX_EWS_ERROR + 1))),
@@ -174,9 +177,10 @@ fn a_result_beyond_the_caps_is_refused() {
         ("a long id of a copy taken", Box::new(|r| r.cleared[0].taken = vec![long_id.clone()])),
         ("too many sends held unsigned", Box::new(|r| r.unsigned = vec![crate::signing::Unsigned::default(); MAX_EWS_PAGE_MESSAGES + 1])),
     ];
-    // (A sound look is taken in.)
+    // (A sound look is taken in, and as many folders only named as may be.)
     let mut sound = whole_result();
     sound.cleared = vec![cleared()];
+    sound.folders.as_mut().unwrap().named_only = vec!["F2".into(); MAX_LISTED_FOLDERS];
     assert_eq!(sound.check(), Ok(()));
     for (what, change) in refused {
         let mut r = whole_result();
@@ -252,4 +256,16 @@ fn absorbing_keeps_the_sends_held_unsigned() {
     let mut all = EwsMailResult { unsigned: vec![held(1)], ..Default::default() };
     all.absorb(EwsMailResult { unsigned: vec![held(2)], ..Default::default() });
     assert_eq!(all.unsigned, vec![held(1), held(2)]);
+}
+
+/// That a folder list is one in part (#3144) stays said whatever pieces come before or after it.
+#[test]
+fn a_folder_list_in_part_stays_so_with_the_other_pieces() {
+    let list = |in_part| EwsMailResult { folders: Some(EwsFolderDeltas { in_part, ..Default::default() }), ..Default::default() };
+    for order in [[true, false], [false, true]] {
+        let mut all = EwsMailResult::default();
+        order.into_iter().for_each(|in_part| all.absorb(list(in_part)));
+        all.absorb(EwsMailResult::default());
+        assert!(all.folders.unwrap().in_part, "{order:?}");
+    }
 }

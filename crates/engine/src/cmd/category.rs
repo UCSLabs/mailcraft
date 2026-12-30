@@ -10,7 +10,7 @@
 
 use mailcraft_model::outlook_colors::{OUTLOOK_COLORS, outlook_preset};
 use mailcraft_model::sync::same_category;
-use mailcraft_model::{GREY_CATEGORY, Id, Mailbox, Rgb, category_key, remote::category_name};
+use mailcraft_model::{GREY_CATEGORY, Id, MAX_MADE_CATEGORIES, Mailbox, Rgb, category_key, remote::category_name};
 use serde_json::{Value, json};
 
 use super::{bad, done};
@@ -40,9 +40,6 @@ pub fn list_account(s: &Session, v: &Value) -> Result<Id, CmdError> {
         Some(_) => s.mailbox.account(p::req_id(v, "account")?).map(|a| a.id).ok_or_else(|| bad("`account` isn't an account")),
     }
 }
-
-/// Most categories the owner makes on one list.
-const MAX_MADE: usize = 200;
 
 fn set(s: &mut Session, v: &Value) -> CmdResult {
     let color = Rgb::parse(p::req_str(v, "color")?).ok_or_else(|| bad("`color` looks like #2E8B57"))?;
@@ -178,7 +175,7 @@ fn check_room(s: &Session, account: Id) -> Result<(), CmdError> {
 }
 
 fn room_in(mb: &Mailbox, account: Id) -> Result<(), CmdError> {
-    if mb.categories_read_only(account).is_none() && mb.categories_of(account).len() >= MAX_MADE {
+    if mb.categories_read_only(account).is_none() && mb.categories_of(account).len() >= MAX_MADE_CATEGORIES {
         return Err(super::fail("there are too many categories"));
     }
     Ok(())
@@ -251,17 +248,18 @@ fn tell_events(s: &mut Session, before: &[mailcraft_model::Event]) -> Result<(),
 
 /// Whether a change of `e`'s categories goes to its server ([`tell_events`]): its calendar may be
 /// changed there, and isn't a shared mailbox's. A calendar server's (#209 D6) only while
-/// changes go up ([`Session::dav_writes_on`]) and for what may change there from here: a series or a meeting keeps the old
+/// changes go up ([`Session::sends_calendar_changes`]) and for what may change there from here: a meeting keeps the old
 /// name on the server, as on a calendar this account may only read.
 pub(crate) fn told(s: &Session, e: &mailcraft_model::Event) -> bool {
     let mb = &s.mailbox;
     let shared = mb.calendar(e.calendar).and_then(|c| mb.account(c.origin.account)).is_some_and(|a| a.is_shared());
-    let dav = s.dav_writes_on()
+    let dav = s.sends_calendar_changes(e.origin.account)
         && super::remote::dav_addable(mb, e.calendar)
         && super::remote::dav_changeable(e, e).is_ok()
         // (Nor for one whose categories may not all be here: it keeps the old name there, too.)
         && !mailcraft_model::dav_down::categories_cut(e)
-        && super::remote::dav_shown(s, e).is_ok();
+        && super::remote::dav_shown(s, e).is_ok()
+        && !super::dav_sync::untagged(s, e);
     !shared && (super::remote::writable(mb, e.calendar).is_ok() || dav)
 }
 
