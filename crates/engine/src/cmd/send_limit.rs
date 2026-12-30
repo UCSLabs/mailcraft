@@ -57,7 +57,8 @@ pub struct OverLimit {
 #[derive(Debug, Default)]
 pub struct FileSizes(Vec<FileSize>);
 
-/// One of [`FileSizes`]: a file, and its size in a message that will be signed or won't.
+/// One of [`FileSizes`]: a file, and its size in a message that will be signed or Encrypted, or
+/// won't (`signing`: both are written so that no server on the way changes them).
 #[derive(Debug)]
 struct FileSize {
     data: Weak<Vec<u8>>,
@@ -87,7 +88,8 @@ impl FileSizes {
 }
 
 /// How many octets `message` is as it is sent: written without its files' bytes, which are counted
-/// as they will be encoded.
+/// as they will be encoded; with `signing` in the form a signature and Encrypt are made over, with
+/// the header fields it has as it goes.
 fn sent_size(message: Message, sizes: &mut FileSizes, signing: bool) -> u64 {
     let mut files = 0u64;
     let attachments = message.attachments.into_iter().map(|a| {
@@ -101,8 +103,14 @@ fn sent_size(message: Message, sizes: &mut FileSizes, signing: bool) -> u64 {
     let attachments = attachments.collect();
     let rest = Message { attachments, ..message };
     let offset_minutes = mailcraft_time::local_offset_minutes(rest.date);
-    let rest = mailcraft_mime_model::write_to_send(&rest, &mailcraft_mime::WriteOptions { include_bcc: false, offset_minutes });
-    files.saturating_add(rest.len() as u64)
+    let written = mailcraft_mime_model::write_to_send(&rest, &mailcraft_mime::WriteOptions { include_bcc: false, offset_minutes });
+    let rest = if signing {
+        let fields = written.windows(4).position(|w| w == b"\r\n\r\n").unwrap_or(0);
+        fields.saturating_add(mailcraft_mime_model::signable(&rest).len())
+    } else {
+        written.len()
+    };
+    files.saturating_add(rest as u64)
 }
 
 /// How many octets a message of `size` is once it is Encrypted, to 1% and a few KB: base64 once
@@ -130,12 +138,13 @@ pub fn over_limit(s: &Session, c: &Compose, sizes: &mut FileSizes) -> OverLimit 
     }
     let Some(message) = super::compose::to_measure(s, c) else { return none() };
     sizes.tidy();
-    // (An attached message may have to go in base64 then.)
-    let signing = s.mailbox.account(account).is_some_and(|a| a.signing.signs(c.sign));
     let encrypted = match will_encrypt(s, c) {
         Will::Encrypted { to, .. } => Some(to.format),
         _ => None,
     };
+    // (An attached message may have to go in base64 then, and text as quoted-printable: Encrypt takes
+    // the message in the same form a signature does.)
+    let signing = encrypted.is_some() || s.mailbox.account(account).is_some_and(|a| a.signing.signs(c.sign));
     let sent = |size: u64| encrypted.map_or(size, |format| encrypted_size(format, size));
     // (What a server says of files is of files it can see: encrypted, there are none.)
     let files_limit = limits.attachments.filter(|_| encrypted.is_none());

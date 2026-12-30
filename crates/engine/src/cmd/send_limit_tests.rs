@@ -288,6 +288,44 @@ fn an_attached_message_is_measured_as_the_signed_message_carries_it() {
     }
 }
 
+/// The text is measured in the form it is signed in too, beside a small file.
+#[test]
+fn the_text_is_measured_as_it_is_signed() {
+    let (mut s, id) = session();
+    says(&mut s, id, 150 * KB);
+    write(&mut s, id, &[KB]);
+    s.run("compose.formatPlain", &json!({})).unwrap();
+    s.run("compose.set", &json!({"body": "From here.\n".repeat(12000)})).unwrap();
+    for (sign, over) in [(false, false), (true, true)] {
+        s.compose.as_mut().unwrap().sign = Some(sign);
+        assert_eq!(marked(&s), (vec![false], over), "signed: {sign}");
+    }
+    // To the few octets of the content's own fields.
+    let c = s.compose.as_ref().unwrap();
+    let message = super::compose::to_measure(&s, c).unwrap();
+    let signed = mailcraft_mime_model::signable(&message).len() as u64;
+    let found = over(&s).together.unwrap().size;
+    assert!(found > signed && found - signed < KB as u64, "{found} for {signed} and the fields");
+}
+
+/// Encrypt takes the message in the form a signature does, signed or not.
+#[test]
+fn an_attached_message_is_measured_as_the_encrypted_message_carries_it() {
+    let (mut s, id) = session();
+    s.clock.now = Some(1_900_000_000);
+    let maya = include_bytes!("../../../smime/testdata/maya.enc.der");
+    s.run("keys.import", &json!({"data": mailcraft_charset::base64::STANDARD.encode(maya)})).unwrap();
+    says(&mut s, id, 150 * KB);
+    write(&mut s, id, &[]);
+    let eml = "Subject: Rota\r\n\r\n".to_string() + &"From here on, a line. \r\n".repeat(4000);
+    attach(&mut s, Attachment::new("rota.eml", "message/rfc822", eml.into_bytes()));
+    assert_eq!(marked(&s), (vec![false], false), "in the clear");
+    let c = s.compose.as_mut().unwrap();
+    (c.sign, c.encrypt) = (Some(false), Some(true));
+    let over = over(&s).files[0].unwrap();
+    assert!((175 * KB as u64..185 * KB as u64).contains(&over.size), "base64 twice: {over:?}");
+}
+
 #[test]
 fn a_file_found_before_is_not_read_through_again_and_is_not_held() {
     let mut sizes = FileSizes::default();
