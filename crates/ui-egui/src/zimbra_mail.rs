@@ -255,6 +255,8 @@ impl MailApp {
             self.passwords.insert(account, typed.into());
         }
         let code = p.get("code").and_then(Value::as_str).map(str::trim).filter(|code| !code.is_empty()).map(Secret::new);
+        // A new run answers the code's question itself, whoever started it.
+        self.zimbra_code_wanted.remove(&account);
         // The owner asked: a password turned down before is tried again.
         if !quiet {
             self.jmap_refused.remove(&account);
@@ -415,9 +417,11 @@ impl MailApp {
             } else if code_needed && its_own {
                 // A second step: the code is asked for, once, and only after a run the owner asked
                 // for (a quiet one's `code_needed` already reached the window with the problems);
-                // no round by itself tries again.
+                // no round by itself tries again. The panel's row offers the question as a
+                // button either way.
                 self.zimbra_sessions.remove(&account);
                 self.jmap_refused.insert(account);
+                self.zimbra_code_wanted.insert(account);
                 if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
                     let key = Self::secret_key("trust", a);
                     store.delete(&key);

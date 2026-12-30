@@ -2866,6 +2866,10 @@ pub struct MailApp {
     /// `jmap_refused`, which a run that stopped at a certificate is put in too: only these are
     /// said to be turned down ([`MailApp::ews_turned_down`]). Cleared with `jmap_refused`.
     ews_refused: std::collections::HashSet<Id>,
+    /// Zimbra accounts whose run ended wanting the code of the owner's authenticator app:
+    /// the Send/Receive panel's row offers the question for them as a button. Set with the
+    /// `jmap_refused` mark such a run leaves, and cleared with it and when a next run starts.
+    zimbra_code_wanted: std::collections::HashSet<Id>,
     control_rx: Option<Receiver<ControlRequest>>,
     shot_token: u64,
     queued_shots: Vec<(u64, f64, u32)>,
@@ -3284,6 +3288,7 @@ impl MailApp {
             sync_outgoing_password: None,
             sync_outbox_left: false,
             jmap_refused: Default::default(),
+            zimbra_code_wanted: Default::default(),
             ews_refused: Default::default(),
             control_rx: None,
             shot_token: 0,
@@ -4198,6 +4203,7 @@ impl MailApp {
             self.revoke_own_sign_in(&gone);
             self.tokens.remove(&account);
             self.jmap_refused.remove(&account);
+            self.zimbra_code_wanted.remove(&account);
             self.ews_refused.remove(&account);
             self.ews_unreadable.remove(&account);
             self.ews_carried.remove(&account);
@@ -4249,6 +4255,7 @@ impl MailApp {
                 self.graph_tokens.remove(&before.id);
                 self.forget_favorites(before.id);
                 self.jmap_refused.remove(&before.id);
+                self.zimbra_code_wanted.remove(&before.id);
                 self.ews_refused.remove(&before.id);
                 self.ews_signed_in.remove(&before.id);
                 self.ews_certificate.remove(&before.id);
@@ -4283,6 +4290,7 @@ impl MailApp {
                     self.tokens.remove(&account);
                     self.graph_tokens.remove(&account);
                     self.jmap_refused.remove(&account);
+                    self.zimbra_code_wanted.remove(&account);
                     self.ews_refused.remove(&account);
                 } else if now.as_ref().is_none_or(|[_, _, smtp]| *smtp != was_smtp) {
                     self.outgoing_passwords.remove(&account);
@@ -6426,6 +6434,7 @@ impl MailApp {
             // (Whose grant each account's sign-in was: another mailbox may reuse the ids.)
             self.signed_in_grant.clear();
             self.jmap_refused.clear();
+            self.zimbra_code_wanted.clear();
             // (Typed for the old mailbox's accounts, whose ids another mailbox may reuse.)
             self.client_secrets.clear();
             self.ews_refused.clear();

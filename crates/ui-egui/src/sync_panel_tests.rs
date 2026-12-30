@@ -681,7 +681,8 @@ fn a_row_says_how_long_it_took_and_each_phase() {
     timings.add(SyncPhase::Sending, 400, 2);
     timings.add(SyncPhase::Folders, 1_200, 4);
     timings.add(SyncPhase::NewMail, 33_000, 25);
-    let row = |run: AccountRun| Row { account: 1, name: "A".into(), run: Some(run), problems: Vec::new(), full: None, paused: false };
+    let row =
+        |run: AccountRun| Row { account: 1, name: "A".into(), run: Some(run), problems: Vec::new(), full: None, paused: false, code_wanted: false };
     let done = row(AccountRun { state: RunState::Done, new: 34, timings: timings.clone(), ..Default::default() });
     assert_eq!(done.line(), "Done: 34 new · 35 s");
     assert_eq!(done.phases_line().as_deref(), Some("Sending 0.4 s · Folders 1.2 s · New mail 33 s"));
@@ -730,6 +731,7 @@ fn a_row_says_where_it_is_in_one_line() {
         problems: vec!["x".into(); problems],
         full: None,
         paused: false,
+        code_wanted: false,
     };
     let running = |phase, folder: &str, done, total| AccountRun {
         state: RunState::Running,
@@ -752,7 +754,7 @@ fn a_row_says_where_it_is_in_one_line() {
     assert_eq!(row(done(0, 0), 0).line(), "Done: up to date");
     assert_eq!(row(done(3, 0), 1).line(), "1 problem");
     assert_eq!(row(AccountRun { state: RunState::Stopped, new: 4, ..Default::default() }, 0).line(), "Stopped");
-    let none = Row { account: 1, name: "A".into(), run: None, problems: vec!["x".into(); 2], full: None, paused: false };
+    let none = Row { account: 1, name: "A".into(), run: None, problems: vec!["x".into(); 2], full: None, paused: false, code_wanted: false };
     assert_eq!((none.line(), none.full_line()), ("2 problems".to_string(), None));
     assert_eq!(row(AccountRun { state: RunState::Skipped, ..Default::default() }, 1).line(), "Skipped");
     // Full messages, while some are still to be fetched; paused by Stop.
