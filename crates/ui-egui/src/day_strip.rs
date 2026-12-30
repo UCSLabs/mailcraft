@@ -4,7 +4,7 @@
 //! meeting, and where in it a time is. Propose New Time and an invitation in the reading pane each
 //! put their own items on it.
 
-use egui::{Align2, Painter, Rect, Stroke, StrokeKind, Ui, pos2};
+use egui::{Painter, Rect, Stroke, StrokeKind, Ui, pos2};
 use mailcraft_time::{Date, DateTime};
 
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
@@ -30,7 +30,7 @@ pub(crate) struct DayStrip {
 impl DayStrip {
     /// Draw it in `rect`, headed `heading`, with the hours from the one before a meeting that is
     /// from `starts` to `ends` ([`minutes_from`]) to the one after it: three at least, `most` at most.
-    /// `hours_w` is the width of the column that names them.
+    /// `hours_w` is the least width of the column that names them: some languages need more.
     pub(crate) fn paint(ui: &Ui, rect: Rect, heading: &str, (starts, ends): (i64, i64), most: i64, hours_w: f32, t: &Tokens, twelve: bool) -> Self {
         let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         p.rect(rect, 4.0, t.surface, Stroke::new(1.0, t.border), StrokeKind::Inside);
@@ -40,6 +40,12 @@ impl DayStrip {
         let grid = Rect::from_min_max(pos2(rect.min.x, head.max.y), rect.max);
         let first = (starts.div_euclid(60) - 1).clamp(0, 24 - most);
         let last = ((ends + 59).div_euclid(60) + 1).clamp(first + 3, first + most).min(24);
+        let named = |hour: i64| {
+            let label = crate::dates::time(u8::try_from(hour).unwrap_or(0), 0, twelve);
+            p.layout_no_wrap(label, regular(10.0), t.text_dim)
+        };
+        let names: Vec<_> = (first..last).map(|hour| (hour, named(hour))).collect();
+        let hours_w = names.iter().fold(hours_w, |w, (_, name)| w.max((name.size().x + 10.0).ceil()));
         let strip = DayStrip {
             painter: p,
             lane: Rect::from_min_max(pos2(grid.min.x + hours_w + 2.0, grid.min.y), pos2(grid.max.x - 3.0, grid.max.y)),
@@ -48,13 +54,12 @@ impl DayStrip {
             per_minute: grid.height() / ((last - first) * 60) as f32,
         };
         let p = &strip.painter;
-        for hour in first..last {
+        for (hour, name) in names {
             let y = strip.y_of(hour * 60);
             if hour > first {
                 p.line_segment([pos2(grid.min.x, y), pos2(grid.max.x, y)], Stroke::new(1.0, t.border));
             }
-            let label = crate::dates::time(u8::try_from(hour).unwrap_or(0), 0, twelve);
-            p.text(pos2(grid.min.x + hours_w - 6.0, y + 2.0), Align2::RIGHT_TOP, label, regular(10.0), t.text_dim);
+            p.galley(pos2(grid.min.x + hours_w - 6.0 - name.size().x, y + 2.0), name, t.text_dim);
         }
         p.line_segment([pos2(grid.min.x + hours_w, grid.min.y), pos2(grid.min.x + hours_w, grid.max.y)], Stroke::new(1.0, t.border));
         strip

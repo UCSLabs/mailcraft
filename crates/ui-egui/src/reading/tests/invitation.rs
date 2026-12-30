@@ -1294,6 +1294,30 @@ fn a_message_that_proposes_another_time_offers_to_take_it_up() {
     assert!(hit(&harness, "invitationAcceptProposal", request).is_none() && hit(&harness, "invitationProposals", request).is_none());
 }
 
+/// The hours beside an invitation are whole where the language needs more room for them.
+#[test]
+fn a_long_hour_beside_an_invitation_is_not_cut() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let morning = Meeting { start: "DTSTART:20261015T100000Z", end: "DTEND:20261015T110000Z", ..Default::default() };
+    for (lang, end) in [("es", "m."), ("cs", "p."), ("nl", ".m."), ("en", "M")] {
+        let (mut app, _, ids) = mail_app(vec![morning.mail()]);
+        app.execute("ui.language", json!({"language": lang})).unwrap();
+        app.execute("file.options", json!({"clock": "12"})).unwrap();
+        let mut harness = window(app, (1500.0, 900.0));
+        select(&mut harness, ids[0]);
+        let hour = |shape: &egui::epaint::ClippedShape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text().starts_with("10:00") && text.galley.text().ends_with(end) => {
+                Some((text.pos.x + text.galley.rect.min.x, shape.clip_rect.min.x))
+            }
+            _ => None,
+        };
+        // (The one in the picture: the meeting's own time says more.)
+        let hours: Vec<(f32, f32)> = harness.output().shapes.iter().filter_map(hour).collect();
+        assert!(!hours.is_empty(), "{lang}");
+        assert!(hours.iter().all(|(left, clip)| left > clip), "{lang}: {hours:?}");
+    }
+}
+
 /// The hours of the picture of the day are written as times are everywhere else: in the owner's
 /// language on a 12-hour clock, not with an English AM and PM.
 #[test]
