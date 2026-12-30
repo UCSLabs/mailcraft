@@ -5649,6 +5649,12 @@ msgstr "Color personalizado"
 msgid "Custom dictionary"
 msgstr "Diccionario personalizado"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Custom label"
+msgstr "Etiqueta personalizada"
+
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -37200,16 +37206,3 @@ msgstr "−Líneas"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "No se pudieron arrastrar fuera de la ventana algunos mensajes: los que no están descargados por completo y los que pasan de los primeros 20. Guárdelos con Guardar mensaje como."
 
-
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Custom label"
-msgstr "Etiqueta personalizada"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "{name} stays at the top of its account's folders"
-msgstr "{name} se queda arriba en las carpetas de la cuenta"

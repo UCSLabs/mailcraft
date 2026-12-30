@@ -5668,6 +5668,12 @@ msgstr "Barva po meri"
 msgid "Custom dictionary"
 msgstr "Slovar po meri"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Custom label"
+msgstr "Oznaka po meri"
+
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -37524,16 +37530,3 @@ msgstr "−Vrstice"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Nekaterih sporočil ni bilo mogoče povleči iz okna: tistih, ki niso v celoti prenesena, in vseh po prvih 20. Shranite jih z ukazom Shrani sporočilo kot."
 
-
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Custom label"
-msgstr "Oznaka po meri"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "{name} stays at the top of its account's folders"
-msgstr "{name} ostane na vrhu map svojega računa"

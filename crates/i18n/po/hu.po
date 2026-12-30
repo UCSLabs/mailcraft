@@ -5649,6 +5649,12 @@ msgstr "Egyéni szín"
 msgid "Custom dictionary"
 msgstr "Egyéni szótár"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Custom label"
+msgstr "Egyéni címke"
+
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -37044,16 +37050,3 @@ msgstr "−Sorok"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Néhány üzenetet nem lehetett kihúzni az ablakból: azokat, amelyek nincsenek teljesen letöltve, és az első 20 utániakat. Ezeket az Üzenet mentése másként paranccsal mentse."
 
-
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Custom label"
-msgstr "Egyéni címke"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "{name} stays at the top of its account's folders"
-msgstr "{name} a fiók mappáinak tetején marad"

@@ -5441,6 +5441,12 @@ msgstr "Eigene Farbe"
 msgid "Custom dictionary"
 msgstr "Eigenes Wörterbuch"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Custom label"
+msgstr "Eigene Bezeichnung"
+
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -34890,16 +34896,3 @@ msgstr "−Zeilen"
 #~ msgid "details is true or false"
 #~ msgstr "details ist true oder false"
 
-
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Custom label"
-msgstr "Eigene Bezeichnung"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "{name} stays at the top of its account's folders"
-msgstr "{name} bleibt oben in den Ordnern des Kontos"

@@ -5657,6 +5657,12 @@ msgstr "Özel renk"
 msgid "Custom dictionary"
 msgstr "Özel sözlük"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Custom label"
+msgstr "Özel etiket"
+
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -36795,16 +36801,3 @@ msgstr "−Satır"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Bazı iletiler pencerenin dışına sürüklenemedi: tamamen indirilmemiş olanlar ve ilk 20’den sonrakiler. Bunları İletiyi Farklı Kaydet ile kaydedin."
 
-
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Custom label"
-msgstr "Özel etiket"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "{name} stays at the top of its account's folders"
-msgstr "{name} hesabın klasörlerinin en üstünde kalır"
