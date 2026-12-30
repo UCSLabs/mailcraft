@@ -45,7 +45,7 @@ pub(crate) fn saved_event(s: &Session, e: &Event, offset_at: &dyn Fn(Timestamp) 
 pub(crate) fn numbered_title(e: &Event) -> String {
     // (A changed day of a series has the series' and its day: `<uid>#<day>`.)
     let uid = e.uid.split_once('#').map_or(e.uid.as_str(), |(series, _)| series);
-    mailcraft_ical::unnamed_event(uid).map_or_else(String::new, |_| tidy_title(&e.title))
+    mailcraft_ical::unnamed_event(uid).map_or_else(String::new, |_| tidy_title(&as_written(&e.title)))
 }
 
 fn take<T: PartialEq>(out: &mut T, new: T, was: &T) {
@@ -168,7 +168,7 @@ fn replace(have: &mut Task, t: Task) {
     }
 }
 
-/// The title of a to-do as a file gives it back: every line break the same, and without the characters that
+/// A title as a file gives it back: every line break the same, and without the characters that
 /// aren't written.
 fn as_written(title: &str) -> String {
     title.replace("\r\n", "\n").replace('\r', "\n").replace(|c: char| c.is_control() && !matches!(c, '\t' | '\n'), "")

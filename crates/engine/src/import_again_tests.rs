@@ -236,11 +236,13 @@ fn an_event_with_a_number_is_known_by_its_title_as_it_comes_in() {
     assert_eq!(import(&mut s, &file), (0, 0));
     let id = *s.mailbox.events.keys().next().unwrap();
     assert!(s.mailbox.event(id).unwrap().uid.starts_with("mailcraft-"));
-    s.run("calendar.edit", &json!({"id": id, "title": "Lunch\twith Bo"})).unwrap();
-    let before = all(&s);
-    let file = saved(&mut s);
-    assert_eq!(import(&mut s, &file), (1, 0));
-    assert_eq!(all(&s), before);
+    for title in ["Lunch\twith Bo", "Lunch \u{7}with Bo", " Lunch with\u{7} "] {
+        s.run("calendar.edit", &json!({"id": id, "title": title})).unwrap();
+        let before = all(&s);
+        let file = saved(&mut s);
+        assert_eq!(import(&mut s, &file), (1, 0), "{title:?}");
+        assert_eq!(all(&s), before);
+    }
     let day = "BEGIN:VEVENT\nUID:mailcraft-5@mailcraft.local\nRECURRENCE-ID:20261023T090000\nDTSTART:20261023T100000\nSUMMARY:Stand-up\nEND:VEVENT\n";
     let mut s = empty();
     assert_eq!(import_text(&mut s, day), (0, 0));
