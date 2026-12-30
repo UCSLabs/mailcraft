@@ -31,6 +31,12 @@ fn file_info_names_a_zimbra_accounts_server_and_why_it_waits() {
     a.session.zimbra = true;
     let card = crate::backstage::account_detail(&a, a.session.mailbox.account(id).unwrap());
     assert_eq!(card, "Zimbra zimbra.example.org");
+    // A certificate the system doesn't trust is named — there is no page to decide about it yet.
+    a.ews_certificate.insert(id, "untrusted".into());
+    let card = crate::backstage::account_detail(&a, a.session.mailbox.account(id).unwrap());
+    assert_eq!(card, "Zimbra zimbra.example.org · the server's certificate isn't trusted by this computer");
+    a.ews_certificate.remove(&id);
+
     a.session.mailbox.account_mut(id).unwrap().zimbra = Some(ZimbraServer { url: "http://elsewhere.example/".into(), ..Default::default() });
     let card = crate::backstage::account_detail(&a, a.session.mailbox.account(id).unwrap());
     assert_eq!(card, "Zimbra · no usable server address");
@@ -43,7 +49,7 @@ fn forgetting_the_trusted_device_takes_the_kept_token_and_the_sessions_sign_in()
     // As a sign-in that brought a trusted-device token left it: kept under the account's own
     // name (the token and the device id, a line each), and this session's sign-in token.
     a.secret_cache.insert(MailApp::secret_key("trust", &account), "tok-1\ndevice-1".into());
-    a.zimbra_sessions.insert(id, ("sess-1".into(), mailcraft_time::now() as u64 + 3_600));
+    a.zimbra_sessions.insert(id, (mailcraft_model::secret::Secret::new("sess-1"), mailcraft_time::now() as u64 + 3_600));
     assert!(a.zimbra_trusted(id).is_some());
 
     let said = a.execute("ui.forgetZimbraTrust", json!({"id": id})).unwrap();
@@ -52,7 +58,7 @@ fn forgetting_the_trusted_device_takes_the_kept_token_and_the_sessions_sign_in()
     assert!(!a.zimbra_sessions.contains_key(&id));
     // The password stays: only the trust was the owner's to take back.
     a.passwords.insert(id, "kept".into());
-    assert_eq!(a.passwords.get(&id).map(String::as_str), Some("kept"));
+    assert_eq!(a.passwords.get(&id).map(|s| s.as_str()), Some("kept"));
 
     // Once forgotten there is nothing to forget; a second ask answers so.
     assert_eq!(a.execute("ui.forgetZimbraTrust", json!({"id": id})).unwrap()["forgotten"], json!(false));

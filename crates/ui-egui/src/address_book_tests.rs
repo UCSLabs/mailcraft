@@ -91,6 +91,7 @@ fn window_downloading(hold: bool, list: Option<Vec<DirectoryPerson>>, endless: b
                         sequence: 3,
                         people: people.iter().cloned().map(std::sync::Arc::new).collect(),
                         more: false,
+                        own_addresses: None,
                     }),
                     ..Default::default()
                 },
@@ -239,7 +240,7 @@ fn a_password_typed_meanwhile_is_kept_when_the_one_before_is_turned_down() {
     assert!(app.address_book.as_ref().unwrap().searching());
     app.passwords.insert(account, "a newer invented password".into());
     app.poll_address_book(&ctx);
-    assert_eq!(app.passwords.get(&account).map(String::as_str), Some("a newer invented password"));
+    assert_eq!(app.passwords.get(&account).map(|s| s.as_str()), Some("a newer invented password"));
     assert!(!app.jmap_refused.contains(&account));
 }
 
@@ -348,7 +349,9 @@ fn people_shows_the_address_list_and_a_click_shows_the_card() {
     }
     h.run_steps(3);
     assert_eq!(h.state().address_book.as_ref().and_then(|b| b.chosen()).map(|p| p.name.clone()).as_deref(), Some("Ada Byron"));
-    h.get_by_label("Email");
+    // Drawn as the button beside it is, an icon and a text (#3457).
+    let (email, add) = (h.get_by_label("Email").rect(), h.get_by_label("Add to Contacts").rect());
+    assert_eq!(email.y_range(), add.y_range());
     // Back to the contacts, through the choice at the top of the list.
     h.state_mut().run("view.peopleAccount", json!({"value": "all"})).unwrap();
     h.run_steps(3);
@@ -618,8 +621,13 @@ fn an_unchanged_list_is_kept_without_downloading_it_again() {
         let result = if job.request.address_list_held == Some(3) {
             EwsResolveResult { address_list_unchanged: true, ..Default::default() }
         } else {
-            let list =
-                EwsAddressList { name: "Address list".into(), sequence: 3, people: people.iter().cloned().map(Arc::new).collect(), more: false };
+            let list = EwsAddressList {
+                name: "Address list".into(),
+                sequence: 3,
+                people: people.iter().cloned().map(Arc::new).collect(),
+                more: false,
+                own_addresses: None,
+            };
             EwsResolveResult { address_list: Some(list), ..Default::default() }
         };
         tx.send(result).unwrap();
@@ -858,4 +866,13 @@ fn certificates_are_shown_and_go_onto_the_contacts_card() {
     let contact = h.state().session.mailbox.contacts.values().next().cloned().unwrap();
     let keys: Vec<&[u8]> = contact.keys.iter().map(|k| k.data.as_slice()).collect();
     assert_eq!(keys, [alice]);
+}
+
+/// #454: a person of an address list is named as names are shown, and by the address when the name
+/// shows nothing.
+#[test]
+fn a_person_of_an_address_list_is_named_as_names_are_shown() {
+    let who = |name: &str| DirectoryPerson { name: name.into(), email: "ada@example.org".into(), kind: DirectoryKind::Mailbox, ..Default::default() };
+    assert_eq!(shown_name(&who("Ada\n\u{200b}Byron")), "Ada Byron");
+    assert_eq!(shown_name(&who("\u{200b}\u{202e}")), "ada@example.org");
 }

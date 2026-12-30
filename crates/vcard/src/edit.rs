@@ -83,6 +83,7 @@ fn whole(to: &Contact, kept: &Contact, fields: &BTreeSet<ContactField>) -> Resul
         region: line(&a.region),
         postal_code: line(&a.postal_code),
         country: line(&a.country),
+        ..Default::default()
     };
     let said = Contact {
         display_name: line(&to.display_name),

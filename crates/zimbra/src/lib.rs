@@ -56,4 +56,4 @@ mod up_tests;
 pub use auth::{Credentials, Trust};
 pub use error::{Error, Fault};
 pub use http::{EndpointError, HttpExchange, HttpRequest, HttpResponse, Method, Secret, TransportError};
-pub use run::{fetch_messages, sync_mail};
+pub use run::{fetch_messages, revoke_trust, sync_mail};

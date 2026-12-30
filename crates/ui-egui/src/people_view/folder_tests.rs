@@ -100,6 +100,53 @@ fn the_card_says_where_it_is_kept_and_what_waits() {
 }
 
 #[test]
+fn the_card_says_when_a_new_exchange_contact_is_waiting_for_confirmation() {
+    use mailcraft_engine::cmd::contacts_remote::{apply_contact_outcomes, contact_upload};
+    use mailcraft_model::contact_sync::{ContactOutcome, ContactResult, ContactsUploaded};
+
+    let mut w = testing::window("view.people");
+    let email = "ada@exchange.example";
+    let account = w
+        .state_mut()
+        .execute("account.add", json!({"email": email, "kind": "exchange", "ews": {"url": "https://exchange.example/EWS/Exchange.asmx"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let existing = put(&mut w, account, None, "Mo Main");
+    let folder = folder_of(&w, existing);
+    let id = w.state_mut().execute("people.new", json!({"displayName": "Fay Friend", "folder": folder})).unwrap()["id"].as_u64().unwrap();
+    run(&mut w, "people.select", json!({"id": id}));
+    let waiting = "Waiting for the server to confirm this contact";
+    assert!(w.query_by_label(waiting).is_none());
+
+    let op = contact_upload(&w.state().session, account).unwrap().ops.into_iter().next().unwrap();
+    let outcome = ContactOutcome { op, result: ContactResult::Done, ..Default::default() };
+    let uploaded = ContactsUploaded { account, email: email.into(), outcomes: vec![outcome], ..Default::default() };
+    apply_contact_outcomes(&mut w.state_mut().session, &uploaded).unwrap();
+    // An incomplete address book read cannot rule out the contact having been created.
+    let partial = ContactsDownload { account, email: email.into(), read_at: w.state().session.now() + 1, ..Default::default() };
+    mailcraft_engine::cmd::remote::apply_contacts(&mut w.state_mut().session, &partial).unwrap();
+    w.run();
+    assert!(w.query_by_label(waiting).is_some());
+    assert!(contact_upload(&w.state().session, account).unwrap().ops.is_empty());
+    assert!(w.query_by_label("Not sent yet").is_none());
+
+    run(&mut w, "people.edit", json!({"id": id, "title": "Lead"}));
+    assert!(w.query_by_label(waiting).is_some());
+    assert!(contact_upload(&w.state().session, account).unwrap().ops.is_empty());
+    assert!(w.query_by_label("Not sent yet").is_some(), "later edits should be shown as unsent");
+
+    run(&mut w, "people.edit", json!({"id": id, "title": ""}));
+    assert!(w.query_by_label(waiting).is_some());
+    assert!(w.query_by_label("Not sent yet").is_none(), "reverting to the sent values clears the unsent status");
+    mailcraft_engine::cmd::contacts_remote::wait_for_permission(&mut w.state_mut().session, account);
+    w.run();
+    assert!(w.query_by_label(waiting).is_some());
+    let reason = "Waiting for your permission to change this account's contacts on its server: File › Info › Ask again";
+    assert!(w.query_by_label(reason).is_some(), "the confirmation status should not hide the permission reason");
+}
+
+#[test]
 fn one_folder_is_shown_alone_from_the_choice_above_the_list() {
     let mut w = testing::window("view.people");
     let ada = add(&mut w, "ada@example.org");

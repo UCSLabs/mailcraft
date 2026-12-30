@@ -193,7 +193,7 @@ impl Origin {
 
     /// The part of an address after the authority (path and query), the address having to be on
     /// this origin.
-    fn path_of(&self, url: &str) -> Result<String, HrefError> {
+    pub(crate) fn path_of(&self, url: &str) -> Result<String, HrefError> {
         let origin = Origin::parse(url).map_err(|_| HrefError::Malformed)?;
         if &origin != self {
             return Err(HrefError::OffOrigin);
@@ -223,6 +223,20 @@ impl Origin {
         let full = self.resolve(&self.base(), url)?;
         let path = self.path_of(&full)?;
         Ok(path.split('?').next().unwrap_or("/").to_owned())
+    }
+
+    /// Whether two addresses on this origin are one address in two spellings: a character of the
+    /// path that may stand bare is escaped in one and not in the other (`@` and `%40`), or the slash
+    /// at its end is missing. [`Origin::resolve`] keeps each as it was given, as what is stored is
+    /// matched with what the server says.
+    pub fn is_same(&self, a: &str, b: &str) -> bool {
+        let spelled_out = |url: &str| {
+            let url = self.resolve(&self.base(), url).ok()?;
+            let (path, query) = url.split_once('?').map_or((url.as_str(), None), |(path, query)| (path, Some(query.to_owned())));
+            let path = path.trim_end_matches('/').to_owned();
+            Some(("!$&'()*+,;=:@".chars().fold(path, |path, c| path.replace(c, &format!("%{:02X}", u32::from(c)))), query))
+        };
+        spelled_out(a).is_some_and(|a| spelled_out(b) == Some(a))
     }
 
     /// Whether `url` lies inside the collection `collection` (both on this origin, `url` below

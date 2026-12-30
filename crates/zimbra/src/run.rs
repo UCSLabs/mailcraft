@@ -33,7 +33,7 @@ use mailcraft_model::sync::{
 use crate::auth::{Answer, Credentials, Trust};
 use crate::error::Error;
 use crate::http::{HttpExchange, HttpRequest, HttpResponse, Secret, TransportError};
-use crate::{auth, delta, fetch, folders, items, tags, up};
+use crate::{auth, delta, fetch, folders, items, soap, tags, up};
 use mailcraft_model::sync::{SendDone, SendOutcome};
 
 /// Most pages of one folder read in a run (at [`items::PAGE`] each), most rounds of a delta, and
@@ -78,6 +78,7 @@ enum Phase {
     Messages,
     Probe,
     Body,
+    Revoke,
 }
 
 struct Finished {
@@ -102,6 +103,7 @@ impl Phase {
             Self::Messages => "reading message headers",
             Self::Probe => "checking a message",
             Self::Body => "downloading message bodies",
+            Self::Revoke => "giving back the trusted device",
         }
     }
 }
@@ -944,6 +946,10 @@ pub async fn fetch_messages<E: HttpExchange>(
             if let Error::Busy(seconds) = e {
                 out.busy_for = Some(seconds);
             }
+            // (A wanted code counts as refused here as a turned-down password does: the fetch
+            // waits for the owner's next Send/Receive either way. Neither costs the password. A
+            // refusal on a body download counts for nothing — that fetch is tried again.)
+            out.auth_refused = matches!(phase, Phase::SignIn) && matches!(e, Error::AuthRefused | Error::TwoFactor);
             out.offline = matches!(e, Error::Transport(TransportError::Unreachable | TransportError::TimedOut));
             out.errors.push(format!("Couldn't download messages from the Zimbra server while {}: {e}", phase.text()));
         }
@@ -1000,4 +1006,27 @@ pub async fn fetch_messages<E: HttpExchange>(
         }
     }
     out
+}
+
+/// Give the trusted device `credentials` carries back to the server at `url`, so that it stops
+/// standing in for a code: one sign-in, then `RevokeTrustedDeviceRequest`. With no trusted token
+/// there is nothing to give back and nothing is sent. A sign-in that wants a code is the whole
+/// answer — `Err(Error::TwoFactor)`, nothing more sent.
+pub async fn revoke_trust<E: HttpExchange>(
+    exchange: &E,
+    url: &str,
+    username: &str,
+    email: &str,
+    credentials: &Credentials,
+    cancel: &AtomicBool,
+) -> Result<(), Error> {
+    let Some((trusted, _)) = credentials.trusted.as_ref() else { return Ok(()) };
+    let run = Run { exchange, cancel, base: url.trim().trim_end_matches('/').to_string(), token: Secret::new("") };
+    let stop = |stop: Stop| match stop {
+        Stop::Cancelled => Error::Transport(TransportError::Aborted),
+        Stop::Failed(e, _) => e,
+    };
+    let (token, _) = sign_in(&run, &login(username, email), credentials).await.map_err(stop)?;
+    let answered = run.ask(Phase::Revoke, auth::revoke(&run.base, &token, trusted)).await.map_err(stop)?;
+    soap::answer("RevokeTrustedDeviceRequest", &answered).map(|_| ())
 }

@@ -135,10 +135,11 @@ fn one_line(text: &str, max: usize) -> String {
 /// The notes of an appointment, line by line. No line is cut, for it may be the link to join:
 /// notes past [`MAX_NOTES`] end at the line before, and say so.
 pub(super) fn notes_of(text: &str) -> String {
+    // (A line past the limit is read no further than that: it is left out anyway.)
     // (Each line with its line break, and room for the "…" on a line of its own.)
     let mut left = MAX_NOTES - 1;
     let mut lines = Vec::new();
-    for line in text.lines().map(|l| one_line(l, usize::MAX)).filter(|l| !l.is_empty()) {
+    for line in text.lines().map(|l| one_line(l, MAX_NOTES)).filter(|l| !l.is_empty()) {
         let Some(rest) = left.checked_sub(line.chars().count() + 1) else {
             lines.push("…".to_string());
             break;

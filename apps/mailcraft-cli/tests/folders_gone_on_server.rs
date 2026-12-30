@@ -161,3 +161,50 @@ fn folders_renamed_or_deleted_on_the_server_are_settled_after_two_listings() {
     assert!(errors.is_empty(), "{errors:?}");
     assert!(!r.imap.world().mailboxes.iter().any(|m| m.raw.contains("Trips")));
 }
+
+/// #2911: a message marked read here and not sent yet, in the folder that is renamed. The first
+/// run after the rename still asks the server to mark it (its request is made before the listing
+/// that leaves the folder out); from then on nothing is asked of a mailbox that is gone, so the
+/// run goes through and the gone folders are settled. The changed message has no copy, so its
+/// tree is kept on this computer, still read; the server's copy stays as it is there.
+#[test]
+fn a_read_mark_not_sent_doesnt_keep_a_renamed_folder_from_being_settled() {
+    let mut r = Rig::new();
+    let cars = r.following("Home/Shops/Cars").unwrap();
+    let shops = r.following("Home/Shops").unwrap();
+    let trips = r.following("Home/Trips").unwrap();
+    let tyres = r.s.mailbox.messages_in(cars).find(|m| m.subject == "Tyres").map(|m| m.id).unwrap();
+    r.s.run("mail.markRead", &json!({"id": tyres})).unwrap();
+    r.tidy_on_server();
+    let not_there = |errors: &[String]| errors.iter().any(|e| e.contains("Home/Shops/Cars") && e.contains("the folder is not on the server"));
+
+    let errors = r.sync();
+    assert!(not_there(&errors), "the first run still asks: {errors:?}");
+    assert!(r.s.mailbox.folder(cars).is_some_and(|f| f.unlisted && f.account == r.account), "{errors:?}");
+    let new_cars = r.following("Shops/Cars").expect("the renamed folder is there under its new name");
+
+    // Left out again: nothing is asked of the gone mailbox, and both gone trees are settled.
+    let errors = r.sync();
+    assert!(!not_there(&errors), "{errors:?}");
+    let local = r.s.mailbox.local_account();
+    for kept in [shops, cars, trips] {
+        assert!(r.s.mailbox.folder(kept).is_some_and(|f| f.account == local && f.remote.is_empty()), "{kept}: {errors:?}");
+    }
+    let above = r.s.mailbox.folder(shops).and_then(|f| f.parent).and_then(|p| r.s.mailbox.folder(p)).map(|f| f.name.clone());
+    assert_eq!(above.as_deref(), Some("Kept from ada@example.org"));
+    // The changed message is kept as it is here; the other went to its copy under the new name.
+    assert_eq!(r.subjects_in(cars), ["Tyres"]);
+    assert!(r.s.mailbox.message(tyres).is_some_and(|m| m.read && m.folder == cars && m.uid == 0));
+    assert_eq!(r.subjects_in(new_cars), ["Car insurance", "Tyres"]);
+    assert!(r.s.mailbox.messages_in(new_cars).all(|m| !m.read));
+    assert!(errors.iter().any(|e| e.contains("kept on this computer") && e.contains("\"Shops\"") && e.contains("\"Trips\"")), "{errors:?}");
+    assert!(r.s.mailbox.folders.iter().all(|f| !f.unlisted));
+
+    // Nothing more is asked of the server, and nothing is made there for what was kept.
+    let errors = r.sync();
+    assert!(errors.is_empty(), "{errors:?}");
+    let world = r.imap.world();
+    assert!(!world.mailboxes.iter().any(|m| m.raw.starts_with("Home/Shops") || m.raw.contains("Trips")));
+    let server_tyres = world.mailboxes.iter().find(|m| m.raw == "Shops/Cars").and_then(|m| m.messages.iter().find(|m| m.uid == 2));
+    assert!(server_tyres.is_some_and(|m| !m.has("\\Seen")));
+}

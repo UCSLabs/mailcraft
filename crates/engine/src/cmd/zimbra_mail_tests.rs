@@ -1093,3 +1093,28 @@ fn the_servers_tags_become_categories_with_their_colours() {
     assert_eq!(s.mailbox.category("CraftiCraft").map(|c| c.color), Some(mailcraft_model::Rgb(0xF5, 0x8E, 0xE1)));
     assert_eq!(s.mailbox.category("Work").map(|c| c.color), Some(mailcraft_model::Rgb(0x00, 0x84, 0xC7)));
 }
+
+/// A message larger than is taken is passed over, in later sessions too (#3129), and named once.
+#[test]
+fn a_message_too_large_to_download_is_not_asked_for_again() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    let hello = s.mailbox.messages.values().find(|m| m.subject == "Hello").map(|m| m.id).unwrap();
+    // (New enough to be kept offline.)
+    let now = s.now();
+    s.mailbox.message_mut(hello).unwrap().received = now;
+    let asks = |s: &mut Session| {
+        let asked = s.run("sync.zimbraFetchRequest", &json!({"account": account})).unwrap();
+        asked["ids"].as_array().is_some_and(|ids| ids.contains(&json!("257")))
+    };
+    assert!(asks(&mut s));
+    let result = || GraphFetchResult { account, email: ME.into(), too_large: vec!["257".into()], failed: vec!["257".into()], ..Default::default() };
+    let answer = s.run("sync.applyZimbraFetch", &json!({"result": result()})).unwrap();
+    assert_eq!(answer["tooLarge"].as_array().map(Vec::len), Some(1), "{answer}");
+    assert!(s.mailbox.message(hello).unwrap().never_coming());
+    // (As when the mailbox is opened again.)
+    s.graph_unfetchable.clear();
+    assert!(!asks(&mut s));
+    let answer = s.run("sync.applyZimbraFetch", &json!({"result": result()})).unwrap();
+    assert_eq!(answer["tooLarge"], json!([]), "said once");
+}
