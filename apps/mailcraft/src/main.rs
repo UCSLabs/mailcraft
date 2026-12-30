@@ -38,6 +38,7 @@ mod clipboard;
 mod clipboard_mime;
 #[cfg(test)]
 mod control_challenge_flow;
+mod control_option;
 mod control_server;
 mod dav_find;
 #[cfg(test)]
@@ -1929,16 +1930,16 @@ fn main() -> eframe::Result {
     // Mail a drag out of an earlier run left in the temporary folder (it ended without its sweep).
     #[cfg(target_os = "windows")]
     mailcraft_ui_egui::drag_out::sweep();
-    let mut control_port: Option<u16> = std::env::var("MAILCRAFT_CONTROL_PORT").ok().and_then(|p| p.parse().ok());
+    let mut control = control_option::Control::from_variable(std::env::var(control_option::VARIABLE).ok().as_deref());
     let mut control_agents_only = std::env::var("MAILCRAFT_CONTROL_AGENTS_ONLY").is_ok_and(|v| v == "1");
     let mut files = Vec::new();
     let mut sample = false;
     let mut mailbox_path: Option<PathBuf> = None;
     let mut after_update = false;
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
     while let Some(a) = args.next() {
         match a.as_str() {
-            "--control" => control_port = args.next().and_then(|p| p.parse().ok()),
+            control_option::OPTION => control = control_option::Control::from_option(&mut args),
             "--control-agents-only" => control_agents_only = true,
             "--sample" => sample = true,
             "--mailbox" => mailbox_path = args.next().map(PathBuf::from),
@@ -2258,7 +2259,11 @@ fn main() -> eframe::Result {
             );
             app.integrated_titlebar = cfg!(target_os = "macos");
             let mut key_file = None;
-            if let Some(port) = control_port
+            if let Some(given) = control.unread {
+                log::warn!("{given} came without a port number: the control channel is off");
+                app.control_unread = Some(given);
+            }
+            if let Some(port) = control.port
                 && let Some((rx, file)) =
                     control_server::start(port, cc.egui_ctx.clone(), mailcraft_control_key::settings_dir().as_deref(), control_agents_only)
             {

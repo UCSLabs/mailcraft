@@ -422,6 +422,7 @@ fn arrive(app: &mut MailApp, arrival: Arrival) {
     if next.control_rx.is_none() {
         next.control_rx = app.control_rx.take();
     }
+    next.control_unread = app.control_unread.take();
     next.ui.window = app.ui.window.or(next.ui.window);
     next.ctx = app.ctx.take();
     next.styled = app.styled;

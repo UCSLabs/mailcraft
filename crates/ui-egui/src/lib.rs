@@ -222,6 +222,7 @@ pub mod signature_files;
 mod attached_window_tests;
 #[cfg(test)]
 mod compose_signing_tests;
+mod control_notice;
 #[cfg(test)]
 mod dates_numeric_tests;
 #[cfg(test)]
@@ -2616,6 +2617,9 @@ pub struct MailApp {
     /// The settings file couldn't be read at start, and the line saying so hasn't been put away
     /// ([`settings_notice`]).
     pub settings_unread: Option<settings_notice::SettingsUnread>,
+    /// `--control`, or the variable that does the same, was given without a port number at start,
+    /// and the line saying so hasn't been put away ([`control_notice`]).
+    pub control_unread: Option<&'static str>,
     /// The window is drawn by the processor, not the graphics card (the host says so at start):
     /// said once, and the window's own repaints are held to a few a second ([`software`]).
     pub software_drawing: bool,
@@ -3166,6 +3170,7 @@ impl MailApp {
             shared_address_judged: None,
             sign_in_troubles_said: None,
             settings_unread: None,
+            control_unread: None,
             software_drawing: false,
             held: Default::default(),
             own_mailbox,
@@ -8608,6 +8613,7 @@ impl MailApp {
             // The question about checking for new versions, at the first starts: above the status bar.
             updates::question(self, ui);
             settings_notice::bar(self, ui);
+            control_notice::bar(self, ui);
             microsoft_removed::bar(self, ui);
             opening::stored_bar(self, ui);
             software::bar(self, ui);
