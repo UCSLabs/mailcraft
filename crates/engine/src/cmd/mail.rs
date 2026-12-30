@@ -1047,7 +1047,7 @@ fn mark_read(s: &mut Session, v: &Value) -> CmdResult {
 fn mark_unread(s: &mut Session, v: &Value) -> CmdResult {
     let ids = targets(s, v)?;
     keep_unread(s, &ids);
-    each(s, v, |m| m.read = false)
+    each(s, v, mailcraft_model::Message::mark_unread)
 }
 
 fn toggle_read(s: &mut Session, v: &Value) -> CmdResult {
@@ -1057,7 +1057,7 @@ fn toggle_read(s: &mut Session, v: &Value) -> CmdResult {
     if !any_unread {
         keep_unread(s, &ids);
     }
-    each(s, v, |m| m.read = any_unread)
+    each(s, v, |m| if any_unread { m.read = true } else { m.mark_unread() })
 }
 
 /// A message marked unread on purpose stays unread: it no longer waits to be marked read when

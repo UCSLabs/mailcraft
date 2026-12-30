@@ -913,7 +913,8 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     // In the Folders view (#2727), an icon of its kind before its name.
     let name_x = if app.session.view.folder_list {
         let ink = if selected { t.accent_soft_text } else { t.text_dim };
-        icons::paint(ui.painter(), Rect::from_center_size(pos2(x + NAME_LEFT + 7.0, y), vec2(14.0, 14.0)), kind_icon(f.kind), ink, t.accent);
+        let icon = if app.session.mailbox.snoozed_folder(f.account) == Some(f.id) { "snooze" } else { kind_icon(f.kind) };
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(x + NAME_LEFT + 7.0, y), vec2(14.0, 14.0)), icon, ink, t.accent);
         x + NAME_LEFT + ICON_ROOM
     } else {
         x + NAME_LEFT

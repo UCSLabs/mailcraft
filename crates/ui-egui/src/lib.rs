@@ -437,6 +437,7 @@ mod signing_problems_tests;
 mod smtp_permission;
 #[cfg(test)]
 mod smtp_permission_tests;
+mod snooze;
 #[cfg(test)]
 mod snooze_tell_tests;
 mod snooze_tick;
@@ -2517,6 +2518,9 @@ pub struct MailApp {
     /// File › Signatures was on screen in the last frame: leaving it saves and closes the open
     /// signature.
     signatures_shown: bool,
+    /// What is typed in File › Options' Date format and not yet taken, with the format it was
+    /// typed over (#2868).
+    pub(crate) date_format_draft: Option<(String, String)>,
     /// What File › Signatures last said of a picture (a refusal, or that it was made smaller).
     signature_note: Option<signatures::Note>,
     pub(crate) signature_file_preview: Option<(String, String, Result<mailcraft_model::Signature, String>)>,
@@ -3125,6 +3129,7 @@ impl MailApp {
             recipient_focus_wanted: None,
             signature_focus_wanted: false,
             signatures_shown: false,
+            date_format_draft: None,
             signature_note: None,
             signature_file_preview: None,
             signature_file_history: Default::default(),
@@ -3725,7 +3730,7 @@ impl MailApp {
             let asked = self.ask_in(dialog, name)?;
             // Folder Properties (Task Recurrence too) asks the engine first: when the engine refuses, there is no
             // dialog, and the command runs below so that the refusal is said as any command's is.
-            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "taskRecurrence") {
+            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "taskRecurrence" | "snooze") {
                 return Ok(asked);
             }
         }
@@ -6312,6 +6317,7 @@ impl MailApp {
                         // Senders' ids and rows, and the folders listed, are the old mailbox's.
                         | dialogs::Dialog::MoveItems(_)
                         | dialogs::Dialog::Senders(_)
+                        | dialogs::Dialog::Snooze(_)
                 )
             ) {
                 self.set_dialog(None);
@@ -8035,7 +8041,7 @@ impl MailApp {
             self.dav_said_tick();
         }
         // Snoozed mail whose Return time has come (#949).
-        self.snooze_tick();
+        self.snooze_tick(ctx);
         // Follow-up reminders that are due, or answered (#948).
         self.follow_up_tick();
         // A message in the reading pane marked read once File › Options' seconds are up (#1757).
@@ -8073,6 +8079,10 @@ impl MailApp {
         if std::mem::replace(&mut self.signatures_shown, signatures) && !signatures {
             self.leave_signature();
         }
+        // The one place where File having closed or changed page is seen, however it did.
+        if !(self.ui.backstage && self.ui.backstage_page == "options") {
+            self.keep_date_format();
+        }
         #[cfg(not(target_arch = "wasm32"))]
         for f in ctx.input(|i| i.raw.dropped_files.clone()) {
             // A message dragged out and let go back over the window: its file is gone, nothing to do.
@@ -8099,6 +8109,19 @@ impl MailApp {
         // too, whatever dialog is on top; last, so that nothing else the logic says this frame
         // takes the place of its report.
         printing::tick(self, ctx);
+    }
+
+    /// Take what is typed in the Date format field, if it can be used and the format wasn't
+    /// changed from elsewhere meanwhile; else it is let go of (#2868). A host calls it before it
+    /// writes the settings for the last time.
+    pub fn keep_date_format(&mut self) {
+        if let Some((draft, over)) = self.date_format_draft.take()
+            && draft != over
+            && over == self.session.prefs.list_date_format
+            && mailcraft_engine::date_format::DateFormat::parse(&draft).is_ok()
+        {
+            let _ = self.run("file.options", json!({"listDateFormat": draft}));
+        }
     }
 
     /// Keep what was changed in the signature open in File › Signatures, and close it. One that
@@ -8649,6 +8672,7 @@ impl MailApp {
         if self.opening.is_some() {
             return true;
         }
+        self.keep_date_format();
         // Every message being written goes to Drafts, unasked (#286); one that can't be is asked
         // about, as before.
         if !windows::compose_window::save_all_for_quit(self) && dialogs::unsaved_closed_by(self, "file.new", &json!({})) > 0 {
