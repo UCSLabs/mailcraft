@@ -910,8 +910,8 @@ msgstr "Spotkania cyklicznego z pominiętymi dniami nie można stąd umieścić 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "Spotkanie, na które Cię zaproszono, pojawia się w kalendarzu jako wstępne, gdy tylko nadejdzie zaproszenie. Nikt nie dostaje wiadomości, dopóki nie odpowiesz. Dotyczy kont, których kalendarz jest przechowywany na tym komputerze; serwer poczty z kalendarzem robi to sam."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Spotkanie, na które Cię zaproszono, pojawia się w kalendarzu jako wstępne, gdy tylko nadejdzie zaproszenie. Nikt nie dostaje wiadomości, dopóki nie odpowiesz. Dotyczy kont, których kalendarz jest przechowywany na tym komputerze; serwer poczty z kalendarzem robi to sam. Liczy się tylko nowa poczta w Skrzynce odbiorczej z własnego adresu organizatora."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

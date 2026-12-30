@@ -906,8 +906,8 @@ msgstr "Una riunione ricorrente che salta alcuni giorni non può essere inserita
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "Una riunione a cui sei invitato è nel tuo calendario come provvisoria non appena arriva l'invito. Nessuno viene avvisato finché non rispondi. Per gli account il cui calendario è conservato su questo computer; un server di posta con calendario lo fa da sé."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Una riunione a cui sei invitato è nel tuo calendario come provvisoria non appena arriva l'invito. Nessuno viene avvisato finché non rispondi. Per gli account il cui calendario è conservato su questo computer; un server di posta con calendario lo fa da sé. Conta solo la nuova posta nella cartella Posta in arrivo inviata dall'indirizzo dell'organizzatore stesso."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

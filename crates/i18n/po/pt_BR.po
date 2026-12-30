@@ -907,8 +907,8 @@ msgstr "Uma reunião que se repete e pula alguns dias não pode ir ao calendári
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "Uma reunião para a qual você foi convidado aparece no seu calendário como provisória assim que o convite chega. Ninguém é avisado até você responder. Para contas cujo calendário fica neste computador; um servidor de email com calendário faz isso sozinho."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Uma reunião para a qual você foi convidado aparece no seu calendário como provisória assim que o convite chega. Ninguém é avisado até você responder. Para contas cujo calendário fica neste computador; um servidor de email com calendário faz isso sozinho. Só conta o email novo na Caixa de Entrada que vem do endereço do próprio organizador."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

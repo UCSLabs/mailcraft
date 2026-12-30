@@ -913,8 +913,8 @@ msgstr "Ponavljajočega se srečanja, ki nekatere dni izpusti, od tod ni mogoče
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "Srečanje, na katero ste povabljeni, je v vašem koledarju kot pogojno takoj, ko povabilo prispe. Dokler ne odgovorite, nihče ni obveščen. Za račune, katerih koledar je shranjen v tem računalniku; poštni strežnik s koledarjem to naredi sam."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Srečanje, na katero ste povabljeni, je v vašem koledarju kot pogojno takoj, ko povabilo prispe. Dokler ne odgovorite, nihče ni obveščen. Za račune, katerih koledar je shranjen v tem računalniku; poštni strežnik s koledarjem to naredi sam. Šteje samo nova pošta v mapi Prejeto, ki pride z organizatorjevega lastnega naslova."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

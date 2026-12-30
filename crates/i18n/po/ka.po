@@ -907,8 +907,8 @@ msgstr "განმეორებადი შეხვედრა გამ�
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "შეხვედრა, რომელზეც მიგიწვიეს, თქვენს კალენდარში პირობითად ჩნდება, როგორც კი მოწვევა მოვა. სანამ არ უპასუხებთ, არავის ეცნობება. იმ ანგარიშებისთვის, რომელთა კალენდარი ამ კომპიუტერზე ინახება; კალენდრის მქონე ფოსტის სერვერი ამას თავად აკეთებს."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "შეხვედრა, რომელზეც მიგიწვიეს, თქვენს კალენდარში პირობითად ჩნდება, როგორც კი მოწვევა მოვა. სანამ არ უპასუხებთ, არავის ეცნობება. იმ ანგარიშებისთვის, რომელთა კალენდარი ამ კომპიუტერზე ინახება; კალენდრის მქონე ფოსტის სერვერი ამას თავად აკეთებს. ითვლება მხოლოდ შემოსულებში მოსული ახალი ფოსტა ორგანიზატორის საკუთარი მისამართიდან."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

@@ -14,7 +14,7 @@ use mailcraft_model::{Response, ShowAs, auth_results};
 
 use super::*;
 
-/// How many of the newest messages with a calendar part are looked at for a meeting's invitation,
+/// How many of the account's newest messages with a calendar part are looked at for a meeting's invitation,
 /// and so how many meetings a run puts on the calendar at most.
 pub(super) const MAX_LOOKED_AT: usize = 200;
 
@@ -32,15 +32,15 @@ pub(crate) fn take_in_arriving(s: &mut Session, account: Id, ids: &[Id]) {
     if !ids.iter().filter_map(|id| s.mailbox.message(*id)).any(|m| m.attachments.iter().any(Attachment::is_calendar)) {
         return;
     }
-    // Each is read once, with what else the Inbox has of the kind: a run may bring an invitation
-    // that was changed or called off by a message that came before it.
+    // Each is read once, with what else the account has of the kind, wherever it was filed: a run
+    // may bring an invitation that was changed or called off by a message that came before it.
     let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox);
-    let carrying = s.mailbox.messages.values().rev().filter(|m| Some(m.folder) == inbox && m.attachments.iter().any(Attachment::is_calendar));
     let genuine = |m: &Message| read(s, &json!({"message": m.id})).ok().filter(|invitation| is_genuine(s, invitation, &invitation.event));
     let mut known: Vec<(Timestamp, Invitation)> =
-        carrying.take(MAX_LOOKED_AT).filter_map(|m| genuine(m).map(|invitation| (m.date, invitation))).collect();
+        carrying(s, account).take(MAX_LOOKED_AT).filter_map(|m| genuine(m).map(|invitation| (m.date, invitation))).collect();
     known.sort_by_key(|(sent, invitation)| (*sent, invitation.message));
-    let new: HashSet<Id> = ids.iter().copied().collect();
+    let in_inbox = |id: &Id| s.mailbox.message(*id).is_some_and(|m| Some(m.folder) == inbox);
+    let new: HashSet<Id> = ids.iter().copied().filter(in_inbox).collect();
     let latest = |(sent, invitation): &&(Timestamp, Invitation)| {
         !known.iter().any(|(at, other)| (other.sequence, *at) > (invitation.sequence, *sent) && overrides(other, invitation))
     };
@@ -54,6 +54,12 @@ pub(crate) fn take_in_arriving(s: &mut Session, account: Id, ids: &[Id]) {
     if changed {
         s.mailbox_changed();
     }
+}
+
+/// The messages of `account` with a calendar part, the newest first, but for its junk.
+fn carrying(s: &Session, account: Id) -> impl Iterator<Item = &Arc<Message>> {
+    let of_it = move |m: &&Arc<Message>| m.account == account && m.attachments.iter().any(Attachment::is_calendar);
+    s.mailbox.messages.values().rev().filter(of_it).filter(|m| !s.mailbox.in_junk(m.folder))
 }
 
 /// Whether a later message leaves nothing of what an earlier one says: it is about the same
@@ -79,6 +85,12 @@ fn take_in(s: &mut Session, owner: &Account, invitation: &Invitation) -> Result<
         ("CANCEL", Some(have)) if may_call_off(s, invitation, have) => {
             take_off(s, about, have)?;
         }
+        // (Days of the series that were moved may have come without it.)
+        ("CANCEL", None) if invitation.instance.is_none() => {
+            if !drop_moved_days(s, &invitation.event) {
+                return Ok(false);
+            }
+        }
         ("REQUEST", have) if blocked(s, invitation, about, &invitation.event).is_none() => {
             let id = put(s, invitation, about, owner, Response::None)?;
             let event = s.mailbox.event_mut(id)?;
@@ -88,7 +100,7 @@ fn take_in(s: &mut Session, owner: &Account, invitation: &Invitation) -> Result<
         }
         _ => return Ok(false),
     }
-    if have.is_some() {
+    if have.is_some() || invitation.method == "CANCEL" {
         // (An undo of a step before would bring back the meeting as it was: no server corrects it.)
         s.forget_history();
     }
@@ -101,24 +113,41 @@ fn is_genuine(s: &Session, invitation: &Invitation, meeting: &Event) -> bool {
     from_its_organizer(s, invitation, meeting) && s.mailbox.message(invitation.message).is_some_and(checked)
 }
 
-/// Take off the days of `series` that were moved, events of their own, as far as they wait for an
-/// answer: with the series called off, declined or at another time they no longer stand.
-pub(super) fn drop_moved_days(s: &mut Session, series: &Event) {
-    if series.recurrence.is_none() || series.uid.is_empty() {
-        return;
-    }
-    let day_of_it = |uid: &str| {
-        let written = uid.strip_prefix(&series.uid).and_then(|rest| rest.strip_prefix('#'));
-        written.is_some_and(|written| instance_day(written, &|_| 0).is_some())
+/// Whether `event`, one kept on this computer, was made of one day of the series with this `uid`.
+pub(super) fn is_day_of(s: &Session, event: &Event, uid: &str) -> bool {
+    let day_of_it = |(of, day): (&str, &str)| !of.is_empty() && of == uid && instance_day(day, &|_| 0).is_some();
+    event.uid.rsplit_once('#').is_some_and(day_of_it) && remote::keeper(&s.mailbox, &event.origin).is_none()
+}
+
+/// The days of `series` that came before it as events of their own: the series leaves them out.
+pub(super) fn leave_out_moved_days(s: &Session, series: &mut Event) {
+    let here = remote::offset_of(s);
+    let mine = |event: &&Arc<Event>| is_day_of(s, event, &series.uid) && same_organizer(event, series);
+    let day = |at: Timestamp| match series.all_day {
+        true => Some(DateTime::from_timestamp(at, 0).date),
+        false => Some(series.occurrence_day(at, &here)).filter(|day| series.occurrence_instant(*day, &here) == at),
     };
-    let moved = |event: &&Arc<Event>| day_of_it(&event.uid) && same_organizer(event, series) && waits(s, event);
+    let days: Vec<Date> = s.mailbox.events.values().filter(mine).filter_map(|event| event.origin.original.and_then(day)).collect();
+    series.exceptions.extend(days);
+    series.exceptions.sort_unstable();
+    series.exceptions.dedup();
+    series.exceptions.truncate(5_000);
+}
+
+/// Take off the days of `series` that were moved, events of their own, as far as they wait for an
+/// answer: with the series called off, declined or at another time they no longer stand. Whether
+/// there were any.
+pub(super) fn drop_moved_days(s: &mut Session, series: &Event) -> bool {
+    let moved = |event: &&Arc<Event>| is_day_of(s, event, &series.uid) && same_organizer(event, series) && waits(s, event);
     let moved: Vec<Id> = s.mailbox.events.values().filter(moved).map(|event| event.id).collect();
+    let any = !moved.is_empty();
     for id in moved {
         let _ = s.mailbox.remove_event(id);
         if s.sel.event == Some(id) {
             (s.sel.event, s.sel.event_day) = (None, None);
         }
     }
+    any
 }
 
 /// Whether a meeting on a calendar of this computer waits for the owner's answer: none was given
@@ -134,9 +163,9 @@ fn waits(s: &Session, event: &Event) -> bool {
 /// answer in the calendar alone doesn't do.
 pub fn invitation_to_answer(s: &Session, event: Id) -> Option<Id> {
     let meeting = s.mailbox.event(event).filter(|event| waits(s, event))?;
-    let inbox = |m: &Message| s.mailbox.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Inbox);
-    let carrying = s.mailbox.messages.values().rev().filter(|m| m.attachments.iter().any(Attachment::is_calendar) && inbox(m));
-    let latest = carrying.take(MAX_LOOKED_AT).filter_map(|m| {
+    // (Also one that was filed: an older one left in the Inbox would bring back the time before.)
+    let all = s.mailbox.accounts.iter().flat_map(|account| carrying(s, account.id).take(MAX_LOOKED_AT));
+    let latest = all.filter_map(|m| {
         let invitation = read(s, &json!({"message": m.id})).ok()?;
         let of_it = invitation.method == "REQUEST" && invitation.own_uid() == meeting.uid && is_genuine(s, &invitation, meeting);
         let about = of_it.then(|| about(s, &invitation)).filter(|about| *about == About::Event(event))?;

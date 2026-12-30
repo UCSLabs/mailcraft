@@ -904,8 +904,8 @@ msgstr "无法从这里将跳过部分日期的重复会议放到服务器日历
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "邀请一到达，您受邀参加的会议就会以暂定状态显示在您的日历上。在您回复之前，不会通知任何人。适用于日历保存在此计算机上的账户；带有日历的邮件服务器会自行处理。"
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "邀请一到达，您受邀参加的会议就会以暂定状态显示在您的日历上。在您回复之前，不会通知任何人。适用于日历保存在此计算机上的账户；带有日历的邮件服务器会自行处理。仅限收件箱中来自组织者本人地址的新邮件。"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

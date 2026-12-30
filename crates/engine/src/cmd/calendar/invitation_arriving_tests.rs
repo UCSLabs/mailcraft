@@ -309,10 +309,7 @@ fn a_series_called_off_takes_its_moved_days_along() {
     a.one(mail("REQUEST", 20, "RECURRENCE-ID:20261016T140000Z\r\n"));
     assert_eq!(a.events().len(), 2);
     // (Another meeting whose name begins as the series' does is no day of it.)
-    let mut other = mail("REQUEST", 22, "");
-    let ics = String::from_utf8_lossy(&other.attachments[0].data).replace("m-1", "m-1#dentist");
-    other.attachments[0] = Attachment::new("i.ics", "text/calendar", ics.into_bytes());
-    a.one(other);
+    a.one(of_dentist(mail("REQUEST", 22, "")));
     a.one(mail("CANCEL", 15, "SEQUENCE:1\r\n"));
     assert_eq!(days(&a), [22]);
 }
@@ -393,4 +390,74 @@ fn a_series_that_goes_on_longer_keeps_the_day_that_was_moved() {
     let on = |day| Date::new(2026, 10, day).unwrap();
     let days: Vec<_> = super::super::occurrences(&a.s, on(1), on(31)).iter().map(|o| o.start.date.day).collect();
     assert_eq!(days, [15, 17, 20]);
+}
+
+/// Bo's mail about another meeting, whose name begins as that of `m-1` does.
+fn of_dentist(mut m: Message) -> Message {
+    let ics = String::from_utf8_lossy(&m.attachments[0].data).replace("m-1", "m-1#dentist");
+    m.attachments[0] = Attachment::new("i.ics", "text/calendar", ics.into_bytes());
+    m
+}
+
+#[test]
+fn an_update_that_was_filed_still_counts() {
+    let mut a = Arriving::new();
+    a.one(sent(mail("REQUEST", 15, ""), 0));
+    let update = a.one(sent(mail("REQUEST", 16, "SEQUENCE:1\r\n"), 60));
+    let id = a.events()[0].id;
+    let filed = a.run("folder.new", json!({"name": "Filed", "account": a.account}))["id"].clone();
+    a.run("mail.move", json!({"id": update, "folder": filed}));
+    // Answered in the calendar, it is not put back to the time before.
+    assert_eq!(invitation_to_answer(&a.s, id), Some(update));
+    // Nor is it by an older one that comes late.
+    a.one(sent(mail("REQUEST", 15, ""), 30));
+    assert_eq!(days(&a), [16]);
+}
+
+#[test]
+fn a_moved_day_without_its_series_is_called_off_with_it_and_left_out_of_it() {
+    let moved = || mail("REQUEST", 20, "RECURRENCE-ID:20261016T140000Z\r\n");
+    let mut a = Arriving::new();
+    a.one(moved());
+    assert_eq!(days(&a), [20]);
+    a.one(mail("CANCEL", 15, "SEQUENCE:1\r\n"));
+    assert!(a.events().is_empty());
+    // The series comes in a run of its own, or was sent after the day was moved.
+    let mut a = Arriving::new();
+    a.one(moved());
+    a.one(mail("REQUEST", 15, "RRULE:FREQ=DAILY;COUNT=2\r\n"));
+    assert_eq!(days(&a), [15, 20]);
+    // One of whole days.
+    let whole = |mut m: Message| {
+        let ics = String::from_utf8_lossy(&m.attachments[0].data).replace("DTSTART:", "DTSTART;VALUE=DATE:").replace("DTEND:", "DTEND;VALUE=DATE:");
+        let ics = ics.replace("T140000Z", "");
+        let ics = ics.lines().filter(|line| !line.starts_with("DTEND")).collect::<Vec<_>>().join("\r\n") + "\r\n";
+        m.attachments[0] = Attachment::new("i.ics", "text/calendar", ics.into_bytes());
+        m
+    };
+    let mut a = Arriving::new();
+    a.one(whole(mail("REQUEST", 20, "RECURRENCE-ID;VALUE=DATE:20261016\r\n")));
+    a.one(whole(mail("REQUEST", 15, "RRULE:FREQ=DAILY;COUNT=2\r\n")));
+    assert_eq!(days(&a), [15, 20]);
+}
+
+#[test]
+fn a_day_called_off_is_never_another_meetings() {
+    let mut a = Arriving::new();
+    a.one(of_dentist(mail("REQUEST", 20, "RECURRENCE-ID:20261016T140000Z\r\n")));
+    a.one(mail("REQUEST", 15, "RRULE:FREQ=DAILY;COUNT=2\r\n"));
+    assert_eq!(days(&a), [15, 16, 20]);
+    a.one(mail("CANCEL", 16, "RECURRENCE-ID:20261016T140000Z\r\n"));
+    assert_eq!(days(&a), [15, 20]);
+}
+
+#[test]
+fn a_run_that_was_stopped_still_puts_what_it_brought_on_the_calendar() {
+    let mut a = Arriving::new();
+    let mut run = crate::cmd::account::SyncTotals::default();
+    let piece = a.result(vec![mail("REQUEST", 15, "")], true);
+    crate::cmd::account::apply_sync_part(&mut a.s, &mut run, piece).unwrap();
+    let last = SyncResult { account: a.account, stopped: true, ..Default::default() };
+    crate::cmd::account::apply_sync_part(&mut a.s, &mut run, last).unwrap();
+    assert_eq!(days(&a), [15]);
 }

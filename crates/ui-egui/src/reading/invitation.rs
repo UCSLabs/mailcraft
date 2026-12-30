@@ -438,8 +438,11 @@ pub(crate) fn through_invitation(app: &MailApp, id: &str, params: Value) -> Valu
     }
     let event = if has("id") { params["id"].as_u64() } else { app.session.sel.event };
     // Which of a series is meant is asked first (`dialogs::confirmation`).
-    let repeats = event.and_then(|event| app.session.mailbox.event(event)).is_some_and(|event| event.recurrence.is_some());
-    if repeats && !has("scope") && app.session.sel.event_day.is_some() {
+    // (The selected day is another item's when several are selected.)
+    let here = |instant| app.session.offset_at(instant);
+    let day = app.session.sel.event_day.filter(|_| app.session.sel.event == event);
+    let of_series = event.and_then(|event| app.session.mailbox.event(event)).filter(|event| event.recurrence.is_some());
+    if !has("scope") && of_series.zip(day).is_some_and(|(series, day)| series.series_day_on(day, &here).is_some()) {
         return params;
     }
     match event.and_then(|event| mailcraft_engine::cmd::calendar::invitation_to_answer(&app.session, event)) {
@@ -1141,7 +1144,7 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut Ui) {
     }
     let mut on = app.session.prefs.preview_invitations;
     let tip = tl!(
-        "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
+        "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
     );
     if ui.checkbox(&mut on, tl!("Show meetings on the calendar before you answer the invitation")).on_hover_text(tip).changed() {
         let _ = app.run("calendar.previewInvitations", json!({"value": on}));

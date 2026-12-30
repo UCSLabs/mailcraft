@@ -910,8 +910,8 @@ msgstr "Toistuvaa kokousta, josta jätetään päiviä väliin, ei voi viedä t�
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "Kokous, johon sinut on kutsuttu, on kalenterissasi alustavana heti, kun kutsu saapuu. Kenellekään ei kerrota ennen kuin vastaat. Koskee tilejä, joiden kalenteri on tällä tietokoneella; sähköpostipalvelin, jolla on kalenteri, tekee tämän itse."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Kokous, johon sinut on kutsuttu, on kalenterissasi alustavana heti, kun kutsu saapuu. Kenellekään ei kerrota ennen kuin vastaat. Koskee tilejä, joiden kalenteri on tällä tietokoneella; sähköpostipalvelin, jolla on kalenteri, tekee tämän itse. Vain Saapuneet-kansion uusi posti järjestäjän omasta osoitteesta otetaan huomioon."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

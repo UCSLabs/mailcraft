@@ -906,8 +906,8 @@ msgstr "繰り返され、一部の日を除外している会議は、ここか
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "招待された会議は、招待が届くとすぐに仮の予定として予定表に表示されます。返答するまで誰にも通知されません。予定表がこのコンピューターに保存されているアカウントが対象です。予定表のあるメールサーバーでは、サーバーが自動で行います。"
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "招待された会議は、招待が届くとすぐに仮の予定として予定表に表示されます。返答するまで誰にも通知されません。予定表がこのコンピューターに保存されているアカウントが対象です。予定表のあるメールサーバーでは、サーバーが自動で行います。対象は、開催者本人のアドレスから受信トレイに届いた新着メールだけです。"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

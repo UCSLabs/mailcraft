@@ -2548,7 +2548,7 @@ pub struct SyncTotals {
     /// A piece said the outgoing server took its sign-in (#1089): the window keeps that password.
     pub smtp_signed_in: Option<bool>,
     /// The new mail of the run so far, until its last piece ([`super::calendar::take_in_arriving`]).
-    pub(crate) arrived: Vec<Id>,
+    pub arrived: Vec<Id>,
 }
 
 impl SyncTotals {

@@ -906,8 +906,8 @@ msgstr "לא ניתן להעלות מכאן ללוח השנה של השרת פג
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "פגישה שהוזמנת אליה מופיעה בלוח השנה שלך כלא סופית ברגע שההזמנה מגיעה. איש אינו מקבל הודעה עד למענה שלך. עבור חשבונות שלוח השנה שלהם נשמר במחשב זה; שרת דואר עם לוח שנה עושה זאת בעצמו."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "פגישה שהוזמנת אליה מופיעה בלוח השנה שלך כלא סופית ברגע שההזמנה מגיעה. איש אינו מקבל הודעה עד למענה שלך. עבור חשבונות שלוח השנה שלהם נשמר במחשב זה; שרת דואר עם לוח שנה עושה זאת בעצמו. נחשב רק דואר חדש בתיקייה דואר נכנס שמגיע מהכתובת של המארגן עצמו."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

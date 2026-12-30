@@ -910,8 +910,8 @@ msgstr "Yinelenen ve bazı günleri atlayan bir toplantı buradan sunucunun takv
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "Davet edildiğiniz bir toplantı, davet gelir gelmez takviminizde geçici olarak yer alır. Siz yanıtlayana kadar kimseye haber verilmez. Takvimi bu bilgisayarda tutulan hesaplar içindir; takvimi olan bir posta sunucusu bunu kendisi yapar."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Davet edildiğiniz bir toplantı, davet gelir gelmez takviminizde geçici olarak yer alır. Siz yanıtlayana kadar kimseye haber verilmez. Takvimi bu bilgisayarda tutulan hesaplar içindir; takvimi olan bir posta sunucusu bunu kendisi yapar. Yalnızca Gelen Kutusuna düzenleyenin kendi adresinden gelen yeni postalar sayılır."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

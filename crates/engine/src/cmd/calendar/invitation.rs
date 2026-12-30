@@ -425,12 +425,10 @@ fn about_among(s: &Session, invitation: &Invitation, found: &[&Event], own: &[&E
         return About::Event(own.id);
     }
     // (One made here names the day by its instant, the organizer perhaps by a clock.)
-    let days = format!("{}#", invitation.event.uid);
     let same_day = |event: &&Arc<Event>| {
         event.origin.original.is_some()
             && event.origin.original == invitation.event.origin.original
-            && event.uid.starts_with(&days)
-            && remote::keeper(&s.mailbox, &event.origin).is_none()
+            && arriving::is_day_of(s, event, &invitation.event.uid)
     };
     if let Some(own) = s.mailbox.events.values().find(same_day) {
         return About::Event(own.id);
@@ -1294,6 +1292,9 @@ fn put(s: &mut Session, invitation: &Invitation, about: About, owner: &Account, 
         event.reminder_minutes = have.reminder_minutes.or(event.reminder_minutes);
     }
     event.reminder_minutes = event.reminder_minutes.or(s.prefs.default_reminder);
+    if about == About::Nothing && event.recurrence.is_some() {
+        arriving::leave_out_moved_days(s, &mut event);
+    }
     Ok(match about {
         About::Event(id) => {
             *s.mailbox.event_mut(id)? = event;

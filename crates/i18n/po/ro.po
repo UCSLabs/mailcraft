@@ -910,8 +910,8 @@ msgstr "O întâlnire care se repetă și sare peste unele zile nu poate fi pus�
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "O întâlnire la care sunteți invitat apare în calendarul dvs. ca provizorie imediat ce sosește invitația. Nimeni nu este anunțat până nu răspundeți. Pentru conturile al căror calendar este păstrat pe acest computer; un server de e-mail cu calendar face singur acest lucru."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "O întâlnire la care sunteți invitat apare în calendarul dvs. ca provizorie imediat ce sosește invitația. Nimeni nu este anunțat până nu răspundeți. Pentru conturile al căror calendar este păstrat pe acest computer; un server de e-mail cu calendar face singur acest lucru. Contează doar mesajele noi din Mesaje primite care vin de la adresa organizatorului însuși."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

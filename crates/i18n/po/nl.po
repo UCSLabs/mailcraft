@@ -904,8 +904,8 @@ msgstr "Een vergadering die wordt herhaald en sommige dagen overslaat, kan vanaf
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "Een vergadering waarvoor u bent uitgenodigd, staat als voorlopig in uw agenda zodra de uitnodiging binnenkomt. Niemand krijgt bericht totdat u antwoordt. Voor accounts waarvan de agenda op deze computer staat; een mailserver met een agenda doet dit zelf."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Een vergadering waarvoor u bent uitgenodigd, staat als voorlopig in uw agenda zodra de uitnodiging binnenkomt. Niemand krijgt bericht totdat u antwoordt. Voor accounts waarvan de agenda op deze computer staat; een mailserver met een agenda doet dit zelf. Alleen nieuwe berichten in het Postvak IN die van het eigen adres van de organisator komen, tellen mee."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

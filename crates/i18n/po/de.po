@@ -862,8 +862,8 @@ msgstr "Eine Besprechungsserie mit ausgelassenen Tagen kann von hier aus nicht i
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "Eine Besprechung, zu der Sie eingeladen sind, steht mit Vorbehalt in Ihrem Kalender, sobald die Einladung eintrifft. Bis Sie antworten, erfährt niemand davon. Gilt für Konten, deren Kalender auf diesem Computer liegt; ein Mailserver mit Kalender macht das selbst."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Eine Besprechung, zu der Sie eingeladen sind, steht mit Vorbehalt in Ihrem Kalender, sobald die Einladung eintrifft. Bis Sie antworten, erfährt niemand davon. Gilt für Konten, deren Kalender auf diesem Computer liegt; ein Mailserver mit Kalender macht das selbst. Es zählen nur neue Nachrichten im Posteingang, die von der eigenen Adresse des Organisators kommen."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

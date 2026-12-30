@@ -1294,26 +1294,46 @@ fn a_message_that_proposes_another_time_offers_to_take_it_up() {
     assert!(hit(&harness, "invitationAcceptProposal", request).is_none() && hit(&harness, "invitationProposals", request).is_none());
 }
 
-/// #1166: a meeting an invitation put on the calendar, answered there, asks whether the organizer
-/// is told, as in the mail; the option in File › Options turns such meetings off.
-#[test]
-fn a_meeting_not_answered_yet_asks_in_the_calendar_whether_the_organizer_is_told() {
+/// An app where the invitations to `meetings` arrived, one after another, and its account.
+fn previewing(meetings: &[Meeting]) -> (MailApp, u64) {
     let (mut app, account, _) = mail_app(vec![]);
     let inbox = app.session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
-    for (uid, new) in [(1, carrying("Old", Vec::new())), (2, Meeting::default().mail())] {
+    for (uid, new) in (1..).zip(std::iter::once(carrying("Old", Vec::new())).chain(meetings.iter().map(Meeting::mail))) {
         let delta = mailcraft_model::sync::FolderDelta {
             id: Some(inbox),
             remote: "INBOX".into(),
             kind: FolderKind::Inbox,
             uid_validity: 7,
             uid_seen: uid,
-            new: vec![Message { uid, ..new }],
+            new: vec![Message { uid, message_id: format!("{uid}@example.org"), ..new }],
             complete: true,
             ..Default::default()
         };
         let result = mailcraft_model::sync::SyncResult { account, folders: vec![delta], ..Default::default() };
         app.execute("sync.apply", json!({"result": result})).unwrap();
     }
+    (app, account)
+}
+
+/// #1166: the selected day of one series says nothing of another that is answered.
+#[test]
+fn a_series_answered_while_a_day_of_another_is_selected_still_asks_about_the_organizer() {
+    let series = |uid: &str, title| Meeting { uid: uid.into(), title, more: "RRULE:FREQ=DAILY;COUNT=3".into(), ..Meeting::default() };
+    let (mut app, _) = previewing(&[series("a", "Stand-up"), series("b", "Retro")]);
+    let (a, b) = (events(&app, "Stand-up")[0].id, events(&app, "Retro")[0].id);
+    app.execute("calendar.select", json!({"id": a, "day": "2026-10-16"})).unwrap();
+    assert_eq!((app.session.sel.event, app.session.sel.event_day.is_some()), (Some(a), true));
+    let mut harness = window(app, (1280.0, 700.0));
+    harness.state_mut().run("calendar.respond", json!({"id": b, "response": "accepted"})).unwrap();
+    harness.run_steps(3);
+    assert_eq!(asked(&harness).map(|(title, _)| title).as_deref(), Some("Send a Response?"));
+}
+
+/// #1166: a meeting an invitation put on the calendar, answered there, asks whether the organizer
+/// is told, as in the mail; the option in File › Options turns such meetings off.
+#[test]
+fn a_meeting_not_answered_yet_asks_in_the_calendar_whether_the_organizer_is_told() {
+    let (app, account) = previewing(&[Meeting::default()]);
     let event = events(&app, "Design review")[0].id;
     let mut harness = window(app, (1280.0, 700.0));
     harness.state_mut().run("calendar.respond", json!({"id": event, "response": "accepted"})).unwrap();

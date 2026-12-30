@@ -910,8 +910,8 @@ msgstr "Egy találkozó, amely megismétli és kihagy néhány napot nem lehet f
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "Az a találkozó, amelyre meghívtak, feltételesként a naptáradba kerül, amint a meghívó megérkezik. Senki sem kap értesítést, amíg nem válaszolsz. Azokra a fiókokra vonatkozik, amelyek naptára ezen a számítógépen van; a naptárral rendelkező levelezőkiszolgáló ezt maga végzi."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Az a találkozó, amelyre meghívtak, feltételesként a naptáradba kerül, amint a meghívó megérkezik. Senki sem kap értesítést, amíg nem válaszolsz. Azokra a fiókokra vonatkozik, amelyek naptára ezen a számítógépen van; a naptárral rendelkező levelezőkiszolgáló ezt maga végzi. Csak a Beérkezett üzenetek mappába érkező, a szervező saját címéről küldött új levél számít."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

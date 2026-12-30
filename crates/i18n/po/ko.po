@@ -907,8 +907,8 @@ msgstr "반복되고 며칠을 건너뛰는 모임은 여기에서 서버의 캘
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
-msgstr "초대받은 모임은 초대가 도착하는 즉시 캘린더에 잠정 일정으로 표시됩니다. 응답할 때까지 아무에게도 알리지 않습니다. 캘린더가 이 컴퓨터에 보관되는 계정에 적용되며, 캘린더가 있는 메일 서버는 이 작업을 직접 합니다."
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "초대받은 모임은 초대가 도착하는 즉시 캘린더에 잠정 일정으로 표시됩니다. 응답할 때까지 아무에게도 알리지 않습니다. 캘린더가 이 컴퓨터에 보관되는 계정에 적용되며, 캘린더가 있는 메일 서버는 이 작업을 직접 합니다. 주최자 본인의 주소에서 받은 편지함으로 온 새 메일만 해당합니다."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
