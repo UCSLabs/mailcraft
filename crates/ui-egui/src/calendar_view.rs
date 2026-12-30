@@ -3283,7 +3283,8 @@ impl Frame {
         let Some(span) = drag.target else { return };
         if let Some((cell, day)) = nav {
             let accent = Tokens::get(ui.ctx()).accent;
-            ui.painter().with_clip_rect(cell).rect(
+            // (The pane's own painter ends at the calendar.)
+            ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(cell).rect(
                 cell.shrink(1.0),
                 4.0,
                 accent.linear_multiply(0.28),
@@ -5777,6 +5778,8 @@ mod tests {
         mods: egui::Modifiers,
         /// The pointer's shape after the last frame.
         cursor: egui::CursorIcon,
+        /// Where each thing painted in the last frame may be painted.
+        clips: Vec<Rect>,
     }
 
     /// Ctrl, as the keyboard of this machine has it.
@@ -5791,7 +5794,14 @@ mod tests {
             let mut app = MailApp::new(Session::at(mailbox, NOW, 0), crate::Services::default());
             app.autosave = false;
             app.execute("view.calendar", json!({})).unwrap();
-            let mut rig = Rig { ctx: egui::Context::default(), app, time: 0.0, mods: egui::Modifiers::NONE, cursor: egui::CursorIcon::Default };
+            let mut rig = Rig {
+                ctx: egui::Context::default(),
+                app,
+                time: 0.0,
+                mods: egui::Modifiers::NONE,
+                cursor: egui::CursorIcon::Default,
+                clips: Vec::new(),
+            };
             rig.frames(4);
             // The sample has reminders that are due, and the window that says so would come up
             // over whatever is under it a moment later.
@@ -5817,6 +5827,7 @@ mod tests {
                 app.ui(ui);
             });
             self.cursor = output.platform_output.cursor_icon;
+            self.clips = output.shapes.iter().map(|shape| shape.clip_rect).collect();
             output.drop_without_applying_deltas();
         }
 
@@ -5935,7 +5946,8 @@ mod tests {
             let to = rig.day("miniDay", d(2026, 11, 13)).unwrap().center();
             // Escape gives it up, and beside the days it can't be dropped.
             rig.drag(from, to);
-            assert!(rig.day("miniDrop", d(2026, 11, 13)).is_some(), "{view}: the day is marked");
+            let marked = rig.day("miniDrop", d(2026, 11, 13)).expect("the day takes it");
+            assert!(rig.clips.contains(&marked), "{view}: and is painted as marked");
             assert_eq!(rig.target().map(|(start, _, _)| start.date), Some(d(2026, 11, 13)));
             assert_eq!(rig.cursor, egui::CursorIcon::Grabbing);
             rig.key(egui::Key::Escape);
@@ -6466,7 +6478,14 @@ mod tests {
             server.lock().unwrap().events = events;
             app.execute("view.calendar", json!({})).unwrap();
             app.execute("view.week", json!({})).unwrap();
-            let mut rig = Rig { ctx: egui::Context::default(), app, time: 0.0, mods: egui::Modifiers::NONE, cursor: egui::CursorIcon::Default };
+            let mut rig = Rig {
+                ctx: egui::Context::default(),
+                app,
+                time: 0.0,
+                mods: egui::Modifiers::NONE,
+                cursor: egui::CursorIcon::Default,
+                clips: Vec::new(),
+            };
             rig.frames(8);
             (rig, server, account)
         }
