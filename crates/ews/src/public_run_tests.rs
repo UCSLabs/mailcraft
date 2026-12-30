@@ -1038,35 +1038,21 @@ fn the_mark_grows_to_sixteen_digits_when_two_paths_share_its_short_form() {
         parts.push("Holidays".to_owned());
         parts
     };
-    // (The search for two middle components whose marks share their first eight digits: every
-    // candidate is two hundred thirty-two characters — a differing eight-character counter up
-    // front, then the same fill. The capped label of a path keeps its end: the last 240
-    // characters of "mid / Operations / Holidays" hold no counter, and the whole-path cap keeps
-    // its first 120 (the ancestor) and last 119 (the shared tail) — so the pair shares both
-    // cuts, and the difference stands inside the mark alone. By the birthday bound a shared
-    // short mark falls out after a few tens of thousands of candidates; four million would
-    // leave that bound far behind, and the search walks the same order every run.)
-    let mut seen: std::collections::HashMap<String, String> = Default::default();
-    let mut pair: Option<(String, String)> = None;
-    let mut t = 0u32;
-    while pair.is_none() && t < 4_000_000 {
-        let mid = format!("{t:08x}{}{}", "z".repeat(129), "y".repeat(95));
-        let short: String = path_mark(&whole_of(&mid)).chars().take(8).collect();
-        if let Some(other) = seen.get(&short) {
-            pair = Some((other.clone(), mid));
-        } else {
-            seen.insert(short, mid);
-        }
-        t = t.saturating_add(1);
-    }
-    let (mid_a, mid_b) = pair.expect("two paths whose short marks read alike turn up by the birthday bound");
+    // (Two middle components whose marks share their first eight digits, each two hundred
+    // thirty-two characters — an eight-character counter up front, then the same fill. The capped
+    // label of a path keeps its end: the last 240 characters of "mid / Operations / Holidays"
+    // hold no counter, and the whole-path cap keeps its first 120 (the ancestor) and last 119
+    // (the shared tail) — so the pair shares both cuts, and the difference stands inside the mark
+    // alone. The counters were found once by the birthday bound.)
+    let mid = |t: u32| format!("{t:08x}{}{}", "z".repeat(129), "y".repeat(95));
+    let (mid_a, mid_b) = (mid(0x0000_b3be), mid(0x0002_ec6f));
     let cut = path_label(&under(&mid_a), "Holidays");
     assert_eq!(cut, path_label(&under(&mid_b), "Holidays"), "both paths carry the same short label");
     let fallback = whole_path_label(&under(&mid_a), "Holidays");
     assert_eq!(fallback, whole_path_label(&under(&mid_b), "Holidays"), "and the same capped one");
     let mark_a = path_mark(&whole_of(&mid_a));
     let mark_b = path_mark(&whole_of(&mid_b));
-    assert_eq!(mark_a.get(..8), mark_b.get(..8), "the pair was found for its short mark");
+    assert_eq!(mark_a.get(..8), mark_b.get(..8), "the pair was picked for its short mark");
     assert_ne!(mark_a.get(..16), mark_b.get(..16), "the wide marks read apart");
     // (What the grown pass hands a row: the capped label's front and the wide mark inside the
     // bound. The server named a root calendar with what it hands the pair's first row.)

@@ -149,9 +149,12 @@ impl MailApp {
         if self.dialog.is_some() {
             return false;
         }
-        let Some(account) = self.ews_ask_again.take().filter(|account| self.ews_turned_down(*account)) else { return false };
-        let dialog = dialogs::Dialog::open("password", self, &json!({"account": account}));
-        self.set_dialog(dialog);
+        let Some((account, browse)) = self.ews_ask_again.take() else { return false };
+        if !self.ews_turned_down(account) {
+            return false;
+        }
+        let dialog = dialogs::Dialog::password_for_sync_with_browse(account, false, browse);
+        self.set_dialog(Some(dialog));
         self.dialog.is_some()
     }
 
@@ -329,8 +332,13 @@ impl MailApp {
         // (An account its server turned down stays so until a password is typed for it: the
         // dialog says why it asks, and the status bar keeps Sign In Again if it is closed.)
         let Some(secret) = self.ews_secret(account) else {
-            let dialog = dialogs::Dialog::open("password", self, &json!({"account": holder}));
-            return self.ask_in(dialog, "password");
+            let partial = p.get("light").and_then(Value::as_bool) == Some(true) || p.get("inboxPass").and_then(Value::as_bool) == Some(true);
+            // Only a whole run of the account itself carries its public-folder browse.
+            let browse = (holder == account && !partial)
+                .then(|| self.session.public_folders.get(&account).filter(|listing| listing.asked).map(|listing| listing.browse_token))
+                .flatten();
+            let dialog = dialogs::Dialog::password_for_sync_with_browse(holder, false, browse);
+            return self.ask_in(Some(dialog), "password");
         };
         // The owner asked: a password turned down before is tried again.
         if !quiet {
@@ -757,9 +765,10 @@ impl MailApp {
             // twice, and the restarted run asks it again. One that was answered stays answered,
             // and so does a newer one.)
             let settled = self.ews_browse_settled.take().filter(|(whose, _)| *whose == account).map(|(_, token)| token);
+            let retry_browse = carried.or(settled);
             if !self.sync_refused
                 && matches!(self.sync_run, Some((_, _, true, _)))
-                && let Some(token) = carried.or(settled)
+                && let Some(token) = retry_browse
             {
                 mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
             }
@@ -792,11 +801,12 @@ impl MailApp {
                     // password is its owner's, #1818. Not when another was typed meanwhile.)
                     let holder = self.ews_credential_account(account);
                     let asked = asked && counts;
+                    let retry_browse = if holder == account { retry_browse } else { None };
                     if asked && self.dialog.is_none() {
-                        let dialog = dialogs::Dialog::open("password", self, &json!({"account": holder}));
-                        self.set_dialog(dialog);
+                        let dialog = dialogs::Dialog::password_for_sync_with_browse(holder, false, retry_browse);
+                        self.set_dialog(Some(dialog));
                     } else if asked {
-                        self.ews_ask_again = Some(holder);
+                        self.ews_ask_again = Some((holder, retry_browse));
                     }
                 }
             } else if untrusted {

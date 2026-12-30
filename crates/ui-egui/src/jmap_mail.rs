@@ -183,8 +183,8 @@ impl MailApp {
             self.jmap_refused.remove(&account);
         }
         let Some(secret) = self.jmap_secret(account) else {
-            let dialog = dialogs::Dialog::open("password", self, &json!({"account": account}));
-            return self.ask_in(dialog, "password");
+            let dialog = dialogs::Dialog::password_for_sync(self, account, false);
+            return self.ask_in(Some(dialog), "password");
         };
         // (Through the command: a run begins afresh, whatever one that never ended had read.)
         let request = self.session.run("sync.jmapRequest", &json!({"account": account, "background": quiet})).map_err(|e| e.to_string())?;

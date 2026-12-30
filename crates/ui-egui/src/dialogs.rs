@@ -150,6 +150,9 @@ pub enum Dialog {
         shown: bool,
         /// The outgoing (SMTP) server's own password, not the account's (#1089).
         outgoing: bool,
+        /// The public-folder browse this Send/Receive password question belongs to. A dialog
+        /// opened by name has no such browse and must not stop one.
+        browse: Option<u64>,
     },
     /// A message being written has unsaved changes and something wants to close it or put
     /// another in its place (#442).
@@ -463,6 +466,17 @@ impl Dialog {
         }
     }
 
+    /// A password question of a Send/Receive, tied to the listing that run would carry.
+    pub(crate) fn password_for_sync(app: &MailApp, account: Id, outgoing: bool) -> Dialog {
+        let browse = app.session.public_folders.get(&account).filter(|listing| listing.asked).map(|listing| listing.browse_token);
+        Self::password_for_sync_with_browse(account, outgoing, browse)
+    }
+
+    /// A password question with the browse its run carried, or none when its provenance is unknown.
+    pub(crate) fn password_for_sync_with_browse(account: Id, outgoing: bool, browse: Option<u64>) -> Dialog {
+        Dialog::Password { account, password: Default::default(), shown: false, outgoing, browse }
+    }
+
     /// The dialog called `name`, set up from the app's state and `params`; `None` when it can't
     /// open now (nothing selected to edit, an unknown name).
     pub fn open(name: &str, app: &MailApp, params: &Value) -> Option<Dialog> {
@@ -573,6 +587,7 @@ impl Dialog {
                 password: Default::default(),
                 shown: false,
                 outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
+                browse: None,
             },
             // Opened by name (`ui.dialog`, which an agent may run), it has nothing waiting for its
             // answer: what runs after it is only ever set by the window itself (`leaving`), or the
@@ -3313,7 +3328,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 app.want_body_focus();
             }
         }
-        Dialog::Password { account, password, shown, outgoing } => {
+        Dialog::Password { account, password, shown, outgoing, .. } => {
             let watch = app.secret_watch();
             let who = app.session.mailbox.account(*account).map(|a| a.email.clone()).unwrap_or_default();
             // (A JMAP server may take a bearer token instead.)

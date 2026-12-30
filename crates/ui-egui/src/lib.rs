@@ -2943,8 +2943,9 @@ pub struct MailApp {
     jmap_send_asks: std::collections::HashSet<Id>,
     /// An Exchange server account whose server turned down the password a Send/Receive the owner
     /// asked for went with, while another question was open (Add Account's last page, say): its
-    /// password is asked for as soon as nothing else is under way ([`ews_mail`], #971).
-    ews_ask_again: Option<Id>,
+    /// password is asked for as soon as nothing else is under way ([`ews_mail`], #971). The browse
+    /// is the one that run carried, not a newer listing asked for meanwhile.
+    ews_ask_again: Option<(Id, Option<u64>)>,
     /// The account whose mail server turned away the Send/Receive the owner asked for without
     /// saying the password is wrong: it is asked for as soon as nothing else is under way (#2804).
     password_ask_again: Option<std::collections::VecDeque<Id>>,
@@ -4841,9 +4842,12 @@ impl MailApp {
                 self.pause_fetch();
                 // (A browse waiting for its turn in the line is stopped with the round: it fails, and
                 // the owner can ask again, instead of a round by itself carrying it later. One a
-                // run carries is settled by that run's end.)
+                // run carries is settled by that run's end. A sync password question names the browse
+                // it belongs to, including one waiting behind a changed form; a dialog opened by name
+                // names none, CodeRabbit on #1270.)
                 let queued: Vec<Id> = self.session.driver.round.queue.iter().map(|(account, _)| *account).collect();
-                for account in queued {
+                let asking: Vec<Id> = self.sync_password_browses().collect();
+                for account in queued.into_iter().chain(asking) {
                     self.browse_stopped(account);
                 }
                 self.session.driver.round.queue.clear();
@@ -5907,8 +5911,8 @@ impl MailApp {
     pub(crate) fn open_password_question(&mut self, account: Id) -> bool {
         let Some((outgoing, _)) = self.session.password_question(account) else { return false };
         let own = self.session.mailbox.account(account).is_some_and(|a| a.outgoing_own_sign_in);
-        let dialog = dialogs::Dialog::open("password", self, &json!({"account": account, "outgoing": outgoing && own}));
-        self.set_dialog(dialog);
+        let dialog = dialogs::Dialog::password_for_sync(self, account, outgoing && own);
+        self.set_dialog(Some(dialog));
         self.dialog.is_some()
     }
 
@@ -6135,8 +6139,8 @@ impl MailApp {
                 if quiet {
                     return Err(tl!("The account has to be signed in again.").to_string());
                 }
-                let dialog = dialogs::Dialog::open("password", self, &json!({"account": account}));
-                return self.ask_in(dialog, "password");
+                let dialog = dialogs::Dialog::password_for_sync(self, account, false);
+                return self.ask_in(Some(dialog), "password");
             };
             self.passwords.insert(account, password.clone());
             request.password = password;
@@ -6161,8 +6165,8 @@ impl MailApp {
                             outbox_left = true;
                         }
                         None => {
-                            let dialog = dialogs::Dialog::open("password", self, &json!({"account": account, "outgoing": true}));
-                            return self.ask_in(dialog, "outgoingPassword");
+                            let dialog = dialogs::Dialog::password_for_sync(self, account, true);
+                            return self.ask_in(Some(dialog), "outgoingPassword");
                         }
                     }
                 }

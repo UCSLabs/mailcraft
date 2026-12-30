@@ -138,6 +138,23 @@ impl MailApp {
         self.ews_extra.iter().any(|run| !run.push_only)
     }
 
+    /// The public-folder browses whose sync password question is waiting, including one behind a
+    /// changed form. A named dialog has no browse, and a newer listing is not this question's.
+    pub(crate) fn sync_password_browses(&self) -> impl Iterator<Item = Id> + '_ {
+        self.dialog
+            .iter()
+            .chain(self.dialog_next.iter().map(|next| &next.dialog))
+            .filter_map(|dialog| match dialog {
+                crate::dialogs::Dialog::Password { account, browse: Some(token), .. } => Some((*account, *token)),
+                _ => None,
+            })
+            .filter(|(account, token)| {
+                self.session.public_folders.get(account).is_some_and(|listing| listing.asked && listing.browse_token == *token)
+                    && !self.public_listing_reading(*account)
+            })
+            .map(|(account, _)| account)
+    }
+
     /// Whether Stop has something to stop: a Send/Receive under way, or a run beside the first,
     /// also one that only goes up and outlives the reads ([`MailApp::syncing`] is for what the round
     /// waits for, and does not count it). One the owner asked for that waits for the credential store
@@ -148,9 +165,10 @@ impl MailApp {
     pub(crate) fn stoppable(&self) -> bool {
         let asked = |account: &Id| self.session.public_folders.get(account).is_some_and(|listing| listing.asked);
         let elsewhere = self.graph_rx.is_some() || self.signing_in.is_some() || self.approving();
+        let asking = self.sync_password_browses().next().is_some();
         self.a_run_to_stop()
             || !self.sync_after_secrets.is_empty()
-            || !elsewhere && self.session.driver.round.queue.iter().any(|(account, quiet)| !quiet || asked(account))
+            || !elsewhere && (self.session.driver.round.queue.iter().any(|(account, quiet)| !quiet || asked(account)) || asking)
     }
 
     /// Whether a run is under way that Stop calls off, as [`Self::stoppable`] says.

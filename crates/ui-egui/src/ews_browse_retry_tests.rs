@@ -468,9 +468,13 @@ fn stop_is_offered_for_a_turn_in_line_behind_a_question() {
         });
         assert!(!a.enabled("ui.cancelSync") && a.enabled("ui.cancelSignIn"), "browse {browse}");
         a.signing_in = None;
+        // (The first account's password is being asked for.)
+        assert!(matches!(a.dialog, Some(crate::dialogs::Dialog::Password { account, .. }) if account == both[0]), "browse {browse}");
         a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
         assert!(a.session.driver.round.queue.is_empty() && !a.enabled("ui.cancelSync"), "browse {browse}: nothing is left to stop");
-        assert_eq!(a.session.public_folders.get(&both[1]).map(|listing| (listing.asked, listing.failed)), browse.then_some((false, true)));
+        for account in both {
+            assert_eq!(a.session.public_folders.get(&account).map(|listing| (listing.asked, listing.failed)), browse.then_some((false, true)));
+        }
         assert!(!a.sync_stopped && a.session.sync_status.is_empty(), "browse {browse}: no run was told to stop");
         a.dialog = None;
         a.auto_sync();
@@ -484,6 +488,125 @@ fn stop_is_offered_for_a_turn_in_line_behind_a_question() {
         a.session.driver.round.queue.push_back((both[1], true));
         assert_eq!(a.enabled("ui.cancelSync"), browse, "a turn nobody asked for");
     }
+}
+
+/// Stop also reaches a sync password question waiting behind a changed form: its listing is the one
+/// this question was opened for, even though it is not the dialog on screen.
+#[test]
+fn stop_fails_the_listing_behind_a_deferred_sync_password_question() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    let dialog = crate::dialogs::Dialog::password_for_sync(&a, both[0], false);
+    assert!(matches!(&dialog, crate::dialogs::Dialog::Password { browse: Some(4), .. }));
+    a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
+    a.session.driver.round.queue.push_back((both[1], false));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let listing = &a.session.public_folders[&both[0]];
+    assert!(!listing.asked && listing.failed, "the deferred question's browse was left pending: {listing:?}");
+}
+
+/// A sync password question on its own is enough to stop: without another turn in line, Stop still
+/// fails the listing the question was opened for (#1270 review).
+#[test]
+fn stop_fails_the_listing_behind_a_standalone_sync_password_question() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    a.services.secrets = Some(std::sync::Arc::new(Kept::default()));
+    assert_eq!(a.start_sync(&serde_json::json!({"account": both[0]})).unwrap()["pending"], "secrets");
+    crate::secret_read_tests::settle(&mut a);
+    assert!(a.sync_rx.is_none() && a.session.driver.round.queue.is_empty(), "no other run or turn to stop");
+    assert!(matches!(&a.dialog, Some(crate::dialogs::Dialog::Password { account, browse: Some(4), .. }) if *account == both[0]));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let listing = &a.session.public_folders[&both[0]];
+    assert!(!listing.asked && listing.failed, "the standalone question's browse was left pending: {listing:?}");
+    assert!(a.session.public_folders[&both[1]].asked, "another account's listing is not this question's");
+}
+
+/// A password dialog opened by name is not evidence of somebody's Send/Receive. Stop of another
+/// account's turn must not fail this account's listing.
+#[test]
+fn a_named_password_dialog_does_not_stop_another_listing() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    a.session.driver.round.queue.push_back((both[1], false));
+    a.execute("ui.dialog", serde_json::json!({"name": "password", "account": both[0]})).unwrap();
+    assert!(matches!(&a.dialog, Some(crate::dialogs::Dialog::Password { browse: None, .. })));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let first = &a.session.public_folders[&both[0]];
+    assert!(first.asked && !first.failed, "an unrelated named dialog stopped the listing: {first:?}");
+    let second = &a.session.public_folders[&both[1]];
+    assert!(!second.asked && second.failed, "the queued turn still stops: {second:?}");
+}
+
+/// A retry after a refusal keeps the provenance of the run that was refused. A newer listing asked
+/// for meanwhile belongs to a later run, not to this password question, and Stop of another account
+/// must not fail it (#1270 review).
+#[test]
+fn a_delayed_retry_does_not_capture_a_newer_browse() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    let [first, second] = both;
+    a.passwords.insert(first, "turned down".into());
+    let signer = a.signer(a.ews_credential_account(first));
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.sync_password = Some("turned down".into());
+    a.sync_signer = signer;
+    a.sync_rx = Some(crate::MailRun::Ews { account: first, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    a.sync_run = Some((first, None, false, false));
+    // Another question is open, so the refusal's password question waits for it to close.
+    a.dialog = crate::dialogs::Dialog::open("account", &a, &serde_json::json!({}));
+    assert!(a.dialog.is_some());
+    tx.send(last_piece(&a, first, true)).unwrap();
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+    assert!(a.sync_rx.is_none() && a.ews_ask_again == Some((first, Some(4))), "the retry is waiting for the open question");
+    // Ask for a different browse before the delayed question is allowed to open.
+    a.session.run("publicFolders.list", &serde_json::json!({"account": first})).unwrap();
+    let newer = a.session.public_folders[&first].browse_token;
+    assert_ne!(newer, 4, "the new ask has its own number");
+    a.dialog = None;
+    assert!(a.ask_ews_again(), "the delayed password question opens");
+    assert!(matches!(&a.dialog, Some(crate::dialogs::Dialog::Password { account, browse: Some(4), .. }) if *account == first));
+    a.session.driver.round.queue.push_back((second, false));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let listing = &a.session.public_folders[&first];
+    assert!(listing.asked && !listing.failed, "Stop of another account failed the newer browse: {listing:?}");
+    let other = &a.session.public_folders[&second];
+    assert!(!other.asked && other.failed, "the queued turn of the other account still stops: {other:?}");
+}
+
+/// The immediate retry of a refusal has the same provenance rule: a listing asked for while that
+/// run was under way belongs to the next run, not to this password question.
+#[test]
+fn an_immediate_retry_does_not_capture_a_newer_browse() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    let [first, second] = both;
+    a.passwords.insert(first, "turned down".into());
+    let signer = a.signer(a.ews_credential_account(first));
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.sync_password = Some("turned down".into());
+    a.sync_signer = signer;
+    a.sync_rx = Some(crate::MailRun::Ews { account: first, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    a.sync_run = Some((first, None, false, false));
+    a.session.public_folders.insert(first, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 9, ..Default::default() });
+    tx.send(last_piece(&a, first, true)).unwrap();
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+    assert!(a.sync_rx.is_none(), "the refused run is over");
+    assert!(matches!(&a.dialog, Some(crate::dialogs::Dialog::Password { account, browse: Some(4), .. }) if *account == first));
+    a.session.driver.round.queue.push_back((second, false));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let listing = &a.session.public_folders[&first];
+    assert!(listing.asked && !listing.failed, "Stop of another account failed the newer browse: {listing:?}");
+    let other = &a.session.public_folders[&second];
+    assert!(!other.asked && other.failed, "the queued turn of the other account still stops: {other:?}");
+}
+
+/// A newer browse of the same account is not the older question's to stop.
+#[test]
+fn a_stale_sync_password_question_does_not_stop_a_newer_browse() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    let dialog = crate::dialogs::Dialog::password_for_sync(&a, both[0], false);
+    a.session.public_folders.insert(both[0], mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 9, ..Default::default() });
+    a.dialog = Some(dialog);
+    a.session.driver.round.queue.push_back((both[1], false));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let listing = &a.session.public_folders[&both[0]];
+    assert!(listing.asked && !listing.failed, "the older question stopped a newer browse: {listing:?}");
 }
 
 /// A quiet run reads the listing while the owner's Send/Receive of the account waits for the store: a
