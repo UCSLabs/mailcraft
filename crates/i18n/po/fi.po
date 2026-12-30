@@ -11573,8 +11573,9 @@ msgstr "MailCraft ei vielä tue POPia. Käytä sen sijaan palveluntarjoajasi IMA
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
+#, fuzzy
 msgid "MailCraft downloads the list when it starts, offers the people in it and stops offering those who have left."
-msgstr ""
+msgstr "MailCraft lataa luettelon käynnistyessään, ehdottaa siinä olevia henkilöitä ja lakkaa ehdottamasta lähteneitä."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
@@ -21336,8 +21337,9 @@ msgstr "Ehdota vastaanottajia"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
+#, fuzzy
 msgid "Suggest people from my organisation's address list"
-msgstr ""
+msgstr "Ehdota henkilöitä organisaationi osoiteluettelosta"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs

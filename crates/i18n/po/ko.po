@@ -11550,8 +11550,9 @@ msgstr "MailCraft는 아직 POP를 지원하지 않습니다. 대신 공급자�
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
+#, fuzzy
 msgid "MailCraft downloads the list when it starts, offers the people in it and stops offering those who have left."
-msgstr ""
+msgstr "MailCraft는 시작할 때 목록을 다운로드하여 목록에 있는 사람을 제안하고, 떠난 사람은 더 이상 제안하지 않습니다."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
@@ -21304,8 +21305,9 @@ msgstr "수신자 추천"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
+#, fuzzy
 msgid "Suggest people from my organisation's address list"
-msgstr ""
+msgstr "조직의 주소 목록에 있는 사람 제안"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
