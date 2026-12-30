@@ -8496,7 +8496,7 @@ msgid "GNOME sign-in is unavailable."
 msgstr "A GNOME bejelentkezés nem érhető el."
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "Általános"
@@ -11339,7 +11339,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Készült egy másik program vagy a weben, alkatrészek MailCraft nem mutat"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "Levelezés"
@@ -12720,6 +12720,18 @@ msgstr "Percek"
 msgid "Mobile"
 msgstr "Mobil"
 
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Dark"
+msgstr "Modern sötét"
+
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Light"
+msgstr "Modern világos"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12833,6 +12845,12 @@ msgstr "A szerver további eredményei nem érhetők el: {why}"
 #, fuzzy
 msgid "More results on the server can't be asked for now"
 msgstr "A szerver további eredményei nem kérhetők."
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "More tabs"
+msgstr "További lapok"
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -19036,8 +19054,8 @@ msgstr "Keresés…"
 msgid "Second time zone"
 msgstr "Második időzóna"
 
-#. ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs
+#. interface, ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Security"
 msgstr "Biztonság"

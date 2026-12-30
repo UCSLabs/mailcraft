@@ -645,7 +645,11 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     }
                     ui.add_space(14.0);
                 }
-                crate::ribbon::title_tabs(app, ui, pad);
+                // The account's picture, its mark when it has to be signed in again, and Options
+                // keep their room at the row's right: tabs too many for the rest go behind `…`.
+                let kept = CARD_AVATAR + 12.0 + options as f32 * (CARD_BUTTON + 4.0) + if problems { PILL + 2.0 * PILL_GAP } else { 0.0 };
+                let room = ui.available_width() - kept - 8.0;
+                crate::ribbon::title_tabs(app, ui, pad, room);
                 tabs_end = ui.min_rect().max.x;
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     account_button(app, ui, CARD_AVATAR);

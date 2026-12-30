@@ -8528,7 +8528,7 @@ msgid "GNOME sign-in is unavailable."
 msgstr "Conectarea la GNOME nu este disponibilă."
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "General"
@@ -11377,7 +11377,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Creat în alt program sau pe web, cu părți pe care MailCraft nu le poate afișa"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "E-mail"
@@ -12760,6 +12760,18 @@ msgstr "Minute"
 msgid "Mobile"
 msgstr "Mobil"
 
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Dark"
+msgstr "Întunecat modern"
+
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Light"
+msgstr "Luminos modern"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12873,6 +12885,12 @@ msgstr "Nu se oferă mai multe rezultate de pe server: {why}"
 #, fuzzy
 msgid "More results on the server can't be asked for now"
 msgstr "Momentan nu se pot cere mai multe rezultate de pe server"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "More tabs"
+msgstr "Mai multe file"
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -19092,8 +19110,8 @@ msgstr "Se caută…"
 msgid "Second time zone"
 msgstr "Al doilea fus orar"
 
-#. ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs
+#. interface, ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Security"
 msgstr "Securitate"

@@ -278,7 +278,10 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
         // (Never past the time's end, where a message row's Delete comes up.)
         let subject_end = (if lines > 0 { text_end } else { tail_end }).min(time_end - subject_room);
         let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
-        // What the search found is marked, as in the rows above ("(no subject)" is never found).
+        // In the card look what the search found is marked, as in the rows above ("(no subject)" is
+        // never found).
+        let unmarked = crate::widgets::SearchFound::default();
+        let found = if t.cards { found } else { &unmarked };
         let subject_found = if m.subject.trim().is_empty() { Vec::new() } else { found.found_spans(subject, mailcraft_model::words::SUBJECT) };
         crate::widgets::paint_found_clipped(p, pos2(left, line2), (subject_end - left).max(0.0), subject, subject_found, font, color, under, &t);
         if lines > 0 {

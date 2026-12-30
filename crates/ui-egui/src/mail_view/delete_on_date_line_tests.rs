@@ -33,9 +33,6 @@ fn window(one_line: bool) -> (testing::Window, Id) {
 #[test]
 fn delete_sits_under_the_flag_on_the_times_line() {
     let (mut w, id) = window(false);
-    // (In the card look the time is on the sender's line.)
-    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
-    w.run_steps(3);
     let row = hit(&w, "message", id).unwrap();
     // Away from the row: where its time is.
     hover(&mut w, egui::pos2(row.center().x, row.min.y - 200.0));

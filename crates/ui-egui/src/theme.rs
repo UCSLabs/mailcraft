@@ -10,11 +10,13 @@ use mailcraft_model::rich::Built;
 mod accent;
 mod blue;
 mod classic;
+mod modern;
 pub use accent::{
     Accent, AccentInk, DEFAULT_CUSTOM_COLOR, black_or_white_on, color_option, hex_string, lenient_bool, lenient_bool_on, parse_color_value,
     parse_hex_color,
 };
 pub use blue::DarkStyle;
+pub use modern::{CARD_GAP, CARD_RADIUS};
 
 /// MailCraft's own colour, the teal of its icon (and its darker ink for text on light
 /// backgrounds). The interface itself is neutral greys with a blue accent: see [`Tokens`].
@@ -25,20 +27,25 @@ pub const APP_INK: Color32 = Color32::from_rgb(0x08, 0x62, 0x88);
 /// browser) light/dark appearance live and is what a new installation starts with, or a fixed
 /// light or dark palette. `ClassicLight` is a light palette of its own (#1203): a flat white page
 /// with square corners, capital tabs, File and the status bar in the accent, a bar on the selected
-/// message, and the ribbon and message list closer together (`theme/classic.rs`).
+/// message, and the ribbon and message list closer together (`theme/classic.rs`). `ModernLight`
+/// and `ModernDark` are the card look (#2220): panes as cards on the window's grey, the modules
+/// named down its left edge, the tabs in the title bar, set in Figtree (`theme/modern.rs`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(from = "String", into = "String")]
 pub enum Appearance {
     Light,
     ClassicLight,
     Dark,
+    ModernLight,
+    ModernDark,
     #[default]
     System,
 }
 
 impl Appearance {
     /// In menu order.
-    pub const ALL: [Appearance; 4] = [Appearance::System, Appearance::Light, Appearance::ClassicLight, Appearance::Dark];
+    pub const ALL: [Appearance; 6] =
+        [Appearance::System, Appearance::Light, Appearance::ClassicLight, Appearance::Dark, Appearance::ModernLight, Appearance::ModernDark];
 
     /// The value used in `ui.json` and by the `ui.theme` command.
     pub fn code(self) -> &'static str {
@@ -46,6 +53,8 @@ impl Appearance {
             Appearance::Light => "light",
             Appearance::ClassicLight => "classicLight",
             Appearance::Dark => "dark",
+            Appearance::ModernLight => "modernLight",
+            Appearance::ModernDark => "modernDark",
             Appearance::System => "system",
         }
     }
@@ -60,8 +69,15 @@ impl Appearance {
             Appearance::Light => "Light",
             Appearance::ClassicLight => "Classic Light",
             Appearance::Dark => "Dark",
+            Appearance::ModernLight => "Modern Light",
+            Appearance::ModernDark => "Modern Dark",
             Appearance::System => "Use system setting",
         }
+    }
+
+    /// Whether this is the card look ([`Tokens::cards`]).
+    pub fn is_modern(self) -> bool {
+        matches!(self, Appearance::ModernLight | Appearance::ModernDark)
     }
 
     /// The egui theme preference, with "Use system setting" settled to the theme the system
@@ -72,8 +88,8 @@ impl Appearance {
     /// rebuild the font atlas they share every frame, which garbles the text of both.
     pub fn preference(self, system: Option<egui::Theme>) -> egui::ThemePreference {
         match self {
-            Appearance::Light | Appearance::ClassicLight => egui::ThemePreference::Light,
-            Appearance::Dark => egui::ThemePreference::Dark,
+            Appearance::Light | Appearance::ClassicLight | Appearance::ModernLight => egui::ThemePreference::Light,
+            Appearance::Dark | Appearance::ModernDark => egui::ThemePreference::Dark,
             Appearance::System => match system {
                 Some(egui::Theme::Dark) => egui::ThemePreference::Dark,
                 Some(egui::Theme::Light) | None => egui::ThemePreference::Light,
@@ -302,7 +318,7 @@ pub struct Tokens {
     /// A selected row of the message list is marked by a bar in the accent down its left edge
     /// instead of an outline round it (#1203).
     pub row_bar: bool,
-    /// The window as cards on its own grey (the light and dark themes; not Classic Light): the
+    /// The window as cards on its own grey (Modern Light and Modern Dark, `theme/modern.rs`): the
     /// module bar runs the window's whole height with the modules named under their icons, the
     /// tabs stand in the title bar, the ribbon is a card of its own, every pane is a card with a
     /// gap round it, and what the status bar said is said in the title bar and at the top of the
@@ -310,22 +326,16 @@ pub struct Tokens {
     pub cards: bool,
 }
 
-/// The gap between two cards, and between a card and the window's edge ([`Tokens::cards`]).
-pub const CARD_GAP: f32 = 10.0;
-/// How round a card's corners are ([`Tokens::cards`]).
-pub const CARD_RADIUS: u8 = 12;
-
 impl Tokens {
     /// The light palette: a cool grey window, white and near-white sheets, a blue accent.
     ///
     /// The window's own background (title bar, tab strip, module bar, status bar, and what shows
     /// between the panes) is one grey; the ribbon is a card on it and the panes sit beside it.
     pub fn light() -> Self {
-        let window = c(0xEE, 0xF0, 0xF3);
-        // The panes are white cards on the window's grey.
-        let panel = Color32::WHITE;
+        let window = c(0xF2, 0xF4, 0xF7);
+        let panel = c(0xF8, 0xF9, 0xFB);
         let surface = Color32::WHITE;
-        let border = c(0xE1, 0xE4, 0xE9);
+        let border = c(0xDD, 0xE2, 0xEA);
         let text = c(0x1D, 0x23, 0x30);
         let hover = c(0xE8, 0xEC, 0xF2);
         let accent = c(0x0F, 0x68, 0xF0);
@@ -340,8 +350,7 @@ impl Tokens {
             title_bar: window,
             ribbon: Color32::WHITE,
             tab_strip: window,
-            // The module bar is a white strip down the window's left edge.
-            nav: surface,
+            nav: window,
             canvas: window,
             panel,
             surface,
@@ -382,7 +391,7 @@ impl Tokens {
             scrim: Color32::from_black_alpha(60),
             shadow_popup: Color32::from_black_alpha(40),
             shadow_window: Color32::from_black_alpha(50),
-            shadow_card: Color32::from_black_alpha(14),
+            shadow_card: Color32::TRANSPARENT,
             text_selection: accent.linear_multiply(0.30),
             selection_unfocused: c(0xF1, 0xF3, 0xF7),
             selection_edge: accent,
@@ -420,13 +429,13 @@ impl Tokens {
             ink_on_light: text,
             avatar_shade: 1.0,
             dense: false,
-            sheet_radius: CARD_RADIUS,
-            control_radius: 8,
+            sheet_radius: 8,
+            control_radius: 6,
             status_band: false,
             tab_caps: false,
             file_tab_fill: false,
             row_bar: false,
-            cards: true,
+            cards: false,
         }
     }
     /// The dark palette: neutral greys, window to folder pane to list to ribbon, as in the other
@@ -451,11 +460,9 @@ impl Tokens {
             high_contrast: false,
             sender_dark: false,
             title_bar: window,
-            // A card like the panes; menus keep their own step up.
-            ribbon: surface,
+            ribbon,
             tab_strip: window,
-            // The module bar is a strip of the panes' grey down the window's left edge.
-            nav: panel,
+            nav: window,
             canvas: window,
             panel,
             surface,
@@ -534,21 +541,15 @@ impl Tokens {
             ink_on_light: surface,
             avatar_shade: 0.9,
             dense: false,
-            sheet_radius: CARD_RADIUS,
-            control_radius: 8,
+            sheet_radius: 8,
+            control_radius: 6,
             status_band: false,
             tab_caps: false,
             file_tab_fill: false,
             row_bar: false,
-            cards: true,
+            cards: false,
         }
     }
-    /// A pane as a card of the card look ([`Tokens::cards`]): `fill` with a line round it and round
-    /// corners, and `after` kept clear outside it (the gap before the next card).
-    pub fn card(&self, fill: Color32, after: egui::Margin) -> egui::Frame {
-        egui::Frame::NONE.fill(fill).stroke(Stroke::new(1.0, self.border)).corner_radius(CARD_RADIUS).outer_margin(after)
-    }
-
     /// The tokens in force: the palette last installed in `ctx` ([`apply`]), its dark half or its
     /// light half by the theme egui is on; the built-in palette before any is installed.
     pub fn get(ctx: &egui::Context) -> Tokens {
@@ -718,11 +719,16 @@ pub struct ThemeChoice {
 }
 
 impl ThemeChoice {
-    /// The palette this choice shows: Classic Light has a light half of its own (#1203).
+    /// The palette this choice shows: Classic Light has a light half of its own (#1203), and the
+    /// modern themes have both halves (#2220).
     pub fn palette(&self) -> Palette {
         let palette = Palette::for_choice(self.accent, self.custom, self.high_contrast, self.dark_style);
         match self.appearance {
             Appearance::ClassicLight => Palette { light: Tokens::build_classic(self.accent, self.custom, self.high_contrast), ..palette },
+            Appearance::ModernLight | Appearance::ModernDark => Palette {
+                light: Tokens::build_modern_light(self.accent, self.custom, self.high_contrast),
+                dark: Tokens::build_modern_dark(self.dark_style, self.accent, self.custom, self.high_contrast),
+            },
             Appearance::Light | Appearance::Dark | Appearance::System => palette,
         }
     }
@@ -1127,24 +1133,21 @@ pub fn install_fonts(ctx: &egui::Context) {
     install_fonts_with(ctx, &SystemFont::load());
 }
 
-/// [`install_fonts`], with Figtree in front of the interface's faces when `figtree` (the card
-/// look, [`Tokens::cards`]).
-pub fn install_fonts_for(ctx: &egui::Context, figtree: bool) {
-    ctx.set_fonts(font_definitions_for(&SystemFont::load(), figtree));
-}
-
 /// The card look's typeface, Figtree, put in front of the interface's four families (or taken
 /// out of them) in the fonts already installed, which keeps whatever else is in them (a message's
-/// faces, a language's): a change of theme to or from Classic Light. Nothing is set when nothing
-/// changes.
-pub fn use_figtree(ctx: &egui::Context, on: bool) {
+/// faces, a language's): a change of theme to or from a modern one. The face of `region` goes in
+/// with it: one asked for since the last pass ([`set_cjk_preferred`]) isn't in the fonts read here
+/// yet, and setting these would drop it. Nothing is set when nothing changes.
+pub fn use_figtree(ctx: &egui::Context, on: bool, region: Option<Cjk>) {
     // Before the first frame there are no fonts to read yet: they are installed whole.
     if ctx.cumulative_pass_nr() == 0 {
-        install_fonts_for(ctx, on);
+        install_interface_fonts(ctx, region, on);
         return;
     }
     let mut defs = ctx.fonts(|f| f.definitions().clone());
     if figtree_front(&mut defs, on) {
+        let face = region.and_then(|r| cjk_face(&defs, r).map(|face| (r, face)));
+        prefer_cjk(&mut defs, face.as_ref().map(|(r, f)| (*r, f)));
         ctx.set_fonts(defs);
     }
 }
@@ -2094,9 +2097,7 @@ mod tests {
             for (a, b) in [(t.selection, t.panel), (t.selection, t.surface), (t.selection, t.hover), (t.hover, t.panel), (t.hover, t.ribbon)] {
                 assert_ne!(a, b, "{theme}");
             }
-            assert!([t.tab_strip, t.canvas, t.status_bar].iter().all(|c| *c == t.title_bar), "{theme}: the window's own colour");
-            // (The card look's module bar is a strip of the panes' colour.)
-            assert!(t.cards || t.nav == t.title_bar, "{theme}: the module bar is the window's own colour");
+            assert!([t.tab_strip, t.nav, t.canvas, t.status_bar].iter().all(|c| *c == t.title_bar), "{theme}: the window's own colour");
             assert_ne!(t.ribbon, t.title_bar, "{theme}: the ribbon is a band on the window");
         }
     }

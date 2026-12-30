@@ -28,7 +28,7 @@ fn a_keyword_is_added_once_and_taken_out_again() {
 
 #[test]
 fn the_tab_comes_with_a_search_and_goes_with_it() {
-    let mut w = testing::window("view.mail");
+    let mut w = testing::modern_window("view.mail");
     let _ = w.state_mut().execute("ui.dismissReminder", json!({"all": true}));
     w.run_steps(2);
     assert!(!tabs(w.state()).contains(&"Search"));
@@ -77,7 +77,7 @@ fn applying_a_refinement_closes_the_open_quote_first() {
 /// keyword added from outside it is in the box too, the caret after it.
 #[test]
 fn a_keyword_added_while_typing_is_in_the_box() {
-    let mut w = testing::window("view.mail");
+    let mut w = testing::modern_window("view.mail");
     w.state_mut().execute("view.search", json!({"query": "roadmap"})).unwrap();
     w.run_steps(3);
     w.ctx.memory_mut(|m| m.request_focus(crate::chrome::search_box_id()));
@@ -97,7 +97,7 @@ fn a_keyword_added_while_typing_is_in_the_box() {
 /// answer is the search as the engine has it.
 #[test]
 fn a_filter_that_does_not_fit_is_refused() {
-    let mut w = testing::window("view.mail");
+    let mut w = testing::modern_window("view.mail");
     let long = "a".repeat(crate::ribbon::SEARCH_MAX_CHARS - 3);
     w.state_mut().execute("view.search", json!({"query": long})).unwrap();
     assert!(w.state_mut().run("ui.searchKeyword", json!({"keyword": "is:unread"})).is_err());
@@ -109,7 +109,7 @@ fn a_filter_that_does_not_fit_is_refused() {
 
 #[test]
 fn no_search_tab_outside_mail() {
-    let mut w = testing::window("view.mail");
+    let mut w = testing::modern_window("view.mail");
     w.state_mut().execute("view.search", json!({"query": "roadmap"})).unwrap();
     w.state_mut().execute("view.calendar", json!({})).unwrap();
     w.run_steps(3);

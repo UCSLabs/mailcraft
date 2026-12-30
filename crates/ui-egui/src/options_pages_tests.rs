@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! File › Options as pages of their own in the card look (General, Mail, Calendar, Accounts,
 //! Appearance, Language, Security, Privacy, Advanced), chosen in Options' own column or with
-//! `ui.backstage`'s `section`; and all of them, one after another, in Classic Light.
+//! `ui.backstage`'s `section`; and all of them, one after another, in the other themes.
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
@@ -11,7 +11,7 @@ use serde_json::json;
 use crate::people_view::testing::{self, Window};
 
 fn options(section: &str) -> Window {
-    let mut w = testing::window("view.mail");
+    let mut w = testing::modern_window("view.mail");
     let _ = w.state_mut().execute("ui.dismissReminder", json!({"all": true}));
     w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": section})).unwrap();
     w.run_steps(4);
@@ -60,12 +60,12 @@ fn appearance_sets_the_theme_the_greys_high_contrast_and_the_reading_pane() {
     w.set_size(egui::vec2(1280.0, 1300.0));
     w.run_steps(3);
     // The themes are tiles, the one in use chosen.
-    for name in ["Use system setting", "Light", "Classic Light", "Dark"] {
+    for name in ["Use system setting", "Light", "Classic Light", "Dark", "Modern Light", "Modern Dark"] {
         assert!(w.query_by_role_and_label(Role::RadioButton, name).is_some(), "{name}");
     }
-    w.get_by_role_and_label(Role::RadioButton, "Dark").click();
+    w.get_by_role_and_label(Role::RadioButton, "Modern Dark").click();
     w.run_steps(3);
-    assert_eq!(w.state().ui.theme, crate::theme::Appearance::Dark);
+    assert_eq!(w.state().ui.theme, crate::theme::Appearance::ModernDark);
     w.get_by_role_and_label(Role::RadioButton, "Blue grey").click();
     w.run_steps(3);
     assert_eq!(w.state().ui.dark_style, crate::theme::DarkStyle::Blue);
@@ -79,14 +79,17 @@ fn appearance_sets_the_theme_the_greys_high_contrast_and_the_reading_pane() {
 }
 
 #[test]
-fn classic_light_shows_every_page_one_after_another() {
-    let mut w = options("general");
-    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
-    w.run_steps(4);
-    assert!(w.state().hit.rect("optionsPage", 0).is_none(), "no column of pages");
-    // General's and Mail's on the one page (what is further down is laid out as it scrolls).
-    assert!(w.query_by_label_contains("Close to system tray").is_some() || cfg!(target_arch = "wasm32"));
-    assert!(w.query_by_label_contains("Animations").is_some());
+fn the_other_themes_have_options_on_one_page() {
+    for theme in ["light", "dark", "classicLight"] {
+        let mut w = options("general");
+        w.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+        w.set_size(egui::vec2(1280.0, 4000.0));
+        w.run_steps(4);
+        assert!(w.state().hit.rect("optionsPage", 0).is_none(), "{theme}: no column of pages");
+        // General's first, Calendar's last, whichever page was asked for.
+        let (first, last) = (w.get_by_label_contains("Animations").rect(), w.get_by_label_contains("Show week numbers").rect());
+        assert!(first.max.y < last.min.y, "{theme}: {first:?}, {last:?}");
+    }
 }
 
 /// In a window too short for all the pages of Options, they scroll under Back: the last of them,
@@ -115,11 +118,11 @@ fn the_pages_scroll_in_a_short_window() {
     assert!(w.state().hit.rect("backstageBack", 0).is_some(), "Back stays");
 }
 
-/// No setting of Options is there twice: two alike on one page (Classic Light has all of them on
+/// No setting of Options is there twice: two alike on one page (the other themes have all of them on
 /// one) share an id, so that a click on one opens both, and egui says so over the window.
 #[test]
 fn no_setting_is_on_a_page_twice() {
-    for theme in ["light", "classicLight"] {
+    for theme in ["modernLight", "light", "classicLight"] {
         let mut w = options("general");
         w.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
         w.set_size(egui::vec2(1280.0, 4000.0));
@@ -136,23 +139,24 @@ fn no_setting_is_on_a_page_twice() {
             assert!(here <= 1, "{theme} {code}: {here}");
             clocks += here;
         }
-        // (Classic Light shows every page whichever is asked for.)
-        assert_eq!(clocks, if theme == "light" { 1 } else { crate::backstage::OPTION_PAGES.len() }, "{theme}");
+        // (The other themes show every page whichever is asked for.)
+        assert_eq!(clocks, if theme == "modernLight" { 1 } else { crate::backstage::OPTION_PAGES.len() }, "{theme}");
     }
 }
 
 /// Removing tracking codes is a switch in the card look, in line with the settings beside it, and a
-/// check box in Classic Light; a click on either turns it over.
+/// check box in the other themes; a click on either turns it over.
 #[test]
 fn removing_tracking_codes_is_a_switch_beside_the_others() {
-    for theme in ["light", "classicLight"] {
+    for theme in ["modernLight", "light", "classicLight"] {
         let mut w = options("mail");
         w.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
         w.set_size(egui::vec2(1280.0, 4000.0));
         w.run_steps(3);
         let tidy = w.state().hit.rect("optionRemoveTrackingCodes", 0).expect("the setting");
         let other = w.state().hit.rect("optionRepliesInWindow", 0).expect("the one before it");
-        let (at, was) = (if theme == "light" { tidy.max.x - other.max.x } else { tidy.min.x - other.min.x }, w.state().ui.remove_tracking_codes);
+        let (at, was) =
+            (if theme == "modernLight" { tidy.max.x - other.max.x } else { tidy.min.x - other.min.x }, w.state().ui.remove_tracking_codes);
         assert!(at.abs() < 0.5, "{theme}: {tidy:?}, {other:?}");
         testing::click(&mut w, tidy.center(), egui::PointerButton::Primary, 1);
         assert_eq!(w.state().ui.remove_tracking_codes, !was, "{theme}");

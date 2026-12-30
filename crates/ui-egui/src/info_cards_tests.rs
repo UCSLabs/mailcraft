@@ -16,7 +16,7 @@ const EXPLAINED: &str = "Its name, its servers and its sign-in. Removing it take
 
 /// The sample mailbox with an IMAP account beside its own, File › Info open, `width` wide.
 fn info(width: f32) -> (Window, u64) {
-    let mut w = testing::window("view.mail");
+    let mut w = testing::modern_window("view.mail");
     w.set_size(egui::vec2(width, 900.0));
     let app = w.state_mut();
     let _ = app.execute("ui.dismissReminder", json!({"all": true}));

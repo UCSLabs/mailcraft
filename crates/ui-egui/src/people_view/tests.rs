@@ -253,8 +253,6 @@ fn the_card_marks_the_primary_entry_of_a_list_of_several() {
     use egui_kittest::kittest::Queryable;
     let mut w = testing::window("view.people");
     let id = people::sorted(&w.state().session, "")[0];
-    // The card look has the star beside the field's name.
-    assert!(crate::theme::Tokens::get(&w.ctx).cards);
     let set = |w: &mut egui_kittest::Harness<'_, MailApp>, emails: usize, phones: usize| {
         let mails: Vec<_> = (0..emails).map(|n| serde_json::json!({"label": "work", "value": format!("n{n}@example.org")})).collect();
         let numbers: Vec<_> = (0..phones).map(|n| serde_json::json!({"label": "work", "value": format!("0{n}")})).collect();
@@ -266,10 +264,7 @@ fn the_card_marks_the_primary_entry_of_a_list_of_several() {
     assert_eq!(w.query_all_by_label("Primary").count(), 0);
     set(&mut w, 3, 2);
     assert_eq!(w.query_all_by_label("Primary").count(), 2);
-    // Classic Light, before the line's icon, on the left of the card.
-    w.state_mut().execute("ui.theme", serde_json::json!({"value": "classicLight"})).unwrap();
-    w.run_steps(4);
-    assert_eq!(w.query_all_by_label("Primary").count(), 2);
+    // Before the line's icon, on the left of the card.
     assert!(w.query_all_by_label("Primary").all(|star| star.rect().center().x < 640.0));
     set(&mut w, 2, 0);
     assert_eq!(w.query_all_by_label("Primary").count(), 1);
@@ -512,7 +507,7 @@ fn the_card_says_when_a_contact_is_the_agents() {
 #[test]
 fn the_card_looks_contact_card_is_the_designs() {
     use egui_kittest::kittest::Queryable as _;
-    let mut w = crate::people_view::testing::window("view.people");
+    let mut w = crate::people_view::testing::modern_window("view.people");
     let maya = w.state().session.mailbox.contacts.values().find(|c| c.name().starts_with("Maya")).map(|c| c.id).unwrap();
     w.state_mut().execute("people.select", serde_json::json!({"id": maya})).unwrap();
     w.run_steps(3);
@@ -535,8 +530,6 @@ fn the_card_looks_contact_card_is_the_designs() {
 fn the_cards_email_button_is_as_the_others_in_its_row() {
     use egui_kittest::kittest::Queryable;
     let mut w = testing::window("view.people");
-    // (Classic Light's row; the card look's Favorite is a star beside the name.)
-    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     w.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
     let id =
         people::sorted(&w.state().session, "").into_iter().find(|id| w.state().session.mailbox.contact(*id).unwrap().address().is_some()).unwrap();
@@ -566,11 +559,10 @@ fn a_home_number_reads_as_home_not_as_the_ribbon_tab() {
 }
 
 /// The headings and the chosen row are filled to the list's edge: the pane's line is drawn over
-/// them, so it has no gap at them. (Classic Light's; in the card look the pane is a card.)
+/// them, so it has no gap at them.
 #[test]
 fn the_panes_line_is_drawn_over_the_headings() {
     let mut h = super::testing::window("view.people");
-    let _ = h.state_mut().execute("ui.theme", serde_json::json!({"value": "classicLight"}));
     let _ = h.state_mut().execute("ui.dismissReminder", serde_json::json!({"all": true}));
     h.run_steps(3);
     let pane = h.state().hit.rect_in(0, "sidePane", 0).expect("the pane at the left");

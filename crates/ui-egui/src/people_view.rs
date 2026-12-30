@@ -1091,7 +1091,7 @@ fn designed_grid(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
         if !matches!(cell.link, CellLink::None) && resp.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        // (A web page is read out as its address, as in Classic Light.)
+        // (A web page is read out as its address, as in the other themes.)
         let label = if matches!(cell.link, CellLink::Web(_)) { cell.value.clone() } else { format!("{}: {}", cell.label, cell.value) };
         resp.widget_info(|| {
             egui::WidgetInfo::labeled(if matches!(cell.link, CellLink::None) { egui::Role::Label } else { egui::Role::Link }, true, &label)
@@ -1640,6 +1640,14 @@ pub(crate) mod testing {
     /// `view.tasks`) in front.
     pub fn window(module: &str) -> Harness<'static, MailApp> {
         window_on(mailcraft_engine::sample::mailbox(now(), 0), module)
+    }
+
+    /// [`window`] in Modern Light, the card look (#2220).
+    pub fn modern_window(module: &str) -> Harness<'static, MailApp> {
+        let mut window = window(module);
+        window.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+        window.run_steps(5);
+        window
     }
 
     /// The window on `mailbox`. Frames are 1/60 s apart, so a double click is one.

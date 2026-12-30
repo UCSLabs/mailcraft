@@ -168,8 +168,7 @@ fn the_dialog_shows_what_the_exchange_server_has() {
             app,
         );
     h.run_steps(6);
-    // (In the card look the dialog is named by its title and shows it as its heading too.)
-    assert!(h.query_all_by_label("Automatic Replies - ada@example.org").next().is_some());
+    assert!(h.query_by_label("Automatic Replies - ada@example.org").is_some());
     assert!(h.query_by_label_contains("Send automatic replies").is_some());
 }
 

@@ -840,9 +840,6 @@ fn the_folder_panes_mark_signs_in_again() {
     a.services.ews = Some(Box::new(|_job| mpsc::channel().1));
     mailcraft_engine::cmd::account::note_sign_in_needed(&mut a.session, id, true);
     let mut h = window(a);
-    // (Tall enough for the account under the sample's own to be in view.)
-    h.set_size(egui::vec2(1280.0, 1100.0));
-    h.run_steps(3);
     let mark = h.state().hit.rect("accountSignInNeeded", id).expect("the folder pane's mark");
     click_at(&mut h, mark.center());
     assert!(asks_password(h.state(), id), "{:?}", h.state().dialog.as_ref().map(dialogs::Dialog::name));

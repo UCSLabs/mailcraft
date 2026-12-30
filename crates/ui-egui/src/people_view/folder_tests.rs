@@ -47,14 +47,6 @@ fn open_combo(w: &mut Harness<'_, MailApp>, shown: &str) {
     w.run();
 }
 
-/// People in Classic Light.
-fn classic() -> Harness<'static, MailApp> {
-    let mut w = testing::window("view.people");
-    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
-    w.run();
-    w
-}
-
 fn folder_of(w: &Harness<'_, MailApp>, id: Id) -> Id {
     w.state().session.mailbox.contact(id).unwrap().folder
 }
@@ -156,9 +148,7 @@ fn the_card_says_when_a_new_exchange_contact_is_waiting_for_confirmation() {
 
 #[test]
 fn one_folder_is_shown_alone_from_the_choice_above_the_list() {
-    // (In Classic Light, whose books are a drop-down above the list: the card look's are a pane,
-    // `one_folder_is_shown_alone_from_the_books_pane`.)
-    let mut w = classic();
+    let mut w = testing::window("view.people");
     let ada = add(&mut w, "ada@example.org");
     put(&mut w, ada, None, "Mo Main");
     let fay = put(&mut w, ada, remote("fr", "Friends", FolderOwner::Own, true), "Fay Friend");
@@ -175,9 +165,7 @@ fn one_folder_is_shown_alone_from_the_choice_above_the_list() {
 
 #[test]
 fn a_new_contact_goes_in_the_folder_picked() {
-    // (In Classic Light, whose books are a drop-down above the list: the card look's are a pane,
-    // `one_folder_is_shown_alone_from_the_books_pane`.)
-    let mut w = classic();
+    let mut w = testing::window("view.people");
     let ada = add(&mut w, "ada@example.org");
     put(&mut w, ada, None, "Mo Main");
     let fay = put(&mut w, ada, remote("fr", "Friends", FolderOwner::Own, true), "Fay Friend");
@@ -203,9 +191,7 @@ fn a_new_contact_goes_in_the_folder_picked() {
 /// after another folder was: the contact then goes in that folder, made for it.
 #[test]
 fn the_folder_a_new_contact_goes_in_by_itself_can_be_picked_again() {
-    // (In Classic Light, whose books are a drop-down above the list: the card look's are a pane,
-    // `one_folder_is_shown_alone_from_the_books_pane`.)
-    let mut w = classic();
+    let mut w = testing::window("view.people");
     let ada = add(&mut w, "ada@example.org");
     put(&mut w, ada, remote("fr", "Friends", FolderOwner::Own, true), "Fay Friend");
     assert_eq!(w.state().session.mailbox.main_contact_folder(ada), None);
@@ -277,7 +263,7 @@ fn every_refusal_from_the_server_is_said() {
 /// them: each account with its folders under it; a click shows one folder alone.
 #[test]
 fn one_folder_is_shown_alone_from_the_books_pane() {
-    let mut w = testing::window("view.people");
+    let mut w = testing::modern_window("view.people");
     let ada = add(&mut w, "ada@example.org");
     put(&mut w, ada, None, "Mo Main");
     let fay = put(&mut w, ada, remote("fr", "Friends", FolderOwner::Own, true), "Fay Friend");

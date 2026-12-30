@@ -25,8 +25,6 @@ fn account_settings_keeps_the_outgoing_sign_in_with_its_server() {
     h.run();
     let tick = "My outgoing server uses different sign-in details";
     assert!(h.query_by_label(tick).is_some());
-    h.get_by_label(tick).scroll_to_me();
-    h.run();
     h.get_by_label(tick).click();
     h.run();
     let w = wizard(&h).unwrap();

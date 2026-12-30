@@ -57,8 +57,6 @@ fn window(name: &str) -> (Temp, PathBuf, Arc<Store>, Window) {
     store::save(&file, &mailbox("Hello")).unwrap();
     let keys = Arc::new(Store::default());
     let mut w = testing::window_on(store::open(&file).unwrap().mailbox, "view.mail");
-    // (Tall enough for the mailbox's section of Info to be in view in the card look.)
-    w.set_size(egui::vec2(1280.0, 1100.0));
     let app = w.state_mut();
     app.session.path = Some(file.clone());
     app.autosave = true;
@@ -396,11 +394,8 @@ fn the_pages_fit_in_both_looks() {
         w.run_steps(4);
         let mut page = 0;
         let mut look = |w: &mut Window, button: &str| {
-            // (A dialog's name is the window's and, in the card look, the title's too.)
-            let screen = w.ctx.content_rect();
-            for at in w.get_all_by_label(button).map(|node| node.rect()) {
-                assert!(screen.contains_rect(at), "{theme} {button}: {at:?}");
-            }
+            let (screen, at) = (w.ctx.content_rect(), w.get_by_label(button).rect());
+            assert!(screen.contains_rect(at), "{theme} {button}: {at:?}");
             if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
                 w.render().unwrap().save(Path::new(&dir).join(format!("encryption-{theme}-{page}.png"))).unwrap();
             }

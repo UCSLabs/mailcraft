@@ -169,8 +169,8 @@ fn counts_are_unread_or_a_total_in_brackets() {
 /// all of it is read; a total in brackets alone doesn't make it bold; the selected one always is (#2199).
 #[test]
 fn a_folder_with_unread_mail_has_its_name_in_bold() {
-    let classic = Metrics::of(&Tokens::classic_light());
-    let cards = Metrics::of(&Tokens::light());
+    let classic = Metrics::of(&Tokens::light());
+    let cards = Metrics::of(&Tokens::build_modern_light(crate::theme::Accent::Blue, None, false));
     for (m, strong) in [(classic, bold(classic.name_size)), (cards, crate::theme::semibold(cards.name_size))] {
         let plain = regular(m.name_size);
         assert_ne!(strong, plain);
@@ -306,9 +306,7 @@ fn rows_go_down_the_pane_in_order() {
     assert!(listed.len() > 5);
     for pair in listed.windows(2) {
         assert!(pair[1].min.y >= pair[0].max.y - 0.5, "{pair:?}");
-        // (A row of the look in use: the card look's are taller.)
-        let row_h = Metrics::of(&crate::theme::Tokens::get(&harness.ctx)).row_h;
-        assert!((pair[0].height() - row_h).abs() < 0.01, "{pair:?}");
+        assert!((pair[0].height() - ROW_H).abs() < 0.01, "{pair:?}");
     }
     // Favourites are above the account's heading, the account's own rows under it.
     let heading = app.hit.rect("folderHeading", account).unwrap();

@@ -11,7 +11,7 @@ use crate::people_view::testing;
 
 #[test]
 fn the_card_looks_task_details_are_the_designs() {
-    let mut w = testing::window("view.tasks");
+    let mut w = testing::modern_window("view.tasks");
     let tasks = &w.state().session.mailbox.tasks;
     let id = tasks.values().find(|t| !t.is_complete() && t.importance == mailcraft_model::Importance::Normal).map(|t| t.id).unwrap();
     w.state_mut().execute("tasks.select", json!({"id": id})).unwrap();
@@ -38,7 +38,7 @@ fn the_card_looks_task_details_are_the_designs() {
 /// with the ring, and where it is on the line under it.
 #[test]
 fn a_flagged_message_is_a_row_as_a_tasks_in_the_card_look() {
-    let mut w = testing::window("view.tasks");
+    let mut w = testing::modern_window("view.tasks");
     w.state_mut().execute("view.todoList", json!({"value": true})).unwrap();
     w.run_steps(4);
     let flagged =

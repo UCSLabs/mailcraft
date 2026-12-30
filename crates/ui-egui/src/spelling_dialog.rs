@@ -770,9 +770,12 @@ pub(crate) fn positioned_window(
     add: impl FnOnce(&mut Ui),
 ) -> bool {
     let screen = ctx.content_rect();
-    // (No height yet in the first frame.)
-    let at = |size: Vec2| place(screen, word, pane, if size.y > 0.0 { size } else { vec2(width, PLACE_FALLBACK_HEIGHT) });
-    crate::dialogs::window_at(ctx, title, width, at, add)
+    let id = egui::Id::unique("dialog");
+    let size = ctx.memory(|m| m.area_rect(id)).map(|r| r.size()).unwrap_or(vec2(width, PLACE_FALLBACK_HEIGHT));
+    let pos = place(screen, word, pane, size);
+    // (The card look's has no title band to drag it by.)
+    let movable = !Tokens::get(ctx).cards;
+    crate::dialogs::window_put(ctx, id, true, (title, true), width, |window| window.movable(movable).current_pos(pos), add)
 }
 
 /// `value` kept inside `[min, max]`. `f32::clamp` panics on an empty range (the dialog is larger

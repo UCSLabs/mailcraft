@@ -410,7 +410,8 @@ pub(crate) fn found_job(
             job.append(before, 0.0, format.clone());
         }
         let highlight = highlighted.get_or_insert_with(|| egui::text::TextFormat {
-            color: t.text_ink_on(format.color, crate::theme::over(t.find_highlight, background)),
+            // (In the card look an ink that is readable on the tint.)
+            color: if t.cards { t.text_ink_on(format.color, crate::theme::over(t.find_highlight, background)) } else { format.color },
             background: t.find_highlight,
             ..format.clone()
         });

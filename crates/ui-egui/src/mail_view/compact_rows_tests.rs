@@ -76,12 +76,9 @@ const WORD: f32 = 60.0;
 fn off_the_rows_are_the_measured_ones() {
     let (app, plain, _) = with_long_messages(false);
     let mut harness = window(app);
-    // (The card look always has the time beside the sender. Classic Light's rows are dense, their
-    // lines moved up by half of what a row gives up.)
-    harness.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     harness.run_steps(3);
     let (rect, time) = (at(&harness, "message", plain), at(&harness, "messageTime", plain));
-    assert!((time.center().y - (rect.min.y + SUBJECT_Y - DENSE_ROWS / 2.0)).abs() < 2.0, "the time is on the subject's line: {time:?} {rect:?}");
+    assert!((time.center().y - (rect.min.y + SUBJECT_Y)).abs() < 2.0, "the time is on the subject's line: {time:?} {rect:?}");
     let (subject, preview) = long_text_ends(&harness, rect);
     assert!(subject <= rect.max.x - TEXT_RIGHT + 0.5 && preview <= rect.max.x - TEXT_RIGHT + 0.5, "{subject} {preview} {rect:?}");
 }

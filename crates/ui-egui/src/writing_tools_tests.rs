@@ -44,18 +44,8 @@ fn body(app: &MailApp) -> String {
 
 #[test]
 fn insert_and_review_are_tabs_while_writing() {
-    // Classic Light: Message, Insert, Options, Format Text and Review before the window's own.
-    let mut app = writing();
-    app.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    let app = writing();
     assert_eq!(crate::ribbon::tabs(&app)[..6], ["File", "Message", "Insert", "Options", "Format Text", "Review"]);
-    // The card look: the design's alone, Review's proofing on Format Text, which
-    // `ui.tab` reaches as Review too.
-    app.execute("ui.theme", json!({"value": "light"})).unwrap();
-    assert_eq!(crate::ribbon::tabs(&app), ["File", "Message", "Insert", "Format Text", "Options"]);
-    assert_eq!(app.execute("ui.tab", json!({"tab": "Review"})).unwrap()["tab"], "Format Text");
-    let proofing = crate::ribbon::describe_tab(&app, "Format Text");
-    assert!(proofing.items().any(|item| item.command.as_ref().is_some_and(|(id, _)| *id == "review.wordCount")), "Word Count is on Format Text");
-    assert!(app.execute("ui.tab", json!({"tab": "Home"})).is_err(), "no Home while writing in the card look");
     let mut app = writing();
     app.execute("compose.discard", json!({})).unwrap();
     assert!(!crate::ribbon::tabs(&app).contains(&"Insert"));

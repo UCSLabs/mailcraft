@@ -10,7 +10,7 @@ use crate::people_view::testing;
 
 #[test]
 fn the_navigation_moves_to_the_foot_of_the_pane_and_back() {
-    let mut w = testing::window("view.mail");
+    let mut w = testing::modern_window("view.mail");
     // At the side: the module bar, and over Options the button that moves it.
     assert!(w.state().hit.rect("module", 0).is_some(), "the module bar");
     let options = w.state().hit.rect("moduleOptions", 0).unwrap();
@@ -38,7 +38,7 @@ fn the_navigation_moves_to_the_foot_of_the_pane_and_back() {
 /// and none of them is over another or past the pane's edge.
 #[test]
 fn the_row_at_the_foot_of_a_narrow_pane_keeps_its_buttons_apart() {
-    let mut w = testing::window("view.tasks");
+    let mut w = testing::modern_window("view.tasks");
     w.state_mut().execute("view.navigationBar", serde_json::json!({"value": "foot"})).unwrap();
     w.run_steps(4);
     let mut rects: Vec<egui::Rect> = (0..4).map(|n| w.state().hit.rect("moduleFoot", n).expect("a module")).collect();
@@ -56,7 +56,7 @@ fn the_row_at_the_foot_of_a_narrow_pane_keeps_its_buttons_apart() {
 /// foot, Move navigation to side) shows when it has the keyboard: an outline in the accent.
 #[test]
 fn the_navigation_buttons_show_where_the_keyboard_is() {
-    let mut w = testing::window("view.mail");
+    let mut w = testing::modern_window("view.mail");
     let accent = crate::theme::Tokens::get(&w.ctx).accent;
     let ringed = |w: &testing::Window, r: egui::Rect| {
         w.output().shapes.iter().any(|c| {

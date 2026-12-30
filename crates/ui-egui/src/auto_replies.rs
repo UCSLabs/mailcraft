@@ -1017,8 +1017,9 @@ pub(crate) fn info_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens, only: Optio
         } else {
             crate::i18n::fmt(tl!("Automatic Replies for {address}"), &[("address", &address)])
         };
-        // As wide as File's other tiles.
-        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().min(crate::backstage::PAGE_MAX_W), 52.0), egui::Sense::click());
+        // (In the card look as wide as File's other tiles.)
+        let width = if t.cards { crate::backstage::PAGE_MAX_W } else { 560.0 };
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().min(width), 52.0), egui::Sense::click());
         let fill = match (on, resp.hovered()) {
             (true, _) => t.flagged_row,
             (false, true) => t.hover,

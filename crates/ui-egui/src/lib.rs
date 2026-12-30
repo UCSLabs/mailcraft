@@ -484,6 +484,8 @@ mod theme_choice_tests;
 mod theme_classic_tests;
 #[cfg(test)]
 mod theme_dark_style_tests;
+#[cfg(test)]
+mod theme_modern_tests;
 pub mod touchpad;
 #[cfg(test)]
 mod touchpad_tests;
@@ -1678,8 +1680,7 @@ impl Default for UiState {
             people_account_address: String::new(),
             signature_files: Default::default(),
             folder_pane_width: 230.0,
-            // (The list's card and the gap after it: 380 of list.)
-            list_width: 392.0,
+            list_width: 380.0,
             list_height: 0.0,
             sync_panel_width: sync_panel::WIDTH,
             sync_panel_height: 0.0,
@@ -1786,7 +1787,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.backstage",
         "File",
         "Ribbon",
-        r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"signatures"|"about", "section"?: "general"|"mail"|"calendar"|"accounts"|"appearance"|"language"|"security"|"privacy"|"advanced", "account"?: id} — `section` opens File › Options on that page (the card look shows one page of Options at a time; Classic Light shows them all); `account` opens File › Info on that account (the card look shows one account at a time; Classic Light lists them all); either opens File though it is open, and nothing changes when any of what is given is refused. Answers {"value", "page", "section", "account"}"#,
+        r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"signatures"|"about", "section"?: "general"|"mail"|"calendar"|"accounts"|"appearance"|"language"|"security"|"privacy"|"advanced", "account"?: id} — `section` opens File › Options on that page (the card look shows one page of Options at a time; the other themes show them all); `account` opens File › Info on that account (the card look shows one account at a time; the other themes list them all); either opens File though it is open, and nothing changes when any of what is given is refused. Answers {"value", "page", "section", "account"}"#,
     ),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
     (
@@ -1834,7 +1835,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"word": string} — ignore the word until MailCraft quits (not saved). A duplicate is a success. A full list (10000 words) is an error. Answers {"word", "ignored": true}"#,
     ),
     ("ui.dictionary.list", "List Dictionary", "File › Options", r#"{} — the custom dictionary, the owner's words. Answers {"words": [string]}"#),
-    ("ui.theme", "Interface Theme", "File › Options", r#"{"value": "light"|"classicLight"|"dark"|"system"}"#),
+    ("ui.theme", "Interface Theme", "File › Options", r#"{"value": "light"|"classicLight"|"dark"|"modernLight"|"modernDark"|"system"}"#),
     ("ui.highContrast", "High Contrast", "File › Options", r#"{"on": true|false}"#),
     (
         "ui.animations",
@@ -3125,10 +3126,10 @@ pub(crate) enum MailRun {
 }
 
 impl MailApp {
-    /// Whether the window is in the card look ([`theme::Tokens::cards`]): the light and dark
-    /// themes, not Classic Light.
+    /// Whether the window is in the card look ([`theme::Tokens::cards`]): Modern Light and Modern
+    /// Dark.
     pub(crate) fn card_look(&self) -> bool {
-        self.ui.theme != theme::Appearance::ClassicLight
+        self.ui.theme.is_modern()
     }
 
     pub fn new(session: Session, services: Services) -> Self {
@@ -3450,7 +3451,7 @@ impl MailApp {
         self.ui.tab = "Home".into();
         self.ui.backstage_page = "info".into();
         self.ui.folder_pane_width = if self.ui.folder_pane_width.is_finite() { self.ui.folder_pane_width.clamp(150.0, 500.0) } else { 230.0 };
-        self.ui.list_width = if self.ui.list_width.is_finite() { self.ui.list_width.clamp(240.0, 900.0) } else { 392.0 };
+        self.ui.list_width = if self.ui.list_width.is_finite() { self.ui.list_width.clamp(240.0, 900.0) } else { 380.0 };
         self.ui.list_height =
             if self.ui.list_height.is_finite() && self.ui.list_height > 0.0 { self.ui.list_height.clamp(120.0, 4000.0) } else { 0.0 };
         (self.ui.sync_panel_width, self.ui.sync_panel_height) = sync_panel::sane_size(self.ui.sync_panel_width, self.ui.sync_panel_height);
@@ -4647,7 +4648,7 @@ impl MailApp {
                     self.ui.theme = a;
                     Ok(json!({"value": a.code()}))
                 }
-                None => Err("`value` is light, classicLight, dark or system".into()),
+                None => Err("`value` is light, classicLight, dark, modernLight, modernDark or system".into()),
             },
             "ui.animations" => match s("value").and_then(motion::Motion::from_code) {
                 Some(m) => {
@@ -8005,7 +8006,7 @@ impl MailApp {
             theme::set_cjk_preferred(ctx, region);
         } else {
             // (With Figtree in front in the card look: see below for a change of theme.)
-            let figtree = self.ui.theme != theme::Appearance::ClassicLight;
+            let figtree = self.card_look();
             theme::install_interface_fonts(ctx, region, figtree);
             self.fonts_figtree = Some((figtree, ctx.cumulative_pass_nr()));
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
@@ -8037,9 +8038,9 @@ impl MailApp {
             // (In case a theme ever sets them: its styles are told again whether animations play.)
             self.motion.applied = None;
         }
-        // The card look draws in Figtree, Classic Light in the system's face and Inter: installed
+        // The card look draws in Figtree, the others in the system's face and Inter: installed
         // with the rest at the start (above), then only put in front or taken out, in the fonts as
-        // they are, when the theme goes to or from Classic Light. Checked against the fonts in
+        // they are, when the theme goes to or from a modern one. Checked against the fonts in
         // force too: fonts asked for wait for the next pass (all the while the window is hidden,
         // when only this runs), and a second change of theme before it reads the fonts as they
         // were, which leaves the first change to win; once a pass has put that one in force, the
@@ -8049,7 +8050,7 @@ impl MailApp {
         let asked = self.fonts_figtree;
         let in_force = theme::figtree_in_front(ctx);
         if asked != Some((figtree, pass)) && (asked.map(|(on, _)| on) != Some(figtree) || in_force.is_some_and(|on| on != figtree)) {
-            theme::use_figtree(ctx, figtree);
+            theme::use_figtree(ctx, figtree, region);
             self.fonts_figtree = Some((figtree, pass));
         }
         let plays = self.motion.plays(self.ui.animations, ctx.input(|i| i.time), self.services.animations_enabled.as_deref());

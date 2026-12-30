@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The title row is compact (#1158), so the message list and the reading pane keep the height. In
-//! the card look the tabs stand in the title row (52 points, a search box of 32) and the ribbon's
-//! card is right under it; in Classic Light the row is 36 points with a box of 28, and the tabs
-//! and the ribbon start right under it.
+//! The title row is compact (#1158): the search box, the account's picture and the buttons fit a
+//! row of 36 points, and the tabs and the ribbon start right under it, so the message list and
+//! the reading pane keep the height.
 
 use serde_json::json;
 
@@ -11,7 +10,7 @@ use crate::people_view::testing;
 
 #[test]
 fn the_title_row_is_compact_and_the_tabs_follow_it() {
-    for theme in ["light", "dark", "classicLight"] {
+    for theme in ["light", "dark"] {
         let mut h = testing::window("view.mail");
         let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
         h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
@@ -19,35 +18,32 @@ fn the_title_row_is_compact_and_the_tabs_follow_it() {
         if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
             h.render().unwrap().save(std::path::Path::new(&dir).join(format!("title-row-{theme}.png"))).unwrap();
         }
-        assert!(h.state().search_box_shown, "{theme}: the search box is in the row");
-        // The numbers are the ones the row is meant to have, not the constants, so that a row
-        // made taller again fails here.
+        assert!(h.state().search_box_shown, "the search box is in the row");
+        // The numbers are the ones the row is meant to have (36 points, a box of 28), not the
+        // constants, so that a row made taller again fails here.
         let search = h.state().hit.rect("searchBox", 0).expect("the search box");
+        assert!((search.height() - 28.0).abs() < 0.5, "{theme}: the box is 28 points high, {search:?}");
+        let row_bottom = search.center().y + 18.0;
+        // Under the row come the tabs (30 points) and then the ribbon's card, 13 points further
+        // down: 43 in all. A taller row (48 points, as before) would put New Email 49 down.
         let new_mail = h.state().hit.rect("ribbon", crate::ribbon::hit_id("mail.new")).expect("New Email in the ribbon");
-        if theme == "classicLight" {
-            assert!((search.height() - 28.0).abs() < 0.5, "{theme}: the box is 28 points high, {search:?}");
-            // Under the row come the tabs (30 points) and then the ribbon's card.
-            let below = new_mail.min.y - (search.center().y + 18.0);
-            assert!((36.0..46.0).contains(&below), "{theme}: New Email {below} points under the row");
-        } else {
-            assert!((search.height() - 32.0).abs() < 0.5, "{theme}: the box is 32 points high, {search:?}");
-            // The tabs are in the row, beside the box.
-            let home = h.state().hit.rect("ribbonTab", crate::ribbon::hit_id("Home")).expect("the Home tab");
-            assert!((home.center().y - search.center().y).abs() < 1.0, "{theme}: Home at {home:?}, the box at {search:?}");
-            assert!(home.max.x < search.min.x, "{theme}: the tabs before the box");
-            // The ribbon's card is right under the row: New Email a little way into it.
-            let below = new_mail.min.y - (search.center().y + 26.0);
-            assert!((0.0..14.0).contains(&below), "{theme}: New Email {below} points under the row");
-        }
+        let below = new_mail.min.y - row_bottom;
+        assert!((40.0..46.0).contains(&below), "{theme}: New Email {below} points under the row");
     }
 }
 
-/// macOS' integrated title bar keeps its own row in the light and dark themes, which then has no
-/// room for what the status bar says: the status bar stays at the window's foot. Classic Light
-/// always has it; the card look's own title bar says what it would.
+/// macOS' integrated title bar keeps its own row in the modern themes, which then has no
+/// room for what the status bar says: the status bar stays at the window's foot. The other themes
+/// always have it; the card look's own title bar says what it would.
 #[test]
 fn the_integrated_title_bar_keeps_the_status_bar() {
-    for (theme, integrated, shown) in [("light", false, false), ("light", true, true), ("dark", true, true), ("classicLight", false, true)] {
+    for (theme, integrated, shown) in [
+        ("modernLight", false, false),
+        ("modernLight", true, true),
+        ("modernDark", true, true),
+        ("light", false, true),
+        ("classicLight", false, true),
+    ] {
         let mut h = testing::window("view.mail");
         h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
         h.state_mut().integrated_titlebar = integrated;
@@ -65,7 +61,7 @@ fn the_integrated_title_bar_keeps_the_status_bar() {
 #[test]
 fn a_title_row_too_narrow_for_the_status_brings_the_status_bar_back() {
     let mut h = testing::window("view.mail");
-    h.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
     h.run_steps(3);
     let t = crate::theme::Tokens::get(&h.ctx);
     assert!(!crate::chrome::shows_status_bar(h.state(), &t, &h.ctx), "wide: the title row says it");
@@ -103,7 +99,7 @@ fn the_tick_is_for_a_run_that_went_well() {
 fn what_the_title_row_offers_to_click_is_never_cut_off() {
     for offline in [false, true] {
         let mut h = testing::window("view.mail");
-        h.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+        h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
         let added = h.state_mut().execute("account.add", json!({"email": "owner@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap();
         let id = added["id"].as_u64().unwrap();
         h.state_mut().keep_sync_problems(id, &["Couldn't open \"Projects\": the server said no".to_string()]);
@@ -141,7 +137,7 @@ fn what_the_title_row_offers_to_click_is_never_cut_off() {
 fn a_run_cut_short_has_no_tick() {
     use std::sync::{Arc, Mutex, mpsc};
     let mut h = testing::window("view.mail");
-    h.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
     h.state_mut().execute("account.add", json!({"email": "owner@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap();
     // A host whose run goes on until it is let go of, then ends without a last answer.
     let sender: Arc<Mutex<Option<mpsc::Sender<mailcraft_model::sync::SyncResult>>>> = Arc::default();
@@ -175,7 +171,7 @@ fn a_run_cut_short_has_no_tick() {
 #[test]
 fn the_title_tabs_are_measured_by_the_names_they_show() {
     let mut h = testing::window("view.mail");
-    h.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
     h.state_mut().execute("mail.new", json!({})).unwrap();
     h.set_size(egui::vec2(1400.0, 760.0));
     h.run_steps(4);
@@ -198,7 +194,7 @@ fn the_title_tabs_are_measured_by_the_names_they_show() {
 fn a_wider_window_keeps_the_search_box_with_the_modules_at_the_foot() {
     let mut h = testing::window("view.mail");
     let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
-    h.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
     h.state_mut().execute("view.navigationBar", json!({"value": "foot"})).unwrap();
     let mut first_shown = None;
     for width in (640..=1400).step_by(10) {
@@ -216,10 +212,10 @@ fn a_wider_window_keeps_the_search_box_with_the_modules_at_the_foot() {
 }
 
 /// Search commands (#712) is in the card look's title row, where the row of tabs that has it in
-/// Classic Light isn't there; in a narrow window it gives way before the search box does.
+/// the other themes isn't there; in a narrow window it gives way before the search box does.
 #[test]
 fn the_title_row_has_search_commands() {
-    for theme in ["light", "dark"] {
+    for theme in ["modernLight", "modernDark"] {
         let mut h = testing::window("view.mail");
         let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
         h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
@@ -235,5 +231,43 @@ fn the_title_row_has_search_commands() {
         h.run_steps(4);
         assert!(h.state().hit.rect("ribbonSearch", 0).is_none(), "{theme}: it gives way in a narrow window");
         assert!(h.state().search_box_shown, "{theme}: the search box stays");
+    }
+}
+
+/// The tabs of a message being written in a narrow window keep the account's picture and the
+/// buttons beside it in the row, and those without room are behind `…`: none is out of reach.
+#[test]
+fn tabs_without_room_are_behind_more_and_the_account_keeps_its_place() {
+    use egui_kittest::kittest::Queryable;
+    for foot in [false, true] {
+        let mut h = testing::window("view.mail");
+        let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+        h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+        h.state_mut().execute("view.navigationBar", json!({"value": if foot { "foot" } else { "bar" }})).unwrap();
+        h.state_mut().execute("mail.new", json!({})).unwrap();
+        h.set_size(egui::vec2(400.0, 700.0));
+        h.run_steps(4);
+        let more = h.state().hit.rect("ribbonTabsMore", 0).expect("the tabs without room are behind …");
+        assert!(more.max.x + super::CARD_AVATAR + 12.0 <= 400.0, "foot {foot}: the account's picture has room after {more:?}");
+        if foot {
+            let options = h.state().hit.rect("moduleOptions", 0).expect("Options in the row");
+            assert!(options.min.x >= more.max.x && options.max.x <= 400.0, "Options at {options:?}, … at {more:?}");
+        }
+        let tab = |h: &egui_kittest::Harness<'_, crate::MailApp>, name| h.state().hit.rect("ribbonTab", crate::ribbon::hit_id(name));
+        assert!(tab(&h, "Message").is_some(), "the one in view is always shown");
+        let hidden: Vec<&str> = ["Message", "Insert", "Format Text", "Options"].into_iter().filter(|name| tab(&h, name).is_none()).collect();
+        assert!(!hidden.is_empty());
+        testing::click(&mut h, more.center(), egui::PointerButton::Primary, 1);
+        h.run_steps(3);
+        // "Options" is a button of the window too, so only what is in the menu counts.
+        let menu = h.state().hit.rect("ribbonPopup", 0).expect("the menu");
+        for name in &hidden {
+            assert!(h.query_all_by_label(name).any(|n| menu.contains_rect(n.rect())), "foot {foot}: {name} is in the menu");
+        }
+        let last = *hidden.last().unwrap();
+        h.query_all_by_label(last).find(|n| menu.contains_rect(n.rect())).unwrap().click();
+        h.run_steps(4);
+        assert_eq!(h.state().ui.tab, last);
+        assert!(tab(&h, last).is_some(), "chosen, it is shown");
     }
 }

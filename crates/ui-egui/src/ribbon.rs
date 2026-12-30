@@ -161,7 +161,7 @@ pub fn tabs(app: &MailApp) -> Vec<&'static str> {
     } else {
         vec!["File", "Home", "Send / Receive", "Folder", "View", "Help"]
     };
-    // While a search is in the box, its own tab after Home (at the end where there is no Home).
+    // While a search is in the box, the card look has its own tab after Home (at the end where there is no Home).
     if searching(app) {
         if designed {
             tabs.push("Search");
@@ -187,7 +187,8 @@ fn fallback_tab(tabs: &[&'static str]) -> &'static str {
 /// The id a control of the ribbon goes by in the hit map, from its key (for most, the id of the
 /// command it runs). The kinds: `ribbon` for a control, `ribbonMenu` for the `▾` half of one that
 /// both runs a command and opens a menu, `ribbonMore` for `…` and `ribbonMode` for the layout
-/// button (both with id 0), `ribbonBand` (id 0) for the band they are all in.
+/// button (both with id 0), `ribbonBand` (id 0) for the band they are all in, `ribbonTabsMore` (id
+/// 0) for the `…` after the tabs in the card look's title bar.
 pub fn hit_id(key: &str) -> u64 {
     key.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01B3))
 }
@@ -1524,9 +1525,9 @@ fn view_of_any(app: &MailApp) -> Tab {
     ])
 }
 
-/// Whether the Search tab is there: in Mail, while a search is in the box.
+/// Whether the Search tab is there: in the card look, in Mail, while a search is in the box.
 pub(crate) fn searching(app: &MailApp) -> bool {
-    app.session.view.module == Module::Mail && !app.session.view.search.trim().is_empty()
+    app.card_look() && app.session.view.module == Module::Mail && !app.session.view.search.trim().is_empty()
 }
 
 /// The Search tab comes to the front when a search starts, and Home when the search ends while
@@ -3441,11 +3442,31 @@ pub(crate) fn title_tabs_width(app: &MailApp, ui: &Ui, pad: f32) -> f32 {
     names + tabs.len() as f32 * (2.0 * pad + TITLE_TAB_GAP)
 }
 
+/// The width of the `…` behind which the title bar's tabs are that have no room.
+const TITLE_TABS_MORE: f32 = 28.0;
+
+/// Which of the title bar's tabs, `widths` wide, are shown in `room`: all where they fit, else as
+/// many from the first as leave room for `…` and for the one `in_view`.
+fn tabs_that_fit(widths: &[f32], in_view: Option<usize>, room: f32) -> Vec<usize> {
+    let need = |tabs: &[usize]| tabs.iter().filter_map(|i| widths.get(*i)).map(|w| w + TITLE_TAB_GAP).sum::<f32>();
+    let mut tabs: Vec<usize> = (0..widths.len()).collect();
+    if need(&tabs) <= room {
+        return tabs;
+    }
+    while need(&tabs) + TITLE_TABS_MORE > room
+        && let Some(last) = tabs.iter().rposition(|i| Some(*i) != in_view)
+    {
+        tabs.remove(last);
+    }
+    tabs
+}
+
 /// The tabs in the card look's title bar ([`crate::chrome::tabs_in_title`]), left to right in
 /// `ui`: the one in view (File while File view is open) a pill in the ribbon's colour with its
 /// name in the heavier weight, the others in the quieter ink. A click does what a click on the
-/// row of tabs does, a double click on one folds the ribbon away.
-pub(crate) fn title_tabs(app: &mut MailApp, ui: &mut Ui, pad: f32) {
+/// row of tabs does, a double click on one folds the ribbon away. The tabs `room` is too narrow
+/// for are in a menu behind `…` after the others; the one in view never is.
+pub(crate) fn title_tabs(app: &mut MailApp, ui: &mut Ui, pad: f32, room: f32) {
     let t = Tokens::get(ui.ctx());
     let tabs = tabs(app);
     if !tabs.contains(&app.ui.tab.as_str()) {
@@ -3453,12 +3474,20 @@ pub(crate) fn title_tabs(app: &mut MailApp, ui: &mut Ui, pad: f32) {
     }
     let current = if app.ui.backstage { "File".to_string() } else { app.ui.tab.clone() };
     let mut clicked = None;
-    for tab in &tabs {
+    // As wide as its name in the heavier weight, so a tab keeps its place when chosen.
+    let widths: Vec<f32> = tabs
+        .iter()
+        .map(|tab| ui.ctx().fonts_mut(|f| f.layout_no_wrap(tl!(tab).to_string(), semibold(TITLE_TAB_SIZE), t.text).size().x) + 2.0 * pad)
+        .collect();
+    let in_view = tabs.iter().position(|tab| current == *tab);
+    let shown_tabs = tabs_that_fit(&widths, in_view, room);
+    for (i, (tab, width)) in tabs.iter().zip(&widths).enumerate() {
+        if !shown_tabs.contains(&i) {
+            continue;
+        }
         let shown = tl!(tab);
-        let active = current == *tab;
-        // As wide as its name in the heavier weight, so a tab keeps its place when chosen.
-        let text_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(shown.to_string(), semibold(TITLE_TAB_SIZE), t.text).size().x);
-        let (r, resp) = ui.allocate_exact_size(vec2(text_w + 2.0 * pad, TITLE_TAB_H), Sense::click());
+        let active = in_view == Some(i);
+        let (r, resp) = ui.allocate_exact_size(vec2(*width, TITLE_TAB_H), Sense::click());
         app.hit.add("ribbonTab", hit_id(tab), r);
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, active, shown));
         let fill = if active {
@@ -3487,6 +3516,22 @@ pub(crate) fn title_tabs(app: &mut MailApp, ui: &mut Ui, pad: f32) {
         if resp.double_clicked() {
             clicked = Some((*tab, true));
         }
+    }
+    if shown_tabs.len() < tabs.len() {
+        let (r, resp) = ui.allocate_exact_size(vec2(TITLE_TABS_MORE, TITLE_TAB_H), Sense::click());
+        app.hit.add("ribbonTabsMore", 0, r);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("More tabs")));
+        bg(ui, r, &resp, false, &t);
+        icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(ICON, ICON)), "more", t.icon, t.accent);
+        let resp = resp.on_hover_text(tl!("More tabs"));
+        ribbon_popup(app, egui::Popup::menu(&resp), |ui, _| {
+            for (_, tab) in tabs.iter().enumerate().filter(|(i, _)| !shown_tabs.contains(i)) {
+                if crate::widgets::menu_row(ui, true, egui::Button::new(tl!(tab))).clicked() {
+                    clicked = Some((*tab, false));
+                    ui.close();
+                }
+            }
+        });
     }
     if let Some((tab, double)) = clicked {
         let _ = app.run("ui.tab", json!({"tab": tab}));

@@ -2670,7 +2670,7 @@ fn card_close(ui: &mut Ui, t: &Tokens, right: f32, middle: f32) -> bool {
 }
 
 /// The frame of [`window_with`], [`window_in`] and [`window_at`], put in its place by `put`.
-fn window_put(
+pub(crate) fn window_put(
     ctx: &egui::Context,
     id: egui::Id,
     closable: bool,

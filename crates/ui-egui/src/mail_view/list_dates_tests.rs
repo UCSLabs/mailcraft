@@ -103,7 +103,7 @@ fn the_choice_of_dates_has_a_name_for_a_screen_reader() {
     crate::i18n::set_current(crate::i18n::Lang::English);
     crate::i18n::set_region(None);
     let mut harness = window(|_| {});
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "mail"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
     harness.run_steps(3);
     let combos: Vec<_> = harness.root().query_all_by_role(egui::accesskit::Role::ComboBox).collect();
     let said: Vec<_> = combos.iter().map(|c| (c.accesskit_node().label(), c.accesskit_node().value())).collect();
@@ -145,9 +145,8 @@ fn the_time_is_below_the_date_where_a_row_has_a_line_for_it() {
             assert!((both.right() - date.right()).abs() < 1.0, "right-aligned under the date");
         }
     }
-    // No preview line, Compact off: the time is on the date's line. (The card look is always compact.)
+    // No preview line, Compact off: the time is on the date's line.
     let mut harness = window(|app| {
-        app.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
         app.execute("view.previewLines", json!({"value": 0})).unwrap();
     });
     set_dates(&mut harness, "date");
@@ -324,7 +323,8 @@ fn the_field_says_what_is_wrong_and_keeps_the_last_good_format() {
     let mut harness = window(|app| {
         app.execute("file.options", json!({"listDates": "custom"})).unwrap();
     });
-    open_options(&mut harness);
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.run_steps(3);
     harness.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Dates in the message list").focus();
     harness.run_steps(2);
     harness.key_press(egui::Key::Tab);
@@ -390,7 +390,7 @@ fn options_window() -> Window {
 }
 
 fn open_options(harness: &mut Window) {
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "mail"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
     harness.run_steps(3);
 }
 
@@ -434,34 +434,16 @@ fn a_wrong_draft_is_gone_when_options_is_opened_again_and_a_good_one_is_not_lost
     crate::i18n::set_current(crate::i18n::Lang::English);
     crate::i18n::set_region(None);
     let mut harness = options_window();
-    for page in ["info", "general", "closed"] {
+    for page in ["info", "closed"] {
         focus_field(&mut harness);
         type_over(&mut harness, "d MMM q");
-        let leave = match page {
-            "closed" => json!({"value": false}),
-            "general" => json!({"value": true, "page": "options", "section": page}),
-            _ => json!({"value": true, "page": page}),
-        };
+        let leave = if page == "closed" { json!({"value": false}) } else { json!({"value": true, "page": page}) };
         harness.state_mut().execute("ui.backstage", leave).unwrap();
         harness.run_steps(3);
         open_options(&mut harness);
         assert_eq!((field_text(&harness).as_str(), format_of(&harness).as_str()), ("d MMM yyyy", "d MMM yyyy"), "{page}");
     }
-    // A click that leaves the page takes a good format with it: another page of Options, or Back.
-    let general = harness.state().hit.rect("optionsPage", 0).unwrap().center();
-    let back = harness.get_by_label("Back to File").rect().center();
-    for (at, format) in [(general, "d M"), (back, "dd MM")] {
-        open_options(&mut harness);
-        focus_field(&mut harness);
-        type_over(&mut harness, format);
-        harness.drag_at(at);
-        harness.run_steps(1);
-        harness.drop_at(at);
-        harness.run_steps(3);
-        assert_eq!(format_of(&harness), format);
-    }
-    // In Classic Light, where Options is one page.
-    harness.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    // A click that leaves the page takes a good format with it.
     for (label, format) in [("About", "d M"), ("Back", "dd MM")] {
         open_options(&mut harness);
         focus_field(&mut harness);
@@ -484,8 +466,7 @@ fn a_wrong_draft_is_gone_when_options_is_opened_again_and_a_good_one_is_not_lost
 #[test]
 fn a_single_lines_cut_date_is_hovered_only_where_it_is_drawn() {
     let _language = german();
-    // (Wide enough that the initials leave the cut date its least room beside the quick actions.)
-    let mut harness = custom(340.0, |app| {
+    let mut harness = custom(280.0, |app| {
         app.execute("view.oneLine", json!({"value": true})).unwrap();
     });
     let (id, said) = whole(&mut harness);

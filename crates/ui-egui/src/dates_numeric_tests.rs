@@ -61,8 +61,6 @@ fn birthday_window() -> Window {
     let mut h = testing::window("view.people");
     let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
     h.state_mut().execute("ui.dialog", json!({"name": "contact"})).unwrap();
-    // (Tall enough for the birthday to be in view: the card look's fields are taller.)
-    h.set_size(egui::vec2(1280.0, 1100.0));
     h.run_steps(3);
     h
 }
@@ -152,8 +150,6 @@ fn a_hungarian_day_typed_over_a_selection_is_kept_whole() {
     let id = mailcraft_engine::cmd::people::sorted(&h.state().session, "")[0];
     h.state_mut().session.mailbox.contact_mut(id).unwrap().birthday = Date::new(2026, 12, 30);
     h.state_mut().execute("ui.dialog", json!({"name": "editContact", "id": id})).unwrap();
-    // (Tall enough for the birthday to be in view: the card look's fields are taller.)
-    h.set_size(egui::vec2(1280.0, 1100.0));
     h.run_steps(3);
     let fields: Vec<_> = h.get_all_by_role(egui::accesskit::Role::TextInput).collect();
     let field = fields.iter().find(|f| f.value().as_deref() == Some("2026. 12. 30.")).unwrap();

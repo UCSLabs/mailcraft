@@ -255,9 +255,6 @@ fn a_message_listed_twice_in_columns_has_its_whole_mark_under_the_pointer_in_bot
 #[test]
 fn the_right_click_menu_scrolls_to_its_last_item_in_a_small_window() {
     let (mut w, id) = small();
-    // (The card look's menu is shorter: the next test's.)
-    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
-    w.run_steps(3);
     let row = w.state().hit.rect("message", id).unwrap().center();
     testing::click(&mut w, row, PointerButton::Secondary, 1);
     w.run_steps(5);
@@ -297,6 +294,8 @@ fn the_right_click_menu_scrolls_to_its_last_item_in_a_small_window() {
 #[test]
 fn the_card_looks_right_click_menu_can_be_reached_to_its_end_in_a_small_window() {
     let (mut w, id) = small();
+    w.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    w.run_steps(4);
     let row = w.state().hit.rect("message", id).unwrap().center();
     testing::click(&mut w, row, PointerButton::Secondary, 1);
     w.run_steps(5);

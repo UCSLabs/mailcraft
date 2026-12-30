@@ -225,9 +225,29 @@ fn with_server_results(app: &mut MailApp) {
 
 #[test]
 fn results_on_the_server_alternate_too() {
+    use mailcraft_model::sync::{FolderListing, GraphFolder, GraphMailResult, GraphMessage, GraphSearchResult, ServerMessage};
+    const OWNER: &str = "owner@example.org";
     let mut app = app();
     app.execute("view.shadeRows", json!({"value": true})).unwrap();
-    with_server_results(&mut app);
+    // A Microsoft account with its Inbox, searched everywhere for what nothing here says.
+    let s = &mut app.session;
+    let owner = s.run("account.add", &json!({"email": OWNER, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let inbox = GraphFolder { id: "in".into(), name: "Inbox".into(), kind: mailcraft_model::FolderKind::Inbox, ..Default::default() };
+    let listing = FolderListing { folders: vec![inbox], complete: true };
+    let result = GraphMailResult { account: owner, email: OWNER.into(), listing: Some(listing), ..Default::default() };
+    s.run("sync.applyGraph", &json!({"result": result})).unwrap();
+    s.run("view.search", &json!({"query": "quokka", "scope": "everywhere"})).unwrap();
+    let asked = s.run("sync.graphSearchRequest", &json!({})).unwrap()["requests"][0].clone();
+    let messages: Vec<GraphMessage> = (0..4)
+        .map(|i| GraphMessage {
+            server: ServerMessage { id: format!("AAkA-{i}"), folder: "in".into(), ..Default::default() },
+            subject: format!("Quokka {i}"),
+            received: NOW - 60 * (i + 1),
+            ..Default::default()
+        })
+        .collect();
+    let found = GraphSearchResult { account: owner, email: OWNER.into(), ticket: asked["ticket"].as_u64().unwrap(), messages, ..Default::default() };
+    s.run("sync.applyGraphSearch", &json!({"result": found})).unwrap();
     let harness = window(app);
     let hit = &harness.state().hit;
     assert!(hit.rect("onTheServer", 0).is_some(), "the server's heading is drawn");
@@ -244,8 +264,10 @@ fn what_a_search_found_is_marked_in_the_results_on_the_server() {
     let mut app = app();
     with_server_results(&mut app);
     let mut harness = window(app);
+    harness.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    harness.run_steps(4);
     let t = crate::theme::Tokens::get(&harness.ctx);
-    assert!(t.cards, "the light theme is the card look");
+    assert!(t.cards);
     let found = super::card_header_tests::marked(&harness, t.find_highlight);
     assert!((0..4).all(|i| found.contains(&format!("Quokka {i}"))), "{found:?}");
     harness.state_mut().execute("view.readingPane", json!({"value": "off"})).unwrap();
@@ -265,7 +287,7 @@ fn matches_on_dark_server_rows_have_readable_ink() {
 fn check_dark_server_match_contrast(high_contrast: bool, minimum: f32) {
     let mut app = app();
     app.session.prefs.preview_lines = 1;
-    app.execute("ui.theme", json!({"value": "dark"})).unwrap();
+    app.execute("ui.theme", json!({"value": "modernDark"})).unwrap();
     app.execute("ui.highContrast", json!({"on": high_contrast})).unwrap();
     app.execute("view.shadeRows", json!({"value": true})).unwrap();
     with_server_results(&mut app);

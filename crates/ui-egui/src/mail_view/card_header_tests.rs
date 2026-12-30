@@ -34,6 +34,7 @@ fn window() -> Window {
         );
     harness.run_steps(4);
     let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    harness.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
     harness.run_steps(3);
     harness
 }
@@ -54,7 +55,7 @@ fn filter(h: &Window) -> Filter {
 #[test]
 fn the_header_names_the_folder_and_its_filters_are_a_segmented_control() {
     let mut h = window();
-    assert!(crate::theme::Tokens::get(&h.ctx).cards, "the light theme is the card look");
+    assert!(crate::theme::Tokens::get(&h.ctx).cards);
     let header = at(&h, "listHeader", 0);
     // All, Unread and Flagged, side by side, between the folder's name and the menu.
     let (all, unread, flagged, menu) = (at(&h, "listTab", 0), at(&h, "listTab", 1), at(&h, "listTab", 2), at(&h, "listSort", 0));
@@ -112,8 +113,8 @@ fn painted(h: &Window, text: &str) -> Option<(Rect, Color32)> {
     find(&shapes, text)
 }
 
-/// A row in the card look, as the design has it: the time on the sender's line (Classic Light
-/// keeps it on the subject's), and an unread sender in the text's colour, not the accent's.
+/// A row in the card look, as the design has it: the time on the sender's line (the other themes
+/// keep it on the subject's), and an unread sender in the text's colour, not the accent's.
 #[test]
 fn a_rows_time_is_on_the_senders_line_and_an_unread_sender_in_the_texts_colour() {
     for theme in ["light", "classicLight"] {
@@ -154,9 +155,8 @@ pub(super) fn marked(h: &egui_kittest::Harness<'static, MailApp>, fill: Color32)
     out
 }
 
-/// What a search found is marked (#2086) in the subjects and previews of the list and, from the card
-/// look on, in the reading pane's subject too; in the card look on its stronger yellow, and in
-/// Classic Light as well.
+/// What a search found is marked (#2086) in the subjects and previews of the list and, in the card
+/// look, in the reading pane's subject too, on its stronger yellow.
 #[test]
 fn what_a_search_found_is_marked_in_the_card_look() {
     let mut h = window();
@@ -171,7 +171,7 @@ fn what_a_search_found_is_marked_in_the_card_look() {
     h.run_steps(4);
     let t = Tokens::get(&h.ctx);
     let found = marked(&h, t.find_highlight);
-    assert!(found.iter().filter(|s| s.as_str() == "Welcome to the Atlas project").count() >= 2, "Classic Light's too: {found:?}");
+    assert_eq!(found.iter().filter(|s| s.as_str() == "Welcome to the Atlas project").count(), 1, "the list's alone: {found:?}");
 }
 
 /// In columns, whose rows are drawn without the lines of the list's other looks, the subject's
@@ -194,5 +194,5 @@ fn what_a_search_found_is_marked_in_columns() {
     h.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     h.run_steps(4);
     let t = Tokens::get(&h.ctx);
-    assert!(marked(&h, t.find_highlight).iter().any(|s| s.starts_with("Welcome to the Atlas project")), "Classic Light's too");
+    assert!(marked(&h, t.find_highlight).iter().any(|s| s.starts_with("Welcome to the Atlas project")), "the other themes' too");
 }

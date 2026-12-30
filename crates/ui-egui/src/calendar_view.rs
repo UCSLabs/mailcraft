@@ -44,9 +44,9 @@ const DAY_HEAD_H: f32 = 52.0;
 const ROW_H: f32 = 24.0;
 /// The card look's, a little lower, as the design has it.
 const CARD_ROW_H: f32 = 23.0;
-/// Height of an hour at the usual time scale, in the card look the tests are drawn in.
+/// Height of an hour at the usual time scale.
 #[cfg(test)]
-const HOUR_H: f32 = 2.0 * CARD_ROW_H;
+const HOUR_H: f32 = 48.0;
 /// The least height of an event block, however short the event.
 const MIN_BLOCK_H: f32 = 18.0;
 /// Height of an all-day bar and of a month chip, and the gap under each.
@@ -192,7 +192,7 @@ pub(crate) struct Scale {
 }
 
 impl Scale {
-    /// The scale of `minutes` a row in the classic look; one that isn't offered is the usual one.
+    /// The scale of `minutes` a row outside the card look; one that isn't offered is the usual one.
     #[cfg(test)]
     pub(crate) fn of(minutes: u8) -> Scale {
         Scale::in_look(minutes, false)
@@ -5537,7 +5537,7 @@ mod tests {
     #[test]
     fn minutes_and_points() {
         // The usual scale: half an hour a row, two rows to the hour.
-        let scale = Scale::in_look(30, true);
+        let scale = Scale::of(30);
         assert_eq!((scale.slot, scale.hour_h, scale.step()), (30, HOUR_H, 15));
         assert_eq!(scale.y(0), 0.0);
         assert_eq!(scale.y(60), HOUR_H);
@@ -5569,10 +5569,8 @@ mod tests {
         }
         // A scale nobody offers is the usual one.
         for odd in [0, 1, 7, 45, 255] {
-            assert_eq!(Scale::of(odd), Scale::of(DEFAULT_TIME_SCALE));
+            assert_eq!(Scale::of(odd), scale);
         }
-        // The card look's rows are a little lower, as the design has them.
-        assert_eq!((Scale::of(30).hour_h, Scale::in_look(30, true).hour_h, Scale::in_look(15, true).row_h()), (2.0 * ROW_H, HOUR_H, CARD_ROW_H));
         let _ = Scale { slot: 0, hour_h: 0.0 }.minute(10.0);
         assert_eq!(Scale { slot: i64::MAX, hour_h: f32::NAN }.minute(10.0), 0);
     }
@@ -7764,9 +7762,6 @@ mod tests {
     #[test]
     fn the_date_navigator_shows_months_and_takes_clicks_and_drags() {
         let mut rig = Rig::sample();
-        // (In Classic Light, which shows as many months as there is room for; the card look
-        // shows two at the most, below.)
-        rig.run("ui.theme", json!({"value": "classicLight"}));
         rig.run("view.week", json!({}));
         let month = |rig: &Rig, m: u8| rig.day("miniMonth", d(2026, m, 1));
         let january = |rig: &Rig| rig.day("miniMonth", d(2027, 1, 1));
@@ -7860,6 +7855,7 @@ mod tests {
     #[test]
     fn the_card_looks_side_pane_is_the_designs() {
         let mut rig = Rig::sample();
+        rig.run("ui.theme", json!({"value": "modernLight"}));
         rig.run("view.week", json!({}));
         // Two months at the most, however tall the pane, as the design has it.
         let month = |rig: &Rig, m: u8| rig.day("miniMonth", d(2026, m, 1));
@@ -7869,21 +7865,17 @@ mod tests {
         let november = month(&rig, 11).unwrap();
         assert!((heading.height() - 30.0).abs() < 0.5 && heading.min.y > november.max.y + 6.0 * MINI_ROW_H, "{heading:?} {november:?}");
         // An hour of the grid is the design's height.
-        assert!((rig.at("Design review").height() - (HOUR_H - 2.0)).abs() < 1.0);
+        assert!((rig.at("Design review").height() - (2.0 * CARD_ROW_H - 2.0)).abs() < 1.0);
     }
 
     #[test]
     fn the_time_scale_sets_the_rows_and_what_a_click_picks() {
         use egui::Key;
         let mut rig = Rig::sample();
-        // (Measured in Classic Light: after a change of scale the hours go on easing for more than
-        // a second in either look, and the card look's taller grid takes the pick past the
-        // window's foot before they settle. The card look draws every scale below.)
-        rig.run("ui.theme", json!({"value": "classicLight"}));
         rig.run("view.week", json!({}));
         let wednesday = d(2026, 10, 14);
         let tall = |rig: &Rig| rig.at("Design review").height();
-        assert!((tall(&rig) - (2.0 * ROW_H - 2.0)).abs() < 1.0);
+        assert!((tall(&rig) - (HOUR_H - 2.0)).abs() < 1.0);
         // The time bar's menu offers the scales.
         let bar = rig.app.hit.rect("timeBar", 0).expect("the time bar");
         assert!(bar.max.x <= rig.at("Team stand-up").min.x && bar.height() > 300.0, "{bar:?}");
@@ -7893,8 +7885,6 @@ mod tests {
         rig.frames(2);
         // A quarter of an hour a row: the hour is four rows, a click picks a quarter of an hour.
         rig.run("view.timeScale", json!({"minutes": 15}));
-        // (The hours may still be scrolling into place: let them settle, then measure.)
-        rig.frames(60);
         let block = rig.at("Design review");
         assert!((block.height() - (4.0 * ROW_H - 2.0)).abs() < 1.0, "{block:?}");
         rig.click(pos2(block.center().x, block.min.y - 2.0 * ROW_H + 8.0), 1);

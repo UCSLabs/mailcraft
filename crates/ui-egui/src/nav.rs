@@ -57,7 +57,7 @@ const FAVORITES_MAX_SHARE: f32 = 0.4;
 const STRIP_W: f32 = 30.0;
 
 /// The folder pane's sizes: the card look's ([`Tokens::cards`]), rows of 30 with an icon before
-/// each folder's name and roomier type, or the window's own, more compact ones (Classic Light).
+/// each folder's name and roomier type, or the window's own, more compact ones (the other themes).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Metrics {
     /// A folder's row, and the size of its name and of a heading's.
@@ -1229,7 +1229,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     let ink = if selected { t.accent_soft_text } else { t.text };
     let snoozed = app.session.mailbox.snoozed_folder(f.account) == Some(f.id);
     // An icon of its kind before its name: always in the card look, in the Folders view (#2727) in
-    // Classic Light.
+    // the other themes.
     let name_x = if m.icons {
         icons::paint(
             ui.painter(),

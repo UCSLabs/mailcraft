@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Add an account in the card look, as the design has it: Cancel beside Connect, which closes it
-//! before anything has started; Classic Light keeps its X alone.
+//! before anything has started; the other themes keep its X alone.
 
 use super::*;
 
 #[test]
 fn cancel_beside_connect_closes_add_an_account_in_the_card_look_only() {
-    for (theme, cancel) in [("light", true), ("dark", true), ("classicLight", false)] {
+    for (theme, cancel) in [("modernLight", true), ("modernDark", true), ("light", false), ("classicLight", false)] {
         let mut a = app(false);
         a.execute("ui.theme", json!({"value": theme})).unwrap();
         a.execute("ui.dialog", json!({"name": "account", "email": "ada@example.org"})).unwrap();

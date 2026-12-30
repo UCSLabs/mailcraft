@@ -896,11 +896,11 @@ fn run_rules_now_runs_the_chosen_accounts_rules_over_that_accounts_mail() {
 }
 
 /// In the card look the dialog is one card, as the others are: its title starts its first line,
-/// with no band behind it, its × ends that line, and its background moves it. Classic Light keeps
+/// with no band behind it, its × ends that line, and its background moves it. The other themes keep
 /// the title band.
 #[test]
 fn the_rules_dialog_has_no_title_band_in_the_card_look() {
-    for (theme, cards) in [("light", true), ("dark", true), ("classicLight", false)] {
+    for (theme, cards) in [("modernLight", true), ("modernDark", true), ("light", false), ("classicLight", false)] {
         let mut h = window(&["Alpha"]);
         h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
         h.run_steps(4);

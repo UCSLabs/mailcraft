@@ -3,8 +3,8 @@
 //! The card look's menu of a message (a right click on its row), as the design has it: the quick
 //! actions in a row at its top, the categories under Categorize with a heading, Messages from
 //! Sender under Find Related and More Actions, Forward as Attachment under More Actions, the times
-//! under Snooze; each item runs what the classic look's runs, and each has a name. The classic look
-//! keeps its own menu.
+//! under Snooze; each item runs what the other themes' runs, and each has a name. The other themes
+//! keep their own menu.
 
 use egui::PointerButton;
 use egui::accesskit::Role;
@@ -61,7 +61,7 @@ const QUICK: [&str; 5] = ["Reply", "Reply All", "Forward", "Archive", "Delete"];
 /// The quick actions: side by side, the first thing in the menu, over Mark as Unread.
 #[test]
 fn the_quick_actions_are_a_row_at_its_top() {
-    let mut w = window("light");
+    let mut w = window("modernLight");
     let id = mockups(&w);
     right_click(&mut w, id);
     let unread = button(&w, "Mark as Unread").rect();
@@ -88,7 +88,7 @@ fn the_quick_actions_are_a_row_at_its_top() {
 /// A quick action runs its command on the message clicked, and the menu shuts.
 #[test]
 fn a_quick_action_runs_its_command() {
-    let mut w = window("light");
+    let mut w = window("modernLight");
     let id = mockups(&w);
     right_click(&mut w, id);
     let unread = button(&w, "Mark as Unread").rect();
@@ -108,7 +108,7 @@ fn a_quick_action_runs_its_command() {
 /// Forward as Attachment is under More Actions, and forwards the message as an attachment.
 #[test]
 fn forward_as_attachment_is_under_more_actions() {
-    let mut w = window("light");
+    let mut w = window("modernLight");
     let id = mockups(&w);
     right_click(&mut w, id);
     assert!(buttons(&w, "Forward as Attachment").is_empty(), "not at the top level");
@@ -127,7 +127,7 @@ fn forward_as_attachment_is_under_more_actions() {
 /// sender of the message clicked.
 #[test]
 fn messages_from_sender_is_under_find_related() {
-    let mut w = window("light");
+    let mut w = window("modernLight");
     let id = mockups(&w);
     right_click(&mut w, id);
     open(&mut w, "Find Related");
@@ -142,7 +142,7 @@ fn messages_from_sender_is_under_find_related() {
 /// on one gives it to the message.
 #[test]
 fn categorize_has_a_heading_and_the_categories() {
-    let mut w = window("light");
+    let mut w = window("modernLight");
     let id = mockups(&w);
     right_click(&mut w, id);
     open(&mut w, "Categorize");
@@ -159,7 +159,7 @@ fn categorize_has_a_heading_and_the_categories() {
 /// Every item of the menu and of its submenus has a name, for a screen reader.
 #[test]
 fn every_item_has_a_name() {
-    let mut w = window("light");
+    let mut w = window("modernLight");
     let id = mockups(&w);
     let before = w.unnamed_widgets();
     let added = |w: &Window| w.unnamed_widgets().into_iter().filter(|x| !before.contains(x)).collect::<Vec<_>>();
@@ -171,16 +171,16 @@ fn every_item_has_a_name() {
     }
 }
 
-/// In the dark theme too it is the card look's menu.
+/// In Modern Dark too it is the card look's menu.
 #[test]
 fn the_dark_theme_has_it_too() {
-    let mut w = window("dark");
+    let mut w = window("modernDark");
     let id = mockups(&w);
     right_click(&mut w, id);
     assert_eq!(buttons(&w, "More Actions").len(), 1);
 }
 
-/// The classic look keeps its menu: Open in a Window and Forward as Attachment at its top level,
+/// The other themes keep their menu: Open in a Window and Forward as Attachment at its top level,
 /// no quick actions, no More Actions.
 #[test]
 fn the_classic_look_keeps_its_menu() {
@@ -199,7 +199,7 @@ fn the_classic_look_keeps_its_menu() {
 /// Snooze is a submenu with the times of Home › Snooze, and a snoozed message has Return Now.
 #[test]
 fn a_message_is_snoozed_and_returned_from_the_menu() {
-    let mut w = window("light");
+    let mut w = window("modernLight");
     let id = mockups(&w);
     right_click(&mut w, id);
     assert!(buttons(&w, "Return Now").is_empty(), "nothing waits");

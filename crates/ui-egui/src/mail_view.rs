@@ -109,6 +109,9 @@ const AVATAR_GAP: f32 = 10.0;
 /// text.
 const PICTURED_MIN_W: f32 = 260.0;
 
+/// What the card look's list pane has beside the list itself: the gap after its card and its edges.
+const LIST_CARD_GAP: f32 = crate::theme::CARD_GAP + 2.0;
+
 /// While messages are being dragged: a small label by the pointer saying how many.
 fn drag_ghost(ui: &Ui) {
     let Some(drag) = egui::DragAndDrop::payload::<MessageDrag>(ui.ctx()) else { return };
@@ -182,16 +185,21 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         }
     } else {
         let max = (ui.available_width() - 260.0).max(260.0);
-        restore_pane_width(ui, "message_list", app.ui.list_width.min(max));
+        // (The width kept is the list's own: the card look's pane has the gap after the card too.)
+        let after = if t.cards { LIST_CARD_GAP } else { 0.0 };
+        let width = app.ui.list_width + after;
+        restore_pane_width(ui, "message_list", width.min(max));
         let shown = egui::Panel::left("message_list")
             .show_separator_line(!t.cards)
-            .default_size(app.ui.list_width.min(max))
-            .size_range(240.0..=max)
+            .default_size(width.min(max))
+            .size_range(240.0 + after..=max)
             .resizable(true)
             .frame(frame)
             .show(ui, |ui| list(app, ui));
         app.hit.add("messageList", 0, shown.response.rect);
-        keep_pane_width(ui, "message_list", &mut app.ui.list_width, shown.response.rect.width());
+        let mut kept = width;
+        keep_pane_width(ui, "message_list", &mut kept, shown.response.rect.width());
+        app.ui.list_width = kept - after;
     }
     // The pane is the window's right edge: rounded at its corners, like the folder pane at the left
     // (under the list it is the lower pane: its top corners stay square). In the card look a card.
@@ -2433,7 +2441,7 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
     let (read, flagged, pinned) = (m.read, m.flag == FlagStatus::Flagged, m.pinned);
     let sent = app.session.mailbox.folder(m.folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Sent);
     let items = |ui: &mut Ui| {
-        // The card look's, as the design has it; the classic look's below.
+        // The card look's, as the design has it; the other themes' below.
         if Tokens::get(ui.ctx()).cards {
             context_menu::show(ui, app, context_menu::About { m, id, read, pinned });
             return;
@@ -2779,20 +2787,17 @@ mod tests {
     /// The parts of a row a script (or a hand) can reach are where the row shows them: the row
     /// itself from the list's edge to the scroll bar's lane, the read switch down its left edge,
     /// and while the pointer is over it, the flag at the end of the sender's line with Delete
-    /// under it at the end of the time's (Classic Light's; the card look's time is on the sender's
-    /// line).
+    /// under it at the end of the time's.
     #[test]
     fn the_parts_of_a_row_are_where_it_shows_them() {
-        let mut a = app();
-        a.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
-        let mut harness = window(a, (1280.0, 800.0));
+        let mut harness = window(app(), (1280.0, 800.0));
         let rows = drawn(&mut harness);
         let (row, rect) = rows[3].clone();
-        let list = at(&harness, "listHeader", 0).min.x;
+        let list = at(&harness, "listTab", 0).min.x - (TEXT_LEFT - 1.0);
         assert_eq!(rect.min.x, list, "a row starts at the list's edge");
-        assert_eq!(rect.height(), ROW_H - DENSE_ROWS, "its rows are dense");
+        assert_eq!(rect.height(), ROW_H);
         // Under the header, with its heading: nothing of the list is above the header's end.
-        let header_end = at(&harness, "listHeader", 0).max.y;
+        let header_end = at(&harness, "listTab", 0).max.y;
         assert_eq!(rows[0].1.min.y, header_end + GROUP_H);
 
         let strip = at(&harness, "messageRead", row.id);
@@ -2803,8 +2808,7 @@ mod tests {
         let (flag, delete) = (at(&harness, "messageFlag", row.id), at(&harness, "messageDelete", row.id));
         // The flag is in its own column at the row's end, on the sender's line; delete under it,
         // on the subject's line, where the time is.
-        let lift = DENSE_ROWS / 2.0;
-        let (sender, subject) = (rect.min.y + SENDER_Y - lift, rect.min.y + SUBJECT_Y - lift);
+        let (sender, subject) = (rect.min.y + SENDER_Y, rect.min.y + SUBJECT_Y);
         assert!(flag.max.x <= rect.max.x && flag.min.y < sender && sender < flag.max.y);
         assert!(delete.min.y < subject && subject < delete.max.y);
         assert_eq!((delete.min.x, delete.max.x), (flag.min.x, flag.max.x));
@@ -2828,8 +2832,9 @@ mod tests {
         assert_eq!(harness.state().session.sel.focus(), Some(row.id));
 
         // The scroll bar's lane is right of every row, inside the list.
-        let list = at(&harness, "listHeader", 0);
-        assert!((list.max.x - rect.max.x - SCROLL_LANE).abs() < 0.5, "{rect:?} in {list:?}");
+        let rows_end = rect.max.x;
+        let sort = at(&harness, "listSort", 1);
+        assert!(sort.max.x <= rows_end && sort.min.x > at(&harness, "listSort", 0).min.x);
     }
 
     /// The header: All and Unread are tabs that run `view.filter`; a filter without a tab shows
@@ -2837,12 +2842,7 @@ mod tests {
     /// other filters), and the arrow turns the list over (`view.reverseSort`).
     #[test]
     fn the_header_filters_and_arranges_the_list() {
-        // (Classic Light's header: the card look's has `card_header_tests`. Wide enough for the
-        // third tab with Classic Light's own sizes.)
-        let mut a = app();
-        a.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
-        a.ui.list_width = 420.0;
-        let mut harness = window(a, (1280.0, 800.0));
+        let mut harness = window(app(), (1280.0, 800.0));
         let filter = |harness: &Window| harness.state().session.view.filter;
         let tab = |harness: &Window, n: u64| harness.state().hit.rect("listTab", n);
         assert_eq!(filter(&harness), Filter::All);
@@ -2910,7 +2910,6 @@ mod tests {
 
         // In a list too narrow for every tab, the one in use is the one that stays.
         let mut a = app();
-        a.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
         a.ui.list_width = 240.0;
         a.execute("view.filter", json!({"value": "attachments"})).unwrap();
         let narrow = window(a, (760.0, 800.0));
@@ -3201,22 +3200,13 @@ mod tests {
             assert!(size.width() < FOLDER_W, "row {}: the time's column", row.id);
         }
 
-        // With no preview, on the subject's line: before the time, where that is on it (Classic
-        // Light); at its end in the card look, whose time is on the sender's line.
-        for theme in ["classicLight", "light"] {
-            harness.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
-            harness.state_mut().execute("view.previewLines", json!({"value": 0})).unwrap();
-            harness.run_steps(3);
-            let cards = crate::theme::Tokens::get(&harness.ctx).cards;
-            for (row, rect, size) in sizes(&mut harness).into_iter().filter(|(row, _, _)| row.id != marked) {
-                let size = size.unwrap_or_else(|| panic!("{theme}: row {} says no size", row.id));
-                if cards {
-                    assert!((size.max.x - (rect.max.x - TIME_RIGHT)).abs() <= 1.0, "{theme}: row {}: at the line's end", row.id);
-                } else {
-                    assert!(size.max.x < rect.max.x - TIME_RIGHT - 20.0, "{theme}: row {}: before the time", row.id);
-                }
-                assert!(size.center().y > rect.center().y, "{theme}: row {}: on the subject's line", row.id);
-            }
+        // With no preview, on the subject's line before the time.
+        harness.state_mut().execute("view.previewLines", json!({"value": 0})).unwrap();
+        harness.run_steps(3);
+        for (row, rect, size) in sizes(&mut harness).into_iter().filter(|(row, _, _)| row.id != marked) {
+            let size = size.unwrap_or_else(|| panic!("row {} says no size", row.id));
+            assert!(size.max.x < rect.max.x - TIME_RIGHT - 20.0, "row {}: before the time", row.id);
+            assert!(size.center().y > rect.center().y, "row {}: on the subject's line", row.id);
         }
         harness.state_mut().execute("view.previewLines", json!({"value": 1})).unwrap();
 

@@ -688,7 +688,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         signature::bar(app, ui, m, place, &t);
         let has_subject = !m.subject.trim().is_empty();
         let subject = if has_subject { m.subject.as_str() } else { tl!("(no subject)") };
-        let found = if place == Place::Pane && has_subject {
+        let found = if t.cards && place == Place::Pane && has_subject {
             crate::widgets::SearchFound::in_view(app, ui.ctx()).found_spans(subject, mailcraft_model::words::SUBJECT)
         } else {
             Vec::new()

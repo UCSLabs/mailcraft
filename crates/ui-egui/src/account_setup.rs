@@ -2383,7 +2383,7 @@ impl AccountSetup {
         let (mut go, mut cancel) = (false, false);
         strip(ui, self.page, |ui| {
             go = button(ui, tl!("Connect"), true, ready).clicked();
-            // (The card look has Cancel beside it, as the design does; Classic Light its X alone.)
+            // (The card look has Cancel beside it, as the design does; the other themes its X alone.)
             if t.cards {
                 cancel = button(ui, tl!("Cancel"), false, true).clicked();
             }
@@ -3239,15 +3239,14 @@ fn caption(ui: &mut Ui, text: &str, t: &Tokens) {
 /// A one-line field as wide as the page, with its name above it.
 fn field(ui: &mut Ui, pass: &mut Pass, key: &'static str, label: &str, value: &mut String, hint: &str, limit: usize) -> Response {
     caption(ui, label, &pass.t);
-    // (The card look's fields are taller, as the design has them.)
-    let (margin, font) = if pass.t.cards { (Margin::symmetric(12, 10), regular(14.0)) } else { (FIELD_MARGIN, regular(13.0)) };
     let edit = TextEdit::singleline(value)
         .id(field_id(("account", key)))
         .desired_width(f32::INFINITY)
-        .margin(margin)
-        .font(font)
+        .margin(FIELD_MARGIN)
         .char_limit(limit)
         .hint_text(hint.to_owned());
+    // (The card look's fields are taller, as the design has them.)
+    let edit = if pass.t.cards { edit.margin(Margin::symmetric(12, 10)).font(regular(14.0)) } else { edit };
     let resp = crate::text_menu::field(ui.add(edit));
     pass.field(&resp);
     resp
@@ -3539,8 +3538,6 @@ mod tests {
     mod app_password_pages_tests;
     /// An Exchange server found from the domain's Autodiscover records.
     mod autodiscover;
-    /// Add an account in the card look: Cancel beside Connect.
-    mod card_look;
     /// Digital Signatures… waits for every unsaved change (#30).
     mod digital_signatures_tests;
     /// Servers found in the domain's own records, and the question before a password goes
@@ -4779,10 +4776,8 @@ mod tests {
         // session's Send/Receive, and neither into the other's place.
         wizard_mut(&mut h).name = "Noor Haddad".into();
         assert_eq!(wizard(&h).unwrap().skip_sent_append, Some(false));
-        // (In the card look, with its roomier rows, it is below the dialog's fold: the dialog
-        // scrolls to it, smoothly, before it can be clicked.)
         h.get_by_role_and_label(Role::CheckBox, "Skip uploading sent copies").scroll_to_me();
-        h.run_steps(30);
+        h.run_steps(3);
         h.get_by_role_and_label(Role::CheckBox, "Skip uploading sent copies").click();
         h.run_steps(3);
         type_password(&mut h);

@@ -15,8 +15,6 @@ const NOW: i64 = 1_791_993_600;
 fn app() -> MailApp {
     let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
     app.autosave = false;
-    // (Classic Light's column: the card look's is `the_card_looks_column_ends_with_exit`.)
-    let _ = app.execute("ui.theme", json!({"value": "classicLight"}));
     app
 }
 
@@ -78,7 +76,7 @@ mod desktop {
     fn the_card_looks_column_ends_with_exit() {
         for page in ["info", "options"] {
             let mut harness = window(app());
-            harness.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+            harness.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
             harness.state_mut().execute("ui.backstage", json!({"value": true, "page": page})).unwrap();
             for height in [800.0, 300.0] {
                 harness.set_size(egui::vec2(1280.0, height));

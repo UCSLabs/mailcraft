@@ -171,9 +171,8 @@ fn a_draft_says_whom_it_is_from_and_to_in_full_and_offers_no_answer() {
             assert!(has(shown), "{width}: {shown}: {texts:?}");
         }
         let pane = h.state().hit.rect("draftTag", 0).expect("Draft before the subject");
-        // (The ribbon has Reply too: only what stands beside the subject counts. The card look's
-        // icons are named with their keys.)
-        let beside = |label: &str| h.query_all_by_label_contains(label).any(|n| n.rect().min.y >= pane.min.y - 60.0 && n.rect().min.x >= pane.min.x);
+        // (The ribbon has Reply too: only what stands beside the subject counts.)
+        let beside = |label: &str| h.query_all_by_label(label).any(|n| n.rect().min.y >= pane.min.y - 60.0 && n.rect().min.x >= pane.min.x);
         assert!(beside("Delete"), "{width}");
         for gone in ["Reply", "Reply All", "Forward"] {
             assert!(!beside(gone), "{width}: {gone}");

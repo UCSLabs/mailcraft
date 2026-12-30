@@ -152,10 +152,10 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
 
 /// The page in view, in a scrolling column no wider than 760.
 fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    // Each page (and each page of Options) scrolls on its own: one opened for the first time
-    // starts at its top.
-    let section = if app.ui.backstage_page == "options" && t.cards { options_page(app) } else { "" };
-    let salt = ("backstage_page", app.ui.backstage_page.clone(), section);
+    // In the card look each page (and each page of Options) scrolls on its own: one opened for the
+    // first time starts at its top.
+    let section = if app.ui.backstage_page == "options" { options_page(app) } else { "" };
+    let salt = if t.cards { ("backstage_page", app.ui.backstage_page.clone(), section) } else { ("backstage_page", String::new(), "") };
     egui::ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]).show(ui, |ui| {
         // Never more than is on screen: egui would lay the page out wider and cut it off.
         ui.set_max_width(ui.available_width().min(760.0));
@@ -195,7 +195,7 @@ fn card_show(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     let foot = if cfg!(target_arch = "wasm32") { 0.0 } else { EXIT_FOOT };
                     let rows = Rect::from_min_max(whole.min, pos2(whole.max.x, (whole.max.y - foot).max(whole.min.y)));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(rows), |ui| card_column(app, ui, t, rows));
-                    // Exit at its foot, as Classic Light's File has it (#3375), on Options' column too;
+                    // Exit at its foot, as the other themes' File has it (#3375), on Options' column too;
                     // after the rows, so that Tab comes to it last. The browser has nothing to quit.
                     if foot > 0.0 {
                         let at = Rect::from_min_max(pos2(whole.min.x, rows.max.y), whole.max);
@@ -400,15 +400,25 @@ struct TileMetrics {
 /// The card look's tiles, as the design has them: its icon in a square of 40 on the accent's wash.
 const TILE_CARDS: TileMetrics = TileMetrics { pad_x: 18.0, pad_y: 16.0, text_left: 74.0, gap: 3.0, min_h: 72.0 };
 
-/// Classic Light's: a plain icon.
-const TILE_CLASSIC: TileMetrics = TileMetrics { pad_x: 12.0, pad_y: 9.0, text_left: 52.0, gap: 2.0, min_h: 52.0 };
-
-/// A tile's explanation laid out to `width`, on as many lines as it needs; in Hebrew (`rtl`) every
-/// row is aligned to the right, so the shorter one reaches the right edge too.
+/// A tile's detail: wraps (two lines at most) rather than eliding; in Hebrew every row is aligned
+/// to the right, so the shorter one reaches the right edge too.
 pub(crate) fn detail_job(detail: &str, width: f32, t: &Tokens, rtl: bool) -> egui::text::LayoutJob {
-    let size = if t.cards { 13.0 } else { 11.5 };
-    let format =
-        egui::text::TextFormat { font_id: regular(size), color: t.text_dim, line_height: t.cards.then_some(size * 1.45), ..Default::default() };
+    let mut job = egui::text::LayoutJob::single_section(
+        detail.to_string(),
+        egui::text::TextFormat { font_id: regular(11.5), color: t.text_dim, ..Default::default() },
+    );
+    job.wrap = egui::text::TextWrapping { max_width: (width - 64.0).max(8.0), max_rows: 2, break_anywhere: true, overflow_character: Some('…') };
+    if rtl {
+        job.halign = egui::Align::RIGHT;
+    }
+    job
+}
+
+/// A card tile's explanation laid out to `width`, on as many lines as it needs, aligned as
+/// [`detail_job`]'s.
+fn card_detail_job(detail: &str, width: f32, t: &Tokens, rtl: bool) -> egui::text::LayoutJob {
+    const SIZE: f32 = 13.0;
+    let format = egui::text::TextFormat { font_id: regular(SIZE), color: t.text_dim, line_height: Some(SIZE * 1.45), ..Default::default() };
     let mut job = egui::text::LayoutJob::single_section(detail.to_string(), format);
     job.wrap = egui::text::TextWrapping { max_width: width.max(8.0), max_rows: usize::MAX, break_anywhere: false, overflow_character: Some('…') };
     if rtl {
@@ -417,20 +427,19 @@ pub(crate) fn detail_job(detail: &str, width: f32, t: &Tokens, rtl: bool) -> egu
     job
 }
 
-/// A tile's title and its explanation laid out to `width`: the title on one line (cut with an
+/// A card tile's title and its explanation laid out to `width`: the title on one line (cut with an
 /// ellipsis), the explanation on as many as it needs. In Hebrew both end at the right.
 fn tile_text(ui: &Ui, t: &Tokens, title: &str, detail: &str, width: f32) -> (Arc<egui::Galley>, Arc<egui::Galley>) {
     let rtl = crate::rtl::is_rtl();
-    let title_size = if t.cards { 14.5 } else { 13.0 };
     let mut job = egui::text::LayoutJob::single_section(
         title.to_string(),
-        egui::text::TextFormat { font_id: semibold(title_size), color: t.text, ..Default::default() },
+        egui::text::TextFormat { font_id: semibold(14.5), color: t.text, ..Default::default() },
     );
     job.wrap = egui::text::TextWrapping { max_width: width.max(8.0), max_rows: 1, break_anywhere: false, overflow_character: Some('…') };
     if rtl {
         job.halign = egui::Align::RIGHT;
     }
-    (ui.painter().layout_job(job), ui.painter().layout_job(detail_job(detail, width, t, rtl)))
+    (ui.painter().layout_job(job), ui.painter().layout_job(card_detail_job(detail, width, t, rtl)))
 }
 
 /// The card look's tile background and its icon on the accent's wash, centred down its left.
@@ -441,20 +450,19 @@ fn paint_card_tile(ui: &Ui, t: &Tokens, r: Rect, fill: egui::Color32, icon: &str
     icons::paint(ui.painter(), Rect::from_center_size(square.center(), vec2(20.0, 20.0)), icon, t.accent_soft_text, t.accent_soft_text);
 }
 
-/// A wide button with an icon, a title and an explanation; `true` when clicked. It is as wide as
-/// the page up to [`PAGE_MAX_W`], and as high as its explanation needs, wrapped to that width.
+/// A wide button with an icon, a title and an explanation; `true` when clicked. In the card look it
+/// is as wide as the page up to [`PAGE_MAX_W`], and as high as its explanation needs, wrapped to
+/// that width.
 fn tile(ui: &mut Ui, icon: &str, title: &str, detail: &str, t: &Tokens) -> bool {
+    if !t.cards {
+        return classic_tile(ui, icon, title, detail, t);
+    }
     let width = ui.available_width().min(PAGE_MAX_W);
-    let m = if t.cards { &TILE_CARDS } else { &TILE_CLASSIC };
+    let m = &TILE_CARDS;
     let (title_g, detail_g) = tile_text(ui, t, title, detail, width - m.text_left - m.pad_x);
     let text_h = title_g.size().y + m.gap + detail_g.size().y;
     let (r, resp) = ui.allocate_exact_size(vec2(width, (text_h + 2.0 * m.pad_y).max(m.min_h)), Sense::click());
-    if t.cards {
-        paint_card_tile(ui, t, r, if resp.hovered() { t.hover_subtle } else { t.surface }, icon);
-    } else {
-        ui.painter().rect(r, 6.0, if resp.hovered() { t.hover } else { t.panel }, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-        icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(24.0, 24.0)), icon, t.icon, t.accent);
-    }
+    paint_card_tile(ui, t, r, if resp.hovered() { t.hover_subtle } else { t.surface }, icon);
     // The text is centred down the tile, as its icon is. (A right-aligned galley's rows end at
     // its origin: in Hebrew every row meets the text's right edge.)
     let top = r.center().y - text_h / 2.0;
@@ -463,6 +471,21 @@ fn tile(ui: &mut Ui, icon: &str, title: &str, detail: &str, t: &Tokens) -> bool 
     ui.painter().galley(pos2(text_x, top), title_g, t.text);
     ui.painter().galley(pos2(text_x, below), detail_g, t.text_dim);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+    resp.clicked()
+}
+
+/// [`tile`] outside the card look: with a line of explanation, two at most.
+fn classic_tile(ui: &mut Ui, icon: &str, title: &str, detail: &str, t: &Tokens) -> bool {
+    let width = ui.available_width().min(560.0);
+    let job = detail_job(detail, width, t, crate::rtl::is_rtl());
+    let galley = ui.painter().layout_job(job);
+    let (r, resp) = ui.allocate_exact_size(vec2(width, 52.0f32.max(30.0 + galley.size().y)), Sense::click());
+    ui.painter().rect(r, 6.0, if resp.hovered() { t.hover } else { t.panel }, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(24.0, 24.0)), icon, t.icon, t.accent);
+    ui.painter().text(pos2(crate::rtl::x_at(r, 52.0), r.min.y + 18.0), crate::rtl::anchor(), title, semibold(13.0), t.text);
+    // A right-aligned galley's rows end at its origin, so every row meets the right edge.
+    let detail_x = crate::rtl::x_at(r, 52.0);
+    ui.painter().galley(pos2(detail_x, r.min.y + 29.0), galley, t.text_dim);
     resp.clicked()
 }
 
@@ -938,13 +961,13 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     info_rest(app, ui, t, &accounts);
 }
 
-/// Classic Light's File › Info: every account on a card of its own, with what it says about itself
+/// File › Info outside the card look: every account on a card of its own, with what it says about itself
 /// and its controls under it, then Add Account.
 fn info_accounts(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcraft_model::Account]) {
     heading(ui, tl!("Info"), t);
     section(ui, tl!("Accounts"), t);
     for a in accounts {
-        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width().min(PAGE_MAX_W), 58.0), Sense::hover());
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 58.0), Sense::hover());
         let r = if a.is_shared() { Rect::from_min_max(pos2(row.min.x + 24.0, row.min.y), row.max) } else { row };
         ui.painter().rect(r, 6.0, t.panel, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
         crate::widgets::avatar(ui, pos2(r.min.x + 30.0, r.center().y), 17.0, &a.address());
@@ -1184,7 +1207,7 @@ fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model
 }
 
 /// What follows the accounts on File › Info in either look: checking the calendar's connection,
-/// the calendars subscribed to, the mailbox, the rules and categories (Classic Light's; the card
+/// the calendars subscribed to, the mailbox, the rules and categories (the other themes'; the card
 /// look has them as tiles of the account) and the data kept here.
 fn info_rest(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcraft_model::Account]) {
     // The calendar of an account that signs in with Microsoft is kept on its server: the owner
@@ -1788,13 +1811,42 @@ fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     ui.ctx().data_mut(|data| data.insert_temp(draft_id, draft));
 }
 
-/// File › Options in Classic Light: every page of it, one after another, each under its name.
+/// File › Options outside the card look: one page, each part under its name.
 fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     heading(ui, tl!("Options"), t);
-    for (code, label, _) in OPTION_PAGES {
-        section(ui, tl!(label), t);
-        options_section(app, ui, t, code);
+    section(ui, tl!("General"), t);
+    tray_and_dock_options(app, ui);
+    start_view_option(app, ui);
+    clock_option(app, ui);
+    list_dates_option(app, ui, t);
+    classic_theme_options(app, ui);
+    animations_option(app, ui);
+    classic_color_options(app, ui, t);
+    language_option(app, ui);
+    interface_size_option(app, ui);
+    section(ui, tl!("Mail"), t);
+    message_options(app, ui);
+    list_and_sending_options(app, ui);
+    // (Whose Favorites the folder pane shows, for an account that signs in with Microsoft.)
+    crate::favorites_sync::options(app, ui, t);
+    crate::organisation::options(app, ui, t);
+    section(ui, tl!("Spelling"), t);
+    spelling_options(app, ui, t);
+    // Where the system can show them (not in the browser).
+    if app.services.alert.is_some() {
+        section(ui, tl!("Desktop alerts"), t);
+        crate::alerts::options(app, ui, t);
     }
+    section(ui, tl!("Pictures in mail"), t);
+    picture_options(app, ui, t);
+    section(ui, tl!("Accounts"), t);
+    remember_options(app, ui, t);
+    application_id_options(app, ui);
+    sync_minutes_option(app, ui);
+    section(ui, tl!("Security"), t);
+    crate::security::options(app, ui, t);
+    section(ui, tl!("Calendar"), t);
+    calendar_options(app, ui);
 }
 
 /// File › Options in the card look ([`Tokens::cards`]): the page chosen in its column, under its
@@ -1808,18 +1860,23 @@ fn card_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     options_section(app, ui, t, page);
 }
 
-/// What one page of File › Options holds.
+/// What one page of the card look's File › Options holds.
 fn options_section(app: &mut MailApp, ui: &mut Ui, t: &Tokens, page: &str) {
     match page {
         "mail" => mail_options(app, ui, t),
-        "calendar" => calendar_options(app, ui, t),
-        "accounts" => accounts_options(app, ui, t),
-        "appearance" if t.cards => appearance_options(app, ui, t),
-        "appearance" => classic_appearance_options(app, ui, t),
+        "calendar" => calendar_options(app, ui),
+        "accounts" => {
+            remember_options(app, ui, t);
+            sync_minutes_option(app, ui);
+        }
+        "appearance" => appearance_options(app, ui, t),
         "language" => language_options(app, ui, t),
         "security" => crate::security::options(app, ui, t),
-        "privacy" => privacy_options(app, ui, t),
-        "advanced" => advanced_options(app, ui),
+        "privacy" => {
+            sub_heading(ui, tl!("Pictures in mail"), t);
+            picture_options(app, ui, t);
+        }
+        "advanced" => application_id_options(app, ui),
         _ => general_options(app, ui, t),
     }
 }
@@ -1830,8 +1887,21 @@ fn sub_heading(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.label(egui::RichText::new(text).font(semibold(14.0)).color(t.text));
 }
 
-/// Options › General: closing to the tray, animations, desktop alerts.
+/// Options › General: closing to the tray, animations, what is shown first, desktop alerts.
 fn general_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    tray_and_dock_options(app, ui);
+    animations_option(app, ui);
+    start_view_option(app, ui);
+    // Where the system can show them (not in the browser).
+    if app.services.alert.is_some() {
+        sub_heading(ui, tl!("Desktop alerts"), t);
+        crate::alerts::options(app, ui, t);
+    }
+}
+
+/// Closing to the tray, and the number on the Dock icon, where there is one.
+#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+fn tray_and_dock_options(app: &mut MailApp, ui: &mut Ui) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let mut on = app.ui.close_to_tray;
@@ -1868,12 +1938,20 @@ fn general_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             let _ = app.run("ui.dockBadge", json!({"value": !on}));
         }
     }
+}
+
+/// Whether animations play.
+fn animations_option(app: &mut MailApp, ui: &mut Ui) {
     let pick =
         Choice { id: "opt_animations", hit: "optionAnimations", command: "ui.animations", all: &crate::motion::Motion::ALL, cur: app.ui.animations };
     let hover = tl!(
         "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
     );
     choice_row(app, ui, tl!("Animations"), hover, pick, |m| (m.label(), m.code()));
+}
+
+/// What is shown when MailCraft starts.
+fn start_view_option(app: &mut MailApp, ui: &mut Ui) {
     // Mail, or what was open when MailCraft was closed (#1400).
     let pick = Choice {
         id: "opt_start_view",
@@ -1884,11 +1962,6 @@ fn general_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     };
     let hover = tl!("Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks.");
     choice_row(app, ui, tl!("When MailCraft starts, show"), hover, pick, |s| (s.label(), s.code()));
-    // Where the system can show them (not in the browser).
-    if app.services.alert.is_some() {
-        sub_heading(ui, tl!("Desktop alerts"), t);
-        crate::alerts::options(app, ui, t);
-    }
 }
 
 /// Options › Appearance: the theme, the accent, the dark theme's greys, high contrast, the
@@ -1967,7 +2040,8 @@ fn appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     );
 }
 
-fn classic_appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+/// The theme and the greys of the dark one, outside the card look.
+fn classic_theme_options(app: &mut MailApp, ui: &mut Ui) {
     row(ui, tl!("Interface theme"), |ui| {
         let cur = app.ui.theme;
         egui::ComboBox::from_id_salt("opt_theme").selected_text(tl!(cur.label())).show_ui(ui, |ui| {
@@ -1983,6 +2057,10 @@ fn classic_appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         Choice { id: "opt_dark_style", hit: "optionDarkStyle", command: "ui.darkStyle", all: &crate::theme::DarkStyle::ALL, cur: app.ui.dark_style };
     let hover = tl!("The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is.");
     choice_row(app, ui, tl!("Dark theme"), hover, pick, |s| (s.label(), s.code()));
+}
+
+/// High contrast, the accent, and messages on a light page in the dark, outside the card look.
+fn classic_color_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let mut strong = app.ui.high_contrast;
     if ui.checkbox(&mut strong, tl!("High contrast")).on_hover_text(tl!("Stronger text and edges, in the light or the dark theme.")).changed() {
         let _ = app.run("ui.highContrast", json!({"on": strong}));
@@ -2009,6 +2087,10 @@ fn classic_appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     {
         let _ = app.run("ui.lightCompose", json!({"value": light}));
     }
+}
+
+/// How large the window's own text and controls are, outside the card look.
+fn interface_size_option(app: &mut MailApp, ui: &mut Ui) {
     row(ui, tl!("Interface size"), |ui| {
         let cur = app.ui.interface_size.percent();
         egui::ComboBox::from_id_salt("opt_size").selected_text(format!("{cur}%")).show_ui(ui, |ui| {
@@ -2058,6 +2140,9 @@ fn theme_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     use crate::theme::Appearance;
     let accent = t.accent;
     let (light, classic, dark) = (Tokens::light(), Tokens::classic_light(), Tokens::dark());
+    let blue = crate::theme::Accent::Blue;
+    let modern_light = Tokens::build_modern_light(blue, None, false);
+    let modern_dark = Tokens::build_modern_dark(crate::theme::DarkStyle::Neutral, blue, None, false);
     for (n, a) in Appearance::ALL.into_iter().enumerate() {
         let on = a == app.ui.theme;
         let (r, resp) = ui.allocate_exact_size(vec2(128.0, 112.0), Sense::click());
@@ -2096,6 +2181,8 @@ fn theme_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             Appearance::Light => mini(p, pic, light.canvas, light.border, light.surface, light.border),
             Appearance::ClassicLight => mini(p, pic, classic.canvas, classic.border, classic.surface, classic.border),
             Appearance::Dark => mini(p, pic, dark.canvas, dark.ribbon, dark.surface, dark.border),
+            Appearance::ModernLight => mini(p, pic, modern_light.canvas, modern_light.nav, modern_light.surface, modern_light.border),
+            Appearance::ModernDark => mini(p, pic, modern_dark.canvas, modern_dark.nav, modern_dark.surface, modern_dark.border),
         }
         // The round mark and the name, on two lines when it is long.
         let font = if on { semibold(12.5) } else { regular(12.5) };
@@ -2228,6 +2315,14 @@ fn accent_name(a: crate::theme::Accent) -> &'static str {
 
 /// Options › Language: the interface's language, the clock, and spelling.
 fn language_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    language_option(app, ui);
+    clock_option(app, ui);
+    sub_heading(ui, tl!("Spelling"), t);
+    spelling_options(app, ui, t);
+}
+
+/// The interface's language.
+fn language_option(app: &mut MailApp, ui: &mut Ui) {
     row(ui, tl!("Language"), |ui| {
         // Each language by its own name, so the owner finds theirs whatever the window speaks.
         let name = |l: crate::i18n::Lang| l.picker_name();
@@ -2245,6 +2340,10 @@ fn language_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
     });
+}
+
+/// How times are written.
+fn clock_option(app: &mut MailApp, ui: &mut Ui) {
     row(ui, tl!("Clock"), |ui| {
         let (chosen, twelve) = (app.session.prefs.clock_chosen, app.session.prefs.twelve_hour);
         let now = (chosen == Some(true)).then_some(twelve);
@@ -2261,12 +2360,20 @@ fn language_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
     });
-    sub_heading(ui, tl!("Spelling"), t);
-    spelling_options(app, ui, t);
 }
 
 /// Options › Mail: swiping, reading, replying, the list, downloading, sending, and Favorites.
 fn mail_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    message_options(app, ui);
+    list_dates_option(app, ui, t);
+    list_and_sending_options(app, ui);
+    // (Whose Favorites the folder pane shows, for an account that signs in with Microsoft.)
+    crate::favorites_sync::options(app, ui, t);
+    crate::organisation::options(app, ui, t);
+}
+
+/// Swiping, reading, moving, replying and writing.
+fn message_options(app: &mut MailApp, ui: &mut Ui) {
     let prefs = app.session.prefs.clone();
     let set = |app: &mut MailApp, params: serde_json::Value| {
         let _ = app.run("file.options", params);
@@ -2383,6 +2490,10 @@ fn mail_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if changed {
         let _ = app.run("ui.removeTrackingCodes", json!({"value": !tidy}));
     }
+}
+
+/// How the message list writes a message's date.
+fn list_dates_option(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     row(ui, tl!("Dates in the message list"), |ui| {
         use mailcraft_engine::ListDates;
         let (cur, today) = (app.session.prefs.list_dates, app.session.local_now());
@@ -2414,6 +2525,14 @@ fn mail_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if app.session.prefs.list_dates == mailcraft_engine::ListDates::Custom {
         date_format_field(app, ui, t);
     }
+}
+
+/// The list's preview, how much is downloaded, and Undo Send's wait.
+fn list_and_sending_options(app: &mut MailApp, ui: &mut Ui) {
+    let prefs = app.session.prefs.clone();
+    let set = |app: &mut MailApp, params: serde_json::Value| {
+        let _ = app.run("file.options", params);
+    };
     row(ui, tl!("Preview lines in the message list"), |ui| {
         egui::ComboBox::from_id_salt("opt_preview").selected_text(prefs.preview_lines.to_string()).show_ui(ui, |ui| {
             for n in 0u8..=3 {
@@ -2456,22 +2575,18 @@ fn mail_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             .response
             .on_hover_text(tl!("After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."));
     });
-    // (Whose Favorites the folder pane shows, for an account that signs in with Microsoft.)
-    crate::favorites_sync::options(app, ui, t);
-    crate::organisation::options(app, ui, t);
 }
 
-/// Options › Privacy: pictures in mail, sender images, and what attachments show.
-fn privacy_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    sub_heading(ui, tl!("Pictures in mail"), t);
+/// Pictures in mail, sender images, and what attachments show.
+fn picture_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     crate::reading::remote::options(app, ui, t);
     crate::sender_images::options(app, ui, t);
     crate::reading::attachment_pictures::options(app, ui);
     crate::attachment_preview::options(app, ui);
 }
 
-/// Options › Accounts: remembering sign-ins, and sending and receiving by themselves.
-fn accounts_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+/// Remembering sign-ins.
+fn remember_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let mut remember = app.ui.remember_sign_in;
     let tip =
         tl!("Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts.");
@@ -2494,16 +2609,20 @@ fn accounts_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
     }
-    let prefs = app.session.prefs.clone();
+}
+
+/// How often MailCraft sends and receives by itself.
+fn sync_minutes_option(app: &mut MailApp, ui: &mut Ui) {
+    let minutes = app.session.prefs.sync_minutes;
     row(ui, tl!("Send and receive automatically"), |ui| {
         let label = |n: u32| match n {
             0 => tl!("Only when I ask").to_string(),
             1 => tl!("Every minute").to_string(),
             n => crate::i18n::fmt(tl!("Every {n} minutes"), &[("n", &n.to_string())]),
         };
-        egui::ComboBox::from_id_salt("opt_sync_minutes").selected_text(label(prefs.sync_minutes)).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt("opt_sync_minutes").selected_text(label(minutes)).show_ui(ui, |ui| {
             for n in [1u32, 5, 15, 30, 60, 0] {
-                if ui.selectable_label(n == prefs.sync_minutes, label(n)).clicked() {
+                if ui.selectable_label(n == minutes, label(n)).clicked() {
                     let _ = app.run("file.options", json!({"syncMinutes": n}));
                 }
             }
@@ -2511,8 +2630,8 @@ fn accounts_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     });
 }
 
-/// Options › Advanced: the application IDs Microsoft and Google know this installation by.
-fn advanced_options(app: &mut MailApp, ui: &mut Ui) {
+/// The application IDs Microsoft and Google know this installation by.
+fn application_id_options(app: &mut MailApp, ui: &mut Ui) {
     row(ui, tl!("Microsoft application ID"), |ui| {
         // What Microsoft knows this installation by when an account signs in on its page; an
         // identifier from an app registration, not a secret.
@@ -2539,7 +2658,7 @@ fn advanced_options(app: &mut MailApp, ui: &mut Ui) {
 
 /// Options › Calendar: the week, working hours, reminders, the time scale, week numbers,
 /// invitations, and time zones.
-fn calendar_options(app: &mut MailApp, ui: &mut Ui, _t: &Tokens) {
+fn calendar_options(app: &mut MailApp, ui: &mut Ui) {
     let prefs = app.session.prefs.clone();
     let set = |app: &mut MailApp, params: serde_json::Value| {
         let _ = app.run("file.options", params);

@@ -1,0 +1,89 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Modern Light and Modern Dark (#2220): the `ui.theme` values, `ui.json`, that only these two
+//! have the card look, and that a change of language and theme at once keeps both faces.
+
+use mailcraft_engine::Session;
+use serde_json::{Value, json};
+
+use crate::theme::{Accent, Appearance, DarkStyle, ThemeChoice, Tokens};
+use crate::{MailApp, Services};
+
+/// Wednesday 2026-10-14 16:00 UTC.
+const NOW: i64 = 1_791_993_600;
+
+fn app() -> MailApp {
+    let mut a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    a.autosave = false;
+    a.session.driver.set_auto_sync(false);
+    a
+}
+
+/// The tokens the window is drawn with after a frame.
+fn shown(a: &mut MailApp, ctx: &egui::Context) -> Tokens {
+    ctx.run_ui(egui::RawInput::default(), |ui| a.logic(ui.ctx())).drop_without_applying_deltas();
+    Tokens::get(ctx)
+}
+
+#[test]
+fn the_two_are_chosen_kept_and_drawn_as_cards() {
+    for (code, theme, label, dark) in
+        [("modernLight", Appearance::ModernLight, "Modern Light", false), ("modernDark", Appearance::ModernDark, "Modern Dark", true)]
+    {
+        assert_eq!(theme.label(), label);
+        assert!(Appearance::ALL.contains(&theme), "{label} is offered with the others");
+        let mut a = app();
+        assert_eq!(a.execute("ui.theme", json!({"value": code})).unwrap()["value"], code);
+        a.execute("ui.accent", json!({"accent": "teal"})).unwrap();
+        let saved: Value = serde_json::to_value(a.prefs()).unwrap();
+        assert_eq!(saved["theme"], code);
+        // The next start reads it back and draws it.
+        let mut b = app();
+        b.apply_prefs(serde_json::from_value(saved).unwrap());
+        assert_eq!((b.ui.theme, b.ui.accent), (theme, Accent::Teal));
+        let t = shown(&mut b, &egui::Context::default());
+        assert!(b.card_look() && t.cards && t.dark == dark, "{label}");
+        assert_eq!(t.accent, Accent::Teal.ink(dark, false, None).accent);
+    }
+    let mut a = app();
+    for junk in ["modern", "modern light", "modernBlue"] {
+        assert!(a.execute("ui.theme", json!({"value": junk})).is_err(), "{junk}");
+    }
+}
+
+/// The system's theme chooses between Light and Dark: a look of its own is only ever chosen.
+#[test]
+fn the_other_themes_are_never_cards() {
+    for appearance in Appearance::ALL {
+        for (dark_style, high_contrast) in
+            [(DarkStyle::Neutral, false), (DarkStyle::Neutral, true), (DarkStyle::Blue, false), (DarkStyle::Blue, true)]
+        {
+            let palette = ThemeChoice { appearance, dark_style, high_contrast, ..Default::default() }.palette();
+            let modern = matches!(appearance, Appearance::ModernLight | Appearance::ModernDark);
+            assert_eq!((palette.light.cards, palette.dark.cards), (modern, modern), "{}", appearance.label());
+        }
+    }
+}
+
+/// The window hidden (no frame drawn) while the language and the theme both change: the face for
+/// the language's characters and Figtree are both there at the next frame.
+#[test]
+fn a_language_and_a_theme_changed_at_once_keep_both_faces() {
+    let ctx = egui::Context::default();
+    let mut a = app();
+    a.execute("ui.theme", json!({"value": "light"})).unwrap();
+    shown(&mut a, &ctx);
+    let has_japanese = crate::theme::cjk_face(&crate::theme::font_definitions(), crate::theme::Cjk::Japanese).is_some();
+    for theme in ["modernLight", "light"] {
+        a.execute("ui.language", json!({"language": "ja"})).unwrap();
+        a.execute("ui.theme", json!({"value": theme})).unwrap();
+        shown(&mut a, &ctx);
+        ctx.run_ui(egui::RawInput::default(), |_| {}).drop_without_applying_deltas();
+        assert_eq!(crate::theme::cjk_preferred(&ctx).is_some(), has_japanese, "{theme}: where this system has a Japanese face");
+        let regular = ctx.fonts(|f| f.definitions().families[&egui::FontFamily::Proportional].clone());
+        assert_eq!(regular.iter().any(|face| face.contains("Figtree")), theme == "modernLight", "{theme}: {regular:?}");
+        a.execute("ui.language", json!({"language": "en"})).unwrap();
+        shown(&mut a, &ctx);
+        ctx.run_ui(egui::RawInput::default(), |_| {}).drop_without_applying_deltas();
+    }
+}

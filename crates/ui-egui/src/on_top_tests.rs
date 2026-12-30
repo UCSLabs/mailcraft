@@ -45,10 +45,8 @@ fn refused(h: &mut Window) {
     h.run_steps(3);
 }
 
-/// Opens the New menu on the Home tab (in Classic Light, whose message being written has Home
-/// beside its own tabs).
+/// Opens the New menu on the Home tab.
 fn open_a_menu(h: &mut Window) {
-    h.state_mut().execute("ui.theme", serde_json::json!({"value": "classicLight"})).unwrap();
     h.state_mut().ui.tab = "Home".into();
     h.run_steps(3);
     let at = h.state().hit.rect("ribbonMenu", crate::ribbon::hit_id("mail.new")).unwrap().center();

@@ -97,9 +97,6 @@ fn a_reminder_day_picked_brings_a_time() {
 #[test]
 fn a_contacts_birthday_has_its_calendar() {
     let mut h = window("view.people", json!({"name": "contact"}));
-    // (Tall enough for the birthday to be in view: the card look's fields are taller.)
-    h.set_size(egui::vec2(1280.0, 1100.0));
-    h.run_steps(3);
     calendar(&mut h, 0);
     pick(&mut h, tl!("Today"));
     h.run_steps(3);
@@ -111,11 +108,13 @@ fn a_contacts_birthday_has_its_calendar() {
 }
 
 /// The card look's All day is a switch, as the design has it, and so is its name beside it: a
-/// click on either turns it on, and again off. Classic Light keeps its check box.
+/// click on either turns it on, and again off. The other themes keep their check box.
 #[test]
 fn all_day_is_a_switch_in_the_card_look() {
     let all_day = |h: &Window| fields(h)["allDay"].as_bool().unwrap_or(false);
     let mut h = window("view.calendar", json!({"name": "event", "title": "Planning"}));
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    h.run_steps(4);
     assert!(!all_day(&h));
     h.get_by_role_and_label(egui::accesskit::Role::CheckBox, tl!("All day")).click();
     h.run_steps(3);
@@ -132,7 +131,9 @@ fn all_day_is_a_switch_in_the_card_look() {
 /// say it with the start and the end on one line, and how it repeats on a line of its own.
 #[test]
 fn the_card_looks_appointment_is_the_designs() {
-    let h = window("view.calendar", json!({"name": "event", "title": "Planning", "attendees": "maya@lumen.example"}));
+    let mut h = window("view.calendar", json!({"name": "event", "title": "Planning", "attendees": "maya@lumen.example"}));
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    h.run_steps(4);
     assert!(h.query_by_label("Remove Maya Okafor").is_some(), "the attendee as a chip, by the contact's name");
     assert!(h.query_by_label_contains(tl!("Does not repeat")).is_some());
     let day = today(&h);
@@ -150,6 +151,8 @@ fn the_card_looks_appointment_is_the_designs() {
 fn an_attendee_chip_uses_the_edited_contact_name_with_the_same_address() {
     let email = "maya@lumen.example";
     let mut h = window("view.calendar", json!({"name": "event", "title": "Planning", "attendees": email}));
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    h.run_steps(4);
     assert!(h.query_by_label("Remove Maya Okafor").is_some());
     let id = h.state().session.mailbox.contact_by_email(email).unwrap().id;
     h.state_mut().session.run("people.edit", &json!({"id": id, "first": "Amaya"})).unwrap();
@@ -163,10 +166,7 @@ fn an_attendee_chip_uses_the_edited_contact_name_with_the_same_address() {
 fn a_start_set_by_a_button_is_not_held_back_by_an_old_typing() {
     // A form closed while its start was typed (Ctrl+Enter) leaves what was typed behind under the
     // field's id. It counts only for the day it made, and a day set by a button drops it (#2621).
-    // (Classic Light's button: the card look has the calendar alone.)
     let mut h = monthly_appointment();
-    h.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
-    h.run_steps(3);
     let memory = crate::forms::kit::field_id("start_date").with("typed");
     h.ctx.data_mut(|d| d.insert_temp(memory, ("10/28/2026".to_string(), "2026-10-28".to_string())));
     assert!(crate::forms::kit::date_typing(&h.ctx, "start_date", "2026-10-28"));

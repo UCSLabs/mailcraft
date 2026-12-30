@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The card look's lines of recipients, as the design has them: a line without the keyboard shows
 //! each recipient as a chip (its initials, its name, an × that takes it off the line) and is read
-//! out as its text; a click gives it the keyboard, and it is its text again. Classic Light keeps
-//! its lines as text.
+//! out as its text; a click gives it the keyboard, and it is its text again. The other themes keep
+//! their lines as text.
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -38,7 +38,7 @@ fn a_line_is_split_into_its_recipients_as_typed() {
 
 #[test]
 fn the_to_line_shows_chips_and_a_click_makes_it_text_again() {
-    let mut h = written("light");
+    let mut h = written("modernLight");
     // (Wide enough for all three: in a narrower pane the last are counted, "+1".)
     h.set_size(egui::vec2(1800.0, 800.0));
     h.run_steps(3);
@@ -59,7 +59,7 @@ fn the_to_line_shows_chips_and_a_click_makes_it_text_again() {
 
 #[test]
 fn keyboard_focus_on_the_chips_opens_the_recipient_editor() {
-    let mut h = written("light");
+    let mut h = written("modernLight");
     h.query_all_by_role(Role::TextInput).find(|n| n.value().as_deref() == Some(TO)).expect("the To line").focus();
     h.run_steps(3);
     let field = h.query_all_by_role(Role::TextInput).find(|n| n.value().as_deref() == Some(TO)).expect("the To editor");
@@ -70,7 +70,7 @@ fn keyboard_focus_on_the_chips_opens_the_recipient_editor() {
 
 #[test]
 fn a_chips_x_takes_its_recipient_off_the_line() {
-    let mut h = written("dark");
+    let mut h = written("modernDark");
     h.get_by_label("Remove Rivera, Tomás").click();
     h.run_steps(3);
     assert_eq!(to(&h), "Maya Okafor <maya@lumen.example>; ada@example.org");
@@ -84,7 +84,7 @@ fn control_click_removes_a_cc_chip_without_removing_to() {
     use crate::control::{ControlRequest, Outcome, handle};
 
     let mut a = app();
-    a.execute("ui.theme", json!({"value": "light"})).unwrap();
+    a.execute("ui.theme", json!({"value": "modernLight"})).unwrap();
     a.execute("mail.new", json!({"to": "ada@example.org", "cc": "grace@example.org"})).unwrap();
     a.want_body_focus();
     let mut h = window(a);

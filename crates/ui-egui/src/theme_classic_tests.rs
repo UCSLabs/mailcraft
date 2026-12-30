@@ -189,13 +189,11 @@ fn classic_light_draws_its_bands_tabs_and_rows_its_own_way_and_light_does_not() 
             assert_eq!((t.sheet_radius, t.control_radius), (0, 0));
             let light = Tokens::build(false, accent, high);
             assert!(!light.status_band && !light.tab_caps && !light.file_tab_fill && !light.row_bar);
-            assert_eq!((light.sheet_radius, light.control_radius), (crate::theme::CARD_RADIUS, 8));
-            // The card look is the light theme's, not Classic Light's.
-            assert!(light.cards && !t.cards, "{accent:?} high contrast {high}");
+            assert_eq!((light.sheet_radius, light.control_radius), (8, 6));
         }
     }
     let dark = Tokens::build(true, Accent::Blue, false);
-    assert!(!dark.status_band && !dark.tab_caps && !dark.file_tab_fill && !dark.row_bar && dark.cards);
+    assert!(!dark.status_band && !dark.tab_caps && !dark.file_tab_fill && !dark.row_bar);
 }
 
 #[test]
@@ -228,15 +226,15 @@ fn tokens_drawn_for_a_band_are_put_back_after_it() {
 }
 
 /// While the window is hidden only `logic` runs, with no pass, and fonts asked for wait for the
-/// next one: a change to Classic Light and back before it leaves the light theme in Figtree once
-/// the window is shown again (the second change read the fonts as they still were), and the other
-/// way round Classic Light without it.
+/// next one: a change to a modern theme just before it has it in Figtree once the window is shown
+/// again (the second change read the fonts as they still were), and the other way round the other
+/// themes are without it.
 #[test]
 fn the_fonts_follow_the_theme_through_changes_while_the_window_is_hidden() {
     let mut h = crate::people_view::testing::window("view.mail");
     let ctx = h.ctx.clone();
-    assert_eq!(crate::theme::figtree_in_front(&ctx), Some(true));
-    for (themes, figtree) in [(["classicLight", "light"], true), (["light", "classicLight"], false), (["light", "classicLight"], false)] {
+    assert_eq!(crate::theme::figtree_in_front(&ctx), Some(false));
+    for (themes, figtree) in [(["light", "modernLight"], true), (["modernDark", "light"], false), (["modernLight", "classicLight"], false)] {
         for theme in themes {
             h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
             // As eframe runs it while the window is hidden.

@@ -1874,8 +1874,6 @@ mod tests {
         testing::text(&mut w, "Renew the passport");
         testing::key(&mut w, Key::Enter);
         assert_eq!((added(&w).title.as_str(), w.state().session.view.task_filter), ("Renew the passport", TaskFilter::Active));
-        // (Scrolled to, a frame or two on, where the list is longer than the pane.)
-        w.run_steps(2);
         assert!(w.state().hit.rect("task", added(&w).id).is_some());
 
         // Escape drops what was typed and leaves the field.

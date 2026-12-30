@@ -2733,7 +2733,3 @@ fn pictures_only(html: &str) -> bool {
             _ => b.text().trim().is_empty(),
         })
 }
-
-#[cfg(test)]
-#[path = "quote_tests.rs"]
-mod quote_tests;

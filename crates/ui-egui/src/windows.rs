@@ -2921,10 +2921,7 @@ mod tests {
     /// window (whatever is selected in the main one), and what they change is saved with it.
     #[test]
     fn the_bar_acts_on_the_appointment_of_its_window() {
-        // (Classic Light's bar and rows: the card look's are the design's.)
-        let mut classic = app();
-        classic.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
-        let mut harness = window(classic);
+        let mut harness = window(app());
         let (dentist, review) = (id_of(&harness, "Dentist"), id_of(&harness, "Design review: homepage"));
         run(&mut harness, "calendar.select", json!({"id": review}));
         let other = event_named(&harness, "Design review: homepage").unwrap();
@@ -3000,6 +2997,8 @@ mod tests {
     #[test]
     fn the_card_looks_item_window_closes_from_its_bar() {
         let mut harness = window(app());
+        harness.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+        harness.run_steps(4);
         let w = open(&mut harness, json!({"new": "appointment", "start": "2026-10-16T10:00"}));
         let close = harness.state().hit.rect("windowClose", w).expect("the × in the bar");
         let more = bar_rect(&harness, w, "more").or_else(|| bar_rect(&harness, w, "save")).unwrap();
@@ -3016,6 +3015,8 @@ mod tests {
     fn the_card_looks_meeting_window_has_the_designs_links() {
         use egui::accesskit::Role;
         let mut harness = window(app());
+        harness.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+        harness.run_steps(4);
         let w = open(&mut harness, json!({"new": "meeting", "start": "2026-10-16T10:00", "attendees": "maya@lumen.example"}));
         let lines = |harness: &Harness| harness.query_all_by_role(Role::TextInput).count();
         let before = lines(&harness);
@@ -3036,11 +3037,7 @@ mod tests {
 
     #[test]
     fn inviting_people_makes_it_a_meeting_and_send_makes_the_meeting() {
-        // (In Classic Light, whose bar has room for every button named below at this width: the
-        // card look's has its window's × at its end, `the_card_looks_item_window_closes_from_its_bar`.)
-        let mut a = app();
-        a.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
-        let mut harness = window(a);
+        let mut harness = window(app());
         let count = harness.state().session.mailbox.events.len();
         let w = open(&mut harness, json!({"new": "appointment", "start": "2026-10-16T10:00"}));
         type_text(&mut harness, "Roadmap");
@@ -3467,10 +3464,7 @@ mod tests {
     #[test]
     fn the_recurrence_dialog_opens_from_the_bar_and_its_rule_is_saved_with_the_appointment() {
         use mailcraft_model::{Freq, Recurrence};
-        // (Classic Light's bar and rows: the card look's are the design's.)
-        let mut classic = app();
-        classic.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
-        let mut harness = window(classic);
+        let mut harness = window(app());
         // Thursday the 15th, half past twelve; it happens once.
         let lunch = id_of(&harness, "Lunch with Dev");
         let rule = |harness: &Harness| harness.state().session.mailbox.event(lunch).unwrap().recurrence.clone();
@@ -3539,9 +3533,6 @@ mod tests {
 
         use crate::calendar_sync::testing::{event, microsoft_account, serve};
         let mut a = app();
-        // (Classic Light's bar, which has Find a Time in it: the card look's has the pages as a
-        // segmented control instead.)
-        a.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
         let server = serve(&mut a);
         microsoft_account(&mut a);
         server.lock().unwrap().events = vec![event("e-1", "Budget review", NOW - 3 * 3600)];

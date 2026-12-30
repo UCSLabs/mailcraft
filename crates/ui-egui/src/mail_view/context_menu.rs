@@ -3,7 +3,7 @@
 //! The menu of a message (a right click on its row) in the card look, as the design has it: the
 //! quick actions side by side at its top, then what is done to the message in groups, each item
 //! with its icon, the categories under Categorize with a heading of their own, and what is done
-//! less often under More Actions. Every item runs the command the classic look's menu runs.
+//! less often under More Actions. Every item runs the command the other themes' menu runs.
 
 use egui::{Rect, Sense, Ui, pos2, vec2};
 use mailcraft_model::{FolderKind, Id, Message};
@@ -154,7 +154,7 @@ fn more(ui: &mut Ui, app: &mut MailApp, m: &Message, id: Id) {
     }
     mi_icon(ui, app, "save", None, "Save Message As…", "file.exportMessage", json!({}));
     mi_icon(ui, app, "notes", None, "View Source", "mail.viewSource", json!({}));
-    // The message's details, as the classic look's menu has them (#2097).
+    // The message's details, as the other themes' menu has them (#2097).
     mi_icon(ui, app, "info", None, "Details", "mail.details", json!({"id": id}));
 }
 

@@ -162,7 +162,7 @@ fn the_card_looks_bar_is_the_designs() {
     assert_eq!(&keys(&items)[..5], ["save", "delete", "recurrence", "showAs", "reminder"]);
     assert_eq!((item("delete").rank, item("showAs").rank, item("reminder").rank, item("recurrence").rank), (3, 3, 3, 4));
     assert!(item("invite").plain);
-    // The classic look keeps its own.
+    // The other themes keep their own.
     let classic = f.bar_items();
     assert!(classic.iter().any(|item| item.key == "save" && item.icon == "save"));
     assert_eq!(&keys(&classic)[..5], ["save", "delete", "showAs", "reminder", "recurrence"]);
@@ -993,7 +993,7 @@ fn one_occurrence_shows_on_its_own_day_and_is_saved_as_that_one() {
 #[test]
 fn attendee_lines_keep_the_names_they_looked_up_on_their_form() {
     use egui_kittest::kittest::Queryable as _;
-    let mut w = crate::people_view::testing::window("view.calendar");
+    let mut w = crate::people_view::testing::modern_window("view.calendar");
     let _ = w.state_mut().execute("ui.dismissReminder", json!({"all": true}));
     let meeting = json!({"name": "meeting", "title": "Sync", "attendees": "maya@lumen.example", "optional": "priya@lumen.example"});
     w.state_mut().execute("ui.dialog", meeting).unwrap();

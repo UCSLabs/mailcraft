@@ -218,7 +218,7 @@ fn a_failed_read_and_many_domains_stay_within_a_small_window() {
         poll(&mut app);
         let added: Vec<String> = (1..=count).map(|n| format!("branch-{n}.harbor.example")).collect();
         app.run("mail.setOrganisationDomains", json!({"domains": added})).unwrap();
-        app.execute("ui.backstage", json!({"value": true, "page": "options", "section": "mail"})).unwrap();
+        app.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
         let mut harness = egui_kittest::Harness::builder()
             .with_accessibility_check(false)
             .allow_missing_glyphs()
