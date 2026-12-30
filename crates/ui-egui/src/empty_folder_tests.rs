@@ -152,15 +152,16 @@ fn what_goes_for_good_says_so_and_names_the_server_only_when_it_is_told() {
         (AccountKind::Local, false, false),
         (AccountKind::Imap, true, false),
         (AccountKind::Microsoft, true, true),
-        // (Not said of an Exchange server, as before.)
-        (AccountKind::Exchange, false, false),
+        (AccountKind::Exchange, true, true),
     ] {
         let mut w = window();
         let app = w.state_mut();
         let (_, bin) = account(app, kind);
         let junk = app.session.mailbox.folder_of_kind(app.session.mailbox.folder(bin).unwrap().account, FolderKind::Junk).unwrap();
-        mail(app, junk, 1);
+        let one = mail(app, junk, 1);
         mail(app, bin, 1);
+        let text = confirmation(app, "mail.deletePermanently", &json!({"ids": one})).unwrap().text;
+        assert_eq!(text.contains("It is removed from the mail server too"), told, "{kind:?}: {text}");
         for f in [junk, bin] {
             let text = asked(app, "folder.empty", f).unwrap();
             assert!(text.contains("will be permanently deleted: 1 message."), "{kind:?}: {text}");

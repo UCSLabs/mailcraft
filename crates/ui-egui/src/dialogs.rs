@@ -666,9 +666,8 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
     // (No folder in view to fall back on while every account's of a kind is, #625.)
     let in_view = mailcraft_engine::unified::of(&app.session).is_none().then_some(app.session.view.folder);
     let folder = |key: &str| mailcraft_engine::p::id_strict(params, key).ok()?.or(in_view).and_then(|f| mb.folder(f));
-    // (A JMAP account's too: its deletions go up with its next run. Not an Exchange server
-    // account's, as before.)
-    let on_server = |account: u64| mb.account(account).is_some_and(|a| a.kind.has_server() && a.kind != mailcraft_model::AccountKind::Exchange);
+    // (A JMAP and an Exchange server account's too: their deletions go up with the next run.)
+    let on_server = |account: u64| mb.account(account).is_some_and(|a| a.kind.has_server());
     let server_too = |yes: bool| if yes { format!(" {}", tl!("They are removed from the mail server too.")) } else { String::new() };
     let question = |title: &str, text: String, action: &str| Some(Question::new(title, text, action, Value::Null));
     match id {
