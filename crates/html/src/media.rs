@@ -125,7 +125,7 @@ pub fn envs(lists: &[String]) -> (Vec<Env>, bool) {
             break;
         }
     }
-    // lean: the looks are still found when not every one can be (≈170 ms at the caps): the
+    // lean: the looks are still found when not every one can be (≈170 ms at the caps, twice that with a tracking picture that can be seen): the
     // sender warnings judge links in each of those it has; a reply's quote doesn't use them.
     let mut seen = vec![verdicts(lists, &Env::default())];
     let candidates = std::iter::once(Env { width: WIDEST, dark: true, trackers: false })

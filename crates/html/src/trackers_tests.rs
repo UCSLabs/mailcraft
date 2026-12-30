@@ -29,7 +29,7 @@ fn every_line_of_the_list_is_read_and_tried() {
         // (An entry for any host says more than how a path begins.)
         assert!(entry.host != "*" || !entry.query.is_empty(), "{}", entry.start);
         assert!(
-            counted.iter().any(|url| parts(url).is_some_and(|(host, rest)| entry.holds(&host, rest))),
+            counted.iter().any(|url| parts(url).is_some_and(|(host, rest)| entry.holds(&host, &rest))),
             "{} {} isn't in the corpus",
             entry.host,
             entry.start
@@ -76,6 +76,36 @@ fn pixels_and_hidden_ones_are_counted_each_once() {
         }
     }
     assert_eq!(read(&format!("<div style=\"display:none\"><img src=\"{COUNTS}\"></div>"), false).1, [COUNTS]);
+}
+
+/// One put far off the page, whatever its size, inline or by a style sheet.
+#[test]
+fn a_picture_off_the_page_is_counted() {
+    let far = "https://shop.example/open.png";
+    for html in [
+        format!("<img src=\"{far}\" width=20 height=20 style=\"position:absolute;left:-9999px\">"),
+        format!("<img src=\"{far}\" style=\"top:-5000px;position:fixed\">"),
+        format!("<style>.o{{position:absolute;left:-9999px}}</style><img class=o src=\"{far}\" width=20>"),
+    ] {
+        assert_eq!(read(&html, false), (Vec::new(), vec![far.to_string()]), "{html}");
+        assert_eq!(read(&html, true), (Vec::new(), vec![far.to_string()]), "nor is it seen when it is loaded: {html}");
+    }
+    // One that another look shows (a phone's, beside a desktop's) is left out here, and no tracker.
+    let html = format!(
+        "<style>.m{{position:absolute;left:-9999px}}@media(max-width:600px){{.m{{position:static}}}}</style><img class=m src=\"{far}\" width=300>"
+    );
+    assert_eq!(read(&html, false), (Vec::new(), Vec::new()));
+    for style in ["left:-9999px", "position:absolute;left:-20px", "position:static;top:-9999px", "position:absolute;left:-9999px;left:0"] {
+        assert_eq!(read(&format!("<img src=\"{far}\" width=20 style=\"{style}\">"), false).1, Vec::<String>::new(), "{style}");
+    }
+}
+
+/// The message is read a second time only for a tracking picture that can be seen.
+#[test]
+fn only_one_that_can_be_seen_makes_another_read() {
+    let reads = |html: &str| crate::parse_with_and_without_trackers(html, &Env::default()).len();
+    assert_eq!(reads(&format!("<img src=\"{COUNTS}\">")), 2);
+    assert_eq!(reads(&format!("<img src=\"{COUNTS}\" width=1 height=1><div style=\"display:none\"><img src=\"{COUNTS}\"></div>")), 1);
 }
 
 /// A line, a spacer, a picture for another look, and what is in the message itself.

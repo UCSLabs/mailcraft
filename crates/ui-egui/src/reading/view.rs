@@ -110,18 +110,21 @@ impl Doc {
     fn read(message: &Message, can_download: bool, env: Env, link_addresses: bool) -> Doc {
         let lists: Arc<[String]> = message.body.html.as_deref().map(mailcraft_html::media_lists).unwrap_or_default().into();
         let responsive = !lists.is_empty();
-        let parsed = message.body.html.as_deref().map(|html| mailcraft_html::parse_in(html, &env));
+        let mut parsed = message.body.html.as_deref().map(|html| mailcraft_html::parse_in(html, &env));
         // HTML that came to nothing (only scripts, only pictures that can't be shown) falls back to
         // the text: decided as for everyone who reads the message (`mailcraft_html::shows_html`).
         let shows =
             |blocks: &[Block]| mailcraft_html::shows_html(blocks, &message.body.text, can_download, |src| images::attachment(message, src).is_some());
-        let mut trackers = Vec::new();
+        // (Spoken of also where the message's text is shown instead of its HTML.)
+        let trackers = parsed.as_mut().map(|read| std::mem::take(&mut read.trackers)).unwrap_or_default();
+        // A tracking picture the owner loads doesn't take the place of the text shown until then.
+        let still =
+            |html: Option<&str>| !env.trackers() || html.is_some_and(|html| shows(&mailcraft_html::parse_in(html, &env.with_trackers(false)).blocks));
         let (blocks, sender_dark, from_text) = match parsed {
-            Some(mut read) if shows(&read.blocks) => {
+            Some(mut read) if shows(&read.blocks) && still(message.body.html.as_deref()) => {
                 if link_addresses {
                     mailcraft_html::link_addresses(&mut read.blocks);
                 }
-                trackers = read.trackers;
                 (read.blocks, read.dark_design, false)
             }
             _ => (mailcraft_html::text_blocks(&message.body.text), false, true),
@@ -467,7 +470,11 @@ impl Entry {
                 let fresh = Arc::new(Doc::at(self.place, message, can_download, env));
                 // A look that has the blocks of the one in use keeps them, and what is laid out
                 // and selected in them.
-                if fresh.blocks == self.doc.blocks && fresh.sender_dark == self.doc.sender_dark && fresh.trackers == self.doc.trackers {
+                if fresh.blocks == self.doc.blocks
+                    && fresh.sender_dark == self.doc.sender_dark
+                    && fresh.trackers == self.doc.trackers
+                    && fresh.remote == self.doc.remote
+                {
                     self.doc.clone()
                 } else {
                     fresh

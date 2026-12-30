@@ -87,7 +87,7 @@ fn link_targets(body: &Body) -> HashSet<String> {
     let looks = mailcraft_html::media_envs(&mailcraft_html::media_lists(html)).0;
     // A link cut into many spans is one string, shared: taken once, however long it is.
     let mut found: HashMap<*const u8, Arc<str>> = HashMap::new();
-    for mut blocks in looks.iter().map(|env| mailcraft_html::parse_in(html, &env.with_trackers(true)).blocks).chain([plain]) {
+    for mut blocks in looks.iter().flat_map(|env| mailcraft_html::parse_with_and_without_trackers(html, env)).chain([plain]) {
         mailcraft_html::link_addresses(&mut blocks);
         gather(&blocks, &mut found);
     }

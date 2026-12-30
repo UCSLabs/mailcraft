@@ -13,6 +13,8 @@ counts http://s3.t.shop.example/e/FooterImages/FooterImage1?elq=8a7dda67&siteid=
 counts https://t.shop.example/e/FooterImages/FooterImage2?siteid=3&elq=8a7dda67
 counts https://dc.oracleinfinity.io/v1/p?ora.inf.account=abc&wt.email_action=open&wt.x=1
 counts https://email.pixlee.com/emailOpen?api_key=1234&photo_count=3
+counts https://email.pixlee.com/./emailOpen?api_key=1234
+counts https://email.pixlee.com/a/../emailOpen?api_key=1234
 
 shows https://shop.example/hat.png
 shows https://emltrk.com.shop.example/hat.png
@@ -25,6 +27,7 @@ shows https://t.shop.example/e/FooterImages/logo.png?relq=1
 shows https://t.shop.example/EloquaImages/hat.png?elq=8a7dda67
 shows https://dc.oracleinfinity.io/v1/p?wt.email_action=click
 shows https://email.pixlee.com/redirect?photo=1
+shows https://email.pixlee.com/emailOpen/../hat.png
 shows cid:emltrk.com
 shows data:image/png;base64,emltrk.com
 shows https://

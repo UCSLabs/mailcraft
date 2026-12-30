@@ -641,7 +641,7 @@ fn nothing_remote_or_active_survives() {
             // Written into the message (#533): shown as an attached one is, its content not kept here.
             "data:image/gif",
             "cid:not-attached@evil.example",
-            "https://evil.example/lazy.gif",
+            // (`lazy.gif` is far off the page: it is there to be counted, #1559.)
             "https://evil.example/picture-fallback.jpg",
             "https://evil.example/noscript.gif",
             "https://evil.example/mathml.gif",

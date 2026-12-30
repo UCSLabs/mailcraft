@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Pictures that are there to tell the sender that a message was opened, not to be seen (#1559):
-//! those of an address a mailing service says it counts openings by (`trackers.txt`), and those
-//! of a pixel or two.
+//! those of an address a mailing service says it counts openings by (`trackers.txt`), those put
+//! far off the page, and those of a pixel or two.
 
 use std::sync::LazyLock;
 
@@ -35,8 +35,7 @@ impl Entry {
             let query = rest.split_once('?').map_or("", |(_, query)| query);
             query.split(['&', '#']).any(|said| if word.ends_with('=') { said.starts_with(*word) } else { said == *word })
         };
-        // (An address may leave its first slash out before a query.)
-        there && (rest.starts_with(self.start) || (self.start == "/" && !rest.starts_with('/'))) && self.query.iter().all(has)
+        there && rest.starts_with(self.start) && self.query.iter().all(has)
     }
 }
 
@@ -52,14 +51,15 @@ fn entries(list: &'static str) -> Vec<Entry> {
 
 /// Whether the address of a picture on the web is one a service counts openings by.
 pub fn is_tracker(url: &str) -> bool {
-    parts(url).is_some_and(|(host, rest)| ENTRIES.iter().any(|entry| entry.holds(&host, rest)))
+    parts(url).is_some_and(|(host, rest)| ENTRIES.iter().any(|entry| entry.holds(&host, &rest)))
 }
 
-/// The host of an address on the web, and what follows it.
-fn parts(url: &str) -> Option<(String, &str)> {
-    let host = WebLink::parse(url)?.host().trim_end_matches('.').to_string();
-    let rest = after_scheme(url)?;
-    Some((host, rest.get(rest.find(['/', '?', '#']).unwrap_or(rest.len())..)?))
+/// The host of an address on the web, and what follows it: as it is asked for, with its `.` and
+/// `..` steps taken.
+fn parts(url: &str) -> Option<(String, String)> {
+    let link = WebLink::parse(url)?;
+    let rest = after_scheme(link.as_str())?;
+    Some((link.host().trim_end_matches('.').to_string(), rest.get(rest.find('/')?..)?.to_string()))
 }
 
 /// What an address on the web says after its scheme.

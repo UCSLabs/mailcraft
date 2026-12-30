@@ -84,6 +84,30 @@ fn only_what_is_seen_is_spoken_of() {
     assert!(!says(&harness, "couldn't be downloaded"));
 }
 
+/// A message whose text is shown because its HTML is a tracking picture alone still says so, and
+/// goes on showing the text once the picture is asked for.
+#[test]
+fn it_is_said_above_the_text_part_too() {
+    let mut m = newsletter(&[]);
+    m.body.html = Some(format!("<img src=\"{SERVICE}\">"));
+    m.body.text = "Hello.".into();
+    let (mut app, ids) = app_with(vec![m]);
+    let host = Host::answering(&mut app, |_| Ok(png(40, 30)));
+    app.ui.download_pictures = true;
+    let mut harness = window(app, (1280.0, 900.0));
+    select(&mut harness, ids[0]);
+    harness.run_steps(12);
+    assert!(says(&harness, "1 tracking picture blocked."));
+    assert!(host.asked().is_empty());
+    harness.state_mut().execute("ui.downloadPictures", json!({"trackers": true})).unwrap();
+    harness.run_steps(12);
+    assert_eq!(host.asked(), [SERVICE]);
+    assert_eq!(shown(&harness, ids[0]), (0, 0, 0));
+    assert!(super::super::view::kept(&harness.ctx, ids[0], |laid, _| laid.stats.texts).unwrap() > 0);
+    harness.state_mut().execute("mail.reply", json!({"id": ids[0]})).unwrap();
+    assert!(harness.state().session.compose.as_ref().unwrap().body.plain().contains("Hello."));
+}
+
 /// The switch for all mail doesn't reach them, nor does a yes for another message.
 #[test]
 fn a_yes_is_for_one_message() {

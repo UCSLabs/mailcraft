@@ -97,8 +97,25 @@ pub fn parse(html: &str) -> Vec<Block> {
 /// What a message looks like in a pane of a width class and a theme (`env`): [`parse`], with
 /// the `@media` of the message's style sheets (and a `<style media>`) tested against it.
 pub fn parse_in(html: &str, env: &Env) -> Read {
-    let built = build(html, true, env, false);
-    Read { blocks: built.blocks, dark_design: built.dark_design, trackers: built.trackers }
+    let mut built = build(html, true, env, false);
+    // One off the page in this look may be the picture of another: not said to be a tracker then.
+    if !built.off_page.is_empty() && crate::media_lists(html).is_empty() {
+        for url in built.off_page {
+            if built.trackers.len() < trackers::MAX_TRACKERS && !built.trackers.contains(&url) {
+                built.trackers.push(url);
+            }
+        }
+    }
+    Read { blocks: built.blocks, dark_design: built.dark_design, trackers: built.trackers, held_back: built.held_back }
+}
+
+/// The blocks of [`parse_in`] without the tracking pictures, and with them where any can be seen
+/// (#1559): what the owner sees first, and what they can come to see. A picture parts the text round
+/// it, so neither has all the links of the other.
+pub fn parse_with_and_without_trackers(html: &str, env: &Env) -> Vec<Vec<Block>> {
+    let without = parse_in(html, &env.with_trackers(false));
+    let with = without.held_back.then(|| parse_in(html, &env.with_trackers(true)).blocks);
+    std::iter::once(without.blocks).chain(with).collect()
 }
 
 /// A message read for a pane and a theme ([`parse_in`]).
@@ -110,9 +127,11 @@ pub struct Read {
     /// make them readable on it when they already are.
     pub dark_design: bool,
     /// The addresses of the pictures on the web that are there to be counted, not seen
-    /// ([`crate::is_tracker`], or of two pixels or less), each once: not in the blocks, unless
-    /// `env` asks for them and they can be seen.
+    /// ([`crate::is_tracker`], of two pixels or less, or far off the page), each once: not in the
+    /// blocks, unless `env` asks for them and they can be seen.
     pub trackers: Vec<String>,
+    /// Whether one that can be seen was left out: `env` didn't ask for them.
+    pub held_back: bool,
 }
 
 /// The most text of what a message hides that is kept, in bytes.
@@ -165,6 +184,10 @@ pub(crate) struct Built {
     pub dark_design: bool,
     /// See [`Read::trackers`].
     pub trackers: Vec<String>,
+    /// The pictures on the web that are far off the page.
+    pub off_page: Vec<String>,
+    /// See [`Read::held_back`].
+    pub held_back: bool,
     /// The text of what the message hides, when it was asked for.
     pub hidden: String,
     /// What of it is shown, token by token, when that was asked for.
@@ -634,8 +657,9 @@ fn build_in_place(
     let dark_design = look.dark_design();
     let hidden = builder.unseen.take().unwrap_or_default();
     let trackers = std::mem::take(&mut builder.trackers);
+    let (off_page, held_back) = (std::mem::take(&mut builder.off_page), builder.held_back);
     let (blocks, seen) = builder.finish();
-    Built { blocks, dark_design, trackers, hidden, seen }
+    Built { blocks, dark_design, trackers, off_page, held_back, hidden, seen }
 }
 
 /// Whether a picture's address is a `cid:` one: an attached picture.
@@ -1257,6 +1281,9 @@ struct Builder {
     unseen: Option<String>,
     /// See [`Read::trackers`].
     trackers: Vec<String>,
+    /// See [`Built::off_page`], [`Read::held_back`].
+    off_page: Vec<String>,
+    held_back: bool,
     /// Those that can be seen are drawn as any other picture.
     load_trackers: bool,
     /// How a link's address is judged, when the HTML is the owner's own ([`parse_text_own`]).
@@ -1371,6 +1398,8 @@ impl Builder {
             hidden: 0,
             unseen: None,
             trackers: Vec::new(),
+            off_page: Vec::new(),
+            held_back: false,
             load_trackers: false,
             own_link: None,
             compose_tables: ComposeTables::Off,
@@ -2170,7 +2199,9 @@ impl Builder {
             }
             return;
         }
-        if left_out(tag, &css) || (tracker && !self.load_trackers) {
+        let unseen = left_out(tag, &css) || css.off_page();
+        if unseen || (tracker && !self.load_trackers) {
+            self.held_back |= !unseen;
             if let Some(seen) = self.seen.as_mut()
                 && !hides(tag, &css)
                 && let Some(src) = tag.attr("src").filter(|src| crate::is_cid(src)).and_then(|src| picture_url(Some(src)))
@@ -2278,8 +2309,15 @@ impl Builder {
         let src = tag.attr("src").filter(|src| !data::is_data(src));
         let Some(url) = picture_url(src).filter(|url| trackers::after_scheme(url).is_some()) else { return false };
         let known = trackers::is_tracker(&url);
-        if (known || is_pixel(tag, css)) && self.trackers.len() < trackers::MAX_TRACKERS && !self.trackers.contains(&url) {
-            self.trackers.push(url);
+        let list = if known || is_pixel(tag, css) {
+            &mut self.trackers
+        } else if css.off_page() && !hides(tag, css) {
+            &mut self.off_page
+        } else {
+            return false;
+        };
+        if list.len() < trackers::MAX_TRACKERS && !list.contains(&url) {
+            list.push(url);
         }
         known
     }

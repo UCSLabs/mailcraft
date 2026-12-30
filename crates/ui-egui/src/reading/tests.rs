@@ -468,9 +468,9 @@ fn remote_pictures_are_stand_ins_and_nothing_is_looked_at_for_them() {
             assert_eq!((built.stats.placeholders, built.stats.remote), (9, 9));
             assert!(stand_ins(&built).contains(&("A table by a window at dusk, three candles lit", true)));
             assert!(built.stats.texts >= 8, "{:?}", built.stats);
-            // Eight pictures survive the parser; one of them is `cid:` with nothing attached.
+            // Seven pictures survive the parser; one of them is `cid:` with nothing attached.
             let remote = lay_out(ctx, &corpus_message("remote"), 820.0);
-            assert_eq!((remote.stats.placeholders, remote.stats.remote), (8, 7));
+            assert_eq!((remote.stats.placeholders, remote.stats.remote), (7, 6));
             assert!(stand_ins(&remote).contains(&("missing part", false)));
             // No picture on the web was kept, because no bytes of one were ever looked at: there
             // were none to look at. The one written into the message was looked at, and is kept
@@ -1582,7 +1582,7 @@ fn pictures_on_the_web_are_placeholders_until_the_owner_asks() {
         // and coming back asks for nothing again.
         select(&mut harness, id_of(&ids, "remote"));
         // (Its picture written into the message is shown: #533.)
-        assert_eq!(shown(&harness, id_of(&ids, "remote")), (1, 8, 7));
+        assert_eq!(shown(&harness, id_of(&ids, "remote")), (1, 7, 6));
         select(&mut harness, id);
         harness.run_steps(10);
         assert_eq!(shown(&harness, id), (8, 0, 0));
@@ -2095,7 +2095,8 @@ fn the_quote_of_a_reply_to_a_contact_fetches_when_the_server_vouches() {
 fn only_what_is_shown_as_a_picture_is_asked_for() {
     // The message that tries every way to phone home, with the owner's say-so for all mail:
     // its pictures are asked for, each once. Not its backgrounds, style sheets, fonts, scripts,
-    // frames, sounds or forms, not the picture that says it is one pixel, not the one that is hidden.
+    // frames, sounds or forms, not the picture that says it is one pixel, not the one that is hidden or
+    // the one far off the page.
     let (mut app, ids) = corpus_app(false);
     let host = Host::answering(&mut app, |_| Ok(png(8, 8)));
     app.execute("ui.downloadPicturesAutomatically", json!({"value": true})).unwrap();
@@ -2110,7 +2111,6 @@ fn only_what_is_shown_as_a_picture_is_asked_for() {
             "http://evil.example/insecure.gif",
             // The one written without its scheme, read as `https`.
             "https://evil.example/schemeless.gif",
-            "https://evil.example/lazy.gif",
             "https://evil.example/picture-fallback.jpg",
             "https://evil.example/noscript.gif",
             "https://evil.example/mathml.gif",
@@ -2121,7 +2121,7 @@ fn only_what_is_shown_as_a_picture_is_asked_for() {
     select(&mut harness, id_of(&ids, "newsletter"));
     harness.run_steps(10);
     let asked = host.asked();
-    assert_eq!(asked.get(7..), Some(&NEWSLETTER_PICTURES.map(String::from)[..]));
+    assert_eq!(asked.get(6..), Some(&NEWSLETTER_PICTURES.map(String::from)[..]));
     assert!(!asked.iter().any(|url| url.contains("/o/v1/") || url.contains("pixel.") || url.contains("fonts.") || url.contains("bg/leaves")));
     // Every other message of the corpus: nothing but `http` and `https` is ever handed to the host.
     for (_, id) in &ids {

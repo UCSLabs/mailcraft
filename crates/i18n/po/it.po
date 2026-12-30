@@ -21292,7 +21292,7 @@ msgstr "Iscritto a {name}. È elencato in Altri calendari, in sola lettura, e vi
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "Such a picture only tells the sender that you opened the message."
-msgstr "Un'immagine del genere comunica solo al mittente che il messaggio è stato aperto."
+msgstr "Un'immagine del genere comunica al mittente solo che il messaggio è stato aperto."
 
 #. command label
 #: crates/engine/src/cmd/account.rs

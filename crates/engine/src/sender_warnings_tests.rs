@@ -397,5 +397,9 @@ fn a_forged_verdict_takes_no_link_warning_away() {
 fn a_link_round_a_tracking_picture_is_judged_too() {
     let html = "<a href=\"https://evil.example/login\"><img src=\"https://a.emltrk.com/x?d=1\" width=400 height=80 alt=\"www.bank.example\"></a>";
     let (links, _) = crate::sender_warnings::links_in_every_look(html);
-    assert_eq!(links, [("www.bank.example".to_string(), "https://evil.example/login".to_string())]);
+    assert!(links.contains(&("www.bank.example".to_string(), "https://evil.example/login".to_string())), "{links:?}");
+    // Left out, it doesn't part the text it stands in.
+    let html = "<a href=\"https://evil.example/login\">www.bank<img src=\"https://a.emltrk.com/x?d=1\">.example</a>";
+    let (links, _) = crate::sender_warnings::links_in_every_look(html);
+    assert!(links.contains(&("www.bank.example".to_string(), "https://evil.example/login".to_string())), "{links:?}");
 }

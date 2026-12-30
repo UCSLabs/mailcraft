@@ -268,6 +268,10 @@ pub(crate) struct Css {
     pub on_line: bool,
     /// Whether `top` and `bottom` move the element from there, which isn't followed.
     pub moved: [bool; 2],
+    /// Whether `position` lets `left` and `top` move it, and whether each names a place far off
+    /// the page: for telling a tracking picture; nothing is moved by them.
+    pub positioned: bool,
+    pub far: [bool; 2],
     /// `display: inline-block`.
     pub inline_block: bool,
     /// `display: table`: a box as wide as what is in it on anything but a `<table>`, whose display
@@ -284,6 +288,11 @@ pub(crate) struct Css {
 }
 
 impl Css {
+    /// Whether the element says that it is far off the page itself.
+    pub fn off_page(&self) -> bool {
+        self.positioned && self.far.contains(&true)
+    }
+
     /// Read a `style` attribute. Unknown properties, unreadable values and everything past the
     /// caps are ignored; a later declaration of a property replaces an earlier one.
     pub fn parse(style: &str) -> Css {
@@ -541,7 +550,12 @@ impl Css {
                         (css.rise, css.on_line) = (rise, rise.is_none());
                     }
                 }
-                "top" => css.moved[0] = !matches!(value.trim(), "auto" | "0" | "0px"),
+                "top" => {
+                    css.moved[0] = !matches!(value.trim(), "auto" | "0" | "0px");
+                    css.far[1] = length_px(value).is_some_and(|px| px <= FAR_PX);
+                }
+                "left" => css.far[0] = length_px(value).is_some_and(|px| px <= FAR_PX),
+                "position" => css.positioned = matches!(value.trim(), "absolute" | "fixed" | "relative"),
                 "bottom" => css.moved[1] = !matches!(value.trim(), "auto" | "0" | "0px"),
                 "border-spacing" => css.spacing = tokens(value).next().and_then(spacing).or(css.spacing),
                 "mso-list" => {
@@ -960,6 +974,9 @@ pub(crate) fn dimension(value: &str) -> Option<(f32, &str)> {
     let n = number(value.get(..split)?)?;
     Some((n, value.get(split..)?.trim()))
 }
+
+/// What is this far to the left of its place, or above it, is not on the page.
+const FAR_PX: f32 = -1000.0;
 
 /// A length in absolute units, in CSS pixels. Relative lengths (`em`, `%`) give nothing.
 pub(crate) fn length_px(value: &str) -> Option<f32> {
@@ -1559,7 +1576,8 @@ mod tests {
              content:'x'; behavior:url(x.htc); min-width:50%; z-index:9; \
              transform:scale(9); animation:spin 1s; letter-spacing:4em; text-transform:uppercase",
         );
-        assert_eq!(css, Css::default());
+        // (A place off the page only tells a tracking picture, #1559.)
+        assert_eq!(css, Css { positioned: true, far: [true, false], ..Css::default() });
     }
 
     #[test]

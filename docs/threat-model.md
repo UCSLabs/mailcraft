@@ -97,9 +97,10 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `<img>` addresses (no backgrounds, style sheets, fonts or frames, nothing 2 px or smaller), so a
   tracking pixel doesn't fire. Nor does one of any size at an address a mailing service
   documents for counting openings (`crates/html/src/trackers.txt`, #1559): whatever allowed the
-  message's pictures, it is left out, and counted in a line above the message, until the owner
+  message's pictures, it is left out, as is one that says itself that it is far off the page
+  (`position` with a `left` or `top` of -1000 px or less), and counted in a line above the message, until the owner
   says Load anyway for that message. The list is short, so a tracker with neither an address on it
-  nor a tiny size still fires once pictures are allowed, as any picture's address can carry who it
+  nor a tiny size or such a place still fires once pictures are allowed, as any picture's address can carry who it
   was sent to.
 - **An SVG picture is a stranger's program for a renderer that was not made for strangers, so
   only the plainest drawings are shown** (#565, `crates/ui-egui/src/reading/svg.rs`; fuzzed by the
