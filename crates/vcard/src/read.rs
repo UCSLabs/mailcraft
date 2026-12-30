@@ -136,7 +136,7 @@ struct Card {
     contact: Contact,
     named: bool,
     /// E-mail addresses, phones and postal addresses, each with the group it was written in.
-    emails: Vec<(String, Labeled)>,
+    emails: Vec<(String, Labeled, Option<u8>)>,
     phones: Vec<(String, Labeled)>,
     addresses: Vec<(String, PostalAddress)>,
     /// `X-ABLabel` by group.
@@ -172,7 +172,8 @@ impl Card {
             "EMAIL" if self.emails.len() < MAX_ITEMS => {
                 let value = without_scheme(&one(line), "mailto:");
                 if !value.is_empty() {
-                    self.emails.push((line.group.clone(), Labeled::new(place_label(&line.types()), value)));
+                    let preference = line.param("PREF").and_then(|value| value.parse::<u8>().ok()).filter(|rank| (1..=100).contains(rank));
+                    self.emails.push((line.group.clone(), Labeled::new(place_label(&line.types()), value), preference));
                 }
             }
             "TEL" if self.phones.len() < MAX_ITEMS => {
@@ -257,10 +258,16 @@ impl Card {
 
     /// The contact with the place it began at; `None` for a card with nothing in it.
     fn finish(self) -> Option<(usize, Contact)> {
-        let Card { order, mut contact, emails, phones, addresses, labels, .. } = self;
+        let Card { order, mut contact, mut emails, phones, addresses, labels, .. } = self;
         // A label given to a group says more than the property's type.
         let label = |group: &str, own: String| labels.get(group).filter(|_| !group.is_empty()).cloned().unwrap_or(own);
-        contact.emails = emails.into_iter().map(|(group, e)| Labeled { label: label(&group, e.label), value: e.value }).collect();
+        // The first address is the contact's primary one. Keep the rest in card order.
+        if let Some((index, _)) =
+            emails.iter().enumerate().filter_map(|(index, (_, _, rank))| rank.map(|rank| (index, rank))).min_by_key(|&(_, rank)| rank)
+        {
+            emails[..=index].rotate_right(1);
+        }
+        contact.emails = emails.into_iter().map(|(group, e, _)| Labeled { label: label(&group, e.label), value: e.value }).collect();
         contact.phones = phones.into_iter().map(|(group, p)| Labeled { label: label(&group, p.label), value: p.value }).collect();
         contact.addresses = addresses.into_iter().map(|(group, a)| PostalAddress { label: label(&group, a.label.clone()), ..a }).collect();
         // Keys or a picture alone make no contact: a card of nothing else is skipped as an empty
@@ -819,4 +826,12 @@ END:VCARD\r\n",
         let many = "BEGIN:VCARD\nFN:x\nEND:VCARD\n".repeat(MAX_CARDS + 10);
         assert_eq!(parse(&many).len(), MAX_CARDS);
     }
+}
+
+#[test]
+fn a_vcard_uses_its_preferred_address_as_the_primary_email() {
+    let cards =
+        parse("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\nEMAIL:other@example.org\r\nEMAIL;PREF=1:preferred@example.org\r\nEND:VCARD\r\n");
+    assert_eq!(cards[0].emails.iter().map(|email| email.value.as_str()).collect::<Vec<_>>(), ["preferred@example.org", "other@example.org"]);
+    assert_eq!(cards[0].primary_email(), Some("preferred@example.org"));
 }
