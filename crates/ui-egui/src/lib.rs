@@ -2380,12 +2380,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Above the status bar",
         r#"{} — puts away the line that says the settings file couldn't be read at start, so MailCraft started with its own settings (for this run). Answers {"dismissed": bool}"#,
     ),
-    (
-        "ui.dismissControlNotice",
-        "Dismiss Control Port Notice",
-        "Above the status bar",
-        r#"{} — puts away the line that says `--control` or `MAILCRAFT_CONTROL_PORT` came without a port number, so agents and scripts can't connect (for this run). Answers {"dismissed": bool}"#,
-    ),
+    ("ui.dismissControlNotice", "Dismiss Control Port Notice", "Above the status bar", r#"{} — the line about a missing port number"#),
     (
         "ui.dismissSoftwareNotice",
         "Dismiss Software Drawing Notice",
