@@ -6274,7 +6274,7 @@ msgid "Discover"
 msgstr "Keşfet"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/reminders.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/ui-egui/src/disk_space.rs crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Dismiss"
 msgstr "Kapat"
@@ -22787,6 +22787,12 @@ msgstr "Tanılama verileri kaydedilemedi: {error}"
 #, fuzzy
 msgid "The diagnostics weren't saved, so GitHub's page wasn't opened. Try again, or untick Include diagnostics."
 msgstr "Tanılama verileri kaydedilemediği için GitHub sayfası açılmadı. Yeniden deneyin veya Tanılama verilerini ekle seçeneğinin işaretini kaldırın."
+
+#. interface
+#: crates/ui-egui/src/disk_space.rs
+#, fuzzy
+msgid "The disk your mailbox is kept on is nearly full: {free} free. Make room on it, or your mail and changes can't be saved."
+msgstr "Posta kutunuzun bulunduğu disk neredeyse dolu: {free} boş. Diskte yer açın, yoksa postalarınız ve değişiklikleriniz kaydedilemez."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs

@@ -156,6 +156,9 @@ mod dialog_scrim_tests;
 mod dialog_size_tests;
 pub mod dialogs;
 pub mod digital_signatures;
+mod disk_space;
+#[cfg(test)]
+mod disk_space_tests;
 #[cfg(test)]
 mod dock_badge_tests;
 #[cfg(test)]
@@ -2949,6 +2952,8 @@ pub struct MailApp {
     /// How many changes the server made in the JMAP run under way, as its pieces said so far.
     jmap_made: usize,
     last_autosave: f64,
+    /// The owner put away the line that the disk is nearly full: until it has room again.
+    low_space_hidden: bool,
     /// What was last said of the browser's storage not taking the mailbox (`autosave`).
     unkept_said: Option<opening::StoredState>,
     /// The mailbox kept in the browser as it was downloaded last: a replace writes only over that.
@@ -3298,6 +3303,7 @@ impl MailApp {
             password_ask_again: None,
             jmap_made: 0,
             last_autosave: 0.0,
+            low_space_hidden: false,
             unkept_said: None,
             stored_copy: None,
             swap_copied: None,
@@ -8610,6 +8616,7 @@ impl MailApp {
             settings_notice::bar(self, ui);
             microsoft_removed::bar(self, ui);
             opening::stored_bar(self, ui);
+            disk_space::bar(self, ui);
             software::bar(self, ui);
             unconfirmed::bar(self, ui);
             // Undo Send's wait is running: "Sending in 5 s · Undo".

@@ -249,6 +249,12 @@ pub trait BackgroundSave {
     fn progress(&self) -> Option<SaveProgress> {
         None
     }
+    /// The bytes free on the disk of the mailbox file at `path`, when they are so few that the next
+    /// saves may fail (#2571), as of the last look: asking has the disk looked at from now on,
+    /// saves or not. `None` when there is room, or where it can't be asked.
+    fn low_space(&self, _path: &std::path::Path) -> Option<u64> {
+        None
+    }
     /// Wait until nothing handed in is waiting or being written (the program is closing), for a
     /// while at most: never forever. A save cut short leaves the file as the last one left it.
     fn flush(&self);

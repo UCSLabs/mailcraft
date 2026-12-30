@@ -6277,7 +6277,7 @@ msgid "Discover"
 msgstr "Descoperire"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/reminders.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/ui-egui/src/disk_space.rs crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Dismiss"
 msgstr "Închidere"
@@ -22818,6 +22818,12 @@ msgstr "Diagnosticul nu a putut fi salvat: {error}"
 #, fuzzy
 msgid "The diagnostics weren't saved, so GitHub's page wasn't opened. Try again, or untick Include diagnostics."
 msgstr "Diagnosticul nu a fost salvat, deci pagina GitHub nu s-a deschis. Încercați din nou sau debifați Includeți diagnosticul."
+
+#. interface
+#: crates/ui-egui/src/disk_space.rs
+#, fuzzy
+msgid "The disk your mailbox is kept on is nearly full: {free} free. Make room on it, or your mail and changes can't be saved."
+msgstr "Discul pe care se află cutia poștală este aproape plin: {free} liberi. Eliberați spațiu pe el, altfel mesajele și modificările nu pot fi salvate."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs

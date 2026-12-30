@@ -6274,7 +6274,7 @@ msgid "Discover"
 msgstr "Selvitä"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/reminders.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/ui-egui/src/disk_space.rs crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Dismiss"
 msgstr "Ohita"
@@ -22782,6 +22782,12 @@ msgstr "Diagnostiikkatietoja ei voitu tallentaa: {error}"
 #, fuzzy
 msgid "The diagnostics weren't saved, so GitHub's page wasn't opened. Try again, or untick Include diagnostics."
 msgstr "Diagnostiikkatietoja ei tallennettu, joten GitHubin sivua ei avattu. Yritä uudelleen tai poista valinta Liitä diagnostiikkatiedot."
+
+#. interface
+#: crates/ui-egui/src/disk_space.rs
+#, fuzzy
+msgid "The disk your mailbox is kept on is nearly full: {free} free. Make room on it, or your mail and changes can't be saved."
+msgstr "Levy, jolla postilaatikkosi on, on melkein täynnä: vapaana {free}. Vapauta siltä tilaa, tai postia ja muutoksia ei voi tallentaa."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs

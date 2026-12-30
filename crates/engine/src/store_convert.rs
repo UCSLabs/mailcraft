@@ -2113,7 +2113,7 @@ pub fn left_alone(path: &Path) -> bool {
 }
 
 /// The bytes free for this user on the disk `file` is on, where that can be asked.
-fn free_space(file: &Path) -> Option<u64> {
+pub(super) fn free_space(file: &Path) -> Option<u64> {
     let dir = file.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
     #[cfg(test)]
     if let Some(free) = FREE.get() {
@@ -2122,6 +2122,10 @@ fn free_space(file: &Path) -> Option<u64> {
     #[cfg(unix)]
     {
         let stat = rustix::fs::statvfs(dir).ok()?;
+        // (A disk of no size is one that doesn't say, as some mounted by a program don't.)
+        if stat.f_blocks == 0 {
+            return None;
+        }
         stat.f_bavail.checked_mul(stat.f_frsize)
     }
     #[cfg(windows)]

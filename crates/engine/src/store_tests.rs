@@ -1017,6 +1017,52 @@ fn until(test: impl Fn() -> bool) {
     }
 }
 
+/// The bytes free on the disk of a test's mailbox file, by its path.
+pub(super) static FREE_AT: Mutex<BTreeMap<PathBuf, u64>> = Mutex::new(BTreeMap::new());
+
+/// #2571: the saver says when the disk has little room, for that mailbox file alone, and stops
+/// saying it once there is room, with nothing more to save.
+#[test]
+fn the_saver_says_when_the_disk_has_little_room_and_when_it_has_some_again() {
+    let tmp = Temp::new("room");
+    let path = tmp.file();
+    let free = |bytes| lock(&FREE_AT).insert(path.clone(), bytes);
+    let told = Arc::new(AtomicU64::new(0));
+    let saver = Saver::spawn({
+        let told = told.clone();
+        move || {
+            told.fetch_add(1, Ordering::Relaxed);
+        }
+    })
+    .unwrap();
+    // The window is woken for each change, and there was nothing else to wake it for yet.
+    let woken = |times: u64| until(|| told.load(Ordering::Relaxed) == times);
+    free(LOW_SPACE - 1);
+    assert_eq!(saver.low_space(&path), None, "nothing was asked yet");
+    // From then on it is looked at, before anything is saved.
+    until(|| saver.low_space(&path) == Some(LOW_SPACE - 1));
+    woken(1);
+    // A little more is not room again.
+    free(LOW_SPACE + ROOM_AGAIN - 1);
+    until(|| saver.low_space(&path) == Some(LOW_SPACE + ROOM_AGAIN - 1));
+    free(LOW_SPACE + ROOM_AGAIN);
+    until(|| saver.low_space(&path).is_none());
+    woken(3);
+    free(LOW_SPACE);
+    std::thread::sleep(LOOK_AGAIN * 3);
+    assert_eq!(saver.low_space(&path), None, "little enough to say anew it is not");
+    // Room for the file once more counts too: it is written beside the old one.
+    saver.submit(&path, &mailbox(3), 1);
+    until(|| saver.low_space(&path) == Some(LOW_SPACE));
+    free(LOW_SPACE + ROOM_AGAIN + fs::metadata(&path).unwrap().len());
+    until(|| saver.low_space(&path).is_none());
+    // Of another mailbox file, what was found for this one says nothing.
+    free(1);
+    until(|| saver.low_space(&path) == Some(1));
+    assert_eq!(saver.low_space(&tmp.0.join("other.mailcraft")), None);
+    lock(&FREE_AT).remove(&path);
+}
+
 #[test]
 fn the_saver_writes_in_the_background_coalesces_and_flushes() {
     let tmp = Temp::new("saver");

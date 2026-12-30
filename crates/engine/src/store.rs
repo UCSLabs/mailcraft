@@ -5596,6 +5596,11 @@ struct Jobs {
     /// its state from start to end), which [`BackgroundSave::progress`] says.
     sweeping: Option<Instant>,
     reports: Vec<SaveReport>,
+    /// The mailbox file whose disk is looked at, the one last asked about, and when it last was.
+    watched: Option<PathBuf>,
+    looked: Option<Instant>,
+    /// The mailbox file whose disk had little room at the last look, and the bytes free there.
+    low: Option<(PathBuf, u64)>,
     closed: bool,
 }
 
@@ -5609,6 +5614,32 @@ struct Job {
 enum Work {
     Save(Box<Job>),
     Sweep(PathBuf),
+    /// How much room the disk of this mailbox file has.
+    Look(PathBuf),
+}
+
+/// Less than this free, beside room for the mailbox file once more (it is written anew beside the
+/// old one), and the owner is told (#2571): a day's mail with its attachments still fits.
+const LOW_SPACE: u64 = 256 << 20;
+
+/// How much more than that there has to be again before it is no longer said: what is free goes up
+/// and down a little all the time.
+const ROOM_AGAIN: u64 = 64 << 20;
+
+/// How often the disk is looked at, saves or not: something else may be what fills it.
+const LOOK_AGAIN: Duration = if cfg!(test) { Duration::from_millis(20) } else { Duration::from_secs(30) };
+
+/// The bytes free on the disk of the mailbox file at `path`, when they are few ([`LOW_SPACE`]);
+/// `still` when they were at the last look.
+fn low_space(path: &Path, still: bool) -> Option<u64> {
+    let file = resolve(path);
+    #[cfg(test)]
+    let free = tests::FREE_AT.lock().ok().and_then(|at| at.get(path).copied()).or_else(|| convert::free_space(&file));
+    #[cfg(not(test))]
+    let free = convert::free_space(&file);
+    let next = fs::metadata(&file).map_or(0, |m| m.len());
+    let few = LOW_SPACE + if still { ROOM_AGAIN } else { 0 };
+    free.filter(|free| *free < few.saturating_add(next))
 }
 
 impl Saver {
@@ -5699,6 +5730,15 @@ impl BackgroundSave for Saver {
         Some(SaveProgress { stage, done, total, millis })
     }
 
+    fn low_space(&self, path: &Path) -> Option<u64> {
+        let mut jobs = lock(&self.queue.jobs);
+        if jobs.watched.as_deref() != Some(path) {
+            (jobs.watched, jobs.looked) = (Some(path.to_path_buf()), None);
+            self.queue.work.notify_all();
+        }
+        jobs.low.as_ref().filter(|(of, _)| of == path).map(|(_, free)| *free)
+    }
+
     fn flush(&self) {
         let deadline = Instant::now() + FLUSH_WAIT;
         let mut jobs = lock(&self.queue.jobs);
@@ -5743,7 +5783,15 @@ impl Queue {
                         jobs.sweeping = Some(Instant::now());
                         break Work::Sweep(path);
                     }
-                    jobs = self.work.wait(jobs).unwrap_or_else(|e| e.into_inner());
+                    let Some(path) = jobs.watched.clone() else {
+                        jobs = self.work.wait(jobs).unwrap_or_else(|e| e.into_inner());
+                        continue;
+                    };
+                    let left = jobs.looked.map_or(Duration::ZERO, |at| LOOK_AGAIN.saturating_sub(at.elapsed()));
+                    if left.is_zero() {
+                        break Work::Look(path);
+                    }
+                    jobs = self.work.wait_timeout(jobs, left).unwrap_or_else(|e| e.into_inner()).0;
                 }
             };
             match task {
@@ -5781,8 +5829,36 @@ impl Queue {
                     // looks again.
                     (self.notify)();
                 }
+                Work::Look(path) => {
+                    if self.look(&path) {
+                        (self.notify)();
+                    }
+                }
             }
         }
+    }
+
+    /// Asks how much room the disk of the mailbox file at `path` has: whether there is something
+    /// new to say of it. (Without the lock: a disk elsewhere may take its time, and the window
+    /// waits for the lock.)
+    fn look(&self, path: &Path) -> bool {
+        let still = lock(&self.jobs).low.as_ref().is_some_and(|(of, _)| of == path);
+        // (Nor may a look that stops unexpectedly end the thread the saves are written on.)
+        let free = std::panic::catch_unwind(|| low_space(path, still)).unwrap_or_else(|_| {
+            log::error!("looking at the room on the mailbox's disk stopped unexpectedly");
+            None
+        });
+        let low = free.map(|free| (path.to_path_buf(), free));
+        let mut jobs = lock(&self.jobs);
+        if jobs.watched.as_deref() != Some(path) {
+            // Another mailbox was opened meanwhile: that one is looked at next.
+            return false;
+        }
+        if low.is_some() && jobs.low.is_none() {
+            log::warn!("little room is left on the disk of the mailbox");
+        }
+        jobs.looked = Some(Instant::now());
+        std::mem::replace(&mut jobs.low, low) != jobs.low
     }
 }
 

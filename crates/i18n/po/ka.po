@@ -6271,7 +6271,7 @@ msgid "Discover"
 msgstr "აღმოჩენა"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/reminders.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/ui-egui/src/disk_space.rs crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Dismiss"
 msgstr "დახურვა"
@@ -22784,6 +22784,12 @@ msgstr "დიაგნოსტიკა ვერ შეინახა: {erro
 #, fuzzy
 msgid "The diagnostics weren't saved, so GitHub's page wasn't opened. Try again, or untick Include diagnostics."
 msgstr "დიაგნოსტიკა არ შეინახა, ამიტომ GitHub-ის გვერდი არ გაიხსნა. ისევ სცადეთ ან მოხსენით „დიაგნოსტიკის დართვა“."
+
+#. interface
+#: crates/ui-egui/src/disk_space.rs
+#, fuzzy
+msgid "The disk your mailbox is kept on is nearly full: {free} free. Make room on it, or your mail and changes can't be saved."
+msgstr "დისკი, რომელზეც თქვენი საფოსტო ყუთი ინახება, თითქმის სავსეა: თავისუფალია {free}. გაათავისუფლეთ ადგილი, თორემ ფოსტა და ცვლილებები ვერ შეინახება."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs

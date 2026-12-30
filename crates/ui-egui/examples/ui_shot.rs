@@ -85,7 +85,8 @@
 //! finished, so the switch's page keeps saying that it is being saved. And the background
 //! saver (`{"host": {"saving": …}}`): `"messages 12000 200000"` or `"content 3 90000"` (a save
 //! that has been at it for a minute, at that stage, done of total; it never ends), `"sweeping"`,
-//! or `""` (nothing being written).
+//! or `""` (nothing being written). `{"host": {"lowSpace": bytes}}`: that few are free on the disk of
+//! the mailbox (`null`: enough), said once the mailbox has a file (`file.save`).
 //!
 //! `{"opening": {"read": bytes, "total": bytes, "after"?: ms, "trouble"?: "unreadable"|"stopped"|"damaged"|"repaired", "repaired"?: n, "theme"?: "light"|"dark"}}`
 //! on any line has the window still opening its mailbox (#519): reading that far, until `after`
@@ -170,6 +171,8 @@ struct Host {
     approvals: Vec<Sender<AdminConsentAnswer>>,
     /// How far the background saver has got (see the header).
     saving: Option<SaveProgress>,
+    /// The bytes free on the mailbox's disk, when they are few (#2571).
+    low_space: Option<u64>,
     /// The folder imports begun (#420): their progress, never finished; `treeProgress` moves it.
     tree_jobs: Vec<(Arc<mailcraft_engine::import_tree::Progress>, Sender<Result<mailcraft_engine::import_tree::Parsed, String>>)>,
     /// A folder the import looks into at once instead of waiting (`treeDir`).
@@ -447,6 +450,9 @@ impl Host {
                 job.messages.store(*messages, std::sync::atomic::Ordering::Relaxed);
             }
         }
+        if let Some(free) = said.get("lowSpace") {
+            self.low_space = free.as_u64();
+        }
         if let Some(how) = said.get("saving").and_then(|v| v.as_str()) {
             let mut words = how.split_whitespace();
             let stage = match words.next() {
@@ -486,6 +492,9 @@ impl BackgroundSave for StandInSaver {
     }
     fn progress(&self) -> Option<SaveProgress> {
         self.0.lock().ok().and_then(|host| host.saving)
+    }
+    fn low_space(&self, _: &std::path::Path) -> Option<u64> {
+        self.0.lock().ok().and_then(|host| host.low_space)
     }
     fn flush(&self) {}
 }
