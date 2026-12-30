@@ -908,6 +908,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "Opakovanou schůzku, která některé dny vynechává, nelze odsud dát do kalendáře na serveru: každý pozvaný by dostal zrušení za každý vynechaný den. Ponechte ji v kalendáři v tomto počítači, nebo ji vytvořte znovu bez vynechaných dnů."
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
+msgstr "Schůzka, na kterou jste pozváni, je ve vašem kalendáři jako předběžná, jakmile pozvánka dorazí. Dokud neodpovíte, nikdo se nic nedozví. Platí pro účty, jejichž kalendář je uložen v tomto počítači; poštovní server s kalendářem to dělá sám."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19894,6 +19900,12 @@ msgstr "Zobrazit pole"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "Zobrazovat kategorie Gmailu pod Doručenou poštou"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "Zobrazit pozvánky v kalendáři"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -20065,6 +20077,12 @@ msgstr "Zobrazit na časové liště"
 #, fuzzy
 msgid "Show less"
 msgstr "Zobrazit méně"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "Zobrazovat schůzky v kalendáři ještě před odpovědí na pozvánku"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs

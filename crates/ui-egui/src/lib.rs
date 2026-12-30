@@ -3671,6 +3671,7 @@ impl MailApp {
         if id == "edit.undo" && self.session.undo_send_wait().is_some() && self.session.undo_send_latest() {
             return self.run("compose.undoSend", json!({}));
         }
+        let params = reading::through_invitation(self, id, params);
         // (Whether one occurrence or the series was meant when a recurring item was opened.)
         let params = dialogs::as_opened(self, id, params);
         // A print's header in the interface language.

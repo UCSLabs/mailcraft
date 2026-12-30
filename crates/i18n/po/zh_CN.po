@@ -902,6 +902,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "无法从这里将跳过部分日期的重复会议放到服务器日历中：所有受邀者都会收到每个跳过日期的取消通知。请将其保存在此计算机的日历中，或重新创建不跳过日期的会议。"
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
+msgstr "邀请一到达，您受邀参加的会议就会以暂定状态显示在您的日历上。在您回复之前，不会通知任何人。适用于日历保存在此计算机上的账户；带有日历的邮件服务器会自行处理。"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19821,6 +19827,12 @@ msgstr "显示字段"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "在收件箱下显示 Gmail 的类别"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "在日历上显示邀请"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -19992,6 +20004,12 @@ msgstr "在时间栏中显示"
 #, fuzzy
 msgid "Show less"
 msgstr "显示更少"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "在回复邀请之前在日历上显示会议"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs

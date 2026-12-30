@@ -755,6 +755,11 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
 msgstr ""
@@ -16456,6 +16461,11 @@ msgstr ""
 msgid "Show Gmail's categories under the Inbox"
 msgstr ""
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+msgid "Show Invitations on the Calendar"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 msgid "Show MailCraft"
@@ -16596,6 +16606,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 msgid "Show less"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "Show meetings on the calendar before you answer the invitation"
 msgstr ""
 
 #. android, interface

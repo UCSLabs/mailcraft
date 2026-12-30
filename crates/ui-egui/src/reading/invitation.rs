@@ -426,6 +426,28 @@ fn shown_name(who: &Person, max: usize) -> String {
     mailcraft_model::Address { name: who.name.clone(), email: who.email.clone() }.shown_name(max)
 }
 
+/// An answer given in the calendar to a meeting an invitation put there (#1166) is the answer to
+/// that invitation: the owner is asked whether the organizer is told, as in the mail.
+pub(crate) fn through_invitation(app: &MailApp, id: &str, params: Value) -> Value {
+    let has = |key: &str| params.get(key).is_some_and(|value| !value.is_null());
+    // (What a caller says besides the answer is the calendar's own to read; one day of a series is
+    // answered here alone.)
+    let more = ["message", "send", "comment", "propose", "occurrence"].into_iter().any(has);
+    if id != "calendar.respond" || more || params["scope"].as_str() == Some("occurrence") {
+        return params;
+    }
+    let event = if has("id") { params["id"].as_u64() } else { app.session.sel.event };
+    // Which of a series is meant is asked first (`dialogs::confirmation`).
+    let repeats = event.and_then(|event| app.session.mailbox.event(event)).is_some_and(|event| event.recurrence.is_some());
+    if repeats && !has("scope") && app.session.sel.event_day.is_some() {
+        return params;
+    }
+    match event.and_then(|event| mailcraft_engine::cmd::calendar::invitation_to_answer(&app.session, event)) {
+        Some(message) => json!({"message": message, "response": params["response"]}),
+        None => params,
+    }
+}
+
 // ---- the question a plain click on an answer asks ----
 
 /// What a user-run `calendar.respond` for a message is asked first: whether the organizer is to
@@ -1116,5 +1138,12 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut Ui) {
     );
     if ui.checkbox(&mut on, tl!("Delete meeting requests from the Inbox after responding")).on_hover_text(tip).changed() {
         let _ = app.run("calendar.deleteAnsweredRequests", json!({"value": on}));
+    }
+    let mut on = app.session.prefs.preview_invitations;
+    let tip = tl!(
+        "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
+    );
+    if ui.checkbox(&mut on, tl!("Show meetings on the calendar before you answer the invitation")).on_hover_text(tip).changed() {
+        let _ = app.run("calendar.previewInvitations", json!({"value": on}));
     }
 }

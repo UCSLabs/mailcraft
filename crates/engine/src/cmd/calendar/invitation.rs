@@ -20,12 +20,17 @@
 use std::sync::Arc;
 
 use mailcraft_ical::WriteOptions;
-use mailcraft_model::{Address, Attachment, Attendee, Body, Calendar, Event, FolderKind, Id, Message, Occurrence, Origin, Response, ShowAs};
+use mailcraft_model::{Account, Address, Attachment, Attendee, Body, Calendar, Event, FolderKind, Id, Message, Occurrence, Origin, Response, ShowAs};
 use mailcraft_time::{Date, DateTime, Timestamp};
 use serde_json::{Value, json};
 
 use super::super::{bad, calendar_settings, fail, remote};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
+
+#[path = "invitation_arriving.rs"]
+mod arriving;
+pub use arriving::invitation_to_answer;
+pub(crate) use arriving::take_in_arriving;
 
 /// The largest calendar part that is read, how many parts of a message are looked at, and how
 /// much is listed of what else is on.
@@ -65,6 +70,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("calendar.deleteAnsweredRequests", "Delete Meeting Requests after Responding", "File › Options", delete_answered)
             .pure()
             .params(r#"{"value"?: bool (default: toggle)} — whether a meeting request or a cancellation answered from the mail goes from the Inbox to Deleted Items: the owner's choice in File › Options, on in a new install's window, off in a session without the window's settings (mailcraft-cli run, headless mcp)"#),
+        CommandSpec::new("calendar.previewInvitations", "Show Invitations on the Calendar", "File › Options", arriving::preview)
+            .pure()
+            .params(r#"{"value"?: bool (default: toggle)} — whether an invitation that arrives in the Inbox of an account whose calendar is kept on this computer puts its meeting on the calendar, tentative and not answered, before the owner answers it (on by default). Nobody is written to"#),
     ]
 }
 
@@ -414,6 +422,17 @@ fn about_among(s: &Session, invitation: &Invitation, found: &[&Event], own: &[&E
     let series = found.iter().find(|event| event.recurrence.is_some());
     // An event of its own that the occurrence was made into before.
     if let Some(own) = own.first() {
+        return About::Event(own.id);
+    }
+    // (One made here names the day by its instant, the organizer perhaps by a clock.)
+    let days = format!("{}#", invitation.event.uid);
+    let same_day = |event: &&Arc<Event>| {
+        event.origin.original.is_some()
+            && event.origin.original == invitation.event.origin.original
+            && event.uid.starts_with(&days)
+            && remote::keeper(&s.mailbox, &event.origin).is_none()
+    };
+    if let Some(own) = s.mailbox.events.values().find(same_day) {
         return About::Event(own.id);
     }
     let Some(series) = series else {
@@ -1189,16 +1208,13 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
         let deleted = file_away(s, invitation.message);
         return Ok(json!({"message": invitation.message, "event": id, "response": response, "sent": send, "onServer": false, "deleted": deleted}));
     }
-    let skip_day = |s: &mut Session, series: Id, day: Date| -> Result<(), CmdError> {
-        let series = s.mailbox.event_mut(series)?;
-        if !series.exceptions.contains(&day) && series.exceptions.len() < 5_000 {
-            series.exceptions.push(day);
-        }
-        Ok(())
-    };
     let event = match (response, about) {
         (Response::Declined, About::Event(id)) => {
+            let series = s.mailbox.event(id).cloned();
             s.mailbox.remove_event(id)?;
+            if let Some(series) = series {
+                arriving::drop_moved_days(s, &series);
+            }
             if s.sel.event == Some(id) {
                 (s.sel.event, s.sel.event_day) = (None, None);
             }
@@ -1210,51 +1226,7 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
             None
         }
         (Response::Declined, About::Nothing) => None,
-        (_, about) => {
-            let found = match about {
-                About::Event(id) => Some(id),
-                _ => None,
-            };
-            let calendar = match about.event().and_then(|id| s.mailbox.event(id)) {
-                Some(have) => have.calendar,
-                None => super::own_calendar_or_new(s)?,
-            };
-            // (The copy keeps the instant its `RECURRENCE-ID` names, for when the server shows it; of a
-            // whole-day series, midnight UTC of the day, also when the meeting is answered again.)
-            let of_whole_days =
-                with_uid(s, &invitation.event.uid, invitation.account, false).iter().any(|event| event.recurrence.is_some() && event.all_day);
-            let original = match about {
-                About::Occurrence(series, day) if s.mailbox.event(series).is_some_and(|series| series.all_day) => {
-                    Some(DateTime::at_midnight(day).to_timestamp(0))
-                }
-                About::Event(id) if of_whole_days => s.mailbox.event(id).and_then(|have| have.origin.original).or(invitation.event.origin.original),
-                _ => invitation.event.origin.original,
-            };
-            let origin = Origin { original, ..Origin::default() };
-            let mut event = Event { id: found.unwrap_or(0), calendar, origin, uid: invitation.own_uid(), ..invitation.event.clone() };
-            // The owner's answer, in the list of people (where the owner is, or is added).
-            let me = |who: &Attendee| who.address.email.trim().eq_ignore_ascii_case(owner.email.trim());
-            let invited = event.attendees.len();
-            if let Some(who) = event.attendees.iter_mut().find(|who| me(who)) {
-                who.response = response;
-            } else if invited < 500 {
-                event.attendees.push(Attendee { address: owner.address(), optional: false, response });
-            }
-            event.show_as = if response == Response::Tentative { ShowAs::Tentative } else { ShowAs::Busy };
-            event.reminder_minutes = event.reminder_minutes.or(s.prefs.default_reminder);
-            Some(match about {
-                About::Event(id) => {
-                    *s.mailbox.event_mut(id)? = event;
-                    id
-                }
-                // The occurrence becomes an event of its own, and the series leaves its day out.
-                About::Occurrence(series, day) => {
-                    skip_day(s, series, day)?;
-                    s.mailbox.add_event(event)?
-                }
-                About::Nothing => s.mailbox.add_event(event)?,
-            })
-        }
+        (_, about) => Some(put(s, &invitation, about, &owner, response)?),
     };
     if let Some(reply) = reply {
         s.mailbox.add_message(reply)?;
@@ -1262,6 +1234,78 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
     note_answer(s, invitation.message, response);
     let deleted = file_away(s, invitation.message);
     Ok(json!({"message": invitation.message, "event": event, "response": response, "sent": send, "onServer": false, "deleted": deleted}))
+}
+
+/// One day of a series goes out of it.
+fn skip_day(s: &mut Session, series: Id, day: Date) -> Result<(), CmdError> {
+    let series = s.mailbox.event_mut(series)?;
+    if !series.exceptions.contains(&day) && series.exceptions.len() < 5_000 {
+        series.exceptions.push(day);
+    }
+    Ok(())
+}
+
+/// Put the meeting of an invitation into a calendar on this computer with the owner's answer, in
+/// the place of what is there of it. The event it is.
+fn put(s: &mut Session, invitation: &Invitation, about: About, owner: &Account, response: Response) -> Result<Id, CmdError> {
+    let found = match about {
+        About::Event(id) => Some(id),
+        _ => None,
+    };
+    let have = about.event().and_then(|id| s.mailbox.event(id)).cloned();
+    let calendar = match &have {
+        Some(have) => have.calendar,
+        None => super::own_calendar_or_new(s)?,
+    };
+    // (The copy keeps the instant its `RECURRENCE-ID` names, for when the server shows it; of a
+    // whole-day series, midnight UTC of the day, also when the meeting is answered again.)
+    let of_whole_days = with_uid(s, &invitation.event.uid, invitation.account, false).iter().any(|event| event.recurrence.is_some() && event.all_day);
+    let original = match about {
+        About::Occurrence(series, day) if s.mailbox.event(series).is_some_and(|series| series.all_day) => {
+            Some(DateTime::at_midnight(day).to_timestamp(0))
+        }
+        About::Event(id) if of_whole_days => s.mailbox.event(id).and_then(|have| have.origin.original).or(invitation.event.origin.original),
+        _ => invitation.event.origin.original,
+    };
+    let origin = Origin { original, ..Origin::default() };
+    let mut event = Event { id: found.unwrap_or(0), calendar, origin, uid: invitation.own_uid(), ..invitation.event.clone() };
+    // The owner's answer, in the list of people (where the owner is, or is added).
+    let me = |who: &Attendee| who.address.email.trim().eq_ignore_ascii_case(owner.email.trim());
+    let invited = event.attendees.len();
+    if let Some(who) = event.attendees.iter_mut().find(|who| me(who)) {
+        who.response = response;
+    } else if invited < 500 {
+        event.attendees.push(Attendee { address: owner.address(), optional: false, response });
+    }
+    event.show_as = if response == Response::Tentative { ShowAs::Tentative } else { ShowAs::Busy };
+    if let Some(have) = have {
+        // What the owner made of it here stays, and so do the days that were moved or called off,
+        // while the series starts when it did.
+        if found.is_some() && !(event.recurrence.is_some() && have.start == event.start) {
+            arriving::drop_moved_days(s, &have);
+        } else if found.is_some() && have.recurrence.is_some() {
+            event.exceptions.extend(have.exceptions);
+            event.exceptions.sort_unstable();
+            event.exceptions.dedup();
+            event.exceptions.truncate(5_000);
+        }
+        event.categories = have.categories;
+        event.private |= have.private;
+        event.reminder_minutes = have.reminder_minutes.or(event.reminder_minutes);
+    }
+    event.reminder_minutes = event.reminder_minutes.or(s.prefs.default_reminder);
+    Ok(match about {
+        About::Event(id) => {
+            *s.mailbox.event_mut(id)? = event;
+            id
+        }
+        // The occurrence becomes an event of its own, and the series leaves its day out.
+        About::Occurrence(series, day) => {
+            skip_day(s, series, day)?;
+            s.mailbox.add_event(event)?
+        }
+        About::Nothing => s.mailbox.add_event(event)?,
+    })
 }
 
 /// Where the iCalendar line that begins at `from` ends: the line break that no folded
@@ -1457,6 +1501,38 @@ pub(super) fn forward_message(s: &Session, event: &Event, to: &[Address], note: 
     })
 }
 
+/// Take a meeting that was called off, or the one day of it, out of the calendar.
+fn take_off(s: &mut Session, about: About, before: &Event) -> Result<(), CmdError> {
+    let kept = remote::keeper(&s.mailbox, &before.origin).is_some();
+    if kept {
+        remote::writable(&s.mailbox, before.calendar)?;
+    }
+    let id = before.id;
+    match about {
+        // One day of a series: the series no longer has it.
+        About::Occurrence(_, day) => {
+            if before.exceptions.len() >= 5_000 {
+                return Err(fail("this series has too many cancelled days"));
+            }
+            s.mailbox.event_mut(id)?.exceptions.push(day);
+            if kept && !before.origin.id.is_empty() {
+                remote::note_occurrence_gone(s, before, day, Response::None, false, "")?;
+            }
+        }
+        _ => {
+            s.mailbox.remove_event(id)?;
+            remote::note_deleted(&mut s.mailbox, before)?;
+            if !kept {
+                arriving::drop_moved_days(s, before);
+            }
+            if s.sel.event == Some(id) {
+                (s.sel.event, s.sel.event_day) = (None, None);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `calendar.removeCancelled`: the meeting a cancellation in the mail calls off goes out of the
 /// calendar. One that an account's server keeps is the owner's own copy there: the server is
 /// told to delete it, and nobody is written to.
@@ -1481,29 +1557,7 @@ fn remove_cancelled(s: &mut Session, v: &Value) -> CmdResult {
             "This message isn't from the organizer of that meeting, so it can't call it off: take the meeting out of the calendar yourself.",
         ));
     }
-    let kept = remote::keeper(&s.mailbox, &before.origin).is_some();
-    if kept {
-        remote::writable(&s.mailbox, before.calendar)?;
-    }
-    match about {
-        // One day of a series: the series no longer has it.
-        About::Occurrence(_, day) => {
-            if before.exceptions.len() >= 5_000 {
-                return Err(fail("this series has too many cancelled days"));
-            }
-            s.mailbox.event_mut(id)?.exceptions.push(day);
-            if kept && !before.origin.id.is_empty() {
-                remote::note_occurrence_gone(s, &before, day, Response::None, false, "")?;
-            }
-        }
-        _ => {
-            s.mailbox.remove_event(id)?;
-            remote::note_deleted(&mut s.mailbox, &before)?;
-            if s.sel.event == Some(id) {
-                (s.sel.event, s.sel.event_day) = (None, None);
-            }
-        }
-    }
+    take_off(s, about, &before)?;
     let deleted = file_away(s, invitation.message);
     Ok(json!({"message": invitation.message, "removed": id, "deleted": deleted}))
 }
@@ -1535,6 +1589,10 @@ fn delete_answered(s: &mut Session, v: &Value) -> CmdResult {
     s.prefs.delete_answered_requests = on;
     Ok(json!({"value": on}))
 }
+
+#[cfg(test)]
+#[path = "invitation_arriving_tests.rs"]
+mod arriving_tests;
 
 #[cfg(test)]
 #[path = "invitation_dav_tests.rs"]

@@ -908,6 +908,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "Egy találkozó, amely megismétli és kihagy néhány napot nem lehet feltenni a szerver naptár innen: mindenki meghívott kap egy lemondás minden egyes kihagyt nap. Tartsa egy naptár ezen a számítógépen, vagy újra nélkül a kihagyott napok."
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
+msgstr "Az a találkozó, amelyre meghívtak, feltételesként a naptáradba kerül, amint a meghívó megérkezik. Senki sem kap értesítést, amíg nem válaszolsz. Azokra a fiókokra vonatkozik, amelyek naptára ezen a számítógépen van; a naptárral rendelkező levelezőkiszolgáló ezt maga végzi."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19830,6 +19836,12 @@ msgstr "Mezők megjelenítése"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "A Gmail kategóriák megjelenítése a bekeretezett részben"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "Meghívók megjelenítése a naptárban"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -20001,6 +20013,12 @@ msgstr "Megjelenítés az idősávban"
 #, fuzzy
 msgid "Show less"
 msgstr "Kevesebb megjelenítése"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "Találkozók megjelenítése a naptárban a meghívó megválaszolása előtt"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs

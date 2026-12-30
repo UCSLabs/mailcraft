@@ -1293,3 +1293,45 @@ fn a_message_that_proposes_another_time_offers_to_take_it_up() {
     select(&mut harness, request);
     assert!(hit(&harness, "invitationAcceptProposal", request).is_none() && hit(&harness, "invitationProposals", request).is_none());
 }
+
+/// #1166: a meeting an invitation put on the calendar, answered there, asks whether the organizer
+/// is told, as in the mail; the option in File › Options turns such meetings off.
+#[test]
+fn a_meeting_not_answered_yet_asks_in_the_calendar_whether_the_organizer_is_told() {
+    let (mut app, account, _) = mail_app(vec![]);
+    let inbox = app.session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    for (uid, new) in [(1, carrying("Old", Vec::new())), (2, Meeting::default().mail())] {
+        let delta = mailcraft_model::sync::FolderDelta {
+            id: Some(inbox),
+            remote: "INBOX".into(),
+            kind: FolderKind::Inbox,
+            uid_validity: 7,
+            uid_seen: uid,
+            new: vec![Message { uid, ..new }],
+            complete: true,
+            ..Default::default()
+        };
+        let result = mailcraft_model::sync::SyncResult { account, folders: vec![delta], ..Default::default() };
+        app.execute("sync.apply", json!({"result": result})).unwrap();
+    }
+    let event = events(&app, "Design review")[0].id;
+    let mut harness = window(app, (1280.0, 700.0));
+    harness.state_mut().run("calendar.respond", json!({"id": event, "response": "accepted"})).unwrap();
+    harness.run_steps(3);
+    assert_eq!(asked(&harness).map(|(title, _)| title).as_deref(), Some("Send a Response?"));
+    answer(&mut harness, "Send the Response Now");
+    assert_eq!(outbox(harness.state(), account).len(), 1);
+    assert_eq!(events(harness.state(), "Design review").len(), 1);
+    // Answered, the calendar's own answer is its own again.
+    harness.state_mut().run("calendar.respond", json!({"id": event, "response": "tentative"})).unwrap();
+    harness.run_steps(3);
+    assert!(asked(&harness).is_none());
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.run_steps(3);
+    let label = "Show meetings on the calendar before you answer the invitation";
+    harness.get_by_label(label).scroll_to_me();
+    harness.run_steps(3);
+    harness.get_by_label(label).click();
+    harness.run_steps(3);
+    assert!(!harness.state().prefs().options.preview_invitations);
+}

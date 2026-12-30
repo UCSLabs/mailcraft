@@ -1305,6 +1305,9 @@ pub struct Prefs {
     /// so a session without the window's settings (`mailcraft-cli run`, headless `mcp`) keeps the
     /// request; the window's settings for a new install turn it on, as in Outlook (#755).
     pub delete_answered_requests: bool,
+    /// An invitation that arrives puts its meeting on the calendar, not answered yet, when the
+    /// account's calendar is kept on this computer (`calendar.previewInvitations`, #1166).
+    pub preview_invitations: bool,
     /// The working hours above are used even when the account's mailbox has its own
     /// (`view.workHours`).
     pub own_work_hours: bool,
@@ -1426,6 +1429,7 @@ impl Default for Prefs {
             time_scale: 30,
             week_numbers: false,
             delete_answered_requests: false,
+            preview_invitations: true,
             own_work_hours: false,
             mailbox_hours: None,
             own_favorites: false,

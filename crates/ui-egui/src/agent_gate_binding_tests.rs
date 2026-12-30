@@ -215,6 +215,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("calendar.propose", "{}", Setup::None),
     ("calendar.delete", "{}", Setup::None),
     ("calendar.deleteAnsweredRequests", "{}", Setup::None),
+    ("calendar.previewInvitations", "{}", Setup::None),
     // Unlike the older calendar commands, paste never borrows its source or time from focus.
     ("calendar.paste", r#"{"items": [{"id": $pasteEvent}], "start": "2026-12-02T09:00", "send": true}"#, Setup::None),
     ("people.meeting", r#"{"send": true}"#, Setup::None),

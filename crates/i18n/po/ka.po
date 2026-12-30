@@ -905,6 +905,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "განმეორებადი შეხვედრა გამოტოვებული დღეებით სერვერის კალენდარში აქედან ვერ განთავსდება: ყველა მოწვეული ყოველ გამოტოვებულ დღეზე გაუქმებას მიიღებდა. შეინახეთ ის ამ კომპიუტერის კალენდარში ან ხელახლა შექმენით გამოტოვებული დღეების გარეშე."
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
+msgstr "შეხვედრა, რომელზეც მიგიწვიეს, თქვენს კალენდარში პირობითად ჩნდება, როგორც კი მოწვევა მოვა. სანამ არ უპასუხებთ, არავის ეცნობება. იმ ანგარიშებისთვის, რომელთა კალენდარი ამ კომპიუტერზე ინახება; კალენდრის მქონე ფოსტის სერვერი ამას თავად აკეთებს."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19863,6 +19869,12 @@ msgstr "ველების ჩვენება"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "Gmail-ის კატეგორიების ჩვენება შემოსულების ქვეშ"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "მოწვევების ჩვენება კალენდარში"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -20034,6 +20046,12 @@ msgstr "დროის ზოლში ჩვენება"
 #, fuzzy
 msgid "Show less"
 msgstr "ნაკლების ჩვენება"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "შეხვედრების ჩვენება კალენდარში მოწვევაზე პასუხამდე"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs

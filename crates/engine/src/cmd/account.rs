@@ -2547,6 +2547,8 @@ pub struct SyncTotals {
     pub smtp_auth_refused: Option<bool>,
     /// A piece said the outgoing server took its sign-in (#1089): the window keeps that password.
     pub smtp_signed_in: Option<bool>,
+    /// The new mail of the run so far, until its last piece ([`super::calendar::take_in_arriving`]).
+    pub(crate) arrived: Vec<Id>,
 }
 
 impl SyncTotals {
@@ -2650,6 +2652,10 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
     }
     let (mut counts, sent) = if result.has_news() { take_in_news(s, account, &mut result) } else { (Counts::default(), 0) };
     s.filled.extend(std::mem::take(&mut counts.filled));
+    run.arrived.append(&mut counts.arrived);
+    if !partial {
+        super::calendar::take_in_arriving(s, account, &std::mem::take(&mut run.arrived));
+    }
     // A reading that wasn't taken in (the folder it was worked out against is gone) read nothing.
     for remote in &counts.unapplied {
         if run.unfinished.len() < mailcraft_model::sync::MAX_LISTED_FOLDERS {
@@ -2958,6 +2964,8 @@ struct Counts {
     /// New here but not new mail: of a folder's first download, one numbered anew, or older mail
     /// a raised limit brings ([`crate::Session::filled`]).
     filled: Vec<Id>,
+    /// New mail, as it arrived ([`super::calendar::take_in_arriving`]).
+    arrived: Vec<Id>,
 }
 
 impl Counts {
@@ -4902,6 +4910,9 @@ fn take_in(
             // (On a computer a gap comes down when the limit grows, long after: no alert for that.)
             let fresh = new && !moved_in && (!missed_then || on_device);
             let sorted = new && mb.sort_junk(id);
+            if fresh {
+                counts.arrived.push(id);
+            }
             // The rules file what was there before too (a first download, a mailbox numbered anew,
             // older mail, mail moved in on another device), but don't copy it or show an alert for
             // it (#566).

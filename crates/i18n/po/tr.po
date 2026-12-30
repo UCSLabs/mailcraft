@@ -908,6 +908,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "Yinelenen ve bazı günleri atlayan bir toplantı buradan sunucunun takvimine konulamaz: davet edilen herkes atlanan her gün için bir iptal bildirimi alır. Bu bilgisayardaki bir takvimde tutun veya atlanan günler olmadan yeniden oluşturun."
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
+msgstr "Davet edildiğiniz bir toplantı, davet gelir gelmez takviminizde geçici olarak yer alır. Siz yanıtlayana kadar kimseye haber verilmez. Takvimi bu bilgisayarda tutulan hesaplar içindir; takvimi olan bir posta sunucusu bunu kendisi yapar."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19866,6 +19872,12 @@ msgstr "Alanları göster"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "Gmail kategorilerini Gelen Kutusu altında göster"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "Davetleri takvimde göster"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -20037,6 +20049,12 @@ msgstr "Zaman çubuğunda göster"
 #, fuzzy
 msgid "Show less"
 msgstr "Daha az göster"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "Daveti yanıtlamadan önce toplantıları takvimde göster"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs

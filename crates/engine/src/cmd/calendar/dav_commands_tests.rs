@@ -282,6 +282,7 @@ fn cases(id: &str, w: &World, which: &str) -> Vec<(Value, Then)> {
             vec![(json!({"id": calendar, "color": "#AA3377"}), colored)]
         }
         "calendar.deleteAnsweredRequests" => vec![(json!({"value": true}), did(|s, _| s.prefs.delete_answered_requests))],
+        "calendar.previewInvitations" => vec![(json!({"value": false}), did(|s, _| !s.prefs.preview_invitations))],
         // ---- calendars ----
         "calendar.addCalendar" => vec![(json!({"name": "Trips"}), did(|s, _| s.mailbox.calendars.iter().any(|c| c.name == "Trips" && c.is_own())))],
         "calendar.removeCalendar" | "calendar.unsubscribe" | "calendar.removeShared" | "calendar.refreshSubscribed" => {

@@ -1,0 +1,153 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Invitations that arrive (#1166): the meeting is on the calendar, tentative and not answered,
+//! before the owner answers, as in Outlook. Only for an account whose calendar is kept on this
+//! computer: a server that keeps one puts its meetings there itself. Nothing is sent for it.
+//!
+//! Anybody can write such a message, so it is taken only from new mail in the Inbox, from the
+//! address of the organizer it names, when the receiving server's checks of the sender didn't
+//! fail; and it changes or takes away only a meeting the owner hasn't answered.
+
+use std::collections::HashSet;
+
+use mailcraft_model::{Response, ShowAs, auth_results};
+
+use super::*;
+
+/// How many of the newest messages with a calendar part are looked at for a meeting's invitation,
+/// and so how many meetings a run puts on the calendar at most.
+pub(super) const MAX_LOOKED_AT: usize = 200;
+
+/// Take the invitations, updates and cancellations among the new messages `ids` a whole run brought
+/// `account` into the calendar. (A piece of a run brings the newest first: taken in by itself, a
+/// cancellation would come before the invitation it calls off.)
+pub(crate) fn take_in_arriving(s: &mut Session, account: Id, ids: &[Id]) {
+    if !s.prefs.preview_invitations {
+        return;
+    }
+    let Some(owner) = s.mailbox.account(account).filter(|a| !a.is_shared() && a.dav.is_none()).cloned() else { return };
+    if s.mailbox.calendars.iter().any(|calendar| calendar.origin.account == account) {
+        return;
+    }
+    if !ids.iter().filter_map(|id| s.mailbox.message(*id)).any(|m| m.attachments.iter().any(Attachment::is_calendar)) {
+        return;
+    }
+    // Each is read once, with what else the Inbox has of the kind: a run may bring an invitation
+    // that was changed or called off by a message that came before it.
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox);
+    let carrying = s.mailbox.messages.values().rev().filter(|m| Some(m.folder) == inbox && m.attachments.iter().any(Attachment::is_calendar));
+    let genuine = |m: &Message| read(s, &json!({"message": m.id})).ok().filter(|invitation| is_genuine(s, invitation, &invitation.event));
+    let mut known: Vec<(Timestamp, Invitation)> =
+        carrying.take(MAX_LOOKED_AT).filter_map(|m| genuine(m).map(|invitation| (m.date, invitation))).collect();
+    known.sort_by_key(|(sent, invitation)| (*sent, invitation.message));
+    let new: HashSet<Id> = ids.iter().copied().collect();
+    let latest = |(sent, invitation): &&(Timestamp, Invitation)| {
+        !known.iter().any(|(at, other)| (other.sequence, *at) > (invitation.sequence, *sent) && overrides(other, invitation))
+    };
+    let mut changed = false;
+    for (_, invitation) in known.iter().filter(|(_, invitation)| new.contains(&invitation.message)).filter(latest) {
+        match take_in(s, &owner, invitation) {
+            Ok(did) => changed |= did,
+            Err(e) => log::debug!("message {}: its meeting isn't put on the calendar ({e})", invitation.message),
+        }
+    }
+    if changed {
+        s.mailbox_changed();
+    }
+}
+
+/// Whether a later message leaves nothing of what an earlier one says: it is about the same
+/// meeting, or the same day of it, or calls the whole of it off.
+fn overrides(later: &Invitation, earlier: &Invitation) -> bool {
+    let whole = later.method == "CANCEL" && later.instance.is_none() && later.event.uid == earlier.event.uid;
+    let says = matches!(later.method.as_str(), "REQUEST" | "CANCEL");
+    says && (whole || later.own_uid() == earlier.own_uid()) && same_organizer(&later.event, &earlier.event)
+}
+
+/// Take one message into the calendar; whether that changed it.
+fn take_in(s: &mut Session, owner: &Account, invitation: &Invitation) -> Result<bool, CmdError> {
+    // (Answered while the run that brought it still went on.)
+    if s.mailbox.message(invitation.message).is_none_or(|m| noted_answer(s, m).is_some()) {
+        return Ok(false);
+    }
+    let about = about(s, invitation);
+    let have = about.event().and_then(|id| s.mailbox.event(id)).cloned();
+    if have.as_ref().is_some_and(|have| !waits(s, have) || !same_organizer(have, &invitation.event)) {
+        return Ok(false);
+    }
+    match (invitation.method.as_str(), &have) {
+        ("CANCEL", Some(have)) if may_call_off(s, invitation, have) => {
+            take_off(s, about, have)?;
+        }
+        ("REQUEST", have) if blocked(s, invitation, about, &invitation.event).is_none() => {
+            let id = put(s, invitation, about, owner, Response::None)?;
+            let event = s.mailbox.event_mut(id)?;
+            event.show_as = ShowAs::Tentative;
+            // (No reminder of a meeting nobody said yes to, but for one the owner set.)
+            event.reminder_minutes = have.as_ref().and_then(|have| have.reminder_minutes);
+        }
+        _ => return Ok(false),
+    }
+    if have.is_some() {
+        // (An undo of a step before would bring back the meeting as it was: no server corrects it.)
+        s.forget_history();
+    }
+    Ok(true)
+}
+
+/// Whether a message about a meeting is its organizer's, as far as the receiving server can tell.
+fn is_genuine(s: &Session, invitation: &Invitation, meeting: &Event) -> bool {
+    let checked = |m: &Message| auth_results::failed_check(s.mailbox.receiver(m.account), m).is_none();
+    from_its_organizer(s, invitation, meeting) && s.mailbox.message(invitation.message).is_some_and(checked)
+}
+
+/// Take off the days of `series` that were moved, events of their own, as far as they wait for an
+/// answer: with the series called off, declined or at another time they no longer stand.
+pub(super) fn drop_moved_days(s: &mut Session, series: &Event) {
+    if series.recurrence.is_none() || series.uid.is_empty() {
+        return;
+    }
+    let day_of_it = |uid: &str| {
+        let written = uid.strip_prefix(&series.uid).and_then(|rest| rest.strip_prefix('#'));
+        written.is_some_and(|written| instance_day(written, &|_| 0).is_some())
+    };
+    let moved = |event: &&Arc<Event>| day_of_it(&event.uid) && same_organizer(event, series) && waits(s, event);
+    let moved: Vec<Id> = s.mailbox.events.values().filter(moved).map(|event| event.id).collect();
+    for id in moved {
+        let _ = s.mailbox.remove_event(id);
+        if s.sel.event == Some(id) {
+            (s.sel.event, s.sel.event_day) = (None, None);
+        }
+    }
+}
+
+/// Whether a meeting on a calendar of this computer waits for the owner's answer: none was given
+/// for any of the owner's addresses that are invited.
+fn waits(s: &Session, event: &Event) -> bool {
+    let mut mine = event.attendees.iter().filter(|who| is_mine(s, &who.address)).peekable();
+    let asked = mine.peek().is_some() && mine.all(|who| who.response == Response::None);
+    asked && remote::keeper(&s.mailbox, &event.origin).is_none() && is_theirs(s, event)
+}
+
+/// The invitation in the mail that a meeting on this computer's calendar waits to be answered
+/// by, the latest of its organizer's: answered through it, the organizer can be told, which an
+/// answer in the calendar alone doesn't do.
+pub fn invitation_to_answer(s: &Session, event: Id) -> Option<Id> {
+    let meeting = s.mailbox.event(event).filter(|event| waits(s, event))?;
+    let inbox = |m: &Message| s.mailbox.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Inbox);
+    let carrying = s.mailbox.messages.values().rev().filter(|m| m.attachments.iter().any(Attachment::is_calendar) && inbox(m));
+    let latest = carrying.take(MAX_LOOKED_AT).filter_map(|m| {
+        let invitation = read(s, &json!({"message": m.id})).ok()?;
+        let of_it = invitation.method == "REQUEST" && invitation.own_uid() == meeting.uid && is_genuine(s, &invitation, meeting);
+        let about = of_it.then(|| about(s, &invitation)).filter(|about| *about == About::Event(event))?;
+        blocked(s, &invitation, about, &invitation.event).is_none().then_some((invitation.sequence, m.date, m.id))
+    });
+    latest.max().map(|(_, _, id)| id)
+}
+
+/// `calendar.previewInvitations`: whether an invitation that arrives is put on the calendar.
+pub(super) fn preview(s: &mut Session, v: &Value) -> CmdResult {
+    let on = p::bool(v, "value").unwrap_or(!s.prefs.preview_invitations);
+    s.prefs.preview_invitations = on;
+    Ok(json!({"value": on}))
+}

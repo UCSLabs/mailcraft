@@ -673,6 +673,7 @@ const SETTINGS: &[&str] = &[
     // Wait before sending (Undo Send): turned off, what is sent goes at the next run (#950).
     "sync.waitBeforeSending",
     "calendar.deleteAnsweredRequests",
+    "calendar.previewInvitations",
     "rules.add",
     "rules.remove",
     "rules.enable",

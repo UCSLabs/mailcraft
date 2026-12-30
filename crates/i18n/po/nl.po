@@ -902,6 +902,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "Een vergadering die wordt herhaald en sommige dagen overslaat, kan vanaf hier niet op de agenda van de server worden gezet: alle genodigden zouden voor elke overgeslagen dag een annulering ontvangen. Bewaar de vergadering in een agenda op deze computer, of maak de vergadering opnieuw zonder de overgeslagen dagen."
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
+msgstr "Een vergadering waarvoor u bent uitgenodigd, staat als voorlopig in uw agenda zodra de uitnodiging binnenkomt. Niemand krijgt bericht totdat u antwoordt. Voor accounts waarvan de agenda op deze computer staat; een mailserver met een agenda doet dit zelf."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19313,6 +19319,12 @@ msgstr "Velden weergeven"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "De categorieën van Gmail onder het Postvak IN tonen"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "Uitnodigingen in de agenda tonen"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 msgid "Show MailCraft"
@@ -19472,6 +19484,12 @@ msgstr "Weergeven in de tijdbalk"
 #, fuzzy
 msgid "Show less"
 msgstr "Minder weergeven"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "Vergaderingen in de agenda tonen voordat u de uitnodiging beantwoordt"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs

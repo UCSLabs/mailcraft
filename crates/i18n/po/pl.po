@@ -908,6 +908,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "Spotkania cyklicznego z pominiętymi dniami nie można stąd umieścić w kalendarzu na serwerze: wszyscy zaproszeni dostaliby anulowanie dla każdego pominiętego dnia. Zachowaj je w kalendarzu na tym komputerze lub utwórz od nowa bez pominiętych dni."
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself."
+msgstr "Spotkanie, na które Cię zaproszono, pojawia się w kalendarzu jako wstępne, gdy tylko nadejdzie zaproszenie. Nikt nie dostaje wiadomości, dopóki nie odpowiesz. Dotyczy kont, których kalendarz jest przechowywany na tym komputerze; serwer poczty z kalendarzem robi to sam."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19894,6 +19900,12 @@ msgstr "Pokaż pola"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "Pokaż kategorie Gmail pod Skrzynką odbiorczą"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "Pokaż zaproszenia w kalendarzu"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -20065,6 +20077,12 @@ msgstr "Pokaż na pasku czasu"
 #, fuzzy
 msgid "Show less"
 msgstr "Pokaż mniej"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "Pokazuj spotkania w kalendarzu przed odpowiedzią na zaproszenie"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
