@@ -33,6 +33,9 @@ pub mod columns;
 pub mod composing;
 mod conversations;
 pub mod counts;
+pub mod date_format;
+#[cfg(test)]
+mod date_format_tests;
 mod dav_aside;
 pub(crate) mod dav_cards;
 #[cfg(not(target_arch = "wasm32"))]

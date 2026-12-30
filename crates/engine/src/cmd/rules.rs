@@ -849,7 +849,9 @@ impl Running {
 /// those its server has among them; answers how many messages a rule acted on, and which
 /// rules couldn't move or delete theirs.
 fn run_on(s: &mut Session, folder: Id, running: Running) -> (usize, RefusedRules) {
-    let ids: Vec<Id> = s.mailbox.messages_in(folder).map(|m| m.id).collect();
+    // Snoozed mail is left where it waits: a rule moving it would call its snooze off (#949).
+    let waits = s.mailbox.folder(folder).and_then(|f| s.mailbox.snoozed_folder(f.account)) == Some(folder);
+    let ids: Vec<Id> = if waits { Vec::new() } else { s.mailbox.messages_in(folder).map(|m| m.id).collect() };
     // (An online archive's folder: its owner's rules, #2276.)
     let account = s.mailbox.folder(folder).map_or(0, |f| s.mailbox.rules_owner(f.account));
     // A rule that reads the body reads it whole, and a calendar part: one kept on disk is brought
