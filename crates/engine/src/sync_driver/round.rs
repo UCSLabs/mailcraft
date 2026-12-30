@@ -192,6 +192,12 @@ impl RoundDriver {
         self.more.insert(account);
     }
 
+    /// A run of `account` begins that takes up what waits by now, and with it what an earlier one made
+    /// way for ([`RoundDriver::more_to_go`]).
+    pub fn run_begins(&mut self, account: Id) {
+        self.more.remove(&account);
+    }
+
     /// What waits to go from `account` is not what its last run left undone: the next look starts
     /// a run for it without the wait a refusal is given.
     pub fn push_again_soon(&mut self, account: Id, count: usize, now: f64) {

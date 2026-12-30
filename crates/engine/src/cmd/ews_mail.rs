@@ -317,6 +317,9 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     };
     request.background = p::bool(v, "background").unwrap_or(false);
     super::graph_send::note_sends(s, &request.sends);
+    if !request.inbox_pass {
+        s.driver.round.run_begins(account);
+    }
     // A run begins: nothing lost in an earlier one is held against it (one that reads nothing
     // doesn't begin a read, and neither does a light look at the Inbox and the folder on screen:
     // it never sweeps, and what a whole run of the mailbox noted as lost stays noted. An online

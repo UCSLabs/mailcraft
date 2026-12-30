@@ -112,6 +112,7 @@ pub fn graph_mail_request_noted(s: &mut Session, account: Id) -> Result<GraphMai
     if request.send_by_smtp {
         super::graph_send::note_sends(s, &request.sends);
     }
+    s.driver.round.run_begins(account);
     Ok(request)
 }
 

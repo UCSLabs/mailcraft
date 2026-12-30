@@ -72,6 +72,11 @@ fn what_a_run_made_way_for_goes_without_the_wait() {
     r.forget_accounts(&[1].into_iter().collect());
     r.note_pushed(1, 1, 30.0);
     assert!(r.pushes_due(&waits, 31.0).is_empty());
+    // (The run that begins after it takes it up.)
+    r.more_to_go(1);
+    r.run_begins(1);
+    r.note_pushed(1, 1, 40.0);
+    assert!(r.pushes_due(&waits, 41.0).is_empty());
 }
 
 #[test]

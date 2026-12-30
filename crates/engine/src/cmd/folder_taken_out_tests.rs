@@ -158,6 +158,12 @@ impl Desk {
         self.take_in(changes, Vec::new());
     }
 
+    /// The next run begins: a host asks for what it is to do.
+    fn begin(&mut self) {
+        let command = if self.kind == Kind::Microsoft { "sync.graphRequest" } else { "sync.ewsRequest" };
+        self.s.run(command, &json!({"account": self.account})).unwrap();
+    }
+
     /// Whether the end of a run at `now` is followed by one more without a wait.
     fn follows(&mut self, now: f64) -> bool {
         let count = unpushed(&self.s, self.account);
@@ -236,7 +242,12 @@ fn a_folder_mail_was_moved_out_of_the_account_from_waits_for_that_too() {
             let (failed, missing) = if there { (no, Vec::new()) } else { (Vec::new(), no) };
             apply_graph_fetch(&mut desk.s, GraphFetchResult { account: desk.account, failed, missing, ..Default::default() }).unwrap();
             assert!(desk.starts(1_002.0), "{there}");
-            assert!(desk.follows(1_003.0), "{there}: after a run that was under way too");
+            // It goes after a run that was under way too. One that begins now takes it up, and what
+            // that one leaves is left as ever.
+            if !there {
+                desk.begin();
+            }
+            assert_eq!(desk.follows(1_003.0), there);
         }
         assert_eq!(desk.asks().0, ["Old"], "{fetched}, {there}");
     }
@@ -467,20 +478,27 @@ fn mail_moved_into_the_archive_and_deleted_for_good_goes_first() {
 /// the mailbox's: its run follows at once.
 #[test]
 fn a_folder_mail_was_moved_into_the_archive_from_waits_for_the_archives_run() {
-    let mut desk = Desk::new(Kind::Exchange);
-    let account = desk.account;
-    let (archive, archived) = desk.archive();
-    desk.put("mail.move", "Kickoff", archived);
-    desk.delete();
-    assert_eq!(desk.asks(), (vec![], vec![]));
-    assert!(!desk.follows(1_000.0));
-    desk.account = archive;
-    assert_eq!(desk.asks().1.len(), 1);
-    desk.run(made);
-    desk.account = account;
-    assert_eq!(desk.asks().0, ["Old"]);
-    assert!(desk.starts(1_002.0));
-    assert!(desk.follows(1_003.0), "the mailbox's own run was under way beside it");
+    // The mailbox's own run was under way beside it, or begins only now and takes the deletion up:
+    // what that one leaves is left as ever.
+    for beside in [true, false] {
+        let mut desk = Desk::new(Kind::Exchange);
+        let account = desk.account;
+        let (archive, archived) = desk.archive();
+        desk.put("mail.move", "Kickoff", archived);
+        desk.delete();
+        assert_eq!(desk.asks(), (vec![], vec![]));
+        assert!(!desk.follows(1_000.0));
+        desk.account = archive;
+        assert_eq!(desk.asks().1.len(), 1);
+        desk.run(made);
+        desk.account = account;
+        assert_eq!(desk.asks().0, ["Old"]);
+        assert!(desk.starts(1_002.0));
+        if !beside {
+            desk.begin();
+        }
+        assert_eq!(desk.follows(1_003.0), beside);
+    }
 }
 
 /// A move the server refuses has no folder here to go back to, and isn't asked again: the folder is
