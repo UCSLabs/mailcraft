@@ -1189,6 +1189,8 @@ fn a_favorite_shows_its_folder_in_the_accounts_list() {
         harness.set_size(egui::vec2(1280.0, 480.0));
         let app = harness.state_mut();
         app.ui.pin_favorites = pinned;
+        // (Pinned, the Favorites have only a part of the pane: without All Accounts all of them show.)
+        app.ui.show_all_accounts = false;
         let work = app.execute("account.add", serde_json::json!({"email": "me@work.example"})).unwrap()["id"].as_u64().unwrap();
         let inbox = app.session.mailbox.folder_of_kind(work, FolderKind::Inbox).unwrap();
         let mut new = |name: &str, parent: Id| {
