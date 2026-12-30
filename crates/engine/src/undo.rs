@@ -620,6 +620,16 @@ fn send_limits_stay(accounts: &mut [Account], now: &Mailbox) {
     }
 }
 
+/// How full a mailbox is on its server is its server's word (#2089): an undo (or redo) to `accounts`
+/// keeps it as `now` has it, for an account that is the same mailbox there.
+fn quotas_stay(accounts: &mut [Account], now: &Mailbox) {
+    for a in accounts {
+        if let Some(is) = now.account(a.id).filter(|is| is.same_imap_mailbox(a)) {
+            a.quota = is.quota;
+        }
+    }
+}
+
 /// Whether an account's categories go to its server is the owner's answer to a question, and no
 /// change: an undo neither takes back a no nor brings back a yes.
 fn categories_answer_stays(accounts: &mut [mailcraft_model::Account], now: &Mailbox) {
@@ -645,9 +655,10 @@ pub(crate) fn dav_sending_stays(accounts: &mut [mailcraft_model::Account], now: 
 }
 
 /// Whether the accounts an undo (or redo) to `to` brings back differ from `now`'s, besides what
-/// their servers said they take mail at ([`server_addresses_stay`]) and how large a message
-/// ([`send_limits_stay`]), and the owner's answer about
-/// categories ([`categories_answer_stays`]) and sending ([`dav_sending_stays`]), which the undo leaves.
+/// their servers said they take mail at ([`server_addresses_stay`]), how large a message
+/// ([`send_limits_stay`]) and how full they are ([`quotas_stay`]), and the owner's answer about
+/// categories ([`categories_answer_stays`]) and sending ([`dav_sending_stays`]), all of which the
+/// undo leaves, and besides where their snoozed mail waits ([`Mailbox::snoozes_as_in`]), no setting.
 pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
     if to.accounts == now.accounts {
         return false;
@@ -655,8 +666,15 @@ pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
     let mut restored = to.accounts.clone();
     server_addresses_stay(&mut restored, now);
     send_limits_stay(&mut restored, now);
+    quotas_stay(&mut restored, now);
     categories_answer_stays(&mut restored, now);
     dav_sending_stays(&mut restored, now);
+    for a in &mut restored {
+        if let Some(is) = now.account(a.id) {
+            a.snoozed_folder = is.snoozed_folder;
+            a.snoozes_kept.clone_from(&is.snoozes_kept);
+        }
+    }
     restored != now.accounts
 }
 
@@ -671,6 +689,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     dav_sending_stays(&mut out.accounts, now);
     server_addresses_stay(&mut out.accounts, now);
     send_limits_stay(&mut out.accounts, now);
+    quotas_stay(&mut out.accounts, now);
     // The certificates Digital signatures brought are what was learnt, not what the owner did
     // (#30): an undo leaves them, and puts back only the keys the change imported, removed or
     // changed, never taking a revocation away or marking a key Verified.
@@ -727,6 +746,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         queue(&mut out, now, &g);
         waiting_as_now(&mut out, touched, now);
         sent_copies_in_step(&mut out, now);
+        out.snoozes_as_in(now);
         return (out, said.lines(lang));
     }
     let dropped = folders(&mut out, touched, now, &g, &mut said);
@@ -752,6 +772,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     waiting_as_now(&mut out, touched, now);
     // Last, once every step above has said which messages the undo brings back (#2211 review).
     sent_copies_in_step(&mut out, now);
+    out.snoozes_as_in(now);
     (out, said.lines(lang))
 }
 
@@ -1099,6 +1120,7 @@ fn dav_books_stay(out: &mut Mailbox, now: &Mailbox) {
     for account in &now.accounts {
         let Some(dav) = account.dav.as_ref() else { continue };
         let Ok(back) = out.account_mut(account.id) else { continue };
+        let same_address = back.email.trim().eq_ignore_ascii_case(account.email.trim());
         let Some(was) = back.dav.as_mut().filter(|was| !was.is_another_place(&back.email, dav, &account.email)) else { continue };
         // (All of them, as their folders all stay. Of the calendars, those the server still has come
         // first: what is here now fits, so one that is over the cap is one it no longer lists.)
@@ -1107,6 +1129,11 @@ fn dav_books_stay(out: &mut Mailbox, now: &Mailbox) {
         was.collections.sort_by_key(|c| !dav.collections.iter().any(|now| !now.contacts && now.href == c.href));
         was.collections.truncate(DavServer::MAX_COLLECTIONS.saturating_sub(books.len()));
         was.collections.extend(books);
+        // (Nor is what the server said since of the owner's addresses undone, unless it was said of
+        // another address of the account than it has again.)
+        if same_address {
+            was.own = dav.own.clone();
+        }
     }
 }
 
@@ -1896,6 +1923,8 @@ fn folders(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id>
     }
     for c in now.folders.iter().filter(|f| g.contains(&f.account) && !seen.contains(&f.id)) {
         match touched.folders.get(&c.id) {
+            // The Snoozed folder stays: another computer may have mail waiting in it (#949).
+            Some(Some(_)) if c.server.is_some() && now.snoozed_folder(c.account) == Some(c.id) => kept.push(c.clone()),
             // Made by the change and on the server already: into Deleted Items, with what is in it.
             Some(Some(_)) if c.server.is_some() => {
                 let mut f = c.clone();
