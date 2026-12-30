@@ -31,8 +31,8 @@ pub(crate) struct Moved {
     waiting: Vec<Waiting>,
     /// The messages its server listed that weren't here, each with the run it came in.
     came: Vec<(Id, u32)>,
-    /// The messages with the `Message-ID` of one that came, each with the last run that read its
-    /// folder and had it there still.
+    /// The messages with the `Message-ID` of one that came, each with the last run that brought it, or
+    /// read its folder and had it there still.
     stayed: HashMap<Id, u32>,
     /// The messages that went from here with their folder.
     with_folder: Vec<WithFolder>,
@@ -96,14 +96,16 @@ pub(super) fn wait(s: &mut Session, account: Id, done: &MessageChangeDone) -> bo
 pub(super) fn note_came(s: &mut Session, account: Id, came: &mut Vec<Id>) {
     if !came.is_empty() {
         let moved = s.ews_moved.entry(account).or_default();
+        // (Of two that came in one run, neither is in place of the other.)
+        moved.stayed.extend(came.iter().map(|id| (*id, moved.runs)));
         moved.came.extend(came.drain(..).map(|id| (id, moved.runs)));
     }
 }
 
 /// Folders of `account` went, and the messages that were in them, as they were `before`: what was
-/// changed of each waits as it was by then. (One the server has in a folder that stayed hasn't gone
-/// from there.)
-pub(super) fn gone_with_folders(s: &mut Session, account: Id, before: &Messages) {
+/// changed of each waits as it was by then, or is noted in `refusals` when no more can wait. (One the
+/// server has in a folder that stayed hasn't gone from there.)
+pub(super) fn gone_with_folders(s: &mut Session, account: Id, before: &Messages, refusals: &mut Refusals) {
     let folders = s.mailbox.folders.iter().filter(|f| f.account == account).filter_map(|f| f.server.as_ref());
     let folders: HashSet<&str> = folders.map(|f| f.id.as_str()).collect();
     let went = |m: &&Message| {
@@ -124,10 +126,13 @@ pub(super) fn gone_with_folders(s: &mut Session, account: Id, before: &Messages)
     for (id, m) in went {
         moved.with_folder.push(WithFolder { message: id, key: Shown::key(&m.message_id), in_part: 0 });
         let change = m.server.as_ref().filter(|_| !m.draft).and_then(|server| graph_up::update_of(m, server, 0, 0));
-        if let Some(change) = change.filter(|_| moved.waiting.len() < MAX_MESSAGE_CHANGES) {
-            let in_part = in_part.get(&id).copied().unwrap_or_default();
-            moved.waiting.push(Waiting { change, message_id: m.message_id.clone(), subject: m.subject.clone(), in_part });
+        let Some(change) = change else { continue };
+        if moved.waiting.len() >= MAX_MESSAGE_CHANGES {
+            refusals.note(graph_up::kind_of(&change), graph_up::Why::Gone, &m.subject, None);
+            continue;
         }
+        let in_part = in_part.get(&id).copied().unwrap_or_default();
+        moved.waiting.push(Waiting { change, message_id: m.message_id.clone(), subject: m.subject.clone(), in_part });
     }
 }
 
@@ -182,6 +187,8 @@ pub(super) fn settle(s: &mut Session, account: Id, read: Read, folders: &HashSet
             }
         }
     }
+    // (What came in one run of an online archive isn't kept for the next, which reads other folders: in
+    // one opened for the first time, what was moved there can't be told from what always was.)
     if matches!(read, Read::Every | Read::Archive) {
         return changed;
     }
@@ -228,7 +235,9 @@ fn only_in_place(mb: &Mailbox, account: Id, moved: &mut Moved, folders: &HashSet
         waits.contains(message_id) || went.contains(&Shown::key(message_id)) || another()
     });
     let still: HashSet<&str> = came.iter().filter_map(|(id, _)| id_of(*id)).collect();
-    stayed.retain(|id, _| id_of(*id).is_some_and(|message_id| still.contains(message_id)));
+    // (One that went with its folder is told by its id alone.)
+    let went: HashSet<Id> = with_folder.iter().map(|w| w.message).chain(waiting.iter().filter_map(|w| message_of(&w.change))).collect();
+    stayed.retain(|id, _| went.contains(id) || id_of(*id).is_some_and(|message_id| still.contains(message_id)));
 }
 
 /// A run of `account` ended without its last piece: what comes next comes in another.
@@ -284,13 +293,11 @@ fn in_their_place(mb: &Mailbox, account: Id, asked: &[Waiting], moved: &Moved) -
     for (message_id, (went, _)) in &mut places {
         went.extend(also.get(&Shown::key(message_id)).into_iter().flatten());
     }
-    let run_of: HashMap<Id, u32> = moved.came.iter().copied().collect();
-    let last_there = |id: &Id| run_of.get(id).max(moved.stayed.get(id));
     let sent = mb.folder_of_kind(account, FolderKind::Sent);
     let listed = |m: &&Message| m.account == account && !m.draft && Some(m.folder) != sent && m.server.as_ref().is_some_and(|s| !s.gone);
     for (m, run) in moved.came.iter().filter_map(|(id, run)| Some((mb.message(*id).filter(listed)?, run))) {
         if let Some((went, came)) = places.get_mut(m.message_id.as_str())
-            && went.iter().all(|went| last_there(went) < Some(run))
+            && went.iter().all(|went| moved.stayed.get(went) < Some(run))
         {
             came.insert(m.id);
         }

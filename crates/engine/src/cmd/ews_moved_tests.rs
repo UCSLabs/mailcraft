@@ -4,8 +4,8 @@
 //! hand. (Against `mailcraft-ews`'s stand-in: `apps/mailcraft/src/ews_up_flow.rs`.)
 
 use mailcraft_model::sync::{
-    ArchiveSeen, EwsFolderDeltas, EwsMailResult, EwsMessagePage, GraphFolder, GraphMessage, MessageChange, MessageChangeDone, MessageOutcome,
-    ServerMessage,
+    ArchiveSeen, EwsFolderDeltas, EwsMailResult, EwsMessagePage, GraphFolder, GraphMessage, MAX_MESSAGE_CHANGES, MessageChange, MessageChangeDone,
+    MessageOutcome, ServerMessage,
 };
 use mailcraft_model::{FlagStatus, FolderKind, Id, Importance, Message};
 use serde_json::{Value, json};
@@ -389,6 +389,58 @@ fn of_two_gone_with_their_folder_which_one_came_can_not_be_told() {
     let said = took(&mut s, account, EwsMailResult { pages, whole: true, ..piece(account) });
     assert_eq!(errors(&said), [NO_FLAG]);
     assert_eq!(under(&s, "N1").unwrap().flag, FlagStatus::None);
+}
+
+/// Another copy came while the message was in its folder, which goes later, in a run that couldn't
+/// read everything: the one after it knows still that the copy isn't the message.
+#[test]
+fn a_copy_that_came_beside_one_gone_with_its_folder_is_given_nothing() {
+    // The message was there all along (with a third one, in a folder that wasn't read), or came in the
+    // same run as the copy, from a folder that wasn't read to its end.
+    for came_too in [false, true] {
+        let (mut s, account, a, b) = start();
+        let beside = if came_too {
+            s.mailbox.message_mut(a).unwrap().message_id = "another@example.org".into();
+            EwsMessagePage { last: false, ..first_page("F5", vec![moved("P1", "F5")]) }
+        } else {
+            in_projects(&mut s, account, a);
+            s.mailbox.message_mut(b).unwrap().message_id = "A1@example.org".into();
+            first_page("F5", vec![moved("A1", "F5")])
+        };
+        ask(&mut s, account, true);
+        took(&mut s, account, EwsMailResult { pages: vec![beside, first_page("F6", vec![moved("N1", "F6")])], ..piece(account) });
+        let id = under(&s, if came_too { "P1" } else { "A1" }).unwrap().id;
+        s.run("mail.flag", &json!({"ids": [id]})).unwrap();
+        ask(&mut s, account, false);
+        let messages = gone(&s, account);
+        took(&mut s, account, EwsMailResult { messages, ..projects_deleted(account) });
+        assert!(s.mailbox.message(id).is_none());
+        let pages = vec![EwsMessagePage { from: "F6-1".into(), state: "F6-2".into(), afresh: false, ..first_page("F6", Vec::new()) }];
+        let said = took(&mut s, account, EwsMailResult { pages, blocked: vec!["F2".into()], ..piece(account) });
+        assert!(!errors(&said).contains(&NO_FLAG), "{said}");
+        let said = took(&mut s, account, EwsMailResult { whole: true, ..piece(account) });
+        assert_eq!(errors(&said), [NO_FLAG], "{came_too}");
+        assert_eq!(under(&s, "N1").unwrap().flag, FlagStatus::None);
+    }
+}
+
+/// No more changes wait than an account may have: what was changed of one more message that went with
+/// its folder is told at once.
+#[test]
+fn a_change_with_no_room_to_wait_is_told_at_once() {
+    let (mut s, account, a, b) = start();
+    in_projects(&mut s, account, a);
+    s.run("mail.flag", &json!({"ids": [a]})).unwrap();
+    // (Those that wait are of a message that is still here.)
+    let mut change = gone(&s, account).remove(0).change;
+    if let MessageChange::Update { message, .. } = &mut change {
+        *message = b;
+    }
+    let waiting = |_| super::Waiting { change: change.clone(), message_id: "other@example.org".into(), subject: String::new(), in_part: 0 };
+    s.ews_moved.entry(account).or_default().waiting = (0..MAX_MESSAGE_CHANGES).map(waiting).collect();
+    let said = took(&mut s, account, projects_deleted(account));
+    assert_eq!(errors(&said), [NO_FLAG]);
+    assert_eq!(s.ews_moved[&account].waiting.len(), MAX_MESSAGE_CHANGES);
 }
 
 /// Changed while the run was under way, so that the server was never asked: whichever folder is read

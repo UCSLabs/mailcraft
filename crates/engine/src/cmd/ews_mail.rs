@@ -705,7 +705,10 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         let ews_down::FoldersTaken { removed, lost, kept, joined } = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
         down.removed = removed;
         if folders.iter().any(|f| f.account == account && s.mailbox.folder(f.id).is_none()) {
-            ews_moved::gone_with_folders(s, account, &messages);
+            let mut refusals = Refusals::default();
+            ews_moved::gone_with_folders(s, account, &messages, &mut refusals);
+            errors.extend(refusals.lines());
+            s.graph_said.entry(account).or_default().extend(refusals.lines());
         }
         drop(messages);
         to_save |= lost || !ews_down::same_folders(deltas) || folders != s.mailbox.folders || queued != s.mailbox.queued.len();
