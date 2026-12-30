@@ -1,0 +1,302 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A calendar saved from MailCraft and imported again, and a file imported twice: nothing doubles,
+//! nothing of what is here is lost, and what only has the same number stays (#3658).
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use mailcraft_model::{Event, FlagStatus, Id, Origin, Task};
+use mailcraft_time::{Date, DateTime, Timestamp};
+use serde_json::{Value, json};
+
+use crate::Session;
+
+fn now() -> Timestamp {
+    DateTime::new(Date::new(2026, 10, 14).unwrap(), 16, 0, 0).unwrap().to_timestamp(0)
+}
+
+fn empty() -> Session {
+    Session::at(mailcraft_model::Mailbox::with_local_account("", ""), now(), 0)
+}
+
+fn new(s: &mut Session, command: &str, params: Value) -> Id {
+    s.run(command, &params).unwrap()["id"].as_u64().unwrap()
+}
+
+/// The calendar and the to-dos saved to a file.
+fn saved(s: &mut Session) -> Value {
+    s.run("file.exportCalendar", &json!({})).unwrap()["data"].clone()
+}
+
+/// `data` imported; how many events and to-dos replaced one that was here.
+fn import(s: &mut Session, data: &Value) -> (u64, u64) {
+    let said = s.run("file.import", &json!({"name": "calendar.ics", "data": data})).unwrap();
+    (said["updated"].as_u64().unwrap(), said["updatedTasks"].as_u64().unwrap())
+}
+
+fn import_text(s: &mut Session, components: &str) -> (u64, u64) {
+    let text = format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{}END:VCALENDAR\r\n", components.replace('\n', "\r\n"));
+    let said = crate::io::import(s, "calendar.ics", text.as_bytes(), None).unwrap();
+    (said["updated"].as_u64().unwrap(), said["updatedTasks"].as_u64().unwrap())
+}
+
+fn all(s: &Session) -> (BTreeMap<Id, Arc<Event>>, BTreeMap<Id, Arc<Task>>) {
+    let events = s.mailbox.events.iter().map(|(id, e)| (*id, e.clone())).collect();
+    (events, s.mailbox.tasks.iter().map(|(id, t)| (*id, t.clone())).collect())
+}
+
+fn titles(s: &Session) -> (Vec<&str>, Vec<&str>) {
+    let mut titles: (Vec<_>, Vec<_>) =
+        (s.mailbox.events.values().map(|e| e.title.as_str()).collect(), s.mailbox.tasks.values().map(|t| t.title.as_str()).collect());
+    titles.0.sort_unstable();
+    titles.1.sort_unstable();
+    titles
+}
+
+/// The owner's own appointment and to-do, saved to a file and imported again, are the ones already
+/// here.
+#[test]
+fn a_calendar_saved_here_and_imported_again_doubles_nothing() {
+    let mut s = empty();
+    s.run("calendar.new", &json!({"title": "Dentist", "start": "2026-10-20T09:00", "end": "2026-10-20T10:00"})).unwrap();
+    s.run("tasks.new", &json!({"title": "Call the venue"})).unwrap();
+    let file = saved(&mut s);
+    for _ in 0..2 {
+        assert_eq!(import(&mut s, &file), (1, 1));
+        assert_eq!(titles(&s), (vec!["Dentist"], vec!["Call the venue"]));
+    }
+    // One that was deleted since comes back.
+    let id = *s.mailbox.events.keys().next().unwrap();
+    s.run("calendar.delete", &json!({"id": id})).unwrap();
+    assert_eq!(import(&mut s, &file), (0, 1));
+    assert_eq!(titles(&s), (vec!["Dentist"], vec!["Call the venue"]));
+}
+
+/// All that an appointment or a to-do can have is as it was, what no file says too.
+#[test]
+fn nothing_of_what_is_here_changes_when_it_is_imported_as_it_was_saved() {
+    let mut s = Session::at(crate::sample::mailbox(now(), 0), now(), 0);
+    // Without the names the sample gives its events, as those made here have none.
+    let ids: Vec<Id> = s.mailbox.events.keys().copied().collect();
+    for id in ids {
+        s.mailbox.event_mut(id).unwrap().uid.clear();
+    }
+    let long = format!("{}end", "Agenda, item; \\ \n".repeat(8_000));
+    for params in [
+        json!({"title": "Zahnarzt, 2. Termin; früh", "start": "2026-10-20T09:00", "end": "2026-10-20T10:00", "description": long, "private": true}),
+        json!({"title": "Trip", "start": "2026-11-02", "end": "2026-11-05", "allDay": true, "categories": ["Travel", "Not one here"]}),
+        json!({"title": "From a Tuesday, on Mondays", "start": "2026-10-20T09:00", "recurrence": {"freq": "weekly", "byDay": ["mon"], "count": 5}}),
+        json!({"title": "Last day of the month", "start": "2027-01-31T09:00", "recurrence": {"freq": "monthly", "until": "2027-12-31"}, "reminder": 30}),
+        json!({"title": "Call abroad", "start": "2026-10-21T09:00", "startZone": "America/Chicago", "recurrence": {"freq": "daily"}}),
+        json!({"title": "(none)", "start": "2026-10-22T09:00", "importance": "high", "showAs": "free"}),
+        json!({"title": "Review", "start": "2026-10-23T09:00", "attendees": "bo@example.org", "optional": "cy@example.org", "allowProposals": false}),
+    ] {
+        let id = new(&mut s, "calendar.new", params);
+        // (What the .pst import and a server's word leave with one.)
+        let event = s.mailbox.event_mut(id).unwrap();
+        (event.imported, event.has_attachments) = (format!("key-{id}"), true);
+        if event.title == "(none)" {
+            event.title.clear();
+        }
+    }
+    let series = new(&mut s, "calendar.new", json!({"title": "Daily", "start": "2026-10-20T16:10", "recurrence": {"freq": "daily"}}));
+    s.run("calendar.edit", &json!({"id": series, "scope": "occurrence", "occurrence": "2026-10-23", "start": "2026-10-20T17:00"})).unwrap();
+    s.run("calendar.delete", &json!({"id": series, "scope": "occurrence", "occurrence": "2026-10-24"})).unwrap();
+    let inbox = s.mailbox.messages.values().find(|m| !m.draft).unwrap().id;
+    s.run("tasks.fromMessage", &json!({"id": inbox})).unwrap();
+    let rent = json!({"title": "Rent", "due": "2026-10-31", "recurrence": {"freq": "monthly"}, "reminder": "2026-10-31T09:00", "notes": "a\nb; c"});
+    let rent = new(&mut s, "tasks.new", rent);
+    s.run("tasks.complete", &json!({"id": rent})).unwrap();
+    let kept = new(&mut s, "tasks.new", json!({"title": "Keep here", "start": "2026-10-15", "importance": "low", "categories": ["Travel"]}));
+    let task = s.mailbox.task_mut(kept).unwrap();
+    (task.kept_here, task.local_only, task.imported) = (true, true, "key".into());
+
+    let before = all(&s);
+    let file = saved(&mut s);
+    assert_eq!(import(&mut s, &file), (before.0.len() as u64, before.1.len() as u64));
+    let after = all(&s);
+    assert_eq!((after.0.len(), after.1.len()), (before.0.len(), before.1.len()));
+    for (id, event) in &before.0 {
+        assert_eq!(after.0.get(id), Some(event));
+    }
+    for (id, task) in &before.1 {
+        assert_eq!(after.1.get(id), Some(task));
+    }
+}
+
+/// What was changed in the file, or here since it was saved, but for the title and the time, is as
+/// the file has it, as with an event that has a `UID`.
+#[test]
+fn the_files_copy_replaces_the_one_here() {
+    let mut s = empty();
+    let event =
+        new(&mut s, "calendar.new", json!({"title": "Dentist", "start": "2026-10-20T09:00", "end": "2026-10-20T10:00", "location": "Main St"}));
+    let task = new(&mut s, "tasks.new", json!({"title": "Call", "due": "2026-10-20", "notes": "before"}));
+    let file = saved(&mut s);
+    s.run("calendar.edit", &json!({"id": event, "location": "", "end": "2026-10-20T11:00"})).unwrap();
+    s.run("tasks.edit", &json!({"id": task, "notes": "after"})).unwrap();
+    assert_eq!(import(&mut s, &file), (1, 1));
+    let (have, task) = (s.mailbox.event(event).unwrap(), s.mailbox.task(task).unwrap());
+    assert_eq!((have.location.as_str(), have.end.hour, have.uid.as_str()), ("Main St", 10, ""));
+    assert_eq!((task.notes.as_str(), task.uid.as_str()), ("before", ""));
+}
+
+/// Another mailbox has another appointment and to-do with the same numbers: they come in beside
+/// those here, and the second time they are the ones that came in.
+#[test]
+fn the_same_number_in_another_mailbox_is_something_else() {
+    let (mut s, mut other) = (empty(), empty());
+    let made = |s: &mut Session, title: &str, start: &str, due: &str| {
+        (new(s, "calendar.new", json!({"title": title, "start": start})), new(s, "tasks.new", json!({"title": title, "due": due})))
+    };
+    let here = made(&mut s, "Dentist", "2026-10-20T09:00", "2026-10-20");
+    assert_eq!(made(&mut other, "Lunch", "2026-10-20T09:00", "2026-10-20"), here);
+    let file = saved(&mut other);
+    assert_eq!(import(&mut s, &file), (0, 0));
+    assert_eq!(import(&mut s, &file), (1, 1));
+    assert_eq!(titles(&s), (vec!["Dentist", "Lunch"], vec!["Dentist", "Lunch"]));
+    // The same title at another time is something else too.
+    let mut third = empty();
+    assert_eq!(made(&mut third, "Dentist", "2026-10-27T09:00", "2026-10-27"), here);
+    let file = saved(&mut third);
+    let mut s = empty();
+    made(&mut s, "Dentist", "2026-10-20T09:00", "2026-10-20");
+    assert_eq!(import(&mut s, &file), (0, 0));
+    assert_eq!(titles(&s), (vec!["Dentist", "Dentist"], vec!["Dentist", "Dentist"]));
+}
+
+/// A file with one that came from another mailbox, under the number that one here has: each is the
+/// one it was.
+#[test]
+fn two_with_one_number_are_told_apart() {
+    let (mut s, mut other) = (empty(), empty());
+    let here = new(&mut s, "calendar.new", json!({"title": "Dentist", "start": "2026-10-20T09:00"}));
+    assert_eq!(new(&mut other, "calendar.new", json!({"title": "Lunch", "start": "2026-10-21T12:00"})), here);
+    let file = saved(&mut other);
+    import(&mut s, &file);
+    let before = all(&s);
+    let file = saved(&mut s);
+    assert_eq!(import(&mut s, &file), (2, 0));
+    assert_eq!(all(&s), before);
+}
+
+/// The appointment and its copy, which an import before this left beside it, are two in the file and
+/// two here: what was changed of the one since isn't undone by the other.
+#[test]
+fn a_copy_from_before_stays_the_copy() {
+    let mut s = empty();
+    let id = new(&mut s, "calendar.new", json!({"title": "Dentist", "start": "2026-10-20T09:00", "location": "Main St"}));
+    let mut copy = s.mailbox.event(id).cloned().unwrap();
+    copy.uid = format!("mailcraft-{id}@mailcraft.local");
+    let copy = s.mailbox.add_event(copy).unwrap();
+    s.run("calendar.edit", &json!({"id": id, "location": "New St"})).unwrap();
+    let before = all(&s);
+    let file = saved(&mut s);
+    assert_eq!(import(&mut s, &file), (2, 0));
+    assert_eq!(all(&s), before);
+    assert_eq!([id, copy].map(|id| s.mailbox.event(id).unwrap().location.as_str()), ["New St", "Main St"]);
+}
+
+/// Of a to-do that came from another mailbox, a third mailbox has its number too: only the title
+/// tells them apart then.
+#[test]
+fn a_todo_of_a_third_mailbox_replaces_none() {
+    let mut s = empty();
+    let from = |title: &str, due: &str| {
+        let mut other = empty();
+        new(&mut other, "tasks.new", json!({"title": title, "due": due}));
+        saved(&mut other)
+    };
+    for (title, due, updated, now) in [
+        ("Lunch", "2026-10-20", 0, vec!["Lunch"]),
+        ("Buy milk", "2026-10-20", 0, vec!["Buy milk", "Lunch"]),
+        // Put off there since: the same one.
+        ("Lunch", "2026-10-22", 1, vec!["Buy milk", "Lunch"]),
+    ] {
+        assert_eq!(import(&mut s, &from(title, due)), (0, updated));
+        assert_eq!(titles(&s).1, now);
+    }
+    let lunch = s.mailbox.tasks.values().find(|t| t.title == "Lunch").unwrap();
+    assert_eq!(lunch.due, Date::new(2026, 10, 22));
+}
+
+const TODO: &str = "BEGIN:VTODO\nUID:todo-1@example.org\nSUMMARY:Order the cake\nDUE;VALUE=DATE:20261020\nEND:VTODO\n";
+
+/// A file from another program, imported twice.
+#[test]
+fn a_todo_with_a_uid_is_replaced_by_the_same_one() {
+    let mut s = empty();
+    assert_eq!(import_text(&mut s, TODO), (0, 0));
+    assert_eq!(import_text(&mut s, &TODO.replace("cake", "cakes")), (0, 1));
+    assert_eq!(titles(&s).1, ["Order the cakes"]);
+    // Two of one UID in a file (a series, and one of its days changed) are two, once.
+    let two = format!("{TODO}{}", TODO.replace("Order the cake", "Order the flowers"));
+    assert_eq!(import_text(&mut s, &two), (0, 1));
+    assert_eq!(import_text(&mut s, &two), (0, 2));
+    assert_eq!(titles(&s).1, ["Order the cake", "Order the flowers"]);
+    // None without a UID is taken for another.
+    let unnamed = TODO.replace("UID:todo-1@example.org\n", "");
+    assert_eq!(import_text(&mut s, &unnamed), (0, 0));
+    assert_eq!(import_text(&mut s, &unnamed), (0, 0));
+    assert_eq!(s.mailbox.tasks.len(), 4);
+}
+
+/// What was done here since the file was saved stays done, and doing one that repeats or stands
+/// for a message is not the file's to do.
+#[test]
+fn a_file_undoes_nothing_that_is_done() {
+    let mut s = empty();
+    import_text(&mut s, TODO);
+    let id = *s.mailbox.tasks.keys().next().unwrap();
+    s.run("tasks.complete", &json!({"id": id})).unwrap();
+    let done = s.mailbox.task(id).unwrap().completed;
+    assert_eq!(import_text(&mut s, TODO), (0, 1));
+    assert_eq!((s.mailbox.task(id).unwrap().completed, done.is_some()), (done, true));
+    // One that the file has as done is done.
+    let finished = TODO.replace("END:VTODO", "STATUS:COMPLETED\nCOMPLETED:20261019T080000Z\nEND:VTODO");
+    s.run("tasks.complete", &json!({"id": id, "value": false})).unwrap();
+    import_text(&mut s, &finished);
+    assert!(s.mailbox.task(id).unwrap().is_complete());
+    // Now it repeats, and has no due date in the file.
+    s.run("tasks.complete", &json!({"id": id, "value": false})).unwrap();
+    s.run("tasks.edit", &json!({"id": id, "recurrence": {"freq": "weekly"}})).unwrap();
+    assert_eq!(import_text(&mut s, &finished.replace("DUE;VALUE=DATE:20261020\n", "")), (0, 1));
+    let task = s.mailbox.task(id).unwrap();
+    assert!(!task.is_complete() && task.repeat.is_some() && task.due == Date::new(2026, 10, 20));
+    // The to-do of a flagged message: the message would still be flagged.
+    let mut s = Session::at(crate::sample::mailbox(now(), 0), now(), 0);
+    let message = s.mailbox.messages.values().find(|m| !m.draft && m.flag == FlagStatus::None).unwrap().id;
+    s.run("tasks.fromMessage", &json!({"id": message})).unwrap();
+    let task = s.mailbox.tasks.values().find(|t| t.message == Some(message)).unwrap().id;
+    s.mailbox.task_mut(task).unwrap().uid = "todo-1@example.org".into();
+    assert_eq!(import_text(&mut s, &finished), (0, 1));
+    let task = s.mailbox.task(task).unwrap();
+    assert_eq!((task.is_complete(), task.message, task.title.as_str()), (false, Some(message), "Order the cake"));
+}
+
+/// What a server keeps, or a calendar on the web, is not the import's to replace: the next download
+/// would bring it back.
+#[test]
+fn what_a_server_keeps_is_left_alone() {
+    let mut s = empty();
+    let event = new(&mut s, "calendar.new", json!({"title": "Dentist", "start": "2026-10-20T09:00"}));
+    let task = new(&mut s, "tasks.new", json!({"title": "Call"}));
+    let file = saved(&mut s);
+    let origin = Origin { account: 7, id: "server-1".into(), ..Default::default() };
+    s.mailbox.event_mut(event).unwrap().origin = origin.clone();
+    s.mailbox.task_mut(task).unwrap().origin = origin;
+    let before = all(&s);
+    assert_eq!(import(&mut s, &file), (0, 0));
+    assert_eq!((s.mailbox.events.get(&event), s.mailbox.tasks.get(&task)), (before.0.get(&event), before.1.get(&task)));
+    assert_eq!((s.mailbox.events.len(), s.mailbox.tasks.len()), (2, 2));
+    // A copy of a calendar on the web.
+    let mut s = empty();
+    let event = new(&mut s, "calendar.new", json!({"title": "Dentist", "start": "2026-10-20T09:00"}));
+    let file = saved(&mut s);
+    let calendar = s.mailbox.event(event).unwrap().calendar;
+    s.mailbox.calendars.iter_mut().find(|c| c.id == calendar).unwrap().subscription = Some(mailcraft_model::subscription::Subscription::default());
+    assert!(s.mailbox.calendar(calendar).unwrap().is_subscribed());
+    assert_eq!(import(&mut s, &file), (0, 0));
+    assert_eq!(s.mailbox.events.len(), 2);
+}

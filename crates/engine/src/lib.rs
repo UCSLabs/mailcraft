@@ -47,6 +47,7 @@ mod digital_signature;
 #[cfg(test)]
 mod digital_signature_tests;
 pub mod gmail;
+mod import_again;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod import_mbox;
 pub mod import_pst;
@@ -511,6 +512,8 @@ mod gmail_labels_tests;
 mod gmail_tests;
 #[cfg(test)]
 mod imap_status_tests;
+#[cfg(test)]
+mod import_again_tests;
 #[cfg(test)]
 mod import_fold_tests;
 #[cfg(test)]

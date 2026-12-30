@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use mailcraft_model::zoned::instant_of;
-use mailcraft_model::{Address, Event, Importance, OnlineMeeting, OnlineProvider, Response, ShowAs, Task};
+use mailcraft_model::{Address, Event, Id, Importance, OnlineMeeting, OnlineProvider, Response, ShowAs, Task};
 use mailcraft_time::{Date, DateTime, Timestamp, Zone};
 
 use crate::WriteOptions;
@@ -25,6 +25,31 @@ use crate::zones::{tzid, write_zone};
 /// breaks and tabs are dropped. A to-do's link to a message isn't written.
 pub fn write(events: &[&Event], tasks: &[&Task], opts: &WriteOptions) -> String {
     write_in(events, tasks, opts, None)
+}
+
+/// The `UID` an event that has none is written with.
+fn uid_of_event(id: Id) -> String {
+    format!("mailcraft-{id}@mailcraft.local")
+}
+
+/// The same for a to-do.
+fn uid_of_task(id: Id) -> String {
+    format!("mailcraft-task-{id}@mailcraft.local")
+}
+
+/// The number of the event that was written with `uid` for want of one of its own, by the mailbox it
+/// was in: the number alone doesn't say that it was this one.
+pub fn unnamed_event(uid: &str) -> Option<Id> {
+    number_in(uid, "mailcraft-").filter(|id| uid_of_event(*id) == uid)
+}
+
+/// The same for a to-do.
+pub fn unnamed_task(uid: &str) -> Option<Id> {
+    number_in(uid, "mailcraft-task-").filter(|id| uid_of_task(*id) == uid)
+}
+
+fn number_in(uid: &str, before: &str) -> Option<Id> {
+    uid.strip_prefix(before)?.strip_suffix("@mailcraft.local")?.parse().ok()
 }
 
 /// How far past its start a series without an end has its zone written out, in years, when the
@@ -216,7 +241,7 @@ fn write_event(out: &mut String, e: &Event, stamp: &str, zone: Option<Zone>, of:
     let e = moved.as_ref().unwrap_or(e);
     let uid = of.map_or(&e.uid, |(series, _)| &series.uid).trim();
     if uid.is_empty() {
-        text(out, "UID", &format!("mailcraft-{}@mailcraft.local", e.id));
+        text(out, "UID", &uid_of_event(e.id));
     } else {
         text(out, "UID", uid);
     }
@@ -341,7 +366,7 @@ fn write_task(out: &mut String, t: &Task, stamp: &str) {
     fold(out, "BEGIN:VTODO");
     let uid = t.uid.trim();
     if uid.is_empty() {
-        text(out, "UID", &format!("mailcraft-task-{}@mailcraft.local", t.id));
+        text(out, "UID", &uid_of_task(t.id));
     } else {
         text(out, "UID", uid);
     }
