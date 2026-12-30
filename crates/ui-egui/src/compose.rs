@@ -985,7 +985,8 @@ fn header(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
     // Ribbon tabs and menus are tools for the text being edited. Clicking through them should
     // leave the field and its selection in place until the chosen action runs.
     let ctx = ui.ctx().clone();
-    let keeps_focus = ctx.input(|i| i.pointer.interact_pos()).is_some_and(|pos| app.hit.contains(&["ribbonBand", "ribbonTab", "ribbonPopup"], pos));
+    let tools = ["ribbonBand", "ribbonTab", "ribbonTabsMore", "ribbonPopup"];
+    let keeps_focus = ctx.input(|i| i.pointer.interact_pos()).is_some_and(|pos| app.hit.contains(&tools, pos));
     let was = ctx.options(|o| o.input_options.surrender_focus_on);
     if keeps_focus {
         ctx.options_mut(|o| o.input_options.surrender_focus_on = egui::SurrenderFocusOn::Never);

@@ -440,6 +440,39 @@ fn switching_to_format_text_keeps_the_subject_for_ribbon_paste() {
     assert_eq!(plain(&h), "draft text");
 }
 
+/// The same with Format Text behind the title bar's `…`, in a window too narrow for every tab.
+#[test]
+fn choosing_format_text_behind_more_tabs_keeps_the_subject_for_ribbon_paste() {
+    let board = Board::holding("replacement");
+    let mut h = writing("draft text", Some(&board));
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    h.state_mut().execute("ui.ribbonMode", json!({"value": "classic"})).unwrap();
+    h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    // The message under the list and no folder pane, so that its lines are in sight in so narrow a window.
+    h.state_mut().execute("view.readingPane", json!({"value": "bottom"})).unwrap();
+    h.state_mut().execute("view.folderPane", json!({"value": "off"})).unwrap();
+    h.set_size(vec2(460.0, 1200.0));
+    settle(&mut h, 4);
+    let at = subject_line(&h).center();
+    click(&mut h, at, PointerButton::Primary);
+    keys(&mut h, Modifiers::COMMAND, Key::A);
+    let draft = h.state().session.compose_id().unwrap();
+    assert!(crate::compose::focused_header(&h.ctx, draft).is_some(), "the subject has the keyboard");
+    assert!(h.state().hit.rect_in(0, "ribbonTab", crate::ribbon::hit_id("Format Text")).is_none(), "no room for the tab");
+    let more = h.state().hit.rect_in(0, "ribbonTabsMore", 0).unwrap().center();
+    click(&mut h, more, PointerButton::Primary);
+    settle(&mut h, 2);
+    let menu = h.state().hit.rect_in(0, "ribbonPopup", 0).unwrap();
+    let tab = h.query_all_by_label("Format Text").map(|n| n.rect()).find(|r| menu.contains_rect(*r)).unwrap().center();
+    click(&mut h, tab, PointerButton::Primary);
+    settle(&mut h, 2);
+    let paste = h.state().hit.rect_in(0, "ribbon", crate::ribbon::hit_id("edit.paste")).unwrap().center();
+    click(&mut h, paste, PointerButton::Primary);
+    settle(&mut h, 4);
+    assert_eq!(subject(&h), "replacement");
+    assert_eq!(plain(&h), "draft text");
+}
+
 #[test]
 fn the_classic_font_size_menu_keeps_the_subject_for_ribbon_paste() {
     let board = Board::holding("replacement");

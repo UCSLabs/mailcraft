@@ -234,6 +234,24 @@ fn the_title_row_has_search_commands() {
     }
 }
 
+/// While a message is written, with more tabs than a narrow window has room for, the search box
+/// keeps its place: tabs go behind `…` before it does.
+#[test]
+fn the_tabs_of_a_message_leave_the_search_box_its_room() {
+    for foot in [false, true] {
+        let mut h = testing::window("view.mail");
+        let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+        h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+        h.state_mut().execute("view.navigationBar", json!({"value": if foot { "foot" } else { "bar" }})).unwrap();
+        h.state_mut().execute("mail.new", json!({})).unwrap();
+        for width in (600u16..=1400).step_by(20) {
+            h.set_size(egui::vec2(f32::from(width), 700.0));
+            h.run_steps(2);
+            assert!(h.state().search_box_shown, "foot {foot}: no search box at {width}");
+        }
+    }
+}
+
 /// The tabs of a message being written in a narrow window keep the account's picture and the
 /// buttons beside it in the row, and those without room are behind `…`: none is out of reach.
 #[test]
