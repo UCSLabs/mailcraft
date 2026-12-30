@@ -1231,6 +1231,9 @@ pub(super) fn sized_from(r: Rect, i: usize, width: f32, align: Align) -> Rect {
 #[derive(Clone, Default)]
 struct State {
     spelling_menu: Option<spelling::Suggestions>,
+    /// The link under the last right click, when it is one of the original that opens without its
+    /// tracking codes: its menu offers the address as written.
+    original_link: Option<String>,
     spelling_typed_until: f64,
     /// Where the caret goes up and down from (the column it was in before it went up or down).
     column: Option<f32>,
@@ -1627,12 +1630,17 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             if held {
                 ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
             }
+            // A link of the original opens without its tracking codes; the owner's as written.
+            let clean = (which == Which::Message).then(|| crate::links::from_original(app, &url)).flatten();
             if held && !shift && resp.clicked() {
-                ctx.open_url(egui::OpenUrl::new_tab(url.clone()));
+                ctx.open_url(egui::OpenUrl::new_tab(clean.clone().unwrap_or_else(|| url.clone())));
             }
             let key = if ctx.os() == egui::os::OperatingSystem::Mac { "\u{2318}" } else { "Ctrl" };
             let how = crate::i18n::fmt(tl!("{key}+click to open the link"), &[("key", key)]);
-            resp.clone().on_hover_text(format!("{url}\n{how}"));
+            resp.clone().on_hover_text(match clean {
+                Some(clean) => format!("{clean}\n{}\n{how}", crate::links::removed()),
+                None => format!("{url}\n{how}"),
+            });
         }
     }
     // A right click: the caret goes where it is, unless that is on the selection; then the text's
@@ -1640,6 +1648,11 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     if editable {
         let secondary = resp.secondary_clicked();
         if secondary {
+            st.original_link = ui
+                .input(|input| input.pointer.interact_pos())
+                .and_then(|pointer| layout.link_at(pointer - origin))
+                .filter(|url| which == Which::Message && crate::links::from_original(app, url).is_some())
+                .map(|url| url.to_string());
             st.spelling_menu = (|| {
                 let locale = spelling_locale.as_deref()?;
                 let pointer = ui.input(|input| input.pointer.interact_pos())?;
@@ -1671,7 +1684,9 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         let mut chosen = None;
         let (selected, plain) = now(app, which).map_or((false, false), |(sel, plain)| (!sel.is_empty(), plain));
         crate::text_menu::body(&resp, selected, takes, plain, |ui| {
-            st.spelling_menu.as_ref().is_some_and(|suggestions| suggestions.show(ui, &mut chosen))
+            let spelling = st.spelling_menu.as_ref().is_some_and(|suggestions| suggestions.show(ui, &mut chosen));
+            let link = st.original_link.as_deref().is_some_and(|url| crate::links::original_items(ui, url));
+            spelling || link
         });
         if let Some(choice) = chosen
             && let Some(suggestions) = st.spelling_menu.take()
