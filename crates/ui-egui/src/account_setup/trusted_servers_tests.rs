@@ -190,6 +190,23 @@ fn removing_the_incoming_host_warns_and_clears_the_names() {
 }
 
 #[test]
+fn a_host_entered_after_the_account_was_cleared_to_local_saves_its_list() {
+    // Another caller cleared both servers while the page was open, so the live account is now Local.
+    // The owner enters an incoming host and a valid list: account.edit sends the host and the engine
+    // makes the account Imap again, so the list fits. proposed() must read the kind from the servers
+    // the page has, not keep the stale Local, which would wrongly reject this save (#2198 review).
+    let (mut a, imap, _) = app();
+    let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
+    a.session.run("account.edit", &json!({"id": imap, "incoming": null, "outgoing": null})).unwrap();
+    assert_eq!(a.session.mailbox.account(imap).unwrap().kind, mailcraft_model::AccountKind::Local, "the account was cleared to Local elsewhere");
+    w.incoming.host = "imap.new.example".into();
+    w.trusted_servers.as_mut().unwrap().text = "filter.gateway.example".into();
+    assert!(w.act(&mut a, Action::Go), "the valid list saves once a host is entered: {}", w.error);
+    assert_eq!(kept(&a, imap), ["filter.gateway.example"]);
+    assert_eq!(host(&a, imap), "imap.new.example");
+}
+
+#[test]
 fn a_name_typed_many_times_is_sent_once() {
     let (mut a, imap, _) = app();
     let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();

@@ -100,6 +100,28 @@ fn a_named_server_above_its_own_hop_vouches_and_only_then() {
 }
 
 #[test]
+fn a_named_dkim_pass_not_read_whole_is_left_out_of_the_summary() {
+    // The filter writes a complete `dkim=pass` clause, then a trailing clause long enough that the
+    // value is not read whole (its tail past MAX_HEADER_CHARS is dropped). The summary must not show
+    // that pass or its signer: `told` already drops a pass from a value not read whole, and the
+    // separate signer lookup ([`dkim_passed`]) has to agree, for a named server as for the account's
+    // own (#2198 review). SPF above it is whole. (The `dkim=pass` is its own clause, ended by `;`,
+    // so `clauses` keeps it; a pass left in the truncated clause is dropped there regardless.)
+    let named = account(&[NAMED]);
+    let mut lines = filters();
+    lines[2] = h("Authentication-Results", &format!("{NAMED}; {DKIM}; x={}", "y".repeat(4_000)));
+    lines.extend([own_hop(), filter_hop()]);
+    let m = message(lines);
+    let found = summary(Some(&named), &m).unwrap();
+    assert_eq!(found.spf.as_deref(), Some("pass"), "the whole SPF is still read");
+    assert_eq!(found.dkim, None, "a dkim pass not read whole is not told");
+    assert_eq!(found.dkim_domain, None, "nor its signer");
+    // DMARC is withheld here too: a value not read whole under the filter's id might hide a
+    // `dmarc=fail`, so `dmarc_failed` fails closed. That is separate from the dkim fix under test.
+    assert_eq!(found.dmarc, None, "dmarc is withheld, fail-closed on the value not read whole");
+}
+
+#[test]
 fn a_named_result_from_the_accounts_own_domain_is_left_to_the_provider_rule() {
     // The owner names their own provider's domain. A result under that id, below their own server's
     // hop (so not above the intake hop), must not vouch through the named-server path: that is the

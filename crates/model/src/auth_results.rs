@@ -622,12 +622,13 @@ fn own_block<'a>(account: Option<&Account>, m: &'a Message, for_failure: bool) -
 fn named_run<'a>(account: Option<&Account>, m: &'a Message, for_failure: bool) -> Option<Vec<&'a str>> {
     let account = account?;
     let named = account.trusted_servers();
-    // (Mail split by a version that may have lost where a run of them ended, as in
-    // [`provider_block`].) A message some of whose header lines were left out as it was read
-    // ([`Message::headers_cut`]) never vouches, whichever way the server is known (as [`own_results`]
-    // has it for the account's own): the line left out may be the named server's hop or its word
-    // that the sender failed. A failure is still read, so padding a message takes no warning away.
-    if (m.uid == 0 && m.server.is_none()) || named.is_empty() || !m.results_ends_kept || (m.headers_cut && !for_failure) {
+    // A message some of whose header lines were left out as it was read ([`Message::headers_cut`]),
+    // or whose run of results lost its end as the message was split (`!results_ends_kept`, as in
+    // [`provider_block`]), never vouches, whichever way the server is known (as [`own_results`] has
+    // it for the account's own): the line left out may be the named server's hop or its word that
+    // the sender failed. A failure is still read from the named run's top, so neither padding a
+    // message nor dropping the run's end takes a warning away.
+    if (m.uid == 0 && m.server.is_none()) || named.is_empty() || ((!m.results_ends_kept || m.headers_cut) && !for_failure) {
         return None;
     }
     let headers = || m.headers.iter().take(MAX_HEADERS_READ);
@@ -869,14 +870,18 @@ fn dkim_from(headers: &[&str]) -> Vec<(String, Option<String>)> {
 }
 
 /// The DKIM signatures the account's own server (or a server the owner named) says passed: each
-/// `dkim=pass` clause of the headers it gave its verdicts in ([`verdict_headers`]). Empty when the
-/// server said nothing, or wrote no such clause.
+/// `dkim=pass` clause of the headers it gave its verdicts in ([`verdict_headers`]), read only from
+/// values kept whole, since a pass in a value whose tail went unread may be taken back by it
+/// ([`clauses`]). Empty when the server said nothing, or wrote no such clause. This is what the
+/// summary shows.
 pub(crate) fn dkim_passed(account: Option<&Account>, m: &Message) -> Vec<(String, Option<String>)> {
-    verdict_headers(account, m).map(|headers| dkim_from(&headers)).unwrap_or_default()
+    verdict_headers(account, m)
+        .map(|headers| dkim_from(&headers.into_iter().filter(|value| clauses(value).1).collect::<Vec<_>>()))
+        .unwrap_or_default()
 }
 
-/// As [`dkim_passed`], but only from the account's own server's block, never a named server's: for
-/// one-click unsubscribe ([`own_verdict_headers`]).
+/// As [`dkim_passed`], but only from the account's own server's block, never a named server's, read
+/// as before, whether or not each value was kept whole: for one-click unsubscribe ([`own_verdict_headers`]).
 pub(crate) fn dkim_passed_by_own_server(account: Option<&Account>, m: &Message) -> Vec<(String, Option<String>)> {
     own_verdict_headers(account, m).map(|headers| dkim_from(&headers)).unwrap_or_default()
 }
@@ -936,7 +941,8 @@ pub fn summary<'a>(to: impl Into<Receiver<'a>>, m: &Message) -> Option<Summary> 
     let first_of =
         |wanted: &str| parsed.iter().filter_map(|words| result(words)).find(|(method, _)| method == wanted).and_then(|(_, word)| result_word(&word));
     // Whether a signature passed does not depend on how long its domain is: only the domain shown
-    // is left out when it is over the cap.
+    // is left out when it is over the cap. A pass read from a value not kept whole is left out
+    // ([`dkim_passed`]), as `told` drops it above: its unread tail may take it back.
     let signed = dkim_passed(account, m).into_iter().next().map(|(d, _)| d);
     let found = Summary {
         spf: first_of("spf"),

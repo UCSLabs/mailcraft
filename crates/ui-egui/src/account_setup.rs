@@ -1875,8 +1875,12 @@ impl AccountSetup {
     fn proposed(&self, app: &MailApp, id: Id) -> Option<Account> {
         let mut a = app.session.mailbox.account(id)?.clone();
         (a.incoming, a.outgoing) = (self.incoming.server(), self.outgoing.server());
-        if a.kind == AccountKind::Imap && a.incoming.is_none() && a.outgoing.is_none() {
-            a.kind = AccountKind::Local;
+        // As `account.edit` settles the kind from the servers it ends with (crates/engine/src/cmd/
+        // account.rs): a plain account keeps `Imap` while a server remains and becomes `Local` when
+        // neither does, both ways, so a host added while the live account was cleared to `Local`
+        // elsewhere reads as `Imap` here. Other kinds (a provider, EWS, Zimbra) are left as they are.
+        if matches!(a.kind, AccountKind::Imap | AccountKind::Local) {
+            a.kind = if a.incoming.is_some() || a.outgoing.is_some() { AccountKind::Imap } else { AccountKind::Local };
         }
         Some(a)
     }

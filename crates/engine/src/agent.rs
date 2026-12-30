@@ -4148,7 +4148,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                             |host| format!("The account's mail comes in through {host}. "),
                         );
                     format!(
-                        "replace the account {a}'s list of trusted servers with: {}. {through}What their Authentication-Results say of a sender is then believed, for pictures, unsubscribing and warnings. Only a server that receives all the account's mail belongs there, as a sender who gets past it can write the same headers, and never the name its own server uses",
+                        "replace the account {a}'s list of trusted servers with: {}. {through}What their Authentication-Results say of a sender is then believed, for pictures and warnings. Only a server that receives all the account's mail belongs there, as a sender who gets past it can write the same headers, and never the name its own server uses",
                         named.join(", ")
                     )
                 }

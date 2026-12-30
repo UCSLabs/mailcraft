@@ -9,7 +9,7 @@
 //!
 //! The people, hosts and addresses are invented.
 
-use mailcraft_model::auth_results::{failed_check, vouched};
+use mailcraft_model::auth_results::{Failed, failed_check, vouched};
 use mailcraft_model::sync::{FolderDelta, FolderListing, GraphFolder, GraphMailResult, MessageOutcome, PlaceDone, Placed, RemoteFlags, SyncResult};
 use mailcraft_model::{Address, FolderKind, Id, JunkList, Message};
 use mailcraft_pst::test_writer::{self as w, FileSpec, FolderSpec, Layout, MessageSpec};
@@ -333,4 +333,34 @@ From: Bank <news@bank.example>\r\nSubject: News\r\n\r\nHello\r\n";
     cut.uid = 7;
     assert!(cut.headers_cut, "a 300k header should cut the block");
     assert!(!vouched(s.mailbox.account(id), &cut), "once cut, the same mail only loses trust");
+}
+
+/// A named filter's genuine failure is still read when the message was split so that the end of its
+/// results run was dropped (a `From` directly below the result, #2198). Vouching needs the run's end
+/// kept, but a failure must not be lost with it, or a safe sender would leave Junk on a message the
+/// filter failed. The model test helper sets `results_ends_kept` true, so this path is reached only
+/// through the MIME parser, which drops the run's end here.
+#[test]
+fn a_named_filters_failure_is_read_even_when_the_results_run_end_was_dropped() {
+    let mut s = Session::empty();
+    let id = s
+        .run(
+            "account.add",
+            &json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}, "outgoing": {"host": "smtp.mail.example"}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.run("account.setTrustedServers", &json!({"id": id, "servers": ["filter.gateway.example"]})).unwrap();
+    // The named filter's genuine DMARC failure on top, a `From` directly below it: the parser keeps
+    // the result but drops where its run ended (`results_ends_kept` false), without cutting the
+    // header (`headers_cut` false), which no model test can set up.
+    let raw = "Authentication-Results: filter.gateway.example; dmarc=fail header.from=sender.example\r\n\
+From: A Sender <ad@sender.example>\r\nSubject: Hi\r\n\r\nHello\r\n";
+    let mut m = mailcraft_mime_model::parse_fetched(raw.as_bytes());
+    m.uid = 7;
+    assert!(!m.headers_cut, "this message is not cut, only its run end is dropped");
+    assert!(!m.results_ends_kept, "a From directly below the result drops where the run ended");
+    assert_eq!(failed_check(s.mailbox.account(id), &m), Some(Failed::Dmarc), "the named filter's failure must still be read");
+    assert!(!vouched(s.mailbox.account(id), &m), "a run whose end was dropped is never vouched for");
 }
