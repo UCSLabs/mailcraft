@@ -520,6 +520,20 @@ fn stop_fails_the_listing_behind_a_standalone_sync_password_question() {
     assert!(a.session.public_folders[&both[1]].asked, "another account's listing is not this question's");
 }
 
+/// A Stop that only drops waiting work must not erase the per-run bookkeeping of a Graph run
+/// without a piece stream (#3543).
+#[test]
+fn stop_without_a_run_keeps_run_had_for_a_graph_run_without_pieces() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    let account = both[0];
+    a.graph_rx = Some((account, false, false, a.session.openings(), std::sync::mpsc::channel().1));
+    a.sync_after_secrets.push(serde_json::json!({}));
+    a.session.driver.round.run_had.insert(account, std::iter::once("message@example.org".to_string()).collect());
+    assert!(!a.stoppable_run() && a.stoppable(), "only waiting work is stoppable");
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    assert!(a.session.driver.round.run_had.contains_key(&account), "a run that was not stopped lost its bookkeeping");
+}
+
 /// A password dialog opened by name is not evidence of somebody's Send/Receive. Stop of another
 /// account's turn must not fail this account's listing.
 #[test]
