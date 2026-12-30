@@ -888,9 +888,9 @@ fn heading(
             // The keyboard's and the menu's way of a drag (#702), for the accounts that drag.
             if movable {
                 let own = owners(&app.session.mailbox);
-                for (label, up) in [(tl!("Move Up"), true), (tl!("Move Down"), false)] {
+                for (icon, label, up) in [("moveUp", tl!("Move Up"), true), ("moveDown", tl!("Move Down"), false)] {
                     let before = move_before(&own, id, up);
-                    if ui.add_enabled(before.is_some(), egui::Button::new(label).min_size(vec2(180.0, 0.0))).clicked() {
+                    if pane_menu_row(ui, before.is_some(), icon, label).clicked() {
                         if let Some(before) = before {
                             let _ = app.run("account.move", json!({"id": id, "before": before}));
                         }
@@ -901,12 +901,12 @@ fn heading(
             }
             // An online archive (#1818): read again from its server, or hidden.
             if app.session.mailbox.account(id).is_some_and(mailcraft_model::Account::is_archive) {
-                if ui.add(egui::Button::new(tl!("Refresh")).min_size(vec2(180.0, 0.0))).clicked() {
+                if pane_menu_row(ui, true, "sync", tl!("Refresh")).clicked() {
                     // (Run as the owner asked: why it can't, offline say, goes to the status bar.)
                     let _ = app.run("ui.sync", json!({"account": id}));
                     ui.close();
                 }
-                if ui.add(egui::Button::new(tl!("Hide Online Archive")).min_size(vec2(180.0, 0.0))).clicked() {
+                if pane_menu_row(ui, true, "archive", tl!("Hide Online Archive")).clicked() {
                     let _ = app.run("account.archive.hide", json!({"account": id}));
                     ui.close();
                 }
@@ -915,7 +915,7 @@ fn heading(
             // Its owner's, while the owner has it hidden: the way back (#1834 review). Or while the
             // server says there is none: a new one doesn't have to wait a week (#2683).
             if offers_archive(&app.session.mailbox, id) {
-                if ui.add(egui::Button::new(tl!("Show Online Archive")).min_size(vec2(180.0, 0.0))).clicked() {
+                if pane_menu_row(ui, true, "archive", tl!("Show Online Archive")).clicked() {
                     // (Then a run of the owner's, as Refresh starts one: the server is asked now,
                     // and the archive comes back with its answer, #1834 review.)
                     if app.run("account.archive.show", json!({"account": id})).is_ok() {
@@ -926,18 +926,26 @@ fn heading(
                 ui.separator();
             }
             // A folder of its own at the account's top level, beside Inbox rather than in it (#3173).
-            if ui.add(egui::Button::new(tl!("New Folder…")).min_size(vec2(180.0, 0.0))).clicked() {
+            if pane_menu_row(ui, true, "newFolder", tl!("New Folder…")).clicked() {
                 let _ = app.run("ui.dialog", json!({"name": "folder", "mode": "new", "parent": null, "account": id}));
                 ui.close();
             }
             ui.separator();
-            if ui.add(egui::Button::new(tl!("Properties…")).min_size(vec2(180.0, 0.0))).clicked() {
+            if pane_menu_row(ui, true, "settings", tl!("Properties…")).clicked() {
                 let _ = app.run("folder.properties", json!({"account": id}));
                 ui.close();
             }
         });
     }
     open
+}
+
+/// A row of the folder pane's menus: with its `icon` in the card look, elsewhere its name alone.
+fn pane_menu_row(ui: &mut Ui, enabled: bool, icon: &'static str, label: &str) -> egui::Response {
+    if Tokens::get(ui.ctx()).cards {
+        return crate::widgets::menu_icon_row(ui, enabled, icon, None, label, "");
+    }
+    ui.add_enabled(enabled, egui::Button::new(label).min_size(vec2(180.0, 0.0)))
 }
 
 /// Whether the menu of `account`'s heading offers Show Online Archive: an Exchange server account
@@ -1310,8 +1318,8 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     let takes_folders = !(f.kind == FolderKind::Custom && f.server_owned());
     resp.context_menu(|ui| {
         ui.set_min_width(190.0);
-        let item = |ui: &mut Ui, app: &mut MailApp, label: &str, cmd: &str, params: serde_json::Value, enabled: bool| {
-            if ui.add_enabled(enabled, egui::Button::new(tl!(label)).min_size(vec2(180.0, 0.0))).clicked() {
+        let item = |ui: &mut Ui, app: &mut MailApp, icon: &'static str, label: &str, cmd: &str, params: serde_json::Value, enabled: bool| {
+            if pane_menu_row(ui, enabled, icon, tl!(label)).clicked() {
                 let _ = app.run(cmd, params);
                 ui.close();
             }
@@ -1320,9 +1328,9 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         if movable {
             let peers = reorder_peers(app, id, favorite_row);
             let cmd = if favorite_row { "folder.reorderFavorite" } else { "folder.reorder" };
-            for (label, up) in [(tl!("Move Up"), true), (tl!("Move Down"), false)] {
+            for (icon, label, up) in [("moveUp", tl!("Move Up"), true), ("moveDown", tl!("Move Down"), false)] {
                 let before = move_before(&peers, id, up);
-                if ui.add_enabled(before.is_some(), egui::Button::new(label).min_size(vec2(180.0, 0.0))).clicked() {
+                if pane_menu_row(ui, before.is_some(), icon, label).clicked() {
                     if let Some(before) = before {
                         let _ = app.run(cmd, json!({"id": id, "before": before}));
                     }
@@ -1331,28 +1339,29 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
             }
             ui.separator();
         }
-        item(ui, app, tl_later!("New Folder…"), "ui.dialog", json!({"name": "folder", "mode": "new", "parent": id}), takes_folders);
+        item(ui, app, "newFolder", tl_later!("New Folder…"), "ui.dialog", json!({"name": "folder", "mode": "new", "parent": id}), takes_folders);
         // (Not one that is or holds what a JMAP account's server has, which stays for now.)
         let renamable = custom && !app.session.mailbox.renaming_stays_on_server(id);
-        item(ui, app, tl_later!("Rename Folder…"), "ui.dialog", json!({"name": "folder", "mode": "rename", "id": id}), renamable);
+        item(ui, app, "rename", tl_later!("Rename Folder…"), "ui.dialog", json!({"name": "folder", "mode": "rename", "id": id}), renamable);
         let deletable = custom && !app.session.mailbox.folder_stays_on_server(id);
-        item(ui, app, tl_later!("Delete Folder"), "folder.delete", json!({"id": id}), deletable);
+        item(ui, app, "delete", tl_later!("Delete Folder"), "folder.delete", json!({"id": id}), deletable);
         ui.separator();
-        item(ui, app, tl_later!("Mark All as Read"), "mail.markAllRead", json!({"folder": id}), true);
+        item(ui, app, "markAllRead", tl_later!("Mark All as Read"), "mail.markAllRead", json!({"folder": id}), true);
         // (Not over a shared mailbox's folder: the rules leave its mail alone.)
         let ruled = app.session.mailbox.rules_reach(app.session.mailbox.folder(id).map_or(0, |f| f.account));
-        item(ui, app, tl_later!("Run Rules Now"), "rules.run", json!({"folder": id}), ruled);
+        item(ui, app, "rules", tl_later!("Run Rules Now"), "rules.run", json!({"folder": id}), ruled);
         if matches!(kind, FolderKind::Deleted | FolderKind::Junk) {
             let emptiable = !app.session.mailbox.emptying_stays_on_server(id);
-            item(ui, app, tl_later!("Empty Folder"), "folder.empty", json!({"id": id}), emptiable);
+            item(ui, app, "empty", tl_later!("Empty Folder"), "folder.empty", json!({"id": id}), emptiable);
         }
         ui.separator();
         if from_outlook {
-            item(ui, app, tl_later!("Favorites Are Set in Outlook"), "folder.favorite", json!({"id": id}), false);
+            item(ui, app, "favorite", tl_later!("Favorites Are Set in Outlook"), "folder.favorite", json!({"id": id}), false);
         } else {
             item(
                 ui,
                 app,
+                "favorite",
                 if favorite { tl_later!("Remove from Favorites") } else { tl_later!("Add to Favorites") },
                 "folder.favorite",
                 json!({"id": id}),
@@ -1360,7 +1369,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
             );
         }
         ui.separator();
-        item(ui, app, tl_later!("Properties…"), "folder.properties", json!({"id": id}), true);
+        item(ui, app, "settings", tl_later!("Properties…"), "folder.properties", json!({"id": id}), true);
     });
 }
 
@@ -1575,7 +1584,7 @@ fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, sel
     let id = fav.id;
     resp.context_menu(|ui| {
         ui.set_min_width(190.0);
-        if ui.add(egui::Button::new(tl!("Remove from Favorites")).min_size(vec2(180.0, 0.0))).clicked() {
+        if pane_menu_row(ui, true, "favorite", tl!("Remove from Favorites")).clicked() {
             let _ = app.run("search.unfavorite", json!({"id": id}));
             ui.close();
         }
@@ -1688,7 +1697,7 @@ fn unified_row(app: &mut MailApp, ui: &mut Ui, kind: FolderKind, count: Count, s
     resp.context_menu(|ui| {
         ui.set_min_width(190.0);
         let label = if favorite { tl!("Remove from Favorites") } else { tl!("Add to Favorites") };
-        if ui.add(egui::Button::new(label).min_size(vec2(180.0, 0.0))).clicked() {
+        if pane_menu_row(ui, true, "favorite", label).clicked() {
             let _ = app.run("folder.favorite", json!({"allAccounts": kind.code(), "value": !favorite}));
             ui.close();
         }

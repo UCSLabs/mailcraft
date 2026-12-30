@@ -57,6 +57,27 @@ fn the_to_line_shows_chips_and_a_click_makes_it_text_again() {
     assert!(h.query_by_label("Remove Maya Okafor").is_none(), "no chips while it has the keyboard");
 }
 
+/// The keyboard in a line of recipients or in Subject changes no line's height, and the body
+/// starts its whole margin under the last line.
+#[test]
+fn the_lines_keep_their_height_with_the_keyboard_in_them() {
+    let mut h = written("modernLight");
+    let place = |h: &Window| {
+        let subject = h.query_all_by_role(Role::TextInput).find(|n| n.value().as_deref() == Some("Plans")).expect("the Subject line").rect();
+        (subject, h.state().hit.rect("composeBody", 0).expect("the body"))
+    };
+    let before = place(&h);
+    for value in [TO, "Plans"] {
+        h.query_all_by_role(Role::TextInput).find(|n| n.value().as_deref() == Some(value)).expect("the line").focus();
+        h.run_steps(3);
+        assert_eq!(place(&h), before, "{value}");
+    }
+    // Under Subject's text: the rest of its line and the body's margin.
+    let (subject, body) = before;
+    let line_end = subject.center().y + super::lines(&crate::theme::Tokens::get(&h.ctx)).h / 2.0;
+    assert!(body.min.y >= line_end, "the body from {} under the line that ends at {line_end}", body.min.y);
+}
+
 #[test]
 fn keyboard_focus_on_the_chips_opens_the_recipient_editor() {
     let mut h = written("modernLight");

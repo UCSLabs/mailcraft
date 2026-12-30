@@ -192,12 +192,14 @@ fn card_show(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 |ui| {
                     let whole = ui.max_rect();
                     ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
-                    let foot = if cfg!(target_arch = "wasm32") { 0.0 } else { EXIT_FOOT };
+                    // (Not on Options' column, where it would read as leaving the settings.)
+                    let exit = !cfg!(target_arch = "wasm32") && app.ui.backstage_page != "options";
+                    let foot = if exit { EXIT_FOOT } else { 0.0 };
                     let rows = Rect::from_min_max(whole.min, pos2(whole.max.x, (whole.max.y - foot).max(whole.min.y)));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(rows), |ui| card_column(app, ui, t, rows));
-                    // Exit at its foot, as the other themes' File has it (#3375), on Options' column too;
-                    // after the rows, so that Tab comes to it last. The browser has nothing to quit.
-                    if foot > 0.0 {
+                    // Exit at its foot, as the other themes' File has it (#3375), after the rows, so
+                    // that Tab comes to it last. The browser has nothing to quit.
+                    if exit {
                         let at = Rect::from_min_max(pos2(whole.min.x, rows.max.y), whole.max);
                         ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
                             ui.add_space((EXIT_FOOT - CARD_ROW_H) / 2.0);

@@ -280,3 +280,22 @@ fn one_folder_is_shown_alone_from_the_books_pane() {
     w.run();
     assert_eq!(people::shown_folder(&w.state().session), None);
 }
+
+/// With the modules at the foot of the pane on the left the card look has the drop-down over the
+/// list in place of the books pane, so the modules stay where Mail has them.
+#[test]
+fn the_modules_at_the_foot_stay_in_place_when_people_opens() {
+    let mut w = testing::modern_window("view.mail");
+    let ada = add(&mut w, "ada@example.org");
+    put(&mut w, ada, None, "Mo Main");
+    run(&mut w, "view.navigationBar", json!({"value": "foot"}));
+    let foot = |w: &testing::Window| w.state().hit.rect("moduleFoot", 0).expect("the modules at the foot").min.x;
+    let in_mail = foot(&w);
+    run(&mut w, "view.people", json!({}));
+    assert_eq!(foot(&w), in_mail);
+    assert!(w.state().hit.rect("peopleBook", 0).is_none(), "no books pane");
+    assert_eq!(w.query_all_by_role(egui::accesskit::Role::ComboBox).count(), 1, "the drop-down");
+    run(&mut w, "view.navigationBar", json!({"value": "bar"}));
+    assert!(w.state().hit.rect("peopleBook", 0).is_some(), "the pane again");
+    assert_eq!(w.query_all_by_role(egui::accesskit::Role::ComboBox).count(), 0);
+}

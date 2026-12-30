@@ -69,6 +69,7 @@ fn the_other_themes_are_never_cards() {
 /// the language's characters and Figtree are both there at the next frame.
 #[test]
 fn a_language_and_a_theme_changed_at_once_keep_both_faces() {
+    let _language = crate::i18n::RestoreLanguage::hold();
     let ctx = egui::Context::default();
     let mut a = app();
     a.execute("ui.theme", json!({"value": "light"})).unwrap();

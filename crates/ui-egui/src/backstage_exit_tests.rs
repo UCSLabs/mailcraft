@@ -69,12 +69,12 @@ mod desktop {
         assert!(harness.state().quit_requested, "Exit quits MailCraft");
     }
 
-    /// The card look's column ends with Exit too, File's and Options' own, below their rows; Tab
-    /// comes to it with a ring round it, and Enter quits. In a window too short for the rows they
-    /// scroll above it.
+    /// The card look's column ends with Exit too, below its rows; Tab comes to it with a ring
+    /// round it, and Enter quits. In a window too short for the rows they scroll above it. Options'
+    /// own column has none, where it would read as leaving the settings.
     #[test]
     fn the_card_looks_column_ends_with_exit() {
-        for page in ["info", "options"] {
+        for page in ["info", "about"] {
             let mut harness = window(app());
             harness.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
             harness.state_mut().execute("ui.backstage", json!({"value": true, "page": page})).unwrap();
@@ -109,6 +109,12 @@ mod desktop {
             harness.run_steps(2);
             assert!(harness.state().quit_requested, "{page}: Enter quits");
         }
+        let mut harness = window(app());
+        harness.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+        harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+        harness.run_steps(3);
+        assert!(harness.state().hit.rect("optionsPage", 0).is_some(), "Options' own column");
+        assert!(exit_rect(&harness).is_none(), "without Exit");
     }
 
     /// The keyboard shows where it is: Tab from Back, over the five pages, comes to Exit, which has a

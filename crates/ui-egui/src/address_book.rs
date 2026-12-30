@@ -741,10 +741,10 @@ fn choose_book(app: &mut MailApp, book: Book) {
 
 /// The choice of what People lists, at the top of its pane: the contacts (of all accounts, of
 /// one, of this computer, where accounts keep contacts) or the address list of an Exchange server
-/// account. Shown when there is anything to choose; in the card look the books are a pane of
-/// their own instead ([`books_pane`]).
+/// account. Shown when there is anything to choose, unless the books are a pane of their own
+/// ([`books_in_pane`]).
 pub(crate) fn book_choice(app: &mut MailApp, ui: &mut Ui) {
-    if Tokens::get(ui.ctx()).cards {
+    if books_in_pane(app, ui) {
         return;
     }
     let Some((books, current)) = books(app) else { return };
@@ -788,11 +788,21 @@ pub(crate) fn book_choice(app: &mut MailApp, ui: &mut Ui) {
     }
 }
 
+/// Whether People's books are a pane of their own ([`books_pane`]) rather than a drop-down over
+/// its list ([`book_choice`]): in the card look, but not with the modules at the foot of the list,
+/// which that pane would move from where the other modules have them.
+fn books_in_pane(app: &MailApp, ui: &Ui) -> bool {
+    Tokens::get(ui.ctx()).cards && !crate::nav::foot_in_use(&app.session)
+}
+
 /// People's books as a pane of their own left of its list in the card look, as the design has
 /// them (in the folder pane's rows): the contacts of every account, of each (its contacts
 /// folders under it), of this computer, and the address lists. Shown when there is anything to
 /// choose.
 pub(crate) fn books_pane(app: &mut MailApp, ui: &mut Ui) {
+    if !books_in_pane(app, ui) {
+        return;
+    }
     let Some((books, current)) = books(app) else { return };
     let t = Tokens::get(ui.ctx());
     let frame = t.card(t.panel, egui::Margin { right: crate::theme::CARD_GAP as i8, ..Default::default() });

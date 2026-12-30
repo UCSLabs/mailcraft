@@ -78,10 +78,8 @@ fn subject_field(app: &mut MailApp, ui: &mut Ui, label: &str, text: &str, label_
     // (The card look's subject stands out, as the design has it.)
     let font = if Tokens::get(ui.ctx()).cards { crate::theme::semibold(14.0) } else { regular(13.0) };
     let edit = line_edit(&mut buf, id, "", at.width()).font(font);
-    // `Ui::put` is this scope with the text centred in the line. `show` keeps that and yields the galley.
-    let out = ui
-        .scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::centered_and_justified(egui::Direction::TopDown)), |ui| edit.show(ui))
-        .inner;
+    // `Ui::put` is this with the text centred in the line. `show` keeps that and yields the galley.
+    let out = in_line(ui, at, |ui| edit.show(ui));
     let replaced = crate::spelling_subject::decorate(app, ui, &out, &buf);
     if !replaced && out.response.changed() {
         let _ = app.execute("compose.set", json!({"subject": buf}));
@@ -99,6 +97,14 @@ fn line(ui: &mut Ui, label: &str, label_width: f32) -> Rect {
     ui.painter().line_segment([pos2(r.min.x + m.left, r.max.y), pos2(r.max.x - m.right, r.max.y)], Stroke::new(1.0, m.rule));
     let inset = (m.h - 24.0) / 2.0;
     Rect::from_min_max(pos2(start, r.min.y + inset), pos2(end, r.max.y - inset))
+}
+
+/// A line's field, `add`, centred in `at`, where [`line`] says its text goes. In the card look
+/// what follows stays under the whole line: a scope would go on from the field's end, which is
+/// higher (the other themes' lines are drawn so).
+fn in_line<R>(ui: &mut Ui, at: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let field = egui::UiBuilder::new().max_rect(at).layout(egui::Layout::centered_and_justified(egui::Direction::TopDown));
+    if Tokens::get(ui.ctx()).cards { add(&mut ui.new_child(field)) } else { ui.scope_builder(field, add).inner }
 }
 
 /// The text of a labelled line, `width` wide.
@@ -225,11 +231,10 @@ fn recipient_field(app: &mut MailApp, ui: &mut Ui, key: &str, label: &str, text:
     }
     let mut buf = text.to_string();
     let edit = line_edit(&mut buf, id, tl!("Names or addresses, separated by ;"), at.width());
-    let layout = egui::Layout::centered_and_justified(egui::Direction::TopDown);
     // Nothing is suggested while a dialog is open (Check Names' choice): one list of people at a
     // time.
     let offer = app.dialog.is_none();
-    let out = ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(layout), |ui| recipient_line(ui, &app.session, id, edit, offer)).inner;
+    let out = in_line(ui, at, |ui| recipient_line(ui, &app.session, id, edit, offer));
     if focus {
         out.text_edit.response.request_focus();
     }

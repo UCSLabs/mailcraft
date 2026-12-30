@@ -338,8 +338,13 @@ pub(crate) fn menu_icon_row(ui: &mut Ui, enabled: bool, icon: &'static str, ink:
         return menu_row(ui, enabled, egui::Button::new(label).shortcut_text(shortcut));
     }
     let ink = if enabled { ink.unwrap_or(t.icon) } else { t.text_disabled };
+    let button = egui::Button::new((icon_atom(icon, ink), label));
+    // (An empty one would add a space to the name a screen reader says.)
+    if shortcut.is_empty() {
+        return menu_row(ui, enabled, button);
+    }
     let shortcut = egui::RichText::new(shortcut).font(regular(11.5)).color(t.text_dim);
-    menu_row(ui, enabled, egui::Button::new((icon_atom(icon, ink), label)).shortcut_text(shortcut))
+    menu_row(ui, enabled, button.shortcut_text(shortcut))
 }
 
 /// A submenu named `label`, in a menu: in the card look a row as [`menu_row`] makes them, with
