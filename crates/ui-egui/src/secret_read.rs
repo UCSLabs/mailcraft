@@ -195,7 +195,7 @@ impl MailApp {
                         self.index_secret_key(key.clone());
                     }
                     if overtaken.is_none() {
-                        self.secret_cache.insert(key, secret);
+                        self.secret_cache.insert(key, secret.into());
                     }
                 }
             }

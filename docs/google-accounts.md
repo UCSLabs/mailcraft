@@ -160,10 +160,11 @@ deleted or have mail moved into them. Mail moved or copied out of the Inbox is i
 
 At every Send/Receive, MailCraft asks Gmail's own search (the `X-GM-RAW` search of Google's
 Gmail IMAP extensions) which of the Inbox's messages are in Social, Promotions, Updates and
-Forums; Primary is the rest. Nothing else is sent for it, and it is read the same way over an
-app password as over Google sign-in. Only Inbox mail is sorted; archived mail is not. An account
-whose Inbox Gmail doesn't sort (every message in Primary) shows no categories. The browser build
-doesn't read them; a mailbox opened there keeps what was last read.
+Forums; Primary is the rest. It asks about new mail and the newest 5,000 messages, and once an
+hour about all of them (the newest 200,000). Nothing else is sent for it, and it is read the same
+way over an app password as over Google sign-in. Only Inbox mail is sorted; archived mail is not.
+An account whose Inbox Gmail doesn't sort (every message in Primary) shows no categories. The
+browser build doesn't read them; a mailbox opened there keeps what was last read.
 
 In **Account Settings**, under **Gmail categories**:
 
@@ -194,7 +195,8 @@ drag messages onto a category's folder or tab, or right-click them and choose **
 and one of the five. The move shows here at once, can be undone, and goes to Gmail at the next
 Send/Receive, also when you made it offline; in conversation view, every message of the
 conversation in that Inbox moves. A move made here wins over Gmail until Gmail has it; a change
-made only in Gmail (on the web, on a phone) is taken in at the next Send/Receive. Agents move
+made only in Gmail (on the web, on a phone) is taken in at the next Send/Receive for the newest
+5,000 messages of the Inbox, and within an hour, with a Send/Receive, for older ones. Agents move
 mail with `mail.setGmailCategory` (`{"ids": [...], "category": "social"}`), naming the messages
 as for a move to a folder: those messages move, with any other copy here of the same Gmail message
 (Gmail keeps one category for a message), and never other messages of their conversations.
@@ -209,8 +211,8 @@ still go (at most 32 requests a Send/Receive; what is left waits for the next). 
 refuses on its own is asked for again at the next Send/Receive; once Gmail has refused it three
 times (a Send/Receive that didn't get to try it counts neither way) the move is given up, the
 message stays where Gmail has it, and MailCraft says so ("Gmail wouldn't move 1 message"). A new
-move of yours starts the count again. A message Gmail no longer has is set right at the next reading of the
-Inbox.
+move of yours starts the count again. A message Gmail no longer has is set right at the next
+Send/Receive that asks for its category.
 
 An account that signs in with an **app password** only shows the categories: Gmail's API takes no
 app password, so its Move to Category is greyed, with a note that it needs Google sign-in, and
@@ -383,6 +385,8 @@ approval. See [release readiness](releasing.md#google-desktop-oauth-release-read
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-19 | patch | #984: the app no longer has a testers-only mode (`google_testers_only` removed): a new Gmail account starts on Google sign-in, and the sign-in and blocked-access help speak of a Workspace administrator, not test users |
+| 2026-12-19 | minor | #984: Google has verified MailCraft's registration (CASA AL1, December 2026): any Google address can sign in; test users only for development registrations |
 | 2026-12-10 | patch | #2633: removing a Google account revokes its access token too; removing a Microsoft account offers Microsoft's page to end MailCraft's access there |
 | 2026-12-07 | patch | #2427: removing a Google account signs MailCraft out of that Google account on every computer; a sign-in switching or reconnecting a removed account is revoked too |
 | 2026-12-01 | minor | #2196: removing an account revokes its Google sign-in at Google; what happens offline or when Google refuses |

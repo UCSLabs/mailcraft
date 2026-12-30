@@ -14,7 +14,8 @@
 //!    Nothing is changed unless that worked.
 //! 3. **The account becomes a Microsoft account** (`AccountKind::Microsoft`): no mail servers,
 //!    its sign-in kept. Every message the IMAP server has is dropped here, to come down afresh
-//!    through Graph; nothing is told to any server.
+//!    through Graph; nothing is told to any server. The Return times of snoozed mail are kept for
+//!    it ([`mailcraft_model::KeptSnooze`]).
 //! 4. **What is only here stays.** A draft that never went to the server stays in Drafts and goes
 //!    up as a server draft with the next run (R3.4.1); the Outbox stays the Outbox, sent through
 //!    Graph (R3.4.2). A folder that only ever was here, and any other message the server hasn't
@@ -41,7 +42,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("account.graphSwitch", "Switch to Microsoft Graph", "File › Info", graph_switch)
             .pure()
             .params(
-                r#"{"account"?: number (default: the first Microsoft account still on IMAP), "answer": "switch"|"switchWithout"|"later"} — for a Microsoft account kept in step by IMAP. later: it stays on IMAP. switch: once nothing waits for the IMAP server (else answers how much does, and a Send/Receive goes first); switchWithout: at once, leaving what waits for the IMAP server in the backup (answers how many changes as `leftBehind`). Either backs the mailbox file up beside itself with the date in its name, and makes the account one kept in step through Microsoft Graph; its mail comes down afresh, what is only on this computer stays"#,
+                r#"{"account"?: number (default: the first Microsoft account still on IMAP), "answer": "switch"|"switchWithout"|"later"} — for a Microsoft account kept in step by IMAP. later: it stays on IMAP. switch: once nothing waits for the IMAP server (else answers how much does, and a Send/Receive goes first); switchWithout: at once, leaving what waits for the IMAP server in the backup (answers how many changes as `leftBehind`). Either backs the mailbox file up beside itself with the date in its name, and makes the account one kept in step through Microsoft Graph; its mail comes down afresh (snoozed mail keeps its Return times), what is only on this computer stays"#,
             )
             .when(has_imap_microsoft),
     ]
@@ -74,7 +75,7 @@ fn graph_switch(s: &mut Session, v: &Value) -> CmdResult {
     };
     let a = s.mailbox.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if !a.on_imap_with_microsoft() {
-        return Err(failed!("{name} isn't a Microsoft account kept in step by IMAP", name = a.name));
+        return Err(failed!("{name} isn't a Microsoft account kept in step by IMAP", name = a.shown_name(120)));
     }
     // `switchWithout`: the owner chose to switch without what still waits for an IMAP server
     // that can't be reached (it is in the backup).
@@ -132,7 +133,8 @@ fn back_up(s: &mut Session, account: Id) -> Result<String, CmdError> {
         return Ok(path.to_string_lossy().into_owned());
     }
     let (target, copy) = prepare_backup(s, account)?;
-    crate::store::save_single(&target, &copy).map_err(|e| fail(copy_failed(&e)))?;
+    let from = s.path.clone().unwrap_or_default();
+    crate::store::save_copy(&from, &target, &copy).map_err(|e| fail(copy_failed(&e)))?;
     Ok(target.to_string_lossy().into_owned())
 }
 
@@ -147,6 +149,8 @@ fn back_up(_: &mut Session, _: Id) -> Result<String, CmdError> {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn prepare_backup(s: &Session, account: Id) -> Result<(std::path::PathBuf, Mailbox), CmdError> {
     let path = s.path.clone().ok_or_else(|| fail("save the mailbox to a file first: the switch keeps a copy of it beside that file"))?;
+    // (Beside the file itself, not a link to it: where its encryption finds it.)
+    let path = crate::store::resolve(&path);
     let target = backup_path(&path, &s.today().iso()).ok_or_else(|| fail("there is no free name for the copy of the mailbox beside it"))?;
     let mut copy = s.mailbox.clone();
     if let Ok(a) = copy.account_mut(account) {
@@ -172,8 +176,46 @@ pub fn backup_path(path: &std::path::Path, date: &str) -> Option<std::path::Path
         .map(|name| dir.join(name))
         .find(|p| {
             // (Its content folder too: a copy that is one file must not be read with another's.)
-            !p.exists() && !crate::store::blob_dir(p).exists()
+            !p.exists() && !crate::store::has_folder_beside(p)
         })
+}
+
+/// The copies [`backup_path`] named beside the mailbox file at `path`; one a cloud drive put away, by
+/// its stand-in.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn backups_of(path: &std::path::Path) -> Vec<std::path::PathBuf> {
+    called_as_backups(path, |name| Some(crate::store::stood_in(name).unwrap_or(name)))
+}
+
+/// What is beside such copies, there or gone, whose name goes on from theirs with one of `ends` (the
+/// content folder of one that was opened).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn parts_of_backups(path: &std::path::Path, ends: &[&str]) -> Vec<std::path::PathBuf> {
+    called_as_backups(path, |name| ends.iter().find_map(|end| name.strip_suffix(end)))
+}
+
+/// The entries beside the mailbox file at `path` whose names, by what `of` makes of them, are those
+/// of its backups.
+#[cfg(not(target_arch = "wasm32"))]
+fn called_as_backups(path: &std::path::Path, of: impl for<'a> Fn(&'a str) -> Option<&'a str>) -> Vec<std::path::PathBuf> {
+    let (Some(stem), Some(dir)) = (path.file_stem().and_then(|s| s.to_str()), path.parent()) else { return Vec::new() };
+    let listed = if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir };
+    let start = format!("{stem} (backup ");
+    let end = format!(").{}", path.extension().and_then(|e| e.to_str()).unwrap_or(crate::io::MAILBOX_EXT));
+    // `2026-10-16`, or `2026-10-16, 2`.
+    let dated = |middle: &str| {
+        let (date, n) = middle.split_once(", ").unwrap_or((middle, "2"));
+        date.len() == 10 && date.bytes().all(|b| b.is_ascii_digit() || b == b'-') && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
+    };
+    let ours = |name: &str| of(name).and_then(|name| name.strip_prefix(&start)?.strip_suffix(&end)).is_some_and(dated);
+    std::fs::read_dir(listed)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .take(100_000)
+        .filter(|e| e.file_name().to_str().is_some_and(ours))
+        .map(|e| dir.join(e.file_name()))
+        .collect()
 }
 
 /// What a switch did.
@@ -201,9 +243,10 @@ fn on_imap(m: &Message) -> bool {
 pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
     let a = s.mailbox.account(account).cloned().ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if !a.on_imap_with_microsoft() {
-        return Err(failed!("{name} isn't a Microsoft account kept in step by IMAP", name = a.name));
+        return Err(failed!("{name} isn't a Microsoft account kept in step by IMAP", name = a.shown_name(120)));
     }
-    let now = u64::try_from(s.now()).unwrap_or_default();
+    let at = s.now();
+    let now = u64::try_from(at).unwrap_or_default();
     let mb = &mut s.mailbox;
     let mut done = Switched::default();
     let ours: Vec<Folder> = mb.folders.iter().filter(|f| f.account == account).cloned().collect();
@@ -252,6 +295,8 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
             loose.push(m.id);
         }
     }
+    // What is snoozed comes down afresh too, and waits on to its Return time (#949).
+    mb.keep_snoozes(account);
     for id in &drop {
         mb.forget_message(*id).map_err(|e| fail(e.to_string()))?;
     }
@@ -289,6 +334,10 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
         for m in mb.messages.values_mut().filter(|m| m.folder == kept.folder || leaving.contains(&m.folder)) {
             let m = std::sync::Arc::make_mut(m);
             m.account = kept.account;
+            // Snoozed and only here: its Snoozed folder is none any more, so it is back now (#949).
+            if let Some(z) = m.snooze.as_mut().filter(|z| z.waiting()) {
+                (z.returned, m.read) = (Some(at), false);
+            }
         }
         done.kept_in = Some(kept.folder);
     }
@@ -310,6 +359,8 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
     let a = mb.account_mut(account).map_err(|e| fail(e.to_string()))?;
     a.kind = AccountKind::Microsoft;
     (a.incoming, a.outgoing) = (None, None);
+    // (How full the IMAP server said the mailbox is: nothing asks that of Graph yet, #2089.)
+    a.quota = None;
     // (Microsoft keeps its calendars through Graph: no calendar and contacts server of its own.
     // What one gave is kept as the mailbox's own, #2280 review.)
     let dav_collections: Vec<String> = a.dav.take().into_iter().flat_map(|d| d.collections).map(|c| c.href).chain(calendars).collect();

@@ -111,7 +111,7 @@ fn ask(control: &Sender<ControlRequest>, method: &str, params: Value) -> std::sy
 #[test]
 fn snoozed_mail_is_not_looked_at_until_the_mailbox_has_opened() {
     let (mut app, _tx, _progress, _built, _control) = waiting();
-    app.snooze_tick();
+    app.snooze_tick(&egui::Context::default());
     // The first look is still to come, so it happens once the mailbox is in (#949).
     assert_eq!(app.snooze_last, 0);
 }
@@ -172,6 +172,24 @@ fn files_and_links_handed_over_while_opening_wait_then_open() {
     assert_eq!(built.borrow().as_ref().map(|b| b.0), Some(3));
     let compose = app.session.compose.as_ref().expect("the link opened a message once the mailbox was there");
     assert_eq!(compose.subject, "Lunch");
+}
+
+/// What another program shared (#3374) can be what starts MailCraft, or come while it starts.
+#[test]
+fn what_was_shared_while_opening_waits_then_starts_a_message() {
+    let tmp = Temp::new("shared");
+    let share = tmp.0.join("one.mailcraftshare");
+    std::fs::write(&share, b"MailCraft share 1\n{\"subject\":\"Plans\",\"files\":[{\"name\":\"a.txt\",\"size\":2}]}\nhi").unwrap();
+    let (app, tx, _progress, _built, _control) = waiting();
+    let mut h = harness(app);
+    h.state_mut().open_from_system(&share.to_string_lossy());
+    h.run_steps(2);
+    assert!(h.state().session.compose.is_none(), "nothing starts before the mailbox is there");
+    tx.send(Arrival::opened(mailbox(3), None)).unwrap();
+    h.run_steps(3);
+    let app = h.state();
+    let compose = app.session.compose.as_ref().expect("the message started once the mailbox was there");
+    assert_eq!((compose.subject.as_str(), compose.attachments.len()), ("Plans", 1));
 }
 
 #[test]
@@ -1369,4 +1387,88 @@ fn a_replace_asked_about_one_mailbox_never_writes_another_opened_meanwhile() {
     assert!(kept.borrow().replaced.is_empty(), "nothing written");
     assert_eq!(kept.borrow().stored.as_deref(), Some(&b"{broken"[..]));
     assert!(h.state().stored_copy.is_none(), "the copy went with the refusal");
+}
+
+#[test]
+fn an_encrypted_mailbox_whose_key_is_not_here_is_asked_about_and_read_again_with_what_is_typed() {
+    let (mut app, tx, _progress, built, _control) = waiting();
+    let asked: Arc<std::sync::Mutex<Vec<Option<String>>>> = Default::default();
+    let seen = asked.clone();
+    app.opening = app.opening.take().map(|o| {
+        o.with_unlock(Box::new(move |typed| {
+            seen.lock().unwrap().push(typed.as_ref().map(|t| t.to_string()));
+            let (tx, rx) = channel();
+            let right = typed.is_some_and(|t| t.as_str() == "right");
+            tx.send(if right {
+                Arrival::opened(Mailbox::with_local_account("", ""), Some(PathBuf::from("mailbox.mailcraft")))
+            } else {
+                Arrival::unreadable(Trouble::Locked("that isn't the key".into()))
+            })
+            .unwrap();
+            rx
+        }))
+    });
+    tx.send(Arrival::unreadable(Trouble::Locked("no key".into()))).unwrap();
+    let mut h = harness(app);
+    h.get_by_label("Your mailbox is encrypted");
+    let typed = |h: &mut egui_kittest::Harness<'static, MailApp>, text: &str| {
+        if let Some(o) = h.state_mut().opening.as_mut() {
+            *o.typed.0 = text.into();
+        }
+        h.run_steps(2);
+        if text == "right" {
+            // Enter in the field does as the button.
+            h.get_by_label("Recovery key").focus();
+            h.run_steps(2);
+            h.key_press(egui::Key::Enter);
+        } else {
+            h.get_by_label("Open with the Recovery Key").click();
+        }
+        h.run_steps(4);
+    };
+    h.get_by_label("Ask the Credential Store Again").click();
+    h.run_steps(4);
+    typed(&mut h, "wrong");
+    assert!(h.state().is_opening() && built.borrow().is_none(), "nothing starts with an empty mailbox by itself");
+    typed(&mut h, "right");
+    assert!(!h.state().is_opening());
+    assert_eq!(*asked.lock().unwrap(), [None, Some("wrong".into()), Some("right".into())]);
+    assert_eq!(built.borrow().as_ref().and_then(|(_, path, _)| path.clone()), Some(PathBuf::from("mailbox.mailcraft")));
+}
+
+#[test]
+fn going_on_without_the_key_keeps_the_empty_mailbox_nowhere() {
+    let (mut app, tx, _progress, built, _control) = waiting();
+    app.opening = app.opening.take().map(|o| o.with_unlock(Box::new(|_| channel().1)));
+    tx.send(Arrival::unreadable(Trouble::Locked("no key".into()))).unwrap();
+    let mut h = harness(app);
+    h.get_by_label("Continue Without It").click();
+    h.run_steps(4);
+    assert_eq!(*built.borrow(), Some((0, None, false)));
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn an_alias_of_the_mailbox_opened_at_startup_skips_read_ahead_and_claim() {
+    let tmp = Temp::new("startup-mailbox-alias");
+    let file = tmp.0.join("mailbox.mailcraft");
+    mailcraft_engine::store::save(&file, &mailbox(4)).unwrap();
+    #[cfg(unix)]
+    let alias = {
+        let alias = tmp.0.join("recent.mailcraft");
+        std::os::unix::fs::symlink(&file, &alias).unwrap();
+        alias
+    };
+    #[cfg(windows)]
+    let alias = file.clone();
+
+    let (services, asked) = locking_host(false);
+    let mut app = sample_app(services);
+    // The path the window has open is another spelling than the one asked for, by a link or by
+    // what the system writes in front of a whole path on Windows.
+    app.session.path = Some(file.canonicalize().unwrap());
+    let params = json!({"path": alias.to_string_lossy()});
+    assert!(!reads_ahead(&app, &params), "Recent points to the mailbox already open");
+    assert_eq!(claim_refused(&app, "file.open", &params), None);
+    assert!(asked.lock().unwrap().is_empty());
 }

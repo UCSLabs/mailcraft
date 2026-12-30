@@ -102,7 +102,7 @@ impl MailApp {
             return None;
         }
         let name = self.session.mailbox.calendar(id)?.subscription.as_ref()?.secret_name(id);
-        self.secret_cache.get(&name).cloned()
+        self.secret_cache.get(&name).map(|address| address.to_string())
     }
 
     /// Move the addresses the store gave this session into memory (before the cache is cleared).
@@ -110,7 +110,7 @@ impl MailApp {
         for c in &self.session.mailbox.calendars {
             let Some(name) = c.subscription.as_ref().map(|sub| sub.secret_name(c.id)) else { continue };
             if let Some(address) = self.secret_cache.get(&name) {
-                self.subscribed.addresses.entry(c.id).or_insert_with(|| address.clone());
+                self.subscribed.addresses.entry(c.id).or_insert_with(|| address.to_string());
             }
         }
     }
@@ -132,7 +132,7 @@ impl MailApp {
         let Some(store) = &self.services.secrets else { return };
         match store.set(&name, address) {
             Ok(()) => {
-                self.secret_cache.insert(name.clone(), address.to_string());
+                self.secret_cache.insert(name.clone(), address.into());
                 self.index_secret_key(name);
             }
             Err(_) => {
@@ -267,6 +267,11 @@ impl MailApp {
                 return;
             }
         };
+        // Which of its events aren't on all their days: the engine says it once of each.
+        let messages: Vec<&str> = applied.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+        if !messages.is_empty() {
+            self.status(messages.join(" "));
+        }
         // Said once, when it begins: not at every look.
         if let Some(why) = applied.get("failure").and_then(Value::as_str)
             && !was_failing
