@@ -1315,12 +1315,14 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, rows: usize) {
         }
         let left = corner.x + column as f32 * width;
         let x0 = left + pad + MINI_MARGIN;
-        // Its name; over the last one of the first row, at the pane's right, the arrows.
+        // Its name; at the pane's right, over the last one of the first row, the arrows. With two in
+        // a row the one back is in the margin before the first, so that both names have room.
         let r = Rect::from_min_size(pos2(left, corner.y), vec2(width, MINI_TITLE_H));
-        let arrows = m + 1 == columns;
-        if arrows {
-            for (i, (icon, tip, by)) in [("next", "Next Month", 1), ("previous", "Previous Month", -1)].into_iter().enumerate() {
-                let br = Rect::from_center_size(pos2(r.max.x - pad - 12.0 - i as f32 * 26.0, r.center().y), vec2(24.0, 24.0));
+        let right = r.max.x - pad - 12.0;
+        let back = if columns > 1 { r.min.x + pad + 7.0 } else { right - 26.0 };
+        for (at, x, (icon, tip, by)) in [(columns - 1, right, ("next", "Next Month", 1)), (0, back, ("previous", "Previous Month", -1))] {
+            if m == at {
+                let br = Rect::from_center_size(pos2(x, r.center().y), vec2(24.0, 24.0));
                 let resp = ui.interact(br, ui.scope_id().with(("mini_step", by)), Sense::click());
                 app.hit.add("miniStep", if by > 0 { 1 } else { 0 }, br);
                 if resp.hovered() {
@@ -1333,7 +1335,14 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, rows: usize) {
             }
         }
         let title = crate::dates::month_year(month);
-        let title_w = width - 2.0 * pad - MINI_MARGIN - 5.0 - if arrows { 54.0 } else { 0.0 };
+        let arrows = if m + 1 != columns {
+            0.0
+        } else if columns == 1 {
+            54.0
+        } else {
+            28.0
+        };
+        let title_w = width - 2.0 * pad - MINI_MARGIN - 5.0 - arrows;
         paint_clipped(ui.painter(), pos2(x0 + 5.0, r.center().y), title_w.max(0.0), &title, semibold(13.0), t.text);
         if let Ok(id) = u64::try_from(month.to_days()) {
             app.hit.add("miniMonth", id, r);
@@ -7717,9 +7726,12 @@ mod tests {
             for day in [d(2026, 10, 31), d(2026, 11, 1), d(2026, 11, 30), d(2026, 12, 1)] {
                 assert_eq!(rig.count("miniDay", day), 1, "{}", day.iso());
             }
-            // The arrows stay at the pane's right, and go a month at a time.
-            let next = rig.app.hit.rect("miniStep", 1).unwrap();
+            // The arrow on stays at the pane's right, the one back beside it or, with two in a row,
+            // before the first; each goes a month at a time.
+            let (next, back) = (rig.app.hit.rect("miniStep", 1).unwrap(), rig.app.hit.rect("miniStep", 0).unwrap());
             assert!(next.max.x > width - 30.0 && next.max.y <= october.max.y + 0.5, "{next:?}");
+            assert_eq!(back.max.x <= october.min.x + 30.0, wide, "{back:?}");
+            assert_eq!(back.max.x > next.min.x - 5.0, !wide, "{back:?} {next:?}");
             rig.click(next.center(), 1);
             assert!(month(&rig, 2026, 10).is_none() && month(&rig, 2026, 11).is_some());
             rig.click(rig.app.hit.rect("miniStep", 0).unwrap().center(), 1);
