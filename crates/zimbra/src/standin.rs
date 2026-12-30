@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! An in-process Zimbra server for tests: strict about what it is sent, small in what it does.
 //!
-//! It answers `AuthRequest`, `GetFolderRequest`, `SyncRequest`, `SearchRequest` (`inid:"<folder>"`
+//! It answers `AuthRequest`, `RevokeTrustedDeviceRequest`, `GetFolderRequest`, `SyncRequest`,
+//! `SearchRequest` (`inid:"<folder>"`
 //! and `is:anywhere item:{…}` — `in:` takes a folder's path, and `anywhere` is none), `GetMsgRequest`,
 //! and the REST address of a whole message, in JSON as Zimbra writes it. A request
 //! that isn't as the protocol has it (not a POST of a SOAP envelope in JSON, the wrong namespace, a
@@ -23,6 +24,13 @@ pub const PASSWORD: &str = "stand-in-password";
 pub const USER: &str = "ada@example.org";
 /// The token it hands out on a sign-in.
 pub const TOKEN: &str = "0_standin-token_abc";
+/// The code of the owner's authenticator app, for an account with a second step.
+pub const CODE: &str = "123456";
+/// The token for the second step alone, and the trusted-device token and id a sign-in with a code
+/// brings.
+pub const PENDING: &str = "0_standin-pending_xyz";
+pub const TRUSTED: &str = "standin-trusted-device";
+pub const DEVICE: &str = "standin-device-1";
 
 /// A message of the stand-in's mailbox.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -60,6 +68,14 @@ pub struct State {
     pub behind: std::collections::BTreeSet<u32>,
     /// Every request that came, as its path and SOAP operation (no secret is kept).
     pub log: Vec<String>,
+    /// The account signs in with a second step.
+    pub two_factor: bool,
+    /// A server that hands out the second step's pending token on the first `AuthRequest` even
+    /// when that request already carries a code: the sign-in then goes through `auth::second`.
+    pub pending_first: bool,
+    /// This computer's trust was given back (`RevokeTrustedDeviceRequest`): the trusted-device
+    /// token signs nothing in any more.
+    pub trusted_revoked: bool,
     next: u32,
 }
 
@@ -210,17 +226,16 @@ impl StandIn {
             return fault("service.INVALID_REQUEST");
         }
         let ns = body.get("_jsns").and_then(Value::as_str).unwrap_or("");
+        // (The token for the second step alone opens nothing.)
         let signed_in = context.and_then(|c| c.pointer("/authToken/_content")).and_then(Value::as_str) == Some(TOKEN);
+        // The sign-in token as a cookie opens nothing: no SOAP request may carry one (the one
+        // cookie a request of ours has is the trusted-device token, and only on a revoke).
+        if request.field("Cookie").is_some_and(|c| c.split(';').any(|p| p.trim().starts_with("ZM_AUTH_TOKEN"))) {
+            return fault("service.INVALID_REQUEST");
+        }
         match (name, ns) {
-            ("AuthRequest", "urn:zimbraAccount") => {
-                let user = body.pointer("/account/_content").and_then(Value::as_str);
-                let password = body.pointer("/password/_content").and_then(Value::as_str);
-                if user == Some(USER) && password == Some(PASSWORD) {
-                    soap("AuthResponse", json!({"authToken": [{"_content": TOKEN}], "lifetime": 172_800_000}))
-                } else {
-                    fault("account.AUTH_FAILED")
-                }
-            }
+            ("AuthRequest", "urn:zimbraAccount") => self.auth(body),
+            ("RevokeTrustedDeviceRequest", "urn:zimbraAccount") => self.revoke(body, request, signed_in),
             (_, "urn:zimbraMail") if !signed_in => fault("service.AUTH_REQUIRED"),
             ("GetFolderRequest", "urn:zimbraMail") => soap("GetFolderResponse", json!({"folder": [self.tree(1)]})),
             ("SyncRequest", "urn:zimbraMail") => self.sync(body),
@@ -228,6 +243,67 @@ impl StandIn {
             ("GetMsgRequest", "urn:zimbraMail") => self.get_msg(body),
             _ => fault("service.UNKNOWN_DOCUMENT"),
         }
+    }
+
+    fn auth(&self, body: &Value) -> HttpResponse {
+        let text = |path: &str| body.pointer(path).and_then(Value::as_str);
+        let signed = |trusted: bool| {
+            let mut answer = json!({"authToken": [{"_content": TOKEN}], "lifetime": 172_800_000});
+            if trusted && let Value::Object(map) = &mut answer {
+                map.insert("trustedToken".into(), json!({"_content": TRUSTED}));
+                map.insert("deviceId".into(), json!({"_content": DEVICE}));
+            }
+            soap("AuthResponse", answer)
+        };
+        if text("/account/_content") != Some(USER) {
+            return fault("account.AUTH_FAILED");
+        }
+        let two_factor = self.state.borrow().two_factor;
+        let code = text("/twoFactorCode/_content");
+        // The second step: the token the password brought, with the code — and no password.
+        if text("/authToken/_content") == Some(PENDING) {
+            if text("/password/_content").is_some() {
+                return fault("service.INVALID_REQUEST");
+            }
+            return if code == Some(CODE) { signed(body.get("deviceTrusted").is_some()) } else { fault("account.TWO_FACTOR_AUTH_FAILED") };
+        }
+        if text("/password/_content") != Some(PASSWORD) {
+            return fault("account.AUTH_FAILED");
+        }
+        let trusted_revoked = self.state.borrow().trusted_revoked;
+        if !two_factor || (text("/trustedToken/_content") == Some(TRUSTED) && text("/deviceId/_content") == Some(DEVICE) && !trusted_revoked) {
+            return signed(false);
+        }
+        // A server that insists on the second step's own request, code in the first or not.
+        if self.state.borrow().pending_first {
+            return soap(
+                "AuthResponse",
+                json!({"authToken": [{"_content": PENDING}], "twoFactorAuthRequired": {"_content": true}, "lifetime": 300_000}),
+            );
+        }
+        match code {
+            Some(CODE) => signed(body.get("deviceTrusted").is_some()),
+            Some(_) => fault("account.TWO_FACTOR_AUTH_FAILED"),
+            None => {
+                soap("AuthResponse", json!({"authToken": [{"_content": PENDING}], "twoFactorAuthRequired": {"_content": true}, "lifetime": 300_000}))
+            }
+        }
+    }
+
+    /// Giving this computer's trust back: signed in as every request is (the token in the
+    /// header's context), the trusted-device token from the body's element or the
+    /// `ZM_TRUST_TOKEN` cookie — the server reads either. One it doesn't know is answered all
+    /// the same, as a server would. After it the token stands in for a code no longer.
+    fn revoke(&self, body: &Value, request: &HttpRequest, signed_in: bool) -> HttpResponse {
+        if !signed_in {
+            return fault("service.AUTH_REQUIRED");
+        }
+        let element = body.pointer("/trustedToken/_content").and_then(Value::as_str);
+        let cookie = request.field("Cookie").and_then(|c| c.split(';').map(str::trim).find_map(|p| p.strip_prefix("ZM_TRUST_TOKEN=")));
+        if element == Some(TRUSTED) || cookie == Some(TRUSTED) {
+            self.state.borrow_mut().trusted_revoked = true;
+        }
+        soap("RevokeTrustedDeviceResponse", json!({}))
     }
 
     fn tree(&self, id: u32) -> Value {

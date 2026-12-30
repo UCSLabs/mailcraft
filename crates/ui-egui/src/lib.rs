@@ -512,6 +512,9 @@ pub mod windows;
 mod writing_tools_tests;
 #[cfg(test)]
 mod zimbra_info_tests;
+pub mod zimbra_mail;
+#[cfg(test)]
+mod zimbra_sign_in_tests;
 mod zones;
 
 use std::sync::mpsc::Receiver;
@@ -676,6 +679,17 @@ pub struct Services {
     /// thread, waking the UI with the answer. Absent where no host does (the browser): Check
     /// Names then matches the contacts alone ([`check_names`]).
     pub ews_resolve: Option<Box<dyn Fn(check_names::EwsResolveJob) -> Receiver<mailcraft_model::sync::EwsResolveResult>>>,
+    /// Desktop: read a Zimbra account as the job says, on a background thread: sign in to the
+    /// account's server with the job's password (and the code of a second step, or the trusted
+    /// device's token), read what the request asks for (`mailcraft_zimbra::sync_mail`) and hand the
+    /// run back through the channel in pieces, waking the UI for each. Absent where no host does.
+    pub zimbra: Option<Box<dyn Fn(zimbra_mail::ZimbraJob) -> Receiver<mailcraft_model::sync::ZimbraMailResult>>>,
+    /// The same host: fetch messages of a Zimbra account whole (`mailcraft_zimbra::fetch_messages`).
+    pub zimbra_fetch: Option<Box<dyn Fn(zimbra_mail::ZimbraFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
+    /// The same host: end a removed Zimbra account's trusted device at its server
+    /// (`mailcraft_zimbra::revoke_trust`): one sign-in and one request on a thread of the host's,
+    /// fire and forget; nothing is answered back. Absent where no host does.
+    pub zimbra_revoke: Option<Box<dyn Fn(zimbra_mail::ZimbraRevokeJob)>>,
     /// The same host: read and change an Exchange server account's automatic replies (#2110,
     /// `mailcraft_ews::oof::automatic_replies`: `GetUserOofSettings`, and for a change
     /// `SetUserOofSettings` of what was just read), at the account's own server, with the job's
@@ -985,9 +999,9 @@ impl Services {
             .filter(|_| self.gnome_service_available.as_ref().is_none_or(|probe| probe.load(std::sync::atomic::Ordering::Relaxed)))
     }
 
-    /// Whether this build reaches mail servers at all: with mail connections, over JMAP, or through Exchange Web Services.
+    /// Whether this build reaches mail servers at all: with mail connections, over JMAP, through Exchange Web Services, or through a Zimbra server's web service.
     pub fn can_sync(&self) -> bool {
-        self.sync.is_some() || self.jmap.is_some() || self.ews.is_some()
+        self.sync.is_some() || self.jmap.is_some() || self.ews.is_some() || self.zimbra.is_some()
     }
 }
 
@@ -2570,6 +2584,10 @@ pub struct MailApp {
     /// The fingerprint of the certificate an Exchange server account's server showed that needs
     /// the owner's say (its last run stopped at it), for File › Info. Not saved.
     pub(crate) ews_certificate: std::collections::HashMap<Id, String>,
+    /// Where the Zimbra run under way puts what its sign-in brought to keep (a trusted device).
+    /// What the sign-in of the Zimbra run in flight is to keep (a trusted-device token), and the
+    /// account as it was when the run started: it is kept only for that sign-in still.
+    pub(crate) zimbra_trust: Option<(Id, zimbra_mail::TrustSlot, mailcraft_model::Account)>,
     /// [`mailcraft_engine::Session::openings`] when the secrets in memory were last checked
     /// against the mailbox they belong to.
     secrets_opening: u64,
@@ -3080,6 +3098,8 @@ pub(crate) enum MailRun {
     Jmap { account: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::JmapMailResult> },
     /// An Exchange server account's run ([`ews_mail`]).
     Ews { account: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
+    /// A Zimbra account's run ([`zimbra_mail`]).
+    Zimbra { account: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::ZimbraMailResult> },
 }
 
 impl MailApp {
@@ -3142,6 +3162,7 @@ impl MailApp {
             ews_unreadable: Default::default(),
             ews_signed_in: Default::default(),
             ews_certificate: Default::default(),
+            zimbra_trust: None,
             secrets_opening: 0,
             secret_cache: Default::default(),
             client_secrets: Default::default(),
@@ -4143,6 +4164,9 @@ impl MailApp {
             // What the window keeps for it (the command took what came from its server).
             self.forget_favorites(account);
             self.graph_tokens.remove(&account);
+            // A Zimbra account's trusted device is given back to its server, before the password
+            // that sign-in needs is gone; it is forgotten here either way.
+            self.revoke_zimbra_trust(&gone);
             self.passwords.remove(&account);
             self.outgoing_passwords.remove(&account);
             self.older_passwords.retain(|(id, _), _| *id != account);
@@ -5158,7 +5182,10 @@ impl MailApp {
     /// account `account` of this mailbox, with the servers it has now: that account's own, never
     /// one found by its address (another may have it too, with other servers, AU3-03).
     fn remembered(&self, kind: &str, account: Id) -> Option<mailcraft_model::secret::Secret> {
-        if !matches!(kind, "password" | "refresh" | "smtp" | mailcraft_host::secrets::OAUTH_CLIENT) || !self.ui.remember_sign_in || self.unconfirmed {
+        if !matches!(kind, "password" | "refresh" | "smtp" | "trust" | mailcraft_host::secrets::OAUTH_CLIENT)
+            || !self.ui.remember_sign_in
+            || self.unconfirmed
+        {
             return None;
         }
         let a = self.session.mailbox.account(account)?;
@@ -5172,7 +5199,7 @@ impl MailApp {
     fn remember(&mut self, kind: &str, account: Id, secret: &str) {
         // (The client secret too: without it a confidential client's refresh fails after a
         // restart, though the sign-in it renews worked.)
-        if !matches!(kind, "password" | "refresh" | "smtp" | mailcraft_host::secrets::OAUTH_CLIENT)
+        if !matches!(kind, "password" | "refresh" | "smtp" | "trust" | mailcraft_host::secrets::OAUTH_CLIENT)
             || !self.ui.remember_sign_in
             || secret.is_empty()
             || self.data_removed
@@ -5261,7 +5288,7 @@ impl MailApp {
         let mut keys: Vec<String> = std::mem::take(&mut self.ui.remembered_keys);
         self.secrets_noted = keys.clone();
         for a in &self.session.mailbox.accounts {
-            for kind in ["password", "refresh", "smtp", mailcraft_host::secrets::OAUTH_CLIENT] {
+            for kind in ["password", "refresh", "smtp", "trust", mailcraft_host::secrets::OAUTH_CLIENT] {
                 keys.extend(self.secret_keys_of(kind, a));
                 keys.push(Self::legacy_secret_key(kind, &a.email));
             }
@@ -5367,7 +5394,7 @@ impl MailApp {
         if self.dav.secrets.is_reading() {
             self.dav.secrets.forgotten.extend(dav.iter().cloned());
         }
-        let named = ["password", "refresh", "smtp", mailcraft_host::secrets::OAUTH_CLIENT]
+        let named = ["password", "refresh", "smtp", "trust", mailcraft_host::secrets::OAUTH_CLIENT]
             .into_iter()
             .flat_map(|kind| self.secret_keys_of(kind, a))
             .chain(dav)
@@ -5532,6 +5559,34 @@ impl MailApp {
     /// names nowhere to give it back, or there is none; nor for an account of a kind that never
     /// signs in with an own provider, whatever a mailbox file says of it: no such provider gave
     /// it a token, so none of its secrets is the provider's to have.
+    /// A removed Zimbra account's trusted device is given back to its server (CASA-2.2.1): one
+    /// sign-in and `RevokeTrustedDeviceRequest` on a thread of the host's (`zimbra_revoke`),
+    /// best effort — it is forgotten here either way, whatever comes of that. Nothing is sent in
+    /// a mailbox nobody confirmed, or without the password or the trusted device to send.
+    /// (Read through `gone`: the account is no longer in the mailbox, and `passwords` is read
+    /// before the removal takes it away.)
+    fn revoke_zimbra_trust(&mut self, gone: &mailcraft_model::Account) {
+        if gone.kind != mailcraft_model::AccountKind::Zimbra || self.unconfirmed {
+            return;
+        }
+        let Some(zimbra) = gone.zimbra.as_ref() else { return };
+        let password = self.passwords.get(&gone.id).cloned().or_else(|| self.secret_cache.get(&Self::secret_key("password", gone)).cloned());
+        let trusted = self.secret_cache.get(&Self::secret_key("trust", gone)).and_then(|kept| zimbra_mail::trust_of(kept.as_str()));
+        let revoke = self.services.zimbra_revoke.as_ref();
+        let (Some(secret), Some(trusted), Some(revoke)) = (password, trusted, revoke) else {
+            log::info!("a removed Zimbra account's trusted device is forgotten here only");
+            return;
+        };
+        revoke(zimbra_mail::ZimbraRevokeJob {
+            url: zimbra.url.clone(),
+            email: gone.email.clone(),
+            username: zimbra.username.clone(),
+            trusted_certificate: zimbra.trusted.clone(),
+            secret,
+            trusted,
+        });
+    }
+
     fn revoke_own_sign_in(&mut self, gone: &mailcraft_model::Account) {
         if !gone.kind.may_sign_in_with_own_provider() {
             return;
@@ -5973,6 +6028,10 @@ impl MailApp {
         if self.session.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange) {
             return self.start_ews_mail(account, quiet, p);
         }
+        // A Zimbra account is kept in step through its server's web service.
+        if self.session.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Zimbra) {
+            return self.start_zimbra_mail(account, quiet, p);
+        }
         // Nor has one kept in step over JMAP, where the host runs JMAP (M6).
         if self.services.jmap.is_some() && self.session.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap) {
             return self.start_jmap_mail(account, quiet, p);
@@ -6245,6 +6304,7 @@ impl MailApp {
             mailcraft_model::AccountKind::Jmap => self.services.jmap.is_some(),
             // (Where the host runs it, #252.)
             mailcraft_model::AccountKind::Exchange => self.services.ews.is_some(),
+            mailcraft_model::AccountKind::Zimbra => self.session.zimbra && self.services.zimbra.is_some(),
             kind => kind.has_server() && (self.services.sync.is_some() || self.services.jmap.is_none()),
         };
         self.session.mailbox.accounts.iter().filter(runs).map(|a| a.id).collect()
@@ -6402,6 +6462,9 @@ impl MailApp {
         // down waits for the owner.)
         if a.kind == mailcraft_model::AccountKind::Exchange {
             return !self.jmap_refused.contains(&account) && self.ews_secret(account).is_some();
+        }
+        if a.kind == mailcraft_model::AccountKind::Zimbra {
+            return !self.jmap_refused.contains(&account) && self.zimbra_secret(account).is_some();
         }
         if a.oauth.is_some() {
             let kept = self.tokens.get(&account).is_some_and(|t| t.fresh(mailcraft_time::now()) || !t.refresh.is_empty());
@@ -7391,6 +7454,9 @@ impl MailApp {
             }
             if matches!(self.sync_rx, Some(MailRun::Ews { .. })) {
                 return self.poll_ews(&mut ews_frame);
+            }
+            if matches!(self.sync_rx, Some(MailRun::Zimbra { .. })) {
+                return self.poll_zimbra();
             }
             let Some(MailRun::Imap { account: whose, opening, rx }) = &self.sync_rx else { return };
             // Another mailbox took the place of the one the run was for: its accounts are other

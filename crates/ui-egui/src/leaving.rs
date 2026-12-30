@@ -70,7 +70,9 @@ impl MailApp {
     /// The accounts whose mail a run is under way for.
     fn running_accounts(&self) -> Vec<Id> {
         let first = self.sync_rx.as_ref().map(|run| match run {
-            MailRun::Imap { account, .. } | MailRun::Jmap { account, .. } | MailRun::Ews { account, .. } => *account,
+            MailRun::Imap { account, .. } | MailRun::Jmap { account, .. } | MailRun::Ews { account, .. } | MailRun::Zimbra { account, .. } => {
+                *account
+            }
         });
         let graph = self.graph_rx.as_ref().map(|(account, ..)| *account);
         first.into_iter().chain(graph).chain(self.ews_extra.iter().map(|run| run.account)).collect()

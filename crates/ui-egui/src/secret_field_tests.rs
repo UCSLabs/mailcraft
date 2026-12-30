@@ -21,15 +21,15 @@ const NOW: i64 = 1_791_993_600;
 /// What the tests type where a password goes. It opens nothing.
 const TYPED: &str = "example-pass";
 
-/// The window with the Sign In dialog up for a new account, and the control channel's sender.
-fn sign_in() -> (Harness<'static, MailApp>, std::sync::mpsc::Sender<ControlRequest>) {
+/// The window with `dialog` up for a new account, and the control channel's sender.
+fn window_with(dialog: impl FnOnce(u64) -> Dialog) -> (Harness<'static, MailApp>, std::sync::mpsc::Sender<ControlRequest>) {
     let (tx, rx) = std::sync::mpsc::channel();
     let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default()).with_control(rx);
     app.autosave = false;
     app.session.driver.set_auto_sync(false);
     let r = app.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}));
     let account = r.unwrap()["id"].as_u64().unwrap();
-    app.dialog = Some(Dialog::Password { account, password: String::new().into(), shown: false, outgoing: false });
+    app.dialog = Some(dialog(account));
     let h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
         |ui, app: &mut MailApp| {
             let ctx = ui.ctx().clone();
@@ -41,6 +41,11 @@ fn sign_in() -> (Harness<'static, MailApp>, std::sync::mpsc::Sender<ControlReque
     let mut h = h;
     steps(&mut h, 6);
     (h, tx)
+}
+
+/// The window with the Sign In dialog up for a new account, and the control channel's sender.
+fn sign_in() -> (Harness<'static, MailApp>, std::sync::mpsc::Sender<ControlRequest>) {
+    window_with(|account| Dialog::Password { account, password: String::new().into(), shown: false, outgoing: false })
 }
 
 /// Frames as the window runs them, with what the control channel injected.
@@ -290,4 +295,26 @@ fn enter_tries_again_as_the_button_does() {
         steps(&mut h, 3);
         assert_eq!(h.state().dialog.is_none(), asked, "{asked}");
     }
+}
+
+/// Whether the code dialog's eye says `shown` (by its name) and the dialog keeps that.
+fn code_eye_says(h: &Harness<'static, MailApp>, shown: bool) -> bool {
+    let named = h.query_by_role_and_label(Role::Button, eye_name(shown)).is_some();
+    named && matches!(h.state().dialog, Some(Dialog::ZimbraCode { shown: s, .. }) if s == shown)
+}
+
+/// The Zimbra code is a secret like the password is: dots until its eye is pressed, nothing
+/// spoken while it is.
+#[test]
+fn the_zimbra_code_is_drawn_as_dots_until_the_eye_is_pressed() {
+    let (mut h, _tx) = window_with(|account| Dialog::ZimbraCode { account, code: Default::default(), shown: false });
+    // (TYPED lands in the code field, which is focused when the dialog opens.)
+    type_password(&mut h);
+    // Hidden at first: dots, and an eye to show it.
+    assert!(code_eye_says(&h, false) && drawn_as_dots(&h) && !spoken(&h));
+    click_eye(&mut h);
+    assert!(code_eye_says(&h, true) && drawn_as_itself(&h), "{:?}", drawn(&h));
+    assert!(matches!(&h.state().dialog, Some(Dialog::ZimbraCode { code, .. }) if code.as_str() == TYPED));
+    click_eye(&mut h);
+    assert!(code_eye_says(&h, false) && drawn_as_dots(&h));
 }
