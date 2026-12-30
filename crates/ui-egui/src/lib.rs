@@ -8603,6 +8603,7 @@ impl MailApp {
         advanced_search::escape(self, &ctx);
         // Shortcuts first, so the frame shows what the key did.
         keys::global_shortcuts(self, &ctx);
+        let low_space = disk_space::low(self);
         if self.ui.backstage {
             backstage::show(self, ui);
         } else {
@@ -8616,7 +8617,7 @@ impl MailApp {
             settings_notice::bar(self, ui);
             microsoft_removed::bar(self, ui);
             opening::stored_bar(self, ui);
-            disk_space::bar(self, ui);
+            disk_space::bar(self, ui, low_space);
             software::bar(self, ui);
             unconfirmed::bar(self, ui);
             // Undo Send's wait is running: "Sending in 5 s · Undo".

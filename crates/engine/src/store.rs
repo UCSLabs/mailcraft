@@ -5767,6 +5767,15 @@ impl Queue {
             let task = {
                 let mut jobs = lock(&self.jobs);
                 loop {
+                    // A look that is due goes between two saves too: with saves slower than the
+                    // changes come, there may always be one waiting. (Not when MailCraft closes.)
+                    let left = jobs.looked.map_or(Duration::ZERO, |at| LOOK_AGAIN.saturating_sub(at.elapsed()));
+                    if left.is_zero()
+                        && !jobs.closed
+                        && let Some(path) = jobs.watched.clone()
+                    {
+                        break Work::Look(path);
+                    }
                     if !jobs.waiting.is_empty() {
                         let job = jobs.waiting.remove(0);
                         // What the last save of the file got to is no news of this one.
@@ -5783,15 +5792,11 @@ impl Queue {
                         jobs.sweeping = Some(Instant::now());
                         break Work::Sweep(path);
                     }
-                    let Some(path) = jobs.watched.clone() else {
-                        jobs = self.work.wait(jobs).unwrap_or_else(|e| e.into_inner());
-                        continue;
+                    jobs = if jobs.watched.is_none() {
+                        self.work.wait(jobs).unwrap_or_else(|e| e.into_inner())
+                    } else {
+                        self.work.wait_timeout(jobs, left).unwrap_or_else(|e| e.into_inner()).0
                     };
-                    let left = jobs.looked.map_or(Duration::ZERO, |at| LOOK_AGAIN.saturating_sub(at.elapsed()));
-                    if left.is_zero() {
-                        break Work::Look(path);
-                    }
-                    jobs = self.work.wait_timeout(jobs, left).unwrap_or_else(|e| e.into_inner()).0;
                 }
             };
             match task {

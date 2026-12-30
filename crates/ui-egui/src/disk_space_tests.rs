@@ -61,4 +61,14 @@ fn a_nearly_full_disk_is_told_until_it_has_room_and_can_be_put_away() {
     free.store(70 << 20, Ordering::Relaxed);
     w.run_steps(2);
     assert!(said(&w, "nearly full"));
+
+    // Also when it had room for a while behind File.
+    w.get_by_label("Dismiss").click();
+    w.run_steps(2);
+    for (file, bytes) in [(true, 0), (true, 60 << 20), (false, 60 << 20)] {
+        w.state_mut().execute("ui.backstage", serde_json::json!({"value": file})).unwrap();
+        free.store(bytes, Ordering::Relaxed);
+        w.run_steps(2);
+    }
+    assert!(said(&w, "nearly full: 60.0 MB free"));
 }

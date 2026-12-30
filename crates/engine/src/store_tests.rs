@@ -1064,6 +1064,27 @@ fn the_saver_says_when_the_disk_has_little_room_and_when_it_has_some_again() {
 }
 
 #[test]
+fn the_disk_is_looked_at_between_saves_that_never_stop_waiting() {
+    let tmp = Temp::new("busy");
+    let path = tmp.file();
+    lock(&FREE_AT).insert(path.clone(), 1);
+    let saver = Saver::spawn(|| {}).unwrap();
+    let (mailbox, rev) = (mailbox(3), AtomicU64::new(1));
+    let busy = || {
+        let rev = rev.fetch_add(1, Ordering::Relaxed);
+        (0..20).for_each(|n| saver.submit(&tmp.0.join(format!("{n}.mailcraft")), &mailbox, rev));
+    };
+    // (First, and without a pause: else the saver looks while nothing waits.)
+    busy();
+    let start = Instant::now();
+    while saver.low_space(&path) != Some(1) {
+        assert!(start.elapsed() < Duration::from_secs(20), "never looked at");
+        busy();
+    }
+    lock(&FREE_AT).remove(&path);
+}
+
+#[test]
 fn the_saver_writes_in_the_background_coalesces_and_flushes() {
     let tmp = Temp::new("saver");
     let path = tmp.file();
