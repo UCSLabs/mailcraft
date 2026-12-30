@@ -40,6 +40,7 @@ mod junk;
 pub mod keywords;
 #[cfg(test)]
 mod keywords_tests;
+pub mod link_rules;
 pub mod load_limit;
 mod mailbox;
 mod message;
