@@ -1115,8 +1115,8 @@ fn key_links(
             }
             crate::links::key_menu(&resp, url, rules);
             // (Held down, Enter opens it once.)
-            let enter = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Enter, pressed: true, repeat: false, modifiers, .. } if modifiers.is_none());
-            let asked = ui.input(|i| (focus && i.events.iter().any(enter)) || i.has_accesskit_action_request(id, egui::accesskit::Action::Click));
+            let asked = (focus && crate::keys::enter(&ctx, ui.layer_id()))
+                || ui.input(|i| i.has_accesskit_action_request(id, egui::accesskit::Action::Click));
             if asked {
                 follow(&ctx, url, rules);
             }
