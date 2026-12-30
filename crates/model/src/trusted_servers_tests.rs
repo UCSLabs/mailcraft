@@ -595,3 +595,56 @@ fn a_pass_that_does_not_count_is_not_told() {
     let found = summary(Some(&named), &m).unwrap();
     assert_eq!((found.spf.as_deref(), found.dmarc.as_deref()), (Some("pass"), None));
 }
+
+/// #2323 / the merge review: an organisation whose own servers add Received hops above the named
+/// filter's results (an Exchange-style setup, the filter in another domain, internal relays above
+/// it) is not covered. `above_named_hop` lets only one hop of the account's own server stand above
+/// the run, so a second relay of the organisation's leaves the mail unconfirmed rather than widen
+/// the trust to a placement a sender could also reach from outside. The filter's genuine failure
+/// is still warned of, read without its hop.
+#[test]
+fn a_named_filter_below_the_organisations_internal_hops_is_left_unconfirmed() {
+    let named = account(&[NAMED]);
+    let relay = |n: u8| {
+        h(
+            "Received",
+            &format!(
+                "from exch-{n}.it.mail.example (exch-{n}.it.mail.example [203.0.113.{n}]) by exch-{m}.it.mail.example (Exchange) with ESMTPS id 1{n}",
+                m = n + 1
+            ),
+        )
+    };
+    // Two internal relays of the organisation stand above the filter's results.
+    let m = message(vec![own_hop(), relay(2), relay(3), result(NAMED, DMARC), filter_hop()]);
+    assert!(!pass(&named, &m), "internal relays above the run leave it unplaced");
+    // One already breaks it: only the account's own single intake hop may stand there.
+    let one = message(vec![own_hop(), relay(2), result(NAMED, DMARC), filter_hop()]);
+    assert!(!pass(&named, &one));
+    // The same run with nothing but the account's own hop above it does vouch, so the run is sound.
+    assert!(pass(&named, &message(vec![own_hop(), result(NAMED, DMARC), filter_hop()])));
+    // A failure the filter reports is still warned of, read without its hop.
+    let failed = message(vec![own_hop(), relay(2), result(NAMED, DMARC_FAIL), filter_hop()]);
+    assert_eq!(failed_check(Some(&named), &failed), Some(Failed::Dmarc));
+}
+
+/// #3005: `vouched`, `summary` and `failed_check` take a `Receiver` so the whole organisation is
+/// known. The named path threads it through unchanged: a receiver built from the mailbox gives the
+/// same verdict as the account alone, and the organisation's other domains (which bear only on an
+/// Exchange Online account's own composite verdict, read with `!named`) never change what a named
+/// non-Microsoft filter vouches for.
+#[test]
+fn the_named_path_reads_a_receiver_as_it_reads_the_account() {
+    let named = Account { id: 1, ..account(&[NAMED]) };
+    let mut mailbox = Mailbox::default();
+    mailbox.accounts = vec![named.clone()];
+    mailbox.organisation_domains = vec!["other.example".into()];
+    for m in reported() {
+        assert_eq!(vouched(Some(&named), &m), vouched(mailbox.receiver(1), &m));
+        assert!(vouched(mailbox.receiver(1), &m), "the receiver vouches as the account does");
+        assert_eq!(summary(Some(&named), &m).and_then(|s| s.dmarc), summary(mailbox.receiver(1), &m).and_then(|s| s.dmarc));
+        assert_eq!(failed_check(Some(&named), &m), failed_check(mailbox.receiver(1), &m));
+    }
+    // A genuine failure reads the same through either.
+    let failed = message(vec![own_hop(), result(NAMED, DMARC_FAIL), filter_hop()]);
+    assert_eq!(failed_check(mailbox.receiver(1), &failed), Some(Failed::Dmarc));
+}
