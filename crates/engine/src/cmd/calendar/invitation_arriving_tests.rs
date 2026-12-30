@@ -461,3 +461,44 @@ fn a_run_that_was_stopped_still_puts_what_it_brought_on_the_calendar() {
     crate::cmd::account::apply_sync_part(&mut a.s, &mut run, last).unwrap();
     assert_eq!(days(&a), [15]);
 }
+
+#[test]
+fn a_day_called_off_before_its_series_came_stays_off() {
+    let series = "RRULE:FREQ=DAILY;COUNT=3\r\n";
+    let off = || sent(mail("CANCEL", 16, "RECURRENCE-ID:20261016T140000Z\r\n"), 60);
+    let mut a = Arriving::new();
+    a.one(off());
+    a.one(sent(mail("REQUEST", 15, series), 0));
+    assert_eq!(days(&a), [15, 17]);
+    // Nor does it come back when it had been moved first.
+    let mut a = Arriving::new();
+    a.one(sent(mail("REQUEST", 20, "RECURRENCE-ID:20261016T140000Z\r\n"), 30));
+    a.one(off());
+    assert!(a.events().is_empty());
+    a.one(sent(mail("REQUEST", 15, series), 0));
+    assert_eq!(days(&a), [15, 17]);
+    // Somebody else calls nothing off, and a series sent later has the day again.
+    let mut a = Arriving::new();
+    a.one(Message { from: Address::new("Eve", "eve@example.net"), ..off() });
+    a.one(sent(mail("REQUEST", 15, series), 0));
+    assert_eq!(days(&a), [15, 16, 17]);
+    let mut a = Arriving::new();
+    a.one(off());
+    a.one(sent(mail("REQUEST", 15, series), 90));
+    assert_eq!(days(&a), [15, 16, 17]);
+}
+
+#[test]
+fn an_invitation_is_taken_in_however_much_the_run_brought_elsewhere() {
+    let mut a = Arriving::new();
+    let filed = a.run("folder.new", json!({"name": "Filed", "account": a.account}))["id"].as_u64().unwrap();
+    let mut run = crate::cmd::account::SyncTotals::default();
+    let piece = a.result(vec![mail("REQUEST", 15, "")], true);
+    crate::cmd::account::apply_sync_part(&mut a.s, &mut run, piece).unwrap();
+    let mut rest = a.result((0..arriving::MAX_LOOKED_AT).map(|_| of_dentist(mail("REQUEST", 22, ""))).collect(), false);
+    rest.folders[0].id = Some(filed);
+    (rest.folders[0].remote, rest.folders[0].kind) = ("Filed".into(), FolderKind::Custom);
+    crate::cmd::account::apply_sync_part(&mut a.s, &mut run, rest).unwrap();
+    assert_eq!(a.s.mailbox.messages.values().filter(|m| m.folder == filed).count(), arriving::MAX_LOOKED_AT);
+    assert_eq!(days(&a), [15]);
+}

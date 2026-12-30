@@ -15,7 +15,7 @@ use mailcraft_model::{Response, ShowAs, auth_results};
 use super::*;
 
 /// How many of the account's newest messages with a calendar part are looked at for a meeting's invitation,
-/// and so how many meetings a run puts on the calendar at most.
+/// and how many new ones of the Inbox, and so how many meetings a run puts on the calendar at most.
 pub(super) const MAX_LOOKED_AT: usize = 200;
 
 /// Take the invitations, updates and cancellations among the new messages `ids` a whole run brought
@@ -36,19 +36,35 @@ pub(crate) fn take_in_arriving(s: &mut Session, account: Id, ids: &[Id]) {
     // may bring an invitation that was changed or called off by a message that came before it.
     let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox);
     let genuine = |m: &Message| read(s, &json!({"message": m.id})).ok().filter(|invitation| is_genuine(s, invitation, &invitation.event));
-    let mut known: Vec<(Timestamp, Invitation)> =
-        carrying(s, account).take(MAX_LOOKED_AT).filter_map(|m| genuine(m).map(|invitation| (m.date, invitation))).collect();
-    known.sort_by_key(|(sent, invitation)| (*sent, invitation.message));
     let in_inbox = |id: &Id| s.mailbox.message(*id).is_some_and(|m| Some(m.folder) == inbox);
     let new: HashSet<Id> = ids.iter().copied().filter(in_inbox).collect();
-    let latest = |(sent, invitation): &&(Timestamp, Invitation)| {
-        !known.iter().any(|(at, other)| (other.sequence, *at) > (invitation.sequence, *sent) && overrides(other, invitation))
-    };
+    // (As many of the new ones for themselves: the run may have filled another folder after them.)
+    let arrived = carrying(s, account).filter(|m| new.contains(&m.id)).take(MAX_LOOKED_AT);
+    let others = carrying(s, account).filter(|m| !new.contains(&m.id)).take(MAX_LOOKED_AT);
+    let mut known: Vec<(Timestamp, Invitation)> = arrived.chain(others).filter_map(|m| genuine(m).map(|invitation| (m.date, invitation))).collect();
+    known.sort_by_key(|(sent, invitation)| (*sent, invitation.message));
+    let later = |(at, other): &(Timestamp, Invitation), (sent, than): &(Timestamp, Invitation)| (other.sequence, *at) > (than.sequence, *sent);
+    let latest = |one: &&(Timestamp, Invitation)| !known.iter().any(|other| later(other, one) && overrides(&other.1, &one.1));
     let mut changed = false;
-    for (_, invitation) in known.iter().filter(|(_, invitation)| new.contains(&invitation.message)).filter(latest) {
-        match take_in(s, &owner, invitation) {
-            Ok(did) => changed |= did,
-            Err(e) => log::debug!("message {}: its meeting isn't put on the calendar ({e})", invitation.message),
+    let mut take = |invitation: &Invitation| {
+        let did = take_in(s, &owner, invitation).unwrap_or_else(|e| {
+            log::debug!("message {}: its meeting isn't put on the calendar ({e})", invitation.message);
+            false
+        });
+        changed |= did;
+        did
+    };
+    for one in known.iter().filter(|(_, invitation)| new.contains(&invitation.message)).filter(latest) {
+        if !take(&one.1) || one.1.method != "REQUEST" || one.1.instance.is_some() {
+            continue;
+        }
+        // A day of the series may have been called off by a message that came before it.
+        let day_off = |other: &&(Timestamp, Invitation)| {
+            let of_it = other.1.event.uid == one.1.event.uid && same_organizer(&other.1.event, &one.1.event);
+            other.1.method == "CANCEL" && other.1.instance.is_some() && of_it && later(other, one)
+        };
+        for (_, cancelled) in known.iter().filter(day_off).filter(latest) {
+            take(cancelled);
         }
     }
     if changed {
