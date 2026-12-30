@@ -140,6 +140,7 @@ use serde_json::{Map, Value};
 
 use self::message::{Marks, claims};
 use crate::connection::{busy_seconds, unusable};
+use crate::session::unsigned_int;
 use crate::{
     ApiRequest, ApiResponse, BuildError, CAPABILITY_CORE, CAPABILITY_MAIL, CAPABILITY_SUBMISSION, CallFailure, CallId, Connection, EncryptedBodies,
     Error, Failure, HttpExchange, Id, Redactor, TransportError, Unusable,
@@ -538,14 +539,14 @@ impl<'a, H: HttpExchange> Run<'a, H> {
         let client = self.connection.client();
         let session = client.session();
         let of_account = |capability: &str| session.account(client.account_id()).and_then(|a| a.capability(capability));
-        let upload = session.capability(CAPABILITY_CORE).and_then(|says| says.get("maxSizeUpload")).and_then(Value::as_u64);
+        let upload = session.capability(CAPABILITY_CORE).and_then(|says| says.get("maxSizeUpload")).and_then(unsigned_int);
         // (RFC 8621 §1.3.2: the extension's EHLO name, and its arguments as strings.)
         let submission = of_account(CAPABILITY_SUBMISSION)
             .and_then(|says| says.get("submissionExtensions")?.as_object()?.iter().find(|(name, _)| name.eq_ignore_ascii_case("SIZE")))
-            .and_then(|(_, args)| args.get(0)?.as_str()?.trim().parse::<u64>().ok())
-            // (0 is SMTP's way to name no limit, RFC 1870; and what nothing can mean is none either.)
-            .filter(|most| *most >= LEAST_LIMIT);
-        let files = of_account(CAPABILITY_MAIL).and_then(|says| says.get("maxSizeAttachmentsPerEmail")).and_then(Value::as_u64);
+            .and_then(|(_, args)| args.get(0)?.as_str()?.trim().parse::<u64>().ok());
+        // (0 is SMTP's way to name no limit, RFC 1870; and what nothing can mean is none either.)
+        let message = upload.into_iter().chain(submission).filter(|most| *most >= LEAST_LIMIT).min();
+        let files = of_account(CAPABILITY_MAIL).and_then(|says| says.get("maxSizeAttachmentsPerEmail")).and_then(unsigned_int);
         // (The account as the mailbox names it: the word is of its session and address.)
         let account = Account {
             kind: AccountKind::Jmap,
@@ -553,7 +554,7 @@ impl<'a, H: HttpExchange> Run<'a, H> {
             jmap: Some(JmapServer { session: self.request.session.clone(), bearer: self.request.bearer }),
             ..Default::default()
         };
-        SendLimit::said(&account, upload.into_iter().chain(submission).min(), files, mailcraft_time::now())
+        SendLimit::said(&account, message, files, mailcraft_time::now())
     }
 
     /// What `error` says, fit for a line: no credential and no address in it.

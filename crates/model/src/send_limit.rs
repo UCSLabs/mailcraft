@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Account, AccountKind, Id, Mailbox, OAuthProvider};
 
-/// The least a limit is believed at: every SMTP server has to take a message of 64K octets
+/// The least a limit of a whole message is believed at: every SMTP server has to take a message of 64K octets
 /// (RFC 5321 §4.5.3.1.7), so a server that says less (or 0, "no limit named") has said nothing.
 pub const LEAST_LIMIT: u64 = 64 * 1024;
 /// The most a limit is kept at.
@@ -58,12 +58,17 @@ fn believed(said: Option<u64>) -> Option<u64> {
     said.filter(|n| *n >= LEAST_LIMIT).map(|n| n.min(MOST_LIMIT))
 }
 
+/// The same of what the files of a message may come to, which has no least but 0.
+fn believed_of_files(said: Option<u64>) -> Option<u64> {
+    said.filter(|n| *n > 0).map(|n| n.min(MOST_LIMIT))
+}
+
 impl SendLimit {
     /// What the server `account` sends through said now, `at`: the largest message, and the most
     /// its files may come to. `None` for an account that has no such server.
     pub fn said(account: &Account, message: Option<u64>, attachments: Option<u64>, at: i64) -> Option<SendLimit> {
         let (server, user) = account.sending_place()?;
-        Some(SendLimit { server, user, message: believed(message), attachments: believed(attachments), said_at: at })
+        Some(SendLimit { server, user, message: believed(message), attachments: believed_of_files(attachments), said_at: at })
     }
 
     /// Whether it says the same of the same place, whenever it was said.
@@ -133,7 +138,7 @@ impl Account {
             self.send_limit = None;
         }
         if let Some(said) = self.send_limit.as_mut() {
-            (said.message, said.attachments) = (believed(said.message), believed(said.attachments));
+            (said.message, said.attachments) = (believed(said.message), believed_of_files(said.attachments));
         }
     }
 }

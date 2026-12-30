@@ -77,7 +77,7 @@ const OBJECTS_IN_SET: LimitRule = LimitRule { name: "maxObjectsInSet", default: 
 ///
 /// A whole number above the UnsignedInt range is read as the largest value, so that an absurdly large limit
 /// is capped like any other large one rather than replaced by the default.
-fn unsigned_int(value: &Value) -> Option<u64> {
+pub(crate) fn unsigned_int(value: &Value) -> Option<u64> {
     let number = value.as_number()?;
     if let Some(whole) = number.as_u64() {
         return Some(whole.min(MAX_UNSIGNED_INT));

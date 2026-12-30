@@ -55,38 +55,47 @@ pub struct OverLimit {
 /// How large each file was found to be as it is sent, so that a large attached message is read
 /// through once and not at every letter typed. It keeps no file in memory.
 #[derive(Debug, Default)]
-pub struct FileSizes(Vec<(Weak<Vec<u8>>, String, u64)>);
+pub struct FileSizes(Vec<FileSize>);
+
+/// One of [`FileSizes`]: a file, and its size in a message that will be signed or won't.
+#[derive(Debug)]
+struct FileSize {
+    data: Weak<Vec<u8>>,
+    mime: String,
+    signing: bool,
+    size: u64,
+}
 
 impl FileSizes {
-    fn of(&mut self, file: &Attachment) -> u64 {
-        let known = |(data, mime, _): &&(Weak<Vec<u8>>, String, u64)| std::ptr::eq(data.as_ptr(), Arc::as_ptr(&file.data)) && *mime == file.mime;
+    fn of(&mut self, file: &Attachment, signing: bool) -> u64 {
+        let known = |k: &&FileSize| std::ptr::eq(k.data.as_ptr(), Arc::as_ptr(&file.data)) && k.mime == file.mime && k.signing == signing;
         // (A file that is not in memory is measured by its length alone: nothing to read through.)
-        if let Some((_, _, size)) = self.0.iter().find(known).filter(|_| !file.data.is_empty()) {
-            return *size;
+        if let Some(known) = self.0.iter().find(known).filter(|_| !file.data.is_empty()) {
+            return known.size;
         }
-        let size = mailcraft_mime::attachment_content_size(&file.mime, &file.data, file.size() as u64);
+        let size = mailcraft_mime::attachment_content_size(&file.mime, &file.data, file.size() as u64, signing);
         if !file.data.is_empty() {
-            self.0.push((Arc::downgrade(&file.data), file.mime.clone(), size));
+            self.0.push(FileSize { data: Arc::downgrade(&file.data), mime: file.mime.clone(), signing, size });
         }
         size
     }
 
     /// Forget the files nothing holds any more.
     fn tidy(&mut self) {
-        self.0.retain(|(data, _, _)| data.strong_count() > 0);
+        self.0.retain(|known| known.data.strong_count() > 0);
     }
 }
 
 /// How many octets `message` is as it is sent: written without its files' bytes, which are counted
 /// as they will be encoded.
-fn sent_size(message: Message, sizes: &mut FileSizes) -> u64 {
+fn sent_size(message: Message, sizes: &mut FileSizes, signing: bool) -> u64 {
     let mut files = 0u64;
     let attachments = message.attachments.into_iter().map(|a| {
         // (An invitation's calendar is written as a form of the text, by what is in it.)
         if a.inline && a.is_calendar() {
             return a;
         }
-        files = files.saturating_add(sizes.of(&a));
+        files = files.saturating_add(sizes.of(&a, signing));
         Attachment { data: Arc::default(), kept: None, ..a }
     });
     let attachments = attachments.collect();
@@ -121,6 +130,8 @@ pub fn over_limit(s: &Session, c: &Compose, sizes: &mut FileSizes) -> OverLimit 
     }
     let Some(message) = super::compose::to_measure(s, c) else { return none() };
     sizes.tidy();
+    // (An attached message may have to go in base64 then.)
+    let signing = s.mailbox.account(account).is_some_and(|a| a.signing.signs(c.sign));
     let encrypted = match will_encrypt(s, c) {
         Will::Encrypted { to, .. } => Some(to.format),
         _ => None,
@@ -128,11 +139,11 @@ pub fn over_limit(s: &Session, c: &Compose, sizes: &mut FileSizes) -> OverLimit 
     let sent = |size: u64| encrypted.map_or(size, |format| encrypted_size(format, size));
     // (What a server says of files is of files it can see: encrypted, there are none.)
     let files_limit = limits.attachments.filter(|_| encrypted.is_none());
-    let each: Vec<(u64, u64)> = c.attachments.iter().map(|a| (sizes.of(a), a.size() as u64)).collect();
+    let each: Vec<(u64, u64)> = c.attachments.iter().map(|a| (sizes.of(a, signing), a.size() as u64)).collect();
     let files: Vec<Option<Over>> =
         each.iter().map(|(encoded, raw)| Over::of(sent(*encoded), limits.message).or_else(|| Over::of(*raw, files_limit))).collect();
     let raw_whole = message.attachments.iter().fold(0u64, |sum, a| sum.saturating_add(a.size() as u64));
-    let whole = sent_size(message, sizes);
+    let whole = sent_size(message, sizes, signing);
     // Without the files that are marked themselves.
     let (mut encoded_out, mut raw_out) = (0u64, 0u64);
     for ((encoded, raw), _) in each.iter().zip(&files).filter(|(_, over)| over.is_some()) {

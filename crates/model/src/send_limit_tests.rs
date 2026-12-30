@@ -71,6 +71,10 @@ fn a_value_no_server_can_mean_is_none() {
     for (value, kept) in [(0, None), (1, None), (LEAST_LIMIT - 1, None), (LEAST_LIMIT, Some(LEAST_LIMIT)), (u64::MAX, Some(MOST_LIMIT))] {
         assert_eq!(said(&a, value).message, kept, "{value}");
     }
+    // (What its files may come to can be less than the least message.)
+    for (value, kept) in [(0, None), (32 * 1024, Some(32 * 1024)), (u64::MAX, Some(MOST_LIMIT))] {
+        assert_eq!(SendLimit::said(&a, None, Some(value), 100).unwrap().attachments, kept, "{value}");
+    }
     // Nor is one a file says.
     let mut b = a.clone();
     b.send_limit = Some(SendLimit { message: Some(3), attachments: Some(u64::MAX), ..said(&a, MB) });

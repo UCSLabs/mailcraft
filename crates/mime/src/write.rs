@@ -409,8 +409,7 @@ fn attachment_part(attachment: &Attachment, signing: bool) -> Part {
     let mut name = clean(&attachment.name);
     // RFC 2046 allows no base64 for an attached message: it goes as it is when it is clean 7-bit
     // text. Bodies are always written 7-bit, so one with 8-bit bytes is base64 all the same.
-    let as_it_is =
-        is_seven_bit_message(&attachment.data) && !(signing && String::from_utf8_lossy(&attachment.data).split("\r\n").any(changes_on_the_way));
+    let as_it_is = goes_as_it_is(&attachment.data, signing);
     // Signed, an attached message that has to be base64 (a server on the way might change it as it
     // is) goes as a file instead (#30), which base64 is allowed for: a strict reader would refuse
     // `message/rfc822` in base64.
@@ -443,12 +442,18 @@ fn attachment_part(attachment: &Attachment, signing: bool) -> Part {
     Part { fields, content }
 }
 
-/// How many octets the content of an attachment of `len` bytes is in a message ([`write()`]),
-/// without encoding it: base64 and its line ends, or the bytes themselves for an attached message
+/// Whether an attached message goes in a message as it is rather than in base64: clean 7-bit text,
+/// and, `signing`, nothing in it that a server on the way might change.
+fn goes_as_it_is(data: &[u8], signing: bool) -> bool {
+    is_seven_bit_message(data) && !(signing && String::from_utf8_lossy(data).split("\r\n").any(changes_on_the_way))
+}
+
+/// How many octets the content of an attachment of `len` bytes is in a message ([`write()`]), one
+/// that will be signed when `signing`, without encoding it: base64 and its line ends, or the bytes themselves for an attached message
 /// that goes as it is. `data` is what is in memory of it (an attached message that isn't is taken
 /// to go as it is). The part's own header fields are not counted.
-pub fn attachment_content_size(mime: &str, data: &[u8], len: u64) -> u64 {
-    if media::safe_media_type(mime) == "message/rfc822" && is_seven_bit_message(data) { len } else { transfer::base64_lines_len(len) }
+pub fn attachment_content_size(mime: &str, data: &[u8], len: u64, signing: bool) -> u64 {
+    if media::safe_media_type(mime) == "message/rfc822" && goes_as_it_is(data, signing) { len } else { transfer::base64_lines_len(len) }
 }
 
 /// How many octets `len` of them are once a whole message is Encrypted into base64.

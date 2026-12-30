@@ -271,6 +271,23 @@ fn undo_neither_brings_back_nor_loses_what_the_server_said() {
     assert_eq!(known(&s, id), Some(20 * MB as u64));
 }
 
+/// An attached message a server on the way might change goes in base64 in a signed message, and
+/// turning Sign on or off is seen, whatever was found before.
+#[test]
+fn an_attached_message_is_measured_as_the_signed_message_carries_it() {
+    let (mut s, id) = session();
+    says(&mut s, id, 100 * KB);
+    write(&mut s, id, &[]);
+    let eml = "From: Kit <kit@example.net>\r\nSubject: Rota\r\n\r\n".to_string() + &"From here on, a line. \r\n".repeat(90 * KB / 24);
+    attach(&mut s, Attachment::new("rota.eml", "message/rfc822", eml.into_bytes()));
+    let mut sizes = FileSizes::default();
+    for (sign, over) in [(false, false), (true, true), (false, false)] {
+        s.compose.as_mut().unwrap().sign = Some(sign);
+        let found = over_limit(&s, s.compose.as_ref().unwrap(), &mut sizes);
+        assert_eq!(found.files[0].is_some(), over, "signed: {sign}");
+    }
+}
+
 #[test]
 fn a_file_found_before_is_not_read_through_again_and_is_not_held() {
     let mut sizes = FileSizes::default();

@@ -50,6 +50,9 @@ fn the_smallest_size_the_session_states_is_the_messages() {
         assert_eq!(limits(said(submission(args.clone()))), (Some(40_000_000), None), "{args}");
     }
     assert_eq!(limits(said(|d| d.max_upload = 3)), (None, None));
+    // Nor does it hide the one that means something.
+    let both = |d: &mut Data| (d.submission, d.max_upload, d.submission_size) = (true, 3, Some(json!(["35882577"])));
+    assert_eq!(limits(said(both)), (Some(35_882_577), None));
     assert_eq!(limits(said(|d| d.max_attachments = Some(50_000_000))).1, Some(50_000_000));
 }
 

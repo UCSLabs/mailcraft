@@ -35,6 +35,10 @@ pub(super) fn now(app: &mut MailApp) -> OverLimit {
     for a in &c.attachments {
         (std::sync::Arc::as_ptr(&a.data) as usize, a.size(), &a.name, &a.mime).hash(&mut hasher);
     }
+    // (A picture in the text can change under it: a GIF that has come down takes its still's place.)
+    for p in &c.pictures {
+        (std::sync::Arc::as_ptr(&p.data) as usize, p.data.len(), &p.mime, p.id).hash(&mut hasher);
+    }
     let of = hasher.finish();
     let id = c.id;
     if let Some(kept) = app.over_limits.get(&id).filter(|kept| kept.of == of) {
