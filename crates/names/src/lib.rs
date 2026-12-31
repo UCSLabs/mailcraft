@@ -92,9 +92,9 @@ pub fn is_joiner(c: char) -> bool {
 }
 
 /// Whether `c` goes with any letter it stands after, as one letter with it (a grapheme cluster,
-/// Unicode's UAX #29): an accent or a vowel sign written as a character of its own, in any script.
-/// Not what goes only with some characters: the last part of a Korean syllable (U+11A8), the
-/// second half of a flag. So this doesn't say where a text may be cut.
+/// Unicode's UAX #29): an accent or a vowel sign written as a character of its own. Not what goes
+/// only with some characters: the vowel and the last part of a Korean syllable (U+1161, U+11A8),
+/// the second half of a flag. So this doesn't say where a text may be cut.
 pub fn extends_a_letter(c: char) -> bool {
     !c.is_ascii() && !c.is_control() && ['a', c].iter().collect::<String>().graphemes(true).count() == 1
 }

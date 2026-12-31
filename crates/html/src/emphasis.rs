@@ -73,7 +73,7 @@ fn tokens(spans: &[Span]) -> Vec<Token> {
             found.push(token);
         }
     };
-    let (mut offset, mut dot, mut before) = (0, None, None);
+    let (mut offset, mut dot, mut in_word) = (0, None, false);
     for span in spans {
         for (at, c) in span.text.char_indices() {
             let here = offset + at;
@@ -87,10 +87,10 @@ fn tokens(spans: &[Span]) -> Vec<Token> {
                 token.dot = dot.or(token.dot);
             }
             token.marked |= is_mark(c);
-            if token.address.is_none() && span.link.is_none() && begins_an_address(&span.text, at) && !before.is_some_and(continues_a_word) {
+            if token.address.is_none() && span.link.is_none() && begins_an_address(&span.text, at) && !in_word {
                 token.address = Some(here);
             }
-            before = Some(c);
+            in_word = ends_in_a_word(in_word, c);
         }
         offset += span.text.len();
     }
@@ -105,9 +105,16 @@ fn begins_an_address(text: &str, at: usize) -> bool {
     ["https://", "http://", "www."].iter().any(|p| rest.get(..p.len()).is_some_and(|r| r.eq_ignore_ascii_case(p.as_bytes())))
 }
 
-/// Whether `c` is part of a word, an accent written as a character of its own included, in any script.
+/// Whether `c`, after a mark, would be part of a word, or go with the mark as an accent does.
 fn continues_a_word(c: char) -> bool {
     c.is_alphanumeric() || extends_a_letter(c)
+}
+
+/// Whether what ends with `c` ends inside a word, when what stands before `c` does or not (`in_word`):
+/// an accent written as a character of its own goes on with a word, in any script, and what an emoji is
+/// followed by (its variation selector, its skin tone) begins none.
+fn ends_in_a_word(in_word: bool, c: char) -> bool {
+    c.is_alphanumeric() || (in_word && extends_a_letter(c))
 }
 
 fn is_mark(c: char) -> bool {
@@ -165,12 +172,13 @@ fn emphasised(spans: &[Span], left: &mut usize) -> Option<Vec<Span>> {
 /// The marks of a paragraph, in order. One inside a link is a letter of the address.
 fn marks(spans: &[Span]) -> Vec<Mark> {
     let mut found = Vec::new();
-    let mut before: Option<char> = None;
+    let (mut before, mut in_word): (Option<char>, bool) = (None, false);
     let (mut offset, mut letters, mut words) = (0, 0, 0);
     let mut tokens = tokens(spans).into_iter().peekable();
     for (n, span) in spans.iter().enumerate() {
         if span.link.is_some() {
             before = span.text.chars().next_back().or(before);
+            in_word = span.text.chars().fold(in_word, ends_in_a_word);
             offset += span.text.len();
             letters += span.text.chars().count();
             words += 1;
@@ -182,7 +190,7 @@ fn marks(spans: &[Span]) -> Vec<Mark> {
                 while tokens.next_if(|t| t.end <= here).is_some() {}
                 let token = tokens.peek().filter(|t| t.start <= here);
                 if token.is_some_and(|t| t.address.is_some_and(|from| from < here)) {
-                    (before, letters, words) = (Some(c), letters + 1, words + 1);
+                    (before, in_word, letters, words) = (Some(c), false, letters + 1, words + 1);
                     continue;
                 }
                 let next = spans.get(n + 1).and_then(|s| s.text.chars().next());
@@ -194,8 +202,7 @@ fn marks(spans: &[Span]) -> Vec<Mark> {
                     letters,
                     words,
                     star: c == '*',
-                    opens: before.is_none_or(|b| b != c && !continues_a_word(b) && !closes_a_word(b))
-                        && after.is_some_and(|a| a != c && !a.is_whitespace()),
+                    opens: !in_word && before.is_none_or(|b| b != c && !closes_a_word(b)) && after.is_some_and(|a| a != c && !a.is_whitespace()),
                     closes: before.is_some_and(|b| b != c && !b.is_whitespace())
                         && after.is_none_or(|a| a != c && !continues_a_word(a) && !opens_a_word(a))
                         && !token.is_some_and(|t| t.dot.is_some_and(|dot| dot > here)),
@@ -203,7 +210,7 @@ fn marks(spans: &[Span]) -> Vec<Mark> {
             } else if !c.is_whitespace() {
                 words += 1;
             }
-            before = Some(c);
+            (before, in_word) = (Some(c), ends_in_a_word(in_word, c));
             letters += 1;
         }
         offset += span.text.len();

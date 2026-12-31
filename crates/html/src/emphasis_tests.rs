@@ -32,6 +32,10 @@ fn marked_words_are_bold_and_italic() {
         ("*Überschrift*: שלום *דנה*", "<b>Überschrift</b>: שלום <b>דנה</b>"),
         ("> *quoted*", "<b>quoted</b>"),
         ("a * b, then *c*", "a * b, then <b>c</b>"),
+        // An emoji with its variation selector or skin tone is no word the mark stands inside.
+        ("\u{2764}\u{fe0f}*Important*", "\u{2764}\u{fe0f}<b>Important</b>"),
+        ("\u{1f44b}\u{1f3fd}_hello_", "\u{1f44b}\u{1f3fd}<i>hello</i>"),
+        ("\u{1f468}\u{200d}\u{1f469}*both*", "\u{1f468}\u{200d}\u{1f469}<b>both</b>"),
     ] {
         assert_eq!(drawn(text), want, "{text:?}");
     }
