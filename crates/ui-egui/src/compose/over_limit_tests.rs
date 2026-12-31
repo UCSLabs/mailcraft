@@ -103,6 +103,23 @@ fn a_limit_of_the_files_alone_says_their_own_size() {
     assert!(h.query_all_by_label_contains(label).next().is_some());
 }
 
+/// The text goes with the files, and what it comes to isn't said by how many characters it has.
+#[test]
+fn a_text_of_the_same_length_that_takes_more_room_counts() {
+    let mut h = window("view.mail");
+    writing(&mut h, None, &[]);
+    let app = h.state_mut();
+    app.session.compose.as_mut().unwrap().attachments.push(Attachment::new("plan.bin", "application/octet-stream", vec![7; 1000]));
+    let account = app.session.compose.as_ref().unwrap().account;
+    let said = SendLimit::said(app.session.mailbox.account(account).unwrap(), Some(64 * 1024), None, 200).unwrap();
+    mailcraft_engine::cmd::send_limit::note(&mut app.session, account, said);
+    for (letter, over) in [("a", false), ("\u{e9}", true), ("a", false)] {
+        h.state_mut().run("compose.set", json!({"body": vec![letter.repeat(100); 200].join("\n")})).unwrap();
+        h.run_steps(3);
+        assert_eq!(marked(&h, 1), (vec![false], over), "{letter}");
+    }
+}
+
 #[test]
 fn files_over_it_together_have_one_box_round_them() {
     let mut h = window("view.mail");

@@ -30,7 +30,7 @@ pub(crate) struct Kept {
 pub(super) fn now(app: &mut MailApp) -> OverLimit {
     let Some(c) = app.session.compose.as_ref() else { return OverLimit::default() };
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    (app.session.rev(), c.account, &c.from, c.format, c.body.text().len()).hash(&mut hasher);
+    (app.session.rev(), c.account, &c.from, c.format, c.body.text()).hash(&mut hasher);
     (&c.to, &c.cc, &c.bcc, &c.subject, c.sign, c.encrypt, c.quote.is_some()).hash(&mut hasher);
     for a in &c.attachments {
         (std::sync::Arc::as_ptr(&a.data) as usize, a.size(), &a.name, &a.mime).hash(&mut hasher);
