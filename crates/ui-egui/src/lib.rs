@@ -7230,6 +7230,10 @@ impl MailApp {
     /// [`MailApp::keep_sync_problems`] for problems a host told as texts. One that an earlier run (or
     /// another part of this one) said too is there once, as the newest (#3546).
     fn keep_said_problems(&mut self, account: Id, problems: Vec<mailcraft_i18n::Text>) {
+        // (As most pieces of a run have it: nothing to look for among the lines.)
+        if problems.is_empty() {
+            return;
+        }
         let problems: Vec<mailcraft_i18n::Text> = problems.into_iter().map(bounded_problem).collect();
         // (Two of one run stay two: they are of two messages, say.)
         if let Some((.., lines)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == account) {
