@@ -101,9 +101,11 @@ pub fn contact_for(s: &mut Session, m: &Message, contact: Option<Id>) -> Result<
         (None, _) => return Err(bad("more than one contact goes by the sender's name: name one with `contact`")),
     };
     let c = s.mailbox.contact(id).ok_or_else(|| fail("the contact is gone"))?;
-    // Kept beside the contact (or marked while on its way to its server): room for it there.
+    // Kept beside the contact (or marked while on its way to its server): room for it there. One on
+    // this computer that takes the address itself needs none.
     let kept = &s.mailbox.known_aliases;
-    if kept.len() >= KnownAlias::MAX || kept.iter().filter(|a| a.contact == c.id).count() >= KnownAlias::MAX_PER_CONTACT {
+    let is_noted = contacts_remote::home(&s.mailbox, c.folder).is_some() || !takes(&s.mailbox, c, address);
+    if is_noted && (kept.len() >= KnownAlias::MAX || kept.iter().filter(|a| a.contact == c.id).count() >= KnownAlias::MAX_PER_CONTACT) {
         return Err(fail("too many addresses are kept for your contacts on this computer"));
     }
     Ok(id)

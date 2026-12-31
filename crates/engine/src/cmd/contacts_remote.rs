@@ -993,6 +993,8 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
     }
     note_waiting(mailbox);
     merged.checked |= mailbox.contact_changes != queue;
+    // (An address of "It's them", #2959, that the server turned out to have already waits no more.)
+    merged.checked |= mailbox.settle_known_aliases();
     Ok(merged)
 }
 
@@ -1511,6 +1513,7 @@ pub(crate) fn drop_gone_folders(mailbox: &mut Mailbox, account: Id, listed: &[Jm
             );
         }
     }
+    mailbox.settle_known_aliases();
     (true, lines)
 }
 

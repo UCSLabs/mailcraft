@@ -8,7 +8,7 @@
 //! The people, hosts and addresses are invented.
 
 use mailcraft_model::sync::{FolderDelta, SyncResult};
-use mailcraft_model::{Address, FolderKind, Id, Message};
+use mailcraft_model::{Address, FolderKind, Id, KnownAlias, Message};
 use serde_json::json;
 
 use crate::agent::{Access, Class, Verdict, access, check};
@@ -487,6 +487,46 @@ fn a_change_the_server_takes_leaves_nothing_kept_here() {
     assert!(kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
 }
 
+/// So too when the answer was lost, or another device added it: the next read of the contact has it.
+#[test]
+fn a_contact_read_with_the_address_leaves_nothing_kept_here() {
+    let (mut s, a) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], &THREE[..1], true);
+    s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    // A read of what the server had before: the address is still on its way.
+    s.run("sync.applyContacts", &json!({"download": ana_there(a, &THREE[..1], true, 1)})).unwrap();
+    assert_eq!(beside(&s), [("ana.example@work.example".to_string(), true)]);
+    let mut there = ana_there(a, &[THREE[0], "ana.example@work.example"], true, 2);
+    there.contacts[0].emails[1].label = "other".into();
+    s.run("sync.applyContacts", &json!({"download": there})).unwrap();
+    assert!(s.mailbox.contact_changes.is_empty(), "{:?}", s.mailbox.contact_changes);
+    assert!(s.mailbox.known_aliases.is_empty(), "{:?}", s.mailbox.known_aliases);
+    assert!(!kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+}
+
+/// The most that is kept beside contacts holds back only what would be kept there: a contact on
+/// this computer takes the address itself.
+#[test]
+fn a_contact_that_takes_the_address_itself_needs_no_room_beside_contacts() {
+    let full = |s: &mut Session, contact: Id| {
+        s.mailbox.known_aliases = (0..KnownAlias::MAX).map(|n| KnownAlias { contact, address: format!("a{n}@old.example"), sent: false }).collect();
+    };
+    let mut s = session(vec![mail("Ana Example", "ana@new.example", "Monday")]);
+    let ana = contact(&s, "Ana Example").id;
+    full(&mut s, ana);
+    let said = s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    assert_eq!(said, json!({"contact": ana, "address": "ana@new.example", "kept": false}));
+    assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org", "ana@new.example"]);
+    assert_eq!(s.mailbox.known_aliases.len(), KnownAlias::MAX);
+    // One of a server's needs the room, whether it has a place for the address or not.
+    for emails in [&THREE[..], &THREE[..1]] {
+        let (mut s, _) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], emails, true);
+        let ana = contact(&s, "Ana Example").id;
+        full(&mut s, ana);
+        let refused = s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap_err();
+        assert_eq!(refused.to_string(), "too many addresses are kept for your contacts on this computer");
+    }
+}
+
 /// Deleting the contact takes what is kept beside it with it; undoing that brings both back.
 #[test]
 fn deleting_the_contact_drops_what_is_kept_beside_it() {
@@ -720,4 +760,29 @@ fn an_agents_undo_or_redo_brings_back_no_address_kept_beside_a_contact() {
     agents(&mut s, "edit.undo").unwrap();
     agents(&mut s, "edit.redo").unwrap();
     assert_eq!(beside(&s), kept);
+}
+
+/// Nor when the same address is kept beside somebody else: what was taken from this contact stays
+/// taken. One that the step only moved to another contact goes back with it.
+#[test]
+fn an_agents_undo_gives_a_contact_no_address_that_is_only_another_ones() {
+    let (mut s, _) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], &THREE, true);
+    s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    let ana = contact(&s, "Ana Example").id;
+    let bo = s.run("people.new", &json!({"displayName": "Bo Example", "email": "bo@example.org"})).unwrap()["id"].as_u64().unwrap();
+    s.mailbox.known_aliases.push(KnownAlias { contact: bo, address: "Ana.Example@work.example".into(), sent: false });
+    s.run("people.removeKeptAddress", &json!({"id": ana, "address": "ana.example@work.example"})).unwrap();
+    s.agent = Some(vec![Class::Send, Class::Delete, Class::Accounts, Class::Mailbox, Class::Settings, Class::Input]);
+    let refused = s.run("edit.undo", &json!({})).unwrap_err();
+    assert_eq!(refused.to_string(), "only the owner says that an address is someone's, in the window");
+    assert!(beside(&s).is_empty());
+    s.agent = None;
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(beside(&s).len(), 1);
+    // A move gives the contact a new id: its undo gives nobody an address they hadn't.
+    let moved = s.run("people.moveToFolder", &json!({"ids": [ana], "folder": 0})).unwrap()["moved"][0]["id"].as_u64().unwrap();
+    assert!(s.mailbox.kept_aliases(moved).count() == 1 && s.mailbox.kept_aliases(ana).count() == 0);
+    s.agent = Some(vec![Class::Send, Class::Delete, Class::Accounts, Class::Mailbox, Class::Settings, Class::Input]);
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.mailbox.kept_aliases(ana).count(), 1);
 }
