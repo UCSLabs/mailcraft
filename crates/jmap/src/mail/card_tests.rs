@@ -188,6 +188,16 @@ fn a_label_of_the_owners_own_comes_back_as_it_was_typed() {
     }
 }
 
+/// A contact copied from an Exchange server has its word for work: on a card that is the context.
+#[test]
+fn an_exchange_servers_business_is_work_on_a_card() {
+    let server = ada();
+    let mut values = read(&server).unwrap();
+    values.phones[0].label = mailcraft_model::contact_sync::ews_phone_label("BusinessPhone").into();
+    let p = patch(&server, &values, &[ContactField::Phones].into());
+    assert_eq!((p["phones"]["p1"]["contexts"]["work"].clone(), p["phones"]["p1"].get("label")), (json!(true), None));
+}
+
 #[test]
 fn entries_past_those_read_are_kept_by_a_change_of_the_rest() {
     let mut server = ada();
