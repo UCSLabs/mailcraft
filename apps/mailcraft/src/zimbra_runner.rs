@@ -188,7 +188,7 @@ pub(crate) fn run_mail(job: ZimbraJob, wake: &egui::Context) -> Receiver<ZimbraM
         let transport = Transport::new(&request.trusted);
         let credentials = credentials(&secret, code.as_ref(), trusted.as_ref(), session.as_ref());
         // The trust the sign-in brought is in the slot before any piece, so that the window finds it
-        // with the last one.
+        // with the next one.
         let account = request.account;
         let sent_trusted = trusted.is_some();
         let sent_device = trusted.as_ref().map(|(_, device)| device.len()).unwrap_or(0);

@@ -72,9 +72,7 @@ pub struct Fetching {
     pub(crate) cancel: Arc<AtomicBool>,
     /// For the status bar: how many are fetched of how many, while some aren't.
     pub(crate) progress: String,
-    /// Sign-in tokens a Zimbra fetch under way signed in afresh, to pick up when its answer
-    /// comes: the account's id and where the host put it.
-    /// Slot a Zimbra fetch puts what its sign-in brought back in, and the account that
+    /// Slots a Zimbra fetch puts what its sign-in brought back in, and the account that
     /// sign-in went for: session token (and its lifetime) plus a rolled trusted-device token.
     pub(crate) zimbra_slots: Vec<(Id, crate::zimbra_mail::SessionSlot, crate::zimbra_mail::TrustSlot, mailcraft_model::Account)>,
     /// What the background brought that isn't taken in yet, under which opening: taken in a few
@@ -107,8 +105,8 @@ impl Fetching {
         self.background = None;
         self.leftover = None;
         self.with.clear();
-        self.progress.clear();
         self.zimbra_slots.clear();
+        self.progress.clear();
     }
 }
 

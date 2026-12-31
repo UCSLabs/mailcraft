@@ -1513,6 +1513,28 @@ fn trusted() -> Credentials {
 }
 
 #[test]
+fn a_rolled_trusted_token_keeps_the_device_it_signed_in_with() {
+    // The server answers a sign-in that used the stored trusted device with the next token and
+    // no device id: the token then belongs to the device it signed in with, not an empty one.
+    let server = StandIn::new();
+    server.state.borrow_mut().two_factor = true;
+    server.state.borrow_mut().rolls_trust = true;
+    let (_, trust) = run_with(&server, &request(""), &trusted());
+    assert_eq!(trust.token.as_ref().map(|token| token.expose()), Some(ROLLED));
+    assert_eq!(trust.device, DEVICE);
+}
+
+#[test]
+fn a_trusted_token_with_no_device_is_not_kept_at_all() {
+    // The sign-in went with no device to roll the token onto: a device-less token can't stand
+    // in for one again, so it is dropped.
+    let server = StandIn::new();
+    server.state.borrow_mut().rolls_trust = true;
+    let (_, trust) = run_with(&server, &request(""), &Credentials::password(PASSWORD));
+    assert!(trust.token.is_none() && trust.device.is_empty());
+}
+
+#[test]
 fn a_trusted_device_is_given_back_and_no_longer_stands_in_for_a_code() {
     let server = Shown { server: StandIn::new(), shown: std::cell::RefCell::new(Vec::new()) };
     server.server.state.borrow_mut().two_factor = true;
