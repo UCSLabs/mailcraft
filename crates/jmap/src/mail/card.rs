@@ -386,7 +386,7 @@ fn addresses_rebuilt(server: &Value, wanted: &[PostalAddress]) -> Value {
         .map(|w| {
             if named(&w.key) {
                 // As read from the card, or as MailCraft wrote it there since.
-                let as_read = |said: String| said == w.read_as || said == as_written(&w.read_as);
+                let as_read = |said: String| said == w.read_as || said == as_written(&w.read_as) || said == as_written_before(&w.read_as);
                 had.iter().position(|(k, e)| **k == w.key && as_read(address_of(e).said()))
             } else {
                 None
@@ -419,7 +419,7 @@ fn addresses_rebuilt(server: &Value, wanted: &[PostalAddress]) -> Value {
 }
 
 /// What an address that reads as `said` ([`PostalAddress::said`]) reads as once MailCraft has
-/// written it to a card: the card's words for it (a label `Business` as the `work` context, one
+/// written it to a card: the card's words for it (a label `Work` as the `work` context, one
 /// with spaces around it trimmed, a street without them). For one MailCraft sent and the server
 /// took. Not what one read from a card says, whose own label member (`Home`, ` Office `) stays as
 /// it was: that is matched as read.
@@ -428,6 +428,18 @@ fn as_written(said: &str) -> String {
     let at = |i: usize| parts.get(i).copied().unwrap_or("").to_string();
     let a = PostalAddress { label: at(0), street: at(1), city: at(2), region: at(3), postal_code: at(4), country: at(5), ..Default::default() };
     address_of(&address_entry(&a)).said()
+}
+
+/// [`as_written`] of a MailCraft before #2980, which wrote the labels `Business` and `Private` as
+/// the contexts `work` and `private`: an address it sent is still found.
+fn as_written_before(said: &str) -> String {
+    let (label, rest) = said.split_once('\u{1f}').unwrap_or((said, ""));
+    let label = match label.trim().to_ascii_lowercase().as_str() {
+        "business" => "work",
+        "private" => "home",
+        _ => label,
+    };
+    as_written(&format!("{label}\u{1f}{rest}"))
 }
 
 /// The map property `property` as written: the entries of `server` that are not among those read
