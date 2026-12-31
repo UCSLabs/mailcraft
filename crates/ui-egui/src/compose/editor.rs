@@ -398,8 +398,6 @@ pub(crate) struct Layout {
     /// Paragraphs checked in the last paint, and squiggles drawn, for tests.
     spelling_checks: usize,
     spelling_marks: usize,
-    /// Grammar problems underlined in the last paint, for tests.
-    grammar_marks: usize,
     /// The scroll area's visible clip from the last paint, in screen coordinates.
     /// `None` until the body has been painted.
     visible: Option<Rect>,
@@ -1100,12 +1098,6 @@ pub(crate) fn spelling_marks(ctx: &egui::Context, app: &MailApp) -> usize {
     store(ctx, id(app)).lock().map_or(0, |layout| layout.spelling_marks)
 }
 
-/// Grammar problems the last paint underlined, for tests.
-#[cfg(test)]
-pub(crate) fn grammar_marks(ctx: &egui::Context, app: &MailApp) -> usize {
-    store(ctx, id(app)).lock().map_or(0, |layout| layout.grammar_marks)
-}
-
 /// Paragraphs the last paint sent to the spelling host, for tests.
 #[cfg(test)]
 pub(crate) fn spelling_checks(ctx: &egui::Context, app: &MailApp) -> usize {
@@ -1681,10 +1673,9 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 let host = app.services.spelling.as_deref()?;
                 Some(spelling::Suggestions::new(host, locale, issue, start, app.ui.custom_dictionary.as_slice()))
             })();
-            // Grammar's menu where spelling has nothing to say (a word may be both: spelling first).
+            // Grammar's items too: a word may be both, and then spelling's come first.
             st.grammar_menu = None;
-            if st.spelling_menu.is_none()
-                && which == Which::Message
+            if which == Which::Message
                 && let Some(pointer) = ui.input(|input| input.pointer.interact_pos())
                 && let Some(at) = layout.char_under(pointer - origin)
             {
@@ -1706,12 +1697,10 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         let (selected, plain) = now(app, which).map_or((false, false), |(sel, plain)| (!sel.is_empty(), plain));
         let mut grammar_chosen = None;
         crate::text_menu::body(&resp, selected, takes, plain, |ui| {
-            if let Some(menu) = st.grammar_menu.as_ref() {
-                grammar_chosen = crate::grammar::show_menu(menu, ui);
-            }
             let spelling = st.spelling_menu.as_ref().is_some_and(|suggestions| suggestions.show(ui, &mut chosen));
+            let grammar = st.grammar_menu.as_ref().is_some_and(|menu| crate::grammar::show_menu(menu, ui, &mut grammar_chosen));
             let link = st.original_link.as_deref().is_some_and(|url| crate::links::original_items(ui, url));
-            spelling || link
+            spelling || grammar || link
         });
         if let Some(word) = grammar_chosen
             && let Some(menu) = st.grammar_menu.take()
@@ -1932,7 +1921,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     let spelling_rev = app.spelling_rev;
     // Grammar (#954): what a check found in the text as it is now; nothing while it isn't checked.
     let grammar = if editable && which == Which::Message { crate::grammar::tick(app, &ctx) } else { Vec::new() };
-    let (mut grammar_cursor, mut grammar_painted) = (0usize, 0usize);
+    let mut grammar_cursor = 0usize;
     for p in layout.paras.iter_mut().skip(first) {
         if origin.y + p.top > clip.max.y {
             break;
@@ -1986,7 +1975,6 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 let is_typing = typing && sel.is_empty() && sel.head > problem.from && sel.head <= problem.to;
                 if !span.is_empty() && !is_typing {
                     paint_mark(painter, p, at, span, t.blue, &mut row_cursor, crate::grammar::paint_mark);
-                    grammar_painted += 1;
                 }
             }
         }
@@ -2094,7 +2082,6 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     }
     layout.spelling_checks = checks;
     layout.spelling_marks = marks;
-    layout.grammar_marks = grammar_painted;
     st.grammar_marks = grammar;
     if layout.len() == 0 && !focused {
         let hint = if which == Which::Message { tl!("Write your message") } else { tl!("Write your signature") };

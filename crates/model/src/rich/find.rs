@@ -132,11 +132,14 @@ fn replaced(p: &Paragraph, places: &[Place], with: &str) -> Option<Paragraph> {
             seen += 1;
             continue;
         }
+        // (The look and the signature's mark alone: a copy of the whole run would take its text
+        // along at every place, and a long text can have very many.)
+        let piece = |text: String| Run { signature: run.signature, ..Run::new(text, run.style.clone()) };
         let mut kept = String::new();
         for c in run.text.chars() {
             if places.peek().is_some_and(|(a, _)| *a == seen) {
-                runs.push(Run { text: std::mem::take(&mut kept), ..run.clone() });
-                runs.push(Run { text: with.to_string(), ..run.clone() });
+                runs.push(piece(std::mem::take(&mut kept)));
+                runs.push(piece(with.to_string()));
             }
             if !places.peek().is_some_and(|(a, b)| seen >= *a && seen < *b) {
                 kept.push(c);
@@ -146,7 +149,7 @@ fn replaced(p: &Paragraph, places: &[Place], with: &str) -> Option<Paragraph> {
                 places.next();
             }
         }
-        runs.push(Run { text: kept, ..run.clone() });
+        runs.push(piece(kept));
     }
     if places.next().is_some() {
         return None;

@@ -306,17 +306,20 @@ pub(crate) fn menu_at(app: &MailApp, problems: &[Problem], at: usize) -> Option<
 }
 
 /// The menu's own items: what the server said, and its suggestions. A suggestion is offered only
-/// for words of plain text (not over a picture or a line break). What was chosen comes back.
-pub(crate) fn show_menu(menu: &Menu, ui: &mut Ui) -> Option<String> {
-    let mut chosen = None;
+/// for words of plain text (not over a picture or a line break). What was chosen goes into
+/// `chosen`; `true` while one of the items has the keyboard.
+pub(crate) fn show_menu(menu: &Menu, ui: &mut Ui, chosen: &mut Option<String>) -> bool {
+    let mut keyboard = false;
     let message = if menu.problem.message.is_empty() { tl!("Grammar or style").to_string() } else { menu.problem.message.clone() };
     ui.add(egui::Label::new(egui::RichText::new(message).italics()).wrap());
     let plain = !menu.words.contains([OBJECT, LINE_BREAK, '\n']);
     if plain {
         for word in &menu.problem.replacements {
             let label = if word.is_empty() { tl!("Remove these words").to_string() } else { word.clone() };
-            if ui.button(label).clicked() {
-                chosen = Some(word.clone());
+            let response = ui.button(label);
+            keyboard |= response.has_focus();
+            if response.clicked() {
+                *chosen = Some(word.clone());
                 ui.close();
             }
         }
@@ -325,7 +328,7 @@ pub(crate) fn show_menu(menu: &Menu, ui: &mut Ui) -> Option<String> {
         ui.label(tl!("No grammar suggestions"));
     }
     ui.separator();
-    chosen
+    keyboard
 }
 
 /// Put `word` in place of the words `menu` was found in, through `compose.replaceText` (one step of

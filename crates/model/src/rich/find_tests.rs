@@ -68,6 +68,19 @@ fn replacing_keeps_the_look_of_each_place() {
 }
 
 #[test]
+fn replacing_in_a_joined_signature_keeps_it_known_as_one() {
+    let mut run = Run::new("a cat, a cat", bold());
+    run.signature = true;
+    let mut t = RichText::from_plain("");
+    t.paragraphs[0].runs = vec![Run::plain("my cat; "), run];
+    let places = t.find("cat", true, 0, t.len());
+    assert_eq!(places.len(), 3);
+    t.replace_places(&places, "dog").unwrap();
+    let runs: Vec<_> = t.paragraphs[0].runs.iter().map(|r| (r.text.as_str(), r.signature, r.style.bold)).collect();
+    assert_eq!(runs, [("my dog; ", false, false), ("a dog, a dog", true, true)]);
+}
+
+#[test]
 fn bad_places_change_nothing() {
     let t = doc();
     for places in [vec![(4, 7), (5, 8)], vec![(7, 4)], vec![(5, 5)], vec![(20, 25)], vec![(26, 28)], vec![(100, 101)], vec![(22, 24)]] {

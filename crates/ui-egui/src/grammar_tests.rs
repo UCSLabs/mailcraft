@@ -231,15 +231,20 @@ fn the_language_follows_the_messages_spelling_language() {
     assert_eq!(asked.lock().unwrap()[0].0.language, "en-US");
 }
 
-#[test]
-fn the_composer_underlines_what_was_found() {
-    use egui::vec2;
+type Window = egui_kittest::Harness<'static, MailApp>;
+
+/// "Thiss is mine." being written in a window drawn in full, with `spelling` or without, and
+/// `problem` found in it.
+fn drawn(problem: Problem, spelling: bool) -> Window {
     let (mut app, asked) = window();
+    if spelling {
+        app.services.spelling = Some(Box::new(crate::spelling::BundledChecker));
+    }
     app.execute("ui.grammar", json!({"local": true})).unwrap();
     app.execute("mail.new", json!({})).unwrap();
     app.execute("compose.set", json!({"body": "Thiss is mine."})).unwrap();
     let mut harness =
-        egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(vec2(1280.0, 800.0)).build_ui_state(
+        egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
             |ui, app: &mut MailApp| {
                 app.logic(ui.ctx());
                 app.ui(ui);
@@ -247,19 +252,120 @@ fn the_composer_underlines_what_was_found() {
             app,
         );
     harness.run_steps(2);
-    // Answer whatever is asked (the stand-in finds "Thiss"), as a host on its thread would.
+    // Answer the check once it is asked, as a host on its thread would.
+    let mut answered = false;
     for _ in 0..200 {
         if let Some((job, answer)) = asked.lock().unwrap().pop() {
-            let found = if job.text.starts_with("Thiss") { vec![thiss()] } else { Vec::new() };
-            answer.send(Ok(Found { problems: found, partial: false })).unwrap();
-        }
-        harness.step();
-        if crate::compose::editor::grammar_marks(&harness.ctx, harness.state()) > 0 {
+            assert!(job.text.starts_with("Thiss is mine."), "{:?}", job.text);
+            answer.send(Ok(Found { problems: vec![problem.clone()], partial: false })).unwrap();
+            answered = true;
             break;
         }
+        harness.step();
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert_eq!(crate::compose::editor::grammar_marks(&harness.ctx, harness.state()), 1);
+    assert!(answered, "the text was asked about");
+    harness.run_steps(3);
+    harness
+}
+
+/// Where characters `from` to `to` of the body, on one line, are in the window.
+fn place(h: &Window, from: usize, to: usize) -> egui::Rect {
+    use crate::compose::editor::{Which, caret_rect};
+    let body = h.state().hit.rect("composeBody", 0).expect("the body is drawn");
+    let caret = |pos| caret_rect(&h.ctx, h.state(), Which::Message, pos).translate(body.min.to_vec2());
+    caret(from).union(caret(to))
+}
+
+/// The straight lines in grammar's blue painted in the last frame on the row `words` are on, from
+/// left to right.
+fn underlines(h: &Window, words: egui::Rect) -> Vec<(f32, f32)> {
+    fn add(shape: &egui::Shape, ink: egui::Color32, out: &mut Vec<[egui::Pos2; 2]>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| add(s, ink, out)),
+            egui::Shape::LineSegment { points, stroke } if stroke.color == ink => out.push(*points),
+            _ => {}
+        }
+    }
+    let mut lines = Vec::new();
+    let ink = crate::theme::Tokens::get(&h.ctx).blue;
+    h.output().shapes.iter().for_each(|s| add(&s.shape, ink, &mut lines));
+    let row = words.y_range().expand(3.0);
+    lines.iter().filter(|[a, b]| a.y == b.y && row.contains(a.y)).map(|[a, b]| (a.x, b.x)).collect()
+}
+
+#[test]
+fn the_composer_underlines_what_was_found() {
+    let mut h = drawn(thiss(), false);
+    let words = place(&h, 0, 5);
+    // What was painted, not what was meant to be: the two lines under "Thiss", and nothing else.
+    let lines = underlines(&h, words);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    for (left, right) in lines {
+        assert!((left - words.min.x).abs() < 1.5 && (right - words.max.x).abs() < 1.5, "{left} to {right} under {words:?}");
+    }
+    h.state_mut().execute("ui.grammar", json!({"local": false})).unwrap();
+    h.run_steps(2);
+    assert_eq!(underlines(&h, words), [], "none once it is off");
+}
+
+fn right_click(h: &mut Window, pos: egui::Pos2) {
+    h.event(egui::Event::PointerMoved(pos));
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+        h.step();
+    }
+    h.run_steps(3);
+}
+
+/// A problem in "Thiss" whose suggestion spelling doesn't have.
+fn both() -> Problem {
+    Problem { message: "Say which one.".into(), replacements: vec!["That one".into()], ..thiss() }
+}
+
+#[test]
+fn a_word_both_checks_mark_offers_spellings_items_and_then_grammars() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = drawn(both(), true);
+    let at = place(&h, 0, 5).center();
+    right_click(&mut h, at);
+    let spelling = h.get_by_label("Add to Dictionary").rect();
+    let said = h.get_by_label("Say which one.").rect();
+    let suggestion = h.get_by_label("That one").rect();
+    assert!(spelling.max.y <= said.min.y && said.max.y <= suggestion.min.y, "{spelling:?} {said:?} {suggestion:?}");
+    h.get_by_label("That one").click();
+    h.run_steps(3);
+    assert!(body(h.state()).starts_with("That one is mine."), "{}", body(h.state()));
+    h.state_mut().execute("compose.undo", json!({})).unwrap();
+    assert!(body(h.state()).starts_with("Thiss is mine."), "one step: {}", body(h.state()));
+    // Spelling's own items still do what they do.
+    h.run_steps(3);
+    right_click(&mut h, at);
+    h.get_by_label("Ignore All").click();
+    h.run_steps(3);
+    assert!(body(h.state()).starts_with("Thiss is mine."));
+    right_click(&mut h, at);
+    assert!(h.query_by_label("Ignore All").is_none(), "spelling has nothing more to say of it");
+}
+
+#[test]
+fn escape_from_a_grammar_suggestion_gives_the_text_the_keyboard_back() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = drawn(both(), false);
+    let at = place(&h, 0, 5).center();
+    right_click(&mut h, at);
+    h.get_by_label("That one").focus();
+    h.run_steps(2);
+    let id = crate::compose::editor::id(h.state());
+    assert!(!h.ctx.memory(|m| m.has_focus(id)), "the suggestion has it");
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE });
+        h.step();
+    }
+    h.run_steps(3);
+    assert!(h.query_by_label("That one").is_none(), "the menu is shut");
+    assert!(h.ctx.memory(|m| m.has_focus(id)));
 }
 
 #[test]
