@@ -3,7 +3,7 @@
 //! Regressions for the agent gate: the approval reach of an implicit `calendar.delete`, and the
 //! guard/binding parities the agent gate keeps with the window.
 //!
-//! Wired from `crates/engine/tests/calendar_batch_binding_tests.rs` as
+//! Wired from `crates/engine-tests/tests/all/calendar_batch_binding_tests.rs` as
 //!
 //! ```ignore
 //! #[path = "calendar_batch_binding_tests/review_tests.rs"]

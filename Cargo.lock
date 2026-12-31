@@ -3684,7 +3684,6 @@ dependencies = [
  "log",
  "mailcraft-ber",
  "mailcraft-charset",
- "mailcraft-engine",
  "mailcraft-ews",
  "mailcraft-html",
  "mailcraft-i18n",
@@ -3713,6 +3712,22 @@ dependencies = [
  "unicode-general-category",
  "unicode-segmentation",
  "zeroize",
+]
+
+[[package]]
+name = "mailcraft-engine-tests"
+version = "0.20.0-rc.1"
+dependencies = [
+ "image",
+ "mailcraft-charset",
+ "mailcraft-engine",
+ "mailcraft-i18n",
+ "mailcraft-mime",
+ "mailcraft-mime-model",
+ "mailcraft-model",
+ "mailcraft-pst",
+ "mailcraft-time",
+ "serde_json",
 ]
 
 [[package]]

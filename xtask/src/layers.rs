@@ -79,6 +79,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("zimbra", Class::Layer(3)),
     ("net", Class::Layer(3)),
     ("engine", Class::Layer(4)),
+    // The engine's tests from outside it, one program (#2688).
+    ("engine-tests", Class::Testkit),
     ("mcp", Class::Layer(5)),
     // Host services (credential store, platform entries) below the window, over engine and net.
     ("host", Class::Layer(5)),
@@ -171,6 +173,7 @@ pub enum Violation {
     TestkitAsNormalDep { krate: String },
     UiBelowL6 { krate: String, dep: String, layer: u8 },
     AppOnly { krate: String, dep: String },
+    SelfDep { krate: String },
 }
 
 impl std::fmt::Display for Violation {
@@ -194,6 +197,12 @@ impl std::fmt::Display for Violation {
             Violation::AppOnly { krate, dep } => {
                 write!(f, "{krate} depends on `{dep}`, which only the apps may use")
             }
+            Violation::SelfDep { krate } => {
+                write!(
+                    f,
+                    "{krate} is a dev-dependency of itself: its own tests would wait for it to be built first; move what needs a feature of it into a package of tests, as crates/engine-tests"
+                )
+            }
         }
     }
 }
@@ -211,8 +220,9 @@ pub fn check(crates: &[Crate]) -> Vec<Violation> {
         }
         let layer = class.layer().unwrap_or(0);
         for d in &c.deps {
-            // Self dev-dependencies (e.g. to enable features in tests) are fine.
+            // (To turn on a feature for the tests in `tests/`: its unit tests then wait for it, #2688.)
             if d.name == c.name {
+                out.push(Violation::SelfDep { krate: c.name.clone() });
                 continue;
             }
             if d.workspace {

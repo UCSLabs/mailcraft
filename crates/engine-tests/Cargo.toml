@@ -1,0 +1,24 @@
+[package]
+name = "mailcraft-engine-tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Tests of MailCraft's engine from outside, by what it offers other crates: one program, and not the engine's own, whose tests would wait for it to be built first"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# `test-support`: small limits for the tests of opening a mailbox file.
+mailcraft-engine = { workspace = true, features = ["test-support"] }
+mailcraft-charset = { workspace = true }
+mailcraft-i18n = { workspace = true }
+mailcraft-mime = { workspace = true }
+mailcraft-mime-model = { workspace = true }
+mailcraft-model = { workspace = true }
+mailcraft-pst = { workspace = true, features = ["test-writer"] }
+mailcraft-time = { workspace = true }
+image = { workspace = true }
+serde_json = { workspace = true }
