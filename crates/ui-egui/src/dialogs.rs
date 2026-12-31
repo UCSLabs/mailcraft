@@ -214,6 +214,8 @@ pub enum Dialog {
     /// Move to Contacts Folder… (#1144, [`crate::move_contacts`]): it only chooses the folder
     /// (and asks about somebody there already), then runs `people.moveToFolder`.
     MoveContacts(Box<crate::move_contacts::MoveContacts>),
+    /// Contact Groups (#3687, [`crate::contact_groups`]).
+    ContactGroups(Box<crate::contact_groups::ContactGroups>),
     /// Insert › Item and Insert › Contact Card ([`crate::pick_item`]): it only chooses, then
     /// runs `compose.attachItem` or `insert.businessCard`.
     Pick(Box<crate::pick_item::Pick>),
@@ -418,6 +420,7 @@ impl Dialog {
             Dialog::SigningPin(_) => "signingPin",
             Dialog::EncryptStop(_) => "encryptStop",
             Dialog::MoveContacts(_) => "moveContacts",
+            Dialog::ContactGroups(_) => "contactGroups",
             Dialog::Pick(p) => match p.kind {
                 crate::pick_item::PickKind::Message => "attachItem",
                 crate::pick_item::PickKind::Contact => "businessCard",
@@ -639,6 +642,10 @@ pub(crate) fn open_dialog(app: &mut MailApp, name: &str, params: &Value) -> Opti
     }
     if name == "mergeContacts" {
         return crate::merge_contacts::MergeContacts::open(app, params).map(|d| Dialog::MergeContacts(Box::new(d)));
+    }
+    if matches!(name, "contactGroups" | "newContactGroup") {
+        let dialog = crate::contact_groups::ContactGroups::open(name == "newContactGroup");
+        return Some(Dialog::ContactGroups(Box::new(dialog)));
     }
     if name == "moveContacts" {
         return crate::move_contacts::MoveContacts::open(app, params).map(|d| Dialog::MoveContacts(Box::new(d)));
@@ -2395,6 +2402,8 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "calendar.search" if !has("query") => Some("searchCalendar"),
         "people.new" if empty => Some("contact"),
         "people.edit" if empty => Some("editContact"),
+        "people.newGroup" if empty => Some("newContactGroup"),
+        "people.groups" => Some("contactGroups"),
         // Which contacts, and what the kept one has, are chosen in Merge Duplicates (#506).
         "people.merge" if !has("keep") => Some("mergeContacts"),
         // The senders of a folder are a list to tick, in a dialog of their own (#1207).
@@ -3789,6 +3798,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::MoveContacts(dialog) => {
             let mut done = false;
             let open = window(ctx, tl!("Move to Contacts Folder"), crate::move_contacts::WIDTH, |ui| done = dialog.show(app, ui, enter));
+            close |= !open || done;
+        }
+        Dialog::ContactGroups(dialog) => {
+            let mut done = false;
+            let open = window(ctx, tl!("Contact Groups"), crate::contact_groups::WIDTH, |ui| done = dialog.show(app, ui, enter));
             close |= !open || done;
         }
         Dialog::Symbol(dialog) => {

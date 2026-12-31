@@ -801,6 +801,7 @@ fn home_people(app: &MailApp) -> Tab {
         vec![
             Item::big("newContact", "New\nContact", "people.new", no()).at(0, 1),
             Item::big_menu("newItems", "plus", "New\nItems", "New Items", Menu::NewItems).under("people.new"),
+            Item::big("people", "Contact\nGroups", "people.groups", no()).at(0, 2),
         ],
     );
     // An organisation's address list, beside the contacts (#1262): where there is one.
@@ -1918,6 +1919,7 @@ fn new_items(ui: &mut Ui, app: &mut MailApp) {
     mi(ui, app, "Appointment", "calendar.new", json!({}));
     mi(ui, app, "Meeting", "calendar.newMeeting", json!({}));
     mi(ui, app, "Contact", "people.new", json!({}));
+    mi(ui, app, "Contact Group", "people.newGroup", json!({}));
     mi(ui, app, "Task", "tasks.new", json!({}));
     ui.separator();
     mi(ui, app, "Folder…", "folder.new", json!({}));

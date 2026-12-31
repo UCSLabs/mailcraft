@@ -22,6 +22,8 @@ fn app() -> MailApp {
     let mut a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
     a.autosave = false;
     a.session.driver.set_auto_sync(false);
+    let id = a.session.mailbox.alloc_id();
+    a.session.mailbox.contact_groups.push(mailcraft_model::ContactGroup { id, name: "Team".into(), members: Vec::new() });
     a
 }
 
@@ -49,6 +51,7 @@ struct Ids {
     event2: Id,
     paste_event: Id,
     rule: Id,
+    group: Id,
     calendar: Id,
 }
 
@@ -78,6 +81,7 @@ fn ids(a: &MailApp) -> Ids {
         event2: events[1],
         paste_event: mb.events.values().find(|e| e.recurrence.is_none()).expect("the sample has an ordinary appointment for paste").id,
         rule: mb.rules[0].id,
+        group: mb.contact_groups[0].id,
         calendar: mb.calendars.first().map(|c| c.id).unwrap_or(0),
     }
 }
@@ -98,6 +102,7 @@ fn params(text: &str, i: &Ids) -> Value {
         ("$event", i.event),
         ("$pasteEvent", i.paste_event),
         ("$rule", i.rule),
+        ("$group", i.group),
         ("$calendar", i.calendar),
     ] {
         t = t.replace(k, &v.to_string());
@@ -162,6 +167,8 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("people.delete", "{}", Setup::None),
     ("people.merge", r#"{"keep": $contact, "others": [$contact2]}"#, Setup::None),
     ("people.moveToFolder", r#"{"ids": [$contact], "folder": 0}"#, Setup::None),
+    ("people.editGroup", r#"{"id": $group, "members": ["mallory@example.org"]}"#, Setup::None),
+    ("people.deleteGroup", r#"{"id": $group}"#, Setup::None),
     ("tasks.delete", "{}", Setup::None),
     ("category.remove", r#"{"name": "Purple category"}"#, Setup::None),
     ("compose.discard", "{}", Setup::Writing),

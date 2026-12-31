@@ -110,7 +110,7 @@ msgid "\"{name}\" isn't a category kept on this computer only"
 msgstr "\"{name}\" yalnızca bu bilgisayarda tutulan bir kategori değil"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "\"{name}\" will be permanently deleted."
 msgstr "\"{name}\" kalıcı olarak silinecek."
@@ -4722,7 +4722,7 @@ msgid "Clock"
 msgstr "Saat"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "Kapat"
@@ -5017,6 +5017,16 @@ msgstr ""
 "Kişi\n"
 "Kartı"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Contact\n"
+"Groups"
+msgstr ""
+"Kişi\n"
+"Grupları"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5034,6 +5044,18 @@ msgstr "Kişi Kartı"
 #, fuzzy
 msgid "Contact Changes to Send"
 msgstr "Gönderilecek Kişi Değişiklikleri"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Contact Group"
+msgstr "Kişi Grubu"
+
+#. command label, interface
+#: crates/engine/src/cmd/people_groups.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Contact Groups"
+msgstr "Kişi Grupları"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
@@ -5922,7 +5944,7 @@ msgid "Delayed until {when}"
 msgstr "{when} zamanına kadar geciktirildi"
 
 #. android, command label, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Delete"
 msgstr "Sil"
@@ -5960,6 +5982,12 @@ msgstr "Kategoriyi Sil"
 #, fuzzy
 msgid "Delete Contact"
 msgstr "Kişiyi Sil"
+
+#. command label
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "Delete Contact Group"
+msgstr "Kişi Grubunu Sil"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -6846,7 +6874,7 @@ msgid "Each ticked sender's newest message says how: MailCraft asks first."
 msgstr "İşaretli her gönderenin en yeni iletisi nasıl yapılacağını söyler: MailCraft önce sorar."
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Edit"
 msgstr "Düzenle"
@@ -6876,6 +6904,12 @@ msgstr ""
 #, fuzzy
 msgid "Edit Contact"
 msgstr "Kişiyi Düzenle"
+
+#. command label
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "Edit Contact Group"
+msgstr "Kişi Grubunu Düzenle"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -9194,7 +9228,7 @@ msgid "Hold Unsent Mail"
 msgstr "Gönderilmemiş Postayı Beklet"
 
 #. ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_groups.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "Giriş"
@@ -12128,6 +12162,12 @@ msgstr "Mekanizma"
 msgid "Meeting"
 msgstr "Toplantı"
 
+#. interface
+#: crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "Members"
+msgstr "Üyeler"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt
 #, fuzzy
@@ -13093,7 +13133,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "Ad"
@@ -13141,7 +13181,7 @@ msgid "Names and colours for sorting mail, events, people and tasks"
 msgstr "Postaları, etkinlikleri, kişileri ve görevleri sıralamak için adlar ve renkler"
 
 #. interface
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Names or addresses, separated by ;"
 msgstr "; ile ayrılmış adlar veya adresler"
@@ -13235,7 +13275,7 @@ msgid "Never play"
 msgstr "Hiçbir zaman çalma"
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_groups.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "New"
 msgstr "Yeni"
@@ -13344,8 +13384,14 @@ msgstr "Yeni Kategori"
 msgid "New Contact"
 msgstr "Yeni Kişi"
 
-#. command label
-#: crates/engine/src/cmd/compose.rs
+#. command label, interface
+#: crates/engine/src/cmd/people_groups.rs crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "New Contact Group"
+msgstr "Yeni Kişi Grubu"
+
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/contact_groups.rs
 #, fuzzy
 msgid "New Email"
 msgstr "Yeni E-posta"
@@ -13763,6 +13809,12 @@ msgid "No completed tasks yet."
 msgstr "Henüz tamamlanmış görev yok."
 
 #. interface
+#: crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "No contact groups yet. A group is a name for several people you write to together."
+msgstr "Henüz kişi grubu yok. Grup, birlikte yazdığınız birkaç kişi için bir addır."
+
+#. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "No contacts from this account yet"
@@ -14163,6 +14215,12 @@ msgstr "Eşleşen kimse yok: {names}"
 #, fuzzy
 msgid "Nobody with an address is invited"
 msgstr "Adresi olan kimse davet edilmedi"
+
+#. interface
+#: crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "Nobody yet"
+msgstr "Henüz kimse yok"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16139,7 +16197,7 @@ msgid "Pending development"
 msgstr "Geliştirilme aşamasında"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_groups.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Kişiler"
@@ -17534,8 +17592,8 @@ msgstr "{who} için {format} anahtarınız bu bilgisayardan kaldırılsın mı? 
 msgid "Remove {domain}"
 msgstr "{domain} öğesini kaldır"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/contact_groups.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "{name} öğesini kaldır"
@@ -18235,7 +18293,7 @@ msgid "Saturday"
 msgstr "Cumartesi"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "Kaydet"
@@ -21869,6 +21927,12 @@ msgid "That file isn't a key file: it is empty, or larger than one is."
 msgstr "Bu dosya bir anahtar dosyası değil: boş ya da izin verilenden daha büyük."
 
 #. interface
+#: crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "That is no whole address. Choose a contact, or type one like name@example.org."
+msgstr "Bu tam bir adres değil. Bir kişi seçin veya name@example.org gibi bir adres yazın."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "That is not a domain"
@@ -22693,6 +22757,12 @@ msgstr "\"{name}\" kişiler klasörü yalnızca okunabilir: içine hiçbir şey 
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "\"{name}\" kişiler klasörü yalnızca okunabilir: bu kişi burada değiştirilemez veya silinemez."
+
+#. interface
+#: crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "The contacts in it stay."
+msgstr "İçindeki kişiler kalır."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs
@@ -28874,6 +28944,12 @@ msgid "a completed task can't repeat"
 msgstr "tamamlanmış bir görev yinelenemez"
 
 #. what a command says
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "a contact group holds at most 1,000 members"
+msgstr "bir kişi grubunda en çok 1.000 üye olabilir"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "a contact needs a name, a company or an e-mail address"
@@ -29410,6 +29486,12 @@ msgstr "{date} tarihinde geldi"
 #, fuzzy
 msgid "at most 200 messages can be forwarded together"
 msgstr "en fazla 200 ileti birlikte iletilebilir"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "at most 500 people can be invited on one line"
+msgstr "bir satırda en çok 500 kişi davet edilebilir"
 
 #. what a command says
 #: crates/engine/src/cmd/attached.rs
@@ -30517,7 +30599,13 @@ msgid "no calendar with id {id}"
 msgstr "{id} kimlikli takvim yok"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "no contact group with id {id}"
+msgstr "{id} kimlikli kişi grubu yok"
+
+#. what a command says
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_groups.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "no contact with id {id}"
 msgstr "{id} kimlikli kişi yok"
@@ -31784,6 +31872,18 @@ msgid "the connection couldn't be set up"
 msgstr "bağlantı kurulamadı"
 
 #. what a command says
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "the contact doesn't have that address"
+msgstr "kişide bu adres yok"
+
+#. what a command says
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "the contact group is gone"
+msgstr "kişi grubu artık yok"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "the contact is gone"
@@ -33038,6 +33138,12 @@ msgid "there are already 50 saved searches"
 msgstr "zaten 50 kayıtlı arama var"
 
 #. what a command says
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "there are already 500 contact groups"
+msgstr "zaten 500 kişi grubu var"
+
+#. what a command says
 #: crates/engine/src/cmd/file.rs
 #, fuzzy
 msgid "there are no contacts to export"
@@ -33090,6 +33196,12 @@ msgstr "çok fazla kural var"
 #, fuzzy
 msgid "there are too many signatures"
 msgstr "çok fazla imza var"
+
+#. what a command says
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "there is already a contact group named \"{name}\""
+msgstr "\"{name}\" adında bir kişi grubu zaten var"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -33332,7 +33444,7 @@ msgid "this can't be written into the contact's card on its server without losin
 msgstr "bu, kişinin sunucusundaki kartına bir şey kaybolmadan yazılamaz"
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs
+#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_groups.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "bu kişinin e-posta adresi yok"
@@ -35280,6 +35392,14 @@ msgid "{n} mailbox file"
 msgid_plural "{n} mailbox files"
 msgstr[0] "{n} posta kutusu dosyası"
 msgstr[1] "{n} posta kutusu dosyası"
+
+#. interface
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "{n} member"
+msgid_plural "{n} members"
+msgstr[0] "{n} üye"
+msgstr[1] "{n} üye"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs

@@ -110,7 +110,7 @@ msgid "\"{name}\" isn't a category kept on this computer only"
 msgstr "A(z) „{name}” nem csak ezen a számítógépen tárolt kategória"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "\"{name}\" will be permanently deleted."
 msgstr "A \"{name}\" véglegesen törlésre kerül."
@@ -4716,7 +4716,7 @@ msgid "Clock"
 msgstr "Óra"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "Bezárás"
@@ -5009,6 +5009,16 @@ msgid ""
 "Card"
 msgstr "Névjegykártya"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Contact\n"
+"Groups"
+msgstr ""
+"Névjegy-\n"
+"csoportok"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5026,6 +5036,18 @@ msgstr "Kapcsolattartó kártya"
 #, fuzzy
 msgid "Contact Changes to Send"
 msgstr "Küldendő névjegymódosítások"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Contact Group"
+msgstr "Névjegycsoport"
+
+#. command label, interface
+#: crates/engine/src/cmd/people_groups.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Contact Groups"
+msgstr "Névjegycsoportok"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
@@ -5912,7 +5934,7 @@ msgid "Delayed until {when}"
 msgstr "Késleltetve eddig: {when}"
 
 #. android, command label, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Delete"
 msgstr "Törlés"
@@ -5948,6 +5970,12 @@ msgstr "Kategória törlése"
 #, fuzzy
 msgid "Delete Contact"
 msgstr "Kapcsolat törlése"
+
+#. command label
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "Delete Contact Group"
+msgstr "Névjegycsoport törlése"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -6834,7 +6862,7 @@ msgid "Each ticked sender's newest message says how: MailCraft asks first."
 msgstr "Minden bejelölt feladó legújabb üzenete megmondja, hogyan: a MailCraft előbb rákérdez."
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Edit"
 msgstr "Szerkesztés"
@@ -6864,6 +6892,12 @@ msgstr ""
 #, fuzzy
 msgid "Edit Contact"
 msgstr "Kapcsolat szerkesztése"
+
+#. command label
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "Edit Contact Group"
+msgstr "Névjegycsoport szerkesztése"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -9172,7 +9206,7 @@ msgid "Hold Unsent Mail"
 msgstr "A nem küldött levelek megtartása"
 
 #. ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_groups.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "Kezdőlap"
@@ -12106,6 +12140,12 @@ msgstr "Mechanizmus"
 msgid "Meeting"
 msgstr "Értekezlet"
 
+#. interface
+#: crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "Members"
+msgstr "Tagok"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt
 #, fuzzy
@@ -13069,7 +13109,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "Név"
@@ -13117,7 +13157,7 @@ msgid "Names and colours for sorting mail, events, people and tasks"
 msgstr "A levelek, események, személyek és feladatok válogatásának neve és színe"
 
 #. interface
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Names or addresses, separated by ;"
 msgstr "Nevek vagy címek pontosvesszővel elválasztva"
@@ -13209,7 +13249,7 @@ msgid "Never play"
 msgstr "Sose játssz!"
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_groups.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "New"
 msgstr "Új"
@@ -13318,8 +13358,14 @@ msgstr "Új kategória"
 msgid "New Contact"
 msgstr "Új névjegy"
 
-#. command label
-#: crates/engine/src/cmd/compose.rs
+#. command label, interface
+#: crates/engine/src/cmd/people_groups.rs crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "New Contact Group"
+msgstr "Új névjegycsoport"
+
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/contact_groups.rs
 #, fuzzy
 msgid "New Email"
 msgstr "Új e-mail"
@@ -13737,6 +13783,12 @@ msgid "No completed tasks yet."
 msgstr "Még nincs kész feladat."
 
 #. interface
+#: crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "No contact groups yet. A group is a name for several people you write to together."
+msgstr "Még nincs névjegycsoport. A csoport egy név több személyhez, akiknek együtt ír."
+
+#. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "No contacts from this account yet"
@@ -14137,6 +14189,12 @@ msgstr "Nincs egyezés: {names}"
 #, fuzzy
 msgid "Nobody with an address is invited"
 msgstr "Senkit, akinek címe van, nem hívnak meg."
+
+#. interface
+#: crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "Nobody yet"
+msgstr "Még senki"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16113,7 +16171,7 @@ msgid "Pending development"
 msgstr "Fejlesztés alatt"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_groups.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Névjegyek"
@@ -17504,8 +17562,8 @@ msgstr "Távolítsa el a {format} kulcsot {who} erről a számítógépről? Tö
 msgid "Remove {domain}"
 msgstr "{domain} eltávolítása"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/contact_groups.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "{name} eltávolítása"
@@ -18203,7 +18261,7 @@ msgid "Saturday"
 msgstr "szombat"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/contact_groups.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "Mentés"
@@ -21833,6 +21891,12 @@ msgid "That file isn't a key file: it is empty, or larger than one is."
 msgstr "Az a fájl nem kulcsfájl: üres, vagy nagyobb, mint egy."
 
 #. interface
+#: crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "That is no whole address. Choose a contact, or type one like name@example.org."
+msgstr "Ez nem teljes cím. Válasszon egy névjegyet, vagy írjon be egy címet, például name@example.org."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "That is not a domain"
@@ -22657,6 +22721,12 @@ msgstr "A(z) „{name}” névjegymappa csak olvasható: semmi sem helyezhető �
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "A(z) „{name}” névjegymappa csak olvasható: ez a névjegy itt nem módosítható és nem törölhető."
+
+#. interface
+#: crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "The contacts in it stay."
+msgstr "A benne lévő névjegyek megmaradnak."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs
@@ -28832,6 +28902,12 @@ msgid "a completed task can't repeat"
 msgstr "a befejezett feladat nem ismétlődhet"
 
 #. what a command says
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "a contact group holds at most 1,000 members"
+msgstr "egy névjegycsoportnak legfeljebb 1000 tagja lehet"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "a contact needs a name, a company or an e-mail address"
@@ -29368,6 +29444,12 @@ msgstr "megérkezett: {date}"
 #, fuzzy
 msgid "at most 200 messages can be forwarded together"
 msgstr "legfeljebb 200 üzenet küldhető együtt"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "at most 500 people can be invited on one line"
+msgstr "egy sorban legfeljebb 500 személy hívható meg"
 
 #. what a command says
 #: crates/engine/src/cmd/attached.rs
@@ -30475,7 +30557,13 @@ msgid "no calendar with id {id}"
 msgstr "nincs ilyen azonosítójú naptár: {id}"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "no contact group with id {id}"
+msgstr "nincs ilyen azonosítójú névjegycsoport: {id}"
+
+#. what a command says
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_groups.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "no contact with id {id}"
 msgstr "nincs ilyen azonosítójú névjegy: {id}"
@@ -31742,6 +31830,18 @@ msgid "the connection couldn't be set up"
 msgstr "A kapcsolat nem volt beépítve."
 
 #. what a command says
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "the contact doesn't have that address"
+msgstr "a névjegynek nincs ilyen címe"
+
+#. what a command says
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "the contact group is gone"
+msgstr "a névjegycsoport már nem létezik"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "the contact is gone"
@@ -32996,6 +33096,12 @@ msgid "there are already 50 saved searches"
 msgstr "már 50 mentett keresés van"
 
 #. what a command says
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "there are already 500 contact groups"
+msgstr "már 500 névjegycsoport van"
+
+#. what a command says
 #: crates/engine/src/cmd/file.rs
 #, fuzzy
 msgid "there are no contacts to export"
@@ -33048,6 +33154,12 @@ msgstr "Túl sok a szabály."
 #, fuzzy
 msgid "there are too many signatures"
 msgstr "Túl sok az aláírás."
+
+#. what a command says
+#: crates/engine/src/cmd/people_groups.rs
+#, fuzzy
+msgid "there is already a contact group named \"{name}\""
+msgstr "már van egy \"{name}\" nevű névjegycsoport"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -33290,7 +33402,7 @@ msgid "this can't be written into the contact's card on its server without losin
 msgstr "ez nem írható be a névjegy kiszolgálón lévő kártyájába anélkül, hogy valami elveszne belőle"
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs
+#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_groups.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "a névjegyben nincs e-mail-cím"
@@ -35238,6 +35350,14 @@ msgid "{n} mailbox file"
 msgid_plural "{n} mailbox files"
 msgstr[0] "{n} postafiókfájl"
 msgstr[1] "{n} postafiókfájl"
+
+#. interface
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs
+#, fuzzy
+msgid "{n} member"
+msgid_plural "{n} members"
+msgstr[0] "{n} tag"
+msgstr[1] "{n} tag"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs

@@ -36,7 +36,7 @@ const MAX_DEPTH: usize = 32;
 /// [`MAX_DEPTH`], for an import that fits a deeper tree into it.
 pub const MAX_FOLDER_DEPTH: usize = MAX_DEPTH;
 /// Largest id a file may hold: 2^53, the largest integer every JSON reader keeps exactly.
-const MAX_ID: Id = 1 << 53;
+pub(crate) const MAX_ID: Id = 1 << 53;
 /// Most changes waiting for the mail server that a file may hold ([`Mailbox::pending`]).
 const MAX_PENDING: usize = 100_000;
 /// The most rules a mailbox keeps; a file with more is cut to this when it is repaired.
@@ -1890,6 +1890,9 @@ pub struct Mailbox {
     /// until they have.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contact_place: Option<Id>,
+    /// People written to together (#3687), on this computer only ([`crate::ContactGroup`]).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub contact_groups: Vec<crate::ContactGroup>,
     pub calendars: Vec<Calendar>,
     #[serde(deserialize_with = "crate::load_limit::capped_map")]
     pub events: BTreeMap<Id, Arc<Event>>,
@@ -2172,6 +2175,7 @@ impl Default for Mailbox {
             favorites_from_server: Vec::new(),
             search_favorites: Vec::new(),
             all_accounts_favorites: Vec::new(),
+            contact_groups: Vec::new(),
             queued: Vec::new(),
             account_categories: BTreeMap::new(),
             server_categories: BTreeMap::new(),
@@ -6950,6 +6954,9 @@ impl Mailbox {
             fixed.push("rules made for an online archive given to its owner".to_string());
         }
         let mut saved_searches = self.repair_search_favorites();
+        if self.repair_contact_groups() {
+            fixed.push("contact groups tidied".to_string());
+        }
         if self.repair_all_accounts_favorites() {
             fixed.push("All Accounts rows among the Favorites tidied".to_string());
         }
@@ -7031,6 +7038,8 @@ impl Mailbox {
             .chain(self.contact_changes.iter().map(|c| c.contact))
             .chain(self.rules.iter().map(|r| r.id))
             .chain(self.search_favorites.iter().map(|f| f.id))
+            // (A member's contact that is gone keeps its id: it is never given to somebody else.)
+            .chain(self.contact_groups.iter().flat_map(|g| std::iter::once(g.id).chain(g.members.iter().map(|m| m.contact))))
             .filter(sane)
             .max()
             .unwrap_or(0);

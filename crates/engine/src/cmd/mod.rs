@@ -229,6 +229,7 @@ mod pasted_pictures;
 #[cfg(test)]
 mod pasted_pictures_tests;
 pub mod people;
+pub mod people_groups;
 pub mod people_merge;
 pub mod picture;
 #[cfg(test)]
@@ -388,6 +389,7 @@ pub fn registry() -> Registry {
     v.extend(calendar_settings::specs());
     v.extend(zones::specs());
     v.extend(people::specs());
+    v.extend(people_groups::specs());
     v.extend(people_merge::specs());
     v.extend(imported_dupes::specs());
     v.extend(tasks::specs());

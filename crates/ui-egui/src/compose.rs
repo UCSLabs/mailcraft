@@ -127,8 +127,8 @@ pub(crate) fn completed(first: bool, who: &mailcraft_engine::cmd::compose::Sugge
 }
 
 /// A line of recipients (a message's To, Cc and Bcc, a meeting's attendees), `edit`, given the
-/// id `id`: as a name is typed in it, egui's list under it suggests who it could be (contacts,
-/// then whoever mail was exchanged with). The arrow keys choose; Enter, Tab or a click takes one,
+/// id `id`: as a name is typed in it, egui's list under it suggests who it could be (contact
+/// groups, of which everybody in one is put in, contacts, then whoever mail was exchanged with). The arrow keys choose; Enter, Tab or a click takes one,
 /// and the keyboard stays in the line, after it; Escape closes the list until something else is
 /// typed. `offer`: whether anything is suggested now.
 pub(crate) fn recipient_line(
@@ -153,7 +153,8 @@ pub(crate) fn recipient_line(
         if !offer || typed.trim().is_empty() {
             return Vec::new();
         }
-        suggestions(&ctx, s, id, typed).into_iter().map(|who| suggestion_row(completed(q.is_at_start(), &who), who)).collect()
+        let gap = if q.is_at_start() { "" } else { " " };
+        suggestions(&ctx, s, id, typed).into_iter().map(|(taken, who)| suggestion_row(format!("{gap}{taken}"), who)).collect()
     });
     // The line keeps the keyboard on Escape and Tab while the list is open, for the list, and only
     // then. egui's list asks for it as the list was in the pass before, a pass late both ways: an
@@ -167,15 +168,22 @@ pub(crate) fn recipient_line(
     out
 }
 
-/// The recipients suggested for `typed` on the line `id`. They are asked for again only when what is
+/// The recipients suggested for `typed` on the line `id`, each with what is put in when it is taken
+/// ([`completed`], first on the line): contact groups, then people. They are asked for again only when what is
 /// typed or the mailbox changes ([`Session::rev`], [`Session::openings`]): a line with the
 /// keyboard is drawn at least twice a second (its cursor blinks), and asking reads the whole
 /// mailbox.
 ///
 /// [`Session::rev`]: mailcraft_engine::Session::rev
 /// [`Session::openings`]: mailcraft_engine::Session::openings
-fn suggestions(ctx: &egui::Context, s: &mailcraft_engine::Session, id: egui::Id, typed: &str) -> Vec<mailcraft_engine::cmd::compose::Suggestion> {
-    type Asked = ((String, u64, u64), Vec<mailcraft_engine::cmd::compose::Suggestion>);
+fn suggestions(
+    ctx: &egui::Context,
+    s: &mailcraft_engine::Session,
+    id: egui::Id,
+    typed: &str,
+) -> Vec<(String, mailcraft_engine::cmd::compose::Suggestion)> {
+    use mailcraft_engine::cmd::compose::Suggestion;
+    type Asked = ((String, u64, u64), Vec<(String, Suggestion)>);
     let kept = id.with("suggestions");
     let asking = (typed.to_string(), s.rev(), s.openings());
     if let Some((at, found)) = ctx.data(|d| d.get_temp::<Asked>(kept))
@@ -183,7 +191,15 @@ fn suggestions(ctx: &egui::Context, s: &mailcraft_engine::Session, id: egui::Id,
     {
         return found;
     }
-    let found = mailcraft_engine::cmd::compose::suggest(s, typed, 6);
+    let group = |(name, who): (String, Vec<mailcraft_model::Address>)| {
+        let people = tln!(who.len(), "{n} member", "{n} members");
+        let person = |a: mailcraft_model::Address| Suggestion { name: a.name, email: a.email, contact: true };
+        let taken = who.into_iter().enumerate().map(|(i, a)| completed(i == 0, &person(a)).trim_end().to_string()).collect::<String>();
+        (format!("{taken} "), Suggestion { name, email: people, contact: true })
+    };
+    let mut found: Vec<_> = mailcraft_engine::cmd::people_groups::suggest(s, typed, 3).into_iter().map(group).collect();
+    let people = mailcraft_engine::cmd::compose::suggest(s, typed, 6 - found.len());
+    found.extend(people.into_iter().map(|who| (completed(true, &who), who)));
     ctx.data_mut(|d| d.insert_temp::<Asked>(kept, (asking, found.clone())));
     found
 }

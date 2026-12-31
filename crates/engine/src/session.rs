@@ -6224,7 +6224,8 @@ impl Session {
     }
 
     /// What undoing the last step (or redoing, `redo`) would take away: the messages, drafts
-    /// among them, and the contacts, events, tasks, calendars and categories, each of those
+    /// among them, and the contacts, contact groups (one that would be another again as well: who is
+    /// in it is the owner's to change), events, tasks, calendars and categories, each of those
     /// named by its kind and id (a category by its name). Read off the mailbox the undo itself
     /// makes, by the merge it runs (on a copy, O(n), once for both), from the mailbox it runs on
     /// (`Session::as_run_finds`: the zone settled, #1674). A key difference with the step's mailbox
@@ -6241,6 +6242,7 @@ impl Session {
         };
         let mut gone: Vec<String> = Vec::new();
         gone.extend(now.contacts.keys().filter(|k| !back.contacts.contains_key(*k)).map(|k| format!("contact {k}")));
+        gone.extend(now.contact_groups.iter().filter(|g| back.contact_group(g.id) != Some(*g)).map(|g| format!("contact group {}", g.id)));
         gone.extend(now.events.keys().filter(|k| !back.events.contains_key(*k)).map(|k| format!("event {k}")));
         gone.extend(now.tasks.keys().filter(|k| !back.tasks.contains_key(*k)).map(|k| format!("task {k}")));
         gone.extend(now.notes.keys().filter(|k| !back.notes.contains_key(*k)).map(|k| format!("note {k}")));

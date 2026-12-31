@@ -46,6 +46,8 @@ pub enum Object {
     FolderContent,
     /// A contact: the one named, or the selected one.
     Contact,
+    /// A contact group.
+    ContactGroup,
     /// A task: the one named, or the selected one.
     Task,
     /// An appointment or a meeting: the one named, or the selected one.
@@ -110,6 +112,7 @@ pub fn object(id: &str) -> Option<Object> {
         // what goes, and is described again on the yes.)
         "file.import" | "calendar.deleteAnsweredRequests" | "mail.removeImportedDuplicates" => Folder,
         "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" => Contact,
+        "people.editGroup" | "people.deleteGroup" => ContactGroup,
         "tasks.delete" | "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" | "tasks.new" | "tasks.fromMessage" => Task,
         // A calendar command that writes to people is asked about whatever it is (`classify`).
         "calendar.forward" | "calendar.propose" | "calendar.delete" | "people.meeting" | "ui.joinMeeting" => Event,

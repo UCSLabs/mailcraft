@@ -432,6 +432,8 @@ const SAFE: &[&str] = &[
     "calendar.search",
     // People and tasks.
     "people.new",
+    "people.newGroup",
+    "people.groups",
     "people.edit",
     "people.select",
     "people.get",
@@ -587,6 +589,9 @@ const DELETE: &[&str] = &[
     // A move into another contacts folder (#1144) deletes the contacts where they were, on that
     // account's server too, once the new folder has them.
     "people.moveToFolder",
+    // A group's members are replaced or gone, and mail to the group goes to whoever is in it.
+    "people.editGroup",
+    "people.deleteGroup",
     "tasks.delete",
     "category.remove",
     "compose.discard",
@@ -3538,6 +3543,26 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 c.map(|c| quoted_name(&c.shown_name(80))).unwrap_or_else(|| "(none selected)".to_string())
             )
         }
+        "people.editGroup" | "people.deleteGroup" => {
+            let group = p::id_strict(params, "id").ok().flatten().and_then(|g| s.mailbox.contact_group(g));
+            let name = group.map_or_else(|| "(none)".to_string(), |g| quoted_name(&clip(&g.name, 80)));
+            if id == "people.deleteGroup" {
+                format!("permanently delete the contact group {name}; its members' contacts stay")
+            } else {
+                let who = crate::cmd::people_groups::members_said(s, params).map_or_else(String::new, |to| {
+                    format!(
+                        ", whose members are then {}",
+                        if to.is_empty() {
+                            "nobody".to_string()
+                        } else {
+                            format!("{} ({})", plural(to.len(), "{n} person", "{n} people"), some(&to, 8))
+                        }
+                    )
+                });
+                let renamed = p::str(params, "name").map_or_else(String::new, |n| format!(", then called {}", quoted_name(&clip(n, 80))));
+                format!("change the contact group {name}{renamed}{who}")
+            }
+        }
         "people.merge" => {
             let name =
                 |c: Option<u64>| c.and_then(|c| s.mailbox.contact(c)).map(|c| quoted_name(&c.shown_name(80))).unwrap_or_else(|| "(none)".to_string());
@@ -3751,7 +3776,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // The categories it deletes in Outlook are named below, and not said twice (#661).
             if s.undo_removes_more_than_outlooks(redo) {
                 // Gone for good: they don't go to Deleted Items.
-                does.push("takes away contacts, events, tasks, calendars or categories made since, for good".to_string());
+                does.push("takes away contacts, contact groups, events, tasks, calendars or categories made since, for good".to_string());
             }
             if !others.is_empty() {
                 does.push(format!("takes away {}", messages_text(s, &others)));

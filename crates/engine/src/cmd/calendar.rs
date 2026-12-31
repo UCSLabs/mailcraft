@@ -537,9 +537,13 @@ pub(super) fn parse_recurrence(v: &Value, before: Option<&Recurrence>) -> Result
 }
 
 fn parse_attendees(text: &str, optional: bool) -> Result<Vec<Attendee>, CmdError> {
-    Address::parse_list(text)
+    let people = Address::parse_list(text);
+    // (Said, not cut short: a contact group is easily that many.)
+    if people.len() > 500 {
+        return Err(fail("at most 500 people can be invited on one line"));
+    }
+    people
         .into_iter()
-        .take(500)
         .map(|address| {
             if address.is_valid() {
                 Ok(Attendee { address, optional, response: Response::None })

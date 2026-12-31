@@ -222,6 +222,7 @@ pub mod signature_files;
 mod attached_window_tests;
 #[cfg(test)]
 mod compose_signing_tests;
+mod contact_groups;
 #[cfg(test)]
 mod dates_numeric_tests;
 #[cfg(test)]
