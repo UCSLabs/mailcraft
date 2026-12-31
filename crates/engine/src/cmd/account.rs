@@ -1328,7 +1328,8 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     // The shared mailboxes opened through it (#482) are reached with its server and its user name:
     // once one's mail is here, its ids are that server's, for that user. (An address that can't be
     // used, as a mailbox file may bring, may be put right, as for the account's own mail above.)
-    let dependents: Vec<Id> = s.mailbox.accounts.iter().filter(|x| s.mailbox.ews_owner_of(x.id).is_some_and(|o| o.id == id)).map(|x| x.id).collect();
+    let opened = s.mailbox.shared_mailbox_rows(id).into_iter().map(|row| row.account().id);
+    let dependents: Vec<Id> = opened.filter(|shared| s.mailbox.ews_owner_of(*shared).is_some_and(|o| o.id == id)).collect();
     let elsewhere_now = url(&before).is_some_and(|was| Some(was) != url(&a)) || login(&before) != login(&a);
     if elsewhere_now && dependents.iter().any(|shared| listed_ews(s, *shared)) {
         return Err(fail(

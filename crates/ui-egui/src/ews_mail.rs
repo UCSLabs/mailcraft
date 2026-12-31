@@ -135,10 +135,8 @@ impl MailApp {
     /// `account` and what is reached with its server and password: the shared mailboxes opened
     /// through it (#482) and its online archive (#1818).
     fn ews_reached_with(&self, account: Id) -> Vec<Id> {
-        let mailbox = &self.session.mailbox;
-        std::iter::once(account)
-            .chain(mailbox.accounts.iter().filter(|a| a.id != account && self.ews_credential_account(a.id) == account).map(|a| a.id))
-            .collect()
+        let held = self.session.mailbox.rows_removed_with(account).into_iter().map(|row| row.account().id);
+        std::iter::once(account).chain(held.filter(|id| *id != account && self.ews_credential_account(*id) == account)).collect()
     }
 
     /// `signer`'s password went through: what is reached with it and was held by its being turned

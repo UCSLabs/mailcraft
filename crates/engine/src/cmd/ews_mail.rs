@@ -397,16 +397,7 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
         let drafts = s.mailbox.messages.values().filter(|m| m.draft && m.account == account).filter_map(|m| m.server.as_ref());
         versions.extend(drafts.filter(|d| asked.contains(d.id.as_str())).map(|d| (d.id.clone(), d.change_key.clone())));
     }
-    Ok(EwsFetchRequest {
-        account,
-        email: a.email.clone(),
-        url,
-        username,
-        trusted,
-        ids,
-        versions,
-        background: message.is_none(),
-    })
+    Ok(EwsFetchRequest { account, email: a.email.clone(), url, username, trusted, ids, versions, background: message.is_none() })
 }
 
 /// The names `texts` to look up in the address list of the account the message being written goes

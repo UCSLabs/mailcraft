@@ -95,14 +95,11 @@ fn has_shared(s: &Session) -> Option<&'static str> {
 /// The account a command means to open a shared mailbox under: the one it names, else the first
 /// Microsoft account that is no shared mailbox itself.
 fn owner(s: &Session, v: &Value) -> Result<Id, CmdError> {
+    let first = |kind: AccountKind| s.mailbox.accounts.iter().find(|a| a.kind == kind && !a.is_shared() && !a.is_archive());
     match p::id(v, "account") {
         Some(id) => s.mailbox.account(id).map(|a| a.id).ok_or_else(|| failed!("no account with id {id}", id)),
-        None => s
-            .mailbox
-            .accounts
-            .iter()
-            .find(|a| a.kind == AccountKind::Microsoft && !a.is_shared())
-            .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind == AccountKind::Exchange && !a.is_shared() && !a.is_archive()))
+        None => first(AccountKind::Microsoft)
+            .or_else(|| first(AccountKind::Exchange))
             .map(|a| a.id)
             .ok_or_else(|| fail("shared mailboxes open under an account kept in step through Microsoft Graph, or an Exchange server account")),
     }

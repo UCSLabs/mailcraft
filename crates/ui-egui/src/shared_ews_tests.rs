@@ -425,6 +425,21 @@ fn another_dialog_in_place_of_the_owners_sign_in_settles_a_shared_mailbox_being_
     not_kept(&a, shared, owner);
 }
 
+/// The owner's sign-in question waits for a form with unsaved changes to go, and the form is kept:
+/// the question never comes, so the mailbox isn't left checking for its answer.
+#[test]
+fn an_owners_sign_in_that_waited_for_a_form_that_is_kept_settles_a_shared_mailbox_being_added() {
+    let (mut a, owner, shared, _, _) = window();
+    a.begin_shared_check(shared).unwrap();
+    let question = a.dialog.take().expect("the owner's sign-in is asked for");
+    a.dialog = Dialog::open("contact", &a, &json!({}));
+    a.dialog_next = Some(crate::dialogs::Next { dialog: question, owner: None, asked: true });
+    assert!(a.shared_checking.contains(&shared) && a.ews_password_then == Some(shared));
+    a.drop_next_dialog();
+    not_kept(&a, shared, owner);
+    assert!(a.dialog_next.is_none() && matches!(a.dialog, Some(Dialog::Form(_))), "the form stays");
+}
+
 #[test]
 fn a_shared_mailbox_being_added_while_work_offline_blocks_its_run_is_not_kept_and_says_why() {
     let (mut a, owner, shared, jobs, _) = window();
