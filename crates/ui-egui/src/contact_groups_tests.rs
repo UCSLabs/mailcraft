@@ -91,3 +91,25 @@ fn enter_on_a_members_cross_only_takes_that_one_out() {
     }
     assert_eq!(w.state().session.mailbox.contact_groups[0].members.len(), 2, "nothing is saved yet");
 }
+
+#[test]
+fn every_button_of_the_list_is_inside_the_dialog_in_every_language() {
+    use egui_kittest::kittest::Queryable;
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let mut w = crate::people_view::testing::window("view.people");
+    w.state_mut().execute("people.newGroup", json!({"name": "Family", "members": ["bo@example.org"]})).unwrap();
+    for lang in crate::i18n::Lang::ALL {
+        w.state_mut().execute("ui.language", json!({"language": lang.code()})).unwrap();
+        w.state_mut().execute("ui.dialog", json!({"name": "contactGroups"})).unwrap();
+        w.run_steps(6);
+        let row = w.get_by_label_contains("Family (").rect();
+        for label in [tl!("New Contact Group"), tl!("New Email"), tl!("Edit"), tl!("Delete"), tl!("Close")] {
+            // (The ribbon has some of these names too; the dialog's is under or over the list, within its width.)
+            let inside = w.query_all_by_label(label).any(|b| {
+                let r = b.rect();
+                r.min.x >= row.min.x - 1.0 && r.max.x <= row.max.x + 1.0 && (r.center().y - row.center().y).abs() < 90.0
+            });
+            assert!(inside, "{} {label}", lang.code());
+        }
+    }
+}

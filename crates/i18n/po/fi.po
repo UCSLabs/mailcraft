@@ -5023,9 +5023,7 @@ msgstr ""
 msgid ""
 "Contact\n"
 "Groups"
-msgstr ""
-"Yhteystieto-\n"
-"ryhmät"
+msgstr "Yhteystietoryhmät"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/ribbon.rs

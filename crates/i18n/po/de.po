@@ -4825,9 +4825,7 @@ msgstr ""
 msgid ""
 "Contact\n"
 "Groups"
-msgstr ""
-"Kontakt-\n"
-"gruppen"
+msgstr "Kontaktgruppen"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/ribbon.rs

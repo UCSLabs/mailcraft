@@ -5015,9 +5015,7 @@ msgstr "Névjegykártya"
 msgid ""
 "Contact\n"
 "Groups"
-msgstr ""
-"Névjegy-\n"
-"csoportok"
+msgstr "Névjegycsoportok"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/ribbon.rs

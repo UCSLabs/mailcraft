@@ -120,10 +120,14 @@ impl ContactGroups {
         let groups = people_groups::sorted(&app.session);
         self.chosen = self.chosen.filter(|id| groups.iter().any(|g| g.id == *id)).or_else(|| groups.first().map(|g| g.id));
         let mut open = None;
+        // (Above the list: in some languages it does not fit beside the others.)
+        let new = crate::widgets::primary_button(ui, tl!("New Contact Group"), true).clicked();
+        ui.add_space(4.0);
         egui::ScrollArea::vertical().max_height(280.0).auto_shrink([false, true]).show_rows(ui, 28.0, groups.len().max(1), |ui, rows| {
             for g in groups.get(rows).unwrap_or_default() {
                 let label = format!("{} ({})", shown(&g.name), tln!(g.members.len(), "{n} member", "{n} members"));
-                let row = egui::Button::selectable(self.chosen == Some(g.id), label).min_size(egui::vec2(ui.available_width(), 28.0));
+                let row = egui::Button::selectable(self.chosen == Some(g.id), RichText::new(label).color(t.text))
+                    .min_size(egui::vec2(ui.available_width(), 28.0));
                 let r = ui.add(row);
                 if r.clicked() {
                     self.chosen = Some(g.id);
@@ -136,7 +140,7 @@ impl ContactGroups {
                 ui.label(RichText::new(tl!("No contact groups yet. A group is a name for several people you write to together.")).color(t.text_dim));
             }
         });
-        let (mut new, mut edit, mut delete, mut write, mut done) = (false, false, false, false, false);
+        let (mut edit, mut delete, mut write, mut done) = (false, false, false, false);
         let some = self.chosen.is_some();
         ui.add_space(4.0);
         button_row(ui, |ui| {
@@ -145,7 +149,6 @@ impl ContactGroups {
             delete = button(ui, tl!("Delete"), some);
             edit = button(ui, tl!("Edit"), some);
             write = button(ui, tl!("New Email"), some);
-            new = crate::widgets::primary_button(ui, tl!("New Contact Group"), true).clicked();
         });
         if edit {
             open = groups.iter().find(|g| Some(g.id) == self.chosen).map(|g| Form::of(Some(g)));
