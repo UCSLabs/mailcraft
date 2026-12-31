@@ -104,10 +104,8 @@ fn labelled(mut entry: Map<String, Value>, label: &str, phone: bool) -> Map<Stri
         }
     };
     let low = label.trim().to_ascii_lowercase();
-    // (Only MailCraft's own words: `Business` or `Cell` is a label the owner typed, and stays one;
-    // `business`, in small letters, is what a read of an Exchange server calls work.)
+    // (Only MailCraft's own words: `Business` or `Cell` is a label the owner typed, and stays one.)
     let context = match low.as_str() {
-        _ if label.trim() == "business" => Some("work"),
         "work" => Some("work"),
         "home" => Some("private"),
         _ => None,
