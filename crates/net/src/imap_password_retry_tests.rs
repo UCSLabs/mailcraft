@@ -30,7 +30,7 @@ fn request(port: u16) -> SyncRequest {
         account: Account {
             id: 7,
             email: "user@example.org".into(),
-            incoming: Some(Server { host: "127.0.0.1".into(), port, security: Security::None }),
+            incoming: Some(Server { host: "127.0.0.1".into(), port, security: Security::None, trusted: String::new() }),
             ..Default::default()
         },
         password: PASSWORD.into(),
@@ -68,7 +68,7 @@ fn a_first_password_refusal_reconnects_once_after_a_delay_without_replaying_smtp
         }
         let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: PASSWORD.into(), auth: true, ..Default::default() });
         let mut request = request(imap.port);
-        request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+        request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, trusted: String::new() });
         request.outbox = vec![Message {
             id: 41,
             to: vec![Address::new("Recipient", "recipient@example.org")],
@@ -152,7 +152,7 @@ fn cancelling_the_delay_prevents_the_second_connection_even_when_a_sent_copy_is_
         let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: PASSWORD.into(), auth: true, ..Default::default() });
         let mut request = request(imap.port);
         if sent_copy {
-            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, trusted: String::new() });
             request.outbox.push(Message {
                 id: 41,
                 to: vec![Address::new("Recipient", "recipient@example.org")],
@@ -193,7 +193,7 @@ fn cancelling_the_replacement_greeting_never_submits_the_password_even_when_a_se
         let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: PASSWORD.into(), auth: true, ..Default::default() });
         let mut request = request(imap.port);
         if sent_copy {
-            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, trusted: String::new() });
             request.outbox.push(Message {
                 id: 41,
                 to: vec![Address::new("Recipient", "recipient@example.org")],
@@ -253,7 +253,7 @@ fn replacement_tls_failure_preserves_the_first_refusal_unless_cancelled() {
             let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: PASSWORD.into(), auth: true, ..Default::default() });
             let mut request = request(imap.port);
             request.account.incoming.as_mut().unwrap().security = Security::StartTls;
-            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, trusted: String::new() });
             request.outbox.push(Message {
                 id: 41,
                 to: vec![Address::new("Recipient", "recipient@example.org")],
@@ -378,14 +378,14 @@ fn oauth_post_authentication_token_expiry_is_a_refusal_the_run_says_itself() {
 fn a_setting_that_stops_an_oauth_run_is_no_refused_sign_in() {
     let mut ask = request(1);
     ask.account.oauth = Some(OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
-    ask.account.incoming = Some(Server { host: "imap.example.org".into(), port: 993, security: Security::Tls });
+    ask.account.incoming = Some(Server { host: "imap.example.org".into(), port: 993, security: Security::Tls, ..Default::default() });
     ask.access_token = "synthetic-token".into();
     let (result, pieces) = run(&ask, limits(Duration::ZERO), &AtomicBool::new(false), false);
     assert!(result.errors.iter().any(|error| error.contains("sign-in")), "{:?}", result.errors);
     assert_eq!(result.auth_refused, Some(false));
     assert!(pieces.iter().all(|piece| piece.auth_refused == Some(false)), "{pieces:?}");
     // The same with no token to go with ("sign in to … first"): no server was asked.
-    ask.account.incoming = Some(Server { host: "127.0.0.1".into(), port: 1, security: Security::None });
+    ask.account.incoming = Some(Server { host: "127.0.0.1".into(), port: 1, security: Security::None, ..Default::default() });
     ask.access_token.clear();
     let (result, _) = run(&ask, limits(Duration::ZERO), &AtomicBool::new(false), false);
     assert!(result.errors.iter().any(|error| error.contains("sign in")), "{:?}", result.errors);
@@ -444,7 +444,7 @@ fn words_that_name_a_spent_token_are_no_refusal() {
         Fake::smtp(SmtpWorld { user: "user@example.org".into(), token: "synthetic-token".into(), refuse: vec![rcpt.into()], ..Default::default() });
     let mut ask = request(imap.port);
     ask.account.oauth = Some(OAuth::default());
-    ask.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+    ask.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, ..Default::default() });
     ask.access_token = "synthetic-token".into();
     ask.outbox = vec![Message { id: 9, to: vec![Address::new("", rcpt)], subject: "Hello".into(), ..Default::default() }];
     let (result, _) = run(&ask, limits(Duration::ZERO), &AtomicBool::new(false), false);
@@ -487,7 +487,7 @@ fn an_outgoing_server_that_says_no_for_another_reason_holds_up_only_what_is_sent
         ..Default::default()
     });
     let mut request = request(imap.port);
-    request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+    request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, ..Default::default() });
     request.outbox = vec![Message { id: 41, to: vec![Address::new("", "recipient@example.org")], subject: "Waits".into(), ..Default::default() }];
     let (result, _) = run(&request, limits(Duration::from_millis(20)), &AtomicBool::new(false), true);
     assert_eq!((result.auth_refused, result.sign_in_unclear, result.signed_in), (Some(false), None, true));
@@ -528,7 +528,7 @@ fn hanging_up_on_a_password_is_a_sign_in_turned_away_that_asks_nobody() {
     let imap = peer(&[], false);
     let smtp = Fake::smtp(SmtpWorld { auth: true, refused_sign_in: "DROP".into(), ..Default::default() });
     let mut request = request(imap.port);
-    request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+    request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, ..Default::default() });
     request.outbox = vec![Message { id: 41, to: vec![Address::new("", "recipient@example.org")], subject: "Waits".into(), ..Default::default() }];
     let (result, _) = run(&request, limits(Duration::from_millis(20)), &AtomicBool::new(false), true);
     assert_eq!(result.smtp_sign_in_unclear.map(|no| no.ask), Some(false), "{:?}", result.errors);
@@ -541,7 +541,7 @@ fn a_run_that_only_sends_never_signs_in_to_the_incoming_server() {
     let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: PASSWORD.into(), auth: true, ..Default::default() });
     let mut request = request(imap.port);
     request.send_only = true;
-    request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+    request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, ..Default::default() });
     request.outbox = vec![Message { id: 41, to: vec![Address::new("", "recipient@example.org")], subject: "Goes".into(), ..Default::default() }];
     let (result, _) = run(&request, limits(Duration::from_millis(20)), &AtomicBool::new(false), false);
     assert_eq!((result.errors, result.sent, result.unfiled, result.signed_in), (vec![], vec![41], vec![], false));
@@ -563,7 +563,7 @@ fn an_outgoing_no_is_the_password_s_only_without_an_incoming_server() {
     let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: "another".into(), auth: true, ..Default::default() });
     let to = vec![Address::new("Bob", "bob@example.org")];
     let mut base = request(1);
-    base.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+    base.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, ..Default::default() });
     base.outbox = vec![Message { id: 9, account: 7, to, subject: "Goes".into(), ..Default::default() }];
     let run = |request: &SyncRequest, stop: &AtomicBool| run(request, limits(Duration::ZERO), stop, false).0;
     let go = || AtomicBool::new(false);

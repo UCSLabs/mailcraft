@@ -53,7 +53,7 @@ const REFUSED: &[&str] = &[
 ];
 
 fn account(provider: OAuthProvider, host: &str) -> Account {
-    let server = Server { host: host.into(), port: 993, security: Security::Tls };
+    let server = Server { host: host.into(), port: 993, security: Security::Tls, ..Default::default() };
     Account {
         id: 1,
         kind: AccountKind::Imap,
@@ -152,6 +152,6 @@ fn a_token_from_an_own_identity_provider_goes_to_the_accounts_own_servers_and_no
     }
     // And never a server the account doesn't name.
     let a = account(OAuthProvider::Custom, "mail.example.org");
-    let elsewhere = Server { host: "imap.attacker.example".into(), port: 993, security: Security::Tls };
+    let elsewhere = Server { host: "imap.attacker.example".into(), port: 993, security: Security::Tls, ..Default::default() };
     assert!(token_may_go_to(&a, &elsewhere, "imap.gmail.com").is_err());
 }

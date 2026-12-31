@@ -166,9 +166,10 @@ pub fn mail_password_key(kind: &str, a: &mailcraft_model::Account) -> String {
 }
 
 /// The name an account's secret of `kind` (`password`, `refresh` or `smtp`) is kept under in the
-/// credential store: bound to the address and to the server it is for, so that a secret remembered
-/// for one server is never handed to another. (`smtp` is the outgoing server's own password,
-/// #1089; it is also bound to the name that server knows the owner by.)
+/// credential store: bound to the address and to the server it is for, and to a certificate
+/// trusted there besides the system's, so that a secret remembered for one server is never
+/// handed to another. (`smtp` is the outgoing server's own password, #1089; it is also bound to
+/// the name that server knows the owner by.)
 pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
     let address = a.email.trim().to_ascii_lowercase();
     let server = |s: &Option<mailcraft_model::Server>| match s {
@@ -216,14 +217,48 @@ pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
         }
     } else if kind == "smtp" {
         // The outgoing server's own password (#1089), bound to that server and to the name it
-        // knows the owner by: one kept for another server or another name is never sent.
+        // knows the owner by: one kept for another server or another name is never sent. And to
+        // the certificate either server is trusted with besides the system's, when it is (#1413),
+        // exactly as the account password's key is: a password remembered for a server the system
+        // vouches for is never handed to a connection that a pin lets through, so a mailbox file
+        // that pins another certificate on the outgoing server never has it sent the remembered
+        // outgoing password. An account with no pin keeps its old name.
         let esc = |s: &str| s.replace('%', "%25").replace('|', "%7C");
+        let pin = |name: &str, s: &Option<mailcraft_model::Server>| {
+            s.as_ref()
+                .map(|s| s.trusted.trim().to_ascii_lowercase())
+                .filter(|pin| !pin.is_empty())
+                .map_or_else(String::new, |pin| format!("|{name}-pin={}", esc(&pin)))
+        };
         // (No name of its own, no outgoing password: the name the incoming server uses is not
         // part of this key, so changing it never reaches the outgoing server's entry.)
         let user = if a.outgoing_own_sign_in { esc(&a.outgoing_login().trim().to_ascii_lowercase()) } else { String::new() };
-        format!("smtp:{address}|imap={}|smtp={}|user={user}", server(&a.incoming), server(&a.outgoing))
+        format!(
+            "smtp:{address}|imap={}|smtp={}{}{}|user={user}",
+            server(&a.incoming),
+            server(&a.outgoing),
+            pin("imap", &a.incoming),
+            pin("smtp", &a.outgoing)
+        )
     } else {
-        let base = format!("{kind}:{address}|imap={}|smtp={}", server(&a.incoming), server(&a.outgoing));
+        // (And the certificate either server is trusted with besides the system's, when it is,
+        // #1413, as an Exchange server account's: a password remembered for a server the system
+        // vouches for is never handed to a connection that a pin lets through. Quoted, as a
+        // Zimbra account's name is: a pin from a file is any text until it is checked.)
+        let esc = |s: &str| s.replace('%', "%25").replace('|', "%7C");
+        let pin = |name: &str, s: &Option<mailcraft_model::Server>| {
+            s.as_ref()
+                .map(|s| s.trusted.trim().to_ascii_lowercase())
+                .filter(|pin| !pin.is_empty())
+                .map_or_else(String::new, |pin| format!("|{name}-pin={}", esc(&pin)))
+        };
+        let base = format!(
+            "{kind}:{address}|imap={}|smtp={}{}{}",
+            server(&a.incoming),
+            server(&a.outgoing),
+            pin("imap", &a.incoming),
+            pin("smtp", &a.outgoing)
+        );
         // (An own identity provider's sign-in is also bound to the provider, its token address
         // and the client: a changed setting, whoever made it, finds nothing remembered and needs
         // a fresh sign-in on the provider's page, so that no remembered token goes anywhere new.)

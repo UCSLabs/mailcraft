@@ -354,7 +354,12 @@ fn lay_out_the_corpus(dark: bool) {
 fn served_by_example_org(mailbox: &mut Mailbox) {
     for account in &mut mailbox.accounts {
         account.kind = mailcraft_model::AccountKind::Imap;
-        account.incoming = Some(mailcraft_model::Server { host: "imap.example.org".into(), port: 993, security: mailcraft_model::Security::Tls });
+        account.incoming = Some(mailcraft_model::Server {
+            host: "imap.example.org".into(),
+            port: 993,
+            security: mailcraft_model::Security::Tls,
+            ..Default::default()
+        });
     }
 }
 

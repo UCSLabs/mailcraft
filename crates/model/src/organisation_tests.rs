@@ -266,7 +266,8 @@ fn an_exchange_server_address_differing_in_its_paths_case_is_another_mailbox() {
 fn a_port_left_out_is_the_default_one() {
     use crate::{Account, Security, Server};
     for (security, port) in [(Security::Tls, 993), (Security::StartTls, 143)] {
-        let at = |port| Account { incoming: Some(Server { host: "imap.example.org".into(), port, security }), ..Default::default() };
+        let at =
+            |port| Account { incoming: Some(Server { host: "imap.example.org".into(), port, security, ..Default::default() }), ..Default::default() };
         assert!(at(0).same_imap_mailbox(&at(port)), "{security:?}");
         assert!(!at(0).same_imap_mailbox(&at(1993)), "{security:?}");
     }

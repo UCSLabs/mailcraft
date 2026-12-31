@@ -746,7 +746,12 @@ fn a_run_of_results_ended_by_a_field_read_into_the_message_is_not_read_as_one() 
     let icloud = mailcraft_model::Account {
         kind: mailcraft_model::AccountKind::Imap,
         email: "ada@icloud.example".into(),
-        incoming: Some(mailcraft_model::Server { host: "imap.mail.me.com".into(), port: 993, security: mailcraft_model::Security::Tls }),
+        incoming: Some(mailcraft_model::Server {
+            host: "imap.mail.me.com".into(),
+            port: 993,
+            security: mailcraft_model::Security::Tls,
+            ..Default::default()
+        }),
         ..mailcraft_model::Account::default()
     };
     let ar = |v: &str| format!("Authentication-Results: {v}\r\n");
@@ -779,7 +784,12 @@ fn icloud_mail_with_its_own_lines_among_its_results_vouches_as_it_is_read() {
     let icloud = mailcraft_model::Account {
         kind: mailcraft_model::AccountKind::Imap,
         email: "ada@icloud.example".into(),
-        incoming: Some(mailcraft_model::Server { host: "imap.mail.me.com".into(), port: 993, security: mailcraft_model::Security::Tls }),
+        incoming: Some(mailcraft_model::Server {
+            host: "imap.mail.me.com".into(),
+            port: 993,
+            security: mailcraft_model::Security::Tls,
+            ..Default::default()
+        }),
         ..mailcraft_model::Account::default()
     };
     let head = "Received: from mail.bank.example by p00-icloudmta-asmtp.me.example with ESMTPS; Tue, 5 Dec 2026 10:00:01 +0000\r\n\
@@ -833,7 +843,12 @@ fn a_senders_results_below_an_intake_hop_that_was_left_out_do_not_vouch() {
     let account = mailcraft_model::Account {
         kind: mailcraft_model::AccountKind::Imap,
         email: "ada@example.org".into(),
-        incoming: Some(mailcraft_model::Server { host: "imap.example.org".into(), port: 993, security: mailcraft_model::Security::Tls }),
+        incoming: Some(mailcraft_model::Server {
+            host: "imap.example.org".into(),
+            port: 993,
+            security: mailcraft_model::Security::Tls,
+            ..Default::default()
+        }),
         ..mailcraft_model::Account::default()
     };
     let read = |note: &str| {

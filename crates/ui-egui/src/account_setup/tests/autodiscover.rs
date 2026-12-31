@@ -316,7 +316,9 @@ fn a_search_again_still_out_is_dropped_when_the_exchange_page_is_left() {
 /// What the domain's own records name: its IMAP and SMTP servers.
 fn own_imap_servers() -> Discovered {
     use mailcraft_model::provider::{FoundServer, Via};
-    let server = |host: &str, port| Some(FoundServer { server: Server { host: host.into(), port, security: Security::Tls }, via: Via::Srv });
+    let server = |host: &str, port| {
+        Some(FoundServer { server: Server { host: host.into(), port, security: Security::Tls, ..Default::default() }, via: Via::Srv })
+    };
     Discovered {
         exchangers: vec![HOSTED_MX.into()],
         incoming: server("imap.lumen.example", 993),
@@ -486,7 +488,8 @@ fn a_domain_that_names_its_own_imap_servers_is_not_asked_about_exchange() {
     let mut a = app(false);
     checks(&mut a, None);
     // The domain names an Autodiscover host and, in its RFC 6186 records, its IMAP and SMTP servers.
-    let server = |host: &str, port, security| Some(FoundServer { server: Server { host: host.into(), port, security }, via: Via::Srv });
+    let server =
+        |host: &str, port, security| Some(FoundServer { server: Server { host: host.into(), port, security, ..Default::default() }, via: Via::Srv });
     let discovered = Discovered {
         exchangers: vec![HOSTED_MX.into()],
         incoming: server("imap.lumen.example", 993, Security::Tls),
@@ -509,7 +512,8 @@ fn a_domain_that_names_its_own_imap_servers_is_not_asked_about_exchange() {
     for (incoming, via, asked) in [(true, Via::Autoconfig, false), (true, Via::Ispdb, true), (false, Via::Srv, true)] {
         let mut a = app(false);
         checks(&mut a, None);
-        let named = |host: &str, port| Some(FoundServer { server: Server { host: host.into(), port, security: Security::Tls }, via });
+        let named =
+            |host: &str, port| Some(FoundServer { server: Server { host: host.into(), port, security: Security::Tls, ..Default::default() }, via });
         let discovered = Discovered {
             exchangers: vec![HOSTED_MX.into()],
             incoming: if incoming { named("mail.lumen.example", 993) } else { None },

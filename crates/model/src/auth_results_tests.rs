@@ -20,7 +20,7 @@ fn microsoft_imap() -> Account {
     Account {
         kind: AccountKind::Imap,
         email: "ada@lumen.example".into(),
-        incoming: Some(Server { host: "outlook.office365.com".into(), port: 993, security: Security::Tls }),
+        incoming: Some(Server { host: "outlook.office365.com".into(), port: 993, security: Security::Tls, ..Default::default() }),
         ..Account::default()
     }
 }
@@ -345,7 +345,7 @@ fn ionos_results_signed_kundenserver_vouch_for_the_sender() {
     let ionos = Account {
         kind: AccountKind::Imap,
         email: "luke@ionos-customer.example".into(),
-        incoming: Some(Server { host: "imap.ionos.co.uk".into(), port: 993, security: Security::Tls }),
+        incoming: Some(Server { host: "imap.ionos.co.uk".into(), port: 993, security: Security::Tls, ..Default::default() }),
         ..Account::default()
     };
     let message = |results: &str| Message {
@@ -359,7 +359,10 @@ fn ionos_results_signed_kundenserver_vouch_for_the_sender() {
     assert!(!vouched(Some(&ionos), &message("kundenserver.de; dmarc=fail header.from=example.org")));
     assert!(!vouched(Some(&ionos), &message("mail.elsewhere.example; dmarc=pass header.from=example.org")));
     // Another provider's account doesn't take IONOS's word.
-    let other = Account { incoming: Some(Server { host: "imap.mail.example".into(), port: 993, security: Security::Tls }), ..ionos.clone() };
+    let other = Account {
+        incoming: Some(Server { host: "imap.mail.example".into(), port: 993, security: Security::Tls, ..Default::default() }),
+        ..ionos.clone()
+    };
     assert!(!vouched(Some(&other), &pass));
 }
 
@@ -522,7 +525,7 @@ fn own_server() -> Account {
     Account {
         kind: AccountKind::Imap,
         email: "ada@example.org".into(),
-        incoming: Some(Server { host: "imap.example.org".into(), port: 993, security: Security::Tls }),
+        incoming: Some(Server { host: "imap.example.org".into(), port: 993, security: Security::Tls, trusted: String::new() }),
         ..Account::default()
     }
 }
@@ -658,7 +661,7 @@ fn gmails_own_verdict_below_its_hop_is_believed() {
     let gmail = Account {
         kind: AccountKind::Imap,
         email: "ada@gmail.example".into(),
-        incoming: Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls }),
+        incoming: Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls, trusted: String::new() }),
         ..Account::default()
     };
     let mut headers = vec![
@@ -875,7 +878,7 @@ fn icloud_results_in_one_header_per_check_vouch_for_the_sender() {
     let icloud = Account {
         kind: AccountKind::Imap,
         email: "ada@icloud.example".into(),
-        incoming: Some(Server { host: "imap.mail.me.com".into(), port: 993, security: Security::Tls }),
+        incoming: Some(Server { host: "imap.mail.me.com".into(), port: 993, security: Security::Tls, ..Default::default() }),
         ..Account::default()
     };
     let message = |headers: Vec<(String, String)>| Message {
@@ -901,7 +904,10 @@ fn icloud_results_in_one_header_per_check_vouch_for_the_sender() {
     assert!(!vouched(Some(&icloud), &message(failed.clone())));
     assert_eq!(failed_check(Some(&icloud), &message(failed)), Some(Failed::Dmarc));
     // Another provider's account doesn't take iCloud's word.
-    let other = Account { incoming: Some(Server { host: "imap.mail.example".into(), port: 993, security: Security::Tls }), ..icloud.clone() };
+    let other = Account {
+        incoming: Some(Server { host: "imap.mail.example".into(), port: 993, security: Security::Tls, ..Default::default() }),
+        ..icloud.clone()
+    };
     assert!(!vouched(Some(&other), &message(block())));
     // A header a sender added under the block, below the hop the server took the mail in at, is
     // not read: it carries a provider's id, but it stands nowhere the server wrote.
@@ -919,7 +925,7 @@ fn a_sender_cannot_complete_or_extend_the_providers_block() {
     let icloud = Account {
         kind: AccountKind::Imap,
         email: "ada@icloud.example".into(),
-        incoming: Some(Server { host: "imap.mail.me.com".into(), port: 993, security: Security::Tls }),
+        incoming: Some(Server { host: "imap.mail.me.com".into(), port: 993, security: Security::Tls, ..Default::default() }),
         ..Account::default()
     };
     let message = |email: &str, headers: Vec<(String, String)>| Message {
@@ -985,7 +991,7 @@ fn a_dmarc_failure_below_the_topmost_header_stops_the_dkim_fallback() {
     let own = Account {
         kind: AccountKind::Imap,
         email: "ada@lumen.example".into(),
-        incoming: Some(Server { host: "imap.mail.example".into(), port: 993, security: Security::Tls }),
+        incoming: Some(Server { host: "imap.mail.example".into(), port: 993, security: Security::Tls, ..Default::default() }),
         ..Account::default()
     };
     let m = Message {
@@ -1009,7 +1015,7 @@ fn a_lone_header_under_an_icloud_id_vouches_for_nothing() {
     let icloud = Account {
         kind: AccountKind::Imap,
         email: "ada@icloud.example".into(),
-        incoming: Some(Server { host: "imap.mail.me.com".into(), port: 993, security: Security::Tls }),
+        incoming: Some(Server { host: "imap.mail.me.com".into(), port: 993, security: Security::Tls, ..Default::default() }),
         ..Account::default()
     };
     let message = |value: &str| Message {
@@ -1027,7 +1033,7 @@ fn icloud_account() -> Account {
     Account {
         kind: AccountKind::Imap,
         email: "ada@icloud.example".into(),
-        incoming: Some(Server { host: "imap.mail.me.com".into(), port: 993, security: Security::Tls }),
+        incoming: Some(Server { host: "imap.mail.me.com".into(), port: 993, security: Security::Tls, ..Default::default() }),
         ..Account::default()
     }
 }
@@ -1298,7 +1304,7 @@ fn a_verdict_in_the_servers_second_header_above_its_intake_vouches() {
     let mail_de = Account {
         kind: AccountKind::Imap,
         email: "me@mail.de".into(),
-        incoming: Some(Server { host: "imap.mail.de".into(), port: 993, security: Security::Tls }),
+        incoming: Some(Server { host: "imap.mail.de".into(), port: 993, security: Security::Tls, ..Default::default() }),
         ..Account::default()
     };
     let signatures = "mxpostfix03.mail.de; dkim=pass (1024-bit key; unprotected) header.d=shop.example header.i=@shop.example header.a=rsa-sha256; dkim-atps=neutral";
@@ -1336,7 +1342,10 @@ fn a_verdict_in_the_servers_second_header_above_its_intake_vouches() {
 fn results_of_a_message_with_header_lines_left_out_are_no_pass() {
     let r = "Authentication-Results";
     let cut = |m: &Message| Message { headers_cut: true, ..m.clone() };
-    let gmail = Account { incoming: Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls }), ..own_server() };
+    let gmail = Account {
+        incoming: Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls, ..Default::default() }),
+        ..own_server()
+    };
     let signature = "mx.example.org; dkim=pass header.d=bank.example";
     let colleague = message("bo@lumen.example", internal_mail("Bo <bo@lumen.example>", Vec::new()));
     for (what, account, m) in [

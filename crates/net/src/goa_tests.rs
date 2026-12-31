@@ -16,7 +16,7 @@ fn goa_outgoing_credentials_are_separate_and_redacted_in_every_piece() {
             auth,
             ..Default::default()
         });
-        let server = |port| Some(Server { host: "127.0.0.1".into(), port, security: Security::None });
+        let server = |port| Some(Server { host: "127.0.0.1".into(), port, security: Security::None, trusted: String::new() });
         let request = SyncRequest {
             account: Account {
                 id: 7,
@@ -57,7 +57,7 @@ fn goa_outgoing_credentials_are_separate_and_redacted_in_every_piece() {
 fn goa_unresolved_accounts_never_connect_or_accept_an_injected_password() {
     let incoming = Fake::imap(ImapWorld::default());
     let outgoing = Fake::smtp(SmtpWorld::default());
-    let server = |port| Some(Server { host: "127.0.0.1".into(), port, security: Security::None });
+    let server = |port| Some(Server { host: "127.0.0.1".into(), port, security: Security::None, trusted: String::new() });
     let account = Account {
         email: "owner@example.org".into(),
         incoming: server(incoming.port),

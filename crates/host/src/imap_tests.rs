@@ -82,7 +82,7 @@ fn servers() -> (FakeImap, FakeSmtp) {
 /// A mailbox with one IMAP account on the fake servers.
 fn session(imap: &FakeImap, smtp: &FakeSmtp) -> (Session, Id) {
     let mut mb = Mailbox::with_local_account("Ada", "ada@example.org");
-    let server = |port| Some(Server { host: "127.0.0.1".into(), port, security: Security::None });
+    let server = |port| Some(Server { host: "127.0.0.1".into(), port, security: Security::None, ..Default::default() });
     let a = &mut mb.accounts[0];
     a.kind = AccountKind::Imap;
     (a.incoming, a.outgoing) = (server(imap.port), server(smtp.port));

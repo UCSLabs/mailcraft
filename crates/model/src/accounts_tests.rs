@@ -330,7 +330,7 @@ fn sender(email: &str) -> SenderAddress {
 
 /// An outgoing server, which an IMAP account sends its mail through.
 fn smtp() -> Option<Server> {
-    Some(Server { host: "smtp.example.org".into(), port: 587, security: Security::StartTls })
+    Some(Server { host: "smtp.example.org".into(), port: 587, security: Security::StartTls, trusted: String::new() })
 }
 
 /// The row of `account`, alone in a mailbox, shown to `see`.
@@ -719,9 +719,9 @@ fn every_account() -> (Mailbox, Vec<Id>) {
             mb.add_account(Account { oauth, outgoing: smtp(), ..account(&format!("k{n}s{m}@example.org"), kind) });
         }
     }
-    let incoming = Some(Server { host: "imap.example.org".into(), port: 993, security: Security::Tls });
+    let incoming = Some(Server { host: "imap.example.org".into(), port: 993, security: Security::Tls, ..Default::default() });
     mb.add_account(Account { incoming, ..account("receives@example.org", AccountKind::Imap) });
-    let gmail = || Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls });
+    let gmail = || Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls, ..Default::default() });
     for (n, oauth) in [signed(OAuthProvider::Google, Directory::Unknown), None].into_iter().enumerate() {
         mb.add_account(Account { oauth, incoming: gmail(), outgoing: smtp(), ..account(&format!("g{n}@example.org"), AccountKind::Imap) });
     }
@@ -806,7 +806,7 @@ fn an_online_archive_has_no_settings_to_change() {
 fn a_shared_mailbox_has_no_gmail_categories_nor_an_archive() {
     let (mut mb, owner, shared) = with_shared();
     let a = mb.account_mut(shared).unwrap();
-    a.incoming = Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls });
+    a.incoming = Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls, ..Default::default() });
     a.oauth = signed(OAuthProvider::Google, Directory::Unknown);
     let row = mb.account_row(shared).unwrap();
     assert!(row.account().is_gmail() && row.account().moves_gmail_categories());

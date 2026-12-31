@@ -30,7 +30,7 @@ fn pictured(name: &str, email: &str, bytes: Vec<u8>) -> Contact {
 fn mailbox() -> (Mailbox, Id, Id) {
     let mut mailbox = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
     mailbox.accounts[0].kind = AccountKind::Imap;
-    mailbox.accounts[0].incoming = Some(Server { host: "imap.example.org".into(), port: 993, security: Security::Tls });
+    mailbox.accounts[0].incoming = Some(Server { host: "imap.example.org".into(), port: 993, security: Security::Tls, ..Default::default() });
     let account = mailbox.accounts[0].id;
     let [inbox, junk] = [FolderKind::Inbox, FolderKind::Junk].map(|kind| mailbox.folder_of_kind(account, kind).unwrap());
     (mailbox, inbox, junk)
@@ -480,7 +480,7 @@ fn a_forgery_of_the_owners_other_domain_shows_no_recipients_picture() {
     const EDGE: &str = "from mx1.gateway.example.net (198.51.100.30) by AM3PEPF0000A001.mail.protection.outlook.com (10.167.16.1) \
                         with Microsoft SMTP Server; Tue, 3 Nov 2026 10:00:01 +0000";
     let (mut mailbox, inbox, _) = mailbox();
-    mailbox.accounts[0].incoming = Some(Server { host: "outlook.office365.com".into(), port: 993, security: Security::Tls });
+    mailbox.accounts[0].incoming = Some(Server { host: "outlook.office365.com".into(), port: 993, security: Security::Tls, ..Default::default() });
     let account = mailbox.accounts[0].id;
     mailbox.add_contact(pictured("Ada", "ada@example.org", png(4, 4)));
     let forged = Message {

@@ -358,6 +358,9 @@ pub struct ImapWorld {
     pub login_disabled: bool,
     /// A real TLS server for STARTTLS tests; none keeps the existing broken-handshake peer.
     pub starttls_upgrade: Option<StartTls>,
+    /// A real TLS server that wraps the connection from its first byte (an implicit-TLS port);
+    /// none keeps the connection plain.
+    pub implicit_tls: Option<StartTls>,
     pub mailboxes: Vec<FakeMailbox>,
     /// Say STARTTLS is on offer (it isn't: what follows the go-ahead is no handshake).
     pub offer_starttls: bool,
@@ -782,8 +785,14 @@ impl Drop for SessionEnd {
 fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
     let socket = stream.try_clone().ok();
     // Big enough to hold a whole pipelined batch the client wrote at once (see the STATUS count below).
-    let mut reader: BufReader<Box<dyn MailIo>> = BufReader::with_capacity(1 << 20, Box::new(stream));
-    let mut secured = false;
+    // An implicit-TLS port is TLS from the first byte; the greeting then goes over TLS.
+    let implicit = shared.lock().unwrap().implicit_tls.clone();
+    let base: Box<dyn MailIo> = match &implicit {
+        Some(wrap) => wrap(Box::new(stream)),
+        None => Box::new(stream),
+    };
+    let mut reader: BufReader<Box<dyn MailIo>> = BufReader::with_capacity(1 << 20, base);
+    let mut secured = implicit.is_some();
     let (greeting, barrier) = {
         let mut world = shared.lock().unwrap();
         world.connections += 1;
@@ -793,9 +802,9 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
             return;
         }
         world.open_sessions += 1;
-        // STARTTLS is only told to those who ask.
+        // STARTTLS is told only to those who ask, and never on a connection already secured.
         let barrier = (world.connections > 1).then(|| world.greeting_barrier_after_first.clone()).flatten();
-        (format!("* OK [CAPABILITY {}] fake ready\r\n", world.capabilities(false).replace(" STARTTLS", "")), barrier)
+        (format!("* OK [CAPABILITY {}] fake ready\r\n", world.capabilities(secured).replace(" STARTTLS", "")), barrier)
     };
     if let Some(barrier) = barrier {
         barrier.wait();

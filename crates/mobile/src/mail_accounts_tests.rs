@@ -33,7 +33,8 @@ static LOOKED_UP: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// What the look-up of `domain` finds, in a test's build.
 pub(crate) fn discovered(domain: &str) -> Option<Discovered> {
     LOOKED_UP.lock().unwrap().push(domain.to_string());
-    let found = |host: &str, port, security| Some(FoundServer { server: Server { host: host.into(), port, security }, via: Via::Srv });
+    let found =
+        |host: &str, port, security| Some(FoundServer { server: Server { host: host.into(), port, security, ..Default::default() }, via: Via::Srv });
     match domain {
         "lumen.example" => Some(Discovered {
             incoming: found("mail.lumen.example", 143, Security::StartTls),

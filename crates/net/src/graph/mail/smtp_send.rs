@@ -38,9 +38,9 @@ const OUTLOOK_SMTP_PORT: u16 = 587;
 fn outlook_server() -> Server {
     #[cfg(any(test, feature = "stand-in"))]
     if let Some(port) = super::super::standin::routed_smtp() {
-        return Server { host: "127.0.0.1".into(), port, security: Security::None };
+        return Server { host: "127.0.0.1".into(), port, security: Security::None, ..Default::default() };
     }
-    Server { host: OUTLOOK_SMTP.into(), port: OUTLOOK_SMTP_PORT, security: Security::StartTls }
+    Server { host: OUTLOOK_SMTP.into(), port: OUTLOOK_SMTP_PORT, security: Security::StartTls, ..Default::default() }
 }
 
 /// How a run sends a personal Microsoft account's Outbox over SMTP: the account (whose address

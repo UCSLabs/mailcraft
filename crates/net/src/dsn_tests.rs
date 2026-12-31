@@ -35,7 +35,7 @@ fn sent(offer_dsn: bool, message: Message) -> (mailcraft_model::sync::SyncResult
         email: "ada@example.org".into(),
         display_name: "Ada Lovelace".into(),
         kind: AccountKind::Imap,
-        outgoing: Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None }),
+        outgoing: Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, ..Default::default() }),
         username: "ada".into(),
         ..Default::default()
     };

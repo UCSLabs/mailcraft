@@ -53,8 +53,8 @@ fn imap_fixture() -> Fixture {
     let a = f.s.mailbox.account_mut(account).expect("fixture: the second account is there");
     assert_eq!(a.kind, AccountKind::Local, "fixture: the second account is the parent fixture's clone of the sample account");
     a.kind = AccountKind::Imap;
-    a.incoming = Some(Server { host: "imap.example.org".into(), port: 993, security: Security::Tls });
-    a.outgoing = Some(Server { host: "smtp.example.org".into(), port: 465, security: Security::Tls });
+    a.incoming = Some(Server { host: "imap.example.org".into(), port: 993, security: Security::Tls, trusted: String::new() });
+    a.outgoing = Some(Server { host: "smtp.example.org".into(), port: 465, security: Security::Tls, trusted: String::new() });
     // The calendar the parent fixture pushes is this account's, on its server.
     let calendar = f.s.mailbox.calendar(f.remote).expect("fixture: the second account's calendar is there");
     assert_eq!(calendar.origin.account, account, "fixture: the second calendar is kept by the second account");

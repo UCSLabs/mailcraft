@@ -511,7 +511,7 @@ fn stand_in(host: &Arc<Mutex<Host>>) -> Services {
             let mut found = mailcraft_model::provider::Discovered::from_exchangers(vec![mx]);
             if domain.ends_with(IMAP_TOO) || domain.ends_with(ONLY_IMAP) {
                 let server = |name: &str, port| {
-                    let server = Server { host: format!("{name}.{domain}"), port, security: Security::Tls };
+                    let server = Server { host: format!("{name}.{domain}"), port, security: Security::Tls, ..Default::default() };
                     Some(FoundServer { server, via: Via::Srv })
                 };
                 (found.incoming, found.outgoing) = (server("imap", 993), server("smtp", 465));

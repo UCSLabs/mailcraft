@@ -175,7 +175,7 @@ fn server(props: &Properties, prefix: &str) -> Option<Server> {
     if port == 0 || !(mailcraft_model::provider::is_domain(host) || host.parse::<std::net::IpAddr>().is_ok()) {
         return None;
     }
-    Some(Server { host: host.to_owned(), port, security })
+    Some(Server { host: host.to_owned(), port, security, trusted: String::new() })
 }
 
 fn configuration(

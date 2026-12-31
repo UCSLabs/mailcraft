@@ -290,7 +290,23 @@ fn the_outgoing_password_is_bound_to_its_server_and_its_name() {
     };
     let one = secret_key("smtp", &account);
     assert!(one.starts_with("smtp:ada@lumen.example|imap=imap.lumen.example:465|smtp=smtp.lumen.example:465|user=ada@relay.example"));
+    assert!(!one.contains("-pin="), "no pin, the old name");
     assert_ne!(one, secret_key("password", &account), "the outgoing password is not the account's");
+    // The certificate the outgoing server is trusted with besides the system's is part of the name
+    // (#1413), exactly as the account password's is: a mailbox file that pins another certificate on
+    // the outgoing server has a different name, so the remembered outgoing password is never sent
+    // through it.
+    let mut outgoing_pinned = account.clone();
+    outgoing_pinned.outgoing.as_mut().unwrap().trusted = "ab".repeat(32);
+    let pinned = secret_key("smtp", &outgoing_pinned);
+    assert_ne!(pinned, one, "a pin on the outgoing server changes the name");
+    assert!(pinned.contains(&format!("smtp-pin={}", "ab".repeat(32))));
+    // And a pin on the incoming server does too, as for the account password's key.
+    let mut incoming_pinned = account.clone();
+    incoming_pinned.incoming.as_mut().unwrap().trusted = "cd".repeat(32);
+    let pinned_in = secret_key("smtp", &incoming_pinned);
+    assert_ne!(pinned_in, one, "a pin on the incoming server changes the name");
+    assert!(pinned_in.contains(&format!("imap-pin={}", "cd".repeat(32))));
     let mut other_server = account.clone();
     other_server.outgoing = server("smtp.other.example");
     assert_ne!(one, secret_key("smtp", &other_server));

@@ -166,7 +166,10 @@ pub(crate) fn open_smtp_noting<'a>(
             return Err(not_signed_in(account));
         }
     }
-    let (mut stream, host) = transport::open(server, Service::Smtp, patience)?;
+    // The system's check, and the one certificate the owner trusted for this server (#1413).
+    let (tls, verifier) = transport::mail_tls(account, server)?;
+    let (mut stream, host) =
+        transport::open_with(server, Service::Smtp, patience, Some(tls.clone())).map_err(|e| transport::with_certificate(e, &verifier))?;
     stream.watch(cancel);
     let mut smtp = Smtp::connect(stream)?;
     // The account's domain goes only inside TLS (#1885). A connection that isn't encrypted yet
@@ -182,7 +185,7 @@ pub(crate) fn open_smtp_noting<'a>(
         }
         // (`starttls` takes the session with it, so its refusal is named here.)
         let plain = smtp.starttls().inspect_err(|_| *refused = Some("STARTTLS"))?;
-        smtp = Smtp::resume(transport::upgrade(plain, &host)?);
+        smtp = Smtp::resume(transport::upgrade(plain, &host, Some(tls)).map_err(|e| transport::with_certificate(e, &verifier))?);
         offered = greet(&mut smtp, &name, refused)?;
     }
     if require_password {
