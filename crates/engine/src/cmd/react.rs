@@ -64,9 +64,11 @@ const ACCOUNT: &str = "a reaction is sent only from IMAP, JMAP and local account
 /// the sender may not be who it seems (a failed check, a name that hides another address, a
 /// look-alike or made-up domain, a brand's name on another domain). A warning about a link in the
 /// body, or the External tag, is no reason: an ordinary mail from a colleague is not refused for
-/// them. These are worked out and kept by the session, so it takes `&mut`: the window and the
-/// command ask this; only the menu's enabled state (which has the session read-only) asks
-/// [`why_not`] alone, and the command still refuses.
+/// them. A copy of a Teams invitation whose join link goes elsewhere (`NotTeams`, #3038) is one:
+/// no ordinary mail has it, and whoever made it learns from an answer that the address is read.
+/// These are worked out and kept by the session, so it takes `&mut`: the window and the command
+/// ask this; only the menu's enabled state (which has the session read-only) asks [`why_not`]
+/// alone, and the command still refuses.
 pub fn refusal(s: &mut Session, m: &Message) -> Option<Why> {
     use mailcraft_model::sender_warnings::Warning;
     if let Some(why) = why_not(s, m) {

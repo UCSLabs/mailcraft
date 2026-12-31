@@ -321,7 +321,9 @@ pub(super) fn external_tag(ui: &mut Ui, t: &Tokens) -> egui::Response {
 
 /// Whether `m`'s row in the list wears the warning mark: a warning, not a caution (the server
 /// says its checks failed, its name hides another address, or it names a brand whose domains
-/// the sender's isn't one of). Worked out for the rows on screen, without reading bodies.
+/// the sender's isn't one of, or it is a copy of a Teams invitation that joins somewhere else).
+/// Worked out once for each row that comes on screen, without looking at the links of its HTML;
+/// its text is read again only when it changed.
 pub(crate) fn row_mark(app: &mut MailApp, m: &Message) -> bool {
     app.session.sender_warnings(m, false).iter().any(|w| w.level() == Level::Warning)
 }
