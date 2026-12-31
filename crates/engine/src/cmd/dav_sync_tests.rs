@@ -334,6 +334,7 @@ fn a_change_that_waits_outlasts_another_reading_of_its_times() {
         if theirs == "Miete" && !moved {
             assert_eq!((said["kept"].clone(), here.title.as_str()), (json!([]), "Meins"));
             assert!(up.len() == 1 && up[0].body.contains("SUMMARY:Meins") && up[0].body.contains("DTSTART:20261122T100000Z"), "{up:?}");
+            assert_eq!(said["updated"], json!(1));
         } else {
             assert_eq!((said["kept"].clone(), here.title.as_str(), up.len()), (json!(["Miete"]), theirs, 0));
         }

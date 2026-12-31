@@ -805,7 +805,9 @@ fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, own_days:
     {
         *base = anew(base);
         if let Ok(e) = s.mailbox.event_mut(id) {
-            *e = anew(e);
+            let now = anew(e);
+            took.updated += usize::from(*e != now);
+            *e = now;
         }
     }
     let same_here = s.mailbox.event(id).is_some_and(has);

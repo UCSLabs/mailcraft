@@ -89,8 +89,7 @@ fn a_zone_with_a_rule_that_cant_be_read_is_the_one_of_its_name() {
     let jerusalem_time = Zone::named("Asia/Jerusalem").unwrap();
     let days = [(1, 15), (7, 15)];
     // (Longer than is read, and the end of it says that it is another rule.)
-    let every = |to: u8| (0..to).map(|n| n.to_string()).collect::<Vec<_>>().join(",");
-    let long = format!("FREQ=YEARLY;BYMONTH=3;BYDAY=-1FR;BYSECOND={0};BYMINUTE={0};BYHOUR={1};BYSECOND={0};INTERVAL=2", every(60), every(24));
+    let long = format!("FREQ=YEARLY;BYMONTH=3;BYDAY=-1FR;{}INTERVAL=2", "WKST=SU;".repeat(64));
     assert!(long.len() > 512);
     for rule in [
         // How tzurl.org has the years up to 2012.
@@ -171,6 +170,18 @@ fn a_zone_that_stands_still_replaces_none_that_changes() {
         assert_eq!(starts(&file), [at(2026, 1, 15, 12, 0), at(2026, 7, 15, 12, 0)], "{name}");
         assert!(!file.notes.is_empty(), "{name}");
     }
+    // Nor one that changes on dates it lists. But the place the file names will do.
+    let berlin = Zone::named("Europe/Berlin").unwrap();
+    let listed = "BEGIN:VTIMEZONE\r\nTZID:GMT+0100\r\nBEGIN:DAYLIGHT\r\nDTSTART:20260329T020000\r\nRDATE:soon\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\n\
+END:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20261025T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n";
+    assert_eq!(starts(&read(listed, "GMT+0100", &[(7, 15)], berlin)), [at(2026, 7, 15, 12, 0)]);
+    let placed = zone_text("GMT+0100", ("+0100", "+0200"), ("19810329T020000", "FREQ=YEARLY;BYMONTH=3;BYDAY=SU;BYSETPOS=-1"), european[1]).replacen(
+        "\r\nBEGIN",
+        "\r\nX-LIC-LOCATION:Europe/Berlin\r\nBEGIN",
+        1,
+    );
+    let file = read(&placed, "GMT+0100", &[(7, 15)], berlin);
+    assert_eq!((starts(&file), file.notes.len()), (vec![at(2026, 7, 15, 12, 0)], 0));
 }
 
 #[test]

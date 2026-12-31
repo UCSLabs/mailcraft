@@ -165,7 +165,7 @@ pub(crate) struct FileZone {
     /// Something of it isn't in `parts` as the file has it: a rule or a part that can't be read, or
     /// more of them than are kept. Its times can be off.
     unread: bool,
-    /// The file says that its clocks change every year.
+    /// The file says that its clocks change every year, or have changed since 1970.
     changes: bool,
     /// The zone to go by instead of an unread definition: the one of its name or its place.
     instead: Option<Zone>,
@@ -403,7 +403,7 @@ impl FileZones {
                         // `EST`, `GMT+0100`.)
                         let goes = |zone: &Zone| !definition.changes || !zone.transitions(0, i64::from(i32::MAX)).is_empty();
                         if definition.unread {
-                            definition.instead = Zone::named(&name).or_else(|| Zone::named(&place)).filter(goes);
+                            definition.instead = [&name, &place].into_iter().filter_map(|name| Zone::named(name)).find(goes);
                         }
                         if !definition.parts.is_empty() || definition.instead.is_some() {
                             out.zones.push((name, definition, place));
@@ -413,7 +413,8 @@ impl FileZones {
                 ("BEGIN", "STANDARD" | "DAYLIGHT") if zone.is_some() => part = Some(PartBuilder::default()),
                 ("END", "STANDARD" | "DAYLIGHT") => {
                     if let (Some((_, definition, _)), Some(built)) = (&mut zone, part.take()) {
-                        definition.changes |= built.rule.is_some() && built.from != built.to;
+                        let since_1970 = built.start.iter().chain(&built.dates).any(|at| at.date.year >= 1970);
+                        definition.changes |= built.from != built.to && (built.rule.is_some() || since_1970);
                         match built.finish() {
                             Some((built, whole)) if definition.parts.len() < MAX_PARTS => {
                                 definition.unread |= !whole;
