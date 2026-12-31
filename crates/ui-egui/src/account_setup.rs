@@ -395,6 +395,8 @@ pub struct Preset {
     sources: (Option<Via>, Option<Via>),
     /// The identity provider the domain's document names for an OAuth 2.0 sign-in; empty for none.
     oauth_issuer: String,
+    /// Which Microsoft cloud the preset signs in to (the worldwide service when unnamed).
+    cloud: mailcraft_model::MicrosoftCloud,
 }
 
 impl Preset {
@@ -419,6 +421,10 @@ impl Preset {
             guessed: if found.is_some() { (sources.0.is_none(), sources.1.is_none()) } else { (false, false) },
             sources,
             oauth_issuer: text("oauthIssuer", 2048),
+            cloud: match v.get("cloud").and_then(Value::as_str) {
+                Some("china") => mailcraft_model::MicrosoftCloud::China,
+                _ => mailcraft_model::MicrosoftCloud::Global,
+            },
         }
     }
 
@@ -920,6 +926,10 @@ impl AccountSetup {
                 m.insert("provider".into(), json!(oauth.provider.code()));
                 if oauth.provider == OAuthProvider::Custom {
                     self.oauth_params(&mut m);
+                } else if oauth.cloud == mailcraft_model::MicrosoftCloud::China {
+                    // Only the China cloud needs a new field: a worldwide account's sign-in is
+                    // exactly what it was before (`account.add` defaults to the worldwide cloud).
+                    m.insert("cloud".into(), json!("china"));
                 }
                 // Which kind of Microsoft account it is, once a sign-in has said.
                 if let Some(kind) = self.directory.code() {
@@ -1114,7 +1124,7 @@ impl AccountSetup {
         self.google_app_password_selected = false;
         self.service = preset.service;
         self.note = preset.note;
-        self.oauth = preset.oauth.map(|provider| OAuth { provider, ..Default::default() });
+        self.oauth = preset.oauth.map(|provider| OAuth { provider, cloud: preset.cloud, ..Default::default() });
         self.own = oauth_settings::OwnFields::offering(preset.oauth_issuer);
         self.username = preset.username;
         self.incoming = preset.incoming;
@@ -2424,6 +2434,31 @@ impl AccountSetup {
                 ),
                 t.text,
             );
+            let cloud = self.oauth.as_ref().map_or_default(|o| o.cloud);
+            let label = |cloud: mailcraft_model::MicrosoftCloud| match cloud {
+                mailcraft_model::MicrosoftCloud::Global => tl!("Microsoft 365 or Outlook.com (worldwide)").to_string(),
+                mailcraft_model::MicrosoftCloud::China => tl!("Microsoft 365 operated by 21Vianet (China)").to_string(),
+            };
+            let mut chosen = cloud;
+            egui::ComboBox::from_id_salt(field_id(("accountSetup", "cloud"))).selected_text(label(cloud)).show_ui(ui, |ui| {
+                for way in [mailcraft_model::MicrosoftCloud::Global, mailcraft_model::MicrosoftCloud::China] {
+                    ui.selectable_value(&mut chosen, way, label(way));
+                }
+            });
+            if chosen != cloud
+                && let Some(oauth) = self.oauth.as_mut()
+            {
+                oauth.cloud = chosen;
+                self.client_id.clear();
+                self.error.clear();
+            }
+            if cloud == mailcraft_model::MicrosoftCloud::China {
+                note(
+                    ui,
+                    tl!("Register MailCraft in portal.azure.cn for China's cloud: the worldwide registration cannot sign in there."),
+                    t.text_dim,
+                );
+            }
             if field(ui, pass, "clientId", tl!("Application (client) ID"), &mut self.client_id, "00000000-0000-0000-0000-000000000000", 200).changed()
             {
                 self.error.clear();

@@ -121,7 +121,7 @@ pub fn graph_in_contacts(
         let newest = out.tokens.as_ref().map(|t| t.refresh.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| refresh.clone().into());
         if newest.is_empty() { Err(mailcraft_net::NetError::Config("no sign-in to renew".into())) } else { renew_contacts(&oauth, &newest, shared) }
     };
-    let got = contacts_part(&ask, &access, &renew, signer.as_ref());
+    let got = mailcraft_net::graph::with_cloud(oauth.cloud, || contacts_part(&ask, &access, &renew, signer.as_ref()));
     // The newest refresh token goes back to the window: on the run's own tokens, or (a run that
     // used the token it was handed) with the contacts' token, which covers Graph as well.
     keep_newest(&mut out.tokens, got.tokens);
@@ -465,6 +465,17 @@ pub fn graph_sending_smtp_with(
 /// [`graph_sending_with`], bringing down `reserved` fewer of the account's other calendars than
 /// may come down in one job: that room is kept for calendars read after it (the groups').
 fn graph_sending_reserving(
+    request: GraphRequest,
+    zone: &str,
+    renew: Renew<'_>,
+    renew_send: RenewSend<'_>,
+    renew_smtp: RenewSmtp<'_>,
+    reserved: usize,
+) -> GraphResult {
+    mailcraft_net::graph::with_cloud(request.oauth.cloud, || graph_sending_reserving_inner(request, zone, renew, renew_send, renew_smtp, reserved))
+}
+
+fn graph_sending_reserving_inner(
     mut request: GraphRequest,
     zone: &str,
     renew: Renew<'_>,

@@ -12304,11 +12304,31 @@ msgstr "Microsoft 365"
 msgid "Microsoft 365 mail is added as a Microsoft account: you sign in on Microsoft's own page in your browser, and MailCraft never sees your password."
 msgstr "Microsoft 365 메일은 Microsoft 계정으로 추가됩니다. 브라우저에서 Microsoft 자체 페이지에 로그인하면 MailCraft에는 비밀번호가 표시되지 않습니다."
 
+#. interface, name
+#: crates/model/src/oauth.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/oauth_settings.rs
+msgid "Microsoft 365 operated by 21Vianet (China)"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+msgid "Microsoft 365 operated by 21Vianet (built in)"
+msgstr ""
+
+#. name
+#: crates/model/src/oauth.rs
+msgid "Microsoft 365 or Outlook.com"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 또는 Outlook.com(기본 제공)"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/oauth_settings.rs
+msgid "Microsoft 365 or Outlook.com (worldwide)"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -17096,6 +17116,16 @@ msgstr "미리 보기 새로 고침"
 #, fuzzy
 msgid "Refresh Your Certificates and Keys"
 msgstr "인증서 및 키 새로 고침"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+msgid "Register MailCraft in portal.azure.cn and enter that application (client) ID below; the worldwide MailCraft registration cannot sign in to China's cloud."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Register MailCraft in portal.azure.cn for China's cloud: the worldwide registration cannot sign in there."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -28762,9 +28792,8 @@ msgstr "Microsoft 또는 Exchange 계정은 서버가 허용하는 경우에만 
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
-#, fuzzy
-msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
-msgstr "a Microsoft 로그인은 Microsoft 자체 메일 서버에서만 사용됩니다. 이 계정은 다른 서버의 이름을 지정합니다."
+msgid "a Microsoft sign-in is only used with Microsoft's own mail servers in the same cloud: this account names another server"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -36164,4 +36193,8 @@ msgstr "−빈"
 #, fuzzy
 msgid "−Lines"
 msgstr "−라인"
+
+#, fuzzy
+#~ msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
+#~ msgstr "a Microsoft 로그인은 Microsoft 자체 메일 서버에서만 사용됩니다. 이 계정은 다른 서버의 이름을 지정합니다."
 

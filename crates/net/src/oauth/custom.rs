@@ -279,7 +279,7 @@ pub fn revoke_custom(oauth: &OAuth, client_secret: &str, refresh_token: &str) ->
 /// Who an identity token that comes with the tokens has to be from and for: the issuer the
 /// settings name, and the client id registered there ([`super::vouched`]).
 fn expected(used: &mailcraft_model::OAuthDefaults) -> Expected<'_> {
-    Expected { provider: OAuthProvider::Custom, client_id: &used.client_id, issuer: &used.issuer }
+    Expected { provider: OAuthProvider::Custom, cloud: MicrosoftCloud::Global, client_id: &used.client_id, issuer: &used.issuer }
 }
 
 /// POST the form to the token endpoint and read the tokens out of the answer, the refusal by its

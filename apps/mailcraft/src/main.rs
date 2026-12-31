@@ -1079,7 +1079,7 @@ fn end_microsoft_sessions(oauth: &mailcraft_model::OAuth, who: &[String]) -> Res
     };
     let who: Vec<&str> = who.iter().map(String::as_str).collect();
     let tokens = mailcraft_net::oauth::sign_in_to_end_sessions(oauth, &who, &open, &cancel).map_err(favorites_refusal)?;
-    mailcraft_net::graph::end_sessions(&tokens.access).map_err(|e| e.to_string())
+    mailcraft_net::graph::with_cloud(oauth.cloud, || mailcraft_net::graph::end_sessions(&tokens.access)).map_err(|e| e.to_string())
 }
 
 /// Why the owner's yes to reading Outlook's Favorites wasn't had, in the words the window knows
@@ -1154,8 +1154,9 @@ fn categories_job_with(
             return out;
         }
     };
+    let cloud = job.oauth.cloud;
     if !job.upload.changes.is_empty() {
-        let uploaded = (graph.push)(&access, &job.upload).for_account(&job.account);
+        let uploaded = mailcraft_net::graph::with_cloud(cloud, || (graph.push)(&access, &job.upload)).for_account(&job.account);
         out.denied = uploaded.outcomes.iter().any(|o| o.result == CategoryResult::Denied);
         let refused = uploaded.token_refused;
         out.uploaded = Some(uploaded);
@@ -1164,7 +1165,7 @@ fn categories_job_with(
             return out;
         }
     }
-    match (graph.read)(&access) {
+    match mailcraft_net::graph::with_cloud(cloud, || (graph.read)(&access)) {
         Ok(download) => out.download = Some(download.for_account(&job.account)),
         // (Reading takes the calendar's permission: its job says what there is to say.)
         Err(NetError::Forbidden(_)) => {}
@@ -1223,7 +1224,7 @@ fn rules_job_with(
         }
     }
     if !access.is_empty() {
-        let uploaded = graph::push_rules(&access, &job.upload).for_account(&job.account);
+        let uploaded = graph::with_cloud(job.oauth.cloud, || graph::push_rules(&access, &job.upload)).for_account(&job.account);
         out.denied = uploaded.outcomes.iter().any(|o| o.result == RuleResult::Denied);
         let refused = uploaded.token_refused;
         out.uploaded = Some(uploaded);
@@ -1249,7 +1250,7 @@ fn rules_job_with(
             }
         }
     }
-    match graph::rules(&access, &job.folders) {
+    match graph::with_cloud(job.oauth.cloud, || graph::rules(&access, &job.folders)) {
         Ok(download) => out.download = Some(download.for_account(&job.account)),
         // The sign-in doesn't cover reading the mailbox's settings.
         Err(NetError::Forbidden(_)) => out.unreadable = true,
@@ -1298,7 +1299,7 @@ fn auto_replies_job(job: mailcraft_ui_egui::auto_replies::AutoRepliesJob) -> mai
         }
     };
     if let Some(change) = &job.change {
-        match graph::set_automatic_replies(&access, change) {
+        match graph::with_cloud(job.oauth.cloud, || graph::set_automatic_replies(&access, change)) {
             Ok(()) => out.changed = true,
             // The token covers the permission and Graph still says no: the organisation keeps them.
             Err(NetError::Forbidden(_)) => out.write_denied = true,
@@ -1309,7 +1310,7 @@ fn auto_replies_job(job: mailcraft_ui_egui::auto_replies::AutoRepliesJob) -> mai
             Err(e) => out.error = format!("Couldn't change the automatic replies: {e}"),
         }
     }
-    match graph::automatic_replies(&access) {
+    match graph::with_cloud(job.oauth.cloud, || graph::automatic_replies(&access)) {
         Ok(setting) => out.setting = Some(setting),
         Err(e) if e.is_refused_sign_in() => out.sign_in_refused = true,
         Err(e) if out.error.is_empty() => out.error = format!("Couldn't read the automatic replies: {e}"),
@@ -1540,7 +1541,10 @@ fn services(
         })),
         // A Microsoft mailbox searched on its server, a page at a time, on the owner's click (R6.2).
         graph_search: Some(Box::new(move |job: mailcraft_ui_egui::server_search::GraphSearchJob| {
-            background(&search_ctx, "server search", move || mailcraft_net::graph::search_messages(&job.access, &job.request))
+            let cloud = job.cloud;
+            background(&search_ctx, "server search", move || {
+                mailcraft_net::graph::with_cloud(cloud, || mailcraft_net::graph::search_messages(&job.access, &job.request))
+            })
         })),
         // The tasks of a Microsoft account, kept in step with Microsoft To Do (#248).
         graph_tasks: Some(Box::new({

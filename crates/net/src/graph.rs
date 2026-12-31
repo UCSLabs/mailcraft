@@ -9,8 +9,10 @@
 //! [`Resource::Graph`](crate::oauth::Resource::Graph) gets one with the refresh token of the
 //! sign-in. All of them block, for as long as the timeouts allow at most.
 //!
-//! Only `https://graph.microsoft.com` is ever spoken to: the address of a next page that a list
-//! names is followed there and nowhere else, and redirects are not followed at all. What comes
+//! Only the account's own cloud's Graph endpoint (`https://graph.microsoft.com` worldwide,
+//! `https://microsoftgraph.chinacloudapi.cn` for the China cloud) is ever spoken to: the address
+//! of a next page that a list names is followed there and nowhere else, and redirects are not
+//! followed at all. What comes
 //! back is hostile JSON: every answer, every list and every text in it is capped, what can't be
 //! read is passed over, and nothing in it is run or fetched. The token and the mail never appear
 //! in an error or a log line: an error says what was being done, the status, and at most the
@@ -81,6 +83,7 @@ use std::time::{Duration, Instant};
 
 use mailcraft_charset::base64::STANDARD;
 use mailcraft_mime_model::WriteOptions;
+use mailcraft_model::MicrosoftCloud;
 use mailcraft_model::remote::{
     BusyTime, CalendarsDownload, CategoriesDownload, ContactsDownload, EventChangeKind, EventFields, EventOp, EventOutcome, EventResult, EventTime,
     EventsDownload, EventsUpload, EventsUploaded, FreeBusy, FreeBusyAsk, MAX_BUSY, MAX_CONTACTS, MAX_EVENT_OPS, MAX_EVENTS, MAX_REMOTE_CALENDARS,
@@ -99,17 +102,39 @@ use serde_json::{Map, Value, json};
 use crate::NetError;
 use crate::http::{self, Reply, Request, Url};
 
-/// Where Graph is, and what is asked of it.
-const GRAPH: &str = "https://graph.microsoft.com";
+// Which Microsoft cloud the Graph requests on this thread are for. The host sets it around each
+// Graph job with `with_cloud`; the worldwide service is the default.
+std::thread_local! {
+    static CLOUD: std::cell::Cell<MicrosoftCloud> = const { std::cell::Cell::new(MicrosoftCloud::Global) };
+}
 
-/// Where Graph is spoken to: its own address, always. (Only a test may have a stand-in on this
-/// machine answer in its place, on its own thread: `standin::route`.)
+/// Run `work` with Graph requests on this thread going to `cloud`'s Graph endpoint, restoring the
+/// previous cloud afterwards (also when `work` unwinds). Each Graph job on a host thread wraps
+/// itself in this, so two accounts in different clouds never share an address.
+pub fn with_cloud<T>(cloud: MicrosoftCloud, work: impl FnOnce() -> T) -> T {
+    struct Reset(MicrosoftCloud);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            CLOUD.with(|current| current.set(self.0));
+        }
+    }
+    let previous = CLOUD.with(|current| current.replace(cloud));
+    let _reset = Reset(previous);
+    work()
+}
+
+/// The worldwide Graph root, used by the tests.
+#[cfg(test)]
+const GRAPH: &str = MicrosoftCloud::Global.graph();
+
+/// Where Graph is spoken to: the cloud set for this thread, always its own address. (Only a test
+/// may have a stand-in on this machine answer in its place, on its own thread: `standin::route`.)
 pub(crate) fn graph_base() -> String {
     #[cfg(any(test, feature = "stand-in"))]
     if let Some(base) = standin::routed() {
         return base;
     }
-    GRAPH.to_string()
+    CLOUD.with(|cloud| cloud.get().graph().to_string())
 }
 const SEND_MAIL: &str = "/v1.0/me/sendMail";
 #[cfg(test)]
@@ -2625,6 +2650,8 @@ mod tasks;
 
 mod contacts;
 pub use contacts::{ContactsRead, MAX_DEPTH, MAX_FOLDER_CONTACTS, push_contacts, read_contacts};
+#[cfg(test)]
+mod china_cloud_tests;
 #[cfg(test)]
 mod contacts_tests;
 pub use tasks::{push_tasks, tasks};

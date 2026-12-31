@@ -12299,11 +12299,35 @@ msgstr "Microsoft 365"
 msgid "Microsoft 365 mail is added as a Microsoft account: you sign in on Microsoft's own page in your browser, and MailCraft never sees your password."
 msgstr "Microsoft 365 邮箱会作为 Microsoft 账户添加：您在浏览器中登录 Microsoft 官方页面，MailCraft 不会看到您的密码。"
 
+#. interface, name
+#: crates/model/src/oauth.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Microsoft 365 operated by 21Vianet (China)"
+msgstr "由世纪互联运营的 Microsoft 365（中国）"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Microsoft 365 operated by 21Vianet (built in)"
+msgstr "由世纪互联运营的 Microsoft 365（内置）"
+
+#. name
+#: crates/model/src/oauth.rs
+#, fuzzy
+msgid "Microsoft 365 or Outlook.com"
+msgstr "Microsoft 365 或 Outlook.com"
+
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 或 Outlook.com（内置）"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Microsoft 365 or Outlook.com (worldwide)"
+msgstr "Microsoft 365 或 Outlook.com（全球版）"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -17089,6 +17113,18 @@ msgstr "刷新预览"
 #, fuzzy
 msgid "Refresh Your Certificates and Keys"
 msgstr "刷新您的证书和密钥"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Register MailCraft in portal.azure.cn and enter that application (client) ID below; the worldwide MailCraft registration cannot sign in to China's cloud."
+msgstr "在 portal.azure.cn 中注册 MailCraft，并在下方填写该应用程序（客户端）ID；全球版 MailCraft 注册无法登录中国云。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Register MailCraft in portal.azure.cn for China's cloud: the worldwide registration cannot sign in there."
+msgstr "中国云需要在 portal.azure.cn 中注册 MailCraft：全球版注册无法在那里登录。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -28751,8 +28787,8 @@ msgstr "Microsoft 或 Exchange 账户只能按其服务器允许的范围使用�
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
-msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
-msgstr "Microsoft 登录只能用于 Microsoft 自有的邮件服务器：此账户指定了其他服务器"
+msgid "a Microsoft sign-in is only used with Microsoft's own mail servers in the same cloud: this account names another server"
+msgstr "Microsoft 登录只能用于同一云中 Microsoft 自有的邮件服务器：此账户指定了其他服务器"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -36152,6 +36188,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
+#~ msgstr "Microsoft 登录只能用于 Microsoft 自有的邮件服务器：此账户指定了其他服务器"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

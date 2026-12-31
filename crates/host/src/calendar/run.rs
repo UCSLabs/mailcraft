@@ -34,7 +34,7 @@ pub fn check_calendar_in(request: CalendarCheckRequest, zone: &str, offset_at: &
             }
         }
     }
-    let check = graph::check_calendar(&access, mailcraft_time::now(), zone, offset_at);
+    let check = mailcraft_net::graph::with_cloud(request.oauth.cloud, || graph::check_calendar(&access, mailcraft_time::now(), zone, offset_at));
     (out.ok, out.cleaned_up, out.token_refused) = (check.ok(), check.cleaned_up, check.token_refused);
     out.steps = check
         .steps
@@ -64,7 +64,7 @@ pub fn free_busy(request: FreeBusyRequest) -> FreeBusyResult {
             }
         }
     }
-    match graph::schedule(&access, &request.ask) {
+    match mailcraft_net::graph::with_cloud(request.oauth.cloud, || graph::schedule(&access, &request.ask)) {
         Ok(schedule) => out.schedule = Some(schedule),
         Err(e) => {
             out.token_refused = e.is_refused_sign_in();

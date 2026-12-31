@@ -450,12 +450,14 @@ struct GraphTokens {
 /// up and the folders are listed. The token for Graph is taken from `MAILCRAFT_ACCESS_TOKEN`, or
 /// the owner signs in on Microsoft's page (for Graph, with `Mail.ReadWrite`).
 fn sync_graph(s: &mut Session, account: mailcraft_model::Id, path: &str) -> Result<(), Failure> {
+    let cloud = s.mailbox.account(account).and_then(|a| a.oauth.as_ref()).map_or_default(|o| o.cloud);
     let request = graph_request(s, account)?;
     let tokens = match std::env::var("MAILCRAFT_ACCESS_TOKEN") {
         Ok(token) => given_token(&request, token.into()),
         Err(_) => graph_sign_in(s, account, &request)?,
     };
-    run_graph(s, account, path, request, tokens)
+    // Every Graph call of the run, the contacts' among them, goes to the account's own cloud.
+    mailcraft_net::graph::with_cloud(cloud, || run_graph(s, account, path, request, tokens))
 }
 
 /// What the run of `account` does. How each message goes over SMTP is noted with it, so that one that

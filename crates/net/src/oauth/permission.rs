@@ -34,9 +34,9 @@ pub enum Permission {
 /// tokens are for: nothing is put to the owner beside it.
 pub fn permission_endpoints(oauth: &OAuth, permission: Permission) -> Endpoints {
     let (resource, scope) = match permission {
-        Permission::Tasks => (Resource::Graph, tasks_scope()),
-        Permission::SharedMail => (Resource::GraphMail, shared_scope()),
-        Permission::SharedSend => (Resource::GraphMail, shared_send_scope()),
+        Permission::Tasks => (Resource::Graph, tasks_scope(oauth.cloud)),
+        Permission::SharedMail => (Resource::GraphMail, shared_scope(oauth.cloud)),
+        Permission::SharedSend => (Resource::GraphMail, shared_send_scope(oauth.cloud)),
     };
     Endpoints { scope, consent: String::new(), fewer: String::new(), lesser: String::new(), ..Endpoints::for_resource(oauth, resource) }
 }

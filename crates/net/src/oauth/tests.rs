@@ -18,7 +18,7 @@ const PATIENCE: Duration = Duration::from_secs(30);
 const TOKENS: &str = r#"{"token_type":"Bearer","scope":"mail.read mail.send","expires_in":3599,"ext_expires_in":3599,"access_token":"acc-ess.tok_en","refresh_token":"re-fresh.tok_en"}"#;
 
 /// Who the tests' identity tokens are checked against: Microsoft, for [`oauth`]'s client.
-const MS: Expected<'static> = Expected { provider: OAuthProvider::Microsoft, client_id: "client-1", issuer: "" };
+const MS: Expected<'static> = Expected { provider: OAuthProvider::Microsoft, cloud: MicrosoftCloud::Global, client_id: "client-1", issuer: "" };
 
 fn oauth() -> OAuth {
     OAuth { provider: OAuthProvider::Microsoft, client_id: "client-1".into(), tenant: String::new(), ..Default::default() }
@@ -1781,7 +1781,7 @@ fn approval(tenant: &str, open: &dyn Fn(&str)) -> Result<(), AdminRefusal> {
 
 #[test]
 fn one_approval_covers_everything_the_program_asks_an_owner_for() {
-    let approved: Vec<String> = admin_scope().split(' ').map(str::to_string).collect();
+    let approved: Vec<String> = admin_scope(&oauth()).split(' ').map(str::to_string).collect();
     assert_eq!(approved.join(" "), ADMIN_SCOPES);
     // What the page of a sign-in asks for, to mail and to Graph, and what the tokens are for: a
     // page that asked for one permission more would send the owner to find an administrator again.
@@ -1793,8 +1793,9 @@ fn one_approval_covers_everything_the_program_asks_an_owner_for() {
     }
     // And what the Favorites take through Graph, which an owner is asked for later, and what a
     // shared mailbox takes, read and sent from (#70).
-    for asked in
-        format!("{GRAPH_SCOPES} {FAVORITES_SCOPES} {} {}", shared_scope(), shared_send_scope()).split(' ').chain(shared_calendar_scope().split(' '))
+    for asked in format!("{GRAPH_SCOPES} {FAVORITES_SCOPES} {} {}", shared_scope(MicrosoftCloud::Global), shared_send_scope(MicrosoftCloud::Global))
+        .split(' ')
+        .chain(shared_calendar_scope(MicrosoftCloud::Global).split(' '))
     {
         assert!(approved.iter().any(|scope| scope == asked), "{asked}");
     }
@@ -2085,7 +2086,7 @@ proptest! {
                 let asked = fields(query);
                 prop_assert_eq!(asked.len(), 3);
                 prop_assert_eq!(&asked["client_id"], &client);
-                prop_assert_eq!(&asked["scope"], &admin_scope());
+                prop_assert_eq!(&asked["scope"], &admin_scope(&oauth()));
                 prop_assert_eq!(&asked["redirect_uri"], "http://localhost");
             }
             Err(error) => {
@@ -2163,11 +2164,14 @@ fn a_shared_mailboxs_permission_is_on_a_sign_ins_page_and_never_what_its_tokens_
         let rest = format!("{} {} {}", endpoints.scope, endpoints.fewer, endpoints.lesser);
         assert!(!rest.contains("Shared"), "{resource:?}: {rest}");
     }
-    assert!(shared_scope().split(' ').any(|scope| scope == SHARED_SCOPE));
-    assert!(shared_scope().contains("https://graph.microsoft.com/Mail.ReadWrite ") && shared_scope().contains("offline_access"));
+    assert!(shared_scope(MicrosoftCloud::Global).split(' ').any(|scope| scope == SHARED_SCOPE));
+    assert!(
+        shared_scope(MicrosoftCloud::Global).contains("https://graph.microsoft.com/Mail.ReadWrite ")
+            && shared_scope(MicrosoftCloud::Global).contains("offline_access")
+    );
     // Reading one doesn't ask for sending from one: that is asked for at the first send.
-    assert!(!shared_scope().contains(SHARED_SEND_SCOPE));
-    let send = shared_send_scope();
+    assert!(!shared_scope(MicrosoftCloud::Global).contains(SHARED_SEND_SCOPE));
+    let send = shared_send_scope(MicrosoftCloud::Global);
     assert!(send.split(' ').any(|scope| scope == SHARED_SEND_SCOPE) && send.split(' ').any(|scope| scope == SHARED_SCOPE), "{send}");
     assert!(send.contains("https://graph.microsoft.com/Mail.ReadWrite ") && send.contains("offline_access"));
 }
@@ -2181,7 +2185,7 @@ fn sending_from_a_shared_mailbox_asks_for_its_permission_and_nothing_less() {
     let server = FakeHttp::answering(ok(granted));
     let got = refresh_graph_shared_send_at(&endpoints_of(&server), &oauth(), "re-fresh").unwrap();
     assert_eq!((got.tokens.access.as_str(), got.tokens.refresh.as_str(), server.asked()), ("send-access", "re-fresh-3", 1));
-    assert_eq!(form_of(&server, 0)["scope"], shared_send_scope());
+    assert_eq!(form_of(&server, 0)["scope"], shared_send_scope(MicrosoftCloud::Global));
     // Not agreed to yet: the window asks the owner; nothing is had without it.
     let server = FakeHttp::answering(response("400 Bad Request", unasked));
     assert!(refresh_graph_shared_send_at(&endpoints_of(&server), &oauth(), "re-fresh").unwrap_err().is_consent_needed());
@@ -2195,7 +2199,7 @@ fn a_shared_mailboxs_tokens_are_asked_for_with_its_permission_and_nothing_less()
     let server = FakeHttp::answering(ok(granted));
     let got = refresh_graph_shared_at(&endpoints_of(&server), &oauth(), "re-fresh").unwrap();
     assert_eq!((got.tokens.access.as_str(), got.tokens.refresh.as_str(), server.asked()), ("shared-access", "re-fresh-2", 1));
-    assert_eq!(form_of(&server, 0)["scope"], shared_scope());
+    assert_eq!(form_of(&server, 0)["scope"], shared_scope(MicrosoftCloud::Global));
     // Not agreed to yet: the owner is to be asked on the page; nothing is asked without it.
     let server = FakeHttp::answering(response("400 Bad Request", unasked));
     assert!(refresh_graph_shared_at(&endpoints_of(&server), &oauth(), "re-fresh").unwrap_err().is_consent_needed());
@@ -2213,15 +2217,18 @@ fn a_shared_mailboxs_calendars_are_on_a_sign_ins_page_and_never_what_its_tokens_
         assert!(!rest.contains(SHARED_CALENDARS_SCOPE), "{resource:?}: {rest}");
     }
     // Reading mail from a shared mailbox, or sending from one, doesn't ask for its calendars.
-    assert!(!shared_scope().contains(SHARED_CALENDARS_SCOPE) && !shared_send_scope().contains(SHARED_CALENDARS_SCOPE));
-    let calendars = shared_calendar_scope();
+    assert!(
+        !shared_scope(MicrosoftCloud::Global).contains(SHARED_CALENDARS_SCOPE)
+            && !shared_send_scope(MicrosoftCloud::Global).contains(SHARED_CALENDARS_SCOPE)
+    );
+    let calendars = shared_calendar_scope(MicrosoftCloud::Global);
     // `Calendars.ReadWrite.Shared` alone: never the read-only twin.
     assert!(calendars.split(' ').any(|scope| scope == SHARED_CALENDARS_SCOPE) && !calendars.contains("Calendars.Read.Shared"), "{calendars}");
     assert!(
         calendars.split(' ').any(|scope| scope == SHARED_SCOPE) && calendars.contains("offline_access") && !calendars.contains(SHARED_SEND_SCOPE)
     );
     // The administrator's one approval covers it.
-    assert!(admin_scope().split(' ').any(|scope| scope == SHARED_CALENDARS_SCOPE));
+    assert!(admin_scope(&oauth()).split(' ').any(|scope| scope == SHARED_CALENDARS_SCOPE));
 }
 
 #[test]
@@ -2231,7 +2238,7 @@ fn a_shared_mailboxs_calendars_need_their_permission_and_nothing_less() {
     let server = FakeHttp::answering(ok(granted));
     let got = refresh_graph_shared_calendars_at(&endpoints_of(&server), &oauth(), "re-fresh").unwrap();
     assert_eq!((got.tokens.access.as_str(), got.tokens.refresh.as_str(), server.asked()), ("calendar-access", "re-fresh-4", 1));
-    assert_eq!(form_of(&server, 0)["scope"], shared_calendar_scope());
+    assert_eq!(form_of(&server, 0)["scope"], shared_calendar_scope(MicrosoftCloud::Global));
     // Not agreed to yet: the owner is asked on the page, by itself; nothing is had without it.
     let server = FakeHttp::answering(response("400 Bad Request", unasked));
     assert!(refresh_graph_shared_calendars_at(&endpoints_of(&server), &oauth(), "re-fresh").unwrap_err().is_consent_needed());
@@ -2254,7 +2261,7 @@ fn calendars_opened_by_address_are_asked_for_with_their_permission_and_nothing_m
     assert!(refresh_graph_opened_calendars_at(&endpoints_of(&server), &oauth(), "re-fresh").unwrap_err().is_consent_needed());
     assert_eq!(server.asked(), 1);
     // An ordinary sign-in and the others' refreshes don't carry it.
-    assert!(!shared_scope().contains("Calendars.ReadWrite.Shared"));
+    assert!(!shared_scope(MicrosoftCloud::Global).contains("Calendars.ReadWrite.Shared"));
 }
 
 #[test]
@@ -2295,7 +2302,7 @@ fn group_calendars_are_asked_for_with_reading_groups_and_nothing_of_other_people
         let all = format!("{} {} {} {}", page.scope, page.consent, page.fewer, page.lesser);
         assert!(!all.contains("Group.") && !all.contains("User.Read"), "{all}");
     }
-    assert!(!opened_calendars_scope().contains("Group.") && !shared_calendar_scope().contains("Group."));
+    assert!(!opened_calendars_scope(MicrosoftCloud::Global).contains("Group.") && !shared_calendar_scope(MicrosoftCloud::Global).contains("Group."));
 }
 
 const TASKS_SCOPE: &str = "https://graph.microsoft.com/Tasks.ReadWrite";
@@ -2317,7 +2324,7 @@ fn tasks_are_an_extra_of_a_new_sign_ins_page_and_never_what_its_tokens_are_for()
     // An account signed in before asks for them on one page of their own, both together; its
     // mail too only when it is kept in step through Graph.
     for mail_write in [false, true] {
-        let sync = sync_scope(mail_write);
+        let sync = sync_scope(mail_write, MicrosoftCloud::Global);
         assert!(sync.split(' ').any(|s| s == TASKS_SCOPE) && sync.split(' ').any(|s| s == SETTINGS_WRITE), "{sync}");
         assert!(!sync.contains("Shared") && !sync.contains("MailboxConfigItem"), "{sync}");
         assert_eq!(sync.split(' ').any(|s| s == "https://graph.microsoft.com/Mail.ReadWrite"), mail_write, "{sync}");
@@ -2338,7 +2345,7 @@ fn tasks_are_an_extra_of_a_new_sign_ins_page_and_never_what_its_tokens_are_for()
     refresh_graph_at(&all, &all, &endpoints_of(&server), &oauth(), "re-fresh").unwrap();
     assert!(!form_of(&server, 0)["scope"].contains("Tasks"));
     // The administrator's one approval covers it.
-    assert!(admin_scope().split(' ').any(|scope| scope == TASKS_SCOPE));
+    assert!(admin_scope(&oauth()).split(' ').any(|scope| scope == TASKS_SCOPE));
 }
 
 #[test]
@@ -2391,7 +2398,7 @@ fn a_contacts_job_asks_for_changing_contacts_by_itself_and_a_no_is_the_owners_to
     let refused = refresh_graph_contacts_at(&endpoints_of(&server), (&endpoints_of(&server), Resource::Mail), &oauth(), "re-fresh", true);
     assert!(refused.unwrap_err().is_consent_needed());
     // The one page for an older sign-in asks for it.
-    assert!(sync_scope(false).split(' ').any(|s| s == "https://graph.microsoft.com/Contacts.ReadWrite"));
+    assert!(sync_scope(false, MicrosoftCloud::Global).split(' ').any(|s| s == "https://graph.microsoft.com/Contacts.ReadWrite"));
 }
 
 /// #520: Microsoft's no for the to-dos of a personal account that never agreed reads like a
@@ -2457,7 +2464,7 @@ fn changing_the_settings_is_an_extra_of_a_new_sign_ins_page_and_reading_them_cos
     }
     assert!(Endpoints::for_resource(&oauth(), Resource::Mail).lesser.split(' ').any(|s| s == "https://graph.microsoft.com/MailboxSettings.Read"));
     // The administrator's one approval covers it.
-    assert!(admin_scope().split(' ').any(|scope| scope == SETTINGS_WRITE));
+    assert!(admin_scope(&oauth()).split(' ').any(|scope| scope == SETTINGS_WRITE));
     // The calendar's (and the replies' reading) refresh asks for what it asked before: once.
     let granted = r#"{"token_type":"Bearer","expires_in":3600,"access_token":"graph-access","refresh_token":"re-fresh-2"}"#;
     let server = FakeHttp::answering(ok(granted));

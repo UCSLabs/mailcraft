@@ -135,7 +135,7 @@ fn one_approval_is_exactly_what_the_pages_ask_the_favorites_the_groups_and_endin
     asked.extend(GROUPS.iter().map(|p| p.to_string()));
     // (Ending every session, which only an administrator can allow: asked for on its own page.)
     asked.insert(MICROSOFT_GRAPH_END_SESSIONS.to_string());
-    assert_eq!(words(&admin_scope()), asked);
+    assert_eq!(words(&admin_scope(&oauth())), asked);
 }
 
 #[test]

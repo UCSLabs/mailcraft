@@ -20,13 +20,136 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ModelError, OAuth, OAuthProvider, is_within};
 
-/// Where Microsoft signs people in.
+/// Where Microsoft signs people in on the worldwide service.
 pub const MICROSOFT_LOGIN: &str = "https://login.microsoftonline.com";
-/// What a Microsoft account's mail sign-in asks for: IMAP, SMTP, a refresh token and who signs in.
+/// What a worldwide Microsoft account's mail sign-in asks for: IMAP, SMTP, a refresh token and who signs in.
 pub const MICROSOFT_MAIL_SCOPE: &str =
     "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid profile email";
-/// The mail servers a Microsoft account's token is for (as shown; the host decides by domain).
+/// The mail servers a worldwide Microsoft account's token is for (as shown; the host decides by domain).
 pub const MICROSOFT_HOSTS: [&str; 3] = ["outlook.office365.com", "smtp.office365.com", "smtp-mail.outlook.com"];
+/// Where Microsoft signs people in on the China cloud operated by 21Vianet: the v2.0
+/// authorize/token endpoints in Microsoft's China cloud documentation (docs.azure.cn), and the
+/// issuer its OpenID Connect discovery document names.
+pub const MICROSOFT_CHINA_LOGIN: &str = "https://login.partner.microsoftonline.cn";
+/// The older Entra ID sign-in host of the China cloud (Entra China's AzureADEndpoint). Identity
+/// tokens can name either host as their issuer, and an older mailbox may have been set up with it.
+pub const MICROSOFT_CHINA_LEGACY_LOGIN: &str = "https://login.chinacloudapi.cn";
+/// Microsoft Graph on the China cloud operated by 21Vianet.
+pub const MICROSOFT_CHINA_GRAPH: &str = "https://microsoftgraph.chinacloudapi.cn";
+/// The Exchange Online resource of the China cloud operated by 21Vianet, for IMAP and SMTP scopes.
+pub const MICROSOFT_CHINA_MAIL_RESOURCE: &str = "https://partner.outlook.cn";
+/// What a China cloud Microsoft account's mail sign-in asks for: IMAP, SMTP, a refresh token and who signs in.
+pub const MICROSOFT_CHINA_MAIL_SCOPE: &str =
+    "https://partner.outlook.cn/IMAP.AccessAsUser.All https://partner.outlook.cn/SMTP.Send offline_access openid profile email";
+/// The mail servers a China cloud Microsoft account's token is for (as shown; the host decides by domain).
+/// Microsoft's POP/IMAP and SMTP settings for Microsoft 365 operated by 21Vianet name
+/// `partner.outlook.cn` and `smtp.partner.outlook.cn` (some client docs also name `smtp.office365.cn`).
+pub const MICROSOFT_CHINA_HOSTS: [&str; 3] = ["partner.outlook.cn", "smtp.partner.outlook.cn", "smtp.office365.cn"];
+
+/// Which Microsoft cloud an account is in. The worldwide service and the China cloud operated by
+/// 21Vianet are separate: their sign-in pages, tokens, Graph endpoints and mail servers never mix.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MicrosoftCloud {
+    /// Microsoft 365 and Outlook.com (the worldwide service).
+    #[default]
+    Global,
+    /// Microsoft 365 operated by 21Vianet in China.
+    China,
+}
+
+impl MicrosoftCloud {
+    /// Whether this is the worldwide service (the default for older mailbox files).
+    pub const fn is_global(self) -> bool {
+        matches!(self, MicrosoftCloud::Global)
+    }
+
+    /// The Microsoft Entra ID endpoint that signs people in and issues tokens in this cloud.
+    pub const fn login(self) -> &'static str {
+        match self {
+            MicrosoftCloud::Global => MICROSOFT_LOGIN,
+            MicrosoftCloud::China => MICROSOFT_CHINA_LOGIN,
+        }
+    }
+
+    /// The hosts an identity token of this cloud may name as its issuer (`iss`), newest first.
+    /// Both of the China cloud's sign-in hosts issue tokens whose `iss` names the host itself.
+    pub const fn issuers(self) -> &'static [&'static str] {
+        match self {
+            MicrosoftCloud::Global => &[MICROSOFT_LOGIN],
+            MicrosoftCloud::China => &[MICROSOFT_CHINA_LOGIN, MICROSOFT_CHINA_LEGACY_LOGIN],
+        }
+    }
+
+    /// The Microsoft Graph service root in this cloud.
+    pub const fn graph(self) -> &'static str {
+        match self {
+            MicrosoftCloud::Global => "https://graph.microsoft.com",
+            MicrosoftCloud::China => MICROSOFT_CHINA_GRAPH,
+        }
+    }
+
+    /// The Exchange Online resource name IMAP and SMTP scopes are asked for in this cloud.
+    pub const fn mail_resource(self) -> &'static str {
+        match self {
+            MicrosoftCloud::Global => "https://outlook.office.com",
+            MicrosoftCloud::China => MICROSOFT_CHINA_MAIL_RESOURCE,
+        }
+    }
+
+    /// The IMAP and SMTP scopes for a mail sign-in in this cloud.
+    pub const fn mail_scope(self) -> &'static str {
+        match self {
+            MicrosoftCloud::Global => MICROSOFT_MAIL_SCOPE,
+            MicrosoftCloud::China => MICROSOFT_CHINA_MAIL_SCOPE,
+        }
+    }
+
+    /// The mail hosts whose token is for in this cloud.
+    pub const fn hosts(self) -> &'static [&'static str] {
+        match self {
+            MicrosoftCloud::Global => &MICROSOFT_HOSTS,
+            MicrosoftCloud::China => &MICROSOFT_CHINA_HOSTS,
+        }
+    }
+
+    /// A worldwide Microsoft scope rewritten for this cloud: Graph and Exchange Online's resource
+    /// names are the only differences; the permission names are the same.
+    pub fn scope(self, scope: &str) -> String {
+        match self {
+            MicrosoftCloud::Global => scope.to_string(),
+            MicrosoftCloud::China => {
+                scope.replace("https://graph.microsoft.com", self.graph()).replace("https://outlook.office.com", self.mail_resource())
+            }
+        }
+    }
+
+    /// The name shown for this cloud in the settings.
+    pub const fn label(self) -> &'static str {
+        match self {
+            MicrosoftCloud::Global => "Microsoft 365 or Outlook.com",
+            MicrosoftCloud::China => "Microsoft 365 operated by 21Vianet (China)",
+        }
+    }
+}
+
+impl MicrosoftCloud {
+    /// Parse a cloud name from a mailbox file; anything unknown reads as the worldwide service.
+    pub fn parse(s: &str) -> Option<MicrosoftCloud> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "global" | "worldwide" | "international" | "commercial" => Some(MicrosoftCloud::Global),
+            "china" | "21vianet" | "chinacloud" => Some(MicrosoftCloud::China),
+            _ => None,
+        }
+    }
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            MicrosoftCloud::Global => "global",
+            MicrosoftCloud::China => "china",
+        }
+    }
+}
 /// Google's identity provider.
 pub const GOOGLE_ISSUER: &str = "https://accounts.google.com";
 /// Google's sign-in page.
@@ -193,30 +316,42 @@ pub struct OAuthDefaults {
     /// The mail servers the token is for, when they are the provider's own; empty for an own
     /// identity provider, whose token goes to the account's own IMAP and SMTP servers only.
     pub hosts: Vec<String>,
+    /// Which Microsoft cloud these built-in values are for (the worldwide service for Google and
+    /// an own identity provider, which have none).
+    pub cloud: MicrosoftCloud,
     pub redirect_port: Option<u16>,
 }
 
 impl OAuthProvider {
-    /// The values built in for this provider. `tenant` is Microsoft's directory (empty, or one
-    /// that can't be part of an address, reads as `common`); the others have none. An own
-    /// identity provider has no addresses built in: only what it is always asked for.
+    /// The values built in for this provider on the worldwide service. `tenant` is Microsoft's
+    /// directory (empty, or one that can't be part of an address, reads as `common`); the others
+    /// have none. An own identity provider has no addresses built in: only what it is always asked for.
     pub fn defaults(self, tenant: &str) -> OAuthDefaults {
+        self.defaults_for(tenant, MicrosoftCloud::Global)
+    }
+
+    /// The values built in for this provider in `cloud` ([`MicrosoftCloud`]).
+    pub fn defaults_for(self, tenant: &str, cloud: MicrosoftCloud) -> OAuthDefaults {
         match self {
             OAuthProvider::Microsoft => {
-                let tenant = usable_tenant(tenant).unwrap_or("common");
+                // China's cloud has no personal Microsoft accounts: its sign-in is for an
+                // organisation's directory, so `organizations` (not `common`) is the default.
+                let tenant = usable_tenant(tenant).unwrap_or(if cloud.is_global() { "common" } else { "organizations" });
+                let login = cloud.login();
                 OAuthDefaults {
                     provider: self,
-                    issuer: format!("{MICROSOFT_LOGIN}/{tenant}/v2.0"),
-                    authorize: format!("{MICROSOFT_LOGIN}/{tenant}/oauth2/v2.0/authorize"),
-                    token: format!("{MICROSOFT_LOGIN}/{tenant}/oauth2/v2.0/token"),
+                    issuer: format!("{login}/{tenant}/v2.0"),
+                    authorize: format!("{login}/{tenant}/oauth2/v2.0/authorize"),
+                    token: format!("{login}/{tenant}/oauth2/v2.0/token"),
                     revoke: String::new(),
-                    scopes: MICROSOFT_MAIL_SCOPE.into(),
+                    scopes: cloud.mail_scope().into(),
                     mechanism: SaslChoice::XOAuth2,
                     client_auth: ClientAuth::Post,
                     issuer_in_response: false,
                     client_id: String::new(),
                     built_in_client: true,
-                    hosts: MICROSOFT_HOSTS.iter().map(|h| h.to_string()).collect(),
+                    hosts: cloud.hosts().iter().map(|h| h.to_string()).collect(),
+                    cloud,
                     redirect_port: None,
                 }
             }
@@ -233,6 +368,7 @@ impl OAuthProvider {
                 client_id: String::new(),
                 built_in_client: true,
                 hosts: GOOGLE_HOSTS.iter().map(|h| h.to_string()).collect(),
+                cloud: MicrosoftCloud::Global,
                 redirect_port: None,
             },
             OAuthProvider::Custom => {
@@ -252,7 +388,7 @@ impl OAuth {
     /// account's client id and tenant over them; for an own identity provider, the account's own
     /// values, its redirect port among them, with [`CUSTOM_SCOPE`] before its extra scopes.
     pub fn effective(&self) -> OAuthDefaults {
-        let mut used = self.provider.defaults(&self.tenant);
+        let mut used = self.provider.defaults_for(&self.tenant, self.cloud);
         let client = self.client_id.trim();
         if !client.is_empty() {
             used.client_id = client.to_string();
@@ -563,6 +699,11 @@ fn usable_tenant(tenant: &str) -> Option<&str> {
     (plain && edges(tenant.bytes().next()) && edges(tenant.bytes().next_back()) && !tenant.contains("..")).then_some(tenant)
 }
 
+/// Whether a cloud is the default one, for leaving it out of a mailbox file.
+pub(crate) fn is_global_cloud(cloud: &MicrosoftCloud) -> bool {
+    *cloud == MicrosoftCloud::Global
+}
+
 /// [`OAuth::provider`] as a file has it: one this version doesn't know is an own identity
 /// provider with nothing set up, never Microsoft.
 pub(crate) fn provider_read<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<OAuthProvider, D::Error> {
@@ -575,6 +716,9 @@ pub(crate) fn provider_read<'de, D: serde::Deserializer<'de>>(deserializer: D) -
 /// it doesn't know ([`crate::AccountKind::Unknown`]) instead of failing to open the mailbox.
 pub(crate) const OWN_SIGN_IN_KIND: &str = "imapOwnSignIn";
 
+#[cfg(test)]
+#[path = "oauth_china_cloud_tests.rs"]
+mod oauth_china_cloud_tests;
 #[cfg(test)]
 #[path = "oauth_custom_tests.rs"]
 mod oauth_custom_tests;

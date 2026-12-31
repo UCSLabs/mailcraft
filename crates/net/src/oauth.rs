@@ -68,7 +68,7 @@ use std::time::{Duration, Instant};
 use mailcraft_charset::base64::URL_SAFE_NO_PAD;
 use mailcraft_i18n::said;
 use mailcraft_model::sync::Tokens;
-use mailcraft_model::{OAuth, OAuthProvider};
+use mailcraft_model::{MicrosoftCloud, OAuth, OAuthProvider};
 use mailcraft_proto::ProtoError;
 use ring::rand::SecureRandom as _;
 use serde_json::Value;
@@ -120,7 +120,6 @@ const CLOCK_SKEW: i64 = 300;
 const MICROSOFT_GRAPH_END_SESSIONS: &str = "https://graph.microsoft.com/User.RevokeSessions.All";
 
 // (The built-in values are the model's, so that what the settings show is what is used.)
-const MICROSOFT_LOGIN: &str = mailcraft_model::oauth::MICROSOFT_LOGIN;
 const GOOGLE_AUTHORIZE: &str = mailcraft_model::oauth::GOOGLE_AUTHORIZE;
 const GOOGLE_TOKEN: &str = mailcraft_model::oauth::GOOGLE_TOKEN;
 const GOOGLE_SCOPE: &str = mailcraft_model::oauth::GOOGLE_SCOPE;
@@ -360,7 +359,7 @@ impl Endpoints {
     #[must_use]
     pub fn for_hint(mut self, oauth: &OAuth, login_hint: &str, resource: Resource) -> Endpoints {
         if oauth.provider == OAuthProvider::Microsoft && resource != Resource::Mail && oauth.is_personal(login_hint) {
-            self.consent = with_smtp_send(without_shared(&self.consent), true, resource);
+            self.consent = with_smtp_send(without_shared(&self.consent, oauth.cloud), true, resource, oauth.cloud);
         }
         self
     }
@@ -368,21 +367,24 @@ impl Endpoints {
     fn asking(oauth: &OAuth, resource: Resource, sync: bool) -> Endpoints {
         match oauth.provider {
             OAuthProvider::Microsoft => {
+                let cloud = oauth.cloud;
                 let tenant = tenant(oauth).unwrap_or("common");
                 // The optional extras are only ever put to the owner on the page, beside what the
                 // tokens are for: a provider that won't have them there is asked again without
                 // them ([`sign_in`]), so that asking for more never costs what was to be had.
                 let (scope, plain) = match resource {
-                    Resource::Mail => (MICROSOFT_SCOPE.to_string(), format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_EXTRAS}")),
-                    Resource::Graph => (format!("{MICROSOFT_GRAPH} {SIGN_IN_SCOPE}"), MICROSOFT_GRAPH_EXTRAS.to_string()),
-                    Resource::GraphMail => (format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {SIGN_IN_SCOPE}"), MICROSOFT_GRAPH_EXTRAS.to_string()),
+                    Resource::Mail => (cloud.mail_scope().to_string(), cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_EXTRAS}"))),
+                    Resource::Graph => (cloud.scope(&format!("{MICROSOFT_GRAPH} {SIGN_IN_SCOPE}")), cloud.scope(MICROSOFT_GRAPH_EXTRAS)),
+                    Resource::GraphMail => {
+                        (cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {SIGN_IN_SCOPE}")), cloud.scope(MICROSOFT_GRAPH_EXTRAS))
+                    }
                     // (Its token alone: nothing more is put to the owner for it.)
                     Resource::Smtp => {
-                        let (page, login) = microsoft_login();
+                        let (page, login) = microsoft_login(cloud);
                         return Endpoints {
                             authorize: format!("{page}/{tenant}/oauth2/v2.0/authorize"),
                             token: format!("{login}/{tenant}/oauth2/v2.0/token"),
-                            scope: format!("{MICROSOFT_SMTP_SEND} {SIGN_IN_SCOPE}"),
+                            scope: cloud.scope(&format!("{MICROSOFT_SMTP_SEND} {SIGN_IN_SCOPE}")),
                             ..Endpoints::default()
                         };
                     }
@@ -394,22 +396,25 @@ impl Endpoints {
                 // again without the shared ones (a personal account has none), then for what was
                 // asked before any of it, and then for the tokens alone.
                 let (fewer, shared) = if sync {
-                    (format!("{plain} {MICROSOFT_GRAPH_TASKS} {MICROSOFT_GRAPH_SETTINGS_WRITE}"), MICROSOFT_GRAPH_SHARED_ALL)
+                    (
+                        cloud.scope(&format!("{plain} {MICROSOFT_GRAPH_TASKS} {MICROSOFT_GRAPH_SETTINGS_WRITE}")),
+                        cloud.scope(MICROSOFT_GRAPH_SHARED_ALL),
+                    )
                 } else {
-                    (plain.clone(), MICROSOFT_GRAPH_SHARED_PHONE)
+                    (plain.clone(), cloud.scope(MICROSOFT_GRAPH_SHARED_PHONE))
                 };
                 // (Microsoft has no shared mailboxes nor calendars for a personal account: its
                 // page is not asked for them, so it is one page and not two.)
                 let consent = if oauth.is_personal("") { fewer.clone() } else { format!("{fewer} {shared}") };
                 // (A personal account kept in step through Graph sends over SMTP, #2603: its page
                 // asks for that too, an extra a page that won't have it is asked again without.)
-                let consent = with_smtp_send(consent, oauth.is_personal(""), resource);
+                let consent = with_smtp_send(consent, oauth.is_personal(""), resource, cloud);
                 // (With the Favorites' permissions on the same page, were that wanted.)
-                let consent = if FAVORITES_AT_SIGN_IN { format!("{consent} {MICROSOFT_GRAPH_FAVORITES}") } else { consent };
+                let consent = if FAVORITES_AT_SIGN_IN { format!("{consent} {}", cloud.scope(MICROSOFT_GRAPH_FAVORITES)) } else { consent };
                 // (Nothing in between for a page whose only extras are the shared ones.)
                 let fewer = if fewer == plain { String::new() } else { fewer };
                 let lesser = plain;
-                let (page, login) = microsoft_login();
+                let (page, login) = microsoft_login(cloud);
                 Endpoints {
                     authorize: format!("{page}/{tenant}/oauth2/v2.0/authorize"),
                     token: format!("{login}/{tenant}/oauth2/v2.0/token"),
@@ -440,12 +445,12 @@ impl Endpoints {
 /// Where Microsoft's sign-in page and its token endpoint are: its own address, always. (Only the
 /// phone's end-to-end build, with the stand-in, may have a whole process sign in at a stand-in on
 /// the device instead: `graph::standin::route_this_process`.)
-fn microsoft_login() -> (String, String) {
+fn microsoft_login(cloud: MicrosoftCloud) -> (String, String) {
     #[cfg(any(test, feature = "stand-in"))]
     if let Some(base) = crate::graph::standin::routed_everywhere() {
         return (crate::graph::standin::STAND_IN_PAGE.to_string(), base);
     }
-    (MICROSOFT_LOGIN.to_string(), MICROSOFT_LOGIN.to_string())
+    (cloud.login().to_string(), cloud.login().to_string())
 }
 
 /// Sign the owner in on the provider's page and bring back the tokens for the mail servers.
@@ -486,16 +491,18 @@ pub fn sign_in_for(oauth: &OAuth, login_hint: &str, open: &dyn Fn(&str), cancel:
 
 /// `consent` with [`MICROSOFT_SMTP_SEND`] on it, once, for the page of a `personal` account kept
 /// in step through Graph ([`Resource::GraphMail`]); as it is for any other.
-fn with_smtp_send(consent: String, personal: bool, resource: Resource) -> String {
-    if !personal || resource != Resource::GraphMail || consent.split(' ').any(|scope| scope == MICROSOFT_SMTP_SEND) {
+fn with_smtp_send(consent: String, personal: bool, resource: Resource, cloud: MicrosoftCloud) -> String {
+    let smtp = cloud.scope(MICROSOFT_SMTP_SEND);
+    if !personal || resource != Resource::GraphMail || consent.split(' ').any(|scope| scope == smtp) {
         return consent;
     }
-    if consent.trim().is_empty() { MICROSOFT_SMTP_SEND.to_string() } else { format!("{consent} {MICROSOFT_SMTP_SEND}") }
+    if consent.trim().is_empty() { smtp } else { format!("{consent} {smtp}") }
 }
 
 /// `consent` without the shared mailboxes' and calendars' permissions.
-fn without_shared(consent: &str) -> String {
-    consent.split(' ').filter(|scope| !MICROSOFT_GRAPH_SHARED_ALL.split(' ').any(|shared| shared == *scope)).collect::<Vec<_>>().join(" ")
+fn without_shared(consent: &str, cloud: MicrosoftCloud) -> String {
+    let shared = cloud.scope(MICROSOFT_GRAPH_SHARED_ALL);
+    consent.split(' ').filter(|scope| !shared.split(' ').any(|s| s == *scope)).collect::<Vec<_>>().join(" ")
 }
 
 /// [`sign_in`] at endpoints other than the provider's usual ones, or asking for something else
@@ -667,7 +674,7 @@ pub enum FavoritesRefusal {
 ///
 /// A sign-in asks for no more than is here: a page that asked for one permission an
 /// administrator had not approved would send the owner to find one again.
-fn admin_scope() -> String {
+fn admin_scope(oauth: &OAuth) -> String {
     let who: Vec<&str> = SIGN_IN_SCOPE.split(' ').collect();
     let mail = MICROSOFT_SCOPE.split(' ').filter(|scope| !who.contains(scope));
     let all = mail.chain([
@@ -689,7 +696,7 @@ fn admin_scope() -> String {
         MICROSOFT_GRAPH_END_SESSIONS,
         SIGN_IN_SCOPE,
     ]);
-    all.collect::<Vec<_>>().join(" ")
+    oauth.cloud.scope(&all.collect::<Vec<_>>().join(" "))
 }
 
 /// The permissions of `scope` service by service (what stands before a permission's own name
@@ -725,7 +732,7 @@ fn admin_consent_page(oauth: &OAuth, tenant: &str) -> Result<String, NetError> {
         tenant if mailcraft_model::Directory::of_tenant(tenant) == mailcraft_model::Directory::Organisation => tenant,
         _ => "organizations",
     };
-    Ok(format!("{MICROSOFT_LOGIN}/{tenant}/{MICROSOFT_ADMIN_CONSENT}"))
+    Ok(format!("{}/{tenant}/{MICROSOFT_ADMIN_CONSENT}", oauth.cloud.login()))
 }
 
 /// The address of Microsoft's page where an administrator of an organisation approves this
@@ -739,7 +746,7 @@ fn admin_consent_page(oauth: &OAuth, tenant: &str) -> Result<String, NetError> {
 /// browser goes there). Nothing of the owner and no secret is in it.
 pub fn admin_consent_url(oauth: &OAuth, tenant: &str) -> Result<String, NetError> {
     let client_id = client_id(oauth)?;
-    let scope = admin_scope();
+    let scope = admin_scope(oauth);
     let fields = [("client_id", client_id), ("scope", scope.as_str()), ("redirect_uri", REGISTERED_REDIRECT)];
     Ok(format!("{}?{}", admin_consent_page(oauth, tenant)?, http::form(&fields)))
 }
@@ -814,7 +821,7 @@ fn admin_consent_within_via(
     patience: Duration,
     via: &RedirectStrategy,
 ) -> Result<(), AdminRefusal> {
-    let all = admin_scope();
+    let all = admin_scope(oauth);
     match ask_administrator(oauth, tenant, &all, open, cancel, patience, via) {
         // The page won't have what it was asked for together: once more, a page for each service.
         Err(refused) if refused.about == About::Scope && apart(&all).len() > 1 => {
@@ -866,7 +873,7 @@ fn ask_administrator(
 /// ([`FavoritesRefusal`]).
 pub fn sign_in_for_favorites(oauth: &OAuth, login_hint: &str, open: &dyn Fn(&str), cancel: &AtomicBool) -> Result<Tokens, FavoritesRefusal> {
     let plain = Endpoints::for_resource(oauth, Resource::Graph);
-    let scope = format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_EXTRAS} {MICROSOFT_GRAPH_FAVORITES} {SIGN_IN_SCOPE}");
+    let scope = oauth.cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_EXTRAS} {MICROSOFT_GRAPH_FAVORITES} {SIGN_IN_SCOPE}"));
     let endpoints = Endpoints { scope, consent: String::new(), fewer: String::new(), lesser: String::new(), ..plain };
     sign_in_for_favorites_within(&endpoints, oauth, login_hint, open, cancel, SIGN_IN_TIMEOUT)
 }
@@ -901,7 +908,7 @@ pub fn sign_in_to_end_sessions(oauth: &OAuth, who: &[&str], open: &dyn Fn(&str),
 }
 
 fn end_sessions_endpoints(oauth: &OAuth) -> Endpoints {
-    let scope = format!("{MICROSOFT_GRAPH_END_SESSIONS} openid profile email");
+    let scope = oauth.cloud.scope(&format!("{MICROSOFT_GRAPH_END_SESSIONS} openid profile email"));
     Endpoints { scope, consent: String::new(), fewer: String::new(), lesser: String::new(), ..Endpoints::for_resource(oauth, Resource::Graph) }
 }
 
@@ -919,13 +926,13 @@ fn sign_in_to_end_sessions_at(
     if !who.iter().any(theirs) {
         return Err(FavoritesRefusal::Other(NetError::Proto(ProtoError::Protocol("another account signed in on Microsoft's page".into()))));
     }
-    granted(tokens, MICROSOFT_GRAPH_END_SESSIONS).map_err(FavoritesRefusal::Other)
+    granted(tokens, &oauth.cloud.scope(MICROSOFT_GRAPH_END_SESSIONS)).map_err(FavoritesRefusal::Other)
 }
 
 /// What the tokens of an account's Graph run for a shared mailbox are asked for (#70): what its
 /// own mail takes, and the shared mailboxes' on top.
-fn shared_scope() -> String {
-    format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {MICROSOFT_GRAPH_SHARED} {SIGN_IN_SCOPE}")
+fn shared_scope(cloud: MicrosoftCloud) -> String {
+    cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {MICROSOFT_GRAPH_SHARED} {SIGN_IN_SCOPE}"))
 }
 
 /// The tokens, when what the answer says it granted (RFC 6749 §5.1: left out when it is what was
@@ -950,16 +957,16 @@ pub fn refresh_graph_shared(oauth: &OAuth, refresh_token: &str) -> Result<GraphT
 /// [`refresh_graph_shared`] at endpoints other than the provider's usual ones (their scope is
 /// replaced by what a shared mailbox takes).
 pub fn refresh_graph_shared_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
-    let endpoints = Endpoints { scope: shared_scope(), ..endpoints.clone() };
+    let endpoints = Endpoints { scope: shared_scope(oauth.cloud), ..endpoints.clone() };
     let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::GraphMail)?;
-    let tokens = granted(tokens, MICROSOFT_GRAPH_SHARED)?;
+    let tokens = granted(tokens, &oauth.cloud.scope(MICROSOFT_GRAPH_SHARED))?;
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 
 /// What the tokens of a shared mailbox's run are asked for when it has mail to send (#70): what
 /// reading it takes, and sending from it on top.
-fn shared_send_scope() -> String {
-    format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {MICROSOFT_GRAPH_SHARED} {MICROSOFT_GRAPH_SHARED_SEND} {SIGN_IN_SCOPE}")
+fn shared_send_scope(cloud: MicrosoftCloud) -> String {
+    cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {MICROSOFT_GRAPH_SHARED} {MICROSOFT_GRAPH_SHARED_SEND} {SIGN_IN_SCOPE}"))
 }
 
 /// [`refresh_graph_shared`] for a run of a shared mailbox that has mail to send (#70): the tokens
@@ -973,16 +980,16 @@ pub fn refresh_graph_shared_send(oauth: &OAuth, refresh_token: &str) -> Result<G
 /// [`refresh_graph_shared_send`] at endpoints other than the provider's usual ones (their scope
 /// is replaced by what sending from a shared mailbox takes).
 pub fn refresh_graph_shared_send_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
-    let endpoints = Endpoints { scope: shared_send_scope(), ..endpoints.clone() };
+    let endpoints = Endpoints { scope: shared_send_scope(oauth.cloud), ..endpoints.clone() };
     let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::GraphMail)?;
-    let tokens = granted(tokens, MICROSOFT_GRAPH_SHARED_SEND)?;
+    let tokens = granted(tokens, &oauth.cloud.scope(MICROSOFT_GRAPH_SHARED_SEND))?;
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 
 /// What the tokens of a Graph run for a shared mailbox's calendars are asked for (#70): what
 /// reading a shared mailbox takes, and its calendars on top.
-fn shared_calendar_scope() -> String {
-    format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {MICROSOFT_GRAPH_SHARED} {MICROSOFT_GRAPH_SHARED_CALENDARS} {SIGN_IN_SCOPE}")
+fn shared_calendar_scope(cloud: MicrosoftCloud) -> String {
+    cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {MICROSOFT_GRAPH_SHARED} {MICROSOFT_GRAPH_SHARED_CALENDARS} {SIGN_IN_SCOPE}"))
 }
 
 /// [`refresh_graph_shared`] for a Graph run of a shared mailbox's calendars (#70): the tokens are
@@ -996,19 +1003,19 @@ pub fn refresh_graph_shared_calendars(oauth: &OAuth, refresh_token: &str) -> Res
 /// [`refresh_graph_shared_calendars`] at endpoints other than the provider's usual ones (their
 /// scope is replaced by what a shared mailbox's calendars take).
 pub fn refresh_graph_shared_calendars_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
-    let endpoints = Endpoints { scope: shared_calendar_scope(), ..endpoints.clone() };
+    let endpoints = Endpoints { scope: shared_calendar_scope(oauth.cloud), ..endpoints.clone() };
     let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::GraphMail)?;
-    let tokens = granted(tokens, MICROSOFT_GRAPH_SHARED_CALENDARS)?;
+    let tokens = granted(tokens, &oauth.cloud.scope(MICROSOFT_GRAPH_SHARED_CALENDARS))?;
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 
 /// What the tokens of a Graph run for a shared mailbox's calendars are asked for when it has
 /// something to send: a meeting answered, called off or forwarded, or a meeting with people
 /// invited (#70). What its calendars take, and sending from the mailbox on top.
-fn shared_calendar_send_scope() -> String {
-    format!(
+fn shared_calendar_send_scope(cloud: MicrosoftCloud) -> String {
+    cloud.scope(&format!(
         "{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {MICROSOFT_GRAPH_SHARED} {MICROSOFT_GRAPH_SHARED_CALENDARS} {MICROSOFT_GRAPH_SHARED_SEND} {SIGN_IN_SCOPE}"
-    )
+    ))
 }
 
 /// [`refresh_graph_shared_calendars`] for a run that has something of a shared mailbox's calendar
@@ -1022,9 +1029,10 @@ pub fn refresh_graph_shared_calendars_send(oauth: &OAuth, refresh_token: &str) -
 /// [`refresh_graph_shared_calendars_send`] at endpoints other than the provider's usual ones
 /// (their scope is replaced).
 pub fn refresh_graph_shared_calendars_send_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
-    let endpoints = Endpoints { scope: shared_calendar_send_scope(), ..endpoints.clone() };
+    let endpoints = Endpoints { scope: shared_calendar_send_scope(oauth.cloud), ..endpoints.clone() };
     let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::GraphMail)?;
-    let tokens = granted(granted(tokens, MICROSOFT_GRAPH_SHARED_CALENDARS)?, MICROSOFT_GRAPH_SHARED_SEND)?;
+    let cloud = oauth.cloud;
+    let tokens = granted(granted(tokens, &cloud.scope(MICROSOFT_GRAPH_SHARED_CALENDARS))?, &cloud.scope(MICROSOFT_GRAPH_SHARED_SEND))?;
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 
@@ -1032,8 +1040,8 @@ pub fn refresh_graph_shared_calendars_send_at(endpoints: &Endpoints, oauth: &OAu
 /// for (#70, Open Shared Calendar): what its calendar takes, and `Calendars.ReadWrite.Shared` on
 /// top, the same permission as a shared mailbox's calendars take. Not the mail permissions of
 /// shared mailboxes: a job for somebody's calendar needs none of those.
-fn opened_calendars_scope() -> String {
-    format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_SHARED_CALENDARS} {SIGN_IN_SCOPE}")
+fn opened_calendars_scope(cloud: MicrosoftCloud) -> String {
+    cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_SHARED_CALENDARS} {SIGN_IN_SCOPE}"))
 }
 
 /// [`refresh_graph_shared_calendars`] for a calendar job of an account with calendars opened by
@@ -1046,21 +1054,21 @@ pub fn refresh_graph_opened_calendars(oauth: &OAuth, refresh_token: &str) -> Res
 
 /// [`refresh_graph_opened_calendars`] at endpoints other than the provider's usual ones.
 pub fn refresh_graph_opened_calendars_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
-    let endpoints = Endpoints { scope: opened_calendars_scope(), ..endpoints.clone() };
+    let endpoints = Endpoints { scope: opened_calendars_scope(oauth.cloud), ..endpoints.clone() };
     let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::Graph)?;
-    let tokens = granted(tokens, MICROSOFT_GRAPH_SHARED_CALENDARS)?;
+    let tokens = granted(tokens, &oauth.cloud.scope(MICROSOFT_GRAPH_SHARED_CALENDARS))?;
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 
 /// What the tokens for the calendars of Microsoft 365 groups are asked for (#2353): reading
 /// groups, or with `write` changing them too and checking that the owner is a member; and who
 /// signs in. Nothing else.
-fn group_calendars_scope(write: bool) -> String {
-    if write {
+fn group_calendars_scope(write: bool, cloud: MicrosoftCloud) -> String {
+    cloud.scope(&if write {
         format!("{MICROSOFT_GRAPH_GROUPS_WRITE} {MICROSOFT_GRAPH_ME} {SIGN_IN_SCOPE}")
     } else {
         format!("{MICROSOFT_GRAPH_GROUPS} {SIGN_IN_SCOPE}")
-    }
+    })
 }
 
 /// A token for the calendars of the Microsoft 365 groups the owner opened by address (#2353):
@@ -1074,19 +1082,20 @@ pub fn refresh_graph_group_calendars(oauth: &OAuth, refresh_token: &str, write: 
 
 /// [`refresh_graph_group_calendars`] at endpoints other than the provider's usual ones.
 pub fn refresh_graph_group_calendars_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str, write: bool) -> Result<GraphTokens, NetError> {
-    let endpoints = Endpoints { scope: group_calendars_scope(write), ..endpoints.clone() };
+    let endpoints = Endpoints { scope: group_calendars_scope(write, oauth.cloud), ..endpoints.clone() };
     let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::Graph)?;
+    let cloud = oauth.cloud;
     let tokens = match write {
-        true => granted(granted(tokens, MICROSOFT_GRAPH_GROUPS_WRITE)?, MICROSOFT_GRAPH_ME)?,
-        false => granted(tokens, MICROSOFT_GRAPH_GROUPS)?,
+        true => granted(granted(tokens, &cloud.scope(MICROSOFT_GRAPH_GROUPS_WRITE))?, &cloud.scope(MICROSOFT_GRAPH_ME))?,
+        false => granted(tokens, &cloud.scope(MICROSOFT_GRAPH_GROUPS))?,
     };
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 
 /// What the tokens of a to-do job are asked for (#248): what Graph is asked for, and the lists
 /// and tasks of the owner on top.
-fn tasks_scope() -> String {
-    format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_TASKS} {SIGN_IN_SCOPE}")
+fn tasks_scope(cloud: MicrosoftCloud) -> String {
+    cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_TASKS} {SIGN_IN_SCOPE}"))
 }
 
 /// [`refresh_graph`] for a to-do job (#248): the tokens are asked for with `Tasks.ReadWrite`,
@@ -1111,14 +1120,14 @@ pub fn refresh_graph_tasks_at(
     oauth: &OAuth,
     refresh_token: &str,
 ) -> Result<GraphTokens, NetError> {
-    refresh_by_itself_at(&Endpoints { scope: tasks_scope(), ..endpoints.clone() }, mail, oauth, refresh_token, "Microsoft To Do")
+    refresh_by_itself_at(&Endpoints { scope: tasks_scope(oauth.cloud), ..endpoints.clone() }, mail, oauth, refresh_token, "Microsoft To Do")
 }
 
 /// What the tokens of a job that changes contacts are asked for (#1917): what Graph is asked for,
 /// changing the owner's contacts, and with `shared` those of shared mailboxes and folders too.
-fn contacts_scope(shared: bool) -> String {
+fn contacts_scope(shared: bool, cloud: MicrosoftCloud) -> String {
     let shared = if shared { format!(" {MICROSOFT_GRAPH_SHARED_CONTACTS}") } else { String::new() };
-    format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_CONTACTS}{shared} {SIGN_IN_SCOPE}")
+    cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_CONTACTS}{shared} {SIGN_IN_SCOPE}"))
 }
 
 /// [`refresh_graph`] for a job that changes contacts, or reads a shared mailbox's (#1917): asked
@@ -1138,11 +1147,12 @@ pub fn refresh_graph_contacts_at(
     refresh_token: &str,
     shared: bool,
 ) -> Result<GraphTokens, NetError> {
-    let endpoints = Endpoints { scope: contacts_scope(shared), ..endpoints.clone() };
+    let endpoints = Endpoints { scope: contacts_scope(shared, oauth.cloud), ..endpoints.clone() };
     let got = refresh_by_itself_at(&endpoints, mail, oauth, refresh_token, "changing contacts")?;
     // (A server that says what it gave, and didn't give this, is a no too.)
-    let tokens = granted(got.tokens, MICROSOFT_GRAPH_CONTACTS)?;
-    let tokens = if shared { granted(tokens, MICROSOFT_GRAPH_SHARED_CONTACTS)? } else { tokens };
+    let cloud = oauth.cloud;
+    let tokens = granted(got.tokens, &cloud.scope(MICROSOFT_GRAPH_CONTACTS))?;
+    let tokens = if shared { granted(tokens, &cloud.scope(MICROSOFT_GRAPH_SHARED_CONTACTS))? } else { tokens };
     Ok(GraphTokens { tokens, ..got })
 }
 
@@ -1178,8 +1188,8 @@ fn refresh_by_itself_at(
 
 /// What the tokens of a rules job that has changes to send are asked for (#566): what the
 /// account's mail takes, and changing the mailbox's settings on top.
-fn rules_scope() -> String {
-    format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {MICROSOFT_GRAPH_SETTINGS_WRITE} {SIGN_IN_SCOPE}")
+fn rules_scope(cloud: MicrosoftCloud) -> String {
+    cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {MICROSOFT_GRAPH_SETTINGS_WRITE} {SIGN_IN_SCOPE}"))
 }
 
 /// [`refresh_graph_mail`] for a rules job with changes to send (#566): the tokens are asked for
@@ -1194,14 +1204,14 @@ pub fn refresh_graph_rules(oauth: &OAuth, refresh_token: &str) -> Result<GraphTo
 /// [`refresh_graph_rules`] at endpoints other than the provider's usual ones: `mail` for the
 /// account's mail.
 pub fn refresh_graph_rules_at(endpoints: &Endpoints, mail: &Endpoints, oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
-    let endpoints = Endpoints { scope: rules_scope(), ..endpoints.clone() };
+    let endpoints = Endpoints { scope: rules_scope(oauth.cloud), ..endpoints.clone() };
     refresh_by_itself_at(&endpoints, (mail, Resource::GraphMail), oauth, refresh_token, "changing the rules")
 }
 
 /// What the tokens of a job that changes the automatic replies are asked for: what Graph is
 /// asked for, and changing the mailbox's settings on top.
-fn replies_scope() -> String {
-    format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_SETTINGS_WRITE} {SIGN_IN_SCOPE}")
+fn replies_scope(cloud: MicrosoftCloud) -> String {
+    cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_SETTINGS_WRITE} {SIGN_IN_SCOPE}"))
 }
 
 /// Tokens for changing the automatic replies (and reading them back): asked for with
@@ -1220,7 +1230,13 @@ pub fn refresh_graph_replies_at(
     oauth: &OAuth,
     refresh_token: &str,
 ) -> Result<GraphTokens, NetError> {
-    refresh_by_itself_at(&Endpoints { scope: replies_scope(), ..endpoints.clone() }, mail, oauth, refresh_token, "changing the automatic replies")
+    refresh_by_itself_at(
+        &Endpoints { scope: replies_scope(oauth.cloud), ..endpoints.clone() },
+        mail,
+        oauth,
+        refresh_token,
+        "changing the automatic replies",
+    )
 }
 
 /// What the tokens of the one page for an older sign-in are for: what keeping the to-dos, the
@@ -1228,9 +1244,11 @@ pub fn refresh_graph_replies_at(
 /// `mail_write`, for an account kept in step through Graph (R3), reading and changing its mail as
 /// well, and for no other. (What the shared mailboxes and calendars take is put to the owner on
 /// the same page, [`sync_endpoints`]; their jobs ask for their own tokens.)
-fn sync_scope(mail_write: bool) -> String {
+fn sync_scope(mail_write: bool, cloud: MicrosoftCloud) -> String {
     let mail = if mail_write { format!(" {MICROSOFT_GRAPH_MAIL}") } else { String::new() };
-    format!("{MICROSOFT_GRAPH}{mail} {MICROSOFT_GRAPH_TASKS} {MICROSOFT_GRAPH_SETTINGS_WRITE} {MICROSOFT_GRAPH_CONTACTS} {SIGN_IN_SCOPE}")
+    cloud.scope(&format!(
+        "{MICROSOFT_GRAPH}{mail} {MICROSOFT_GRAPH_TASKS} {MICROSOFT_GRAPH_SETTINGS_WRITE} {MICROSOFT_GRAPH_CONTACTS} {SIGN_IN_SCOPE}"
+    ))
 }
 
 /// Ask the owner, on the provider's page, once, for everything a sign-in's page asks for today
@@ -1260,17 +1278,19 @@ fn sync_endpoints(oauth: &OAuth, email: &str, mail_write: bool) -> Endpoints {
     let plain = Endpoints::for_resource(oauth, if mail_write { Resource::GraphMail } else { Resource::Graph });
     // (A personal account kept in step through Graph has sending over SMTP put to it instead, #2603:
     // a page that won't have it is asked again without it, as for the shared ones.)
+    let cloud = oauth.cloud;
     let consent = match oauth.is_personal(email) {
-        true if mail_write => MICROSOFT_SMTP_SEND.to_string(),
+        true if mail_write => cloud.scope(MICROSOFT_SMTP_SEND),
         true => String::new(),
-        false => format!("{MICROSOFT_GRAPH_SHARED_ALL} {MICROSOFT_GRAPH_SHARED_CONTACTS}"),
+        false => cloud.scope(&format!("{MICROSOFT_GRAPH_SHARED_ALL} {MICROSOFT_GRAPH_SHARED_CONTACTS}")),
     };
-    Endpoints { scope: sync_scope(mail_write), consent, fewer: String::new(), lesser: String::new(), ..plain }
+    Endpoints { scope: sync_scope(mail_write, cloud), consent, fewer: String::new(), lesser: String::new(), ..plain }
 }
 
 /// `scope` without what keeping the to-dos and the settings in step takes.
-fn without_sync_scopes(scope: &str) -> String {
-    let own = |word: &&str| ![MICROSOFT_GRAPH_TASKS, MICROSOFT_GRAPH_SETTINGS_WRITE, MICROSOFT_GRAPH_CONTACTS].contains(word);
+fn without_sync_scopes(scope: &str, cloud: MicrosoftCloud) -> String {
+    let drop = [MICROSOFT_GRAPH_TASKS, MICROSOFT_GRAPH_SETTINGS_WRITE, MICROSOFT_GRAPH_CONTACTS].map(|s| cloud.scope(s));
+    let own = |word: &&str| !drop.iter().any(|s| s == *word);
     scope.split(' ').filter(own).collect::<Vec<_>>().join(" ")
 }
 
@@ -1303,7 +1323,7 @@ fn sync_page_within(
     // more, for the shared ones beside the tokens' own, without those.
     if !consent.is_empty() && outcome.as_ref().is_err_and(|refused| refused.about == About::Scope && refused.policy != Policy::Approval) {
         log::debug!("the one page was refused for its scopes; asking again for the shared mailboxes' permissions alone");
-        let alone = Endpoints { scope: without_sync_scopes(&endpoints.scope), ..endpoints.clone() };
+        let alone = Endpoints { scope: without_sync_scopes(&endpoints.scope, oauth.cloud), ..endpoints.clone() };
         reduced = true;
         without_shared = false;
         outcome = attempt_via(&alone, consent, oauth, login_hint, open, cancel, patience, via);
@@ -1335,7 +1355,7 @@ pub fn refresh_graph_categories_at(
     oauth: &OAuth,
     refresh_token: &str,
 ) -> Result<GraphTokens, NetError> {
-    refresh_by_itself_at(&Endpoints { scope: replies_scope(), ..endpoints.clone() }, mail, oauth, refresh_token, "changing the categories")
+    refresh_by_itself_at(&Endpoints { scope: replies_scope(oauth.cloud), ..endpoints.clone() }, mail, oauth, refresh_token, "changing the categories")
 }
 
 /// One go at signing in: the page (asked for the tokens' scopes and for `consent`), the wait for
@@ -1394,7 +1414,13 @@ fn attempt_via(
         ("code_verifier", verifier.as_str()),
         ("scope", endpoints.scope.as_str()),
     ];
-    trade(&token_endpoint, &fields, "", Expected { provider: oauth.provider, client_id, issuer: "" }, &[code.as_str(), verifier.as_str()])
+    trade(
+        &token_endpoint,
+        &fields,
+        "",
+        Expected { provider: oauth.provider, cloud: oauth.cloud, client_id, issuer: "" },
+        &[code.as_str(), verifier.as_str()],
+    )
 }
 
 /// Trade a refresh token for new tokens for the mail servers, without asking the owner anything.
@@ -1451,7 +1477,7 @@ pub fn refresh_for_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str,
         return Err(NetError::Proto(ProtoError::Auth("there is no earlier sign-in to renew".into())));
     }
     let fields = [("grant_type", "refresh_token"), ("client_id", client_id), ("refresh_token", refresh_token), ("scope", endpoints.scope.as_str())];
-    let expected = Expected { provider: oauth.provider, client_id, issuer: "" };
+    let expected = Expected { provider: oauth.provider, cloud: oauth.cloud, client_id, issuer: "" };
     trade(&token_endpoint, &fields, refresh_token, expected, &[refresh_token]).map_err(|refused| match (resource, refused.about, refused.error) {
         // The sign-in is good and Graph is what it doesn't cover: because nobody agreed to it,
         // or because the provider won't hand it to this application. Asking the owner on the
@@ -1492,7 +1518,7 @@ pub fn refresh_smtp_at(smtp: &Endpoints, mail: &Endpoints, oauth: &OAuth, refres
         return only(Err(NetError::Config(said!("only a Microsoft sign-in sends this way"))));
     }
     match refresh_for_at(smtp, oauth, refresh_token, Resource::Smtp) {
-        Ok(tokens) => match granted(tokens.clone(), MICROSOFT_SMTP_SEND) {
+        Ok(tokens) => match granted(tokens.clone(), &oauth.cloud.scope(MICROSOFT_SMTP_SEND)) {
             Ok(tokens) => only(Ok(tokens)),
             Err(e) => SmtpTokens { token: Err(e), newest: Some(tokens) },
         },
@@ -1541,7 +1567,7 @@ pub struct GraphTokens {
 /// on meanwhile); when it doesn't, the sign-in is over (`ProtoError::Auth`).
 pub fn refresh_graph(oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
     let plain = Endpoints::for_resource(oauth, Resource::Graph);
-    let all = Endpoints { scope: format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_EXTRAS} {SIGN_IN_SCOPE}"), ..plain.clone() };
+    let all = Endpoints { scope: oauth.cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_EXTRAS} {SIGN_IN_SCOPE}")), ..plain.clone() };
     refresh_graph_at(&all, &plain, &Endpoints::of(oauth), oauth, refresh_token)
 }
 
@@ -1552,7 +1578,10 @@ pub fn refresh_graph(oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, 
 /// account's mail can't be had any other way.
 pub fn refresh_graph_mail(oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
     let plain = Endpoints::for_resource(oauth, Resource::GraphMail);
-    let all = Endpoints { scope: format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {MICROSOFT_GRAPH_EXTRAS} {SIGN_IN_SCOPE}"), ..plain.clone() };
+    let all = Endpoints {
+        scope: oauth.cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {MICROSOFT_GRAPH_EXTRAS} {SIGN_IN_SCOPE}")),
+        ..plain.clone()
+    };
     refresh_graph_at(&all, &plain, &Endpoints::of(oauth), oauth, refresh_token)
 }
 
@@ -1589,9 +1618,12 @@ pub fn refresh_graph_at(all: &Endpoints, plain: &Endpoints, mail: &Endpoints, oa
 /// that worked stops working, and nothing but that one question is put a second time.
 pub fn refresh_graph_with_favorites(oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
     let plain = Endpoints::for_resource(oauth, Resource::Graph);
-    let all = Endpoints { scope: format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_EXTRAS} {SIGN_IN_SCOPE}"), ..plain.clone() };
-    let most =
-        Endpoints { scope: format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_EXTRAS} {MICROSOFT_GRAPH_FAVORITES} {SIGN_IN_SCOPE}"), ..plain.clone() };
+    let cloud = oauth.cloud;
+    let all = Endpoints { scope: cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_EXTRAS} {SIGN_IN_SCOPE}")), ..plain.clone() };
+    let most = Endpoints {
+        scope: cloud.scope(&format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_EXTRAS} {MICROSOFT_GRAPH_FAVORITES} {SIGN_IN_SCOPE}")),
+        ..plain.clone()
+    };
     refresh_graph_with_favorites_at(&most, &all, &plain, &Endpoints::of(oauth), oauth, refresh_token)
 }
 
@@ -1723,6 +1755,16 @@ fn client_id(oauth: &OAuth) -> Result<&str, NetError> {
     if id.len() > 200 || !id.bytes().all(|b| b.is_ascii_graphic()) {
         return Err(NetError::Config(format!("\"{}\" can't be an application (client) id", shown(id)).into()));
     }
+    // The worldwide registration is unknown to the China cloud: never send its id there.
+    if oauth.cloud == MicrosoftCloud::China {
+        let built_in = option_env!("MAILCRAFT_MS_CLIENT_ID").unwrap_or_default();
+        if !built_in.is_empty() && id.eq_ignore_ascii_case(built_in) {
+            return Err(NetError::Config(
+                "Microsoft 365 operated by 21Vianet needs an application registered in portal.azure.cn; enter its application (client) id in Account Settings"
+                    .into(),
+            ));
+        }
+    }
     Ok(id)
 }
 
@@ -1832,6 +1874,7 @@ fn trade(endpoint: &Url, fields: &[(&str, &str)], earlier_refresh: &str, expecte
 #[derive(Clone, Copy, Debug)]
 struct Expected<'a> {
     provider: OAuthProvider,
+    cloud: MicrosoftCloud,
     client_id: &'a str,
     /// The issuer an own identity provider's settings name ([`OAuthProvider::Custom`]); empty
     /// for Microsoft and Google, whose issuers are known, and for settings that name none.
@@ -1967,7 +2010,14 @@ fn vouched(id_token: &str, expected: Expected, now: i64) -> Result<(), &'static 
         // Each directory has its own issuer, named by the token's `tid`; a personal account's is
         // the directory of personal accounts.
         OAuthProvider::Microsoft => {
-            text("tid").filter(|tid| directory_id(tid)).is_some_and(|tid| text("iss") == Some(&format!("{MICROSOFT_LOGIN}/{tid}/v2.0")))
+            // China's cloud names either of its two sign-in hosts as the issuer of a token;
+            // neither cloud may accept a token issued by the other.
+            text("tid").filter(|tid| directory_id(tid)).is_some_and(|tid| {
+                expected.cloud.issuers().iter().any(|login| {
+                    let named = format!("{login}/{tid}/v2.0");
+                    text("iss") == Some(named.as_str())
+                })
+            })
         }
         // The owner's own provider is the issuer its settings name, byte for byte (§3.1.3.7
         // step 2); settings that name none (addresses typed by hand, a plain OAuth 2.0 server)
@@ -2460,6 +2510,8 @@ fn at_endpoints(oauth: &OAuth, endpoints: &Endpoints) -> OAuth {
 }
 pub mod discovery;
 
+#[cfg(test)]
+mod china_cloud_tests;
 #[cfg(test)]
 mod custom_tests;
 #[cfg(test)]

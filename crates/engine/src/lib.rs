@@ -480,6 +480,8 @@ pub mod p {
 }
 
 #[cfg(test)]
+mod account_china_cloud_tests;
+#[cfg(test)]
 mod account_oauth_tests;
 #[cfg(test)]
 mod agent_gate_tests;

@@ -656,6 +656,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         provider: _,
         client_id: _,
         tenant: _,
+        cloud: _,
         directory: _,
         issuer: _,
         authorize: _,

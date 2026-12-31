@@ -22,7 +22,12 @@ pub struct ClientIds<'a> {
 pub fn effective_oauth(mut oauth: OAuth, ids: &ClientIds) -> OAuth {
     if oauth.client_id.is_empty() {
         let (chosen, built_in) = match oauth.provider {
-            OAuthProvider::Microsoft => (ids.microsoft_chosen, ids.microsoft_built_in),
+            // China's cloud cannot use the worldwide built-in registration: it needs an
+            // application the owner registered in portal.azure.cn (File › Options or Account
+            // Settings), never the one built into this installation.
+            OAuthProvider::Microsoft => {
+                (ids.microsoft_chosen, if oauth.cloud == mailcraft_model::MicrosoftCloud::China { "" } else { ids.microsoft_built_in })
+            }
             OAuthProvider::Google => (ids.google_chosen, ids.google_built_in),
             // (An own identity provider has no id but the one registered there.)
             OAuthProvider::Custom => return oauth,

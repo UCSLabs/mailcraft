@@ -150,7 +150,9 @@ pub(super) fn read_groups(out: &mut GraphResult, mut ask: GroupsAsk, renew: Rene
     }
     let pending: Vec<String> = known.iter().map(|(address, _)| address.clone()).chain(found.iter().cloned()).collect();
     let mut renewed = None;
-    if let Err(why) = read(out, &ask, renew, known, &found, &mut renewed) {
+    // The groups' Graph requests go to the same cloud the account's own ones do.
+    let cloud = ask.oauth.cloud;
+    if let Err(why) = graph::with_cloud(cloud, || read(out, &ask, renew, known, &found, &mut renewed)) {
         // (Said by what happened, never by whom.)
         log::info!("calendar: the calendars of groups aren't read in this run ({why:?})");
         for address in &pending {

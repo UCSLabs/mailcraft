@@ -47,13 +47,28 @@ const MAX_EMAIL: usize = 254;
 /// How often the wait for the address looks at the cancel flag.
 const TICK: Duration = Duration::from_millis(50);
 
-/// The registration this build signs in with, when it has one.
-pub fn client_oauth() -> Option<OAuth> {
+/// The registration this build signs in with, when it has one, for `cloud`.
+pub fn client_oauth_for(cloud: mailcraft_model::MicrosoftCloud) -> Option<OAuth> {
     (!CLIENT_ID.trim().is_empty()).then(|| OAuth {
         provider: OAuthProvider::Microsoft,
         client_id: CLIENT_ID.trim().to_string(),
+        cloud,
         ..Default::default()
     })
+}
+
+/// The registration this build signs in with, when it has one.
+pub fn client_oauth() -> Option<OAuth> {
+    client_oauth_for(mailcraft_model::MicrosoftCloud::Global)
+}
+
+/// Which Microsoft cloud a set of sign-in addresses belongs to.
+fn cloud_of(endpoints: &Endpoints) -> mailcraft_model::MicrosoftCloud {
+    if endpoints.authorize.trim().starts_with(mailcraft_model::oauth::MICROSOFT_CHINA_LOGIN) {
+        mailcraft_model::MicrosoftCloud::China
+    } else {
+        mailcraft_model::MicrosoftCloud::Global
+    }
 }
 
 /// An address fit to be an account's: one `@`, no white space or control characters, within the
@@ -236,7 +251,7 @@ pub fn page(
     why: Why,
     cancel: &AtomicBool,
 ) -> Page {
-    let Some(oauth) = client_oauth() else { return Page::Unable("this build of MailCraft has no Microsoft sign-in set up") };
+    let Some(oauth) = client_oauth_for(cloud_of(endpoints)) else { return Page::Unable("this build of MailCraft has no Microsoft sign-in set up") };
     let Some(scheme) = redirect_scheme(platform) else { return Page::Unable("this phone can't take a sign-in back through the app's own address") };
     let no_browser = AtomicBool::new(false);
     // (No page opened means nothing will come back: the wait is over.)
@@ -388,7 +403,7 @@ pub(crate) fn renewed(email: &str, tokens: &Tokens, from: &str) -> Option<Renewe
 /// answer is given back for the caller to keep. Blocks.
 pub fn permission_standing(refresh: Option<&str>, email: &str, permission: Permission, mail: &Endpoints, graph: &Endpoints) -> Checked {
     let only = |standing| Checked { standing, renewed: None };
-    let Some(oauth) = client_oauth() else { return only(Standing::Unknown) };
+    let Some(oauth) = client_oauth_for(cloud_of(graph)) else { return only(Standing::Unknown) };
     let Some(refresh) = refresh.filter(|r| !r.is_empty()) else { return only(Standing::SignInNeeded) };
     let asked = match permission {
         Permission::Tasks => refresh_graph_tasks_at(graph, (mail, Resource::GraphMail), &oauth, refresh).map(|g| g.tokens),

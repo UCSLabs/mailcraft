@@ -1,0 +1,1 @@
+| 2026-12-31 | minor | #china-o365: Microsoft 365 operated by 21Vianet (China) is supported through the built-in Microsoft sign-in with its own cloud selection, endpoints, scopes and portal.azure.cn application registration; the sign-in host is the one its OpenID Connect document names as issuer, and the error that named only the worldwide service is corrected |

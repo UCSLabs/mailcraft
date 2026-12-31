@@ -9,7 +9,7 @@
 //! domain names for Autodiscover tell an Exchange server from an IMAP one the same way
 //! ([`by_autodiscover`]).
 
-use crate::{OAuthProvider, Security, Server};
+use crate::{MicrosoftCloud, OAuthProvider, Security, Server};
 
 /// What an account at a provider usually takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,17 +22,28 @@ pub struct Preset {
     pub outgoing: Server,
     /// Something the owner should know before connecting; may be empty.
     pub note: &'static str,
+    /// Which Microsoft cloud a Microsoft account is in; the worldwide service for all others.
+    pub cloud: MicrosoftCloud,
 }
 
 const APP_PASSWORD: &str = "This provider wants an app password (made in the account's security settings), not the everyday one.";
 const MICROSOFT: &str = "Microsoft accounts sign in on Microsoft's own page; no password is typed here.";
+const MICROSOFT_CHINA: &str =
+    "Microsoft 365 operated by 21Vianet signs in on China's own Microsoft page; register MailCraft in portal.azure.cn and enter its application id.";
 
 fn server(host: &str, port: u16, security: Security) -> Server {
     Server { host: host.to_string(), port, security }
 }
 
 fn with_password(service: &'static str, imap: &str, smtp: (&str, u16, Security), note: &'static str) -> Preset {
-    Preset { service, oauth: None, incoming: server(imap, 993, Security::Tls), outgoing: server(smtp.0, smtp.1, smtp.2), note }
+    Preset {
+        service,
+        oauth: None,
+        incoming: server(imap, 993, Security::Tls),
+        outgoing: server(smtp.0, smtp.1, smtp.2),
+        note,
+        cloud: MicrosoftCloud::Global,
+    }
 }
 
 /// Infomaniak's mail server, for every domain it hosts: Infomaniak's help page "Understanding
@@ -57,6 +68,19 @@ pub fn microsoft(consumer: bool) -> Preset {
         incoming: server("outlook.office365.com", 993, Security::Tls),
         outgoing: server(smtp, 587, Security::StartTls),
         note: MICROSOFT,
+        cloud: MicrosoftCloud::Global,
+    }
+}
+
+/// Microsoft 365 operated by 21Vianet in China: its own sign-in, Graph and mail servers.
+pub fn microsoft_china() -> Preset {
+    Preset {
+        service: "Microsoft 365 (China)",
+        oauth: Some(OAuthProvider::Microsoft),
+        incoming: server("partner.outlook.cn", 993, Security::Tls),
+        outgoing: server("smtp.partner.outlook.cn", 587, Security::StartTls),
+        note: MICROSOFT_CHINA,
+        cloud: MicrosoftCloud::China,
     }
 }
 
@@ -71,6 +95,7 @@ pub fn google(consumer: bool) -> Preset {
         incoming: server("imap.gmail.com", 993, Security::Tls),
         outgoing: server("smtp.gmail.com", 465, Security::Tls),
         note: "Google sign-in opens the provider's page; MailCraft does not ask for your Google password.",
+        cloud: MicrosoftCloud::Global,
     }
 }
 
@@ -238,6 +263,10 @@ pub fn by_domain(domain: &str) -> Option<Preset> {
     if is_microsoft_consumer(&domain) {
         return Some(microsoft(true));
     }
+    // Microsoft 365 operated by 21Vianet gives each tenant a domain under `partner.onmschina.cn`.
+    if crate::is_within(&domain, "partner.onmschina.cn") {
+        return Some(microsoft_china());
+    }
     let (tls, starttls) = (Security::Tls, Security::StartTls);
     Some(match domain.as_str() {
         "gmail.com" | "googlemail.com" => with_password("Gmail", "imap.gmail.com", ("smtp.gmail.com", 465, tls), APP_PASSWORD),
@@ -270,6 +299,9 @@ pub fn by_mx(host: &str) -> Option<Preset> {
     // https://support.microsoft.com/en-us/outlook/configure-a-custom-email-domain-account-as-an-exchange-account-in-outlook
     if under("olc.protection.outlook.com") || under("pamx1.hotmail.com") {
         return Some(microsoft(true));
+    }
+    if under("mail.protection.partner.outlook.cn") || under("mx.chinacloudapi.cn") {
+        return Some(microsoft_china());
     }
     if under("mail.protection.outlook.com") || under("mx.microsoft") {
         return Some(microsoft(false));
@@ -433,6 +465,7 @@ pub fn by_name(name: &str) -> Option<Preset> {
     let name: String = name.trim().to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     match name.as_str() {
         "microsoft" | "microsoft365" | "office365" | "m365" | "exchange" => Some(microsoft(false)),
+        "microsoftchinacloud" | "microsoft365china" | "office365china" | "m365china" | "21vianet" => Some(microsoft_china()),
         "outlook" | "outlookcom" | "hotmail" | "live" => Some(microsoft(true)),
         "google" | "gmail" | "googleworkspace" => by_domain("gmail.com"),
         "yahoo" => by_domain("yahoo.com"),
@@ -542,6 +575,7 @@ pub fn guess(domain: &str) -> Preset {
         incoming: server(&format!("imap.{domain}"), 993, Security::Tls),
         outgoing: server(&format!("smtp.{domain}"), 587, Security::StartTls),
         note: "",
+        cloud: MicrosoftCloud::Global,
     }
 }
 

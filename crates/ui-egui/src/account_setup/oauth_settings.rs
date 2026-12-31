@@ -15,7 +15,7 @@
 //! when it has one, is typed here and kept in the system's credential store alone; the mailbox
 //! says only that there is one. Saving goes through `account.add` and `account.edit`.
 
-use mailcraft_model::{ClientAuth, OAuthProvider, SaslChoice};
+use mailcraft_model::{ClientAuth, MicrosoftCloud, OAuthProvider, SaslChoice};
 
 use super::*;
 
@@ -209,6 +209,15 @@ impl AccountSetup {
         // (A redirect port is an own identity provider's alone: Microsoft's and Google's sign-ins
         // take any free one, and `account.edit` refuses one for them, #1844 review.)
         if oauth.provider != OAuthProvider::Custom {
+            if oauth.provider == OAuthProvider::Microsoft {
+                m.insert(
+                    "cloud".into(),
+                    json!(match oauth.cloud {
+                        MicrosoftCloud::Global => "global",
+                        MicrosoftCloud::China => "china",
+                    }),
+                );
+            }
             m.insert("redirectPort".into(), Value::Null);
             return;
         }
@@ -328,9 +337,16 @@ impl AccountSetup {
     /// Microsoft's or Google's built-in values, shown; the client id, tenant and port, edited.
     fn built_in_fields(&mut self, ui: &mut Ui, pass: &mut Pass, provider: OAuthProvider) {
         let t = pass.t;
-        let profile = if provider == OAuthProvider::Google { tl!("Google (built in)") } else { tl!("Microsoft 365 or Outlook.com (built in)") };
-        note(ui, profile, t.text);
-        let used = provider.defaults(&self.tenant);
+        let cloud = self.oauth.as_ref().map_or_default(|o| o.cloud);
+        let profile = if provider == OAuthProvider::Google {
+            tl!("Google (built in)").to_string()
+        } else if cloud == MicrosoftCloud::China {
+            tl!("Microsoft 365 operated by 21Vianet (built in)").to_string()
+        } else {
+            tl!("Microsoft 365 or Outlook.com (built in)").to_string()
+        };
+        note(ui, &profile, t.text);
+        let used = provider.defaults_for(&self.tenant, cloud);
         for (label, value) in [
             (tl!("Identity provider"), used.issuer.as_str()),
             (tl!("Sign-in address"), used.authorize.as_str()),
@@ -339,6 +355,37 @@ impl AccountSetup {
             (tl!("Mechanism"), used.mechanism.code()),
         ] {
             note(ui, &format!("{label}: {}", shown(value, 200)), t.text_dim);
+        }
+        if provider == OAuthProvider::Microsoft {
+            let label = |cloud: MicrosoftCloud| match cloud {
+                MicrosoftCloud::Global => tl!("Microsoft 365 or Outlook.com (worldwide)").to_string(),
+                MicrosoftCloud::China => tl!("Microsoft 365 operated by 21Vianet (China)").to_string(),
+            };
+            let mut chosen = cloud;
+            egui::ComboBox::from_id_salt(field_id(("account", "cloud"))).selected_text(label(cloud)).show_ui(ui, |ui| {
+                for way in [MicrosoftCloud::Global, MicrosoftCloud::China] {
+                    ui.selectable_value(&mut chosen, way, label(way));
+                }
+            });
+            if chosen != cloud
+                && let Some(oauth) = self.oauth.as_mut()
+            {
+                oauth.cloud = chosen;
+                // The worldwide built-in application ID is never valid in China's cloud: ask for
+                // the one the owner registered in portal.azure.cn instead.
+                if chosen == MicrosoftCloud::China {
+                    self.client_id.clear();
+                }
+            }
+            if cloud == MicrosoftCloud::China {
+                note(
+                    ui,
+                    tl!(
+                        "Register MailCraft in portal.azure.cn and enter that application (client) ID below; the worldwide MailCraft registration cannot sign in to China's cloud."
+                    ),
+                    t.text_dim,
+                );
+            }
         }
         field(ui, pass, "clientId", tl!("Application (client) ID"), &mut self.client_id, tl!("The one in File › Options"), 200);
         if provider == OAuthProvider::Microsoft {

@@ -160,6 +160,20 @@ Postfix hands SMTP sign-ins to Dovecot (`smtpd_sasl_type = dovecot`, with `smtpd
 socket Dovecot listens on for it). With Dovecot offering OAUTHBEARER and XOAUTH2, Postfix offers
 them on the submission port too: nothing else to set.
 
+## Microsoft 365 operated by 21Vianet (China)
+
+China's cloud is a separate Microsoft service with its own sign-in
+(`login.partner.microsoftonline.cn`, also reached as `login.chinacloudapi.cn`, both of which its
+identity tokens name as an issuer), Microsoft Graph (`microsoftgraph.chinacloudapi.cn`), mail
+scopes (`partner.outlook.cn`) and mail
+servers (`partner.outlook.cn`, `smtp.partner.outlook.cn`). Choose **Microsoft 365 operated by
+21Vianet (China)** under **OAuth settings** in Account Settings; the worldwide registration built
+into MailCraft cannot sign in there. Register MailCraft as a public client in
+[portal.azure.cn](https://portal.azure.cn) with the redirect address `http://127.0.0.1` (any port)
+and the IMAP and SMTP permissions your organisation allows, then enter that application (client) ID
+in Account Settings or File › Options. Tokens from one cloud are never sent to the other cloud's
+mail servers.
+
 ## When it doesn't work
 
 - **"the identity provider's description names another issuer"**: the address entered isn't the
@@ -179,10 +193,11 @@ them on the submission port too: nothing else to set.
   sent you back named an issuer other than the one in the settings. Check the issuer address, and
   what opened the page.
 - **"the … address is Microsoft's"** (or Google's, Yahoo's, AOL's): that company's sign-in can't
-  be your own identity provider. A mailbox on Microsoft's worldwide service uses the built-in
-  Microsoft sign-in (not the government or China clouds); a Google mailbox the built-in Google
-  sign-in or an app password; a Yahoo or AOL mailbox an app password. A mail server of your own
-  needs a password or another identity provider.
+  be your own identity provider. A Microsoft 365 mailbox uses the built-in Microsoft sign-in (the
+  worldwide service or the China cloud operated by 21Vianet, chosen in Account Settings); a Google
+  mailbox the built-in Google sign-in or an app password; a Yahoo or AOL mailbox an app password. A
+  mail server of your own needs a password or another identity provider.
+
 - **The browser says the redirect address isn't allowed**: register `http://127.0.0.1` with any
   port, or set the same fixed port in both places.
 - **"the server offers no way to sign in with an access token"**: the mail server offers neither

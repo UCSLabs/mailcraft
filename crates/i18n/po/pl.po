@@ -12351,11 +12351,31 @@ msgstr "Microsoft 365"
 msgid "Microsoft 365 mail is added as a Microsoft account: you sign in on Microsoft's own page in your browser, and MailCraft never sees your password."
 msgstr "Poczta Microsoft 365 jest dodawana jako konto Microsoft: logujesz się w przeglądarce na stronie samej firmy Microsoft, a MailCraft nigdy nie widzi Twojego hasła."
 
+#. interface, name
+#: crates/model/src/oauth.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/oauth_settings.rs
+msgid "Microsoft 365 operated by 21Vianet (China)"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+msgid "Microsoft 365 operated by 21Vianet (built in)"
+msgstr ""
+
+#. name
+#: crates/model/src/oauth.rs
+msgid "Microsoft 365 or Outlook.com"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 lub Outlook.com (wbudowane)"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/oauth_settings.rs
+msgid "Microsoft 365 or Outlook.com (worldwide)"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -17151,6 +17171,16 @@ msgstr "Odśwież podgląd"
 #, fuzzy
 msgid "Refresh Your Certificates and Keys"
 msgstr "Odśwież certyfikaty i klucze"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+msgid "Register MailCraft in portal.azure.cn and enter that application (client) ID below; the worldwide MailCraft registration cannot sign in to China's cloud."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Register MailCraft in portal.azure.cn for China's cloud: the worldwide registration cannot sign in there."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -28889,9 +28919,8 @@ msgstr "konto Microsoft lub Exchange wysyła z innych adresów tylko w zakresie,
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
-#, fuzzy
-msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
-msgstr "logowanie Microsoft jest używane tylko z własnymi serwerami poczty Microsoft: to konto wskazuje inny serwer"
+msgid "a Microsoft sign-in is only used with Microsoft's own mail servers in the same cloud: this account names another server"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -36637,6 +36666,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
+#~ msgstr "logowanie Microsoft jest używane tylko z własnymi serwerami poczty Microsoft: to konto wskazuje inny serwer"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

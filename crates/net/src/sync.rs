@@ -696,9 +696,19 @@ fn host_in(host: &str, domains: &[&str]) -> bool {
     domains.iter().any(|domain| host == *domain || host.strip_suffix(domain).is_some_and(|rest| rest.ends_with('.')))
 }
 
-/// Whether a mail server's name is Microsoft's (Microsoft 365, Outlook.com).
+/// Whether a mail server's name is Microsoft's (Microsoft 365, Outlook.com, or the China cloud
+/// operated by 21Vianet).
 pub(crate) fn is_microsoft_host(host: &str) -> bool {
-    host_in(&host.trim().trim_end_matches('.').to_ascii_lowercase(), &["office365.com", "outlook.com"])
+    host_in(
+        &host.trim().trim_end_matches('.').to_ascii_lowercase(),
+        &["office365.com", "office365.cn", "outlook.com", "outlook.cn", "partner.outlook.cn"],
+    )
+}
+
+/// Whether a mail server is in the China cloud operated by 21Vianet: a token from that cloud
+/// may never be sent to a worldwide Microsoft mail server (and the other way round).
+pub(crate) fn is_china_cloud_host(host: &str) -> bool {
+    host_in(&host.trim().trim_end_matches('.').to_ascii_lowercase(), &["office365.cn", "outlook.cn", "partner.outlook.cn"])
 }
 
 /// Refuse a sign-in token's destination outside its provider before a connection is made:
@@ -710,16 +720,23 @@ pub fn token_may_go_to(account: &Account, server: &Server, google_host: &str) ->
     if account.goa.is_some() {
         return Err(NetError::Config(said!("Resolve this account through GNOME Online Accounts before connecting.")));
     }
-    match account.oauth.as_ref().map(|oauth| oauth.provider) {
-        None => Ok(()),
-        Some(OAuthProvider::Google) => crate::google_destination(account, &server.host, google_host),
-        Some(OAuthProvider::Microsoft) => {
-            if is_microsoft_host(&server.host) || (microsoft_loopback_allowed() && crate::transport::is_loopback(&server.host)) {
+    let Some(oauth) = account.oauth.as_ref() else { return Ok(()) };
+    match oauth.provider {
+        OAuthProvider::Google => crate::google_destination(account, &server.host, google_host),
+        OAuthProvider::Microsoft => {
+            let allowed = if oauth.cloud == mailcraft_model::MicrosoftCloud::China {
+                is_china_cloud_host(&server.host)
+            } else {
+                is_microsoft_host(&server.host) && !is_china_cloud_host(&server.host)
+            };
+            if allowed || (microsoft_loopback_allowed() && crate::transport::is_loopback(&server.host)) {
                 return Ok(());
             }
-            Err(NetError::Config(said!("a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server")))
+            Err(NetError::Config(said!(
+                "a Microsoft sign-in is only used with Microsoft's own mail servers in the same cloud: this account names another server"
+            )))
         }
-        Some(OAuthProvider::Custom) => own_provider_destination(account, &server.host),
+        OAuthProvider::Custom => own_provider_destination(account, &server.host),
     }
 }
 

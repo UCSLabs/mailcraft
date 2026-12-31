@@ -25,13 +25,15 @@ pub struct GraphFetchJob {
     pub request: GraphFetchRequest,
     /// A Graph token of this session that covers the mail.
     pub access: String,
+    /// The Microsoft cloud the account's Graph tokens came from.
+    pub cloud: mailcraft_model::MicrosoftCloud,
     pub cancel: Arc<AtomicBool>,
 }
 
 /// Fetch the messages the job names.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run(job: GraphFetchJob) -> GraphFetchResult {
-    mailcraft_net::graph::fetch_messages(&job.access, &job.request, &job.cancel)
+    mailcraft_net::graph::with_cloud(job.cloud, || mailcraft_net::graph::fetch_messages(&job.access, &job.request, &job.cancel))
 }
 
 /// How a job of an account's mail gets its Graph token. Never in `Debug` output.
@@ -98,9 +100,13 @@ pub fn with_access_renewing<T>(
     work: impl FnOnce(&str) -> T,
 ) -> (Option<T>, Renewal) {
     let mut renewal = Renewal::default();
+    let cloud = match &access {
+        Access::Renew { oauth, .. } => oauth.cloud,
+        Access::Held(_) => mailcraft_model::MicrosoftCloud::Global,
+    };
     let renew = |oauth: &mailcraft_model::OAuth, refresh: &str| renew(oauth, refresh).map(|got| got.tokens);
     match token_of(access, &renew, "Microsoft", &mut renewal) {
-        Some(token) => (Some(work(&token)), renewal),
+        Some(token) => (Some(mailcraft_net::graph::with_cloud(cloud, || work(&token))), renewal),
         None => (None, renewal),
     }
 }

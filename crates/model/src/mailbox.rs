@@ -20,7 +20,7 @@ mod followup;
 mod snooze;
 #[path = "category_sweep.rs"]
 mod sweep;
-use crate::oauth::{ClientAuth, SaslChoice};
+use crate::oauth::{ClientAuth, MicrosoftCloud, SaslChoice};
 use crate::sync::{RemoteFlags, same_category};
 use crate::{
     Action, Answers, Calendar, Contact, DavServer, Event, EwsServer, Id, JmapServer, KeepOffline, Message, ModelError, Rgb, Rule, Signature, Task,
@@ -1425,6 +1425,10 @@ impl OAuth {
     /// nothing says, its address is Outlook.com's own. Microsoft has no shared mailboxes, nor
     /// other people's calendars, for those.
     pub fn is_personal(&self, email: &str) -> bool {
+        // The China cloud has no personal (Outlook.com) accounts.
+        if self.cloud == MicrosoftCloud::China {
+            return false;
+        }
         match (self.directory, Directory::of_tenant(&self.tenant)) {
             (Directory::Personal, _) | (_, Directory::Personal) => true,
             (Directory::Organisation, _) | (_, Directory::Organisation) => false,
@@ -1478,6 +1482,11 @@ pub struct OAuth {
     /// Microsoft: `common`, `consumers`, `organizations` or a directory id; empty means `common`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub tenant: String,
+    /// Microsoft: which cloud the account is in. The worldwide service and the China cloud
+    /// operated by 21Vianet have separate sign-in pages, tokens, Graph endpoints and mail hosts.
+    /// Absent in older mailbox files, which are all on the worldwide service.
+    #[serde(skip_serializing_if = "crate::oauth::is_global_cloud", deserialize_with = "crate::sync::lenient_or_default")]
+    pub cloud: MicrosoftCloud,
     /// Microsoft: whether the account that signs in is an organisation's or a personal one, when
     /// that is known ([`Directory`]). Written when the account is set up, and not otherwise;
     /// never the directory's id.

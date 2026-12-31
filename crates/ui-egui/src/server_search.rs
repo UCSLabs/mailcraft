@@ -22,6 +22,8 @@ pub struct GraphSearchJob {
     pub request: GraphSearchRequest,
     /// A Graph token of this session that covers the mailbox's mail.
     pub access: String,
+    /// The Microsoft cloud the token came from, so Graph is asked at that cloud's address.
+    pub cloud: mailcraft_model::MicrosoftCloud,
 }
 
 /// The pages being asked for, in the window: whose, and the answer to come.
@@ -343,7 +345,8 @@ impl MailApp {
         if self.search_token(request.account).as_deref() == Some(access.as_str())
             && let Some(search) = self.services.graph_search.as_ref()
         {
-            self.server_searching.pending.push((unreached, search(GraphSearchJob { request, access })));
+            let cloud = self.session.mailbox.account(request.account).and_then(|a| a.oauth.as_ref()).map_or_default(|o| o.cloud);
+            self.server_searching.pending.push((unreached, search(GraphSearchJob { request, access, cloud })));
         } else {
             let _ = search_server::apply(&mut self.session, unreached);
         }

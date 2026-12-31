@@ -146,7 +146,7 @@ fn access(app: &MailApp, account: Id) -> Option<String> {
 /// How messages of an account are fetched now, when they can be: by a host that fetches for its
 /// kind, with a Graph token of this session that is still good, or with a JMAP account's secret.
 enum Way {
-    Graph(String),
+    Graph(String, mailcraft_model::MicrosoftCloud),
     Jmap(String),
     Ews(String),
     Imap(String),
@@ -179,7 +179,10 @@ fn way(app: &MailApp, account: Id, by: SignInFor) -> Option<Way> {
         AccountKind::Imap if app.services.imap_fetch.is_some() && !app.jmap_refused.contains(&account) => {
             imap_secret(app, account, by).map(Way::Imap)
         }
-        AccountKind::Microsoft if app.services.graph_fetch.is_some() => access(app, account).map(Way::Graph),
+        AccountKind::Microsoft if app.services.graph_fetch.is_some() => {
+            let cloud = app.session.mailbox.account(account).and_then(|a| a.oauth.as_ref()).map_or_default(|o| o.cloud);
+            access(app, account).map(|token| Way::Graph(token, cloud))
+        }
         // (Not with a credential its server turned down: the next Send/Receive the owner asks for first.)
         AccountKind::Jmap if app.services.jmap_fetch.is_some() && !app.jmap_refused.contains(&account) => app.jmap_secret(account).map(Way::Jmap),
         AccountKind::Exchange if app.services.ews_fetch.is_some() && !app.jmap_refused.contains(&account) => app.ews_secret(account).map(Way::Ews),
@@ -348,10 +351,10 @@ impl MailApp {
             return None;
         }
         match way {
-            Way::Graph(access) => {
+            Way::Graph(access, cloud) => {
                 let fetch = self.services.graph_fetch.as_ref()?;
                 let request = asked(messages, |m| graph_mail::graph_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
-                Some(fetch(GraphFetchJob { request, access, cancel }))
+                Some(fetch(GraphFetchJob { request, access, cloud, cancel }))
             }
             Way::Jmap(secret) => {
                 let fetch = self.services.jmap_fetch.as_ref()?;

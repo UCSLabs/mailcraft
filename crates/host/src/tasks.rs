@@ -70,6 +70,11 @@ pub fn run(job: TasksJob) -> TasksResult {
 /// [`run`], with how the token is had as `renew` (the tests' own, which asks nobody).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run_with(job: TasksJob, renew: &dyn Fn(&OAuth, &str) -> Result<GraphTokens, NetError>) -> TasksResult {
+    mailcraft_net::graph::with_cloud(job.oauth.cloud, || run_with_inner(job, renew))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn run_with_inner(job: TasksJob, renew: &dyn Fn(&OAuth, &str) -> Result<GraphTokens, NetError>) -> TasksResult {
     use mailcraft_model::remote_tasks::TaskResult;
     let mut out = TasksResult { account: job.account.id, ..Default::default() };
     let access = match renew(&job.oauth, &job.refresh) {
