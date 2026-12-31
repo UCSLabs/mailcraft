@@ -138,6 +138,10 @@ fn a_change_round_the_original_leaves_the_text_below_it_the_owners() {
     for (now, marks) in [
         ("Hello\nBye\n\nHeading\nFrom: Kit\nWords\nPS edited\n", "Hello|Bye||>Heading|>From: Kit|>Words|PS edited|"),
         ("Hello\nBye\n\nHeading\nFrom: Kit\nmore\nWords\nPS edited", "Hello|Bye||>Heading|>From: Kit|>more|>Words|PS edited"),
+        // The end of the owner's line below it stays as it was, and so does all of it.
+        ("Hello\nBye\n\nHeading\nFrom: Kit\nWords\nmine\n", "Hello|Bye||>Heading|>From: Kit|>Words|mine|"),
+        ("Hello\nBye\n\nHeading\nFrom: Bo\nWords\nPS mine\n", "Hello|Bye||>Heading|>From: Bo|>Words|PS mine|"),
+        ("Hello\nBye\n\nHeading\nFrom: Kit\nWords\n\n", "Hello|Bye||>Heading|>From: Kit|>Words||"),
     ] {
         b.set_plain(now).unwrap();
         assert_eq!(shown(&b), marks, "{now:?}");
