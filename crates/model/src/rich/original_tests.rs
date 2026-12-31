@@ -129,6 +129,22 @@ fn a_change_of_the_whole_text_keeps_the_mark_where_the_original_is() {
     }
 }
 
+/// The owner's text below the original stays theirs when both ends of the text change at once.
+#[test]
+fn a_change_round_the_original_leaves_the_text_below_it_the_owners() {
+    let mut b = body();
+    b.set_plain("Hi\nBye\n\nHeading\nFrom: Kit\nWords\nPS mine\n").unwrap();
+    assert_eq!(shown(&b), "Hi|Bye||>Heading|>From: Kit|>Words|PS mine|");
+    for (now, marks) in [
+        ("Hello\nBye\n\nHeading\nFrom: Kit\nWords\nPS edited\n", "Hello|Bye||>Heading|>From: Kit|>Words|PS edited|"),
+        ("Hello\nBye\n\nHeading\nFrom: Kit\nmore\nWords\nPS edited", "Hello|Bye||>Heading|>From: Kit|>more|>Words|PS edited"),
+    ] {
+        b.set_plain(now).unwrap();
+        assert_eq!(shown(&b), marks, "{now:?}");
+        assert!(b.undo());
+    }
+}
+
 #[test]
 fn the_mark_is_stored_only_where_it_is() {
     let json = serde_json::to_value(body().text()).unwrap();

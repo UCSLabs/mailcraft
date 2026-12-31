@@ -2048,12 +2048,19 @@ impl RichText {
                     });
                     as_it_was.or_else(|| (stays || follows).then_some(same_place)).unwrap_or(usize::MAX)
                 });
+                // As many lines below the original as before are the owner's still, without the blank
+                // ones at the end, which come and go.
+                let old = replaced.and_then(|(f, _)| self.paragraphs.get(f..below)).unwrap_or_default();
+                let blank = |p: &&Paragraph| !p.original && p.text().trim().is_empty();
+                let owners = old.iter().rev().skip_while(blank).take_while(|p| !p.original).count();
+                let blanks = if owners > 0 { lines.iter().rev().take_while(blank).count() } else { 0 };
+                let ends = lines.len().saturating_sub(owners).saturating_sub(blanks);
                 for (n, line) in lines.into_iter().enumerate() {
                     if n > 0 {
                         if n == 1 {
                             cur.original = starts.map_or(first, |s| s == 0);
                         }
-                        let original = starts.map_or(n == end && last, |s| n >= s);
+                        let original = starts.map_or(n == end && last, |s| n == s || (n > s && n < ends));
                         let next = Paragraph { signature: false, original, ..cur.same_kind() };
                         out.push(std::mem::replace(&mut cur, next));
                     }
