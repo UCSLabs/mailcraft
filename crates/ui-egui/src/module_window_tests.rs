@@ -582,6 +582,63 @@ fn forwarding_a_public_item_leaves_another_windows_form_open() {
     assert!(has_typed(&h), "drawing the dialog does not discard the form");
 }
 
+#[test]
+fn forwarding_from_an_appointment_window_keeps_a_main_window_dialog() {
+    for name in ["contact", "goToDate"] {
+        let mut h = window();
+        {
+            let mb = &mut h.state_mut().session.mailbox;
+            let account = mb.accounts[0].id;
+            mb.account_mut(account).unwrap().kind = AccountKind::Exchange;
+            mb.calendars.push(Calendar {
+                id: 4_100,
+                name: "Holidays".into(),
+                group: PUBLIC_GROUP.into(),
+                origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+                ..Default::default()
+            });
+            mb.events.insert(
+                905,
+                std::sync::Arc::new(Event {
+                    id: 905,
+                    calendar: 4_100,
+                    title: "Summer break".into(),
+                    origin: Origin { account, id: "ev-break".into(), ..Default::default() },
+                    ..Default::default()
+                }),
+            );
+        }
+        h.state_mut().session.run("calendar.select", &json!({"items": [{"id": 905}]})).unwrap();
+        let event_window = run(&mut h, "ui.openWindow", json!({"event": 905}))["window"].as_u64().unwrap();
+        let dialog = crate::dialogs::open_dialog(h.state_mut(), name, &json!({})).unwrap_or_else(|| panic!("no {name} dialog"));
+        h.state_mut().set_dialog(Some(dialog));
+        h.run_steps(3);
+        if name == "contact" {
+            type_text(&mut h, "Nadia");
+            assert!(has_typed(&h), "the main window's form is changed");
+        }
+        assert_eq!(crate::windows::dialog_owner(h.state()), None, "the dialog belongs to the main window");
+        h.state_mut().windows.dialog_front = false;
+        h.state_mut().status_msg = None;
+        let refused = {
+            let app = h.state_mut();
+            app.by_hand = true;
+            let result = crate::forms::kit::hosted(crate::forms::kit::Host { id: event_window, fill: true }, || {
+                app.run("calendar.forward", json!({"id": 905}))
+            });
+            app.by_hand = false;
+            result
+        };
+        assert!(refused.as_ref().is_err_and(|e| e == crate::DIALOG_OPEN), "{name}: {refused:?}");
+        assert!(h.state().windows.dialog_front, "{name}: the main window's dialog comes forward");
+        assert_eq!(h.state().dialog.as_ref().map(Dialog::name), Some(name), "{name}: the dialog stays");
+        assert!(h.state().dialog_next.is_none(), "{name}: no dialog waits behind it");
+        if name == "contact" {
+            assert!(has_typed(&h), "the changed form stays");
+        }
+    }
+}
+
 /// One dialog waits for a form to go: another is refused, and the first still gets its answer.
 #[test]
 fn a_second_dialog_does_not_push_out_the_one_that_waits() {

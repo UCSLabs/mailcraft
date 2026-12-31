@@ -3621,8 +3621,10 @@ impl MailApp {
     fn refuse_dialog(&mut self) -> bool {
         let here = Some(module_window::here()).filter(|window| *window != 0).map(windows::DialogOwner::Module);
         let owner = windows::dialog_owner(self);
+        // A form in an appointment window has no module_window::here() or DialogOwner.
+        let other_form_window = forms::kit::window() != 0 && owner.is_none();
         let by_owner = here.is_some() || self.by_hand && matches!(owner, Some(windows::DialogOwner::Module(_)));
-        if self.dialog.is_some() && (self.dialog_next.is_some() || by_owner && here != owner) {
+        if self.dialog.is_some() && (self.dialog_next.is_some() || other_form_window || by_owner && here != owner) {
             self.windows.dialog_front = true;
             self.status(tl!(DIALOG_OPEN));
             true
