@@ -691,7 +691,8 @@ impl<H: HttpExchange> Run<'_, H> {
                 emit(self.piece(JmapMailResult { signatures: Some(Vec::new()), partial: true, ..Default::default() }));
                 Ok(())
             }
-            Err(Stop::Down(_)) => {
+            // (Too busy for this is no reason to leave the Outbox waiting.)
+            Err(Stop::Down(_) | Stop::Busy(..)) => {
                 log::info!("jmap mail: the signatures of the server's sending identities could not be read now");
                 Ok(())
             }

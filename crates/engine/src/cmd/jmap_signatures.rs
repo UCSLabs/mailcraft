@@ -11,10 +11,20 @@
 //! none chosen. An alias starts with its own for as long as the account does too
 //! ([`Account::server_signature`]).
 
-use mailcraft_model::sync::{EwsSignature, IdentitySignature};
+use mailcraft_model::sync::{EwsSignature, IdentitySignature, MAX_SIGNATURE_HTML, MAX_SIGNATURE_TEXT};
 use mailcraft_model::{Account, Id, MAX_SENDER_ADDRESSES, Mailbox, ServerSignature};
 
 use super::ews_signature::{MAX_SIGNATURES, seen, write_in};
+
+/// Most signatures looked at of a result: a run reads a thousand identities at the most.
+const MAX_LISTED: usize = 1_000;
+
+/// The signatures of a result held to sizes before anything looks at them. (By bytes, so that none
+/// is walked or copied to know it; [`EwsSignature::within_bounds`] is the exact rule, after.)
+pub(crate) fn bounded(listed: &mut Vec<IdentitySignature>) {
+    listed.truncate(MAX_LISTED);
+    listed.retain(|x| x.html.len() <= MAX_SIGNATURE_HTML && x.text.len() <= MAX_SIGNATURE_TEXT.saturating_mul(4));
+}
 
 /// Take in the signatures `listed` for `account`: the names of those it wrote.
 pub(crate) fn take(mb: &mut Mailbox, account: Id, listed: &[IdentitySignature]) -> Vec<String> {

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The signatures a JMAP server keeps for its identities, taken in (#3185).
 
-use mailcraft_model::sync::{IdentitySignature, JmapMailResult, MAX_SIGNATURE_HTML};
+use mailcraft_model::sync::{IdentitySignature, JmapMailResult, MAX_SIGNATURE_HTML, MAX_SIGNATURE_TEXT};
 use mailcraft_model::{Id, MAX_SENDER_ADDRESSES, SenderAddress, ServerSignature, Signature};
 use serde_json::json;
 
@@ -118,6 +118,16 @@ fn hostile_signatures_are_cleaned_or_left_out() {
     assert_eq!(names, [MINE], "only the account's own addresses, each once");
     let html = s.mailbox.signature(MINE).unwrap().html().expect("sent as written").to_owned();
     assert!(html.contains("Ada") && !html.contains("alert") && !html.contains("onclick"), "{html:?}");
+}
+
+#[test]
+fn a_results_signatures_are_held_to_sizes_before_they_are_looked_at() {
+    let big = |html: usize, text: usize| IdentitySignature { email: ME.into(), html: "x".repeat(html), text: "x".repeat(text) };
+    let mut listed = vec![big(MAX_SIGNATURE_HTML + 1, 1), big(1, MAX_SIGNATURE_TEXT * 4 + 1), big(MAX_SIGNATURE_HTML, MAX_SIGNATURE_TEXT)];
+    listed.extend((0..2_000).map(|_| signature(WORK, "Work")));
+    let result = crate::cmd::jmap_down::bounded(JmapMailResult { signatures: Some(listed), ..Default::default() });
+    let kept = result.signatures.unwrap();
+    assert_eq!((kept.len(), kept[0].html.len()), (998, MAX_SIGNATURE_HTML));
 }
 
 #[test]

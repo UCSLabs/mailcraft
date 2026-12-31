@@ -330,6 +330,18 @@ fn the_signatures_of_the_identities_come_apart_from_the_list() {
     assert!(pieces.iter().any(|piece| piece.identities.is_some()) && last(&pieces).whole);
 }
 
+/// #3185: a server too busy for the signatures is asked for them another time; the Outbox goes.
+#[test]
+fn the_outbox_goes_when_the_server_is_too_busy_for_the_signatures() {
+    for status in [429, 503] {
+        let (stand_in, _) = world();
+        stand_in.with(|d| d.refuse_next.extend([None, Some((status, Some(9)))]));
+        let pieces = run_stand_in(&stand_in, &JmapMailRequest { sends: vec![simple(41)], identities: true, ..asks(SESSION) });
+        assert_eq!(sent_of(&pieces), [is(41, SendOutcome::Sent)], "{status}");
+        assert!(pieces.iter().any(|piece| piece.identities.is_some()) && pieces.iter().all(|piece| piece.signatures.is_none()), "{status}");
+    }
+}
+
 #[test]
 fn the_signatures_are_read_from_a_hostile_list() {
     let long = "x".repeat(mailcraft_model::sync::MAX_SIGNATURE_HTML + 1);
