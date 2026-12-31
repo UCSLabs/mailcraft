@@ -206,6 +206,16 @@ impl MailApp {
         app
     }
 
+    /// The theme the owner chose for MailCraft; `None` when it goes by the system's.
+    pub fn own_theme(&self) -> Option<egui::Theme> {
+        use crate::theme::Appearance;
+        match self.ui.theme {
+            Appearance::Light | Appearance::ClassicLight => Some(egui::Theme::Light),
+            Appearance::Dark => Some(egui::Theme::Dark),
+            Appearance::System => None,
+        }
+    }
+
     /// The window is still waiting for its mailbox.
     pub fn is_opening(&self) -> bool {
         self.opening.is_some()
