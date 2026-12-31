@@ -2008,6 +2008,7 @@ mod tests {
             ("pt_PT", include_str!("../../i18n/po/pt_PT.po")),
             ("tr", include_str!("../../i18n/po/tr.po")),
             ("fi", include_str!("../../i18n/po/fi.po")),
+            ("ca", include_str!("../../i18n/po/ca.po")),
             // Not ka.po: no bundled font has Georgian. It is drawn by the system's Georgian face
             // (`GEORGIAN_FACES`) or, in the browser, the face the page fetches (theme_font_tests.rs).
         ];
