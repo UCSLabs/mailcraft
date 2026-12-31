@@ -300,6 +300,15 @@ fn a_domain_the_owner_added_is_the_organisations() {
 fn the_owners_own_address_is_never_taken_for_somebody_who_left() {
     let s = session();
     assert_eq!(found(&s, "avery", &held(vec![person("Ada Lovelace", "ada@example.org")])), ["avery@example.org"]);
+    // Nor one that only the server says the mailbox takes mail at, though it says that nobody has it
+    // (#3199 review).
+    let mut s = session();
+    sent(&mut s, "gone@example.org", 3);
+    let lists = held(vec![person("Ada Lovelace", "ada@example.org")]);
+    assert!(found(&s, "gone", &lists).is_empty(), "somebody who left");
+    s.mailbox.accounts[0].server_addresses = Some(vec!["gone@example.org".into()]);
+    assert_eq!(found(&s, "gone", &lists), ["gone@example.org"]);
+    assert!(missing_from(&s, &lists[0], &lists).is_empty(), "and nobody is asked about it");
 }
 
 #[test]

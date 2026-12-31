@@ -3579,7 +3579,7 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
     // (The server's own list that has the address stands over a report.)
     let unknown = |key: &str| recipients && counts.unknown.contains(key) && !lists.iter().any(|l| l.fresh && l.list.whose(key).is_some());
     add_colleagues(&typed, limit, &facts, &unknown, &mut people, lists);
-    let own = if recipients && lists.is_empty() { HashSet::new() } else { own_keys(s) };
+    let own = if recipients { HashSet::new() } else { own_keys(s) };
     let mut ranked: Vec<Ranked> = Vec::new();
     for (key, person) in people {
         if !recipients && own.contains(&key) {
@@ -3617,18 +3617,17 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
     }
     // (Looked at from the top, so that only those above the last one shown are.)
     let organisation = s.mailbox.organisation_facts();
-    let has_left =
-        |key: &str| is_missing(s, &counts, &organisation, &own, lists, key) && !lists.iter().any(|l| l.speaks_for(key) && l.may_exist(key));
+    let has_left = |key: &str| is_missing(s, &counts, &organisation, lists, key) && !lists.iter().any(|l| l.speaks_for(key) && l.may_exist(key));
     ranked.into_iter().filter(|r| !has_left(&r.email_key)).take(limit).map(|r| r.suggestion).collect()
 }
 
 /// Whether `key` is an address of the organisation that a list speaks for and none has, no mail
-/// came from lately ([`writes_still`]), and isn't the owner's own.
-fn is_missing(s: &Session, counts: &SendCounts, organisation: &Facts, own: &HashSet<String>, lists: &[Held], key: &str) -> bool {
+/// came from lately ([`writes_still`]), and isn't one the owner takes mail at.
+fn is_missing(s: &Session, counts: &SendCounts, organisation: &Facts, lists: &[Held], key: &str) -> bool {
     lists.iter().any(|l| l.speaks_for(key))
         && !lists.iter().any(|l| l.list.whose(key).is_some())
         && sender_domain(key).is_some_and(|domain| organisation.is_inside(&domain))
-        && !own.contains(key)
+        && !organisation.is_own(key)
         && !writes_still(s, counts, key)
 }
 
@@ -3638,10 +3637,10 @@ fn is_missing(s: &Session, counts: &SendCounts, organisation: &Facts, own: &Hash
 pub fn missing_from(s: &Session, of: &Held, lists: &[Held]) -> Vec<String> {
     let (junk, drafts, outgoing) = folder_sets(s);
     let counts = send_counts(s, &junk, &drafts, &outgoing);
-    let (organisation, own) = (s.mailbox.organisation_facts(), own_keys(s));
+    let organisation = s.mailbox.organisation_facts();
     let contacts = s.mailbox.contacts.values().flat_map(|c| &c.emails).map(|e| e.value.trim()).filter(|e| is_valid_email(e)).map(str::to_lowercase);
     let all: BTreeSet<String> = counts.by_address.keys().chain(counts.seen.keys()).cloned().chain(contacts).collect();
-    let missing = all.into_iter().filter(|key| of.speaks_for(key) && is_missing(s, &counts, &organisation, &own, lists, key));
+    let missing = all.into_iter().filter(|key| of.speaks_for(key) && is_missing(s, &counts, &organisation, lists, key));
     let mut missing: Vec<String> = missing.collect();
     missing.sort_by_key(|key| std::cmp::Reverse(counts.by_address.get(key).copied()));
     missing
