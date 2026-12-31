@@ -31,7 +31,12 @@ pub(super) fn now(app: &mut MailApp) -> OverLimit {
     let Some(c) = app.session.compose.as_ref() else { return OverLimit::default() };
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (app.session.rev(), c.account, &c.from, c.format, c.body.text()).hash(&mut hasher);
-    (&c.to, &c.cc, &c.bcc, &c.subject, c.sign, c.encrypt, c.quote.is_some()).hash(&mut hasher);
+    (&c.to, &c.cc, &c.bcc, &c.reply_to, &c.subject, c.sign, c.encrypt).hash(&mut hasher);
+    (c.importance, c.read_receipt, &c.in_reply_to, &c.references).hash(&mut hasher);
+    c.quote.as_ref().map(|q| (q.text.len(), q.html.len(), q.pictures.len(), q.forward)).hash(&mut hasher);
+    if let Some(s) = &c.signature {
+        (s.layout, &s.html, s.as_text, s.pictures.len(), s.parts.len()).hash(&mut hasher);
+    }
     for a in &c.attachments {
         (std::sync::Arc::as_ptr(&a.data) as usize, a.size(), &a.name, &a.mime).hash(&mut hasher);
     }

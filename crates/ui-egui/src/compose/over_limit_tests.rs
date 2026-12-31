@@ -120,6 +120,24 @@ fn a_text_of_the_same_length_that_takes_more_room_counts() {
     }
 }
 
+/// So does the line of who replies go to, which nothing else of the message says.
+#[test]
+fn a_change_of_who_replies_go_to_alone_counts() {
+    let mut h = window("view.mail");
+    writing(&mut h, None, &[]);
+    let app = h.state_mut();
+    app.session.compose.as_mut().unwrap().attachments.push(Attachment::new("plan.bin", "application/octet-stream", vec![7; 1000]));
+    let account = app.session.compose.as_ref().unwrap().account;
+    let said = SendLimit::said(app.session.mailbox.account(account).unwrap(), Some(64 * 1024), None, 200).unwrap();
+    mailcraft_engine::cmd::send_limit::note(&mut app.session, account, said);
+    let many: Vec<String> = (0..2500).map(|n| format!("someone.with.a.name{n}@example.org")).collect();
+    for (line, over) in [("", false), (many.join("; ").as_str(), true), ("", false)] {
+        h.state_mut().run("compose.set", json!({"replyTo": line})).unwrap();
+        h.run_steps(3);
+        assert_eq!(marked(&h, 1), (vec![false], over), "{}", line.len());
+    }
+}
+
 #[test]
 fn files_over_it_together_have_one_box_round_them() {
     let mut h = window("view.mail");
