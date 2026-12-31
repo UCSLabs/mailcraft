@@ -119,6 +119,13 @@ pub fn time(hour: u8, minute: u8, twelve_hour: bool) -> String {
     date::time(&dated(), hour, minute, twelve_hour)
 }
 
+/// The time `minutes` after a day's midnight; the day's end is `24:00`, not the `00:00` it begins with.
+pub fn day_minutes(minutes: u16, twelve_hour: bool) -> String {
+    let said = time(u8::try_from(minutes / 60 % 24).unwrap_or(0), u8::try_from(minutes % 60).unwrap_or(0), twelve_hour);
+    // (The hour comes first in every language; the 12-hour clock has no other name for midnight.)
+    if minutes == 24 * 60 && !twelve_hour { said.replacen("00", "24", 1) } else { said }
+}
+
 /// The time of `t`.
 pub fn clock(t: DateTime, twelve_hour: bool) -> String {
     time(t.hour, t.minute, twelve_hour)

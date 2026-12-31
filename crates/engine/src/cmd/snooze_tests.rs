@@ -292,6 +292,9 @@ fn the_choices_are_at_the_start_of_working_hours_and_leave_out_a_weekend_already
     at(&mut w.s, october(14, 16));
     let want = vec![(LaterToday, october(14, 19)), (Tomorrow, october(15, 9)), (Weekend, october(17, 9)), (NextWeek, october(19, 9))];
     assert_eq!(chosen(&w.s), want);
+    // A day with hours of its own: when that one starts.
+    w.s.run("file.options", &json!({"workHours": {"thu": ["11:00", "13:00"]}})).unwrap();
+    assert_eq!(chosen(&w.s)[1..3], [(Tomorrow, october(15, 11)), (Weekend, october(17, 9))]);
     // Friday: the weekend is tomorrow.
     at(&mut w.s, october(16, 16));
     assert_eq!(chosen(&w.s)[2], (Weekend, october(17, 9)));

@@ -19,8 +19,7 @@ const TIMES_WIDE: f32 = 200.0;
 /// A line for each day of the week, in the order of the week as it is counted here.
 pub(crate) fn rows(app: &mut MailApp, ui: &mut Ui) {
     let prefs = app.session.prefs.clone();
-    let clock =
-        |minutes: u16| crate::dates::time(u8::try_from(minutes / 60 % 24).unwrap_or(0), u8::try_from(minutes % 60).unwrap_or(0), prefs.twelve_hour);
+    let clock = |minutes: u16| crate::dates::day_minutes(minutes, prefs.twelve_hour);
     let iso = |minutes: u16| format!("{:02}:{:02}", minutes / 60, minutes % 60);
     for n in 0..7u8 {
         let day = Weekday::from_index(i64::from(prefs.week_start.index()) + i64::from(n));

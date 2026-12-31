@@ -60,6 +60,20 @@ fn the_last_working_day_stays() {
     assert_eq!(w.state().session.prefs.work_days, [Weekday::Wed]);
 }
 
+#[test]
+fn a_day_ends_at_24_and_not_at_the_time_it_begins() {
+    let mut w = options_window();
+    let end = format!("{}: {}", tl!("Friday"), tl!("End"));
+    for (twelve, said) in [(false, "24:00"), (true, "12:00 AM")] {
+        w.state_mut().execute("file.options", json!({"twelveHour": twelve, "workHours": {"fri": ["08:00", "24:00"]}})).unwrap();
+        w.run_steps(4);
+        assert_eq!(w.get_by_role_and_label(Role::ComboBox, &end).value().as_deref(), Some(said));
+        // The usual hours above say it the same way.
+        assert_eq!(crate::dates::day_minutes(24 * 60, twelve), said);
+    }
+    assert_eq!((crate::dates::day_minutes(0, false), crate::dates::day_minutes(20 * 60, false)), ("00:00".into(), "20:00".into()));
+}
+
 /// Hours nobody would set, as a settings file can have them, still draw.
 #[test]
 fn odd_settings_are_drawn() {

@@ -55,8 +55,7 @@ pub enum Choice {
 pub fn choices(s: &Session) -> Vec<(Choice, i64)> {
     let now = s.now();
     let today = s.wall_at(now).date;
-    let morning =
-        |days: i64| s.instant_of(mailcraft_time::DateTime { date: today.add_days(days), hour: s.prefs.work_start.min(23), minute: 0, second: 0 });
+    let morning = |days: i64| s.instant_of(super::calendar_settings::day_start(s, today.add_days(days)));
     // 0 is Monday.
     let weekday = i64::from(today.weekday().index());
     let mut out = vec![(Choice::LaterToday, now.saturating_add(LATER_TODAY)), (Choice::Tomorrow, morning(1))];

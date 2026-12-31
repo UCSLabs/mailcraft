@@ -1561,7 +1561,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         });
     });
     row(ui, tl!("Working hours"), |ui| {
-        let hour = |h: u8| crate::dates::time(h % 24, 0, prefs.twelve_hour);
+        let hour = |h: u8| crate::dates::day_minutes(u16::from(h) * 60, prefs.twelve_hour);
         egui::ComboBox::from_id_salt("opt_work_start").selected_text(hour(prefs.work_start)).show_ui(ui, |ui| {
             for h in 0u8..prefs.work_end.min(23) {
                 if ui.selectable_label(h == prefs.work_start, hour(h)).clicked() {
