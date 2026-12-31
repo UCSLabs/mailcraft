@@ -30,6 +30,7 @@ pub const CODE: &str = "123456";
 /// brings.
 pub const PENDING: &str = "0_standin-pending_xyz";
 pub const TRUSTED: &str = "standin-trusted-device";
+pub const ROLLED: &str = "standin-rolled-device";
 pub const DEVICE: &str = "standin-device-1";
 
 /// A message of the stand-in's mailbox.
@@ -81,6 +82,9 @@ pub struct State {
     /// This computer's trust was given back (`RevokeTrustedDeviceRequest`): the trusted-device
     /// token signs nothing in any more.
     pub trusted_revoked: bool,
+    /// A server that rolls the trusted-device token on use: every sign-in that goes through is
+    /// answered with the next token and no device id (the device the sign-in went with owns it).
+    pub rolls_trust: bool,
     next: u32,
 }
 
@@ -269,9 +273,14 @@ impl StandIn {
         let text = |path: &str| body.pointer(path).and_then(Value::as_str);
         let signed = |trusted: bool| {
             let mut answer = json!({"authToken": [{"_content": TOKEN}], "lifetime": 172_800_000});
-            if trusted && let Value::Object(map) = &mut answer {
-                map.insert("trustedToken".into(), json!({"_content": TRUSTED}));
-                map.insert("deviceId".into(), json!({"_content": DEVICE}));
+            let rolls = self.state.borrow().rolls_trust;
+            if let Value::Object(map) = &mut answer {
+                if rolls {
+                    map.insert("trustedToken".into(), json!({"_content": ROLLED}));
+                } else if trusted {
+                    map.insert("trustedToken".into(), json!({"_content": TRUSTED}));
+                    map.insert("deviceId".into(), json!({"_content": DEVICE}));
+                }
             }
             soap("AuthResponse", answer)
         };

@@ -10,7 +10,7 @@ use mailcraft_model::sync::{ZimbraFetchRequest, ZimbraMailRequest, ZimbraMailRes
 
 use crate::auth::Credentials;
 use crate::http::Secret;
-use crate::standin::{CODE, DEVICE, PASSWORD, StandIn, TOKEN, TRUSTED, USER, block_on};
+use crate::standin::{CODE, DEVICE, PASSWORD, ROLLED, StandIn, TOKEN, TRUSTED, USER, block_on};
 use crate::{Trust, fetch_messages, revoke_trust, sync_mail};
 
 const URL: &str = "http://127.0.0.1:7070";
@@ -621,7 +621,7 @@ fn a_fetch_stops_taking_bodies_once_the_total_is_full() {
     }
     let fetch = ZimbraFetchRequest { account: 3, email: USER.into(), url: URL.into(), ids, ..Default::default() };
     let credentials = crate::Credentials { password: Secret::new(PASSWORD), ..Default::default() };
-    let got = block_on(fetch_messages(&server, &fetch, &credentials, &AtomicBool::new(false))).unwrap();
+    let got = block_on(fetch_messages(&server, &fetch, &credentials, &AtomicBool::new(false), &mut |_, _| {})).unwrap();
     assert_eq!(got.errors, Vec::<String>::new());
     // 16 MiB at a time: the fifth would take the run past 64 MiB and is left for the next fetch.
     assert_eq!(got.fetched.len(), 4);
@@ -674,7 +674,7 @@ fn messages_are_fetched_whole_with_the_token_in_a_cookie() {
         ids: vec![one.to_string(), "999".into(), "x1".into()],
         ..Default::default()
     };
-    let got = block_on(fetch_messages(&server, &fetch, &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+    let got = block_on(fetch_messages(&server, &fetch, &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
     assert_eq!(got.errors, Vec::<String>::new());
     assert_eq!(got.fetched.len(), 1);
     assert!(String::from_utf8_lossy(&got.fetched[0].mime).contains("Subject: Whole"));
@@ -760,16 +760,16 @@ fn a_fetch_refused_at_sign_in_is_marked_but_an_unreachable_server_is_not() {
     let fetch = || ZimbraFetchRequest { account: 3, email: USER.into(), url: URL.into(), ids: vec!["1".into()], ..Default::default() };
     // A password turned down: marked, so the fetch waits for the owner's next Send/Receive.
     let server = StandIn::new();
-    let got = block_on(fetch_messages(&server, &fetch(), &Credentials::password("not it"), &AtomicBool::new(false))).unwrap();
+    let got = block_on(fetch_messages(&server, &fetch(), &Credentials::password("not it"), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
     assert!(got.auth_refused && !got.offline && got.fetched.is_empty(), "{got:?}");
     // A server that wants the second step's code is marked the same.
     server.state.borrow_mut().two_factor = true;
-    let got = block_on(fetch_messages(&server, &fetch(), &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+    let got = block_on(fetch_messages(&server, &fetch(), &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
     assert!(got.auth_refused && !got.offline, "{got:?}");
     // A server that can't be reached stays retryable: not refused, and `offline` as before.
     let broken =
         FailsAt { server: StandIn::new(), operation: "AuthRequest", failure: InjectedFailure::Transport(crate::http::TransportError::Unreachable) };
-    let got = block_on(fetch_messages(&broken, &fetch(), &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+    let got = block_on(fetch_messages(&broken, &fetch(), &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
     assert!(!got.auth_refused && got.offline, "{got:?}");
 }
 
@@ -954,7 +954,7 @@ fn failed_full_fetches_keep_phase_offline_backoff_and_size_handling() {
             let id = server.deliver(2, "Private subject", "").to_string();
             let request = ZimbraFetchRequest { account: 3, email: USER.into(), url: URL.into(), ids: vec![id.clone()], ..Default::default() };
             let broken = FailsAt { server, operation, failure };
-            let got = block_on(fetch_messages(&broken, &request, &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+            let got = block_on(fetch_messages(&broken, &request, &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
             assert!(got.fetched.is_empty() && got.missing.is_empty());
             assert_eq!(got.offline, matches!(failure, InjectedFailure::Transport(TransportError::TimedOut)));
             assert_eq!(got.busy_for, matches!(failure, InjectedFailure::Busy).then_some(120));
@@ -1232,14 +1232,14 @@ fn mime_batches_check_the_prospective_total_and_keep_unread_ids_retryable() {
             })
             .collect();
         let request = ZimbraFetchRequest { account: 3, email: USER.into(), url: URL.into(), ids: ids.clone(), ..Default::default() };
-        let result = block_on(fetch_messages(&server, &request, &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+        let result = block_on(fetch_messages(&server, &request, &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
         assert!(result.errors.is_empty() && result.failed.is_empty() && result.too_large.is_empty());
         assert_eq!(result.fetched.len(), 2);
         assert_eq!(result.fetched.iter().map(|message| message.mime.len()).sum::<usize>(), 2 * size);
         assert!(result.fetched.iter().all(|message| message.id != ids[2]));
         // What the batch left for later comes whole when it is asked for again.
         let request = ZimbraFetchRequest { ids: vec![ids[2].clone()], ..request };
-        let later = block_on(fetch_messages(&server, &request, &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+        let later = block_on(fetch_messages(&server, &request, &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_, _| {})).unwrap();
         assert!(later.errors.is_empty() && later.failed.is_empty());
         assert_eq!(later.fetched.iter().map(|message| (message.id.as_str(), message.mime.len())).collect::<Vec<_>>(), [(ids[2].as_str(), size)]);
     }
@@ -1361,6 +1361,28 @@ impl crate::http::HttpExchange for Shown {
 /// A sign-in that carries a trusted device: the password, the token and the device id.
 fn trusted() -> Credentials {
     Credentials { password: Secret::new(PASSWORD), trusted: Some((Secret::new(TRUSTED), DEVICE.into())), ..Credentials::default() }
+}
+
+#[test]
+fn a_rolled_trusted_token_keeps_the_device_it_signed_in_with() {
+    // The server answers a sign-in that used the stored trusted device with the next token and
+    // no device id: the token then belongs to the device it signed in with, not an empty one.
+    let server = StandIn::new();
+    server.state.borrow_mut().two_factor = true;
+    server.state.borrow_mut().rolls_trust = true;
+    let (_, trust) = run_with(&server, &request(""), &trusted());
+    assert_eq!(trust.token.as_ref().map(|token| token.expose()), Some(ROLLED));
+    assert_eq!(trust.device, DEVICE);
+}
+
+#[test]
+fn a_trusted_token_with_no_device_is_not_kept_at_all() {
+    // The sign-in went with no device to roll the token onto: a device-less token can't stand
+    // in for one again, so it is dropped.
+    let server = StandIn::new();
+    server.state.borrow_mut().rolls_trust = true;
+    let (_, trust) = run_with(&server, &request(""), &Credentials::password(PASSWORD));
+    assert!(trust.token.is_none() && trust.device.is_empty());
 }
 
 #[test]
