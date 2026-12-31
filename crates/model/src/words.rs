@@ -181,14 +181,15 @@ pub fn name_order(name: &str, lang: Lang) -> String {
 /// no letter.
 pub fn first_letter(name: &str, lang: Lang) -> Option<char> {
     let first = name.trim_start().chars().next().filter(|c| c.is_alphabetic())?;
-    let letter = own_letter(first, lang).map_or_else(
-        || {
+    let letter = match own_letter(first, lang) {
+        Some((_, own, _)) => own,
+        None => {
+            // (Nothing is left of a mark that has no letter before it.)
             let mut plain = String::new();
             push_folded(first, &mut plain);
-            plain.chars().next().unwrap_or(first)
-        },
-        |(_, own, _)| own,
-    );
+            plain.chars().next()?
+        }
+    };
     // (Not the capital of another letter, or of the first of the two a ligature is made of.)
     letter.to_uppercase().next().filter(|capital| capital.to_lowercase().next() == Some(letter)).or(Some(letter))
 }

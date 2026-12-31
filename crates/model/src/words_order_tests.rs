@@ -57,7 +57,7 @@ fn an_accent_that_makes_no_letter_does_not_count() {
     assert_eq!(name_order("王 小明", Lang::English), "王 小明");
     // One order and one heading: a letter that isn't F or Greek M has neither's.
     assert_eq!(["ﬁnn", "Finn", "µTorrent", "Μαρία"].map(|name| first_letter(name, Lang::English)), ['ﬁ', 'F', 'µ', 'Μ'].map(Some));
-    for none in ["", "  ", "42", "(Acme)", "\u{301}a"] {
+    for none in ["", "  ", "42", "(Acme)", "\u{301}a", "\u{345}Ann"] {
         assert_eq!(first_letter(none, Lang::English), None, "{none:?}");
     }
 }
