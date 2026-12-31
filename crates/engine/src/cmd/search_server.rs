@@ -279,8 +279,9 @@ pub fn apply(s: &mut Session, result: GraphSearchResult) -> CmdResult {
         return Ok(json!({"taken": 0, "stale": true}));
     };
     let mb = &s.mailbox;
-    // Deleted and junk mail stays out of a search of a whole mailbox or of everything, as it does
-    // here; a search of a folder's subfolders keeps only what is under it (#493).
+    // Junk mail, and deleted mail unless searches look there too (#3393), stays out of a search of a
+    // whole mailbox or of everything, as it does here; a search of a folder's subfolders keeps only
+    // what is under it (#493).
     let hidden: HashSet<Id> = match s.view.scope {
         Scope::Mailbox | Scope::Everywhere => crate::list::left_out_of_search(s, Some(account)),
         Scope::Folder => HashSet::new(),
