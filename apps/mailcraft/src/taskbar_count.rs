@@ -43,9 +43,9 @@ pub fn shown(badge: TaskbarBadge, words: String) -> Shown {
 
 /// What was last handed to the taskbar, and whether a failure was already said.
 pub struct Icons {
-    /// What the button shows. Only Windows reads it back.
+    /// What the button shows, and the side of its icon. Only Windows reads it back.
     #[cfg(target_os = "windows")]
-    shown: Shown,
+    shown: (Shown, i32),
     #[cfg(target_os = "windows")]
     said: bool,
     /// The dot's icon and its side, built again only for another size. winsafe 0.0.29 has no
@@ -71,7 +71,7 @@ impl Icons {
     pub fn new() -> Icons {
         Icons {
             #[cfg(target_os = "windows")]
-            shown: Shown::Nothing,
+            shown: (Shown::Nothing, 0),
             #[cfg(target_os = "windows")]
             said: false,
             #[cfg(target_os = "windows")]
@@ -126,12 +126,13 @@ const REASSERT: std::time::Duration = std::time::Duration::from_secs(30);
 const KEPT: usize = 128;
 
 /// Whether the overlay is sent. A failed call waits out `retry_at` even when the overlay should
-/// change. The same overlay is sent again only once `reassert_at` is due; a different one is sent
-/// at once. Nothing shown is not sent again.
+/// change. The same overlay is sent again only once `reassert_at` is due; a different one, or the same
+/// at another side (the window went to a screen of another scale), is sent at once. Nothing shown is
+/// not sent again.
 #[cfg(any(test, target_os = "windows"))]
 fn send_overlay(
-    shown: &Shown,
-    want: &Shown,
+    shown: (&Shown, i32),
+    want: (&Shown, i32),
     now: std::time::Instant,
     retry_at: Option<std::time::Instant>,
     reassert_at: Option<std::time::Instant>,
@@ -139,7 +140,10 @@ fn send_overlay(
     if retry_at.is_some_and(|at| now < at) {
         return false;
     }
-    if shown == want { *want != Shown::Nothing && reassert_at.is_some_and(|at| now >= at) } else { true }
+    if *want.0 == Shown::Nothing {
+        return *shown.0 != Shown::Nothing;
+    }
+    shown != want || reassert_at.is_some_and(|at| now >= at)
 }
 
 /// The system's number for `window`.
@@ -167,26 +171,28 @@ fn numbered(number: isize) -> Option<winsafe::HWND> {
     found
 }
 
-/// The side of a small icon for `hwnd`'s monitor, which the overlay is drawn at: 16 at 100 %,
+/// The side of a small icon on a screen of that `scale`, which the overlay is drawn at: 16 at 100 %,
 /// 20 at 125 %, 24 at 150 %.
 #[cfg(target_os = "windows")]
-fn small_icon_side(hwnd: &winsafe::HWND) -> i32 {
-    winsafe::GetSystemMetricsForDpi(winsafe::co::SM::CXSMICON, hwnd.GetDpiForWindow()).ok().filter(|side| (16..=64).contains(side)).unwrap_or(16)
+fn small_icon_side(scale: f64) -> i32 {
+    let dpi = (scale.clamp(1.0, 8.0) * 96.0).round() as u32;
+    winsafe::GetSystemMetricsForDpi(winsafe::co::SM::CXSMICON, dpi).ok().filter(|side| (16..=64).contains(side)).unwrap_or(16)
 }
 
 #[cfg(target_os = "windows")]
 impl Icons {
     fn hand(&mut self, want: Shown, main: Option<&winit::window::Window>) -> Option<std::time::Instant> {
         let now = std::time::Instant::now();
-        if send_overlay(&self.shown, &want, now, self.retry_at, self.reassert_at) {
+        let side = main.map_or(self.shown.1, |main| small_icon_side(main.scale_factor()));
+        if send_overlay((&self.shown.0, self.shown.1), (&want, side), now, self.retry_at, self.reassert_at) {
             match main.and_then(number).and_then(numbered) {
                 // No window to mark yet: looked for again in a few seconds, not on every frame.
                 None => self.retry_at = Some(now + RETRY),
-                Some(hwnd) => match self.set_overlay(&hwnd, &want) {
+                Some(hwnd) => match self.set_overlay(&hwnd, &want, side) {
                     Ok(()) => {
                         self.retry_at = None;
                         self.reassert_at = (want != Shown::Nothing).then(|| now + REASSERT);
-                        self.shown = want;
+                        self.shown = (want, side);
                     }
                     Err(e) => {
                         self.retry_at = Some(std::time::Instant::now() + RETRY);
@@ -198,8 +204,8 @@ impl Icons {
         self.retry_at.or(self.reassert_at)
     }
 
-    /// The overlay `want` on the main window's taskbar button.
-    fn set_overlay(&mut self, hwnd: &winsafe::HWND, want: &Shown) -> Result<(), String> {
+    /// The overlay `want` on the main window's taskbar button, its icon `side` pixels square.
+    fn set_overlay(&mut self, hwnd: &winsafe::HWND, want: &Shown, side: i32) -> Result<(), String> {
         use winsafe::prelude::*;
         let list = winsafe::CoCreateInstance::<winsafe::ITaskbarList3>(
             &winsafe::co::CLSID::TaskbarList,
@@ -208,37 +214,43 @@ impl Icons {
         )
         .map_err(|e| e.to_string())?;
         list.HrInit().map_err(|e| e.to_string())?;
+        let words = match want {
+            Shown::Nothing => "",
+            Shown::Dot { words } | Shown::Count { words, .. } => words,
+        };
+        list.SetOverlayIcon(hwnd, self.icon(want, side)?, words).map_err(|e| e.to_string())
+    }
+
+    /// The icon of `want`, `side` pixels square: the one kept, or made now. None for nothing.
+    fn icon(&mut self, want: &Shown, side: i32) -> Result<Option<&winsafe::HICON>, String> {
         match want {
-            Shown::Nothing => list.SetOverlayIcon(hwnd, None, "").map_err(|e| e.to_string()),
-            Shown::Dot { words } => {
-                let side = small_icon_side(hwnd);
+            Shown::Nothing => Ok(None),
+            Shown::Dot { .. } => {
                 if self.dot.as_ref().is_none_or(|(at, _)| *at != side) {
-                    let edge = usize::try_from(side).unwrap_or(16);
-                    self.dot = Some((side, load_icon(&ico(edge, &dot_rgba(edge)), side)?));
+                    self.dot = Some((side, drawn_icon(side, dot_rgba)?));
                 }
-                let Some((_, icon)) = self.dot.as_ref() else {
-                    return Err("the dot's icon couldn't be made".to_string());
-                };
-                list.SetOverlayIcon(hwnd, Some(icon), words).map_err(|e| e.to_string())
+                Ok(self.dot.as_ref().map(|(_, icon)| &**icon))
             }
-            Shown::Count { label, words } => {
-                let side = small_icon_side(hwnd);
+            Shown::Count { label, .. } => {
                 let key = (label.clone(), side);
                 if !self.counts.iter().any(|(k, _)| *k == key) {
                     if self.counts.len() >= KEPT {
                         self.counts.clear();
                     }
-                    let edge = usize::try_from(side).unwrap_or(16);
-                    let icon = load_icon(&ico(edge, &count_rgba(label, edge)), side)?;
-                    self.counts.push((key.clone(), icon));
+                    self.counts.push((key.clone(), drawn_icon(side, |edge| count_rgba(label, edge))?));
                 }
-                let Some((_, icon)) = self.counts.iter().find(|(k, _)| *k == key) else {
-                    return Err("the count's icon couldn't be made".to_string());
-                };
-                list.SetOverlayIcon(hwnd, Some(icon), words).map_err(|e| e.to_string())
+                Ok(self.counts.iter().find(|(k, _)| *k == key).map(|(_, icon)| &**icon))
             }
         }
     }
+}
+
+/// An icon `side` pixels square of the picture `rgba` draws at that side: drawn and loaded at one
+/// size, so it is never stretched.
+#[cfg(target_os = "windows")]
+fn drawn_icon(side: i32, rgba: impl Fn(usize) -> Vec<u8>) -> Result<winsafe::guard::DestroyIconGuard, String> {
+    let edge = usize::try_from(side).unwrap_or(16);
+    load_icon(&ico(edge, &rgba(edge)), side)
 }
 
 /// An icon, loaded from a file that exists only for that load. The name is not a fixed one, and

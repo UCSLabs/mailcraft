@@ -49,6 +49,25 @@ fn windows_loads_the_icons_at_every_size() {
     assert!(load_icon(b"no icon", 16).is_err());
 }
 
+/// What goes to the taskbar is drawn at the side asked for, and again for another (#3132 review).
+#[cfg(target_os = "windows")]
+#[test]
+fn the_icon_handed_over_is_of_the_size_of_the_screen() {
+    let dot = Shown::Dot { words: "New mail".into() };
+    let seven = Shown::Count { label: "7".into(), words: "7 unread messages".into() };
+    let mut icons = Icons::new();
+    for side in [16, 24, 20] {
+        for want in [&dot, &seven] {
+            let info = icons.icon(want, side).unwrap().unwrap().GetIconInfo().unwrap();
+            assert_eq!(info.hbmColor.GetObject().unwrap().bmWidth, side, "{want:?} at {side}");
+        }
+        assert_eq!(icons.dot.as_ref().unwrap().0, side);
+    }
+    assert_eq!(icons.counts.len(), 3);
+    assert!(icons.icon(&Shown::Nothing, 24).unwrap().is_none());
+    assert_eq!([1.0, 1.25, 1.5, 2.0].map(small_icon_side), [16, 20, 24, 32]);
+}
+
 #[test]
 fn the_label_is_the_count_up_to_99_and_nothing_at_zero() {
     assert_eq!(label(0), None);
@@ -80,17 +99,23 @@ fn windows_is_told_only_when_what_is_shown_changes() {
     let seven = Shown::Count { label: "7".into(), words: "7 unread messages".into() };
     let eight = Shown::Count { label: "8".into(), words: "8 unread messages".into() };
     // The same dot waits to be sent again; a change does not.
-    assert!(!send_overlay(&dot, &dot, now, None, soon));
-    assert!(send_overlay(&dot, &dot, now + std::time::Duration::from_secs(30), None, soon));
-    assert!(send_overlay(&Shown::Nothing, &dot, now, None, soon));
-    assert!(!send_overlay(&Shown::Nothing, &dot, now, later, None), "a failure waits out its retry");
-    assert!(!send_overlay(&Shown::Nothing, &Shown::Nothing, now, None, None));
-    assert!(!send_overlay(&Shown::Nothing, &Shown::Nothing, now + std::time::Duration::from_secs(30), None, soon));
+    assert!(!send_overlay((&dot, 16), (&dot, 16), now, None, soon));
+    assert!(send_overlay((&dot, 16), (&dot, 16), now + std::time::Duration::from_secs(30), None, soon));
+    assert!(send_overlay((&Shown::Nothing, 16), (&dot, 16), now, None, soon));
+    assert!(!send_overlay((&Shown::Nothing, 16), (&dot, 16), now, later, None), "a failure waits out its retry");
+    assert!(!send_overlay((&Shown::Nothing, 16), (&Shown::Nothing, 16), now, None, None));
+    assert!(!send_overlay((&Shown::Nothing, 16), (&Shown::Nothing, 16), now + std::time::Duration::from_secs(30), None, soon));
     // The count: an unchanged number is not sent on every frame; a new one, or the dot, is.
-    assert!(!send_overlay(&seven, &seven, now, None, soon));
-    assert!(send_overlay(&seven, &eight, now, None, soon));
-    assert!(send_overlay(&seven, &dot, now, None, soon));
-    assert!(send_overlay(&seven, &Shown::Nothing, now, None, soon));
+    assert!(!send_overlay((&seven, 16), (&seven, 16), now, None, soon));
+    assert!(send_overlay((&seven, 16), (&eight, 16), now, None, soon));
+    assert!(send_overlay((&seven, 16), (&dot, 16), now, None, soon));
+    assert!(send_overlay((&seven, 16), (&Shown::Nothing, 16), now, None, soon));
+    // On a screen of another scale the same icon is drawn again at once; nothing needs none.
+    for same in [&dot, &seven] {
+        assert!(send_overlay((same, 16), (same, 24), now, None, soon));
+        assert!(!send_overlay((same, 16), (same, 24), now, later, soon), "a failure waits out its retry");
+    }
+    assert!(!send_overlay((&Shown::Nothing, 16), (&Shown::Nothing, 24), now, None, None));
 }
 
 /// The badge goes on the window whose number it is given and on no other, whichever is in front.
