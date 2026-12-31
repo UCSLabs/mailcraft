@@ -152,3 +152,37 @@ fn the_calendars_last_week_counts_as_one_in_view() {
     wheel(&mut rig, over, 1.0);
     assert_eq!(rig.range(), (d(9999, 11, 21), d(9999, 12, 25)));
 }
+
+#[test]
+fn weeks_that_were_picked_stay_as_many() {
+    let mut rig = Rig::sample();
+    rig.run("view.goToDate", json!({"date": "2026-12-15"}));
+    rig.run("view.month", json!({}));
+    let over = rig.day("day", d(2026, 12, 16)).unwrap().center();
+    rig.run("view.month", json!({"weeks": 5, "start": "2026-11-22"}));
+    // The five weeks after it are December's, and are no month for that.
+    wheel(&mut rig, over, -1.0);
+    assert_eq!((rig.range(), rig.app.session.view.selected_weeks()), ((d(2026, 11, 29), d(2027, 1, 2)), Some(5)));
+}
+
+#[test]
+fn at_the_calendars_ends_a_month_keeps_its_weeks() {
+    let mut rig = Rig::sample();
+    rig.run("view.month", json!({}));
+    let over = rig.day("day", d(2026, 10, 14)).unwrap().center();
+    rig.run("view.goToDate", json!({"date": "9999-12-15"}));
+    rig.run("view.month", json!({}));
+    let shown = rig.range();
+    for _ in 0..2 {
+        wheel(&mut rig, over, -1.0);
+    }
+    for _ in 0..2 {
+        wheel(&mut rig, over, 1.0);
+    }
+    assert_eq!((rig.range(), rig.app.session.view.selected_weeks()), (shown, None));
+    rig.run("view.goToDate", json!({"date": "0001-01-01"}));
+    rig.run("view.month", json!({}));
+    let shown = rig.range();
+    wheel(&mut rig, over, 1.0);
+    assert_eq!((rig.range(), rig.app.session.view.selected_weeks()), (shown, None));
+}
