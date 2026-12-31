@@ -488,6 +488,11 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                         let _ = app.run("ui.backstage", json!({"value": true, "page": "info"}));
                     }
                     ui.add_space(8.0);
+                    // (The card look on a Mac, whose title bar stays this one.)
+                    if t.cards && crate::nav::foot_in_use(&app.session) {
+                        options_button(app, ui, avatar_h);
+                        ui.add_space(PILL_GAP);
+                    }
                     // What the pills may take: all that the search box leaves.
                     let gap = PILL_GAP + ui.spacing().item_spacing.x;
                     let after = gap + pill_width(ui, copy_label()) + gap + pill_width(ui, report_label());
@@ -518,6 +523,14 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
         });
 }
 
+/// An outline round `r` while `resp` has the keyboard (reached with Tab), as the module bar's
+/// buttons have it.
+pub(crate) fn focus_ring(ui: &Ui, resp: &egui::Response, r: Rect, radius: f32) {
+    if resp.has_focus() {
+        ui.painter().rect_stroke(r, radius, egui::Stroke::new(1.5, Tokens::get(ui.ctx()).accent), egui::StrokeKind::Inside);
+    }
+}
+
 /// The account in use, as its picture (or initials) `side` across; a click opens File › Info.
 fn account_button(app: &mut MailApp, ui: &mut Ui, side: f32) {
     let me = app
@@ -529,6 +542,7 @@ fn account_button(app: &mut MailApp, ui: &mut Ui, side: f32) {
     let address = me.map(|a| a.address()).unwrap_or_default();
     let (r, resp) = ui.allocate_exact_size(vec2(side, side), Sense::click());
     crate::widgets::avatar(ui, r.center(), side / 2.0 - 1.0, &address);
+    focus_ring(ui, &resp, r.expand(1.0), side / 2.0 + 1.0);
     let tip = if address.email.is_empty() { tl!("No account yet: File › Add Account").to_string() } else { address.full() };
     if resp.on_hover_text(tip).clicked() {
         // File › Info on the account it shows, when there is one.
@@ -540,25 +554,37 @@ fn account_button(app: &mut MailApp, ui: &mut Ui, side: f32) {
     }
 }
 
-/// A quiet square button of the card look's title bar, its icon 16 across with `accent` as its
-/// second colour.
-fn card_icon_button(ui: &mut Ui, icon: &str, accent: egui::Color32, tip: &str, enabled: bool) -> egui::Response {
+/// A quiet square button of the card look's title bar, `side` across, its icon 16 across with
+/// `accent` as its second colour.
+fn card_icon_button(ui: &mut Ui, side: f32, icon: &str, accent: egui::Color32, tip: &str, enabled: bool) -> egui::Response {
     let t = Tokens::get(ui.ctx());
-    let (r, resp) = ui.allocate_exact_size(vec2(CARD_BUTTON, CARD_BUTTON), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(side, side), Sense::click());
     if resp.hovered() && enabled {
         ui.painter().rect_filled(r, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
     }
     let c = if enabled { t.icon } else { t.text_disabled };
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c, if enabled { accent } else { c });
+    focus_ring(ui, &resp, r, f32::from(t.control_radius));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip));
     resp
+}
+
+/// Options, which the card look's module bar has at its foot, in the title bar while the modules
+/// are at the foot of the pane instead.
+fn options_button(app: &mut MailApp, ui: &mut Ui, side: f32) {
+    let ink = Tokens::get(ui.ctx()).icon;
+    let resp = card_icon_button(ui, side, "gear", ink, tl!("Options"), true);
+    app.hit.add("moduleOptions", 0, resp.rect);
+    if resp.on_hover_text(tl!("Options")).clicked() {
+        let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));
+    }
 }
 
 /// [`card_icon_button`] that runs `id`, its shortcut in its tip.
 fn card_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) -> egui::Response {
     let enabled = app.enabled(id);
     let accent = Tokens::get(ui.ctx()).accent;
-    let resp = card_icon_button(ui, icon, accent, tip, enabled);
+    let resp = card_icon_button(ui, CARD_BUTTON, icon, accent, tip, enabled);
     let sc = crate::widgets::shortcut_text(app, if id == "ui.sync" { "sync.request" } else { id });
     let resp = resp.on_hover_text(if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
     if resp.clicked() && enabled {
@@ -664,21 +690,15 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                         crate::sign_in_needed::indicator(app, ui, PILL, room);
                         ui.add_space(PILL_GAP);
                     }
-                    // Options, which the module bar has at its foot, while it is at the foot of the
-                    // pane instead.
                     if mark {
-                        let resp = card_icon_button(ui, "gear", t.icon, tl!("Options"), true);
-                        app.hit.add("moduleOptions", 0, resp.rect);
-                        if resp.on_hover_text(tl!("Options")).clicked() {
-                            let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));
-                        }
+                        options_button(app, ui, CARD_BUTTON);
                     }
                     if report {
                         card_button(ui, app, "report", tl!("Report a Problem"), "ui.reportProblem");
                     }
                     // Search commands (#712), which the row of tabs has at its end where there is one.
                     if commands {
-                        let resp = card_icon_button(ui, "searchCommands", t.icon, tl!("Search commands"), true);
+                        let resp = card_icon_button(ui, CARD_BUTTON, "searchCommands", t.icon, tl!("Search commands"), true);
                         app.hit.add("ribbonSearch", 0, resp.rect);
                         if resp.on_hover_text(tl!("Search commands")).clicked() {
                             let _ = app.run("ui.dialog", json!({"name": "commands"}));

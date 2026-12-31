@@ -3500,6 +3500,7 @@ pub(crate) fn title_tabs(app: &mut MailApp, ui: &mut Ui, pad: f32, room: f32) {
             egui::Color32::TRANSPARENT
         };
         ui.painter().rect_filled(r, f32::from(t.control_radius), fill);
+        crate::chrome::focus_ring(ui, &resp, r, f32::from(t.control_radius));
         // The tab that came up for the message being written stands out.
         let ink = if active {
             t.text
@@ -3522,6 +3523,7 @@ pub(crate) fn title_tabs(app: &mut MailApp, ui: &mut Ui, pad: f32, room: f32) {
         app.hit.add("ribbonTabsMore", 0, r);
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("More tabs")));
         bg(ui, r, &resp, false, &t);
+        crate::chrome::focus_ring(ui, &resp, r, f32::from(t.control_radius));
         icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(ICON, ICON)), "more", t.icon, t.accent);
         let resp = resp.on_hover_text(tl!("More tabs"));
         ribbon_popup(app, egui::Popup::menu(&resp), |ui, _| {

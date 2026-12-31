@@ -52,21 +52,32 @@ fn the_row_at_the_foot_of_a_narrow_pane_keeps_its_buttons_apart() {
     assert!(rects.iter().all(|r| footer.contains_rect(*r)), "{rects:?} in {footer:?}");
 }
 
+/// The outlines in the accent the window draws: where the keyboard is.
+fn rings(w: &testing::Window) -> Vec<egui::Rect> {
+    let accent = crate::theme::Tokens::get(&w.ctx).accent;
+    let ring = |c: &egui::epaint::ClippedShape| match &c.shape {
+        egui::Shape::Rect(s) if s.stroke.color == accent && s.stroke.width > 1.0 => Some(s.rect),
+        _ => None,
+    };
+    w.output().shapes.iter().filter_map(ring).collect()
+}
+
+/// Whether one of them is round `r`.
+fn ringed(w: &testing::Window, r: egui::Rect) -> bool {
+    rings(w).iter().any(|ring| (ring.center() - r.center()).length() < 1.0)
+}
+
+/// Gives the keyboard to the button named `label` at `r`.
+fn focus(w: &mut testing::Window, label: &str, r: egui::Rect) {
+    w.query_all_by_label(label).find(|n| (n.rect().center() - r.center()).length() < 2.0).unwrap_or_else(|| panic!("{label}")).focus();
+    w.run_steps(2);
+}
+
 /// Each of the card look's navigation buttons (a module, Move navigation to bottom, Options; at the
 /// foot, Move navigation to side) shows when it has the keyboard: an outline in the accent.
 #[test]
 fn the_navigation_buttons_show_where_the_keyboard_is() {
     let mut w = testing::modern_window("view.mail");
-    let accent = crate::theme::Tokens::get(&w.ctx).accent;
-    let ringed = |w: &testing::Window, r: egui::Rect| {
-        w.output().shapes.iter().any(|c| {
-            matches!(&c.shape, egui::Shape::Rect(s) if s.stroke.color == accent && s.stroke.width > 1.0 && (s.rect.center() - r.center()).length() < 1.0)
-        })
-    };
-    let focus = |w: &mut testing::Window, label: &str, r: egui::Rect| {
-        w.query_all_by_label(label).find(|n| (n.rect().center() - r.center()).length() < 2.0).unwrap_or_else(|| panic!("{label}")).focus();
-        w.run_steps(2);
-    };
     for (label, kind, id) in [("Calendar", "module", 1), ("Move navigation to bottom", "moduleNavFoot", 0), ("Options", "moduleOptions", 0)] {
         let r = w.state().hit.rect(kind, id).unwrap();
         assert!(!ringed(&w, r), "{label}: no outline without the keyboard");
@@ -79,4 +90,52 @@ fn the_navigation_buttons_show_where_the_keyboard_is() {
     assert!(!ringed(&w, back));
     focus(&mut w, "Move navigation to side", back);
     assert!(ringed(&w, back), "Move navigation to side: outlined with the keyboard");
+}
+
+/// So do the tabs and the buttons of the card look's title row: Options, there while the modules
+/// are at the foot of the pane, Search commands, a tab and, after the last tab, the account's picture.
+#[test]
+fn the_title_rows_buttons_show_where_the_keyboard_is() {
+    let mut w = testing::modern_window("view.mail");
+    w.state_mut().execute("view.navigationBar", serde_json::json!({"value": "foot"})).unwrap();
+    w.set_size(egui::vec2(1400.0, 760.0));
+    w.run_steps(4);
+    let help = crate::ribbon::hit_id("Help");
+    for (label, kind, id) in [("Options", "moduleOptions", 0), ("Search commands", "ribbonSearch", 0), ("Help", "ribbonTab", help)] {
+        let r = w.state().hit.rect(kind, id).expect(label);
+        assert!(!ringed(&w, r), "{label}: no outline without the keyboard");
+        focus(&mut w, label, r);
+        assert!(ringed(&w, r), "{label}: outlined with the keyboard");
+    }
+    // The account's picture is right of Options, at the row's end.
+    let options = w.state().hit.rect("moduleOptions", 0).unwrap();
+    let account = |w: &testing::Window| rings(w).iter().any(|r| r.min.x > options.max.x && (r.center().y - options.center().y).abs() < 1.0);
+    assert!(!account(&w));
+    w.key_press(egui::Key::Tab);
+    w.run_steps(2);
+    assert!(account(&w), "the account's picture: outlined with the keyboard");
+}
+
+/// A Mac's title bar, which the card look leaves as it is, has Options too while the modules are at
+/// the foot of the pane, and only then; the other themes have no such button.
+#[test]
+fn a_macs_title_bar_has_options_while_the_modules_are_at_the_foot() {
+    let mut w = testing::modern_window("view.mail");
+    w.state_mut().integrated_titlebar = true;
+    w.set_size(egui::vec2(1280.0, 760.0));
+    w.run_steps(4);
+    let search = w.state().hit.rect("searchBox", 0).expect("the search box");
+    assert!(w.state().hit.rect("moduleOptions", 0).is_some_and(|r| r.min.y > search.max.y), "in the module bar");
+    w.state_mut().execute("view.navigationBar", serde_json::json!({"value": "foot"})).unwrap();
+    w.run_steps(4);
+    let options = w.state().hit.rect("moduleOptions", 0).expect("Options in the title bar");
+    let search = w.state().hit.rect("searchBox", 0).expect("the search box keeps its place");
+    assert!((options.center().y - search.center().y).abs() < 1.0 && options.min.x > search.max.x, "{options:?}, the box at {search:?}");
+    testing::click(&mut w, options.center(), egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+    assert!(w.state().ui.backstage && w.state().ui.backstage_page == "options", "it opens Options");
+    w.state_mut().execute("ui.backstage", serde_json::json!({"value": false})).unwrap();
+    w.state_mut().execute("ui.theme", serde_json::json!({"value": "light"})).unwrap();
+    w.run_steps(4);
+    assert!(w.state().hit.rect("moduleOptions", 0).is_none(), "Light has none");
 }
