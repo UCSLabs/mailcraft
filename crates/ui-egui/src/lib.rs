@@ -1768,7 +1768,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ),
     ("ui.tab", "Show Ribbon Tab", "Ribbon", r#"{"tab": "Home"|"Send / Receive"|"Folder"|"View"|"Help"}"#),
     ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
-    ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
+    (
+        "ui.collapseRibbon",
+        "Collapse the Ribbon",
+        "Ribbon",
+        r#"{"value"?: bool (default: toggle; null, or anything else but true or false, is refused)}"#,
+    ),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
     (
         "ui.showFormattingMarks",
@@ -1833,7 +1838,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.lightMessages",
         "Messages on a Light Background",
         "File › Options",
-        r#"{"value"?: bool (default: toggle)} — a message's body on a light page as its sender made it, also in the dark theme"#,
+        r#"{"value"?: bool (default: toggle; null, or anything else but true or false, is refused)} — a message's body on a light page as its sender made it, also in the dark theme"#,
     ),
     (
         "ui.lightCompose",
@@ -2130,7 +2135,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.rememberSignIn",
         "Remember Passwords and Sign-Ins",
         "File › Options",
-        r#"{"value"?: bool (default: toggle), "forgetNames"?: bool (by the owner alone, while it is off: no longer keep track of the entries that couldn't be removed)}"#,
+        r#"{"value"?: bool (default: toggle; null, or anything else but true or false, is refused), "forgetNames"?: bool (by the owner alone, while it is off: no longer keep track of the entries that couldn't be removed)}"#,
     ),
     ("ui.closeToTray", "Close to system tray", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
     (

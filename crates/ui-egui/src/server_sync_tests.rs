@@ -401,21 +401,16 @@ fn an_owners_own_send_asks_past_a_kept_no_but_not_past_this_runs_not_now() {
 }
 
 /// Each of the four keeps its own place by the one rule: asked, unanswered, left waiting and turned
-/// down, from every state it may stand at.
+/// down. (From every state it may stand at: the engine's `permission_tests`.)
 #[test]
-fn the_four_move_alike_from_every_state() {
-    use Permission::{Asking, Declined, Denied, Given, Needed, Refused, SignInOver};
-    let no = |why: &str| Refused(why.to_string());
-    // Where it stands, then after: asked, not now, waits again, turned down.
+fn the_four_move_alike() {
+    use Permission::{Asking, Declined, Needed, Refused};
+    let no = || Refused("new".to_string());
+    // Where it stands, then after: asked, not now, waits again, turned down. (No two are alike from
+    // `Asking`, and being asked shows from `Needed`.)
     let table = [
-        (None, [None, None, None, None]),
-        (Some(Given), [Some(Given), Some(Given), Some(Given), Some(Given)]),
-        (Some(Needed), [Some(Asking), Some(Declined), Some(Needed), Some(no("new"))]),
-        (Some(Asking), [Some(Asking), Some(Declined), Some(Needed), Some(no("new"))]),
-        (Some(Declined), [Some(Asking), Some(Declined), Some(Declined), Some(no("new"))]),
-        (Some(no("old")), [Some(Asking), Some(no("old")), Some(no("old")), Some(no("old"))]),
-        (Some(Denied), [Some(Denied), Some(Denied), Some(Denied), Some(Denied)]),
-        (Some(SignInOver(7)), [Some(SignInOver(7)), Some(SignInOver(7)), Some(SignInOver(7)), Some(SignInOver(7))]),
+        (Some(Needed), [Some(Asking), Some(Declined), Some(Needed), Some(no())]),
+        (Some(Asking), [Some(Asking), Some(Declined), Some(Needed), Some(no())]),
     ];
     let (mut app, owner, _, _) = window();
     for (before, after) in &table {

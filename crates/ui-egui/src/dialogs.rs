@@ -3586,7 +3586,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 }
                 ui.add_space(4.0);
                 button_row(ui, |ui| {
-                    if ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked() {
+                    if crate::widgets::dialog_button(ui, tl!("Cancel"), true).clicked() {
                         answer = Some("cancel");
                     }
                     if crate::widgets::dialog_button(ui, tl!("Discard"), true).clicked() {
