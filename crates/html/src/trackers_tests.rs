@@ -86,6 +86,8 @@ fn a_picture_off_the_page_is_counted() {
         format!("<img src=\"{far}\" width=20 height=20 style=\"position:absolute;left:-9999px\">"),
         format!("<img src=\"{far}\" style=\"top:-5000px;position:fixed\">"),
         format!("<style>.o{{position:absolute;left:-9999px}}</style><img class=o src=\"{far}\" width=20>"),
+        // Rules for other panes that have nothing to do with it change nothing.
+        format!("<style>@media(max-width:600px){{p{{color:red}}}}</style><img src=\"{far}\" style=\"position:absolute;left:-9999px\">"),
     ] {
         assert_eq!(read(&html, false), (Vec::new(), vec![far.to_string()]), "{html}");
         assert_eq!(read(&html, true), (Vec::new(), vec![far.to_string()]), "nor is it seen when it is loaded: {html}");
@@ -94,6 +96,10 @@ fn a_picture_off_the_page_is_counted() {
     let html = format!(
         "<style>.m{{position:absolute;left:-9999px}}@media(max-width:600px){{.m{{position:static}}}}</style><img class=m src=\"{far}\" width=300>"
     );
+    assert_eq!(read(&html, false), (Vec::new(), Vec::new()));
+    // Nor is one of a message with more looks than are tried: one of them may show it.
+    let rules: String = (1..200).map(|i| format!("@media(max-width:{}px){{p{{color:red}}}}", i * 7)).collect();
+    let html = format!("<style>{rules}</style><img src=\"{far}\" style=\"position:absolute;left:-9999px\">");
     assert_eq!(read(&html, false), (Vec::new(), Vec::new()));
     for style in ["left:-9999px", "position:absolute;left:-20px", "position:static;top:-9999px", "position:absolute;left:-9999px;left:0"] {
         assert_eq!(read(&format!("<img src=\"{far}\" width=20 style=\"{style}\">"), false).1, Vec::<String>::new(), "{style}");

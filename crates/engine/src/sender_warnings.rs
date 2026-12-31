@@ -278,19 +278,24 @@ pub fn links(blocks: &[Block]) -> Vec<(String, String)> {
 /// not when the message has more than are tried.
 pub fn links_in_every_look(html: &str) -> (Vec<(String, String)>, bool) {
     let lists = mailcraft_html::media_lists(html);
-    let mut out: Vec<(String, String)> = Vec::new();
-    let mut seen: HashSet<(String, String)> = HashSet::new();
     let (envs, every) = mailcraft_html::media_envs(&lists);
-    for env in envs {
-        for link in mailcraft_html::parse_with_and_without_trackers(html, &env).iter().flat_map(|blocks| links(blocks)) {
-            if out.len() >= sender_warnings::MAX_LINKS {
-                return (out, every);
-            }
-            if seen.insert(link.clone()) {
+    // (What every look shows first, before what any shows with its tracking pictures loaded: many
+    // links round such pictures leave no deceptive one of another look unjudged.)
+    let (mut out, mut loaded) = (Vec::new(), Vec::new());
+    let (mut seen, mut seen_loaded) = (HashSet::new(), HashSet::new());
+    let take = |links: Vec<(String, String)>, out: &mut Vec<(String, String)>, seen: &mut HashSet<(String, String)>| {
+        for link in links {
+            if out.len() < sender_warnings::MAX_LINKS && seen.insert(link.clone()) {
                 out.push(link);
             }
         }
+    };
+    for env in envs {
+        let mut looks = mailcraft_html::parse_with_and_without_trackers(html, &env).into_iter().map(|blocks| links(&blocks));
+        take(looks.next().unwrap_or_default(), &mut out, &mut seen);
+        looks.for_each(|links| take(links, &mut loaded, &mut seen_loaded));
     }
+    take(loaded, &mut out, &mut seen);
     (out, every)
 }
 

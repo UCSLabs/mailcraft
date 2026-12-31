@@ -98,12 +98,30 @@ pub fn parse(html: &str) -> Vec<Block> {
 /// the `@media` of the message's style sheets (and a `<style media>`) tested against it.
 pub fn parse_in(html: &str, env: &Env) -> Read {
     let mut built = build(html, true, env, false);
-    // One off the page in this look may be the picture of another: not said to be a tracker then.
-    if !built.off_page.is_empty() && crate::media_lists(html).is_empty() {
-        for url in built.off_page {
-            if built.trackers.len() < trackers::MAX_TRACKERS && !built.trackers.contains(&url) {
-                built.trackers.push(url);
+    // One off the page in this look may be the picture of another: not said to be a tracker then,
+    // nor when the message has more looks than are tried.
+    let lists = if built.off_page.is_empty() { Vec::new() } else { crate::media_lists(html) };
+    if !lists.is_empty() {
+        let (envs, every) = crate::media_envs(&lists);
+        built.off_page.retain(|_| every);
+        for look in envs {
+            if built.off_page.is_empty() {
+                break;
             }
+            let blocks = counted(html, &look);
+            let shown: std::collections::HashSet<&str> = crate::images(&blocks)
+                .into_iter()
+                .filter_map(|b| match &b.kind {
+                    BlockKind::Image { src, .. } => Some(src.as_str()),
+                    _ => None,
+                })
+                .collect();
+            built.off_page.retain(|url| !shown.contains(url.as_str()));
+        }
+    }
+    for url in built.off_page {
+        if built.trackers.len() < trackers::MAX_TRACKERS && !built.trackers.contains(&url) {
+            built.trackers.push(url);
         }
     }
     Read { blocks: built.blocks, dark_design: built.dark_design, trackers: built.trackers, held_back: built.held_back }
@@ -113,8 +131,8 @@ pub fn parse_in(html: &str, env: &Env) -> Read {
 /// (#1559): what the owner sees first, and what they can come to see. A picture parts the text round
 /// it, so neither has all the links of the other.
 pub fn parse_with_and_without_trackers(html: &str, env: &Env) -> Vec<Vec<Block>> {
-    let without = parse_in(html, &env.with_trackers(false));
-    let with = without.held_back.then(|| parse_in(html, &env.with_trackers(true)).blocks);
+    let without = build(html, true, &env.with_trackers(false), false);
+    let with = without.held_back.then(|| build(html, true, &env.with_trackers(true), false).blocks);
     std::iter::once(without.blocks).chain(with).collect()
 }
 

@@ -403,3 +403,17 @@ fn a_link_round_a_tracking_picture_is_judged_too() {
     let (links, _) = crate::sender_warnings::links_in_every_look(html);
     assert!(links.contains(&("www.bank.example".to_string(), "https://evil.example/login".to_string())), "{links:?}");
 }
+
+/// Links round tracking pictures fill no place that a link of another look needs (#1559).
+#[test]
+fn many_tracking_pictures_hide_no_deceptive_link_of_a_narrow_pane() {
+    let mut html = "<style>.n{display:none}@media(max-width:600px){.n{display:block}}</style>".to_string();
+    for i in 0..mailcraft_model::sender_warnings::MAX_LINKS {
+        html.push_str(&format!(
+            "<a href=\"https://bank.example/{i}\"><img src=\"https://a.emltrk.com/x?d={i}\" width=40 height=40 alt=\"P{i}\"></a>"
+        ));
+    }
+    html.push_str("<div class=n><a href=\"https://evil.example/login\">https://bank.example/login</a></div>");
+    let (links, _) = crate::sender_warnings::links_in_every_look(&html);
+    assert!(links.contains(&("https://bank.example/login".to_string(), "https://evil.example/login".to_string())), "{}", links.len());
+}
