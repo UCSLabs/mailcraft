@@ -365,3 +365,31 @@ fn a_run_past_the_sign_in_drops_the_problems_earlier_runs_kept() {
     a.poll_zimbra();
     assert!(a.account_problem_lines(id).is_empty());
 }
+
+/// The earlier runs' lines go once, with the first piece past the sign-in: a problem this run's
+/// own pieces bring is not wiped by the clean piece after it.
+#[test]
+fn a_run_keeps_the_problems_its_own_pieces_bring() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.services.zimbra = Some(Box::new(|job: ZimbraJob| {
+        let (tx, rx) = mpsc::channel();
+        for errors in [vec!["a first folder couldn't be read".to_string()], Vec::new()] {
+            tx.send(ZimbraMailResult {
+                account: job.request.account,
+                email: job.request.email.clone(),
+                url: job.request.url.clone(),
+                username: if job.request.username.trim().is_empty() { job.request.email.clone() } else { job.request.username.clone() },
+                partial: true,
+                errors,
+                ..Default::default()
+            })
+            .unwrap();
+        }
+        rx
+    }));
+    a.start_zimbra_mail(id, false, &json!({"password": "pw"})).unwrap();
+    a.poll_zimbra();
+    let lines = a.account_problem_lines(id);
+    assert!(lines.iter().any(|line| line.contains("a first folder couldn't be read")), "{lines:?}");
+}
