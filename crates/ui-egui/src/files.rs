@@ -850,8 +850,61 @@ fn no_room_for_one(app: &mut MailApp, why: NoRoom) {
         NoRoom::Bytes => bytes,
     };
     *count = count.saturating_add(1);
+    say_of_files(app);
+}
+
+/// The most said at once of files handed over, in bytes: past that it starts over.
+const MOST_SAID: usize = 32 << 10;
+
+/// Says `said` of a file, beside what the status bar still says of those before it: the last of
+/// several doesn't stand in for the others. The same is said once.
+pub(crate) fn say_of_file(app: &mut MailApp, said: &str) {
+    let said = crate::file_names::names_only(said);
+    let before = if says_of_files(app) { std::mem::take(&mut app.said_of_files.1) } else { String::new() };
+    app.said_of_files.0 = if before.is_empty() || before.len().saturating_add(said.len()) > MOST_SAID {
+        said
+    } else if before.split(" · ").any(|one| one == said) {
+        before
+    } else {
+        format!("{before} · {said}")
+    };
+    show_said(app, app.said_of_files.0.clone());
+}
+
+/// Puts `all` in the status bar, and keeps it as it is shown there.
+fn show_said(app: &mut MailApp, all: String) {
+    app.status(all);
+    app.said_of_files.1 = app.status_msg.as_ref().map(|(shown, _)| shown.clone()).unwrap_or_default();
+}
+
+/// Whether the status bar still says what was last said of files handed over.
+fn says_of_files(app: &MailApp) -> bool {
+    let (_, all) = &app.said_of_files;
+    app.status_msg.as_ref().is_some_and(|(shown, at)| shown == all && crate::now_ms() - at < crate::chrome::STATUS_MSG_MS)
+}
+
+/// Says how many files are left out, beside what the status bar still says of others.
+fn say_of_files(app: &mut MailApp) {
+    if !says_of_files(app) {
+        app.said_of_files.0.clear();
+    }
     let (files, bytes) = app.waiting_left_out;
-    app.status(left_out_said((files, MOST_WAITING), (bytes, MOST_WAITING_BYTES as u64)).join(" · "));
+    let left_out = left_out_said((files, MOST_WAITING), (bytes, MOST_WAITING_BYTES as u64));
+    let before = Some(app.said_of_files.0.clone()).filter(|said| !said.is_empty());
+    show_said(app, before.into_iter().chain(left_out).collect::<Vec<_>>().join(" · "));
+}
+
+/// A file handed over couldn't be read (`e`, a refusal of `file.import`'s): said as any refusal is
+/// ([`MailApp::say_refused`]), beside what was said of the others.
+fn say_unread(app: &mut MailApp, e: &str) {
+    let said = app.refusal_said(e);
+    if app.by_hand && crate::refusal_worth_a_box("file.import", e) {
+        app.refused = Some(match app.refused.take() {
+            Some(before) if before.len() <= MOST_SAID => format!("{before}\n{said}"),
+            _ => said.clone(),
+        });
+    }
+    say_of_file(app, &said);
 }
 
 /// How many files are left out past the most `files` at a time, and past the most `bytes` together.
@@ -988,7 +1041,7 @@ fn show_calendar_file(app: &mut MailApp, of: &str, name: &str, read: Result<Opti
             let ask = Box::new(import_question(app, of));
             crate::dialogs::Dialog::Confirm { command: "file.import".to_string(), params, ask }
         }
-        Err(e) => return app.say_refused("file.import", &e),
+        Err(e) => return say_unread(app, &e),
     };
     app.set_dialog(Some(dialog));
 }

@@ -3,7 +3,7 @@
 //! What else is on the calendar around an event that isn't put there yet: for an invitation
 //! (`calendar.invitation`) and for a calendar file (`calendar.readFile`).
 
-use mailcraft_model::{Event, Occurrence};
+use mailcraft_model::Occurrence;
 use mailcraft_time::{Date, DateTime};
 use serde_json::{Value, json};
 
@@ -20,10 +20,11 @@ pub(super) struct Around {
 }
 
 impl Around {
-    pub(super) fn of(s: &Session, event: &Event) -> Around {
-        let (first, last) = (event.start.date, event.end.date.max(event.start.date));
+    /// (`event`: when it starts and ends.)
+    pub(super) fn of(s: &Session, event: (DateTime, DateTime)) -> Around {
+        let (first, last) = (event.0.date, event.1.date.max(event.0.date));
         let last = if first.days_until(last) > 31 { first.add_days(31) } else { last };
-        Around { event: (event.start, event.end), all: super::occurrences(s, first.add_days(-1), last) }
+        Around { event, all: super::occurrences(s, first.add_days(-1), last) }
     }
 
     /// The first few of those that `wanted` takes, listed.

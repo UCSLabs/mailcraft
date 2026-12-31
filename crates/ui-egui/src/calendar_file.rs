@@ -169,7 +169,7 @@ impl CalendarFile {
     }
 
     /// Runs `file.import` with the file and the calendar chosen. Whether the dialog is done.
-    fn add(&mut self, app: &mut MailApp) -> bool {
+    pub(crate) fn add(&mut self, app: &mut MailApp) -> bool {
         let mut params = json!({"name": self.name, "data": self.data, "skipKnown": true});
         if let Some(calendar) = self.calendar.filter(|id| *id != 0) {
             params["calendar"] = json!(calendar);
@@ -177,7 +177,7 @@ impl CalendarFile {
         match app.execute("file.import", params) {
             Ok(said) => {
                 if let Some(said) = crate::feedback("file.import", &said) {
-                    app.status(said);
+                    crate::files::say_of_file(app, &said);
                 }
                 true
             }

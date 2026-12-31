@@ -26203,6 +26203,12 @@ msgid "This rule can't be kept on the server: {why}. It runs on this computer, w
 msgstr "此规则无法保存在服务器上：{why}。它只会在 MailCraft 打开时在本机运行。"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/from_file.rs
+#, fuzzy
+msgid "This series can't go into the server's calendar: it repeats in a way the server has no way of keeping. Keep the series in a calendar on this computer."
+msgstr "此系列不能放入服务器的日历：其重复方式是服务器无法保存的。请将该系列保留在此计算机上的日历中。"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."

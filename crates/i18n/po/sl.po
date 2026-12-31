@@ -26394,6 +26394,12 @@ msgid "This rule can't be kept on the server: {why}. It runs on this computer, w
 msgstr "Tega pravila ni mogoče hraniti na strežniku: {why}. Izvaja se v tem računalniku, ko je MailCraft odprt."
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/from_file.rs
+#, fuzzy
+msgid "This series can't go into the server's calendar: it repeats in a way the server has no way of keeping. Keep the series in a calendar on this computer."
+msgstr "Tega niza ni mogoče dodati v koledar strežnika: ponavlja se na način, ki ga strežnik ne more ohraniti. Niz obdržite v koledarju na tem računalniku."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."

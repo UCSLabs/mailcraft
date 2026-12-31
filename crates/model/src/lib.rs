@@ -38,6 +38,7 @@ pub mod gmail;
 pub mod headers;
 mod jmap_server;
 mod junk;
+mod kept_series;
 pub mod keywords;
 #[cfg(test)]
 mod keywords_tests;
@@ -116,6 +117,7 @@ pub use gmail::{GmailCategory, is_gmail_host};
 pub use headers::{HeaderBlock, HeaderLine};
 pub use jmap_server::{JmapServer, MAX_JMAP_ID, is_jmap_id};
 pub use junk::{Added, JunkList, JunkLists, MAX_JUNK_ENTRIES, junk_entry, junk_key};
+pub use kept_series::SeriesServer;
 pub use load_limit::{MIN_ITEM_BYTES, from_json};
 pub use mailbox::{
     Account, AccountKind, AsWritten, BETWEEN_MAILBOXES, COPY_INTO_ARCHIVE, COPY_INTO_OUTBOX, COPY_OUT_OF_ARCHIVE, Category, DRAFT_MOVED_INTO_OUTBOX,

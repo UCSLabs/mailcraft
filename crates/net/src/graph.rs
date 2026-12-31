@@ -90,7 +90,7 @@ use mailcraft_model::remote_reminders::MAX_REMINDER_OPS;
 use mailcraft_model::sync::SharedRefusal;
 use mailcraft_model::{
     Address, Attendee, CalendarOwner, Category, Freq, Importance, Labeled, Message, OnlineMeeting, OnlineProvider, PostalAddress, Recurrence,
-    Response, ResponseOptions, Rgb, Rights, ShowAs,
+    Response, ResponseOptions, Rgb, Rights, SeriesServer, ShowAs,
 };
 use mailcraft_proto::ProtoError;
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday};
@@ -2029,16 +2029,11 @@ fn when(value: Option<&Value>) -> Option<Timestamp> {
 }
 
 /// The name Graph knows a zone by, with the zone: the name Windows has for it when it has one
-/// (which Exchange is sure to know), else its name in the IANA database, which Graph takes for
-/// most zones. `None` for a name that is no zone, and for an offset, which Graph has no name for.
+/// (which Exchange is sure to know), else its name in the IANA database ([`SeriesServer::zone_name`]).
+/// `None` for a name that is no zone, and for an offset, which Graph has no name for.
 fn graph_zone(name: &str) -> Option<(mailcraft_time::Zone, String)> {
     let zone = Some(name).filter(|name| name.len() <= MAX_ZONE).and_then(mailcraft_time::Zone::named)?;
-    let known = match zone.windows_name() {
-        Some(windows) => windows.to_string(),
-        None if zone.id().contains('/') => zone.id(),
-        None => return None,
-    };
-    Some((zone, known))
+    Some((zone, SeriesServer::Microsoft.zone_name(zone)?))
 }
 
 /// Whether a refusal of Graph's is about a time zone (`TimeZoneNotSupportedException`, "A valid
@@ -2245,7 +2240,7 @@ fn rule_of(recurrence: &Value) -> Option<(Recurrence, Date)> {
 /// has no way of saying.
 fn recurrence_body(rule: &Recurrence, first: Date, zone: &str, shift: i64) -> Option<Value> {
     // (By its own days: the 31st may be the 1st as Graph is told it.)
-    if !rule.as_outlook_counts(first) {
+    if !rule.kept_by(first, SeriesServer::Microsoft) {
         return None;
     }
     let moved;
@@ -2255,34 +2250,33 @@ fn recurrence_body(rule: &Recurrence, first: Date, zone: &str, shift: i64) -> Op
     } else {
         (rule, first)
     };
-    let interval = rule.interval.clamp(1, 999);
+    let interval = rule.interval.max(1);
     let name = |day: Weekday| DAYS.iter().find(|(_, known)| *known == day).map_or("monday", |(name, _)| *name);
-    let own_day = [first.weekday()];
-    let days = |list: &[Weekday]| -> Vec<&'static str> { if list.is_empty() { &own_day[..] } else { list }.iter().map(|day| name(*day)).collect() };
+    let mut on = if rule.by_day.is_empty() { vec![first.weekday()] } else { rule.by_day.clone() };
+    on.sort();
+    on.dedup();
+    let days = || -> Vec<&'static str> { on.iter().map(|day| name(*day)).collect() };
     let index = |nth: i8| INDEXES.iter().find(|(_, known)| *known == nth).map(|(name, _)| *name);
-    let one_day = rule.by_day.len() <= 1;
     let pattern = match (rule.freq, rule.nth.filter(|nth| *nth != 0)) {
         (Freq::Daily, _) if rule.by_day.is_empty() => json!({"type": "daily", "interval": interval}),
         // "Every weekday": Graph says that as a week with those days in it.
-        (Freq::Daily, _) if interval == 1 => json!({"type": "weekly", "interval": 1, "daysOfWeek": days(&rule.by_day), "firstDayOfWeek": "monday"}),
-        (Freq::Daily, _) => return None,
+        (Freq::Daily, _) => json!({"type": "weekly", "interval": 1, "daysOfWeek": days(), "firstDayOfWeek": "monday"}),
         (Freq::Weekly, _) => {
-            json!({"type": "weekly", "interval": interval, "daysOfWeek": days(&rule.by_day), "firstDayOfWeek": name(rule.week_start)})
+            json!({"type": "weekly", "interval": interval, "daysOfWeek": days(), "firstDayOfWeek": name(rule.week_start)})
         }
         (Freq::Monthly, None) => json!({"type": "absoluteMonthly", "interval": interval, "dayOfMonth": first.day}),
-        (Freq::Monthly, Some(nth)) if one_day => {
-            json!({"type": "relativeMonthly", "interval": interval, "daysOfWeek": days(&rule.by_day), "index": index(nth)?})
+        (Freq::Monthly, Some(nth)) => {
+            json!({"type": "relativeMonthly", "interval": interval, "daysOfWeek": days(), "index": index(nth)?})
         }
         (Freq::Yearly, None) => json!({"type": "absoluteYearly", "interval": interval, "dayOfMonth": first.day, "month": first.month}),
-        (Freq::Yearly, Some(nth)) if one_day => {
-            json!({"type": "relativeYearly", "interval": interval, "daysOfWeek": days(&rule.by_day), "index": index(nth)?, "month": first.month})
+        (Freq::Yearly, Some(nth)) => {
+            json!({"type": "relativeYearly", "interval": interval, "daysOfWeek": days(), "index": index(nth)?, "month": first.month})
         }
-        _ => return None,
     };
     let zone = if zone.is_empty() { "UTC" } else { zone };
     let range = match (rule.count, rule.until) {
         (Some(count), _) => {
-            json!({"type": "numbered", "startDate": first.iso(), "numberOfOccurrences": count.clamp(1, 9_999), "recurrenceTimeZone": zone})
+            json!({"type": "numbered", "startDate": first.iso(), "numberOfOccurrences": count, "recurrenceTimeZone": zone})
         }
         (None, Some(until)) => json!({"type": "endDate", "startDate": first.iso(), "endDate": until.max(first).iso(), "recurrenceTimeZone": zone}),
         (None, None) => json!({"type": "noEnd", "startDate": first.iso(), "recurrenceTimeZone": zone}),

@@ -17,7 +17,7 @@
 
 use mailcraft_model::contact_sync::{self, ContactField};
 use mailcraft_model::remote::{RemoteContact, RemoteEvent, RemoteEventKind};
-use mailcraft_model::{Address, Attendee, Freq, Importance, Labeled, PostalAddress, Recurrence, Response, ResponseOptions, ShowAs};
+use mailcraft_model::{Address, Attendee, Freq, Importance, Labeled, PostalAddress, Recurrence, Response, ResponseOptions, SeriesServer, ShowAs};
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday};
 
 use crate::error::Error;
@@ -1252,10 +1252,9 @@ const WEEKDAYS: [(&str, Weekday); 7] = [
 /// The months as the schema names them.
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-/// The most days, weeks or months between a series' occurrences (read or written), and the most
-/// occurrences written: as many as Exchange's own forms offer.
+/// The most days, weeks or months between a series' occurrences, read: as many as Exchange's own
+/// forms offer.
 const MAX_INTERVAL: u32 = 999;
-const MAX_OCCURRENCES: u32 = 999;
 
 // ---- what goes up ----
 
@@ -1510,51 +1509,32 @@ fn appointment_state_flags() -> Element {
 
 /// The `t:Recurrence` element of a rule, counted from `first`, the day of its first occurrence
 /// (in the series' own zone). Its dates are days (`xs:date`), as the schema has them. `None` for
-/// a rule the schema has no way of saying as it is ([`UNKEPT_REPEAT`]): it is refused rather
-/// than sent as another series.
+/// a rule the schema has no way of saying as it is ([`Recurrence::kept_by`], [`UNKEPT_REPEAT`]): it
+/// is refused rather than sent as another series.
 fn recurrence_element(rule: &Recurrence, first: Option<Date>) -> Option<Element> {
     let first = first.unwrap_or(Date { year: 1970, month: 1, day: 1 });
-    // (0 reads as 1, as the model has it.)
-    let interval = rule.interval.max(1);
-    if interval > MAX_INTERVAL || !rule.as_outlook_counts(first) {
+    if !rule.kept_by(first, SeriesServer::Exchange) {
         return None;
     }
+    // (0 reads as 1, as the model has it.)
+    let interval = rule.interval.max(1);
     let mut days = if rule.by_day.is_empty() { vec![first.weekday()] } else { rule.by_day.clone() };
     days.sort();
     days.dedup();
     let names = || days.iter().map(|day| weekday_name(*day)).collect::<Vec<_>>().join(" ");
     let interval_element = || Element::new("t:Interval").text(&interval.to_string());
-    let weekly = |every: u32| {
-        // The schema's oldest versions can't say which day the weeks are counted from: a server
-        // counts them from Sunday, and what comes back is read as weeks from Monday
-        // ([`read_recurrence`]). Every other week on a Sunday and another day would fall on
-        // other days by one of the two.
-        if every > 1 && ![Weekday::Sun, Weekday::Mon].iter().all(|day| rule.same_weeks(Some(first), *day)) {
-            return None;
-        }
-        Some(
-            Element::new("t:WeeklyRecurrence")
-                .child(Element::new("t:Interval").text(&every.to_string()))
-                .child(Element::new("t:DaysOfWeek").text(&names())),
-        )
-    };
+    let weekly = || Element::new("t:WeeklyRecurrence").child(interval_element()).child(Element::new("t:DaysOfWeek").text(&names()));
     let pattern = match (rule.freq, rule.nth.filter(|nth| *nth != 0)) {
         (Freq::Daily, _) if rule.by_day.is_empty() => Element::new("t:DailyRecurrence").child(interval_element()),
         // "Every weekday": the schema has no daily pattern on some days, and says it as a week
-        // with those days in it. Every other day on some days has no such way.
-        (Freq::Daily, _) if interval == 1 => weekly(1)?,
-        (Freq::Daily, _) => return None,
-        (Freq::Weekly, _) => weekly(interval)?,
+        // with those days in it.
+        (Freq::Daily | Freq::Weekly, _) => weekly(),
         (Freq::Monthly, None) => {
             Element::new("t:AbsoluteMonthlyRecurrence").child(interval_element()).child(Element::new("t:DayOfMonth").text(&first.day.to_string()))
         }
-        // (The yearly patterns have no interval: every other year has no way of being said.)
-        (Freq::Yearly, _) if interval != 1 => return None,
         (Freq::Yearly, None) => Element::new("t:AbsoluteYearlyRecurrence")
             .child(Element::new("t:DayOfMonth").text(&first.day.to_string()))
             .child(Element::new("t:Month").text(month_name(first.month)?)),
-        // One weekday, counted first to fourth or last (a fifth has no name).
-        (Freq::Monthly | Freq::Yearly, Some(_)) if days.len() != 1 => return None,
         (Freq::Monthly, Some(nth)) => Element::new("t:RelativeMonthlyRecurrence")
             .child(interval_element())
             .child(Element::new("t:DaysOfWeek").text(&names()))
@@ -1565,14 +1545,7 @@ fn recurrence_element(rule: &Recurrence, first: Option<Date>) -> Option<Element>
             .child(Element::new("t:Month").text(month_name(first.month)?)),
     };
     let start = Element::new("t:StartDate").text(&first.iso());
-    // (A range ends one way: a rule with both a count and a last day has no way of being said.)
-    if rule.count.is_some() && rule.until.is_some() {
-        return None;
-    }
     let range = if let Some(count) = rule.count {
-        if !(1..=MAX_OCCURRENCES).contains(&count) {
-            return None;
-        }
         Element::new("t:NumberedRecurrence").child(start).child(Element::new("t:NumberOfOccurrences").text(&count.to_string()))
     } else if let Some(until) = rule.until {
         Element::new("t:EndDateRecurrence").child(start).child(Element::new("t:EndDate").text(&until.iso()))

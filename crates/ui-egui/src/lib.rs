@@ -3011,6 +3011,9 @@ pub struct MailApp {
     /// How many found no room among those that wait since one of them was last asked about: past the
     /// most files, and past the most bytes.
     pub(crate) waiting_left_out: (usize, usize),
+    /// What was last said of files handed over, and all that the status bar said with it: what is
+    /// said of the next goes beside it while it stands there ([`files::say_of_file`]).
+    pub(crate) said_of_files: (String, String),
     /// The time zone the calendar was shown in when the window was last laid out: what the
     /// appointments that stand open were read by ([`MailApp::follow_zone`]).
     shown_zone: Option<mailcraft_time::Zone>,
@@ -3328,6 +3331,7 @@ impl MailApp {
             opened_waiting: Default::default(),
             delivered_waiting: Default::default(),
             waiting_left_out: (0, 0),
+            said_of_files: Default::default(),
             hit: Default::default(),
             reminders: Default::default(),
             sync_problems: Vec::new(),
@@ -3894,7 +3898,7 @@ impl MailApp {
             Err(e) => self.say_refused(id, e),
             Ok(v) => {
                 if let Some(msg) = feedback(id, v).or_else(|| self.stays_here_note(id, v)) {
-                    self.status(msg);
+                    if id == "file.import" { files::say_of_file(self, &msg) } else { self.status(msg) }
                 }
             }
         }

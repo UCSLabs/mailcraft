@@ -635,9 +635,13 @@ pub fn import_into(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>
             found.iter().for_each(|event| short.add(event));
             // (Before any of them is put here: what the file brings isn't what was here already.)
             let known = into.skip_known.then(|| crate::cmd::calendar::Known::of(s));
-            let is_here =
-                |e: &mailcraft_model::Event| known.as_ref().is_some_and(|k| matches!(k.event(s, e), crate::cmd::calendar::Here::Already(_)));
-            let here: Vec<bool> = found.iter().map(is_here).collect();
+            let state = |e: &mailcraft_model::Event| known.as_ref().map(|k| k.event(s, e));
+            let states: Vec<Option<crate::cmd::calendar::Here>> = found.iter().map(state).collect();
+            if let Some(calendar) = into.calendar {
+                let new = found.iter().zip(&states).filter(|(_, state)| matches!(state, None | Some(crate::cmd::calendar::Here::New)));
+                crate::cmd::calendar::room(s, calendar, crate::cmd::calendar::told(new.map(|(e, _)| e)))?;
+            }
+            let here: Vec<bool> = states.iter().map(|state| matches!(state, Some(crate::cmd::calendar::Here::Already(_)))).collect();
             let mut left = 0usize;
             for (mut e, here) in found.into_iter().zip(here) {
                 if here {

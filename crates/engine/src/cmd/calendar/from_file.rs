@@ -12,7 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mailcraft_model::{Calendar, EndNotFound, Event, Id, Task};
+use mailcraft_model::{Calendar, EndNotFound, Event, Id, SeriesServer, Task};
 use mailcraft_time::{Date, DateTime, Timestamp};
 use serde_json::{Value, json};
 
@@ -27,7 +27,7 @@ pub const MAX_READ: usize = 8 << 20;
 const MAX_ITEMS: usize = 2_000;
 /// The most of the notes that is told, for a file with one item.
 const MAX_NOTES: usize = 4_000;
-/// The most months and years looked at, for all of a file, to find where its series end.
+/// The most days, weeks, months and years looked at, for all of a file, to find where its series end.
 const MAX_STEPS: i64 = 1_000_000;
 /// The most days a series skips, as a file is read.
 const MAX_SKIPPED: usize = 5_000;
@@ -192,11 +192,35 @@ pub(crate) fn placed(s: &Session, mut e: Event, calendar: Id) -> Result<Event, C
     let account = s.mailbox.event_account(&e);
     e.categories = e.categories.iter().filter_map(|name| s.mailbox.category_of(account, name)).map(|c| c.name.clone()).collect();
     super::fits_server(s, &e)?;
+    if let Some(server) = remote::series_server(&s.mailbox, calendar) {
+        if !kept_there(s, &e, server) {
+            return Err(fail(
+                "This series can't go into the server's calendar: it repeats in a way the server has no way of keeping. Keep the series in a calendar on this computer.",
+            ));
+        }
+        // (An Exchange server refuses a zone it doesn't know. What happens once is the same instant
+        // without it.)
+        if server == SeriesServer::Exchange && e.recurrence.is_none() && e.zone().is_some_and(|zone| server.zone_name(zone).is_none()) {
+            e.start_zone.clear();
+            e.end_zone.clear();
+        }
+    }
     Ok(e)
 }
 
+/// Whether `server` can keep `e` as it is, when it is a series: what it is judged by when it is sent
+/// ([`Event::series_kept_by`]), and every day it skips can be told.
+fn kept_there(s: &Session, e: &Event, server: SeriesServer) -> bool {
+    e.recurrence.is_none() || (e.exceptions.len() <= remote::MAX_SKIPS_TOLD && e.series_kept_by(&remote::offset_of(s), server))
+}
+
+/// How many changes a server is told for `events`, new there: each, and each day that a series skips.
+pub(crate) fn told<'a>(events: impl Iterator<Item = &'a Event>) -> usize {
+    events.map(|e| if e.recurrence.is_some() { e.exceptions.len().saturating_add(1) } else { 1 }).fold(0, usize::saturating_add)
+}
+
 /// Refuse to put into `calendar` what there is no such calendar for, or no room to tell its
-/// server of: asked before anything is put there.
+/// server of (`adds` changes, [`told`]): asked before anything is put there.
 pub(crate) fn room(s: &Session, calendar: Id, adds: usize) -> Result<(), CmdError> {
     if s.mailbox.calendar(calendar).is_none() {
         return Err(failed!("no calendar with id {id}", id = calendar));
@@ -212,14 +236,21 @@ pub(crate) fn room(s: &Session, calendar: Id, adds: usize) -> Result<(), CmdErro
 /// The calendars that can take all of `fresh`, and the one of them that a new appointment would
 /// go to.
 fn takers(s: &Session, fresh: &[&Event]) -> (Vec<Value>, Option<Id>) {
-    // (What decides is whether one is called off, and whether one repeats: one of each will do.)
+    // (What decides is whether one is called off, and whether one repeats: one of each will do. How
+    // each repeats is asked once for each kind of server.)
     let kinds = [(false, false), (false, true), (true, false), (true, true)];
     let samples: Vec<&Event> =
         kinds.iter().filter_map(|kind| fresh.iter().find(|e| (e.cancelled, e.recurrence.is_some()) == *kind).copied()).collect();
     if samples.is_empty() {
         return (Vec::new(), None);
     }
-    let takes = |c: &Calendar| room(s, c.id, fresh.len()).is_ok() && samples.iter().all(|e| placed(s, (*e).clone(), c.id).is_ok());
+    let keeps = [SeriesServer::Microsoft, SeriesServer::Exchange].map(|server| {
+        let asked = s.mailbox.calendars.iter().any(|c| remote::series_server(&s.mailbox, c.id) == Some(server));
+        (server, asked && fresh.iter().all(|e| kept_there(s, e, server)))
+    });
+    let adds = told(fresh.iter().copied());
+    let kept = |c: &Calendar| remote::series_server(&s.mailbox, c.id).is_none_or(|server| keeps.contains(&(server, true)));
+    let takes = |c: &Calendar| kept(c) && room(s, c.id, adds).is_ok() && samples.iter().all(|e| placed(s, (*e).clone(), c.id).is_ok());
     let able: Vec<&Calendar> = s.mailbox.calendars.iter().filter(|c| takes(c)).collect();
     if able.is_empty() {
         return (vec![json!({"id": 0, "name": remote::LOCAL_CALENDAR})], Some(0));
@@ -229,13 +260,10 @@ fn takers(s: &Session, fresh: &[&Event]) -> (Vec<Value>, Option<Id>) {
     (able.iter().map(|c| json!({"id": c.id, "name": c.name})).collect(), chosen)
 }
 
-/// The first and the last day of an event or an all-day one, and how `calendar.get` writes them.
-fn span(e: &Event) -> (String, String) {
-    if e.all_day { (e.start.date.iso(), last_day(e).iso()) } else { (e.start.iso(), e.end.iso()) }
-}
-
-fn last_day(e: &Event) -> Date {
-    last_of(e.start, e.end)
+/// When an event is, from `start` to `end`, as `calendar.get` writes it: an all-day one by its first
+/// and its last day.
+fn span(all_day: bool, (start, end): (DateTime, DateTime)) -> (String, String) {
+    if all_day { (start.date.iso(), last_of(start, end).iso()) } else { (start.iso(), end.iso()) }
 }
 
 /// The last day of what is from `start` to `end`.
@@ -266,44 +294,40 @@ fn read_file(s: &mut Session, v: &Value) -> CmdResult {
     let mut links: HashMap<usize, String> = file.links.into_iter().collect();
     let known = Known::of(s);
     let found = file.events.into_iter().map(|e| tidy_imported(e, &offset_at)).collect();
-    let mut read: Vec<(Event, Here, Option<String>)> = last_versions(found, &offset_at)
+    // (Each with when it first happens: not on a day that a series skips.)
+    let mut read: Vec<(Event, Here, Option<String>, (DateTime, DateTime))> = last_versions(found, &offset_at)
         .into_iter()
         .map(|(index, e)| {
-            let here = known.event(s, &e);
-            (e, here, links.remove(&index))
+            let (here, times) = (known.event(s, &e), e.first_times(&offset_at));
+            (e, here, links.remove(&index), times)
         })
         .collect();
-    read.sort_by_key(|(e, ..)| (e.start, e.end));
+    read.sort_by_key(|(.., times)| *times);
     let (events, tasks) = (read.len(), file.tasks.len());
     let had = file.tasks.iter().filter(|t| known.task(t)).count();
-    let count = |is: fn(&Here) -> bool| read.iter().filter(|(_, here, _)| is(here)).count();
-    let fresh: Vec<&Event> = read.iter().filter(|(_, here, _)| *here == Here::New).map(|(e, ..)| e).collect();
+    let count = |is: fn(&Here) -> bool| read.iter().filter(|(_, here, ..)| is(here)).count();
+    let fresh: Vec<&Event> = read.iter().filter(|(_, here, ..)| *here == Here::New).map(|(e, ..)| e).collect();
     let (calendars, calendar) = takers(s, &fresh);
 
     // The days they span: up to a series' last, when it has one. (No last day is told when one's end
     // wasn't found: it could be any.)
     let mut steps = MAX_STEPS;
-    let ends = |e: &Event| -> Result<Date, EndNotFound> {
-        let until = e.recurrence.as_ref().and_then(|r| r.until);
-        let counted = e.last_counted_day(&offset_at, &mut steps)?.map(|day| {
-            let (start, end) = e.occurrence_times(day, &offset_at);
-            last_of(start, end)
-        });
-        let last = counted.map(|day| until.map_or(day, |until| day.min(until))).or(until);
-        Ok(last_day(e).max(last.unwrap_or(e.start.date)))
+    let ends = |(e, _, _, (start, end)): &(Event, Here, Option<String>, (DateTime, DateTime))| -> Result<Date, EndNotFound> {
+        let (start, end) = e.last_series_day(&offset_at, &mut steps)?.map_or((*start, *end), |day| e.occurrence_times(day, &offset_at));
+        Ok(last_of(start, end))
     };
     let due = || file.tasks.iter().filter_map(|t| t.due.or(t.start));
-    let from = read.iter().map(|(e, ..)| e.start.date).min().or_else(|| due().min());
-    let ends: Result<Vec<Date>, EndNotFound> = read.iter().map(|(e, ..)| e).map(ends).collect();
+    let from = read.iter().map(|(.., (start, _))| start.date).min().or_else(|| due().min());
+    let ends: Result<Vec<Date>, EndNotFound> = read.iter().map(ends).collect();
     let to = ends.ok().and_then(|ends| ends.into_iter().max().or_else(|| due().max()));
 
     // (Of many, the notes aren't shown.)
     let notes = |text: &str| if events + tasks == 1 { cut(text, MAX_NOTES) } else { String::new() };
     let mut items: Vec<Value> = Vec::new();
-    for (e, here, link) in read.iter().take(MAX_ITEMS) {
-        let (start, end) = span(e);
+    for (e, here, link, times) in read.iter().take(MAX_ITEMS) {
+        let (start, end) = span(e.all_day, *times);
         let there = here.id().and_then(|id| s.mailbox.event(id)).map(|have| {
-            let (start, end) = span(have);
+            let (start, end) = span(have.all_day, have.first_times(&offset_at));
             json!({"calendar": have.calendar, "title": have.title, "start": start, "end": end, "allDay": have.all_day})
         });
         items.push(json!({
@@ -322,10 +346,10 @@ fn read_file(s: &mut Session, v: &Value) -> CmdResult {
         }));
     }
     let (conflicts, day) = match read.first().filter(|_| events == 1 && tasks == 0) {
-        Some((e, here, _)) => {
-            let around = Around::of(s, e);
+        Some((_, here, _, times)) => {
+            let around = Around::of(s, *times);
             let itself = |o: &mailcraft_model::Occurrence| here.id() == Some(o.event);
-            (around.listed(s, |o| around.conflicts(o) && !itself(o)), around.day(s, e.start.date, itself))
+            (around.listed(s, |o| around.conflicts(o) && !itself(o)), around.day(s, times.0.date, itself))
         }
         None => (Vec::new(), Vec::new()),
     };

@@ -190,3 +190,46 @@ fn bytes_that_wait_are_bounded_and_what_is_left_out_is_said() {
     a.delivered_waiting.clear();
     assert_eq!(hand(&mut a, "whole.ics", large(70)).0, 1);
 }
+
+/// Each file that can't be read is told, beside what was said of the one before, and one that can is shown.
+#[test]
+fn every_waiting_file_that_cannot_be_read_is_told_and_the_next_is_shown() {
+    let dir = scratch("unread");
+    let good = dir.join("good.ics");
+    std::fs::write(&good, ICS).unwrap();
+    let said = |a: &MailApp| a.status_msg.clone().map(|(said, _)| said).unwrap_or_default();
+    let mut a = app();
+    // (Behind an open dialog.)
+    a.open_from_system(&good.to_string_lossy());
+    let shown = a.dialog.take();
+    assert!(matches!(shown, Some(Dialog::CalendarFile(_))));
+    a.set_dialog(shown);
+    a.open_from_system("/nowhere/one.ics");
+    a.open_from_system("/nowhere/two.ics");
+    let next = dir.join("next.ics");
+    std::fs::write(&next, ICS.replace("handed-1", "handed-2")).unwrap();
+    a.open_from_system(&next.to_string_lossy());
+    // The shown one is imported: that stays said too.
+    let Some(Dialog::CalendarFile(mut file)) = a.dialog.take() else { panic!("no file is shown") };
+    assert!(file.add(&mut a));
+    let imported = said(&a);
+    assert!(!imported.is_empty());
+    super::ask_next(&mut a);
+    assert!(matches!(&a.dialog, Some(Dialog::CalendarFile(file)) if file.is_of(&next.to_string_lossy())));
+    let all = said(&a);
+    assert!(all.starts_with(&imported) && all.contains("one.ics: ") && all.contains("two.ics: "), "{all}");
+    assert_eq!(all.matches(" \u{b7} ").count(), imported.matches(" \u{b7} ").count() + 2, "{all}");
+
+    // One after the other, with nothing open; the same one twice is told once.
+    let mut a = app();
+    for name in ["one", "two", "one"] {
+        a.open_from_system(&format!("/nowhere/{name}.ics"));
+    }
+    let both = said(&a);
+    assert!(both.starts_with("one.ics: ") && both.matches("one.ics: ").count() == 1 && both.contains(" \u{b7} two.ics: "), "{both}");
+    // What was said of something else is not theirs to keep.
+    a.status("Something else");
+    a.open_from_system("/nowhere/three.ics");
+    assert!(said(&a).starts_with("three.ics: "), "{}", said(&a));
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -851,7 +851,7 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
             && ((matches_uid(s, other, &event.uid, invitation.account) && (dav || invitation.instance.is_none())) || (dav && one_of()))
     };
     // What else is on then, in the calendars that are shown.
-    let around = Around::of(s, event);
+    let around = Around::of(s, (event.start, event.end));
     let other = |o: &Occurrence| !itself(o) && s.mailbox.event(o.event).is_some_and(|other| !same_uid(other));
     let conflicts = around.listed(s, |o| around.conflicts(o) && other(o));
     // What ends as it starts, or starts as it ends.

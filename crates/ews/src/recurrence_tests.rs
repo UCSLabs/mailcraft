@@ -257,3 +257,28 @@ fn an_unreadable_end_or_interval_is_not_read_as_another_series() {
     assert_eq!(pattern("<t:DailyRecurrence><t:Interval>0</t:Interval></t:DailyRecurrence>", "2026-10-12"), None);
     assert_eq!(pattern("<t:DailyRecurrence><t:Interval>many</t:Interval></t:DailyRecurrence>", "2026-10-12"), None);
 }
+
+/// What is asked before a series is offered a server's calendar is what its rule is written by.
+#[test]
+fn what_is_kept_is_what_can_be_written() {
+    let first = Date { year: 2026, month: 10, day: 15 };
+    for freq in [Freq::Daily, Freq::Weekly, Freq::Monthly, Freq::Yearly] {
+        for interval in [0, 1, 2, 999, 1_000] {
+            for (by_day, nth) in [
+                (vec![], None),
+                (vec![Weekday::Mon], Some(-1)),
+                (vec![Weekday::Thu, Weekday::Thu], Some(4)),
+                (vec![Weekday::Sun, Weekday::Mon], None),
+                (vec![Weekday::Mon, Weekday::Tue], Some(1)),
+                (vec![], Some(5)),
+            ] {
+                for (count, until) in
+                    [(None, None), (Some(0), None), (Some(999), None), (Some(1_000), None), (Some(10_000), None), (Some(2), Some(first))]
+                {
+                    let rule = Recurrence { freq, interval, by_day: by_day.clone(), nth, count, until, ..Recurrence::default() };
+                    assert_eq!(rule.kept_by(first, SeriesServer::Exchange), recurrence_element(&rule, Some(first)).is_some(), "{rule:?}");
+                }
+            }
+        }
+    }
+}

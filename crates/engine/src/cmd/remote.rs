@@ -1085,6 +1085,16 @@ pub(crate) fn writable_for_new(s: &Session, calendar: Id) -> Result<(), CmdError
     ))
 }
 
+/// The server that would keep a new series in `calendar` by a rule of Outlook's; `None` for a
+/// calendar of the mailbox's own, and for a calendar server's ([`dav_new_fits`]).
+pub(crate) fn series_server(mailbox: &Mailbox, calendar: Id) -> Option<mailcraft_model::SeriesServer> {
+    let c = mailbox.calendar(calendar).filter(|c| !from_dav(mailbox, c))?;
+    match keeper(mailbox, &c.origin)?.kind {
+        mailcraft_model::AccountKind::Exchange => Some(mailcraft_model::SeriesServer::Exchange),
+        _ => Some(mailcraft_model::SeriesServer::Microsoft),
+    }
+}
+
 /// Whether `calendar` is a Microsoft 365 group's, opened by its address (#2353): the account
 /// keeps the group's id with the address.
 pub(crate) fn is_group_calendar(mailbox: &Mailbox, calendar: Id) -> bool {
@@ -2189,7 +2199,7 @@ fn created(
 }
 
 /// Most days of a new series whose skipping the server is told, one by one.
-const MAX_SKIPS_TOLD: usize = 200;
+pub(crate) const MAX_SKIPS_TOLD: usize = 200;
 
 /// A series of the owner's own is on the server now, and skips days here: the server is to
 /// delete each of those occurrences. (Never for a meeting: every one of them would be a

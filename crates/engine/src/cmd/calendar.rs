@@ -21,7 +21,7 @@ mod invitation;
 #[cfg(test)]
 mod invitation_tests;
 pub use from_file::MAX_READ as MAX_CALENDAR_FILE;
-pub(crate) use from_file::{Here, Known, last_versions, placed, room};
+pub(crate) use from_file::{Here, Known, last_versions, placed, room, told};
 pub(crate) use invitation::{merge_answered_copies, same_organizer, tidy_imported};
 mod meeting;
 #[cfg(test)]

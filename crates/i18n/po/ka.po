@@ -26273,6 +26273,12 @@ msgid "This rule can't be kept on the server: {why}. It runs on this computer, w
 msgstr "ამ წესის სერვერზე შენახვა შეუძლებელია: {why}. ის ამ კომპიუტერზე სრულდება, სანამ MailCraft გახსნილია."
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/from_file.rs
+#, fuzzy
+msgid "This series can't go into the server's calendar: it repeats in a way the server has no way of keeping. Keep the series in a calendar on this computer."
+msgstr "ეს სერია ვერ მოთავსდება სერვერის კალენდარში: ის ისე მეორდება, რომ სერვერს მისი შენახვა არ შეუძლია. შეინახეთ სერია ამ კომპიუტერის კალენდარში."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."

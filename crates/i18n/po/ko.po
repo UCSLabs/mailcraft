@@ -26214,6 +26214,12 @@ msgid "This rule can't be kept on the server: {why}. It runs on this computer, w
 msgstr "이 규칙은 서버에서 유지될 수 없습니다: {why}. MailCraft이 열려 있는 동안 이 컴퓨터에서 실행됩니다."
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/from_file.rs
+#, fuzzy
+msgid "This series can't go into the server's calendar: it repeats in a way the server has no way of keeping. Keep the series in a calendar on this computer."
+msgstr "이 시리즈는 서버의 캘린더에 넣을 수 없습니다. 서버가 보관할 수 없는 방식으로 반복됩니다. 시리즈는 이 컴퓨터의 캘린더에 보관하세요."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."

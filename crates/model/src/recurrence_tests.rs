@@ -216,3 +216,34 @@ fn a_counted_daily_rule_on_some_days_goes_on_however_far_its_start_is() {
         }
     }
 }
+
+/// By a last day, as by a count: the one that walking comes to, and none when the work runs out.
+#[test]
+fn the_last_up_to_a_day_is_the_one_that_walking_comes_to() {
+    for start in [d(2020, 2, 29), d(2026, 1, 31), d(2026, 10, 18)] {
+        for rule in rules() {
+            for (skip_short_months, start_counts, week_start) in [(false, false, Weekday::Mon), (true, true, Weekday::Sun)] {
+                let rule = Recurrence { skip_short_months, start_counts, week_start, count: None, ..rule.clone() };
+                for until in [start.add_days(-1), start, start.add_days(1), start.add_days(40), start.add_days(700)] {
+                    let days = rule.dates(start, start, until, &[]);
+                    for skipped in [&[][..], days.get(days.len().saturating_sub(3)..).unwrap(), days.get(1..).unwrap_or_default(), &days] {
+                        let expected = days.iter().rev().find(|day| !skipped.contains(day)).copied();
+                        let last = rule.last_by(start, until, &skipped.iter().copied().collect(), &mut 100_000);
+                        assert_eq!(last, Ok(expected), "{rule:?} from {start:?} to {until:?}, without {skipped:?}");
+                    }
+                }
+            }
+        }
+    }
+    let never = Recurrence { interval: 7, by_day: vec![Weekday::Mon], ..Recurrence::every(Freq::Daily) };
+    assert_eq!(never.last_by(d(2026, 10, 15), d(9999, 12, 31), &HashSet::new(), &mut 100), Err(EndNotFound));
+}
+
+/// More months than are looked at: that is no end.
+#[test]
+fn a_count_past_what_is_looked_at_has_no_end_that_was_found() {
+    let rule = Recurrence { skip_short_months: true, ..Recurrence::every(Freq::Monthly) };
+    let last = |count| rule.last_of(d(2026, 1, 31), count, &HashSet::new(), &mut 1_000_000);
+    assert_eq!(last(30_000), Err(EndNotFound));
+    assert_eq!(last(8), Ok(Some(d(2027, 1, 31))));
+}

@@ -169,14 +169,30 @@ impl Event {
         self.anchor(here).map_or(self.start.date, |anchor| anchor.first.date)
     }
 
-    /// The last day, as [`Event::exceptions`] names them, of a series that ends after a number of
-    /// occurrences: the last that it doesn't skip, by [`Recurrence::last_of`]. `None` for one that
-    /// doesn't end so, or skips them all.
-    pub fn last_counted_day(&self, here: OffsetAt, steps: &mut i64) -> Result<Option<Date>, EndNotFound> {
-        let Some((rule, count)) = self.recurrence.as_ref().and_then(|rule| Some((rule, rule.count?))) else { return Ok(None) };
+    /// The last day, as [`Event::exceptions`] names them, of a series that ends: the last that it
+    /// doesn't skip, by [`Recurrence::last_of`] and [`Recurrence::last_by`]. `None` for one that
+    /// doesn't end, or skips them all.
+    pub fn last_series_day(&self, here: OffsetAt, steps: &mut i64) -> Result<Option<Date>, EndNotFound> {
+        let Some(rule) = &self.recurrence else { return Ok(None) };
         let (first, shift) = self.anchor(here).map_or((self.start.date, 0), |anchor| (anchor.first.date, anchor.shift));
         let skipped: HashSet<Date> = self.exceptions.iter().map(|day| day.add_days(-shift)).collect();
-        Ok(rule.last_of(first, count, &skipped, steps)?.map(|day| day.add_days(shift)))
+        let counted = match rule.count {
+            Some(count) => rule.last_of(first, count, &skipped, steps)?,
+            None => None,
+        };
+        let last = match rule.until {
+            Some(until) if rule.count.is_none() || counted.is_some_and(|day| day > until) => rule.last_by(first, until, &skipped, steps)?,
+            _ => counted,
+        };
+        Ok(last.map(|day| day.add_days(shift)))
+    }
+
+    /// When the event first happens, by the clock here: as it starts, or for a series that skips the
+    /// day it starts on, on the first after that it doesn't (looked for over a year).
+    pub fn first_times(&self, here: OffsetAt) -> (DateTime, DateTime) {
+        let day = self.start.date;
+        let later = (self.recurrence.is_some() && self.exceptions.contains(&day)).then(|| self.occurrences_in(day, day.add_days(400), here));
+        later.and_then(|days| days.first().map(|first| (first.start, first.end))).unwrap_or((self.start, self.end))
     }
 
     /// When the event starts and ends as instants, for a timed event shown in a calendar whose

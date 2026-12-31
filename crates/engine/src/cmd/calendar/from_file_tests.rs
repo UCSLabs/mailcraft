@@ -55,8 +55,16 @@ fn local_calendar(s: &mut Session, name: &str) -> Id {
 
 /// With a Microsoft account whose calendars are `calendars` (name, may be changed).
 fn with_server(calendars: &[(&str, bool)]) -> (Session, Id) {
+    with_account(json!({"email": "ada@example.org", "kind": "microsoft", "provider": "microsoft", "tenant": "organizations"}), calendars)
+}
+
+/// The same with an Exchange server's account.
+fn with_exchange(calendars: &[(&str, bool)]) -> (Session, Id) {
+    with_account(json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": "https://mail.example.org/EWS/Exchange.asmx"}}), calendars)
+}
+
+fn with_account(account: Value, calendars: &[(&str, bool)]) -> (Session, Id) {
     let mut s = session();
-    let account = json!({"email": "ada@example.org", "kind": "microsoft", "provider": "microsoft", "tenant": "organizations"});
     let account = run(&mut s, "account.add", account)["id"].as_u64().unwrap();
     let calendars = calendars.iter().enumerate().map(|(n, (name, edit))| RemoteCalendar {
         id: format!("c-{n}"),
@@ -467,5 +475,122 @@ fn a_changed_day_goes_to_a_server_beside_its_series() {
             let club = titled(&s, "Club");
             assert_eq!(club[0].exceptions, [mailcraft_time::Date::parse_iso("2026-10-22").unwrap()], "on a server: {server}");
         }
+    }
+}
+
+/// A series that is skipped on its last days ends on the last that happens, and on the last day of that.
+#[test]
+fn a_series_that_ends_by_a_day_spans_the_days_to_its_last() {
+    let mut s = session();
+    let mut to = |lines: &str| read(&mut s, &file(&[&event("a", "Club", lines)]))["to"].as_str().map(str::to_string);
+    let two_days = "DTSTART;VALUE=DATE:20261015\r\nDTEND;VALUE=DATE:20261017\r\nRRULE:FREQ=WEEKLY;UNTIL=20261105";
+    assert_eq!(to(two_days).as_deref(), Some("2026-11-06"));
+    assert_eq!(to(&format!("{EVENING}\r\nRRULE:FREQ=WEEKLY;UNTIL=20261110")).as_deref(), Some("2026-11-05"));
+    assert_eq!(to(&format!("{EVENING}\r\nRRULE:FREQ=WEEKLY;UNTIL=20261110\r\nEXDATE:20261105T183000Z")).as_deref(), Some("2026-10-29"));
+    assert_eq!(to("DTSTART:20261015T230000Z\r\nDTEND:20261016T010000Z\r\nRRULE:FREQ=DAILY;UNTIL=20261020").as_deref(), Some("2026-10-21"));
+    // Months without the 31st, and a last day by the clock of another zone.
+    assert_eq!(to("DTSTART:20260131T100000Z\r\nRRULE:FREQ=MONTHLY;UNTIL=20260730T000000Z").as_deref(), Some("2026-05-31"));
+    let evening = "DTSTART;TZID=America/New_York:20261015T220000\r\nDTEND;TZID=America/New_York:20261015T223000";
+    assert_eq!(to(&format!("{evening}\r\nRRULE:FREQ=WEEKLY;BYDAY=TH;UNTIL=20261028T000000Z")).as_deref(), Some("2026-10-23"));
+}
+
+/// No last day is told that wasn't reached.
+#[test]
+fn an_end_too_far_to_look_for_is_not_told() {
+    let mut s = session();
+    let said = read(&mut s, &file(&[&event("a", "Club", "DTSTART:20260131T100000Z\r\nRRULE:FREQ=MONTHLY;COUNT=30000")]));
+    assert!(said["to"].is_null() && said["from"].as_str() == Some("2026-01-31"), "{said}");
+}
+
+/// A series whose first day is taken out is told by the first day that it has, and by what is on then.
+#[test]
+fn a_series_is_told_by_the_first_day_it_happens_on() {
+    let mut s = session();
+    run(&mut s, "calendar.new", json!({"title": "Choir", "start": "2026-10-15T18:00", "end": "2026-10-15T19:00"}));
+    run(&mut s, "calendar.new", json!({"title": "Supper", "start": "2026-10-22T18:00", "end": "2026-10-22T19:00"}));
+    let club = event("a", "Club", &format!("{EVENING}\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\nEXDATE:20261015T183000Z"));
+    let said = read(&mut s, &file(&[&club]));
+    assert_eq!((said["from"].as_str(), said["items"][0]["start"].as_str()), (Some("2026-10-22"), Some("2026-10-22T18:30:00")), "{said}");
+    assert_eq!(said["conflicts"].as_array().unwrap().iter().map(|o| o["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Supper"]);
+    // And among others it has the place of that day.
+    let said = read(&mut s, &file(&[&club, &event("b", "Fair", "DTSTART:20261018T100000Z\r\nDTEND:20261018T110000Z")]));
+    let titles: Vec<&str> = said["items"].as_array().unwrap().iter().map(|item| item["title"].as_str().unwrap()).collect();
+    assert_eq!((said["from"].as_str(), titles), (Some("2026-10-18"), vec!["Fair", "Club"]));
+}
+
+/// What a server would refuse once it is sent is refused before, and its calendar isn't offered.
+#[test]
+fn a_series_that_a_server_has_no_way_of_keeping_does_not_go_there() {
+    let skipping = |days: i64| {
+        let from = Date::parse_iso("2026-10-16").unwrap();
+        let skipped: String = (0..days).map(|n| format!("\r\nEXDATE:{}T183000Z", from.add_days(n).iso().replace('-', ""))).collect();
+        format!("{EVENING}\r\nRRULE:FREQ=DAILY{skipped}")
+    };
+    let weekly = format!("{EVENING}\r\nRRULE:FREQ=WEEKLY");
+    let cases = [
+        (weekly.clone(), true, true),
+        // The 31st, passed over in the months that lack it; the fifth Thursday; and too far apart.
+        ("DTSTART:20260131T100000Z\r\nRRULE:FREQ=MONTHLY".into(), false, false),
+        ("DTSTART:20261029T100000Z\r\nRRULE:FREQ=MONTHLY;BYDAY=5TH".into(), false, false),
+        (format!("{EVENING}\r\nRRULE:FREQ=DAILY;INTERVAL=1000"), false, false),
+        // Each server has a most of its own, and says the years its own way.
+        (format!("{EVENING}\r\nRRULE:FREQ=DAILY;COUNT=2000"), true, false),
+        (format!("{EVENING}\r\nRRULE:FREQ=DAILY;COUNT=20000"), false, false),
+        (format!("{EVENING}\r\nRRULE:FREQ=YEARLY;INTERVAL=2"), true, false),
+        // By the clock of a zone that neither has a name for.
+        ("DTSTART;TZID=\"UTC+05:30\":20261015T183000\r\nDTEND;TZID=\"UTC+05:30\":20261015T203000\r\nRRULE:FREQ=WEEKLY".into(), false, false),
+        // As many days skipped as a server is told of, and one more.
+        (skipping(200), true, true),
+        (skipping(201), false, false),
+    ];
+    let main = &[("Calendar", true)][..];
+    for (lines, microsoft, exchange) in cases {
+        for ((mut s, _), kept) in [(with_server(main), microsoft), (with_exchange(main), exchange)] {
+            let calendar = named(&s, "Calendar");
+            // (It isn't the first of the series in the file.)
+            let text = file(&[&event("a", "Quiz", &weekly), &event("b", "Club", &lines)]);
+            let said = read(&mut s, &text);
+            assert_eq!(offered(&said).contains(&calendar), kept, "{lines}: {said}");
+            let done = import(&mut s, &text, Some(calendar));
+            assert_eq!(done.is_ok(), kept, "{lines}: {done:?}");
+            if let Err(why) = done {
+                assert!(why.contains("it repeats in a way the server has no way of keeping"), "{why}");
+                assert!(s.mailbox.events.is_empty() && s.mailbox.event_changes.is_empty(), "{lines}");
+            }
+        }
+    }
+}
+
+/// An appointment that happens once is an instant: one in a zone that an Exchange server has no name
+/// for goes there without the zone, which would have it refused.
+#[test]
+fn an_appointment_in_a_nameless_zone_goes_to_an_exchange_server_without_it() {
+    let lines = "DTSTART;TZID=\"UTC+05:30\":20261015T183000\r\nDTEND;TZID=\"UTC+05:30\":20261015T203000";
+    let paris = "DTSTART;TZID=Europe/Paris:20261015T183000\r\nDTEND;TZID=Europe/Paris:20261015T203000";
+    let (mut s, _) = with_exchange(&[("Calendar", true)]);
+    let calendar = named(&s, "Calendar");
+    import(&mut s, &file(&[&event("a", "Call", lines), &event("b", "Lunch", paris)]), Some(calendar)).unwrap();
+    let (call, lunch) = (titled(&s, "Call").remove(0), titled(&s, "Lunch").remove(0));
+    assert_eq!((call.start_zone.as_str(), call.start.iso().as_str()), ("", "2026-10-15T13:00:00"));
+    assert_eq!(lunch.start_zone, "Europe/Paris");
+}
+
+/// The days a series skips are told to its server one by one, and each needs its room.
+#[test]
+fn there_is_room_for_the_days_that_are_skipped_or_nothing_goes() {
+    let from = Date::parse_iso("2026-10-16").unwrap();
+    let skipped: String = (0..190).map(|n| format!("\r\nEXDATE:{}T183000Z", from.add_days(n).iso().replace('-', ""))).collect();
+    let series = |many: usize| {
+        file(&[&(0..many)
+            .map(|n| event(&format!("c{n}"), &format!("Club {n}"), &format!("{EVENING}\r\nRRULE:FREQ=DAILY{skipped}")))
+            .collect::<String>()])
+    };
+    for (many, fits) in [(20, true), (30, false)] {
+        let (mut s, _) = with_server(&[("Calendar", true)]);
+        let calendar = named(&s, "Calendar");
+        let text = series(many);
+        assert_eq!(offered(&read(&mut s, &text)).contains(&calendar), fits, "{many}");
+        assert_eq!(import(&mut s, &text, Some(calendar)).is_ok(), fits, "{many}");
+        assert_eq!(s.mailbox.events.len(), if fits { many } else { 0 });
     }
 }

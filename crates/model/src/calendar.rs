@@ -634,7 +634,7 @@ impl Recurrence {
         let mut previous: Option<Date> = None;
         for p in 0..MAX_STEPS {
             if left == 0 {
-                break;
+                return Ok(last);
             }
             if *steps <= 0 {
                 return Err(EndNotFound);
@@ -643,7 +643,7 @@ impl Recurrence {
             let period = self.period(start, p);
             // (The calendar ends at year 9999.)
             if period.first().zip(previous).is_some_and(|(first, previous)| *first <= previous) {
-                break;
+                return Ok(last);
             }
             previous = period.last().copied().or(previous);
             for day in period.into_iter().filter(|day| *day >= start) {
@@ -654,7 +654,34 @@ impl Recurrence {
                 last = Some(day).filter(|day| !skipped.contains(day)).or(last);
             }
         }
-        Ok(last)
+        if left == 0 { Ok(last) } else { Err(EndNotFound) }
+    }
+
+    /// The last day up to `until` of a series that starts on `start`, whatever ends it, that it
+    /// doesn't skip (`skipped`), if there is one: looked for from `until` back. `steps` is how many
+    /// days, weeks, months or years may still be looked at, as for [`Recurrence::last_of`].
+    pub fn last_by(&self, start: Date, until: Date, skipped: &HashSet<Date>, steps: &mut i64) -> Result<Option<Date>, EndNotFound> {
+        if until < start {
+            return Ok(None);
+        }
+        let period = match self.freq {
+            Freq::Daily => start.days_until(until),
+            Freq::Weekly => start.start_of_week(self.week_start).days_until(until) / 7,
+            Freq::Monthly => (i64::from(until.year) - i64::from(start.year)) * 12 + i64::from(until.month) - i64::from(start.month),
+            Freq::Yearly => i64::from(until.year) - i64::from(start.year),
+        };
+        let happens = |day: &Date| *day >= start && *day <= until && !skipped.contains(day);
+        for p in (0..=period / self.step()).rev() {
+            if *steps <= 0 {
+                return Err(EndNotFound);
+            }
+            *steps -= 1;
+            if let Some(day) = self.period(start, p).into_iter().rev().find(happens) {
+                return Ok(Some(day));
+            }
+        }
+        // The start that the rule doesn't name comes before all its days.
+        Ok(Some(start).filter(|day| self.start_counts && happens(day)))
     }
 
     /// The `n`th day (the first is 1) of a series that starts on `start`, those it skips counted,
