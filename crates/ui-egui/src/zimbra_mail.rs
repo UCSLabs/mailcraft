@@ -350,7 +350,7 @@ impl MailApp {
                 .filter(|(whose, _, _)| *whose == account)
                 .is_some_and(|(_, _, before)| self.session.mailbox.account(account).is_some_and(|after| trust_is_its_own(before, after)));
             if its_own && let Some(brought) = self.zimbra_trust.as_ref().and_then(|(_, slot, _)| slot.lock().ok().and_then(|mut t| t.take())) {
-                log::info!("zimbra, account {account}: trusted device kept (device id length {})", brought.1.len());
+                log::debug!("zimbra, account {account}: trusted device kept (device id length {})", brought.1.len());
                 let kept = trust_text(&brought.0, &brought.1);
                 self.remember("trust", account, kept.as_str());
             }

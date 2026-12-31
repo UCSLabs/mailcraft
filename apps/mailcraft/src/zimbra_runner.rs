@@ -204,7 +204,7 @@ pub(crate) fn run_mail(job: ZimbraJob, wake: &egui::Context) -> Receiver<ZimbraM
             {
                 *slot = Some((mailcraft_model::secret::Secret::new(token.expose()), brought.lifetime));
             }
-            log::info!(
+            log::debug!(
                 "zimbra sign-in, account {account}: sent trusted token: {sent_trusted}, device id length sent: {sent_device}, kept session used: {}, answer brought trusted token: {}, device id length brought: {}",
                 brought.kept_session,
                 brought.token.is_some(),
@@ -237,7 +237,7 @@ pub(crate) fn run_revoke(job: ZimbraRevokeJob) {
             log::warn!("a Zimbra account's trusted device could not be given back");
             return;
         }
-        log::info!(
+        log::debug!(
             "zimbra revoke: trusted token length {}, device id length {}, password present: {}",
             trusted.0.as_str().len(),
             trusted.1.len(),
@@ -291,7 +291,7 @@ pub(crate) fn run_fetch(job: ZimbraFetchJob, wake: &egui::Context) -> Receiver<G
             {
                 *slot = Some((mailcraft_model::secret::Secret::new(token.expose()), brought.lifetime));
             }
-            log::info!(
+            log::debug!(
                 "zimbra sign-in, account {account}: sent trusted token: {sent_trusted}, device id length sent: {sent_device}, kept session used: {}, answer brought trusted token: {}, device id length brought: {}",
                 brought.kept_session,
                 brought.token.is_some(),
