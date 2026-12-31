@@ -459,9 +459,12 @@ impl Walk {
     fn take_stream(&mut self) {
         let Some((at, stream)) = self.stream.take() else { return };
         // Text without formatting is shown when the message has none of its own, or the same.
-        let words = |t: &Option<String>| t.as_deref().unwrap_or_default().split_whitespace().map(str::to_string).collect::<Vec<_>>();
-        let (own, inside) = (words(&self.text), words(&self.tnef_text));
-        let mut shown = !stream.rich && (inside.is_empty() || own == inside || (own.is_empty() && self.html.is_none()));
+        let shows_text = || {
+            let own = self.text.as_deref().unwrap_or_default();
+            let inside = self.tnef_text.as_deref().unwrap_or_default();
+            inside.trim().is_empty() || (own.trim().is_empty() && self.html.is_none()) || own.split_whitespace().eq(inside.split_whitespace())
+        };
+        let mut shown = !stream.rich && shows_text();
         if self.html.is_none()
             && let Some(mut html) = stream.html
         {
