@@ -142,11 +142,39 @@ pub fn send_with(request: &Request<'_>, patience: Duration) -> Result<Response, 
     let patience = patience.min(MOST_PATIENCE);
     let http_request =
         HttpRequest { method: request.method, headers: request.fields, body: Some(request.body), patience, max_body: request.max_response };
+    sent(&url, pin, request.older_encryption, |tls| http::request_with(&url, &http_request, tls))
+}
+
+/// [`send_with`] for an answer whose caller may stop waiting for it (a message downloaded whole). While it is
+/// waited for, `stop` is looked at a few times a second, and once it says so the call ends
+/// ([`is_stopped`]) and the connection is closed, whatever of the answer had come. (Connecting and
+/// the TLS handshake are not watched: a stop then is heard once they are over.)
+///
+/// `ready` is asked once, when the connection is made and before the request goes, and may wait there
+/// (for its turn, when only so many such answers are to come at once): the time the answer has begins
+/// after it. When it says no, nothing is sent and the call ends as one stopped.
+pub fn send_heard(request: &Request<'_>, patience: Duration, ready: &dyn Fn() -> bool, stop: &dyn Fn() -> bool) -> Result<Response, NetError> {
+    let url = Url::parse(request.url)?;
+    let pin = pin_of(request.trusted)?;
+    let patience = patience.min(MOST_PATIENCE);
+    let http_request =
+        HttpRequest { method: request.method, headers: request.fields, body: Some(request.body), patience, max_body: request.max_response };
+    sent(&url, pin, request.older_encryption, |tls| http::request_heard(&url, &http_request, tls, ready, stop))
+}
+
+/// What `ask` answers, given the TLS settings for `url` with the certificate `pin` trusted, and older
+/// encryption used when `older_encryption` says so (none for a connection within this machine).
+fn sent(
+    url: &Url,
+    pin: Option<[u8; 32]>,
+    older_encryption: OlderEncryption,
+    ask: impl FnOnce(Option<crate::transport::Tls>) -> Result<http::Reply, NetError>,
+) -> Result<Response, NetError> {
     if !url.secure {
-        return http::request(&url, &http_request).map(response);
+        return ask(None).map(response);
     }
-    let (tls, verifier) = settings(&url, pin, request.older_encryption)?;
-    match http::request_with(&url, &http_request, Some(tls)) {
+    let (tls, verifier) = settings(url, pin, older_encryption)?;
+    match ask(Some(tls)) {
         Ok(reply) => Ok(response(reply)),
         // A handshake that stopped at the certificate says which, and why; any other failure is the usual one.
         Err(error @ NetError::Tls { .. }) => Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem)))),
@@ -237,13 +265,35 @@ impl Connection {
     /// [`Request::trusted`] and [`Request::older_encryption`] are not used (the connection was
     /// made with them).
     pub fn send(&mut self, request: &Request<'_>) -> Result<Response, NetError> {
-        self.send_within(request, PATIENCE)
+        self.asked(request, PATIENCE, |stream, url, request| http::exchange(stream, url, request, true))
     }
 
     /// [`Connection::send`], with `patience` (at most [`MOST_PATIENCE`]) for the whole answer in
-    /// place of the usual 30 seconds, as [`send_with`] has it. A server that says nothing for 30
-    /// seconds is still given up on.
-    pub fn send_within(&mut self, request: &Request<'_>, patience: Duration) -> Result<Response, NetError> {
+    /// place of the usual 30 seconds, and `ready` and `stop` as [`send_heard`] has them. A server that
+    /// says nothing for 30 seconds is still given up on. A connection stopped so is not open any more
+    /// ([`Connection::is_open`]).
+    pub fn send_heard(
+        &mut self,
+        request: &Request<'_>,
+        patience: Duration,
+        ready: &dyn Fn() -> bool,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Response, NetError> {
+        let answer = self.asked(request, patience, |stream, url, request| http::exchange_heard(stream, url, request, true, PATIENCE, ready, stop));
+        // (Any request after it waits as usual again.)
+        if self.open {
+            self.open = self.stream.wait_for(PATIENCE).is_ok();
+        }
+        answer
+    }
+
+    /// One request and its answer, as `exchange` makes them.
+    fn asked(
+        &mut self,
+        request: &Request<'_>,
+        patience: Duration,
+        exchange: impl FnOnce(&mut crate::transport::Stream<'static>, &Url, &HttpRequest<'_>) -> Result<(http::Reply, bool), NetError>,
+    ) -> Result<Response, NetError> {
         if !self.open {
             return Err(http::closed());
         }
@@ -260,7 +310,7 @@ impl Connection {
         };
         // Whatever goes wrong, the connection is not used again.
         self.open = false;
-        let (reply, reusable) = http::exchange(&mut self.stream, &url, &http_request, true)?;
+        let (reply, reusable) = exchange(&mut self.stream, &url, &http_request)?;
         self.open = reusable;
         Ok(response(reply))
     }
@@ -388,7 +438,8 @@ pub fn listen(request: &Request<'_>, within: Duration, stop: &dyn Fn() -> bool) 
     Ok((response(head), Listening { flow }))
 }
 
-/// Whether an error of [`listen`] or [`Listening::next`] says that its `stop` ended it.
+/// Whether an error of [`send_heard`], [`Connection::send_heard`], [`listen`] or [`Listening::next`]
+/// says that its `stop` ended it.
 pub fn is_stopped(error: &NetError) -> bool {
     http::listen::is_stopped(error)
 }

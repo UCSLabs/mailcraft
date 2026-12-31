@@ -9,7 +9,6 @@
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -138,22 +137,21 @@ pub(super) fn reconnect(address: &SocketAddr, deadline: Instant) -> Option<TcpSt
 }
 
 /// Whether the server at `address`, which refused rustls twice, offers the system's TLS only older
-/// encryption: it gets as far as the certificate, and the suite it chose, of all the system's, is
-/// one rustls leaves out (and AES still). A new connection, by `deadline`, stopped at the certificate whatever it
-/// is and dropped; nothing of the owner's goes over it.
-pub(super) fn offers_only_older(address: &SocketAddr, host: &str, deadline: Instant, io: Duration) -> bool {
+/// encryption: a handshake on a new connection, by `deadline`, comes to its end, with a certificate
+/// `verifier` takes for `host`, and the suite the server chose, of all the system's, is one rustls
+/// leaves out (and AES still). Anything less is no evidence (#2934 review): whoever sits on the
+/// network can answer with a suite and a certificate of their own, or show the server's, but can't
+/// end the handshake without its key. The connection is dropped then; nothing of the owner's goes
+/// over it.
+pub(super) fn offers_only_older(address: &SocketAddr, host: &str, verifier: Arc<dyn ServerCertVerifier>, deadline: Instant, io: Duration) -> bool {
+    let Ok(name) = ServerName::try_from(host.to_string()) else { return false };
     let Some(probe) = reconnect(address, deadline) else { return false };
-    let reached = Arc::new(AtomicBool::new(false));
-    let seen = reached.clone();
     let answer = Arc::new(Mutex::new(Vec::new()));
     let mut within = Within::new(probe, Some(deadline), io);
     within.answer = Some(answer.clone());
-    let _ = handshake(within, host, move |_| {
-        seen.store(true, Ordering::Relaxed);
-        Err(std::io::Error::other("only a look"))
-    });
+    let ended = handshake(within, host, move |shown| checked(verifier.as_ref(), &name, &shown)).is_ok();
     let answer = answer.lock().unwrap_or_else(|e| e.into_inner());
-    reached.load(Ordering::Relaxed) && suite_chosen(&answer).is_some_and(|suite| older_but_aes(suite) && !spoken_by_rustls(suite))
+    ended && suite_chosen(&answer).is_some_and(|suite| older_but_aes(suite) && !spoken_by_rustls(suite))
 }
 
 /// The handshake itself, the certificate decided by `check` (Schannel's own verdict is not used).

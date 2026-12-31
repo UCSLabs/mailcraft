@@ -326,6 +326,16 @@ impl SealedListing {
     }
 }
 
+/// The HTML signature a message was written with, and where it was put ([`Message::signature`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct KeptSignature {
+    /// As its owner wrote it.
+    pub html: String,
+    /// Where it starts in the body, HTML or plain text: the bytes before it, CRs not counted.
+    pub at: usize,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Message {
@@ -401,6 +411,11 @@ pub struct Message {
     /// was carried, even after a restart. Never a MIME header, and never set from mail that comes in.
     #[serde(skip_serializing_if = "is_false")]
     pub agent_started: bool,
+    /// Those of a draft's `cc` that its account's Always Cc put there (#1996), so that a change of
+    /// From takes them away after it is opened again too. Never a MIME header, and never set from
+    /// mail that comes in.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub always_cc: Vec<crate::Address>,
     pub pinned: bool,
     /// Its snooze (#949): when it comes back and where it came from; once it has come back, the
     /// mark it wears until opened. `None` for a message never snoozed.
@@ -694,6 +709,12 @@ pub struct Message {
     /// False for mail Send didn't queue.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub unsigned_at_send: bool,
+    /// The HTML signature it was written with, for a draft in plain text and a message waiting to be
+    /// sent, whose bodies don't say it (#1652): opened to be written again, it has its signature.
+    /// Read here alone: written to no message and given to no server. Gone once the message is
+    /// filed as sent.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub signature: Option<Box<KeptSignature>>,
     /// Encrypt (#30 R16a), as the owner set it for this message: `None` while they haven't, and
     /// the account's Encrypt when every recipient has a key holds. A reply to an Encrypted message
     /// is begun with it on. Kept with a draft.
@@ -934,6 +955,13 @@ impl Message {
     pub fn set_held(&mut self, reason: String, unsent: bool) {
         self.held = reason;
         self.held_unsent = unsent;
+    }
+
+    /// It has been sent: no draft any more, nor anything kept to write it again with.
+    pub fn no_longer_draft(&mut self) {
+        self.draft = false;
+        self.server_draft = None;
+        self.signature = None;
     }
 
     /// Take this message out of its hold: the reason and the "nothing went" fact go together
@@ -1328,18 +1356,20 @@ impl Message {
 
 /// Strip reply and forward prefixes (`Re:`, `RE:`, `Fw:`, `Fwd:`, `Re[2]:`; German `AW:`, `WG:`;
 /// Spanish `RV:`; Italian `R:`, `I:`; French `TR :`; Dutch `Antw:`, `Doorst:`; Slovenian `Odg:`,
-/// `Posl:`), however many there are.
+/// `Posl:`; Finnish `VS:`, `VL:`), however many there are.
 pub fn normalize_subject(subject: &str) -> String {
     topic_of(subject).to_string()
 }
 
 /// [`normalize_subject`] as a part of `subject`, without a copy.
 pub(crate) fn topic_of(subject: &str) -> &str {
-    const PREFIXES: [&str; 15] = ["re", "fw", "fwd", "aw", "wg", "sv", "vs", "tr", "rv", "r", "i", "antw", "doorst", "odg", "posl"];
+    const PREFIXES: [&str; 16] = ["re", "fw", "fwd", "aw", "wg", "sv", "vs", "vl", "tr", "rv", "r", "i", "antw", "doorst", "odg", "posl"];
     let mut s = subject.trim();
     while let Some((prefix, rest)) = s.split_once(':') {
         let p = prefix.trim().split('[').next().unwrap_or("").trim();
-        if PREFIXES.iter().any(|x| p.eq_ignore_ascii_case(x)) {
+        // A subject that is only `VL:` keeps it, as before `VL:` was a prefix: an empty topic
+        // threads with nothing.
+        if PREFIXES.iter().any(|x| p.eq_ignore_ascii_case(x)) && !(p.eq_ignore_ascii_case("vl") && rest.trim().is_empty()) {
             s = rest.trim();
         } else {
             break;
@@ -1370,6 +1400,9 @@ mod tests {
         assert_eq!(normalize_subject("R: I: Pranzo"), "Pranzo");
         assert_eq!(normalize_subject("Antw: Doorst: Lunch"), "Lunch");
         assert_eq!(normalize_subject("Odg: Posl: Kosilo"), "Kosilo");
+        assert_eq!(normalize_subject("VS: VL: Lounas"), "Lounas");
+        assert_eq!(normalize_subject("VL:"), "VL:");
+        assert_eq!(normalize_subject("Re: VL:"), "VL:");
         assert_eq!(normalize_subject("Ristorante: Pranzo"), "Ristorante: Pranzo");
     }
 

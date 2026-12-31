@@ -329,6 +329,9 @@ fn a_certificate_that_is_not_for_servers_is_refused_even_when_pinned() {
 #[path = "https_held_tests.rs"]
 mod held;
 
+#[path = "https_stop_tests.rs"]
+mod stop;
+
 #[test]
 fn a_calendar_server_s_dav_and_etag_headers_come_back_as_classes() {
     let answer =
@@ -544,7 +547,7 @@ fn a_handshake_that_pauses_for_longer_than_one_wait_still_succeeds() {
     let port = hesitant(config, Duration::from_millis(800));
     let url = format!("https://localhost:{port}/events");
     let request =
-        Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted, older_encryption: OlderEncryption::Never };
+        Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, older_encryption: OlderEncryption::Never, trusted: &trusted };
     let (head, _body) = listen(&request, Duration::from_secs(10), &|| false).unwrap();
     assert_eq!(head.status, 200);
 }

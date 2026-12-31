@@ -14,7 +14,7 @@ use super::{
     write_all,
 };
 use crate::NetError;
-use crate::transport::{Stream, Tls};
+use crate::transport::Stream;
 
 /// A connection read with [`Stream::read_watched`], and written the same way: every read and write ends
 /// once `go_on` says no, also in the middle of a TLS record that comes a byte at a time, and nothing is
@@ -116,7 +116,7 @@ pub(crate) struct Flow {
 /// The name lookup, the TCP connect and the handshake run on a thread of their own, which holds
 /// nothing of the caller's and may outlive the call: a name lookup, or a connect to one address,
 /// that is under way isn't cut short. Nothing is begun after it.
-pub(crate) fn connect(url: &Url, tls: Option<Tls>, until: Instant, stop: &dyn Fn() -> bool) -> Result<Stream<'static>, NetError> {
+pub(crate) fn connect(url: &Url, tls: Option<crate::transport::Tls>, until: Instant, stop: &dyn Fn() -> bool) -> Result<Stream<'static>, NetError> {
     let abort = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
     let (own, flag) = (url.clone(), abort.clone());

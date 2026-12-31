@@ -27,7 +27,7 @@ use mailcraft_i18n::{Text, said};
 /// How long connecting may take, over all of a server's addresses.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long one read or write may take, so a dead server can't hang the thread.
-const IO_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const IO_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long a command and its answer may take when nothing much moves...
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(300);
 /// ...and how many bytes have to move for it to be given another second: a large message over a
@@ -262,6 +262,28 @@ impl<'a> Stream<'a> {
                 }
             },
         }
+    }
+
+    /// The next command begins now, however long the connection has stood ready for it.
+    pub(crate) fn begin(&mut self) {
+        (self.since, self.moved) = (Instant::now(), 0);
+    }
+
+    /// Have a read give up after `poll` of silence from now on, for an answer read with
+    /// [`Stream::read_heard`]: writes, and the time a command has, are as they were.
+    /// ([`Stream::wait_for`] puts the reads back.)
+    pub(crate) fn look_every(&mut self, poll: Duration) -> std::io::Result<()> {
+        let tcp = self.io.tcp();
+        tcp.set_read_timeout(Some(poll.max(Duration::from_millis(1))))
+    }
+
+    /// [`Stream::read_watched`] for the answer of an ordinary command: like any other read of one it
+    /// has the time the command has, and what it brings is counted in.
+    pub(crate) fn read_heard(&mut self, buf: &mut [u8], go_on: &mut dyn FnMut() -> bool) -> std::io::Result<usize> {
+        self.before(false)?;
+        let n = self.read_watched(buf, go_on)?;
+        self.moved = self.moved.saturating_add(n as u64);
+        Ok(n)
     }
 
     /// The DER of the certificate the server showed first (its end-entity certificate), on an
@@ -522,8 +544,8 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
 /// about older encryption for this connection alone.
 ///
 /// With `abort`, the handshake is given up (an error) soon after it is set, and a wait that runs out
-/// is not the end of it: only `handshake` is. (The system's TLS ends by `handshake` alone: what can
-/// be stopped, a JMAP account's event stream, never uses older encryption.)
+/// is not the end of it: only `handshake` is. (One the system's TLS makes ends by `handshake` alone;
+/// none is begun once `abort` is set.)
 fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration, abort: Option<&AtomicBool>) -> Result<Stream<'a>, NetError> {
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
     // Shake hands now, so that a bad certificate is reported as one, and within a time limit: no
@@ -541,7 +563,7 @@ fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration,
         };
         return match shake(tcp, host, agreed.config.clone(), deadline, io, abort) {
             Ok(stream) => Ok(stream),
-            Err(Stopped::Handshake(e)) if older_encryption_failure(&e) => {
+            Err(Stopped::Handshake(e)) if older_encryption_failure(&e) && !aborted(abort) => {
                 REFUSED.note(address, Instant::now());
                 let again = system_tls::reconnect(&address, deadline).ok_or_else(|| failed(handshake_problem(&e)))?;
                 system_tls::secure(again, host, agreed.verifier.clone(), deadline, io)
@@ -552,7 +574,7 @@ fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration,
     }
     // (Asked only where the owner could be: anything else stays a TLS error, and is not tried again.)
     #[cfg(windows)]
-    let could_ask = tls.as_ref().filter(|own| own.older == OlderEncryption::Ask).and(tcp.peer_addr().ok());
+    let could_ask = tls.as_ref().filter(|own| own.older == OlderEncryption::Ask).and_then(|own| Some((tcp.peer_addr().ok()?, own.verifier.clone())));
     let config = match tls {
         Some(own) => own.config,
         // (The system's own words, as it said them.)
@@ -566,16 +588,16 @@ fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration,
     // It may be a server that offers only older encryption, which the system's TLS can still speak:
     // not used until the owner agrees (`NetError::OlderEncryption`), nor asked about for one closed
     // connection (#2934 review). The usual way is tried once more, on a connection of its own; only
-    // a server that refuses that too, and then answers the system's TLS with a suite rustls leaves
-    // out, offers nothing newer. All of it within what is left of the handshake's time.
+    // a server that refuses that too, and then ends a handshake with the system's TLS, its certificate
+    // checked, in a suite rustls leaves out, offers nothing newer. All of it within what is left of the handshake's time.
     #[cfg(windows)]
-    if let Some(address) = could_ask.filter(|_| older_encryption_failure(&stopped))
+    if let Some((address, verifier)) = could_ask.filter(|_| older_encryption_failure(&stopped) && !aborted(abort))
         && let Some(again) = system_tls::reconnect(&address, deadline)
     {
         match shake(again, host, config, deadline, io, abort) {
             Ok(stream) => return Ok(stream),
-            Err(Stopped::Handshake(e)) if older_encryption_failure(&e) => {
-                if system_tls::offers_only_older(&address, host, deadline, io) {
+            Err(Stopped::Handshake(e)) if older_encryption_failure(&e) && !aborted(abort) => {
+                if system_tls::offers_only_older(&address, host, verifier, deadline, io) {
                     return Err(NetError::OlderEncryption { host: host.to_string() });
                 }
             }
@@ -626,6 +648,11 @@ pub(crate) fn refused_the_usual_way(address: std::net::SocketAddr) {
     REFUSED.note(address, Instant::now());
 }
 
+/// Whether nobody waits for the connection any more.
+fn aborted(abort: Option<&AtomicBool>) -> bool {
+    abort.is_some_and(|abort| abort.load(Ordering::Relaxed))
+}
+
 /// Why [`shake`] has no connection.
 enum Stopped {
     /// The handshake itself failed.
@@ -635,7 +662,7 @@ enum Stopped {
 }
 
 /// One rustls handshake over `tcp` with `config`, by `deadline`, no read or write waiting longer
-/// than `io`; given up soon after `abort` is set ([`secure`]).
+/// than `io`. Given up soon after `abort` is set.
 fn shake<'a>(
     mut tcp: TcpStream,
     host: &str,
@@ -655,7 +682,7 @@ fn shake<'a>(
     while connection.is_handshaking() || connection.wants_write() {
         let left = deadline.saturating_duration_since(Instant::now());
         // (Stopped, nobody waits for the reason any more.)
-        if left.is_zero() || abort.is_some_and(|abort| abort.load(Ordering::Relaxed)) {
+        if left.is_zero() || aborted(abort) {
             return Err(failed(said!("the server took too long")));
         }
         // (Short waits when it can be stopped, so that the flag is looked at.)

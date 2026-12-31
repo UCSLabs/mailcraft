@@ -82,6 +82,8 @@ pub const MAX_REDIRECTS: usize = 5;
 
 #[path = "dav_cards.rs"]
 mod cards;
+#[path = "dav_own.rs"]
+mod own;
 
 /// What one run may spend.
 #[derive(Clone, Debug)]
@@ -519,7 +521,8 @@ impl Run<'_> {
             match self.call(site, href, &build) {
                 Ok(response) => {
                     answer.outcome = match status::classify(&response, self.now) {
-                        Verdict::Done | Verdict::Gone => DavGone::Deleted,
+                        Verdict::Done => DavGone::Deleted,
+                        Verdict::Gone => DavGone::Missing,
                         Verdict::PreconditionFailed => DavGone::Changed,
                         Verdict::Forbidden | Verdict::PreconditionRequired => DavGone::Refused,
                         Verdict::Other(code) if refuses(code) => DavGone::Refused,
@@ -686,6 +689,10 @@ impl Run<'_> {
             if let Err(Fail::Stop(problem)) = ended {
                 return Err(Fail::Stop(problem));
             }
+        }
+        // (Last, so that a server that stumbles over it has been read.)
+        if ask.own_addresses {
+            out.own_addresses = self.ask_own_addresses(homes, &ask.email);
         }
         Ok(())
     }

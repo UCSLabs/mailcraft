@@ -131,6 +131,106 @@ fn a_connection_closed_once_or_always_is_not_older_encryption() {
     assert_eq!(settled(&connections), 3);
 }
 
+/// The certificate of `wrong.example`, signed by itself, whose key nobody has.
+#[cfg(windows)]
+const WRONG: &str = "\
+     MIIDLTCCAhWgAwIBAgIUVQhF2bDz0y9hHFA77Hm7bB+PqhAwDQYJKoZIhvcNAQELBQAwGDEWMBQGA1UEAwwNd3JvbmcuZXhhbXBsZTAgFw0yNjEyMjkxMzA2\
+     MDdaGA8yMTI2MTIwNTEzMDYwN1owGDEWMBQGA1UEAwwNd3JvbmcuZXhhbXBsZTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAIhx24Y38ayRPno+\
+     cLpHExlHV8nyVqUz4VodTXJ74U4r+Mrjcnjkw35UnPkf8J5R1NEBCKwxJoPE3LBVopA2/hvG8/mpBvJdSKmq4AKR4kt4U1NGERkXX9rqQw3p6J63i+A48bqC\
+     NgTJexuTAoEZ1gUVg3KYm+GdK49oD0fzyauvduDpDazHBM7V9bMNwkWJdz5Qkw8HHM5xge5Zn3Qszi07quCOJIxhnXEg3nO/CpAP76XAZCl7bfM/fXfIJu2B\
+     dT/z9gYD+ynMmlPg1yUr6Z4JlSqoveo7SFnxZhFBvCOi1Hglwsd9HCnpoqcg/zBU5QN5hFXxDo7YptZy6eJRok8CAwEAAaNtMGswHQYDVR0OBBYEFPELthSZ\
+     lON9AFMj1C09fn+aYJkqMB8GA1UdIwQYMBaAFPELthSZlON9AFMj1C09fn+aYJkqMA8GA1UdEwEB/wQFMAMBAf8wGAYDVR0RBBEwD4INd3JvbmcuZXhhbXBs\
+     ZTANBgkqhkiG9w0BAQsFAAOCAQEAgQnDxiy6MeiMauJ0xOfGH1QN+4336SzNt2JIZvp0QOiv31eLXWV49Nv+kAKLmtH/SF17dK4SDbT0TLxFjizSaR4VqwsX\
+     jS4qUKIGNjuW4DHUNpXPII1xn5LC07JrDgLslr6TFsoEczdnb2NpxGq0PUCFnE3X1VuedRZU4zNyNIsY1qtF5k8g+DRaoHpMle3qhcxGnioRt+06JUjktMTw\
+     0OoebFY5p0AUfgO5kPayPHgPISlkAnaRpx5DQfTlm09A5P4m0A03s6E8XzBnZkOILhoG1TXoye5UI6eQpMjWlaAfAkn1g3JIiKEtOW14K65BufJauvL72NZ0\
+     aq/Mgakjiw==";
+
+/// A check of a certificate that takes any, and counts how often it was asked.
+#[cfg(windows)]
+#[derive(Debug)]
+struct Check {
+    asked: AtomicUsize,
+}
+
+#[cfg(windows)]
+impl ServerCertVerifier for Check {
+    fn verify_server_cert(
+        &self,
+        _: &rustls::pki_types::CertificateDer<'_>,
+        _: &[rustls::pki_types::CertificateDer<'_>],
+        _: &rustls::pki_types::ServerName<'_>,
+        _: &[u8],
+        _: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _: &[u8],
+        _: &rustls::pki_types::CertificateDer<'_>,
+        _: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Err(rustls::CertificateError::BadSignature.into())
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _: &[u8],
+        _: &rustls::pki_types::CertificateDer<'_>,
+        _: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Err(rustls::CertificateError::BadSignature.into())
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        vec![rustls::SignatureScheme::RSA_PKCS1_SHA256]
+    }
+}
+
+/// Answers the system's TLS as somebody on the network can: TLS 1.2 with
+/// TLS_RSA_WITH_AES_128_CBC_SHA, and a certificate whose key they haven't, up to where the key is
+/// needed. Then it waits for what the client says to that, and ends the connection.
+#[cfg(windows)]
+fn impostor(mut peer: TcpStream) {
+    let certificate = mailcraft_charset::base64::STANDARD.decode(WRONG).unwrap();
+    let three = |n: usize| u32::try_from(n).unwrap().to_be_bytes()[1..].to_vec();
+    let mut says = vec![2, 0, 0, 38, 3, 3];
+    says.extend([7; 32]);
+    says.extend([0, 0x00, 0x2f, 0]);
+    says.push(11);
+    says.extend(three(certificate.len() + 6));
+    says.extend(three(certificate.len() + 3));
+    says.extend(three(certificate.len()));
+    says.extend(&certificate);
+    says.extend([14, 0, 0, 0]);
+    let mut record = vec![22, 3, 3];
+    record.extend(u16::try_from(says.len()).unwrap().to_be_bytes());
+    record.extend(says);
+    let mut heard = [0; 4096];
+    let _ = peer.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = peer.read(&mut heard);
+    let _ = peer.write_all(&record);
+    let _ = peer.read(&mut heard);
+}
+
+/// #2934 review: whoever cuts two connections and answers the third with older encryption brings no
+/// question up, not even with a certificate the check would take (the server's own can be shown by
+/// anybody): without its key the handshake never ends, and the certificate is looked at only then.
+#[cfg(windows)]
+#[test]
+fn somebody_on_the_network_can_not_bring_the_question_up() {
+    let (server, connections) = serving(|n, peer| if n < 2 { drop(peer) } else { impostor(peer) });
+    let (config, _) = crate::tls::pinned_config(None).unwrap();
+    let check = Arc::new(Check { asked: AtomicUsize::new(0) });
+    let patience = Patience { handshake: Duration::from_secs(10), ..Patience::default() };
+    let ended = open_with(&server, Service::Http, &patience, Some(Tls::new(config, check.clone(), OlderEncryption::Ask)));
+    assert!(matches!(ended, Err(NetError::Tls { .. })), "the owner is asked nothing");
+    assert_eq!(settled(&connections), 3, "the system's TLS was tried");
+    assert_eq!(check.asked.load(Ordering::SeqCst), 0, "the handshake never came to its end");
+}
+
 /// A watched read of a system TLS connection lets Schannel read the socket once (#1881): a
 /// second read in the same call, which it makes while a record is not yet whole, is told the
 /// socket gave up and leaves what is still to come where it is, so that the watcher is asked
