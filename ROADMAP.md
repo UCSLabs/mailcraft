@@ -77,7 +77,7 @@ How far each side of MailCraft has come against Outlook (estimated, [how](#metho
 | File formats | 60% |
 | Performance at scale (200,000 messages) | 80% |
 | Platforms and signed builds | 60% |
-| Languages (one complete, seventeen previews) | 20% |
+| Languages (one complete, eighteen previews) | 20% |
 | Privacy and safety by default | 100% |
 | Agent control | 100% |
 
@@ -242,7 +242,7 @@ follows:
 | M4 | **Schedules** | Invitations by mail, answers from the reading pane, time zones, reminders that fire | Done for Microsoft 365, desktop alerts included (R7.1); what is left is in gaps 9–11 |
 | M5 | **Scales** | A large mailbox stays quick | Became R6, for 200,000 messages (B8): met on the reference machine; every message's headers are still held in memory (gap 8) |
 | M6 | **Beyond IMAP** | JMAP and Microsoft Graph over HTTPS, which also gives the browser build a server connection | Graph for Microsoft accounts done (R3); JMAP accounts read in the browser build (#226) and the desktop app (#1014), the marks, moves and deletions made in them go up and their mail is sent (#1074) |
-| M7 | **Switchers** | `.pst`/`.msg` import, languages, Action Shortcuts and the long tail of the catalog | After beta (items 3, 12 and 15 above; printing shipped, see item 4); languages partly done: seventeen preview languages |
+| M7 | **Switchers** | `.pst`/`.msg` import, languages, Action Shortcuts and the long tail of the catalog | After beta (items 3, 12 and 15 above; printing shipped, see item 4); languages partly done: eighteen preview languages |
 
 ## Progress log
 
