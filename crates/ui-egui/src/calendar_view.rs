@@ -5939,7 +5939,7 @@ mod tests {
     #[test]
     fn a_day_of_the_date_navigator_takes_a_dragged_event() {
         let mut rig = Rig::sample();
-        for view in ["view.week", "view.month"] {
+        for view in ["view.day", "view.week", "view.month"] {
             rig.run(view, json!({}));
             let shown = rig.app.session.view.date;
             let (before, from) = (rig.event("Design review"), rig.at("Design review").center());
