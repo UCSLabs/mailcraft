@@ -534,6 +534,12 @@ fn run_keys(app: &mut MailApp, ctx: &egui::Context) {
             let _ = app.run(id, json!({}));
         }
     }
+    // What the key set in force gives to a command is never the text's as well: not when the command
+    // isn't one of this window's (⌃⌘A, Archive), and not while the key is held (#2833).
+    ctx.input_mut(|i| {
+        i.events
+            .retain(|e| !matches!(e, egui::Event::Key { key, pressed: true, modifiers, .. } if crate::keys::given_over_text(app, *key, *modifiers)))
+    });
 }
 
 /// What is in a window of a message being written: its ribbon, and under it the composer the

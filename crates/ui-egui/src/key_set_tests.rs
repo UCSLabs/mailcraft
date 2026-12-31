@@ -256,6 +256,96 @@ fn a_file_is_attached_with_the_macs_key_wherever_the_keyboard_is_in_the_message(
     }
 }
 
+/// ⌃⌘A archives and ⇧⌘U marks as read or unread from the message being written too, from its text as
+/// from a field, as ⌘D deletes there; in a window of the message's own, which has no such commands,
+/// they do nothing. The text never takes them for ⌘A or ⌘U: what is typed next would replace all of it.
+#[test]
+fn the_keys_the_macs_set_adds_are_never_the_texts_of_a_message_being_written() {
+    for (key, held) in [(Key::A, CTRL_COMMAND), (Key::U, SHIFT_COMMAND)] {
+        for (set, own_window, body) in
+            KeyChoice::ALL.into_iter().flat_map(|set| [(set, false, true), (set, false, false), (set, true, true), (set, true, false)])
+        {
+            let mut h = window("view.mail", set);
+            let message = first_message(&mut h);
+            let state = |h: &Window| (folder(h, message), h.state().session.mailbox.message(message).unwrap().read);
+            let compose = run(&mut h, "mail.new", json!({"to": "ada@example.org", "subject": "Plans", "body": "Here they are."}));
+            let compose = compose["compose"].as_u64().unwrap();
+            if own_window {
+                run(&mut h, "ui.openWindow", json!({"compose": compose}));
+            }
+            let field = if body { crate::compose::editor::id_of(compose) } else { crate::compose::header_id(compose, "subject") };
+            focus(&mut h, field);
+            let before = state(&h);
+            press(&mut h, key, held);
+            let place = format!("{key:?}, {set:?}, a window of its own: {own_window}, in the body: {body}");
+            let expected = match (set, own_window, key) {
+                (KeyChoice::Mac, false, Key::A) => (FolderKind::Archive, before.1),
+                (KeyChoice::Mac, false, _) => (before.0, !before.1),
+                _ => before,
+            };
+            assert_eq!(state(&h), expected, "{place}");
+            if set == KeyChoice::Mac {
+                testing::text(&mut h, "!");
+                let c = h.state().session.composing_by_id(compose).unwrap();
+                let (text, was) = if body { (c.body.plain(), "Here they are.") } else { (c.subject.clone(), "Plans") };
+                assert!(text.contains(was) && text.contains('!'), "{place}: {text:?}");
+            }
+        }
+    }
+}
+
+/// With nothing selected to archive, ⌃⌘A still isn't the text's ⌘A.
+#[test]
+fn a_key_the_macs_set_adds_isnt_the_texts_when_its_command_cant_run() {
+    let mut h = window("view.mail", KeyChoice::Mac);
+    run(&mut h, "mail.select", json!({"ids": []}));
+    let compose = run(&mut h, "mail.new", json!({"subject": "Plans", "body": "Here they are."}))["compose"].as_u64().unwrap();
+    let spec = h.state().session.registry.get("mail.archive").unwrap();
+    assert!((spec.enabled)(&h.state().session).is_some(), "nothing to archive");
+    focus(&mut h, crate::compose::editor::id_of(compose));
+    press(&mut h, Key::A, CTRL_COMMAND);
+    testing::text(&mut h, "!");
+    let text = h.state().session.composing_by_id(compose).unwrap().body.plain();
+    assert!(text.contains("Here they are.") && text.contains('!'), "{text:?}");
+}
+
+/// Nor while it is held down in a window of the message's own, whether its command is one of that
+/// window's (⇧⌘A) or not (⌃⌘A).
+#[test]
+fn a_key_the_macs_set_gives_away_isnt_the_texts_while_it_is_held() {
+    for held in [SHIFT_COMMAND, CTRL_COMMAND] {
+        let mut h = window("view.mail", KeyChoice::Mac);
+        let asked = file_dialogs(&mut h);
+        let compose = run(&mut h, "mail.new", json!({"subject": "Plans", "body": "Here they are."}))["compose"].as_u64().unwrap();
+        run(&mut h, "ui.openWindow", json!({"compose": compose}));
+        focus(&mut h, crate::compose::editor::id_of(compose));
+        for repeat in [false, true, true] {
+            h.input_mut().events.push(Event::Key { key: Key::A, physical_key: None, pressed: true, repeat, modifiers: held });
+            h.run_steps(1);
+        }
+        assert_eq!(asked.lock().unwrap().len(), usize::from(held == SHIFT_COMMAND), "asked for once");
+        testing::text(&mut h, "!");
+        let text = h.state().session.composing_by_id(compose).unwrap().body.plain();
+        assert!(text.contains("Here they are.") && text.contains('!'), "{held:?}: {text:?}");
+    }
+}
+
+/// A key a command of the set always had stays the text's while it is written: ⌘E centres the
+/// paragraph, and doesn't go to the search box, although the set lists it again with Search's.
+#[test]
+fn a_key_the_macs_set_only_repeats_stays_the_texts() {
+    for set in KeyChoice::ALL {
+        let mut h = window("view.mail", set);
+        let compose = run(&mut h, "mail.new", json!({"subject": "Plans", "body": "Here they are."}))["compose"].as_u64().unwrap();
+        let field = crate::compose::editor::id_of(compose);
+        focus(&mut h, field);
+        press(&mut h, Key::E, COMMAND);
+        let c = h.state().session.composing_by_id(compose).unwrap();
+        assert!(c.body.text().paragraphs().iter().any(|p| p.align == mailcraft_model::rich::Align::Center), "{set:?}");
+        assert_eq!(h.ctx.memory(|m| m.focused()), Some(field), "{set:?}");
+    }
+}
+
 /// In Calendar it is New Appointment's in both sets, and in a text field the field's.
 #[test]
 fn the_same_key_makes_an_appointment_otherwise() {

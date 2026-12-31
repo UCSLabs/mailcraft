@@ -15,6 +15,7 @@
 
 use egui::{Event, Key, LayerId, Modifiers, Order, ViewportId, ViewportIdMap};
 use mailcraft_engine::Module;
+use mailcraft_engine::keys::KeySet;
 use serde_json::json;
 
 use crate::MailApp;
@@ -794,15 +795,25 @@ fn module_delete(app: &MailApp, key: &str) -> Option<&'static str> {
     (key == "Delete" || app.session.registry.get(id).is_some_and(|spec| keys.has(spec, key))).then_some(id)
 }
 
-/// Whether the key set in force gives this chord to a command on the message being written, over
-/// that command's own keys (#2833). It is that command's wherever the keyboard is in the message,
-/// from a field too, although the text would take the key for its own: ⇧⌘A attaches a file, and
-/// doesn't select all as ⌘A does.
-pub(crate) fn given_to_writing(app: &MailApp, key: Key, modifiers: Modifiers) -> bool {
-    let Some(name) = key_name(key) else { return false };
-    let (keys, pressed) = (app.session.key_set(), combo(modifiers, name));
-    let commands = keys.changes().iter().filter_map(|(id, _)| app.session.registry.get(id));
-    commands.into_iter().any(|spec| spec.writing && keys.has(spec, &pressed))
+/// The commands the key set in force gives this chord to over what the text would do with it
+/// (#2833): those on the message being written, wherever the keyboard is in it, from a field too
+/// (⇧⌘A attaches a file, and doesn't select all as ⌘A does); and any other the set adds the chord
+/// to (⌃⌘A archives, ⇧⌘U marks as read or unread). One the set only lists again beside what it adds
+/// stays the text's: ⌘E centres a paragraph, though Search has it as well. A key without a chord
+/// is always the text's: the delete key deletes in it.
+fn given(app: &MailApp, key: Key, modifiers: Modifiers) -> impl Iterator<Item = &mailcraft_engine::CommandSpec> {
+    let keys = app.session.key_set();
+    let pressed = key_name(key).filter(|_| modifiers.command || modifiers.alt).map(|name| combo(modifiers, name));
+    let has = move |spec: &&mailcraft_engine::CommandSpec| {
+        pressed.as_deref().is_some_and(|k| keys.has(spec, k) && (spec.writing || !KeySet::OUTLOOK.has(spec, k)))
+    };
+    keys.changes().iter().filter_map(move |(id, _)| app.session.registry.get(id)).filter(has)
+}
+
+/// Whether the text of a message being written leaves this chord to a command, whether or not that
+/// command can run now ([`given`]).
+pub(crate) fn given_over_text(app: &MailApp, key: Key, modifiers: Modifiers) -> bool {
+    given(app, key, modifiers).next().is_some()
 }
 
 /// Command shortcuts when no text field has the keyboard and no dialog is open. Keys with Mod (or
@@ -899,11 +910,10 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
         }
         let Some(name) = key_name(key) else { continue };
         let function = name.len() > 1 && name.starts_with('F') && name[1..].chars().all(|c| c.is_ascii_digit());
-        // (Of the message being written in the reading pane: with none there the key is the text
-        // field's, as ever.)
-        let given = typing
-            && given_to_writing(app, key, modifiers)
-            && resolve(app, &combo(modifiers, name)).and_then(|id| app.session.registry.get(id)).is_some_and(|spec| spec.writing);
+        // (One of a command on the message being written in the reading pane: with none there the
+        // key is the text field's, as ever.)
+        let on_message = || resolve(app, &combo(modifiers, name)).and_then(|id| app.session.registry.get(id)).is_some_and(|spec| spec.writing);
+        let given = typing && given(app, key, modifiers).any(|spec| !spec.writing || on_message());
         if typing {
             // The text field keeps plain keys and the editing chords.
             let editing = matches!(
@@ -934,7 +944,7 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
                 continue;
             }
         }
-        // Not the text's as well.
+        // Not the text's as well, also when its command can't run now.
         if given {
             ctx.input_mut(|i| {
                 i.events.retain(|e| !matches!(e, egui::Event::Key { key: k, pressed: true, modifiers: m, .. } if *k == key && *m == modifiers))
@@ -989,7 +999,7 @@ mod tests {
     fn every_shortcut_in_the_registry_names_a_real_key() {
         let s = mailcraft_engine::Session::empty();
         let names: Vec<&str> = Key::ALL.iter().filter_map(|k| key_name(*k)).collect();
-        for (c, set) in s.registry.all().iter().flat_map(|c| mailcraft_engine::keys::KeySet::ALL.iter().map(move |set| (c, set))) {
+        for (c, set) in s.registry.all().iter().flat_map(|c| KeySet::ALL.iter().map(move |set| (c, set))) {
             for k in set.each(c) {
                 let key = k.rsplit('+').next().unwrap();
                 assert!(names.contains(&key), "{}: \"{k}\" has no key named {key}", c.id);

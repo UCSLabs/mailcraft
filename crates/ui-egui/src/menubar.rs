@@ -23,7 +23,7 @@
 //! work with their keys, as before: the window handles them. The keys are those of the key set in
 //! force (#2833). One that a command on a message being written shares with another command goes to
 //! the first while a message is being written, and to the other otherwise ([`shared_keys`]): ⌘F is
-//! Find's, then Forward's.
+//! Find's, then Forward's, or Search's in the Mac's set.
 
 use std::collections::HashSet;
 
