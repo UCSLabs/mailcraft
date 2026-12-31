@@ -159,3 +159,34 @@ fn a_calendar_file_dropped_on_the_window_is_shown_first() {
     assert_eq!(a.session.mailbox.events.len(), events);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// What waits as bytes is bounded together: one of any size waits when nothing else does.
+#[test]
+fn bytes_that_wait_are_bounded_and_what_is_left_out_is_said() {
+    let inbox = crate::Inbox::default();
+    let mut a =
+        MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services { inbox: Some(inbox.clone()), ..Default::default() });
+    a.autosave = false;
+    let hand = |a: &mut MailApp, name: &str, bytes: Vec<u8>| {
+        inbox.lock().unwrap().push(crate::Delivered { name: name.into(), bytes: Ok(bytes), asked: None, pick: 0 });
+        super::drain_inbox(a);
+        (a.delivered_waiting.len(), a.status_msg.clone().map(|(said, _)| said).unwrap_or_default())
+    };
+    let large = |mb: usize| vec![b' '; mb << 20];
+    assert_eq!(hand(&mut a, "shown.ics", ICS.into()).0, 0);
+    // (Allocated, never read: the calendar file on screen isn't answered.)
+    assert_eq!(hand(&mut a, "1.ics", large(30)).0, 1);
+    assert_eq!(hand(&mut a, "2.ics", large(30)), (2, String::new()));
+    assert_eq!(hand(&mut a, "3.ics", large(30)), (2, "1 more was left out: at most 64 MB at a time".into()));
+    // A small one still finds room, and what was left out stays said.
+    assert_eq!(hand(&mut a, "4.ics", ICS.into()).0, 3);
+    assert_eq!(hand(&mut a, "5.ics", large(30)), (3, "2 more were left out: at most 64 MB at a time".into()));
+    for n in 0..super::MOST_WAITING - 3 {
+        hand(&mut a, &format!("small {n}.ics"), ICS.into());
+    }
+    let both = "1 more was left out: at most 32 files at a time \u{b7} 2 more were left out: at most 64 MB at a time";
+    assert_eq!(hand(&mut a, "6.ics", ICS.into()), (super::MOST_WAITING, both.into()));
+
+    a.delivered_waiting.clear();
+    assert_eq!(hand(&mut a, "whole.ics", large(70)).0, 1);
+}

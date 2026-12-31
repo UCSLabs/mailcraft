@@ -538,6 +538,10 @@ pub struct Recurrence {
     pub partly: bool,
 }
 
+/// Where a series ends wasn't found in the work allowed for it ([`Recurrence::last_of`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndNotFound;
+
 fn is_monday(day: &Weekday) -> bool {
     *day == Weekday::Mon
 }
@@ -612,54 +616,69 @@ impl Recurrence {
         ahead.flatten().filter(move |day| *day >= start)
     }
 
-    /// The `n`th day (the first is 1) of a series that starts on `start`, those it skips counted,
-    /// whatever ends it. Reckoned, not walked, but where a month can lack its day: `steps` is how many
-    /// months or years may still be looked at, and once none are left it is the last day come to.
-    pub fn nth_day(&self, start: Date, n: u32, steps: &mut i64) -> Option<Date> {
+    /// The last day of a series that starts on `start` and ends after `count` days, those it skips
+    /// (`skipped`) counted: the last that it doesn't skip, if there is one. Reckoned, not walked, but
+    /// where a month can lack its day: `steps` is how many months or years may still be looked at, and
+    /// when they run out before the end is found, none is named ([`EndNotFound`]).
+    pub fn last_of(&self, start: Date, count: u32, skipped: &HashSet<Date>, steps: &mut i64) -> Result<Option<Date>, EndNotFound> {
+        if self.per_period().is_some() || self.freq == Freq::Daily {
+            // (No more of them are skipped than there are days to skip.)
+            let most = u32::try_from(skipped.len()).unwrap_or(u32::MAX);
+            let mut days = (count.saturating_sub(most)..=count).rev().filter_map(|n| self.nth_day(start, n));
+            return Ok(days.find(|day| !skipped.contains(day)));
+        }
         // The start that the rule doesn't name comes before all its days.
+        let apart = count > 0 && self.start_counts && !self.names(start);
+        let mut left = count.saturating_sub(u32::from(apart));
+        let mut last = (apart && !skipped.contains(&start)).then_some(start);
+        let mut previous: Option<Date> = None;
+        for p in 0..MAX_STEPS {
+            if left == 0 {
+                break;
+            }
+            if *steps <= 0 {
+                return Err(EndNotFound);
+            }
+            *steps -= 1;
+            let period = self.period(start, p);
+            // (The calendar ends at year 9999.)
+            if period.first().zip(previous).is_some_and(|(first, previous)| *first <= previous) {
+                break;
+            }
+            previous = period.last().copied().or(previous);
+            for day in period.into_iter().filter(|day| *day >= start) {
+                if left == 0 {
+                    break;
+                }
+                left -= 1;
+                last = Some(day).filter(|day| !skipped.contains(day)).or(last);
+            }
+        }
+        Ok(last)
+    }
+
+    /// The `n`th day (the first is 1) of a series that starts on `start`, those it skips counted,
+    /// whatever ends it: for a rule whose days can be reckoned, `None` for another.
+    pub(crate) fn nth_day(&self, start: Date, n: u32) -> Option<Date> {
         let apart = self.start_counts && !self.names(start);
         let n = usize::try_from(n).ok()?.checked_sub(1)?;
         let Some(n) = n.checked_sub(usize::from(apart)) else { return Some(start) };
+        if self.freq == Freq::Daily {
+            // Every seven periods give as many.
+            let on: Vec<i64> = (0..7).filter(|p| !self.period(start, *p).is_empty()).collect();
+            let weeks = i64::try_from(n.checked_div(on.len())?).ok()?;
+            let period = weeks.saturating_mul(7).saturating_add(*on.get(n % on.len())?);
+            return self.period(start, period).first().copied();
+        }
+        // (The first period has days before the start.)
         let first: Vec<Date> = self.period(start, 0).into_iter().filter(|day| *day >= start).collect();
         if let Some(day) = first.get(n) {
             return Some(*day);
         }
         let after = n.saturating_sub(first.len());
-        match self.per_period() {
-            Some(each) => {
-                let each = usize::try_from(each).ok().filter(|each| *each > 0)?;
-                let period = self.period(start, i64::try_from(after / each).ok()?.saturating_add(1));
-                period.get(after % each).copied()
-            }
-            // (Every seven periods give as many.)
-            None if self.freq == Freq::Daily => {
-                let on: Vec<i64> = (0..7).filter(|p| !self.period(start, *p).is_empty()).collect();
-                let weeks = i64::try_from(n.checked_div(on.len())?).ok()?;
-                let period = weeks.saturating_mul(7).saturating_add(*on.get(n % on.len())?);
-                self.period(start, period).first().copied()
-            }
-            None => {
-                let mut last = first.last().copied().or(apart.then_some(start));
-                let mut left = after;
-                for p in 1..MAX_STEPS {
-                    if *steps <= 0 {
-                        break;
-                    }
-                    *steps -= 1;
-                    let period = self.period(start, p);
-                    // (The calendar ends at year 9999.)
-                    if period.first().zip(last).is_some_and(|(day, last)| *day <= last) {
-                        break;
-                    }
-                    if let Some(day) = period.get(left) {
-                        return Some(*day);
-                    }
-                    left = left.saturating_sub(period.len());
-                    last = period.last().copied().or(last);
-                }
-                last
-            }
-        }
+        let each = usize::try_from(self.per_period()?).ok().filter(|each| *each > 0)?;
+        let period = self.period(start, i64::try_from(after / each).ok()?.saturating_add(1));
+        period.get(after % each).copied()
     }
 
     /// The rule said in one way, for a series whose first day is `first`: two that give the same

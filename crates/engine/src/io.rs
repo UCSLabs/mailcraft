@@ -609,8 +609,6 @@ pub fn import_into(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>
                 return Err(failed!("{name} has no events or tasks", name));
             }
             let notes = file.notes;
-            let mut short = crate::cmd::repeats::Short::default();
-            file.events.iter().for_each(|event| short.add(event));
             let (mut events, mut tasks, mut updated) = (Vec::new(), Vec::new(), 0);
             // Match local unsubscribed events by (UID, normalized organizer), matching `same_organizer`.
             let organizer_key = |event: &mailcraft_model::Event| event.organizer.as_ref().map_or("", |who| who.email.trim()).to_ascii_lowercase();
@@ -628,9 +626,13 @@ pub fn import_into(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>
             }
             // What a file says is cut to size as an invitation's is.
             let mut found: Vec<_> = file.events.into_iter().map(|e| crate::cmd::calendar::tidy_imported(e, &offset_at)).collect();
-            if into.calendar.is_some_and(|calendar| crate::cmd::calendar::served(s, calendar)) {
-                found = crate::cmd::calendar::last_versions(found, &offset_at);
+            // (As `calendar.readFile` told of it: the later of two versions. Asked for nothing, each
+            // replaces the one before it below.)
+            if into.calendar.is_some() || into.skip_known {
+                found = crate::cmd::calendar::last_versions(found, &offset_at).into_iter().map(|(_, e)| e).collect();
             }
+            let mut short = crate::cmd::repeats::Short::default();
+            found.iter().for_each(|event| short.add(event));
             // (Before any of them is put here: what the file brings isn't what was here already.)
             let known = into.skip_known.then(|| crate::cmd::calendar::Known::of(s));
             let is_here =

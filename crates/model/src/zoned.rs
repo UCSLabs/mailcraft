@@ -33,12 +33,12 @@
 //! The zone the calendar is shown in is passed as its offset at an instant ([`OffsetAt`]), which is
 //! what everything that merges a server's calendar already works with.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use mailcraft_time::{DAY, Date, DateTime, MINUTE, Timestamp, Zone};
 
-use crate::{Event, Id, Mailbox, Occurrence, Recurrence};
+use crate::{EndNotFound, Event, Id, Mailbox, Occurrence, Recurrence};
 
 /// The zone the calendar is shown in: its offset from UTC (minutes east) at an instant.
 pub type OffsetAt<'a> = &'a dyn Fn(Timestamp) -> i32;
@@ -170,16 +170,13 @@ impl Event {
     }
 
     /// The last day, as [`Event::exceptions`] names them, of a series that ends after a number of
-    /// occurrences: the last that it doesn't skip, of the last few. `steps` as in
-    /// [`Recurrence::nth_day`]. `None` for one that doesn't end so.
-    pub fn last_counted_day(&self, here: OffsetAt, steps: &mut i64) -> Option<Date> {
-        /// How many skipped days are looked past.
-        const PAST: u32 = 50;
-        let rule = self.recurrence.as_ref()?;
-        let count = rule.count?;
+    /// occurrences: the last that it doesn't skip, by [`Recurrence::last_of`]. `None` for one that
+    /// doesn't end so, or skips them all.
+    pub fn last_counted_day(&self, here: OffsetAt, steps: &mut i64) -> Result<Option<Date>, EndNotFound> {
+        let Some((rule, count)) = self.recurrence.as_ref().and_then(|rule| Some((rule, rule.count?))) else { return Ok(None) };
         let (first, shift) = self.anchor(here).map_or((self.start.date, 0), |anchor| (anchor.first.date, anchor.shift));
-        let mut days = (count.saturating_sub(PAST)..=count).rev().map(|n| rule.nth_day(first, n, steps).map(|day| day.add_days(shift)));
-        days.find_map(|day| day.filter(|day| !self.exceptions.contains(day)))
+        let skipped: HashSet<Date> = self.exceptions.iter().map(|day| day.add_days(-shift)).collect();
+        Ok(rule.last_of(first, count, &skipped, steps)?.map(|day| day.add_days(shift)))
     }
 
     /// When the event starts and ends as instants, for a timed event shown in a calendar whose

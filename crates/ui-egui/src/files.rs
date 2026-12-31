@@ -607,15 +607,8 @@ fn attached_said(app: &mut MailApp, batch: Batch) -> Result<Value, String> {
     app.ui.backstage = false;
     let Batch { attached, failed, past_most, past_total } = batch;
     let mut said = tln!(attached, "Attached {n} file", "Attached {n} files");
-    if past_most > 0 {
-        let most = MOST_ATTACHED.to_string();
-        let rest = tln!(past_most, "{n} more was left out: at most {most} files at a time", "{n} more were left out: at most {most} files at a time");
-        said = format!("{said} · {}", crate::i18n::fmt(&rest, &[("most", &most)]));
-    }
-    if past_total > 0 {
-        let mb = (MOST_ATTACHED_BYTES >> 20).to_string();
-        let rest = tln!(past_total, "{n} more was left out: at most {mb} MB at a time", "{n} more were left out: at most {mb} MB at a time");
-        said = format!("{said} · {}", crate::i18n::fmt(&rest, &[("mb", &mb)]));
+    for rest in left_out_said((past_most, MOST_ATTACHED), (past_total, MOST_ATTACHED_BYTES)) {
+        said = format!("{said} · {rest}");
     }
     let mut r = json!({"attached": attached});
     if past_most + past_total > 0 {
@@ -831,25 +824,48 @@ fn wait_to_ask(app: &mut MailApp, path: String) {
         app.opened_waiting.push_back(path);
     }
     ask_next(app);
-    if new {
-        waits_or_left_out(app, room);
+    if new && !room {
+        no_room_for_one(app, NoRoom::Files);
     }
 }
 
 /// The most calendar and contact files waiting to be asked about; more are left out, and it says so.
 const MOST_WAITING: usize = 32;
 
-/// One more file came to be asked about, and there was `room` for it among those that wait, or it
-/// is left out: how many are is said.
-fn waits_or_left_out(app: &mut MailApp, room: bool) {
-    if room {
-        app.waiting_left_out = 0;
-        return;
+/// The most bytes of files that wait together; one of any size waits when nothing else does.
+const MOST_WAITING_BYTES: usize = 64 << 20;
+
+/// Why a file is left out of those that wait to be asked about.
+#[derive(Clone, Copy)]
+enum NoRoom {
+    Files,
+    Bytes,
+}
+
+/// One more file is left out: how many are, since one that waited was last asked about, is said.
+fn no_room_for_one(app: &mut MailApp, why: NoRoom) {
+    let (files, bytes) = &mut app.waiting_left_out;
+    let count = match why {
+        NoRoom::Files => files,
+        NoRoom::Bytes => bytes,
+    };
+    *count = count.saturating_add(1);
+    let (files, bytes) = app.waiting_left_out;
+    app.status(left_out_said((files, MOST_WAITING), (bytes, MOST_WAITING_BYTES as u64)).join(" · "));
+}
+
+/// How many files are left out past the most `files` at a time, and past the most `bytes` together.
+fn left_out_said((past_most, most): (usize, usize), (past_total, bytes): (usize, u64)) -> Vec<String> {
+    let mut said = Vec::new();
+    if past_most > 0 {
+        let rest = tln!(past_most, "{n} more was left out: at most {most} files at a time", "{n} more were left out: at most {most} files at a time");
+        said.push(crate::i18n::fmt(&rest, &[("most", &most.to_string())]));
     }
-    app.waiting_left_out = app.waiting_left_out.saturating_add(1);
-    let (left, most) = (app.waiting_left_out, MOST_WAITING.to_string());
-    let said = tln!(left, "{n} more was left out: at most {most} files at a time", "{n} more were left out: at most {most} files at a time");
-    app.status(crate::i18n::fmt(&said, &[("most", &most)]));
+    if past_total > 0 {
+        let rest = tln!(past_total, "{n} more was left out: at most {mb} MB at a time", "{n} more were left out: at most {mb} MB at a time");
+        said.push(crate::i18n::fmt(&rest, &[("mb", &(bytes >> 20).to_string())]));
+    }
+    said
 }
 
 /// [`MailApp::open_from_system`].
@@ -939,10 +955,12 @@ pub(crate) fn ask_next(app: &mut MailApp) {
     // (Bounded: each turn takes one from the queues.)
     while app.dialog.is_none() {
         if let Some((name, bytes)) = app.delivered_waiting.pop_front() {
+            app.waiting_left_out = (0, 0);
             show_calendar_file(app, &name, &name, Ok(Some(bytes)));
             continue;
         }
         let Some(path) = app.opened_waiting.pop_front() else { return };
+        app.waiting_left_out = (0, 0);
         if is_calendar_file(&path) {
             let read = read_up_to(&path, mailcraft_engine::cmd::calendar::MAX_CALENDAR_FILE);
             show_calendar_file(app, &path, &file_name(&path), read);
@@ -1156,13 +1174,20 @@ fn delivered_one(app: &mut MailApp, d: crate::Delivered) {
         }
     };
     if purpose == "import" && is_calendar_file(&d.name) {
-        let room = app.delivered_waiting.len() < MOST_WAITING;
-        if room {
+        let waiting = app.delivered_waiting.iter().fold(bytes.len(), |sum, (_, bytes)| sum.saturating_add(bytes.len()));
+        let no_room = if app.delivered_waiting.len() >= MOST_WAITING {
+            Some(NoRoom::Files)
+        } else {
+            (waiting > MOST_WAITING_BYTES && !app.delivered_waiting.is_empty()).then_some(NoRoom::Bytes)
+        };
+        if no_room.is_none() {
             app.delivered_waiting.push_back((d.name, bytes));
         }
         app.ui.backstage = false;
         ask_next(app);
-        waits_or_left_out(app, room);
+        if let Some(why) = no_room {
+            no_room_for_one(app, why);
+        }
         return;
     }
     let (name, data) = (d.name, encode(&bytes));

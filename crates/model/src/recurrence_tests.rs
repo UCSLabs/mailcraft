@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Series with a count are not walked from their first day: the answer is the same, found at once.
 
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use mailcraft_time::{Date, Weekday};
 
-use crate::{Freq, Recurrence};
+use crate::{EndNotFound, Freq, Recurrence};
 
 fn d(y: i32, m: u8, day: u8) -> Date {
     Date::new(y, m, day).unwrap()
@@ -55,21 +56,28 @@ fn a_huge_count_far_in_the_past_costs_almost_nothing() {
 }
 
 #[test]
-fn the_nth_day_is_the_one_that_counting_comes_to() {
+fn the_last_of_a_count_is_the_one_that_walking_comes_to() {
     // (A leap day, the 31st, the end of a week.)
     for start in [d(2020, 2, 29), d(2026, 1, 31), d(2026, 10, 18)] {
         for rule in rules() {
             for (skip_short_months, start_counts) in [(false, false), (true, false), (false, true), (true, true)] {
-                let rule = Recurrence { skip_short_months, start_counts, count: Some(60), ..rule.clone() };
-                let all = rule.dates(start, start, d(9999, 1, 1), &[]);
-                for n in (1..=60_u32).step_by(7).chain([2, 3, 60]) {
-                    let day = rule.nth_day(start, n, &mut 10_000);
-                    assert_eq!(day, all.get(n as usize - 1).copied().or(all.last().copied()), "{n} of {rule:?} from {start:?}");
+                let rule = Recurrence { skip_short_months, start_counts, count: None, ..rule.clone() };
+                let all = Recurrence { count: Some(60), ..rule.clone() }.dates(start, start, d(9999, 1, 1), &[]);
+                for count in [0, 1, 2, 3, 7, 8, 9, 30, 59, 60] {
+                    let days = all.get(..count).unwrap_or(&all);
+                    // (None skipped, the last three, all but the first, every one, and one that isn't its day.)
+                    for skipped in
+                        [&[][..], days.get(days.len().saturating_sub(3)..).unwrap(), days.get(1..).unwrap_or_default(), days, &[d(1999, 1, 1)]]
+                    {
+                        let expected = days.iter().rev().find(|day| !skipped.contains(day)).copied();
+                        let last = rule.last_of(start, count as u32, &skipped.iter().copied().collect(), &mut 100_000);
+                        assert_eq!(last, Ok(expected), "{count} of {rule:?} from {start:?}, without {skipped:?}");
+                    }
                 }
-                assert_eq!(rule.nth_day(start, 0, &mut 10_000), None);
-                // However many, and with nothing left to look at.
+                // However many, the work is bounded, and no end is named that wasn't found.
                 let mut steps = 100;
-                assert!(rule.nth_day(start, u32::MAX, &mut steps).is_none_or(|day| day >= start) && steps >= 0, "{rule:?}");
+                let last = rule.last_of(start, u32::MAX, &HashSet::new(), &mut steps);
+                assert!(steps >= 0 && (steps > 0 || last == Err(EndNotFound)), "{rule:?}: {last:?}");
             }
         }
     }

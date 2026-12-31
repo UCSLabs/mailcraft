@@ -3008,8 +3008,9 @@ pub struct MailApp {
     pub(crate) opened_waiting: std::collections::VecDeque<String>,
     /// Calendar files that came as bytes (picked or dropped in the browser), waiting the same way.
     pub(crate) delivered_waiting: std::collections::VecDeque<(String, Vec<u8>)>,
-    /// How many were left out since one last found room among those that wait.
-    pub(crate) waiting_left_out: usize,
+    /// How many found no room among those that wait since one of them was last asked about: past the
+    /// most files, and past the most bytes.
+    pub(crate) waiting_left_out: (usize, usize),
     /// The time zone the calendar was shown in when the window was last laid out: what the
     /// appointments that stand open were read by ([`MailApp::follow_zone`]).
     shown_zone: Option<mailcraft_time::Zone>,
@@ -3326,7 +3327,7 @@ impl MailApp {
             file_dialog: None,
             opened_waiting: Default::default(),
             delivered_waiting: Default::default(),
-            waiting_left_out: 0,
+            waiting_left_out: (0, 0),
             hit: Default::default(),
             reminders: Default::default(),
             sync_problems: Vec::new(),
