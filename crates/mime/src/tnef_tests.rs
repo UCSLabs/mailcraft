@@ -279,5 +279,41 @@ fn a_stream_with_something_left_in_it_is_never_marked_as_opened() {
     }
     let files = Writer::new().file("a.txt", "text/plain", b"a").finish();
     let m = parse(&message(Some("t"), "application/octet-stream", "winmail.dat", &files));
-    assert!(m.attachments[1].inline && m.attachments[1].mime == "application/ms-tnef", "nothing but files, all taken out");
+    assert!(m.attachments[1].inline && m.attachments[1].mime == crate::tnef::OPENED, "nothing but files, all taken out");
+    // Our mark is no sender's to give, and never written.
+    let written = String::from_utf8(crate::write(&m, &crate::WriteOptions::default())).unwrap();
+    assert!(written.contains("application/ms-tnef") && !written.contains(crate::tnef::OPENED), "{written}");
+    let m = parse(&message(Some("t"), crate::tnef::OPENED, "x", b"nothing"));
+    assert!(!m.attachments[0].inline);
+}
+
+/// `m` with one more part of plain text after the stream.
+fn with_footer(m: Vec<u8>) -> Vec<u8> {
+    let m = String::from_utf8(m).unwrap();
+    m.replace("\r\n--b--\r\n", "\r\n--b\r\nContent-Type: text/plain\r\n\r\nYou get this from <the list>\r\n--b--\r\n").into_bytes()
+}
+
+#[test]
+fn text_after_a_stream_that_is_all_the_message_has_is_shown_too() {
+    let m = parse(&with_footer(message(None, "application/ms-tnef", "winmail.dat", &formatted(Prop::Binary(0x1013, HTML.as_bytes().to_vec())))));
+    let html = m.body.html.unwrap();
+    assert!(html.contains("Ada") && html.contains("You get this from &lt;the list"), "{html}");
+    assert!(m.body.text.contains("Ada") && m.body.text.contains("the list"), "{}", m.body.text);
+}
+
+#[test]
+fn a_stream_whose_own_text_is_not_shown_stays_listed() {
+    let stream = Writer::new().message_props(&[Prop::Unicode(0x1000, "Words  from inside".into())]).file("a.txt", "text/plain", b"a").finish();
+    let opened = |text| parse(&message(text, "application/ms-tnef", "winmail.dat", &stream)).attachments[1].inline;
+    assert!(!opened(Some("Other words")), "nothing shows its text");
+    assert!(opened(None), "its text is the message's");
+    assert!(opened(Some("Words from\r\ninside")), "the message has the same text");
+}
+
+#[test]
+fn a_picture_with_the_content_id_of_its_stream_is_found() {
+    let m = String::from_utf8(message(Some("t"), "application/ms-tnef", "winmail.dat", &formatted(Prop::Binary(0x1013, HTML.as_bytes().to_vec()))))
+        .unwrap();
+    let m = parse(m.replace("Content-Disposition", "Content-ID: <logo.png@01DA>\r\nContent-Disposition").as_bytes());
+    assert_eq!(m.attachments[0].content_id, "logo.png@01DA");
 }

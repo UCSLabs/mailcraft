@@ -239,7 +239,11 @@ pub fn has_unread_stream(m: &Message) -> bool {
         && m.original.is_none()
         && m.body.html.is_none()
         && m.kept.as_deref().is_none_or(|k| k.html.is_none())
-        && m.attachments.iter().any(|a| !a.inline && mime::tnef::is_stream(&a.name, &a.mime))
+        && m.attachments.iter().any(unread_stream)
+}
+
+fn unread_stream(a: &Attachment) -> bool {
+    mime::tnef::is_stream(&a.name, &a.mime) && !mailcraft_model::shown::is_opened_stream(a)
 }
 
 /// Show the formatted text of the `winmail.dat` of `m`, a message with its content in memory that
@@ -251,12 +255,8 @@ pub fn open_stream(m: &mut Message) -> bool {
     if !has_unread_stream(m) {
         return false;
     }
-    let found = m
-        .attachments
-        .iter()
-        .enumerate()
-        .filter(|(_, a)| !a.inline && mime::tnef::is_stream(&a.name, &a.mime))
-        .find_map(|(i, a)| mime::tnef::open(&a.data).map(|opened| (i, opened)));
+    let found =
+        m.attachments.iter().enumerate().filter(|(_, a)| unread_stream(a)).find_map(|(i, a)| mime::tnef::open(&a.data).map(|opened| (i, opened)));
     let Some((at, opened)) = found else { return false };
     let Some(html) = opened.html else { return false };
     let mut whole = opened.whole;
@@ -270,14 +270,14 @@ pub fn open_stream(m: &mut Message) -> bool {
         taken.insert(i);
         let id = file.content_id;
         if !id.is_empty()
-            && !m.attachments.iter().any(|a| a.content_id.eq_ignore_ascii_case(&id))
+            && !m.attachments.iter().enumerate().any(|(i, a)| i != at && a.content_id.eq_ignore_ascii_case(&id))
             && let Some(a) = m.attachments.get_mut(i).filter(|a| a.content_id.is_empty())
         {
             a.content_id = id;
         }
     }
     if let Some(a) = m.attachments.get_mut(at).filter(|_| whole) {
-        a.mime = "application/ms-tnef".into();
+        a.mime = mime::tnef::OPENED.into();
         a.content_id.clear();
         a.inline = true;
     }

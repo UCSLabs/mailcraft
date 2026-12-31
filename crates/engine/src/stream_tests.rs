@@ -97,8 +97,51 @@ fn a_stream_with_no_formatted_text_or_in_a_draft_is_let_be() {
 #[test]
 fn a_message_with_nothing_but_an_opened_stream_has_no_files() {
     let mut opened = file("winmail.dat", "application/ms-tnef", &stream(true));
-    opened.inline = true;
+    (opened.inline, opened.mime) = (true, mailcraft_mime::tnef::OPENED.into());
     let (s, id) = stored(vec![opened]);
     let m = s.mailbox.message(id).unwrap();
     assert!(!m.has_attachments() && !crate::columns::sorts_with_files(m));
+}
+
+#[test]
+fn a_stored_stream_its_sender_called_inline_is_listed_until_it_is_opened() {
+    let mut files = as_it_came();
+    files[2].inline = true;
+    let (mut s, id) = stored(files);
+    assert_eq!(listed(&s, id), ["logo.png", "figures.csv", "winmail.dat"]);
+    show(&mut s, id);
+    assert!(s.mailbox.message(id).unwrap().body.html.is_some());
+    assert_eq!(listed(&s, id), ["figures.csv"]);
+}
+
+#[test]
+fn a_stored_picture_with_the_content_id_of_its_stream_is_found() {
+    let mut files = as_it_came();
+    files[2].content_id = "logo@01DA".into();
+    let (mut s, id) = stored(files);
+    show(&mut s, id);
+    assert_eq!(s.mailbox.message(id).unwrap().attachments[0].content_id, "logo@01DA");
+    assert_eq!(listed(&s, id), ["figures.csv"]);
+}
+
+#[test]
+fn a_message_too_large_to_open_is_opened_once_a_file_is_removed() {
+    let mut files = as_it_came();
+    files.push(file("film.mp4", "video/mp4", &vec![0; 17 * 1024 * 1024]));
+    let (mut s, id) = stored(files);
+    show(&mut s, id);
+    assert!(s.mailbox.message(id).unwrap().body.html.is_none());
+    s.mailbox.message_mut(id).unwrap().attachments.pop();
+    show(&mut s, id);
+    assert!(s.mailbox.message(id).unwrap().body.html.is_some());
+}
+
+/// What opening a stored message brings into memory counts against the budget of such content.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn what_an_opened_stream_brings_into_memory_is_counted() {
+    let (mut s, id) = stored(as_it_came());
+    let before = s.resident_bytes();
+    show(&mut s, id);
+    assert!(s.resident_bytes() > before, "at least its HTML is new");
 }

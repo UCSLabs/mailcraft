@@ -339,6 +339,8 @@ struct Walk {
     stream: Option<(usize, tnef::Opened)>,
     /// The message's text after its first part of text, for HTML that has only the first.
     later_text: String,
+    /// Whether the first text came after the TNEF stream: [`Walk::later_text`] is all of it.
+    text_after_stream: bool,
 }
 
 impl Walk {
@@ -456,7 +458,10 @@ impl Walk {
     /// inline ([`Attachment::inline`]), which leaves it out of the files.
     fn take_stream(&mut self) {
         let Some((at, stream)) = self.stream.take() else { return };
-        let mut shown = !stream.rich;
+        // Text without formatting is shown when the message has none of its own, or the same.
+        let words = |t: &Option<String>| t.as_deref().unwrap_or_default().split_whitespace().map(str::to_string).collect::<Vec<_>>();
+        let (own, inside) = (words(&self.text), words(&self.tnef_text));
+        let mut shown = !stream.rich && (inside.is_empty() || own == inside || (own.is_empty() && self.html.is_none()));
         if self.html.is_none()
             && let Some(mut html) = stream.html
         {
@@ -464,10 +469,16 @@ impl Walk {
             if !self.later_text.is_empty() {
                 html.push_str(&mailcraft_html::from_text(&self.later_text));
             }
+            // All the text there is came after the stream: the stream's own goes above it (without
+            // one, the text is that of the HTML, which has both).
+            if self.text_after_stream {
+                self.text = self.tnef_text.take().map(|t| format!("{}\n\n{}", t.trim_end(), self.later_text));
+            }
             let first = at.saturating_sub(stream.files.len());
             for (i, file) in stream.files.into_iter().enumerate() {
                 // A `cid:` goes to the first part with its id: never in the place of the message's own.
-                if !self.attachments.iter().any(|a| a.content_id.eq_ignore_ascii_case(&file.content_id))
+                // (The stream itself, which stands after its files, is no picture.)
+                if !self.attachments.iter().enumerate().any(|(i, a)| i != at && a.content_id.eq_ignore_ascii_case(&file.content_id))
                     && let Some(a) = self.attachments.get_mut(first.saturating_add(i))
                 {
                     a.content_id = file.content_id;
@@ -512,7 +523,13 @@ impl Walk {
 
     fn add_text(&mut self, text: String, parent: Parent) {
         match &mut self.text {
-            None => self.text = Some(text),
+            None => {
+                if self.stream.is_some() && parent != Parent::Alternative && !text.trim().is_empty() {
+                    self.later_text.push_str(&text);
+                    self.text_after_stream = true;
+                }
+                self.text = Some(text);
+            }
             // Another rendering of the same body.
             Some(_) if parent == Parent::Alternative => {}
             Some(_) if text.trim().is_empty() => {}

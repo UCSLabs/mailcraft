@@ -2265,7 +2265,9 @@ impl Session {
     pub fn open_stream(&mut self, id: Id) -> bool {
         let Some(m) = self.mailbox.messages.get(&id).filter(|m| mailcraft_mime_model::has_unread_stream(m)) else { return false };
         let bytes = m.attachments.iter().fold(0usize, |sum, a| sum.saturating_add(a.size()));
-        if !self.streams_checked.insert(id) || m.unfetched || m.incomplete || bytes > MAX_STREAM_BYTES {
+        let held = in_memory(m);
+        // (One not opened for now may be later: once it is downloaded, or a file is removed.)
+        if m.unfetched || m.incomplete || bytes > MAX_STREAM_BYTES || !self.streams_checked.insert(id) {
             return false;
         }
         let Ok(whole) = self.loaded_message(id) else { return false };
@@ -2273,7 +2275,9 @@ impl Session {
         if crate::says_unavailable(&copy) || !mailcraft_mime_model::open_stream(&mut copy) {
             return false;
         }
+        let brought = in_memory(&copy).saturating_sub(held);
         self.put_message(id, copy);
+        self.used(id, brought);
         self.rev += 1;
         self.dirty = true;
         true

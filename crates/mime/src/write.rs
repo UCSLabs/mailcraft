@@ -406,6 +406,9 @@ fn changes_on_the_way(line: &str) -> bool {
 
 fn attachment_part(attachment: &Attachment, signing: bool) -> Part {
     let mut mime = media::safe_media_type(&attachment.mime);
+    if mime == crate::tnef::OPENED {
+        mime = "application/ms-tnef".to_string();
+    }
     let mut name = clean(&attachment.name);
     // RFC 2046 allows no base64 for an attached message: it goes as it is when it is clean 7-bit
     // text. Bodies are always written 7-bit, so one with 8-bit bytes is base64 all the same.
