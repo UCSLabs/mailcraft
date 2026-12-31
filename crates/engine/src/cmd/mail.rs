@@ -223,7 +223,7 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
     // whether the list shows them is (over a span of thousands of messages, that took 60 ms).
     if p::bool(v, "range") == Some(true) && p::bool(v, "elsewhere") != Some(true) {
         let rows = s.rows();
-        if let Some((anchor, anchor_copy)) = s.sel.anchor_row.filter(|(id, _)| s.sel.messages.contains(id))
+        if let Some((anchor, anchor_copy)) = s.sel.anchor_in(&rows)
             && let (Some(a), Some(b)) = (s.sel.row_in(&rows, anchor, anchor_copy), position_of(&rows, last, copy))
         {
             s.sel.messages = span(&rows, anchor, a, last, b);
@@ -249,7 +249,7 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
     if p::bool(v, "range") == Some(true) {
         // From the anchor (the first selected message) to this one, in list order.
         let rows = s.rows();
-        let (anchor, anchor_copy) = range_anchor(s).unwrap_or((last, 0));
+        let (anchor, anchor_copy) = range_anchor(s, &rows).unwrap_or((last, 0));
         if let (Some(a), Some(b)) = (s.sel.row_in(&rows, anchor, anchor_copy), position_of(&rows, last, copy)) {
             s.sel.messages = span(&rows, anchor, a, last, b);
             s.sel.whole = heads_in(&rows, a, b);
@@ -277,7 +277,11 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
     s.sel.focus_row = s.sel.focus().map(|id| (id, row_of(id, s.sel.whole.contains(&id))));
     s.sel.note_group(group.as_ref());
     // A range keeps its anchor; any other click is the next one's.
-    if p::bool(v, "range") != Some(true) || s.sel.anchor_row.is_none_or(|(id, _)| !s.sel.messages.contains(&id)) {
+    let keeps = p::bool(v, "range") == Some(true) && {
+        let rows = s.rows();
+        s.sel.anchor_in(&rows).is_some()
+    };
+    if !keeps {
         s.sel.anchor_row = s.sel.messages.first().map(|id| (*id, row_of(*id, s.sel.whole.contains(id))));
     }
     // Follow the message to its folder (a search result, a conversation member elsewhere), unless
@@ -400,8 +404,8 @@ fn select_all(s: &mut Session, _: &Value) -> CmdResult {
 
 /// Where a range runs from: the anchor's row while its message is still selected, else the first
 /// selected message.
-fn range_anchor(s: &Session) -> Option<(Id, u16)> {
-    s.sel.anchor_row.filter(|(id, _)| s.sel.messages.contains(id)).or_else(|| s.sel.messages.first().map(|id| (*id, s.sel.anchor_copy(*id))))
+fn range_anchor(s: &Session, rows: &[Row]) -> Option<(Id, u16)> {
+    s.sel.anchor_in(rows).or_else(|| s.sel.messages.first().map(|id| (*id, s.sel.anchor_copy(*id))))
 }
 
 /// The messages of rows `a` (the anchor's) to `b` (the focus's), in list order, each once (a
@@ -560,7 +564,7 @@ fn heads_in(rows: &[Row], a: usize, b: usize) -> Vec<Id> {
 /// is that one message, which the next range runs from.
 fn land(s: &mut Session, rows: &[Row], i: usize, extend: bool) -> CmdResult {
     let Some(row) = rows.get(i) else { return done() };
-    let anchor = if extend { range_anchor(s) } else { None };
+    let anchor = if extend { range_anchor(s, rows) } else { None };
     match anchor.and_then(|(id, copy)| Some((id, copy, s.sel.row_in(rows, id, copy)?))) {
         Some((id, copy, at)) => {
             s.sel.messages = span(rows, id, at, row.id, i);

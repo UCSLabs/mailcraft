@@ -793,6 +793,13 @@ impl Selection {
         }
     }
 
+    /// The row a range runs from, while its message is selected or it is a collapsed group's: that
+    /// one stands for no message, so a range from it selects none of its own (#1999).
+    pub(crate) fn anchor_in(&self, rows: &[Row]) -> Option<(Id, u16)> {
+        let heading = |(id, copy): &(Id, u16)| rows.iter().any(|r| r.id == *id && r.copy == *copy && r.folded.is_some());
+        self.anchor_row.filter(|at| self.messages.contains(&at.0) || heading(at))
+    }
+
     /// Which of the focused message's rows has the focus: its first unless another was chosen.
     pub fn focus_copy(&self) -> u16 {
         match self.focus_row {
@@ -5675,7 +5682,12 @@ impl Session {
         // the selection while the calendar is shown, and a command from an agent or the control
         // channel acts on it there, so a fold that comes over it while the owner is elsewhere
         // has to be caught all the same.
-        if self.sel.messages.is_empty() || !self.folds_now() {
+        if self.sel.messages.is_empty() {
+            return;
+        }
+        if !self.folds_now() {
+            // (No group is collapsed here: the focus is on a message's own row.)
+            self.sel.on_group = None;
             return;
         }
         let rows = self.rows();
@@ -5683,10 +5695,13 @@ impl Session {
             // The group whose row had the focus is gone, or its message left the category: what is
             // shown of it elsewhere wasn't selected.
             if let Some((id, key)) = self.sel.on_group.clone().filter(|(id, _)| self.sel.focus() == Some(*id))
-                && !rows.iter().any(|r| r.group_key.as_ref() == Some(&key) && (r.folded.is_none() || r.holds(id)))
+                && !rows.iter().any(|r| r.group_key.as_ref() == Some(&key) && r.folded.is_some() && r.holds(id))
             {
+                // (Expanded, the focus is on the message there, and no longer on the heading.)
+                if !rows.iter().any(|r| r.group_key.as_ref() == Some(&key) && r.folded.is_none()) {
+                    self.sel.messages.retain(|m| *m != id);
+                }
                 self.sel.on_group = None;
-                self.sel.messages.retain(|m| *m != id);
             }
             // The rows of a message are numbered down the list: the focus's may have another number.
             if let Some(row) = self.sel.focus_in(&rows).and_then(|i| rows.get(i)).filter(|r| Some(r.id) == self.sel.focus()) {

@@ -253,3 +253,45 @@ fn a_heading_whose_message_left_the_category_selects_nothing() {
     run(&mut s, "mail.categorize", json!({"ids": [ids[0]], "category": "Beta", "value": false}));
     assert_eq!((s.sel.messages.clone(), s.focus_on_collapsed_group(), s.acting_on()), (vec![], false, vec![]));
 }
+
+/// A range goes on from the heading it was started on, also back over it.
+#[test]
+fn a_range_from_a_heading_turns_round_at_the_heading() {
+    let (mut s, ids) = list(&[&["Alpha"], &["Beta", "Gamma"], &["Delta"]]);
+    run(&mut s, "view.collapseGroup", json!({"group": "Beta"}));
+    let on_beta = |s: &mut Session| run(s, "mail.select", json!({"id": ids[1], "copy": 0}));
+    // Down to Delta, and back up to Alpha: Delta isn't in it any more.
+    on_beta(&mut s);
+    run(&mut s, "mail.next", json!({"extend": true}));
+    assert_eq!(s.acting_on(), [ids[2]]);
+    run(&mut s, "mail.previous", json!({"extend": true}));
+    run(&mut s, "mail.previous", json!({"extend": true}));
+    assert_eq!(s.acting_on(), [ids[0]]);
+    // The same with Shift+click.
+    on_beta(&mut s);
+    run(&mut s, "mail.select", json!({"id": ids[2], "range": true}));
+    assert_eq!(s.acting_on(), [ids[2]]);
+    run(&mut s, "mail.select", json!({"id": ids[0], "range": true}));
+    assert_eq!(s.acting_on(), [ids[0]]);
+}
+
+/// Once its group is expanded, the focus is on a message, which stays selected when it leaves the
+/// category.
+#[test]
+fn a_heading_expanded_is_forgotten() {
+    for all in [true, false] {
+        for id in ["view.expandGroup", "view.expandAllGroups"] {
+            let (mut s, ids) = list(&[&["Alpha", "Beta"], &["Gamma"]]);
+            if all {
+                run(&mut s, "view.collapseGroup", json!({"group": "Gamma"}));
+            }
+            run(&mut s, "view.collapseGroup", json!({"group": "Beta"}));
+            run(&mut s, "mail.select", json!({"id": ids[0], "copy": 1}));
+            assert_eq!(s.reading(), None);
+            run(&mut s, id, json!({}));
+            assert_eq!((s.reading(), s.sel.on_group.clone()), (Some(ids[0]), None), "{id}");
+            run(&mut s, "mail.categorize", json!({"ids": [ids[0]], "category": "Beta", "value": false}));
+            assert_eq!(s.acting_on(), [ids[0]], "{id}");
+        }
+    }
+}
