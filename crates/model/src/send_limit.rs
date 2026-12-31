@@ -7,8 +7,9 @@
 //! `maxSizeAttachmentsPerEmail`, RFC 8621 §1.3). It is learnt when MailCraft talks to the server
 //! anyway, and kept with the account together with the place it was said of: an account given
 //! another server, port or user name has no limit known until that one says it. A server that says
-//! nothing has none here, and nothing is ever guessed. It is the owner's own server's word: a
-//! recipient's server may take less.
+//! nothing has none here, and none is guessed. Mail sent through Microsoft Graph has no such server:
+//! its limit is the largest message MailCraft hands Graph ([`GRAPH_MESSAGE_LIMIT`]). A recipient's
+//! server may take less than any of them.
 
 use serde::{Deserialize, Serialize};
 
@@ -65,10 +66,18 @@ fn believed_of_files(said: Option<u64>) -> Option<u64> {
 
 impl SendLimit {
     /// What the server `account` sends through said now, `at`: the largest message, and the most
-    /// its files may come to. `None` for an account that has no such server.
+    /// its files may come to. `None` for an account that has no such server, or whose place is too
+    /// long to be kept.
     pub fn said(account: &Account, message: Option<u64>, attachments: Option<u64>, at: i64) -> Option<SendLimit> {
         let (server, user) = account.sending_place()?;
-        Some(SendLimit { server, user, message: believed(message), attachments: believed_of_files(attachments), said_at: at })
+        SendLimit { server, user, message, attachments, said_at: at }.bounded()
+    }
+
+    /// It as it can be kept, whoever says it (a server, a run's result, a file): within bounds, and
+    /// `None` when its place is too long to be one.
+    fn bounded(self) -> Option<SendLimit> {
+        let fits = self.server.len() <= MAX_PLACE && self.user.len() <= MAX_PLACE;
+        fits.then(|| SendLimit { message: believed(self.message), attachments: believed_of_files(self.attachments), ..self })
     }
 
     /// Whether it says the same of the same place, whenever it was said.
@@ -124,6 +133,7 @@ impl Account {
         if self.sending_place().is_none_or(|(server, user)| said.server != server || said.user != user) {
             return false;
         }
+        let Some(said) = said.bounded() else { return false };
         if self.send_limit.as_ref().is_some_and(|before| before.same_word(&said)) {
             return false;
         }
@@ -134,12 +144,7 @@ impl Account {
     /// Forget what was said of a place it no longer sends through, and keep what a file says was
     /// said to what can be kept.
     pub fn clamp_send_limit(&mut self) {
-        if self.send_limit_here().is_none_or(|said| said.server.len() > MAX_PLACE || said.user.len() > MAX_PLACE) {
-            self.send_limit = None;
-        }
-        if let Some(said) = self.send_limit.as_mut() {
-            (said.message, said.attachments) = (believed(said.message), believed_of_files(said.attachments));
-        }
+        self.send_limit = self.send_limit_here().cloned().and_then(SendLimit::bounded);
     }
 }
 

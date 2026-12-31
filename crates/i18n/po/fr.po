@@ -25989,6 +25989,12 @@ msgstr "Demain"
 msgid "Too large for this account: {size} when sent, limit {limit}"
 msgstr "Trop volumineux pour ce compte : {size} à l’envoi, limite {limit}"
 
+#. interface
+#: crates/ui-egui/src/compose/over_limit.rs
+#, fuzzy
+msgid "Too large for this account: {size}, limit {limit}"
+msgstr "Trop volumineux pour ce compte : {size}, limite {limit}"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs
 #, fuzzy

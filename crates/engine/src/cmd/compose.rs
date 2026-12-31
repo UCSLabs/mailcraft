@@ -2759,13 +2759,13 @@ fn low_importance(s: &mut Session, _: &Value) -> CmdResult {
 }
 
 /// `c` as it would be sent now, as far as its size goes: its lines, its text and its files, each
-/// file's bytes shared with it. (What only a send says of it, its date and its id, has the length
-/// it will have.)
+/// file's bytes shared with it. (Its date has the length it will have, and its id the most one has:
+/// the ids of its pictures are made of that.)
 pub(super) fn to_measure(s: &Session, c: &Compose) -> Option<Message> {
     let account = s.mailbox.account(c.account).or(s.mailbox.default_account())?;
     let from = account.from_address(&c.from);
     let domain = from.email.rsplit_once('@').map_or("", |(_, d)| d);
-    let message_id = mailcraft_mime::new_message_id(domain, s.now(), 0);
+    let message_id = mailcraft_mime::new_message_id(domain, s.now(), u64::MAX);
     let (body, attachments, _) = body_and_attachments(c, &message_id, false);
     Some(Message {
         from,

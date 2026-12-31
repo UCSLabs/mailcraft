@@ -26719,6 +26719,12 @@ msgstr "Jutri"
 msgid "Too large for this account: {size} when sent, limit {limit}"
 msgstr "Preveliko za ta račun: ob pošiljanju {size}, omejitev {limit}"
 
+#. interface
+#: crates/ui-egui/src/compose/over_limit.rs
+#, fuzzy
+msgid "Too large for this account: {size}, limit {limit}"
+msgstr "Preveliko za ta račun: {size}, omejitev {limit}"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs
 #, fuzzy

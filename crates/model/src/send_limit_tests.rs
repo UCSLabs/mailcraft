@@ -65,6 +65,20 @@ fn the_same_word_again_is_no_news_and_another_is() {
     assert_eq!(mailbox(a).send_limits(1), SendLimits::default());
 }
 
+/// What a run brings back is held to the same bounds as what a server says and a file holds.
+#[test]
+fn what_a_run_says_is_kept_within_bounds() {
+    let mut a = imap();
+    let run = |message, attachments| SendLimit { message: Some(message), attachments: Some(attachments), ..said(&imap(), MB) };
+    assert!(a.learn_send_limit(run(1, u64::MAX)));
+    assert_eq!(mailbox(a.clone()).send_limits(1), SendLimits { message: None, attachments: Some(MOST_LIMIT) });
+    assert!(!a.learn_send_limit(run(2, u64::MAX)), "the same, within bounds");
+    // An account with a place too long to be kept has none.
+    a.username = "a".repeat(3000);
+    assert_eq!(SendLimit::said(&a, Some(10 * MB), None, 100), None);
+    assert!(!a.learn_send_limit(SendLimit { user: a.username.clone(), ..said(&imap(), 10 * MB) }));
+}
+
 #[test]
 fn a_value_no_server_can_mean_is_none() {
     let a = imap();

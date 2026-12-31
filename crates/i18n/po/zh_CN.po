@@ -26528,6 +26528,12 @@ msgstr "明天"
 msgid "Too large for this account: {size} when sent, limit {limit}"
 msgstr "对此帐户来说太大：发送时为 {size}，上限为 {limit}"
 
+#. interface
+#: crates/ui-egui/src/compose/over_limit.rs
+#, fuzzy
+msgid "Too large for this account: {size}, limit {limit}"
+msgstr "对此帐户来说太大：{size}，上限为 {limit}"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs
 #, fuzzy

@@ -33,12 +33,20 @@ pub fn note(s: &mut Session, account: Id, said: SendLimit) -> bool {
 pub struct Over {
     pub size: u64,
     pub limit: u64,
+    /// Whether the size is of the files as they are, as a limit on them alone counts them; else it
+    /// is what they come to as they are sent.
+    pub raw: bool,
 }
 
 impl Over {
-    /// `size` against `limit`: one that is exactly the limit is taken.
+    /// `size`, as it is sent, against `limit`: one that is exactly the limit is taken.
     fn of(size: u64, limit: Option<u64>) -> Option<Over> {
-        limit.filter(|limit| size > *limit).map(|limit| Over { size, limit })
+        limit.filter(|limit| size > *limit).map(|limit| Over { size, limit, raw: false })
+    }
+
+    /// The same of the size of files as they are, against a limit on them alone.
+    fn of_files(size: u64, limit: Option<u64>) -> Option<Over> {
+        Over::of(size, limit).map(|over| Over { raw: true, ..over })
     }
 }
 
@@ -150,7 +158,7 @@ pub fn over_limit(s: &Session, c: &Compose, sizes: &mut FileSizes) -> OverLimit 
     let files_limit = limits.attachments.filter(|_| encrypted.is_none());
     let each: Vec<(u64, u64)> = c.attachments.iter().map(|a| (sizes.of(a, signing), a.size() as u64)).collect();
     let files: Vec<Option<Over>> =
-        each.iter().map(|(encoded, raw)| Over::of(sent(*encoded), limits.message).or_else(|| Over::of(*raw, files_limit))).collect();
+        each.iter().map(|(encoded, raw)| Over::of(sent(*encoded), limits.message).or_else(|| Over::of_files(*raw, files_limit))).collect();
     let raw_whole = message.attachments.iter().fold(0u64, |sum, a| sum.saturating_add(a.size() as u64));
     let whole = sent_size(message, sizes, signing);
     // Without the files that are marked themselves.
@@ -162,7 +170,7 @@ pub fn over_limit(s: &Session, c: &Compose, sizes: &mut FileSizes) -> OverLimit 
     let together = if still(sent(whole), sent(encoded_out), limits.message) {
         Over::of(sent(whole), limits.message)
     } else if still(raw_whole, raw_out, files_limit) {
-        Over::of(raw_whole, files_limit)
+        Over::of_files(raw_whole, files_limit)
     } else {
         None
     };

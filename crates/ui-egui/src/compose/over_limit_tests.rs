@@ -89,6 +89,20 @@ fn a_file_over_the_limit_is_marked_and_says_so() {
     assert!(h.state().session.compose.is_none() && h.state().dialog.is_none());
 }
 
+/// A server that limits the files alone counts them as they are, and so does what is said.
+#[test]
+fn a_limit_of_the_files_alone_says_their_own_size() {
+    let mut h = window("view.mail");
+    writing(&mut h, None, &[("East entrance.mp4", 9)]);
+    let app = h.state_mut();
+    let account = app.session.compose.as_ref().unwrap().account;
+    let said = SendLimit::said(app.session.mailbox.account(account).unwrap(), None, Some(5 * MB as u64), 200).unwrap();
+    mailcraft_engine::cmd::send_limit::note(&mut app.session, account, said);
+    h.run_steps(3);
+    let label = "East entrance.mp4  (9.0 MB), Too large for this account: 9.0 MB, limit 5.0 MB";
+    assert!(h.query_all_by_label_contains(label).next().is_some());
+}
+
 #[test]
 fn files_over_it_together_have_one_box_round_them() {
     let mut h = window("view.mail");

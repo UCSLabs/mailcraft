@@ -26602,6 +26602,12 @@ msgstr "Yarın"
 msgid "Too large for this account: {size} when sent, limit {limit}"
 msgstr "Bu hesap için çok büyük: gönderilirken {size}, sınır {limit}"
 
+#. interface
+#: crates/ui-egui/src/compose/over_limit.rs
+#, fuzzy
+msgid "Too large for this account: {size}, limit {limit}"
+msgstr "Bu hesap için çok büyük: {size}, sınır {limit}"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs
 #, fuzzy

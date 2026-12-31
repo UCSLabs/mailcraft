@@ -22055,6 +22055,11 @@ msgstr ""
 msgid "Too large for this account: {size} when sent, limit {limit}"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/compose/over_limit.rs
+msgid "Too large for this account: {size}, limit {limit}"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs
 msgid "Too many calendar changes are waiting to be sent to the server. Let Send/Receive get them through first."

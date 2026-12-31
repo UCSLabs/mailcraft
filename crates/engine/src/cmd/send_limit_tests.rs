@@ -108,7 +108,9 @@ fn the_size_is_what_the_message_is_when_it_is_sent() {
                 attach(&mut s, file);
             }
             let (found, sent) = (measured(&mut s, id), really(&mut s, id));
-            assert!(found.abs_diff(sent) <= 16, "{n} {format}: {found} for {sent}");
+            // (More by the longest Message-ID there is; less by 2 for "7bit" where an attached
+            // message goes in "base64", as it is written without its bytes.)
+            assert!((sent - 2..=sent + 2).contains(&found), "{n} {format}: {found} for {sent}");
         }
     }
 }
@@ -122,7 +124,7 @@ fn exactly_the_limit_is_taken_and_one_more_is_not() {
     assert_eq!(marked(&s), (vec![false, false], false));
     says(&mut s, id, size - 1);
     let found = over(&s);
-    assert_eq!(found, OverLimit { files: vec![None, None], together: Some(Over { size: size as u64, limit: size as u64 - 1 }) });
+    assert_eq!(found, OverLimit { files: vec![None, None], together: Some(Over { size: size as u64, limit: size as u64 - 1, raw: false }) });
     // The same of one file.
     let (mut s, id) = session();
     write(&mut s, id, &[90 * KB]);
@@ -130,7 +132,7 @@ fn exactly_the_limit_is_taken_and_one_more_is_not() {
     says(&mut s, id, file as usize);
     assert_eq!(over(&s).files, [None]);
     says(&mut s, id, file as usize - 1);
-    assert_eq!(over(&s).files, [Some(Over { size: file, limit: file - 1 })]);
+    assert_eq!(over(&s).files, [Some(Over { size: file, limit: file - 1, raw: false })]);
 }
 
 /// A file too large by itself is marked alone; the box round them all shows when the others are
@@ -182,9 +184,9 @@ fn a_limit_of_the_files_is_measured_before_they_are_encoded() {
     write(&mut s, id, &[5 * MB]);
     assert_eq!(marked(&s), (vec![false], false), "more than 5 MB encoded, and exactly 5 MB as it is");
     write(&mut s, id, &[3 * MB, 3 * MB]);
-    assert_eq!(over(&s).together, Some(Over { size: 6 * MB as u64, limit: 5 * MB as u64 }));
+    assert_eq!(over(&s).together, Some(Over { size: 6 * MB as u64, limit: 5 * MB as u64, raw: true }));
     write(&mut s, id, &[5 * MB + 1]);
-    assert_eq!(over(&s).files, [Some(Over { size: 5 * MB as u64 + 1, limit: 5 * MB as u64 })]);
+    assert_eq!(over(&s).files, [Some(Over { size: 5 * MB as u64 + 1, limit: 5 * MB as u64, raw: true })]);
 }
 
 #[test]
