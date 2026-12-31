@@ -82,6 +82,52 @@ fn a_notch_on_and_one_back_is_still_the_same_month() {
 }
 
 #[test]
+fn back_on_the_weeks_of_a_month_it_is_that_month_again() {
+    let mut rig = Rig::sample();
+    rig.run("view.goToDate", json!({"date": "2026-12-15"}));
+    rig.run("view.month", json!({}));
+    let over = rig.day("day", d(2026, 12, 16)).unwrap().center();
+    wheel(&mut rig, over, -1.0);
+    assert_eq!(rig.app.session.view.selected_weeks(), Some(5));
+    wheel(&mut rig, over, 1.0);
+    assert_eq!(rig.app.session.view.selected_weeks(), None);
+    // So Back goes to the month before.
+    rig.run("view.previous", json!({}));
+    assert_eq!(rig.range(), (d(2026, 11, 1), d(2026, 12, 5)));
+}
+
+#[test]
+fn the_wheel_waits_while_an_event_is_dragged() {
+    let mut rig = Rig::sample();
+    rig.run("view.month", json!({}));
+    let (shown, before) = (rig.range(), rig.event("Design review"));
+    let to = rig.day("day", before.start.date.add_days(7)).unwrap().center();
+    rig.drag(rig.at("Design review").center(), to);
+    wheel(&mut rig, to, -1.0);
+    assert_eq!(rig.range(), shown);
+    assert_eq!(rig.target().map(|(start, _, _)| start.date), Some(before.start.date.add_days(7)));
+    rig.key(egui::Key::Escape);
+    rig.drop_at(to);
+    wheel(&mut rig, to, -1.0);
+    assert_eq!(rig.range().0, shown.0.add_days(7), "and turns again after it");
+}
+
+#[test]
+fn the_calendars_first_week_is_one_notch_long_too() {
+    let mut rig = Rig::sample();
+    rig.run("view.month", json!({}));
+    let over = rig.day("day", d(2026, 10, 14)).unwrap().center();
+    rig.run("view.goToDate", json!({"date": "0001-01-01"}));
+    rig.run("view.month", json!({}));
+    // The first day there is is a Monday, and the weeks here begin on Sunday.
+    assert_eq!(rig.range().0, d(1, 1, 1));
+    wheel(&mut rig, over, -1.0);
+    assert_eq!(rig.range().0, d(1, 1, 7));
+    wheel(&mut rig, over, -1.0);
+    assert_eq!(rig.range().0, d(1, 1, 14));
+}
+
+#[test]
 fn the_wheel_leaves_a_title_being_typed() {
     let mut rig = Rig::sample();
     rig.run("view.month", json!({}));
