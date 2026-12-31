@@ -20,6 +20,8 @@ fn a_comma_says_which_name_is_the_last_name() {
         ("van der Berg, Anna Maria", "Anna Maria", "van der Berg"),
         ("Smith Jr., John A.", "John A.", "Smith Jr."),
         ("Smith, John (Sales)", "John (Sales)", "Smith"),
+        ("Smith, John Jr.", "John Jr.", "Smith"),
+        ("Smith, S. A.", "S. A.", "Smith"),
         ("Müller, Jürgen", "Jürgen", "Müller"),
         // First name first, or only one name.
         ("Robin Vale", "Robin", "Vale"),
@@ -29,7 +31,10 @@ fn a_comma_says_which_name_is_the_last_name() {
         // A comma that isn't between a last and a first name.
         ("Acme, Inc.", "Acme,", "Inc."),
         ("Acme Tools, Pty Ltd", "Acme Tools, Pty", "Ltd"),
+        ("Acme, Co. Ltd.", "Acme, Co.", "Ltd."),
+        ("Acme, & Co", "Acme, &", "Co"),
         ("Ann Lee, Ph.D.", "Ann Lee,", "Ph.D."),
+        ("Ann Lee, MD PhD", "Ann Lee, MD", "PhD"),
         ("Ann Lee, PhD, MBA", "Ann Lee, PhD,", "MBA"),
         ("John Smith, Jr.", "John Smith,", "Jr."),
         ("Office of the Registrar, Example University", "Office of the Registrar, Example", "University"),
