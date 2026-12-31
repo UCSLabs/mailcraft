@@ -329,6 +329,10 @@ fn is_no_folder(id: &Id) -> bool {
 impl Contact {
     /// Most keys kept for one contact.
     pub const MAX_KEYS: usize = 32;
+    /// The year of a birthday whose year isn't known: a date has to have one, and this is the one
+    /// Apple's programs write (`BDAY;X-APPLE-OMIT-YEAR=1604:1604-04-12`, iCloud the date alone). A
+    /// leap year, so that February 29th is a day of it. What shows a birthday leaves it out.
+    pub const NO_BIRTH_YEAR: i32 = 1604;
 
     /// The name to show: the display name, else first and last, the company, or the first address.
     pub fn name(&self) -> String {

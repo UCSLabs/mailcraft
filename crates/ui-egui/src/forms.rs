@@ -283,7 +283,7 @@ pub(crate) mod kit {
 
     use egui::{Align, Align2, Color32, CornerRadius, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
     use mailcraft_engine::Session;
-    use mailcraft_model::Category;
+    use mailcraft_model::{Category, Contact};
     use mailcraft_time::{Date, Weekday, parse_time, time_short};
     use serde_json::{Map, Value, json};
 
@@ -544,10 +544,40 @@ pub(crate) mod kit {
         /// in the regional order again). A recurrence follows a start only once the typing is over
         /// ([`date_typing`]).
         pub fn date_text(&mut self, ui: &mut Ui, key: impl Hash + Debug, text: &mut String, required: bool) -> Response {
+            self.date_text_as(ui, key, text, required, crate::dates::editable, crate::dates::parse_numeric)
+        }
+
+        /// [`date_text`](Self::date_text) of a birthday, which may be a month and a day alone.
+        pub fn birthday_text(&mut self, ui: &mut Ui, key: impl Hash + Debug, text: &mut String) -> Response {
+            self.date_text_as(ui, key, text, false, crate::dates::editable_birthday, crate::dates::parse_birthday)
+        }
+
+        /// [`calendar`](Self::calendar) of a birthday: one without a year keeps none, also on a day
+        /// picked over New Year.
+        pub fn birthday_calendar(&self, ui: &mut Ui, key: impl Hash + Debug, text: &mut String) {
+            let had_none = Date::parse_iso(text.trim()).is_some_and(|d| d.year == Contact::NO_BIRTH_YEAR);
+            if self.calendar(ui, key, text, false)
+                && had_none
+                && let Some(day) = Date::parse_iso(text)
+            {
+                *text = Date { year: Contact::NO_BIRTH_YEAR, ..day }.iso();
+            }
+        }
+
+        /// A date field that shows a day as `show` writes it and takes what `read` understands.
+        fn date_text_as(
+            &mut self,
+            ui: &mut Ui,
+            key: impl Hash + Debug,
+            text: &mut String,
+            required: bool,
+            show: fn(Date) -> String,
+            read: fn(&str) -> Option<Date>,
+        ) -> Response {
             let id = field_id(key);
             let memory = id.with("typed");
             let typed = ui.data_mut(|d| d.get_temp::<(String, String)>(memory)).filter(|(_, made)| made == text).map(|(typed, _)| typed);
-            let mut shown = typed.unwrap_or_else(|| Date::parse_iso(text.trim()).map_or_else(|| text.clone(), crate::dates::editable));
+            let mut shown = typed.unwrap_or_else(|| Date::parse_iso(text.trim()).map_or_else(|| text.clone(), show));
             let resp = ui.add(
                 egui::TextEdit::singleline(&mut shown)
                     .id(id)
@@ -556,7 +586,7 @@ pub(crate) mod kit {
                     .hint_text(egui::RichText::new(crate::dates::numeric_hint()).size(10.5)),
             );
             if resp.changed() {
-                *text = crate::dates::parse_numeric(&shown).map_or_else(|| shown.clone(), |d| d.iso());
+                *text = read(&shown).map_or_else(|| shown.clone(), |d| d.iso());
                 ui.data_mut(|d| d.insert_temp(memory, (shown, text.clone())));
             }
             let resp = crate::text_menu::field(resp);
@@ -4412,8 +4442,8 @@ mod contact {
                     pass.text(ui, "website", &mut self.website, f32::INFINITY, "");
                 });
                 row(ui, tl!("Birthday"), |ui| {
-                    pass.date_text(ui, "birthday", &mut self.birthday, false);
-                    pass.calendar(ui, "birthday", &mut self.birthday, false);
+                    pass.birthday_text(ui, "birthday", &mut self.birthday);
+                    pass.birthday_calendar(ui, "birthday", &mut self.birthday);
                     date_hint(ui, &self.birthday, false);
                 });
                 tall_row(ui, tl!("Categories"), |ui| category_chips(ui, &categories, &mut self.categories));

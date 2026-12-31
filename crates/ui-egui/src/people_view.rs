@@ -471,9 +471,14 @@ fn web_target(raw: &str) -> Option<String> {
     (web && mailcraft_html::is_safe_url(&url)).then_some(url)
 }
 
-/// `March 14, 1988`; the ISO form for a date whose month is out of range.
+/// `March 14, 1988`, or `March 14` when the year isn't known; the ISO form for a date whose month
+/// is out of range.
 fn birthday_text(day: Date) -> String {
-    if mailcraft_time::month_name(day.month).is_empty() { day.iso() } else { crate::dates::long_without_weekday(day) }
+    match day.year {
+        _ if mailcraft_time::month_name(day.month).is_empty() => day.iso(),
+        Contact::NO_BIRTH_YEAR => crate::dates::month_day_long(day),
+        _ => crate::dates::long_without_weekday(day),
+    }
 }
 
 /// The next time the birthday comes round (today counts) and the age reached then. `None` when

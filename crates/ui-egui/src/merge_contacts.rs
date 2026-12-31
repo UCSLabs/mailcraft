@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use egui::{RichText, Ui, vec2};
 use mailcraft_engine::cmd::people_merge::{self, Group, LISTS, Pick};
 use mailcraft_model::{Contact, Id};
+use mailcraft_time::Date;
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -382,7 +383,7 @@ impl MergeContacts {
             _ if list => all.to_string(),
             _ => merged.map(|c| people_merge::field_text(c, field)).unwrap_or_default(),
         };
-        egui::ComboBox::from_id_salt(("merge_field", field)).width(400.0).selected_text(one_line(&shown, SHOWN)).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt(("merge_field", field)).width(400.0).selected_text(one_line(&said(field, &shown), SHOWN)).show_ui(ui, |ui| {
             if list && ui.selectable_label(matches!(pick, None | Some(Pick::All)), all).clicked() {
                 self.picks.remove(field);
             }
@@ -391,12 +392,19 @@ impl MergeContacts {
                     Some(Pick::From(x)) => x == *id,
                     _ => !list && *value == shown,
                 };
-                if ui.selectable_label(on, one_line(value, SHOWN)).clicked() {
+                if ui.selectable_label(on, one_line(&said(field, value), SHOWN)).clicked() {
                     self.picks.insert(field.to_string(), Pick::From(*id));
                 }
             }
         });
     }
+}
+
+/// A field's text as it is shown: a birthday as its field in the contact's form has it, without a
+/// year that isn't known.
+fn said(field: &str, text: &str) -> String {
+    let day = Date::parse_iso(text).filter(|_| field == "birthday");
+    day.map_or_else(|| text.to_string(), crate::dates::editable_birthday)
 }
 
 /// A contact's addresses, numbers and company, on one line.

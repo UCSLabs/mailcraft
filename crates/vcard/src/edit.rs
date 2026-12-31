@@ -16,12 +16,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use mailcraft_model::contact_sync::ContactField;
 use mailcraft_model::remote::RemoteContact;
 use mailcraft_model::{Contact, Labeled, PostalAddress};
+use mailcraft_time::Date;
 
 use crate::card::{ServerCard, read_card};
 use crate::lines::{ContentLine, Lines, fold};
 use crate::read::{birthday, decoded};
 use crate::text::{component, escape, multi, single, split, unescape};
-use crate::write::{labeled, one_card, phone_type, place_type};
+use crate::write::{BDAY_NO_YEAR, labeled, one_card, phone_type, place_type};
 
 /// Largest card given out, in bytes.
 const MAX_CARD: usize = 1 << 20;
@@ -176,8 +177,7 @@ pub fn edit_card(raw: &str, to: &Contact, fields: &BTreeSet<ContactField>) -> Re
         }
     }
     if has(ContactField::Birthday) {
-        let day = want.birthday.map(|d| if doc.v4 { d.iso().replace('-', "") } else { d.iso() });
-        doc.birthday(day.as_deref());
+        doc.birthday(want.birthday);
     }
     if has(ContactField::Notes) {
         doc.notes(&want.notes)?;
@@ -249,7 +249,8 @@ pub fn details(raw: &str) -> Result<String, CannotEdit> {
         // (How the value is written, and what says nothing: servers write those their own way. Every
         // label counts: one is shown, a second or one that the group's label hides isn't.)
         let types = line.types().into_iter().filter(|t| !matches!(t.as_str(), "INTERNET" | "VOICE"));
-        let others = line.params.iter().filter(|p| !["TYPE", "ENCODING", "CHARSET", "VALUE"].contains(&p.name.as_str()));
+        // (That a birthday has no year is shown, by the year itself.)
+        let others = line.params.iter().filter(|p| !["TYPE", "ENCODING", "CHARSET", "VALUE", "X-APPLE-OMIT-YEAR"].contains(&p.name.as_str()));
         let mut said: Vec<String> = types.chain(others.map(|p| format!("{}={}", p.name, p.values.join(",")))).collect();
         // (3.0 and 4.0 say this in two ways.)
         said.iter_mut().filter(|s| *s == "PREF=1").for_each(|s| *s = "PREF".to_string());
@@ -431,11 +432,12 @@ impl Row {
     }
 
     /// The line with another value: its parameters stay but for those that said how the old value
-    /// was written, and those named in `stale`.
-    fn set(&mut self, value: &str, stale: &[&str]) {
+    /// was written, and those named in `stale`; those `property` has after its name are added.
+    fn set(&mut self, property: &str, value: &str, stale: &[&str]) {
         let mut head = self.head();
         head.drop(&["ENCODING", "CHARSET", "VALUE"]);
         head.drop(stale);
+        head.params.extend(property.split(';').skip(1).map(str::to_string));
         self.raw = head.line(value);
     }
 }
@@ -576,7 +578,7 @@ impl Doc {
     fn set(&mut self, at: Option<usize>, property: &str, value: &str, stale: &[&str]) {
         match at.and_then(|at| self.rows.get_mut(at)) {
             Some(row) if value.is_empty() => row.remove(),
-            Some(row) => row.set(value, stale),
+            Some(row) => row.set(property, value, stale),
             None if value.is_empty() => {}
             None => self.add_value(property, value),
         }
@@ -626,11 +628,13 @@ impl Doc {
         self.set(at, "ORG", &pieces.join(";"), &["SORT-AS"]);
     }
 
-    fn birthday(&mut self, day: Option<&str>) {
+    fn birthday(&mut self, day: Option<Date>) {
         // (One that can't be shown isn't what was taken away.)
         let read = |r: &Row| birthday(&r.value()).is_some();
         let at = self.find("BDAY", read).filter(|at| day.is_some() || self.rows.get(*at).is_some_and(read));
-        self.set(at, "BDAY", day.unwrap_or_default(), &["X-APPLE-OMIT-YEAR", "CALSCALE"]);
+        let value = day.map(|d| if self.v4 { d.iso().replace('-', "") } else { d.iso() }).unwrap_or_default();
+        let no_year = day.is_some_and(|d| d.year == Contact::NO_BIRTH_YEAR);
+        self.set(at, if no_year { BDAY_NO_YEAR } else { "BDAY" }, &value, &["X-APPLE-OMIT-YEAR", "CALSCALE"]);
     }
 
     /// Whether the lines `at` can become the first of them: none says something else of itself (its

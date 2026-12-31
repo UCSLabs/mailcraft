@@ -100,6 +100,34 @@ fn a_birthday_typed_as_iso_is_still_a_day() {
     assert_eq!(birthday(&h), "2026-12-30");
 }
 
+/// #3703: a month and a day alone are a birthday whose year isn't known, and the field shows no
+/// other year for it.
+#[test]
+fn a_birthday_typed_without_its_year_is_kept_and_shown_so() {
+    let mut h = birthday_window();
+    let april = Date::new(mailcraft_model::Contact::NO_BIRTH_YEAR, 4, 12).unwrap();
+    let shown = crate::dates::editable_birthday(april);
+    type_birthday(&mut h, &shown);
+    assert_eq!(birthday(&h), april.iso(), "typed as {shown}");
+    let values: Vec<String> = h.get_all_by_role(egui::accesskit::Role::TextInput).filter_map(|f| f.value()).collect();
+    assert!(values.contains(&shown) && !values.iter().any(|v| v.contains("1604")), "{values:?}");
+}
+
+/// One picked in the calendar beside the field, the month before January, has no year either.
+#[test]
+fn a_birthday_without_its_year_keeps_none_in_the_calendar() {
+    let mut h = birthday_window();
+    let third = Date::new(mailcraft_model::Contact::NO_BIRTH_YEAR, 1, 3).unwrap();
+    type_birthday(&mut h, &crate::dates::editable_birthday(third));
+    h.get_by_label("Pick a date").click();
+    h.run_steps(3);
+    h.key_press(egui::Key::PageUp);
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(birthday(&h), "1604-12-03");
+}
+
 #[test]
 fn a_birthday_that_is_no_day_is_not_kept_as_one() {
     let mut h = birthday_window();

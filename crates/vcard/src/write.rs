@@ -39,6 +39,9 @@ fn field(s: &str) -> String {
     escape(&single(s))
 }
 
+/// The property of a birthday with [`Contact::NO_BIRTH_YEAR`], which says that this is no year.
+pub(crate) const BDAY_NO_YEAR: &str = "BDAY;X-APPLE-OMIT-YEAR=1604";
+
 /// `NAME:value` when there is a value.
 fn optional(out: &mut String, name: &str, value: &str) {
     let value = field(value);
@@ -125,7 +128,8 @@ fn card(out: &mut String, c: &Contact, v4: bool) {
     if let Some(day) = c.birthday {
         // A date that exists, whatever the fields say.
         let day = Date::new(day.year, day.month, day.day).unwrap_or_else(|| Date::from_days(day.to_days()));
-        fold(out, &format!("BDAY:{}", if v4 { day.iso().replace('-', "") } else { day.iso() }));
+        let name = if day.year == Contact::NO_BIRTH_YEAR { BDAY_NO_YEAR } else { "BDAY" };
+        fold(out, &format!("{name}:{}", if v4 { day.iso().replace('-', "") } else { day.iso() }));
     }
     let notes = escape(&multi(&c.notes));
     if !notes.is_empty() {

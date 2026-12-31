@@ -550,3 +550,29 @@ proptest::proptest! {
         }
     }
 }
+
+/// #3703: a birthday without its year says so in the card, as Apple's programs write it: when its
+/// day is corrected, when the year is taken away, in a new card and in an exported one. With a year
+/// again, it says nothing.
+#[test]
+fn a_birthday_without_its_year_says_so_in_the_card() {
+    let marked = format!("X-APPLE-OMIT-YEAR={}", Contact::NO_BIRTH_YEAR);
+    let on = |day| Date::new(Contact::NO_BIRTH_YEAR, 4, day);
+    for was in ["BDAY;VALUE=date;X-APPLE-OMIT-YEAR=1604:1604-04-12", "BDAY;VALUE=DATE:1604-04-12", "BDAY:1985-04-12", "NICKNAME:Nadi"] {
+        let card = CARD.replace("UID:", &format!("{was}\r\nUID:"));
+        let out = edit_card(&card, &Contact { birthday: on(13), ..of(&card) }, &all()).unwrap();
+        assert!(out.contains(&format!("BDAY;{marked}:1604-04-13\r\n")) && out.matches("BDAY").count() == 1, "{was}: {out}");
+        assert_eq!(of(&out).birthday, on(13));
+        let out = edit_card(&out, &Contact { birthday: Date::new(1985, 4, 13), ..of(&out) }, &all()).unwrap();
+        assert!(out.contains("BDAY:1985-04-13\r\n"), "{was}: {out}");
+        let out = edit_card(&card, &Contact { birthday: None, ..of(&card) }, &all()).unwrap();
+        assert!(!out.contains("BDAY"), "{was}: {out}");
+    }
+    // (A server that leaves the note out hasn't changed the card.)
+    let [noted, bare] = [&format!(";{marked}"), ""].map(|note| CARD.replace("UID:", &format!("BDAY{note}:1604-04-12\r\nUID:")));
+    assert_eq!(details(&noted), details(&bare));
+    let c = Contact { birthday: on(12), ..of(CARD) };
+    assert!(new_card(&c, "u-1", false).unwrap().contains(&format!("BDAY;{marked}:1604-04-12\r\n")));
+    assert!(new_card(&c, "u-1", true).unwrap().contains(&format!("BDAY;{marked}:16040412\r\n")));
+    assert_eq!(of(&crate::write(&[&c])).birthday, on(12));
+}

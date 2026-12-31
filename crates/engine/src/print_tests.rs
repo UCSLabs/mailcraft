@@ -288,6 +288,16 @@ fn contacts_and_tasks_print_what_their_lists_show() {
     assert_eq!(r["name"], "Tasks.pdf");
 }
 
+/// #3703: a birthday whose year isn't known is printed without the 1604 that stands for none.
+#[test]
+fn a_birthday_without_a_year_prints_as_its_day() {
+    let mut s = sample();
+    let dev = s.mailbox.contacts.values().find(|c| c.birthday.is_some()).unwrap().id;
+    s.run("people.edit", &json!({"id": dev, "birthday": "1604-04-12"})).unwrap();
+    let text = page_text(&s, &Request { what: crate::print::What::Contacts, ids: vec![dev], ..Request::default() });
+    assert!(text.contains("April 12") && !text.contains("1604"), "{text}");
+}
+
 #[test]
 fn printing_the_module_in_view_and_what_is_refused() {
     let mut s = sample();
