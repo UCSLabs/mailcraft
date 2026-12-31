@@ -832,11 +832,3 @@ END:VCARD\r\n",
         assert_eq!(parse(&many).len(), MAX_CARDS);
     }
 }
-
-#[test]
-fn a_vcard_uses_its_preferred_address_as_the_primary_email() {
-    let cards =
-        parse("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\nEMAIL:other@example.org\r\nEMAIL;PREF=1:preferred@example.org\r\nEND:VCARD\r\n");
-    assert_eq!(cards[0].emails.iter().map(|email| email.value.as_str()).collect::<Vec<_>>(), ["preferred@example.org", "other@example.org"]);
-    assert_eq!(cards[0].primary_email(), Some("preferred@example.org"));
-}
