@@ -762,7 +762,7 @@ fn assert_handles_never_read_and_append(file: &Path) {
 /// how many files, and how much of the disk.
 ///
 /// ```text
-/// cargo test --release -p mailcraft-engine header_pack_bench -- --ignored --nocapture
+/// cargo test --release -p mailcraft-store header_pack_bench -- --ignored --nocapture
 /// ```
 #[test]
 #[ignore = "a benchmark: writes a mailbox of 20,000 messages"]

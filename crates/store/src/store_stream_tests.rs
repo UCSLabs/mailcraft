@@ -418,7 +418,7 @@ fn the_newest_mail_has_its_text_read_once_the_window_shows() {
     assert!(content_later(&path).1.is_empty());
 }
 
-/// Timing of a big file (not run by default): `MC_BENCH_DIR=<folder> cargo test -p mailcraft-engine
+/// Timing of a big file (not run by default): `MC_BENCH_DIR=<folder> cargo test -p mailcraft-store
 /// --lib stream_bench -- --ignored --nocapture`. About 1.4 GB, 50,000 messages, 100,000 files,
 /// in a folder `mailcraft-stream-bench` made in `<folder>` (only that is cleared).
 #[test]

@@ -17,7 +17,8 @@ fn workspace() -> Vec<Package> {
         pkg("mailcraft-i18n", "crates/i18n", &[], &[]),
         pkg("mailcraft-mime", "crates/mime", &[], &[]),
         pkg("mailcraft-smime", "crates/smime", &[], &[]),
-        pkg("mailcraft-engine", "crates/engine", &["mailcraft-model", "mailcraft-i18n", "mailcraft-smime"], &[]),
+        pkg("mailcraft-store", "crates/store", &["mailcraft-model"], &[]),
+        pkg("mailcraft-engine", "crates/engine", &["mailcraft-model", "mailcraft-i18n", "mailcraft-smime", "mailcraft-store"], &[]),
         pkg("mailcraft-mobile", "crates/mobile", &["mailcraft-engine"], &[]),
         pkg("mailcraft-ui-egui", "crates/ui-egui", &["mailcraft-engine"], &[]),
         pkg("mailcraft-cli", "apps/mailcraft-cli", &["mailcraft-engine"], &["mailcraft-ui-egui"]),
@@ -205,6 +206,9 @@ fn the_binding_and_the_host_crate_run_the_apps_job() {
 fn test_data_read_by_another_package_selects_that_package_too() {
     let p = pr(&["crates/smime/testdata/opaque.eml"]);
     assert_eq!(p.selected, ["mailcraft-mime", "mailcraft-smime"]);
+    // The sample mailbox, which the store's tests save.
+    let p = pr(&["crates/engine/src/sample.rs"]);
+    assert_eq!(p.selected, ["mailcraft-engine", "mailcraft-store"]);
 }
 
 #[test]

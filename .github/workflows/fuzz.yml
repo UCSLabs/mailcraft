@@ -53,7 +53,7 @@ jobs:
               autoconfig) echo crates/net/ ;;
               charset) echo crates/charset/ ;;
               dav_discovery) echo crates/dav/ crates/model/ ;;
-              dav_apply) echo crates/engine/ crates/model/ crates/ical/ ;;
+              dav_apply) echo crates/engine/ crates/store/ crates/model/ crates/ical/ ;;
               dav_*) echo crates/dav/ ;;
               ews*) echo crates/ews/ ;;
               header_block) echo crates/model/ ;;

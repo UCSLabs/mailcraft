@@ -917,7 +917,7 @@ proptest! {
     }
 }
 
-/// How quickly a large mailbox opens and saves. `cargo test --release -p mailcraft-engine --lib
+/// How quickly a large mailbox opens and saves. `cargo test --release -p mailcraft-store --lib
 /// large_mailbox -- --ignored --nocapture`; `MAILCRAFT_BENCH_MESSAGES` sets the size (100,000 by
 /// default).
 #[test]

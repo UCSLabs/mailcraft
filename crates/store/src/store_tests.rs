@@ -1057,7 +1057,7 @@ fn every_content_name_in_a_damaged_file_is_found_wherever_it_falls() {
     assert_eq!(found, names.iter().copied().collect::<HashSet<_>>());
 }
 
-/// `MAILCRAFT_BENCH_MESSAGES=50000 cargo test -p mailcraft-engine --release -- --ignored
+/// `MAILCRAFT_BENCH_MESSAGES=50000 cargo test -p mailcraft-store --release -- --ignored
 /// fifty_thousand_messages` (2 GB under the system's temporary folder while it runs).
 #[test]
 #[ignore = "builds 2 GB of mail; run by hand"]

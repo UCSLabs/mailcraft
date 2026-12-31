@@ -36,9 +36,9 @@ const WINDOWS: &str = "windows-latest";
 const GLOBAL: &[&str] =
     &["Cargo.lock", "Cargo.toml", "rust-toolchain", "rust-toolchain.toml", ".cargo/", ".config/", "xtask/", ".github/workflows/", ".github/scripts/"];
 
-/// Test data one package keeps that another reads without depending on it: a change there selects
+/// Test data (or a file) one package keeps that another reads without depending on it: a change there selects
 /// the reader too.
-const ALSO_READ_BY: &[(&str, &str)] = &[("crates/smime/testdata/", "mailcraft-mime")];
+const ALSO_READ_BY: &[(&str, &str)] = &[("crates/smime/testdata/", "mailcraft-mime"), ("crates/engine/src/sample.rs", "mailcraft-store")];
 
 /// Tests that read the source of the whole tree (a word nobody may write, a header nobody may
 /// read): they run on every pull request whatever it changed, since a change in a package that
