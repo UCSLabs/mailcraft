@@ -254,6 +254,8 @@ pub(crate) struct Css {
     /// that holds nothing (`blocks.rs`); nothing else is sized by them.
     pub width: Option<f32>,
     pub height: Option<f32>,
+    /// The height is a share of what the element is in, which is no number of pixels.
+    pub height_shared: bool,
     /// The `width` a table or cell asks for, like its `width` attribute ([`Length`], clamped).
     pub layout_width: Option<Length>,
     /// A `max-width` other than zero, clamped the same way.
@@ -426,7 +428,11 @@ impl Css {
                     }
                 }
                 "height" => {
-                    css.height = length_px(value).or(css.height);
+                    // (What is said last counts: a share takes the place of pixels said before it.)
+                    let shared = matches!(dimension(value), Some((_, "%")));
+                    if let (px, true) = (length_px(value), shared || length_px(value).is_some()) {
+                        (css.height, css.height_shared) = (px, shared);
+                    }
                     height_zero = is_zero(value) == Some(true);
                 }
                 "width" => {

@@ -117,6 +117,12 @@ fn only_one_that_can_be_seen_makes_another_read() {
     assert_eq!(reads(&format!("<img src=\"{COUNTS}\" width=1 height=1><div style=\"display:none\"><img src=\"{COUNTS}\"></div>")), 1);
 }
 
+/// Of two heights the last counts: pixels after a share are pixels.
+#[test]
+fn a_height_in_pixels_said_last_is_a_pixel() {
+    assert_eq!(read(&format!("<img src=\"{COUNTS}\" width=1 style=\"height:100%;height:1px\">"), false).1.len(), 1);
+}
+
 /// A line, a spacer, a picture for another look, and what is in the message itself.
 #[test]
 fn what_nobody_counts_by_is_not_counted() {
@@ -124,6 +130,7 @@ fn what_nobody_counts_by_is_not_counted() {
         "<img src=\"https://shop.example/line.png\" width=600 height=1>",
         "<img src=\"https://shop.example/line.png\" width=\"100%\" height=1>",
         "<img src=\"https://shop.example/line.png\" style=\"width:100%;height:1px\">",
+        "<img src=\"https://shop.example/line.png\" width=1 style=\"height:1px;height:100%\">",
         "<img src=\"https://shop.example/gap.gif\" width=1 height=20>",
         "<img src=\"https://shop.example/phone.png\" width=300 style=\"display:none\">",
         "<img src=\"cid:pixel\" width=1 height=1>",
