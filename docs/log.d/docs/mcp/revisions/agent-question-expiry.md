@@ -1,0 +1,1 @@
+| 2026-12-12 | patch | An agent's question nobody answers in 50 seconds is said to the agent as expired (`"expired": true`), with that it may ask again, and to the owner in the status bar; the taskbar button asks for the owner when a question comes up while the window is behind (raised on #2058) |

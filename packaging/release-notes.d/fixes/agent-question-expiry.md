@@ -1,0 +1,1 @@
+- When nobody answers an agent's question within 50 seconds, the agent is now told it went unanswered and can ask again, the status bar says so, and the window's taskbar button asks for you when a question comes up while the window is behind another ([#2058](https://github.com/GITHUB_REPOSITORY/pull/2058)).
