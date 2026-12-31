@@ -705,6 +705,7 @@ fn cal(s: &mut Session, view: CalView, weeks: u8) -> CmdResult {
     // The view as its button has it: Day is the one day again (`view.days` shows more).
     s.view.days = 0;
     s.view.weeks = weeks;
+    s.view.weeks_of_month = false;
     s.view.module = Module::Calendar;
     Ok(json!({"view": view, "range": range_json(s)}))
 }

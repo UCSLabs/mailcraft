@@ -186,3 +186,31 @@ fn at_the_calendars_ends_a_month_keeps_its_weeks() {
     wheel(&mut rig, over, 1.0);
     assert_eq!((rig.range(), rig.app.session.view.selected_weeks()), (shown, None));
 }
+
+#[test]
+fn weeks_picked_after_the_wheel_are_picked_ones() {
+    let mut rig = Rig::sample();
+    rig.run("view.goToDate", json!({"date": "2026-12-15"}));
+    rig.run("view.month", json!({}));
+    let over = rig.day("day", d(2026, 12, 16)).unwrap().center();
+    wheel(&mut rig, over, -1.0);
+    // The very weeks the wheel went to, picked by hand.
+    rig.run("view.month", json!({"weeks": 5, "start": "2026-12-06"}));
+    wheel(&mut rig, over, 1.0);
+    assert_eq!((rig.range(), rig.app.session.view.selected_weeks()), ((d(2026, 11, 29), d(2027, 1, 2)), Some(5)));
+}
+
+#[test]
+fn the_wheel_leaves_the_menu_a_drop_opened() {
+    let mut rig = Rig::sample();
+    rig.run("view.month", json!({}));
+    let (shown, before) = (rig.range(), rig.event("Design review"));
+    let to = rig.day("day", before.start.date.add_days(7)).unwrap().center();
+    rig.drag_with(egui::PointerButton::Secondary, rig.at("Design review").center(), to);
+    rig.drop_with(egui::PointerButton::Secondary, to);
+    assert!(egui::Popup::is_any_open(&rig.ctx), "Move, Copy or Cancel");
+    let beside = rig.day("day", d(2026, 10, 1)).unwrap().center();
+    wheel(&mut rig, beside, -1.0);
+    assert_eq!(rig.range(), shown);
+    assert!(egui::Popup::is_any_open(&rig.ctx), "still asked");
+}

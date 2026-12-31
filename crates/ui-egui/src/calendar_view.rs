@@ -5087,8 +5087,10 @@ fn month_wheel(app: &mut MailApp, ui: &Ui, frame: &Frame, from: Date, to: Date) 
     let id = module_window::id("month_wheel");
     // (A day being typed in would leave the view, and its text with it.)
     let typing = load_slot(ui.ctx()).is_some_and(|slot| slot.text.is_some());
+    // (Nor does an open menu lose the event it asks about.)
+    let asking = egui::Popup::is_any_open(ui.ctx());
     let over = app.session.view.calendar == CalView::Month && frame.drag.is_none() && ui.rect_contains_pointer(ui.available_rect_before_wrap());
-    if !over || typing {
+    if !over || typing || asking {
         ui.ctx().data_mut(|d| d.remove::<f32>(id));
         return false;
     }
@@ -5111,7 +5113,7 @@ fn month_wheel(app: &mut MailApp, ui: &Ui, frame: &Frame, from: Date, to: Date) 
     let picked = app.session.view.selected_weeks();
     let shown = picked.unwrap_or((from.days_until(to) + 7) / 7);
     // Whether the weeks in view are a month the wheel went on from, not ones that were picked.
-    let of_month = picked.is_none() || ui.ctx().data(|d| d.get_temp::<Date>(id)) == Some(from);
+    let of_month = picked.is_none() || app.session.view.weeks_of_month;
     // The last day of the first week: the one in the month in view, for Month to go back to. (The
     // calendar's first week can begin after its first day.)
     let week_start = app.session.prefs.week_start;
@@ -5124,14 +5126,9 @@ fn month_wheel(app: &mut MailApp, ui: &Ui, frame: &Frame, from: Date, to: Date) 
     if of_month && first == start.start_of_month().start_of_week(week_start) && (first.days_until(last) + 6) / 7 == shown - 1 {
         to_show = json!({"start": start.iso()});
     }
-    ui.ctx().data_mut(|d| {
-        if of_month {
-            d.insert_temp(id, first);
-        } else {
-            d.remove::<Date>(id);
-        }
-    });
-    app.run("view.month", to_show).is_ok()
+    let shown = app.run("view.month", to_show).is_ok();
+    app.session.view.weeks_of_month = of_month;
+    shown
 }
 
 /// The Month view: the weeks from `from` to `to` one under the other (six at most), each day a
