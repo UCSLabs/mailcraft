@@ -3547,6 +3547,11 @@ msgid "Calendar and contacts need your permission: File › Info › Connect cal
 msgstr "Agenda en contactpersonen hebben uw toestemming nodig: Bestand › Info › Agenda en contactpersonen verbinden"
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Calendar password for {server}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Calendars"
@@ -4925,6 +4930,11 @@ msgstr "Contactpersonen gaan niet naar Verwijderde items."
 #, fuzzy
 msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
 msgstr "Contactpersonen die op deze computer blijven, omdat hun wijzigingen niet zijn verzonden: {n}."
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Contacts password for {server}"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts.rs
@@ -7535,6 +7545,11 @@ msgstr "Volgende spelfout zoeken"
 #, fuzzy
 msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
 msgstr "Zoeken meldt zich bij één server tegelijk aan: laat een van de twee adressen leeg, of sla op en geef elke server zijn wachtwoord in Bestand › Info."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Find signs in with one password: leave one of the two addresses empty, or type both and save."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22096,6 +22111,11 @@ msgstr "De contactpersonenmap „{name}” is alleen-lezen: er kan niets naartoe
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "De contactenmap \"{name}\" is alleen-lezen: dit contact kan hier niet worden gewijzigd of verwijderd."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "The contacts have a password of their own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

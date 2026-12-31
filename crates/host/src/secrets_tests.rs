@@ -316,3 +316,20 @@ fn a_zimbra_password_is_named_alike_for_every_address_of_its_server() {
     same.zimbra.as_mut().unwrap().url = "https://mail.example.org:8443".into();
     assert_ne!(secret_key("password", &same), secret_key("password", &account));
 }
+
+/// What is forgotten with an account names the contacts' own password too (#2607).
+#[test]
+fn the_contacts_own_password_is_among_the_names_to_forget() {
+    use crate::{dav_secret_key, dav_secret_keys};
+    let mut a = dav_account();
+    let dav = a.dav.as_mut().unwrap();
+    dav.calendar_homes = vec!["https://dav.lumen.example/calendars/ada/".into()];
+    dav.contact_homes = vec!["https://dav.lumen.example/addressbooks/ada/".into()];
+    dav.collections.clear();
+    let shared = dav_secret_key(&a, "https://dav.lumen.example").unwrap();
+    assert_eq!(dav_secret_keys(&a), vec![shared.clone()]);
+    assert_eq!(dav_secret_key(&a, "https://dav.lumen.example contacts"), None);
+    a.dav.as_mut().unwrap().contacts_password = true;
+    let keys = dav_secret_keys(&a);
+    assert_eq!(keys, vec![format!("{shared}|for=contacts"), shared]);
+}

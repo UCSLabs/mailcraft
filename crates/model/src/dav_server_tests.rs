@@ -10,6 +10,7 @@ fn server() -> DavServer {
         username: "ada".into(),
         trusted: "ab".repeat(32),
         separate_password: true,
+        contacts_password: true,
         send_calendars: Some(true),
         send_contacts: Some(false),
         collections: vec![DavCollectionState {
@@ -599,4 +600,24 @@ fn a_repair_keeps_the_calendars_of_dropped_settings_as_the_mailboxes_own() {
         let calendar = mailbox.calendars.iter().find(|c| c.name == name).unwrap();
         assert!(calendar.origin.is_local() && calendar.can_edit(), "{name}: {calendar:?}");
     }
+}
+
+/// A file that gives the contacts a password apart never has them sign in with the mail password,
+/// and the two names differ only where one server is both (#2607).
+#[test]
+fn a_contacts_password_apart_is_a_password_of_their_own() {
+    let mut s = DavServer {
+        calendar_homes: vec!["https://dav.example.org/calendars/ada/".into()],
+        contact_homes: vec!["https://dav.example.org/addressbooks/ada/".into()],
+        contacts_password: true,
+        ..Default::default()
+    };
+    assert!(s.repair() && s.separate_password);
+    assert!(!s.may_use_mail_password("https://dav.example.org"));
+    let mut a = crate::Account { dav: Some(s), ..Default::default() };
+    assert_eq!(a.dav_slot("https://dav.example.org", false), "https://dav.example.org");
+    assert_eq!(a.dav_slot("https://dav.example.org", true), "https://dav.example.org contacts");
+    assert_eq!(dav_slot_parts("https://dav.example.org contacts"), ("https://dav.example.org", true));
+    a.dav.as_mut().unwrap().contact_homes = vec!["https://cards.example.org/ada/".into()];
+    assert_eq!(a.dav_slot("https://cards.example.org", true), "https://cards.example.org");
 }

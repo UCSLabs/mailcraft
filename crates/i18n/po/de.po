@@ -3494,6 +3494,12 @@ msgid "Calendar and contacts need your permission: File › Info › Connect cal
 msgstr "Kalender und Kontakte brauchen Ihre Erlaubnis: Datei › Informationen › Kalender und Kontakte verbinden"
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendar password for {server}"
+msgstr "Kalenderpasswort für {server}"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Calendars"
@@ -4863,6 +4869,12 @@ msgstr "Kontakte werden nicht in „Gelöschte Elemente“ verschoben."
 #, fuzzy
 msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
 msgstr "Kontakte, die auf diesem Computer bleiben, weil ihre Änderungen nicht gesendet wurden: {n}."
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Contacts password for {server}"
+msgstr "Kontaktpasswort für {server}"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts.rs
@@ -7423,6 +7435,12 @@ msgstr "Nächsten Rechtschreibfehler suchen"
 #, fuzzy
 msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
 msgstr "Suchen meldet sich jeweils nur bei einem Server an: Lassen Sie eine der beiden Adressen leer, oder speichern Sie und geben Sie jedem Server sein Kennwort unter Datei › Informationen."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Find signs in with one password: leave one of the two addresses empty, or type both and save."
+msgstr "„Suchen“ meldet sich mit nur einem Passwort an: Lassen Sie eine der beiden Adressen leer, oder geben Sie beide Passwörter ein und speichern Sie."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -21638,6 +21656,12 @@ msgstr "Der Kontaktordner „{name}“ kann nur gelesen werden: Es kann nichts h
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "Der Kontaktordner „{name}“ ist schreibgeschützt: Dieser Kontakt kann hier weder geändert noch gelöscht werden."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "The contacts have a password of their own"
+msgstr "Die Kontakte haben ein eigenes Passwort"
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

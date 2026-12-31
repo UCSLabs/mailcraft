@@ -3638,6 +3638,11 @@ msgid "Calendar and contacts need your permission: File › Info › Connect cal
 msgstr "לוח השנה ואנשי הקשר דורשים הרשאה: קובץ › מידע › חיבור לוח שנה ואנשי קשר"
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Calendar password for {server}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Calendars"
@@ -5060,6 +5065,11 @@ msgstr "אנשי קשר אינם מועברים לפריטים שנמחקו."
 #, fuzzy
 msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
 msgstr "אנשי קשר שנשמרו במחשב זה, כי השינויים בהם לא נשלחו: {n}."
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Contacts password for {server}"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts.rs
@@ -7760,6 +7770,11 @@ msgstr "חיפוש שגיאת האיות הבאה"
 #, fuzzy
 msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
 msgstr "הלחצן ״חיפוש״ מתחבר לשרת אחד בכל פעם: יש להשאיר אחת משתי הכתובות ריקה, או לשמור ולהגדיר לכל שרת את הסיסמה שלו תחת קובץ › מידע."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Find signs in with one password: leave one of the two addresses empty, or type both and save."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22689,6 +22704,11 @@ msgstr "תיקיית אנשי הקשר \"{name}\" ניתנת לקריאה בלב
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "תיקיית אנשי הקשר \"{name}\" ניתנת לקריאה בלבד: לא ניתן לשנות או למחוק מכאן איש קשר זה."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "The contacts have a password of their own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

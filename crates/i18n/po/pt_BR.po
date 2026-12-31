@@ -3639,6 +3639,11 @@ msgid "Calendar and contacts need your permission: File › Info › Connect cal
 msgstr "Calendário e contatos precisam da sua permissão: Arquivo › Informações › Conectar calendário e contatos"
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Calendar password for {server}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Calendars"
@@ -5061,6 +5066,11 @@ msgstr "Contatos não vão para Itens Excluídos."
 #, fuzzy
 msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
 msgstr "Contatos mantidos neste computador porque suas alterações não foram enviadas: {n}."
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Contacts password for {server}"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts.rs
@@ -7761,6 +7771,11 @@ msgstr "Localizar próximo erro ortográfico"
 #, fuzzy
 msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
 msgstr "Localizar entra em um servidor por vez: deixe um dos dois endereços vazio, ou salve e informe a senha de cada servidor em Arquivo › Informações."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Find signs in with one password: leave one of the two addresses empty, or type both and save."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22688,6 +22703,11 @@ msgstr "A pasta de contatos \"{name}\" só pode ser lida: nada pode ser movido p
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "A pasta de contatos \"{name}\" só pode ser lida: este contato não pode ser alterado nem excluído aqui."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "The contacts have a password of their own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

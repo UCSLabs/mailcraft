@@ -3024,6 +3024,11 @@ msgid "Calendar and contacts need your permission: File › Info › Connect cal
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Calendar password for {server}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "Calendars"
 msgstr ""
@@ -4201,6 +4206,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts.rs
 msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Contacts password for {server}"
 msgstr ""
 
 #. what a command says
@@ -6441,6 +6451,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Find signs in with one password: leave one of the two addresses empty, or type both and save."
 msgstr ""
 
 #. interface
@@ -18805,6 +18820,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "The contacts have a password of their own"
 msgstr ""
 
 #. interface

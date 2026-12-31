@@ -67,7 +67,7 @@ impl MailApp {
             if !(a.may_have_dav() && a.dav_own_password()) {
                 continue;
             }
-            for origin in a.dav_read_origins() {
+            for origin in a.dav_read_slots() {
                 if self.dav_passwords.contains_key(&(a.id, origin.clone())) {
                     continue;
                 }

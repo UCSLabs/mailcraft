@@ -639,6 +639,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         username: _,
         trusted: _,
         separate_password: _,
+        contacts_password: _,
         send_calendars: _,
         send_contacts: _,
         collections: _,

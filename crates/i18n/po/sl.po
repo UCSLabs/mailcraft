@@ -3653,6 +3653,11 @@ msgid "Calendar and contacts need your permission: File › Info › Connect cal
 msgstr "Koledar in stiki potrebujejo vaše dovoljenje: Datoteka › Informacije › Poveži koledar in stike"
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Calendar password for {server}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Calendars"
@@ -5075,6 +5080,11 @@ msgstr "Stiki ne gredo v Izbrisano."
 #, fuzzy
 msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
 msgstr "Stiki, ohranjeni v tem računalniku, ker njihove spremembe niso bile poslane: {n}."
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Contacts password for {server}"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts.rs
@@ -7795,6 +7805,11 @@ msgstr "Poišči naslednjo napako črkovanja"
 #, fuzzy
 msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
 msgstr "Iskanje se prijavi le v en strežnik naenkrat: eno od obeh naslovov pustite prazno ali shranite in vsakemu strežniku vnesite geslo v Datoteka › Informacije."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Find signs in with one password: leave one of the two addresses empty, or type both and save."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22762,6 +22777,11 @@ msgstr "Mapa stikov „{name}“ je samo za branje: vanjo ni mogoče ničesar pr
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "Mapa stikov „{name}“ je samo za branje: tega stika tukaj ni mogoče spremeniti ali izbrisati."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "The contacts have a password of their own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

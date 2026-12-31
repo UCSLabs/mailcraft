@@ -123,6 +123,8 @@ pub mod credits;
 pub mod data_removal;
 pub mod date_picker;
 pub mod dates;
+#[cfg(test)]
+mod dav_apart_tests;
 mod dav_contacts_job;
 #[cfg(test)]
 mod dav_contacts_job_tests;
@@ -5007,6 +5009,42 @@ impl MailApp {
             self.secret_cache.remove(key);
         }
         self.forget_dav_entries(stale);
+        self.drop_dav_passwords_of_the_other_kind(before);
+    }
+
+    /// Where the contacts have a password apart (#2607), an origin's own name can pass from one
+    /// kind to the other: the calendars' address is cleared, or calendars join contacts that
+    /// were there alone. What was held there goes, though the name is still in use, so that
+    /// neither kind is sent the other's password.
+    fn drop_dav_passwords_of_the_other_kind(&mut self, before: &mailcraft_model::Account) {
+        let Some(after) = self.session.mailbox.account(before.id) else { return };
+        let apart = |a: &mailcraft_model::Account| a.dav.as_ref().is_some_and(|d| d.contacts_password);
+        if !apart(before) && !apart(after) {
+            return;
+        }
+        // Which of the calendars and the contacts sign in under the origin's own name.
+        let users = |a: &mailcraft_model::Account, origin: &str| {
+            let on = |homes: &[String]| homes.iter().any(|home| mailcraft_model::origin_of(home).as_deref() == Some(origin));
+            a.dav.as_ref().map_or((false, false), |d| (on(&d.calendar_homes), on(&d.contact_homes) && !a.dav_passwords_apart(origin)))
+        };
+        let mut passed_on = Vec::new();
+        for origin in before.dav_read_origins() {
+            let (was, is) = (users(before, &origin), users(after, &origin));
+            if was != (false, false)
+                && is != (false, false)
+                && !(was.0 && is.0)
+                && !(was.1 && is.1)
+                && let Some(key) = Self::dav_secret_key(before, &origin)
+                && Self::dav_secret_key(after, &origin).as_ref() == Some(&key)
+            {
+                passed_on.push((origin, key));
+            }
+        }
+        for (origin, key) in &passed_on {
+            self.dav_passwords.remove(&(before.id, origin.clone()));
+            self.secret_cache.remove(key);
+        }
+        self.forget_refused_dav_entries(passed_on.into_iter().map(|(_, key)| key).collect());
     }
 
     /// Remove these entries from the credential store on threads of its own, and note the ones

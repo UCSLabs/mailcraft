@@ -10,7 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mailcraft_model::{DavAsk, DavProblem, Id, origin_of};
+use mailcraft_model::{DavAsk, DavProblem, DavServer, Id, origin_of};
 use serde_json::{Value, json};
 
 use crate::{MailApp, now_ms};
@@ -61,7 +61,7 @@ impl MailApp {
     /// refusal that still holds its contacts up (the same ones again) stays said.
     pub(crate) fn dav_contacts_afresh(&mut self, account: Id) {
         self.dav.contacts.trouble.remove(&account);
-        if !self.dav_still_refused(account, self.dav.contacts.refused.get(&account).copied(), now_ms()) {
+        if !self.dav_still_refused(account, true, self.dav.contacts.refused.get(&account).copied(), now_ms()) {
             self.dav.contacts.shown.remove(&account);
         }
     }
@@ -75,7 +75,7 @@ impl MailApp {
         // (Each once: the engine takes so many at most.)
         let mut held: HashSet<Id> = self.dav.contacts.trouble.keys().copied().filter(|id| self.dav_waits(*id, true, now)).collect();
         for id in self.dav.contacts.refused.keys().copied().collect::<Vec<Id>>() {
-            if self.dav_still_refused(id, self.dav.contacts.refused.get(&id).copied(), now) {
+            if self.dav_still_refused(id, true, self.dav.contacts.refused.get(&id).copied(), now) {
                 held.insert(id);
             } else {
                 self.dav.contacts.refused.remove(&id);
@@ -180,11 +180,16 @@ impl MailApp {
     /// of `refusing` (any of them, when the job didn't say which refused).
     pub(crate) fn dav_shares_refusal(&self, account: Id, refusing: &[String]) -> bool {
         if refusing.is_empty() {
-            return !self.dav_contacts_apart(account);
+            let each =
+                |d: &DavServer| d.home_origins().iter().any(|o| self.session.mailbox.account(account).is_some_and(|a| a.dav_passwords_apart(o)));
+            let apart = self.session.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(each);
+            return !apart && !self.dav_contacts_apart(account);
         }
         self.session.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| {
             let on = |homes: &[String], origin: &String| homes.iter().any(|h| origin_of(h).as_ref() == Some(origin));
-            refusing.iter().any(|origin| on(&d.calendar_homes, origin) && on(&d.contact_homes, origin))
+            // (Not where each has a password: the other's wasn't the one refused.)
+            let one = |origin: &String| !d.contacts_password && on(&d.calendar_homes, origin) && on(&d.contact_homes, origin);
+            refusing.iter().any(one)
         })
     }
 

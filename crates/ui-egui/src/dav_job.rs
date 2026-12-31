@@ -195,17 +195,18 @@ impl MailApp {
 
     /// As `MailApp::dav_password` (the tests' look at it, and what Enter Password asks for), and whether it is the account's mail password (which is
     /// asked again at every job, under the rule as it stands, and never held).
-    fn dav_password_from(&self, account: Id, origin: &str) -> Option<(String, bool)> {
+    fn dav_password_from(&self, account: Id, slot: &str) -> Option<(String, bool)> {
         let a = self.session.mailbox.account(account)?;
         let server = a.dav.as_ref()?;
         // (Only for an origin the settings name: the credential store's names are by origin too.)
+        let (origin, _) = mailcraft_model::dav_slot_parts(slot);
         if !server.home_origins().iter().any(|o| o == origin) {
             return None;
         }
-        if let Some(held) = self.dav_passwords.get(&(account, origin.to_string())) {
+        if let Some(held) = self.dav_passwords.get(&(account, slot.to_string())) {
             return Some((held.to_string(), false));
         }
-        if let Some(stored) = Self::dav_secret_key(a, origin).and_then(|key| self.secret_cache.get(&key).cloned()) {
+        if let Some(stored) = Self::dav_secret_key(a, slot).and_then(|key| self.secret_cache.get(&key).cloned()) {
             return Some((stored.to_string(), false));
         }
         // (Never an Exchange server account's: its servers always want their own, #1971.)
@@ -323,7 +324,7 @@ impl MailApp {
         let ids: Vec<Id> = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id).collect();
         let mut skip: Vec<Id> = Vec::new();
         for id in ids {
-            let refused = self.dav_still_refused(id, self.dav.refused.get(&id).copied(), now);
+            let refused = self.dav_still_refused(id, false, self.dav.refused.get(&id).copied(), now);
             if !refused {
                 self.dav.refused.remove(&id);
             }
@@ -333,7 +334,7 @@ impl MailApp {
         }
         let Some(ask) = self.next_dav_ask(&skip, now, between) else { return };
         let account = ask.account;
-        let sent = self.dav_passwords_of(account);
+        let sent = self.dav_passwords_of(account, ask.contacts);
         let passwords: HashMap<String, String> = sent.iter().map(|(o, (p, _))| (o.clone(), p.clone())).collect();
         let Some(start) = &self.services.dav else { return };
         self.dav.sent = sent;
@@ -364,7 +365,7 @@ impl MailApp {
     pub(crate) fn dav_sign_in_waits(&self) -> Vec<Id> {
         let accounts = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id);
         accounts
-            .filter(|id| !self.session.may_sign_in(*id, SignInFor::Calendars) && self.dav_passwords_of(*id).values().any(|(_, mail)| *mail))
+            .filter(|id| !self.session.may_sign_in(*id, SignInFor::Calendars) && self.dav_passwords_of(*id, false).values().any(|(_, mail)| *mail))
             .collect()
     }
 
@@ -372,23 +373,26 @@ impl MailApp {
     /// come since for one they needed.
     pub(crate) fn dav_waits(&self, account: Id, contacts: bool, now: f64) -> bool {
         let trouble = if contacts { &self.dav.contacts.trouble } else { &self.dav.trouble };
-        let given = |needed: &u64| self.dav.mark(&self.dav_identity(account), &self.dav_passwords_of(account)) != *needed;
+        let given = |needed: &u64| self.dav.mark(&self.dav_identity(account), &self.dav_passwords_of(account, contacts)) != *needed;
         trouble.get(&account).is_some_and(|(_, next)| now < *next) && !self.dav.needed.get(&(account, contacts)).is_some_and(given)
     }
 
     /// Whether what a server of the account `refused` (a mark of it, and when) is what it would be
     /// given now, and not long ago.
-    pub(crate) fn dav_still_refused(&self, account: Id, refused: Option<(u64, f64)>, now: f64) -> bool {
-        refused
-            .is_some_and(|(mark, at)| now < at + REFUSED_FOR && self.dav.mark(&self.dav_identity(account), &self.dav_passwords_of(account)) == mark)
+    pub(crate) fn dav_still_refused(&self, account: Id, contacts: bool, refused: Option<(u64, f64)>, now: f64) -> bool {
+        let given = || self.dav.mark(&self.dav_identity(account), &self.dav_passwords_of(account, contacts));
+        refused.is_some_and(|(mark, at)| now < at + REFUSED_FOR && given() == mark)
     }
 
-    /// What each origin of the account's homes would be given now, and whether it is the mail password.
-    pub(crate) fn dav_passwords_of(&self, account: Id) -> HashMap<String, (String, bool)> {
+    /// What each origin of the account's homes would be given now by a job of its calendars (or its
+    /// `contacts`), and whether it is the mail password.
+    pub(crate) fn dav_passwords_of(&self, account: Id, contacts: bool) -> HashMap<String, (String, bool)> {
         let mut passwords = HashMap::new();
-        if let Some(server) = self.session.mailbox.account(account).and_then(|a| a.dav.as_ref()) {
+        if let Some(a) = self.session.mailbox.account(account)
+            && let Some(server) = a.dav.as_ref()
+        {
             for origin in server.home_origins() {
-                if let Some(found) = self.dav_password_from(account, &origin) {
+                if let Some(found) = self.dav_password_from(account, &a.dav_slot(&origin, contacts)) {
                     passwords.insert(origin, found);
                 }
             }
@@ -477,11 +481,12 @@ impl MailApp {
         // password: that one is looked up at every job, by the rule as it stands.
         // (Not one a later request was refused with, nor one the owner has replaced since.)
         for origin in signed_in.iter().filter(|origin| !refusing.contains(origin)) {
+            let Some(slot) = self.session.mailbox.account(account).map(|a| a.dav_slot(origin, contacts)) else { break };
             if let Some((password, false)) = sent.get(origin)
-                && self.dav_own_password_at_hand(account, origin).is_none_or(|now| now == *password)
-                && self.hold_dav_password(account, origin, password)
+                && self.dav_own_password_at_hand(account, &slot).is_none_or(|now| now == *password)
+                && self.hold_dav_password(account, &slot, password)
             {
-                self.remember_dav_password(account, origin, password);
+                self.remember_dav_password(account, &slot, password);
             }
         }
         let now = now_ms();
@@ -496,19 +501,23 @@ impl MailApp {
             // what a server was sent and refused: one that took its password and never refused it, or
             // that the job never came to, keeps it, and one the owner gave while the job was out hasn't been tried yet.
             // (What each would be given now, before what was refused goes.)
-            let now_given = self.dav_passwords_of(account);
+            let now_given = self.dav_passwords_of(account, contacts);
             let newer = |origin: &String| now_given.get(origin).is_some_and(|(now, _)| sent.get(origin).is_some_and(|(sent, _)| sent != now));
             let replaced = !refusing.is_empty() && refusing.iter().all(newer);
             let refused =
                 |origin: &str, password: &str| refusing.iter().any(|o| o == origin) && sent.get(origin).is_some_and(|(sent, _)| sent == password);
-            self.dav_passwords.retain(|(held, origin), password| *held != account || !refused(origin, password));
+            // (Only the password of the kind that was sent: the other kind's may be another.)
+            let account_now = self.session.mailbox.account(account).cloned();
+            let slot = |origin: &str| account_now.as_ref().map_or_else(|| origin.to_string(), |a| a.dav_slot(origin, contacts));
+            self.dav_passwords
+                .retain(|(held, name), password| *held != account || !sent.keys().any(|origin| slot(origin) == *name && refused(origin, password)));
             // A remembered one that was refused isn't offered again, this session or the next: it
             // goes from the store too, so a server that counts failed sign-ins isn't tried with it
             // at every start. File › Info asks for another.
             let mut refused_kept = Vec::new();
             if let Some(a) = self.session.mailbox.account(account).cloned() {
                 for (origin, (password, mail)) in &sent {
-                    let Some(key) = Self::dav_secret_key(&a, origin) else { continue };
+                    let Some(key) = Self::dav_secret_key(&a, &a.dav_slot(origin, contacts)) else { continue };
                     if !*mail
                         && refused(origin, password)
                         && let Some(kept) = self.secret_cache.remove(&key)

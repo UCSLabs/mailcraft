@@ -3632,6 +3632,11 @@ msgid "Calendar and contacts need your permission: File › Info › Connect cal
 msgstr "予定表と連絡先には許可が必要です: ファイル › 情報 › 予定表と連絡先に接続"
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Calendar password for {server}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Calendars"
@@ -5054,6 +5059,11 @@ msgstr "連絡先は削除済みアイテムに移動されません。"
 #, fuzzy
 msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
 msgstr "変更が送信されなかったため、このコンピューターに残された連絡先: {n}。"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Contacts password for {server}"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts.rs
@@ -7744,6 +7754,11 @@ msgstr "次のスペル ミスを検索"
 #, fuzzy
 msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
 msgstr "検索は一度に 1 台のサーバーにしかサインインしません。2 つのアドレスのどちらかを空にするか、保存してから ファイル › 情報 で各サーバーのパスワードを入力してください。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Find signs in with one password: leave one of the two addresses empty, or type both and save."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22654,6 +22669,11 @@ msgstr "連絡先フォルダー「{name}」は読み取り専用です。ここ
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "連絡先フォルダー「{name}」は読み取り専用です。この連絡先をここで変更または削除することはできません。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "The contacts have a password of their own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

@@ -117,9 +117,14 @@ pub const DAV_PASSWORD: &str = "dav-password";
 /// address when none is given) and to the certificate it trusts besides the system's, when it does
 /// (a password remembered for the server the system vouches for is never handed to a connection a
 /// pin lets through). `None` when the account has no DAV settings or `origin` is none.
-pub fn dav_secret_key(a: &mailcraft_model::Account, origin: &str) -> Option<String> {
+pub fn dav_secret_key(a: &mailcraft_model::Account, slot: &str) -> Option<String> {
     let dav = a.dav.as_ref()?;
+    let (origin, contacts) = mailcraft_model::dav_slot_parts(slot);
     let origin = mailcraft_model::origin_of(origin)?;
+    // (The contacts' own has a name only while the settings give them one.)
+    if contacts && !a.dav_passwords_apart(&origin) {
+        return None;
+    }
     let address = a.email.trim().to_ascii_lowercase();
     // (The name keeps its case: a server may take "Ada" and "ada" for two users. The address,
     // which is the name when none is given, is not case-sensitive.)
@@ -128,13 +133,20 @@ pub fn dav_secret_key(a: &mailcraft_model::Account, origin: &str) -> Option<Stri
         name => name.to_string(),
     };
     let pin = dav.trusted.trim().to_ascii_lowercase();
-    Some(format!("{DAV_PASSWORD}:{address}|dav={origin}|user={user}|pin={pin}"))
+    let kind = if contacts { "|for=contacts" } else { "" };
+    Some(format!("{DAV_PASSWORD}:{address}|dav={origin}|user={user}|pin={pin}{kind}"))
 }
 
 /// Every name the account's DAV passwords may be kept under, one per origin its settings name:
 /// for forgetting, never for reading.
 pub fn dav_secret_keys(a: &mailcraft_model::Account) -> Vec<String> {
-    a.dav.as_ref().into_iter().flat_map(|dav| dav.origins()).filter_map(|origin| dav_secret_key(a, &origin)).collect()
+    let origins = a.dav.as_ref().into_iter().flat_map(|dav| dav.origins());
+    origins.flat_map(|origin| [a.dav_slot(&origin, true), origin]).filter_map(|slot| dav_secret_key(a, &slot)).fold(Vec::new(), |mut keys, key| {
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+        keys
+    })
 }
 
 /// What the client secret of an account that signs in with an own identity provider is kept

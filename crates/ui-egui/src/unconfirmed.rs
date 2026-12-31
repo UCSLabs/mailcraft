@@ -137,11 +137,12 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
                 let mut origins = d.home_origins();
                 origins.sort();
                 format!(
-                    "\u{1}dav={}\u{1}{}\u{1}pin={}\u{1}own={}",
+                    "\u{1}dav={}\u{1}{}\u{1}pin={}\u{1}own={}{}",
                     origins.join("\u{2}"),
                     f(&d.username),
                     f(&d.trusted).to_ascii_lowercase(),
-                    d.separate_password
+                    d.separate_password,
+                    if d.contacts_password { "\u{1}contacts-apart" } else { "" }
                 )
             })
             .unwrap_or_default()

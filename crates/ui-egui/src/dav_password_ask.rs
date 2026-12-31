@@ -44,7 +44,7 @@ impl MailApp {
             return Vec::new();
         }
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.may_have_dav() && a.dav_own_password()) else { return Vec::new() };
-        a.dav_read_origins().into_iter().filter(|origin| self.dav_password(account, origin).is_none()).collect()
+        a.dav_read_slots().into_iter().filter(|origin| self.dav_password(account, origin).is_none()).collect()
     }
 }
 
@@ -98,10 +98,17 @@ pub fn show(ctx: &egui::Context, d: &mut DavPasswordAsk, app: &mut MailApp, t: &
         ui.label(crate::i18n::fmt(tl!("The calendars and contacts of {account} have a password of their own."), &[("account", &who)]));
         let room = egui::Margin::from(ui.spacing().button_padding);
         for (origin, password, shown) in &mut d.fields {
-            ui.label(crate::i18n::fmt(tl!("Password for {server}"), &[("server", &crate::dav_settings::host_shown(origin))]));
+            let (server, contacts) = mailcraft_model::dav_slot_parts(origin);
+            let apart = app.session.mailbox.account(d.account).is_some_and(|a| a.dav_passwords_apart(server));
+            let label = match (apart, contacts) {
+                (false, _) => tl!("Password for {server}"),
+                (true, false) => tl!("Calendar password for {server}"),
+                (true, true) => tl!("Contacts password for {server}"),
+            };
+            ui.label(crate::i18n::fmt(label, &[("server", &crate::dav_settings::host_shown(server))]));
             let resp = crate::secret_field::field(ui, password, shown, watch, room, |edit| edit);
             crate::text_menu::hold(&resp);
-            if let Some(line) = app.session.mailbox.account(d.account).and_then(|a| crate::dav_settings::icloud_password(a, Some(origin))) {
+            if let Some(line) = app.session.mailbox.account(d.account).and_then(|a| crate::dav_settings::icloud_password(a, Some(server))) {
                 ui.label(egui::RichText::new(line).color(t.text_dim).size(11.0));
             }
         }

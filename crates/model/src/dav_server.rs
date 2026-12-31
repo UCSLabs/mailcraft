@@ -111,6 +111,11 @@ pub struct DavServer {
     /// Either way it is held, and sent, per origin.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub separate_password: bool,
+    /// The contacts have a password of their own where their server is the calendars' too
+    /// (Infomaniak gives each its own). It counts only there ([`crate::Account::dav_slot`]), and
+    /// means `separate_password`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contacts_password: bool,
     /// Whether what the owner changes here in these servers' calendars is sent to them: the
     /// owner's own word for this account. None: not asked yet, and nothing is sent.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
@@ -148,6 +153,7 @@ impl std::fmt::Debug for DavServer {
             .field("username", &!self.username.is_empty())
             .field("trusted", &!self.trusted.is_empty())
             .field("separate_password", &self.separate_password)
+            .field("contacts_password", &self.contacts_password)
             .field("send_calendars", &self.send_calendars)
             .field("send_contacts", &self.send_contacts)
             .field("collections", &self.collections.len())
@@ -272,6 +278,11 @@ impl DavServer {
     pub fn repair(&mut self) -> bool {
         let before = (self.calendar_homes.len(), self.contact_homes.len(), self.collections.len(), self.trusted.clone());
         let mut changed = false;
+        // (Fail closed: a password apart for the contacts is never the mail password.)
+        if self.contacts_password && !self.separate_password {
+            self.separate_password = true;
+            changed = true;
+        }
         for homes in [&mut self.calendar_homes, &mut self.contact_homes] {
             let mut seen = std::collections::HashSet::new();
             homes.retain(|home| Self::check_home(home).is_ok() && seen.insert(home.clone()));
@@ -352,6 +363,9 @@ impl DavServer {
         for home in &self.calendar_homes {
             out.push('\n');
             out.push_str(home.trim());
+        }
+        if self.contacts_password {
+            out.push_str("\ncontacts apart");
         }
         out
     }
@@ -498,6 +512,15 @@ pub fn origin_of(address: &str) -> Option<String> {
     })
 }
 
+/// What names the contacts' own password on an origin, after the origin. No address holds a space.
+const CONTACTS_SLOT: &str = " contacts";
+
+/// The origin a password's name ([`crate::Account::dav_slot`]) is for, and whether it is the
+/// contacts' own.
+pub fn dav_slot_parts(slot: &str) -> (&str, bool) {
+    slot.strip_suffix(CONTACTS_SLOT).map_or((slot, false), |origin| (origin, true))
+}
+
 impl crate::Account {
     /// Whether an account of this kind may have calendar and contacts servers of its own: one that
     /// has mail servers or a server of its own (IMAP, JMAP, Exchange server), not a Microsoft account
@@ -553,6 +576,29 @@ impl crate::Account {
     /// their own.
     pub fn dav_own_password(&self) -> bool {
         self.mail_secret_never_to_dav() || self.dav.as_ref().is_some_and(|d| d.separate_password)
+    }
+
+    /// Whether the calendars and the contacts on `origin` each have a password: the settings say
+    /// so, and a home of both is there.
+    pub fn dav_passwords_apart(&self, origin: &str) -> bool {
+        let on = |homes: &[String]| homes.iter().any(|home| origin_of(home).as_deref() == Some(origin));
+        self.dav.as_ref().is_some_and(|d| d.contacts_password && on(&d.calendar_homes) && on(&d.contact_homes))
+    }
+
+    /// The name a password for `origin` is held under, for the calendars or the `contacts`: the
+    /// origin, which both share, unless the two have one each
+    /// ([`crate::Account::dav_passwords_apart`]); then the contacts' is named apart.
+    pub fn dav_slot(&self, origin: &str, contacts: bool) -> String {
+        if contacts && self.dav_passwords_apart(origin) { format!("{origin}{CONTACTS_SLOT}") } else { origin.to_string() }
+    }
+
+    /// The names of the passwords that are signed in with, each once: those of
+    /// [`crate::Account::dav_read_origins`], and the contacts' own where they have one.
+    pub fn dav_read_slots(&self) -> Vec<String> {
+        let origins = self.dav_read_origins();
+        let apart = origins.iter().filter(|o| self.contacts_in_dav() && self.dav_passwords_apart(o)).map(|o| self.dav_slot(o, true));
+        let apart: Vec<String> = apart.collect();
+        origins.into_iter().chain(apart).collect()
     }
 
     /// Whether the account's mail password may be sent to `origin` ([`origin_of`] form): never for

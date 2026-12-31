@@ -53,6 +53,12 @@ pub struct DavSettings {
     pub(crate) typed_for: Option<String>,
     /// The owner clicked the eye: the password is shown until the next click or the dialog's end.
     shown: bool,
+    /// The contacts have a password of their own where their server is the calendars' too.
+    pub(crate) apart: bool,
+    /// That password, typed here, the origin it was typed for, and its eye.
+    pub(crate) contacts_password: mailcraft_model::secret::Secret,
+    pub(crate) contacts_typed_for: Option<String>,
+    contacts_shown: bool,
     pub(crate) error: String,
     /// The search under way, when the owner pressed Find.
     pub(crate) finding: Option<Finding>,
@@ -153,6 +159,10 @@ impl DavSettings {
             password: Default::default(),
             typed_for: None,
             shown: false,
+            apart: server.is_some_and(|s| s.contacts_password),
+            contacts_password: Default::default(),
+            contacts_typed_for: None,
+            contacts_shown: false,
             error: String::new(),
             finding: None,
             found: None,
@@ -183,6 +193,10 @@ impl DavSettings {
     /// server, the field is emptied for that server's own. (Find filling in a host the owner said
     /// yes to sending this password to makes it that host's first: `follow_agreed`.)
     pub(crate) fn drop_password_of_another_origin(&mut self) {
+        if self.contacts_typed_for.is_some() && self.contacts_typed_for != self.password_origin() {
+            self.contacts_password.clear();
+            self.contacts_typed_for = None;
+        }
         if self.typed_for.is_some() && self.typed_for != self.password_origin() {
             self.password.clear();
             self.typed_for = None;
@@ -195,13 +209,24 @@ impl DavSettings {
         self.separate || self.forced
     }
 
+    /// Whether the calendars' and the contacts' addresses are on one server.
+    fn one_server(&self) -> bool {
+        let calendars = origin_of(self.calendars.trim());
+        calendars.is_some() && calendars == origin_of(self.contacts.trim())
+    }
+
+    /// Whether the two on that one server each have a password.
+    pub(crate) fn passwords_apart(&self) -> bool {
+        self.own_password() && self.apart && self.one_server()
+    }
+
     /// The password Find signs in with: when the servers have their own, the one typed, else the
     /// one held or remembered for the field's origin; otherwise the account's mail password as the
     /// window has it. `None` when there is none yet.
     pub(crate) fn find_password(&self, app: &MailApp) -> Option<String> {
         if self.own_password() {
             // (A password is for one origin: never sent to a contacts server typed on another.)
-            if self.contacts_elsewhere() {
+            if self.contacts_elsewhere() || self.passwords_apart() {
                 return None;
             }
             if !self.password.is_empty() {
@@ -435,15 +460,19 @@ impl DavSettings {
         // still being removed) is known before anything is kept: the settings stay as they were,
         // and the window, with what was typed, for another Save.)
         let typed = self.own_password() && !self.password.is_empty();
-        if typed
+        let contacts_typed = self.passwords_apart() && !self.contacts_password.is_empty();
+        if (typed || contacts_typed)
             && let Some(origin) = self.password_origin()
             && let Some(mut after) = app.session.mailbox.account(self.account).cloned()
         {
             let mut server = after.dav.clone().unwrap_or_default();
             (server.calendar_homes, server.contact_homes, server.username) =
                 (calendar_homes.clone(), contact_homes.clone(), self.username.trim().to_string());
+            server.contacts_password = self.apart;
             after.dav = Some(server);
-            if MailApp::dav_secret_key(&after, &origin).is_some_and(|key| app.dav_forget_pending(&key)) {
+            let slots = [typed.then(|| origin.clone()), contacts_typed.then(|| after.dav_slot(&origin, true))];
+            let mut keys = slots.into_iter().flatten().filter_map(|slot| MailApp::dav_secret_key(&after, &slot));
+            if keys.any(|key| app.dav_forget_pending(&key)) {
                 self.error = tl!("MailCraft is still removing the old password for this server. Try Save again in a moment.").to_string();
                 return false;
             }
@@ -454,6 +483,7 @@ impl DavSettings {
             "contactHomes": contact_homes,
             "username": self.username.trim(),
             "separatePassword": self.own_password(),
+            "contactsPassword": self.own_password() && self.apart,
         });
         let waits = mailcraft_engine::cmd::dav_account::would_drop(&app.session, &params);
         let about = Some((waits, params.clone()));
@@ -487,10 +517,18 @@ impl DavSettings {
             self.error = tl!("MailCraft is still removing the old password for this server. Try Save again in a moment.").to_string();
             return false;
         }
+        if contacts_typed
+            && let Some(origin) = self.password_origin()
+            && let Some(slot) = app.session.mailbox.account(self.account).map(|a| a.dav_slot(&origin, true))
+            && !app.hold_dav_password(self.account, &slot, &self.contacts_password)
+        {
+            self.error = tl!("MailCraft is still removing the old password for this server. Try Save again in a moment.").to_string();
+            return false;
+        }
         // (The settings are new: the job may look at once, and what the last one said of the old
         // ones is not theirs.)
         // (Unless they are the ones a server refused, which still holds its reads up.)
-        if !app.dav_still_refused(self.account, app.dav.refused.get(&self.account).copied(), crate::now_ms()) {
+        if !app.dav_still_refused(self.account, false, app.dav.refused.get(&self.account).copied(), crate::now_ms()) {
             app.dav.shown.remove(&self.account);
         }
         app.dav.trouble.remove(&self.account);
@@ -805,8 +843,9 @@ pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
     // (A refused password that holds reads up first, whichever's it is: the owner can give another.)
     let now = crate::now_ms();
     let (dav, refusal) = (&app.dav, Some(&DavProblem::WrongPassword));
-    let holds =
-        |contacts: bool, refused: Option<&(u64, f64)>| app.dav_still_refused(a.id, refused.copied(), now) || app.dav_waits(a.id, contacts, now);
+    let holds = |contacts: bool, refused: Option<&(u64, f64)>| {
+        app.dav_still_refused(a.id, contacts, refused.copied(), now) || app.dav_waits(a.id, contacts, now)
+    };
     // (What was last said of contacts counts only while they are read.)
     let contacts = dav.contacts.shown.get(&a.id).filter(|_| a.contacts_in_dav());
     let refused = (dav.shown.get(&a.id) == refusal && holds(false, dav.refused.get(&a.id)))
@@ -920,12 +959,28 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             if d.own_password() {
                 // (Before an address is typed or found, the field is for the server Find will find.)
                 let room = egui::Margin::from(ui.spacing().button_padding);
+                let apart = reads_contacts && d.passwords_apart();
                 match d.password_origin() {
-                    Some(origin) => ui.label(crate::i18n::fmt(tl!("Password for {server}"), &[("server", &host_shown(&origin))])),
+                    Some(origin) => {
+                        let label = if apart { tl!("Calendar password for {server}") } else { tl!("Password for {server}") };
+                        ui.label(crate::i18n::fmt(label, &[("server", &host_shown(&origin))]))
+                    }
                     None => ui.label(tl!("Password")),
                 };
                 if crate::secret_field::field(ui, d.password.text_mut(), &mut d.shown, watch, room, |edit| edit).changed() {
                     d.password_typed();
+                }
+                if reads_contacts && d.one_server() {
+                    ui.checkbox(&mut d.apart, tl!("The contacts have a password of their own"));
+                    if d.apart
+                        && let Some(origin) = d.password_origin()
+                    {
+                        ui.label(crate::i18n::fmt(tl!("Contacts password for {server}"), &[("server", &host_shown(&origin))]));
+                        let text = d.contacts_password.text_mut();
+                        if crate::secret_field::field(ui, text, &mut d.contacts_shown, watch, room, |edit| edit).changed() {
+                            d.contacts_typed_for = d.password_origin();
+                        }
+                    }
                 }
                 if reads_contacts && d.contacts_elsewhere() {
                     hint(ui, t, tl!("The contacts are on another server: File › Info asks for its password."));
@@ -972,6 +1027,8 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
                         tl!("This mailbox was opened from a file: confirm its servers first")
                     } else if let Some(line) = elsewhere.filter(|_| d.needs_address(&account)) {
                         line
+                    } else if d.passwords_apart() {
+                        tl!("Find signs in with one password: leave one of the two addresses empty, or type both and save.")
                     } else if d.own_password() && d.contacts_elsewhere() {
                         tl!("Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info.")
                     } else if d.find_password(app).is_none() {

@@ -3633,6 +3633,11 @@ msgid "Calendar and contacts need your permission: File › Info › Connect cal
 msgstr "캘린더 및 연락처에 권한이 필요합니다. 파일 › 정보 › 캘린더와 연락처 연결"
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Calendar password for {server}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Calendars"
@@ -5055,6 +5060,11 @@ msgstr "연락처는 삭제된 항목으로 이동되지 않습니다."
 #, fuzzy
 msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
 msgstr "변경 내용을 전송하지 않아 이 컴퓨터에 보관하는 연락처: {n}개."
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
+msgid "Contacts password for {server}"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts.rs
@@ -7745,6 +7755,11 @@ msgstr "다음 철자 오류 찾기"
 #, fuzzy
 msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
 msgstr "찾기는 한 번에 한 서버에 로그인합니다. 두 주소 중 하나를 비워 두거나, 저장한 다음 파일 › 정보에서 각 서버의 비밀번호를 입력하세요."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Find signs in with one password: leave one of the two addresses empty, or type both and save."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22654,6 +22669,11 @@ msgstr "연락처 폴더 \"{name}\"은(는) 읽기만 가능하며 아무 것도
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "연락처 폴더 \"{name}\"은(는) 읽기만 가능합니다. 이 연락처는 여기에서 변경하거나 삭제할 수 없습니다."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "The contacts have a password of their own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs
