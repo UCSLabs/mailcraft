@@ -1932,7 +1932,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     let spelling_rev = app.spelling_rev;
     // Grammar (#954): what a check found in the text as it is now; nothing while it isn't checked.
     let grammar = if editable && which == Which::Message { crate::grammar::tick(app, &ctx) } else { Vec::new() };
-    let mut grammar_cursor = 0usize;
+    let (mut grammar_cursor, mut grammar_painted) = (0usize, 0usize);
     for p in layout.paras.iter_mut().skip(first) {
         if origin.y + p.top > clip.max.y {
             break;
@@ -1986,6 +1986,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 let is_typing = typing && sel.is_empty() && sel.head > problem.from && sel.head <= problem.to;
                 if !span.is_empty() && !is_typing {
                     paint_mark(painter, p, at, span, t.blue, &mut row_cursor, crate::grammar::paint_mark);
+                    grammar_painted += 1;
                 }
             }
         }
@@ -2093,7 +2094,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     }
     layout.spelling_checks = checks;
     layout.spelling_marks = marks;
-    layout.grammar_marks = grammar.len();
+    layout.grammar_marks = grammar_painted;
     st.grammar_marks = grammar;
     if layout.len() == 0 && !focused {
         let hint = if which == Which::Message { tl!("Write your message") } else { tl!("Write your signature") };

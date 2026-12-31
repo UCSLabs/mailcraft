@@ -9,7 +9,9 @@
 //! reply or forward in plain text, or Edit Original), a draft that wasn't saved here from text known
 //! to be the owner's ([`own_text_of`]) or was changed since, a Resend without its original kept
 //! apart, or a message made again whose signature isn't found in it. Then nothing at all is asked
-//! about ([`Withheld`]), and the window says checking is paused. The text is the owner's: it is
+//! about ([`Withheld`]), and the window says checking is paused. Words of the signature that came to
+//! stand in the owner's paragraph (the break before it deleted) are still known as the signature's
+//! ([`mailcraft_model::rich::Run::signature`]), and end the owner's. The text is the owner's: it is
 //! never logged here.
 
 use mailcraft_model::rich::{LINE_BREAK, OBJECT};
@@ -54,10 +56,13 @@ pub enum Withheld {
 /// text is known to be the owner's own. Only what is said here lets a check ask about a draft
 /// opened again, so one saved in any other way, or from elsewhere, is never asked about.
 pub(crate) fn own_text_of(s: &Session, c: &Compose, m: &Message) -> Option<OwnText> {
-    if c.unsure.is_some() || original_in(s, c).is_some() {
+    let text = c.body.text();
+    // (Words of a signature joined to the owner's aren't told from them in what is saved.)
+    let joined = text.paragraphs().iter().flat_map(|p| &p.runs).any(|run| run.signature);
+    if c.unsure.is_some() || joined || original_in(s, c).is_some() {
         return None;
     }
-    Some(OwnText { signed: c.body.text().signature().is_some(), body: fingerprint(m)? })
+    Some(OwnText { signed: text.signature().is_some(), quoted: c.quote.is_some(), body: fingerprint(m)? })
 }
 
 /// Why nothing of the message made again from `m` may be asked about ([`Compose::unsure`]).
@@ -65,7 +70,7 @@ pub(crate) fn own_text_of(s: &Session, c: &Compose, m: &Message) -> Option<OwnTe
 pub(crate) fn unsure_of(m: &Message, apart: bool, marked: bool) -> Option<Withheld> {
     let signed = if m.draft {
         match m.own_text {
-            Some(own) if fingerprint(m) == Some(own.body) => own.signed,
+            Some(own) if fingerprint(m) == Some(own.body) && (apart || !own.quoted) => own.signed,
             _ => return Some(Withheld::OriginalNotApart),
         }
     } else if apart {
@@ -140,7 +145,9 @@ pub fn to_check_in(s: &Session, c: &Compose) -> Result<Option<ToCheck>, Withheld
     let (mut chars, mut cut) = (0usize, false);
     'paragraphs: for (index, p) in own.iter().enumerate() {
         let separator = (index > 0).then_some('\n');
-        for c in separator.into_iter().chain(p.runs.iter().flat_map(|run| run.text.chars())) {
+        // (Words of the signature joined to a paragraph of the owner's end them, as the signature does.)
+        let runs = p.runs.iter().take_while(|run| !run.signature);
+        for c in separator.into_iter().chain(runs.flat_map(|run| run.text.chars())) {
             if chars >= MAX_CHARS || out.len().saturating_add(c.len_utf8()) > MAX_BYTES {
                 cut = true;
                 break 'paragraphs;
@@ -154,6 +161,9 @@ pub fn to_check_in(s: &Session, c: &Compose) -> Result<Option<ToCheck>, Withheld
                 c => c,
             });
             chars = chars.saturating_add(1);
+        }
+        if p.runs.iter().any(|run| run.signature) {
+            break;
         }
     }
     if out.trim().is_empty() {

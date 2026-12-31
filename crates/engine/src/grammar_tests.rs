@@ -529,7 +529,7 @@ fn a_second_signature_doesnt_let_the_first_one_go() {
     assert!(m.own_text.unwrap().signed);
     m.signature = None;
     m.body.html = None;
-    m.own_text = Some(mailcraft_model::OwnText { signed: true, body: crate::grammar::fingerprint(m).unwrap() });
+    m.own_text = Some(mailcraft_model::OwnText { signed: true, quoted: false, body: crate::grammar::fingerprint(m).unwrap() });
     run(&mut s, "mail.editDraft", json!({"id": draft}));
     assert!(s.compose.as_ref().unwrap().body.text().signature().is_none());
     assert_eq!(to_check(&s), Err(Withheld::SignatureUnmarked));
@@ -550,6 +550,62 @@ fn an_original_opened_into_the_text_sends_nothing_also_once_reopened() {
     save_close_reopen(&mut s);
     sign_at_the_end(&mut s);
     assert!(to_check(&s).is_err());
+}
+
+/// Regression (#3007, third review): in plain text the owner's words and the original kept below
+/// them are saved as one text.
+#[test]
+fn a_reply_turned_into_plain_text_sends_nothing_once_reopened() {
+    for command in ["mail.reply", "mail.forward"] {
+        let mut s = session();
+        let id = html_message(&mut s);
+        run(&mut s, command, json!({"id": id}));
+        unsign(&mut s);
+        write(&mut s, "See you there. ");
+        run(&mut s, "compose.formatPlain", json!({}));
+        assert!(s.compose.as_ref().unwrap().quote.is_some());
+        assert!(!checked(&s).text.contains("secret"), "still apart here");
+        if command == "mail.forward" {
+            s.mailbox.remove_message(id).unwrap();
+        }
+        save_close_reopen(&mut s);
+        let c = s.compose.as_ref().unwrap();
+        assert!(c.quote.is_none() && c.body.plain().contains("secret plans"));
+        delete_opening_line(&mut s);
+        assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart), "{command}");
+        save_close_reopen(&mut s);
+        assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart), "{command}, saved again");
+    }
+}
+
+/// Regression (#3007, third review): the break before the signature deleted, its first line stands
+/// in the owner's paragraph.
+#[test]
+fn a_signature_joined_to_the_owners_words_is_not_sent() {
+    for (lines, reopen) in [("Avery Quinn", false), ("Avery Quinn\nHarbour Desk", false), ("Avery Quinn", true), ("Avery Quinn\nHarbour Desk", true)]
+    {
+        let mut s = session();
+        run(&mut s, "mail.new", json!({}));
+        s.compose.as_mut().unwrap().body = mailcraft_model::RichBody::from_plain("Mine alone.");
+        let end = s.compose.as_ref().unwrap().body.text().len();
+        s.compose.as_mut().unwrap().body.put_signature(Some(&mailcraft_model::RichText::from_plain(lines)), end).unwrap();
+        assert_eq!(checked(&s).text, "Mine alone.");
+        run(&mut s, "compose.delete", json!({"from": end, "to": end + 1}));
+        assert!(s.compose.as_ref().unwrap().body.plain().contains("Mine alone.Avery Quinn"));
+        assert_eq!(checked(&s).text, "Mine alone.", "the owner's words are still checked, and they alone");
+        // Saved so, nothing in the draft tells the two apart.
+        if reopen {
+            save_close_reopen(&mut s);
+            assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
+            continue;
+        }
+        // Its words deleted, all that is left is the owner's.
+        let len = s.compose.as_ref().unwrap().body.text().len();
+        run(&mut s, "compose.delete", json!({"from": end, "to": len}));
+        run(&mut s, "compose.select", json!({"from": end}));
+        run(&mut s, "compose.type", json!({"text": " And more."}));
+        assert_eq!(checked(&s).text, "Mine alone. And more.");
+    }
 }
 
 #[test]

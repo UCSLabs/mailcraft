@@ -135,8 +135,8 @@ fn replaced(p: &Paragraph, places: &[Place], with: &str) -> Option<Paragraph> {
         let mut kept = String::new();
         for c in run.text.chars() {
             if places.peek().is_some_and(|(a, _)| *a == seen) {
-                runs.push(Run::new(std::mem::take(&mut kept), run.style.clone()));
-                runs.push(Run::new(with, run.style.clone()));
+                runs.push(Run { text: std::mem::take(&mut kept), ..run.clone() });
+                runs.push(Run { text: with.to_string(), ..run.clone() });
             }
             if !places.peek().is_some_and(|(a, b)| seen >= *a && seen < *b) {
                 kept.push(c);
@@ -146,7 +146,7 @@ fn replaced(p: &Paragraph, places: &[Place], with: &str) -> Option<Paragraph> {
                 places.next();
             }
         }
-        runs.push(Run::new(kept, run.style.clone()));
+        runs.push(Run { text: kept, ..run.clone() });
     }
     if places.next().is_some() {
         return None;

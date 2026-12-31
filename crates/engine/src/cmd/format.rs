@@ -674,7 +674,7 @@ fn autolink_runs(runs: &[Run], out: &mut Vec<Run>) {
     }
     let mut piece = |run: &Run, from: usize, to: usize, link: Option<&String>| {
         if let Some(words) = text.get(from..to).filter(|words| !words.is_empty()) {
-            out.push(Run::new(words, Style { link: link.cloned(), ..run.style.clone() }));
+            out.push(Run { signature: run.signature, ..Run::new(words, Style { link: link.cloned(), ..run.style.clone() }) });
         }
     };
     let (mut start, mut next) = (0, 0);

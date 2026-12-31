@@ -555,6 +555,11 @@ pub struct Run {
     /// A horizontal line across the text (`<hr>`), one character like a table.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub rule: bool,
+    /// Words of the signature put in the message ([`Paragraph::signature`]) that now stand in a
+    /// paragraph that isn't the signature's: the break between the two was deleted, or one was put
+    /// in before them. They look as any others, and go when they are deleted (#954).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub signature: bool,
 }
 
 pub const MAX_PASTED_ROWS: usize = 256;
@@ -930,7 +935,7 @@ fn same_address(a: &str, b: &str, authority: bool) -> bool {
 
 impl Run {
     pub fn new(text: impl Into<String>, style: Style) -> Run {
-        Run { text: text.into(), style, picture: None, table: None, rule: false }
+        Run { text: text.into(), style, picture: None, table: None, rule: false, signature: false }
     }
 
     /// The picture `id`, as it stands in the text.
@@ -1047,7 +1052,9 @@ impl Paragraph {
                 continue;
             }
             match out.last_mut() {
-                Some(last) if last.style == run.style && !last.is_object() && !run.is_object() => last.text.push_str(&run.text),
+                Some(last) if last.style == run.style && last.signature == run.signature && !last.is_object() && !run.is_object() => {
+                    last.text.push_str(&run.text)
+                }
                 _ => out.push(run),
             }
         }
@@ -1067,13 +1074,21 @@ impl Paragraph {
             if offset < seen + n {
                 let byte = run.text.char_indices().nth(offset - seen).map_or(run.text.len(), |(b, _)| b);
                 let tail = run.text.split_off(byte);
-                let style = run.style.clone();
-                self.runs.insert(i + 1, Run::new(tail, style));
+                let tail = Run { signature: run.signature, ..Run::new(tail, run.style.clone()) };
+                self.runs.insert(i + 1, tail);
                 return i + 1;
             }
             seen += n;
         }
         self.runs.len()
+    }
+
+    /// Its words are about to stand in `other`: those of a signature keep saying so in a paragraph
+    /// that isn't one's ([`Run::signature`]).
+    fn joining(&mut self, other: &Paragraph) {
+        if self.signature && !other.signature {
+            self.runs.iter_mut().for_each(|run| run.signature = true);
+        }
     }
 
     /// Cut the paragraph at `offset`: what follows becomes a paragraph of the same kind.
@@ -1261,10 +1276,11 @@ impl RichText {
             let mut cur = Paragraph { runs: Vec::new(), list: p.list, level, align, signature: p.signature };
             for run in p.runs {
                 let style = run.style.clean();
+                let signature = run.signature;
                 if let Some(table) = run.table {
                     if table.size < budget {
                         budget -= table.size + 1;
-                        cur.runs.push(Run::table(table));
+                        cur.runs.push(Run { signature, ..Run::table(table) });
                     }
                     continue;
                 }
@@ -1273,7 +1289,7 @@ impl RichText {
                         break;
                     }
                     budget -= 1;
-                    cur.runs.push(Run::picture(id, style));
+                    cur.runs.push(Run { signature, ..Run::picture(id, style) });
                     continue;
                 }
                 if run.rule {
@@ -1281,7 +1297,7 @@ impl RichText {
                         break;
                     }
                     budget -= 1;
-                    cur.runs.push(Run::rule());
+                    cur.runs.push(Run { signature, ..Run::rule() });
                     continue;
                 }
                 for (i, line) in lines(&run.text).into_iter().enumerate() {
@@ -1296,7 +1312,7 @@ impl RichText {
                     let n = line.chars().count();
                     let line = if n > budget { line.chars().take(budget).collect() } else { line };
                     budget = budget.saturating_sub(n.min(budget));
-                    cur.runs.push(Run::new(line, style.clone()));
+                    cur.runs.push(Run { signature, ..Run::new(line, style.clone()) });
                 }
             }
             cur.normalize();
@@ -1736,7 +1752,8 @@ impl RichText {
         let mut tail = target.split_off(off);
         let own = target.align;
         let mut parts = fragment.paragraphs.iter().cloned();
-        let Some(first) = parts.next() else { return Ok(at) };
+        let Some(mut first) = parts.next() else { return Ok(at) };
+        first.joining(target);
         if off == 0 && first.list != ListKind::None {
             target.list = first.list;
             target.level = first.level;
@@ -1760,6 +1777,7 @@ impl RichText {
             Some((last, middle)) => {
                 target.normalize();
                 let mut last = last.clone();
+                tail.joining(&last);
                 last.runs.append(&mut tail.runs);
                 last.normalize();
                 let at_index = pi + 1;
@@ -1812,12 +1830,13 @@ impl RichText {
             }
             return Ok(());
         }
-        let tail = match self.paragraphs.get_mut(pb) {
+        let mut tail = match self.paragraphs.get_mut(pb) {
             Some(p) => p.split_off(ob),
             None => return Ok(()),
         };
         if let Some(p) = self.paragraphs.get_mut(pa) {
             p.split_off(oa);
+            tail.joining(p);
             p.runs.extend(tail.runs);
             p.normalize();
         }
@@ -1957,14 +1976,15 @@ impl RichText {
     /// ranges, in order. Built in one pass, however many there are. A paragraph break that goes
     /// joins the paragraphs on either side, and one that is new starts a paragraph of the same kind.
     fn edited(&self, old: &[char], new: &[char], edits: &[(Range<usize>, Range<usize>)]) -> Result<RichText, ModelError> {
-        // The run each character is of; `None` for a paragraph break.
-        let mut source: Vec<Option<&Run>> = Vec::with_capacity(old.len());
+        // The run each character is of, and whether its paragraph is a signature's; `None` for a
+        // paragraph break.
+        let mut source: Vec<Option<(&Run, bool)>> = Vec::with_capacity(old.len());
         for (i, p) in self.paragraphs.iter().enumerate() {
             if i > 0 {
                 source.push(None);
             }
             for run in &p.runs {
-                source.extend(std::iter::repeat_n(Some(run), run.chars()));
+                source.extend(std::iter::repeat_n(Some((run, p.signature)), run.chars()));
             }
         }
         let run_at = |i: usize| source.get(i).copied().flatten();
@@ -1975,21 +1995,24 @@ impl RichText {
         for (was, now) in edits.iter().cloned().chain([(old.len()..old.len(), 0..0)]) {
             let mut last: Option<&Run> = None;
             for i in at..was.start {
-                let Some(run) = run_at(i) else {
+                let Some((run, signed)) = run_at(i) else {
                     out.push(std::mem::replace(&mut cur, kinds.next().unwrap_or_default()));
                     last = None;
                     continue;
                 };
+                // (Words of a signature keep saying so in a paragraph that isn't one's.)
+                let signature = run.signature || (signed && !cur.signature);
                 match (cur.runs.last_mut(), old.get(i)) {
                     (Some(end), Some(c)) if !run.is_object() && last.is_some_and(|l| std::ptr::eq(l, run)) => end.text.push(*c),
-                    (_, Some(c)) if !run.is_object() => cur.runs.push(Run::new(*c, run.style.clone())),
-                    _ => cur.runs.push(run.clone()),
+                    (_, Some(c)) if !run.is_object() => cur.runs.push(Run { signature, ..Run::new(*c, run.style.clone()) }),
+                    _ => cur.runs.push(Run { signature, ..run.clone() }),
                 }
                 last = Some(run);
             }
             if let Some(text) = new.get(now).filter(|t| !t.is_empty()) {
                 // (As [`RichText::style_at`]: of the character before it, or of its paragraph's first.)
-                let mut style = was.start.checked_sub(1).and_then(run_at).or_else(|| run_at(was.start)).map(|r| r.style.clone()).unwrap_or_default();
+                let mut style =
+                    was.start.checked_sub(1).and_then(run_at).or_else(|| run_at(was.start)).map(|(r, _)| r.style.clone()).unwrap_or_default();
                 // (Right after a superscript or a subscript, of the text on the line.)
                 if style.raised.is_some() {
                     style = self.typing_style_at(was.start);
@@ -2090,6 +2113,8 @@ mod picture_link_tests;
 mod plain_link_tests;
 #[cfg(test)]
 mod raised_tests;
+#[cfg(test)]
+mod signature_words_tests;
 #[cfg(test)]
 mod table_cell_tests;
 #[cfg(test)]

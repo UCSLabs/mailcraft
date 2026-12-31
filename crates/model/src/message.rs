@@ -332,6 +332,9 @@ impl SealedListing {
 pub struct OwnText {
     /// It has a signature, which must be found in it again to tell the owner's words from it.
     pub signed: bool,
+    /// It was saved with an original quoted below it, which must be found apart from it again: a
+    /// draft in plain text has the two in one text.
+    pub quoted: bool,
     /// The fingerprint of the body this was said of: of any other body it says nothing.
     pub body: u64,
 }
