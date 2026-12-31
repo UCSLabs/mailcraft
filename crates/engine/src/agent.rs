@@ -2426,6 +2426,9 @@ fn verdict(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Option<C
     if let Some(text) = read_only_categories(s, id, params) {
         return Verdict::Refuse(format!("`{id}`: {text}"));
     }
+    if let Some(why) = crate::cmd::public_folders::question_refusal(s, id, params) {
+        return Verdict::Refuse(why);
+    }
     // An explicit batch must never borrow the owner's selection after a malformed target.
     if BATCH.contains(&id) {
         if let Err(e) = batch(s, id, params) {
@@ -4143,6 +4146,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     // address as it is shown: two addresses that first part past the clip read
                     // alike in the ask, and the fallback has to tell those apart too (#1270
                     // review round 40).)
+                    // `described` for open/close uses the full identity; this list question deliberately
+                    // compares the clipped text shown here (#1270 round 40), so one must not replace the other.
                     let same = |o: &mailcraft_model::Account| {
                         o.id != a.id && crate::cmd::public_folders::eligible(o) && clip(&o.email, 80).eq_ignore_ascii_case(&clip(&a.email, 80))
                     };

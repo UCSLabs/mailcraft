@@ -107,6 +107,7 @@ fn a_yes_does_not_reach_another_address_of_the_account() {
     assert!(shown.check(&s, "publicFolders.list", &params).is_err());
 
     let (mut s, ids) = with_accounts(&[ONE]);
+    let params = json!({"account": ids[0]});
     let what = describe(&s, "publicFolders.list", &params);
     let shown = super::bind::Shown::new(&s, "publicFolders.list", &params, &what).unwrap();
     s.mailbox.account_mut(ids[0]).unwrap().email = "Ada@example.org".into();

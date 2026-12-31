@@ -4504,6 +4504,66 @@ fn an_open_or_over_the_limit_folder_reaches_no_approval() {
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &other).is_none(), "nor is one over the limit");
 }
 
+#[test]
+fn agent_questions_keep_public_folder_refusals() {
+    let empty = Session::empty();
+    let verdict = crate::agent::check(&empty, "publicFolders.open", &json!({"id": "pf-holidays"}), &[]);
+    assert!(
+        matches!(&verdict, crate::agent::Verdict::Refuse(why) if why == "not available: public folders open under an Exchange server account"),
+        "{verdict:?}"
+    );
+
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    let check = |id: &str| crate::agent::check(&s, "publicFolders.open", &json!({"account": account, "id": id}), &[]);
+    for (id, expected) in [("pf-phones", "Public address books can't be shown yet"), ("pf-elsewhere", "last listing")] {
+        let verdict = check(id);
+        assert!(matches!(&verdict, crate::agent::Verdict::Refuse(why) if why.contains(expected)), "{id}: {verdict:?}");
+    }
+    let close = json!({"account": account, "id": "pf-elsewhere"});
+    let verdict = crate::agent::check(&s, "publicFolders.close", &close, &[]);
+    assert!(matches!(&verdict, crate::agent::Verdict::Refuse(why) if why == "not available: no public folder is shown"), "{verdict:?}");
+    assert_eq!(s.run("publicFolders.close", &close).unwrap_err(), crate::CmdError::Disabled("no public folder is shown".into()));
+
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    let verdict = crate::agent::check(&s, "publicFolders.open", &json!({"account": account, "id": "pf-holidays"}), &[]);
+    assert!(matches!(&verdict, crate::agent::Verdict::Refuse(why) if why.contains("That public folder is shown already.")), "{verdict:?}");
+    let verdict = crate::agent::check(&s, "publicFolders.close", &close, &[]);
+    assert!(matches!(&verdict, crate::agent::Verdict::Refuse(why) if why.contains("That public folder isn't shown.")), "{verdict:?}");
+}
+
+#[test]
+fn agent_questions_keep_public_folder_forget_refusal() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-x".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.clear();
+    s.mailbox.calendars.push(Calendar {
+        id: 500,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    while s.mailbox.calendars.len() <= crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + s.mailbox.calendars.len() as u64;
+        s.mailbox.calendars.push(Calendar { id, subscription: Some(Default::default()), ..Default::default() });
+    }
+    let made = s.mailbox.add_event(mailcraft_model::Event { calendar: 500, title: "Mine".into(), ..Default::default() }).unwrap();
+    let params = json!({"account": account, "id": "pf-x"});
+    let verdict = crate::agent::check(&s, "publicFolders.close", &params, &[]);
+    let command = s.run("publicFolders.close", &params).unwrap_err().to_string();
+    assert!(command.contains("no room for a calendar"), "{command}");
+    assert!(matches!(&verdict, crate::agent::Verdict::Refuse(why) if why == &command), "{verdict:?}; command: {command}");
+    assert!(s.mailbox.account(account).unwrap().opened_public.iter().any(|folder| folder.id == "pf-x"));
+    assert!(s.mailbox.event(made).is_some());
+}
+
 /// A session whose account has the public folder `pf-h` picked, its mirror and an editable
 /// `Work` calendar of the account sharing the local number 500, and `Work`'s appointment on it.
 fn shared_number_session() -> (Session, u64, u64) {

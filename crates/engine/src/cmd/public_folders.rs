@@ -218,36 +218,15 @@ fn listed(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn open(s: &mut Session, v: &Value) -> CmdResult {
-    let id = folder_id(v)?;
-    let account = account_of(s, v)?;
-    let Some(owner) = s.mailbox.account(account) else { return Err(fail("the account is gone")) };
-    if owner.opened_public.iter().any(|o| o.id == id) {
-        return Err(fail("That public folder is shown already."));
-    }
-    if owner.opened_public.len() >= MAX_PUBLIC_FOLDERS {
-        return Err(failed!("At most {n} public folders can be shown: remove one first.", n = MAX_PUBLIC_FOLDERS));
-    }
-    let found = s.public_folders.get(&account).and_then(|l| l.folders.as_ref()).and_then(|folders| folders.iter().find(|f| f.id == id)).cloned();
-    let folder = found.ok_or_else(|| fail("That isn't a calendar or an address book of the last listing of the public folders: list them first."))?;
-    if folder.kind == PublicFolderKind::Contacts {
-        return Err(fail("Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."));
-    }
+    let (account, folder) = open_target(s, v)?;
     s.mailbox.account_mut(account).map_err(|e| fail(e.to_string()))?.opened_public.push(folder.clone());
     Ok(json!({"account": account, "id": folder.id, "name": folder.name, "kind": kind_code(folder.kind), "pending": true}))
 }
 
 fn close(s: &mut Session, v: &Value) -> CmdResult {
-    let id = folder_id(v)?;
-    let under = p::id_strict(v, "account")?;
-    let account = s
-        .mailbox
-        .account_rows()
-        .into_iter()
-        .find(|a| under.is_none_or(|u| a.id == u) && a.opened_public.iter().any(|o| o.id == id))
-        .map(|a| a.id)
-        .ok_or_else(|| fail("That public folder isn't shown."))?;
-    let (events, name) = forget(&mut s.mailbox, account, &id)?;
-    s.public_closes.note(account, &id);
+    let (account, folder) = close_target(s, v)?;
+    let (events, name) = forget(&mut s.mailbox, account, &folder.id)?;
+    s.public_closes.note(account, &folder.id);
     if events > 0 {
         s.mailbox_changed();
     }
@@ -273,9 +252,8 @@ pub(crate) fn of_another_account(mb: &Mailbox, account: Id) -> impl Fn(&mailcraf
     move |e| others.contains(&e.origin.account) && !(e.origin.id.is_empty() && e.origin.series.is_empty())
 }
 
-/// Take the public folder `id` off `account`'s list and remove what there is of it here: its
-/// calendar and events. How many events, and its name.
-pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, String), CmdError> {
+/// The appointments that must find a home before `forget` changes anything, or its refusal.
+fn forget_rehome_check(mb: &Mailbox, account: Id, id: &str) -> Result<Vec<Id>, CmdError> {
     // (Appointments the mailbox made itself — no account, no server's name — can't stay on a
     // mirror that closes: the server never named them and can't bring them back. They go to a
     // calendar of the mailbox's own, and the close waits until one can hold them: an existing
@@ -302,6 +280,13 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
             "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first.",
         ));
     }
+    Ok(stranded)
+}
+
+/// Take the public folder `id` off `account`'s list and remove what there is of it here: its
+/// calendar and events. How many events, and its name.
+pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, String), CmdError> {
+    let stranded = forget_rehome_check(mb, account, id)?;
     let owner = mb.account_mut(account).map_err(|e| fail(e.to_string()))?;
     let name = owner.opened_public.iter().find(|o| o.id == id).map(|o| o.name.clone()).unwrap_or_default();
     owner.opened_public.retain(|o| o.id != id);
@@ -438,35 +423,70 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
     Ok((events, name))
 }
 
+fn open_target(s: &Session, v: &Value) -> Result<(Id, PublicFolder), CmdError> {
+    let id = folder_id(v)?;
+    let account = account_of(s, v)?;
+    let Some(owner) = s.mailbox.account(account) else { return Err(fail("the account is gone")) };
+    if owner.opened_public.iter().any(|o| o.id == id) {
+        return Err(fail("That public folder is shown already."));
+    }
+    if owner.opened_public.len() >= MAX_PUBLIC_FOLDERS {
+        return Err(failed!("At most {n} public folders can be shown: remove one first.", n = MAX_PUBLIC_FOLDERS));
+    }
+    let folder = s
+        .public_folders
+        .get(&account)
+        .and_then(|l| l.folders.as_ref())
+        .and_then(|folders| folders.iter().find(|f| f.id == id))
+        .cloned()
+        .ok_or_else(|| fail("That isn't a calendar or an address book of the last listing of the public folders: list them first."))?;
+    if folder.kind == PublicFolderKind::Contacts {
+        return Err(fail("Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."));
+    }
+    Ok((account, folder))
+}
+
+fn close_target(s: &Session, v: &Value) -> Result<(Id, PublicFolder), CmdError> {
+    let id = folder_id(v)?;
+    let under = p::id_strict(v, "account")?;
+    let found = s
+        .mailbox
+        .account_rows()
+        .into_iter()
+        .find_map(|a| under.is_none_or(|u| a.id == u).then(|| a.opened_public.iter().find(|o| o.id == id)).flatten().map(|o| (a.id, o.clone())));
+    found.ok_or_else(|| fail("That public folder isn't shown."))
+}
+
 /// The account and public folder `publicFolders.open` or `publicFolders.close` with these params
 /// acts on, as the command resolves them: `None` when the command would refuse. The question an
 /// agent is asked and the yes to it are held to this one target (#1263 review): two accounts can
 /// carry the same folder id, and the account is picked by the params or by the order of the
 /// accounts — which a command run meanwhile can move.
 pub(crate) fn target(s: &Session, command: &str, v: &Value) -> Option<(Id, PublicFolder)> {
-    let id = p::str(v, "id")?;
-    if !mailcraft_model::sync::ews_pick_ok(id) {
-        return None;
+    match command {
+        "publicFolders.open" => open_target(s, v).ok(),
+        "publicFolders.close" => close_target(s, v).ok(),
+        _ => None,
     }
-    if command == "publicFolders.close" {
-        let under = p::id_strict(v, "account").ok()?;
-        s.mailbox
-            .account_rows()
-            .into_iter()
-            .find_map(|a| under.is_none_or(|u| a.id == u).then(|| a.opened_public.iter().find(|o| o.id == id)).flatten().map(|o| (a.id, o.clone())))
-    } else {
-        let account = account_of(s, v).ok()?;
-        // (What `open` refuses before it changes anything is refused here too: a folder that is
-        // shown already, an account at its limit, or an address book (which comes with a later
-        // part), would only reach the owner as a question the command then turns down (#1270
-        // review).)
-        let owner = s.mailbox.account(account)?;
-        if owner.opened_public.iter().any(|o| o.id == id) || owner.opened_public.len() >= MAX_PUBLIC_FOLDERS {
-            return None;
-        }
-        let folder = s.public_folders.get(&account)?.folders.as_ref()?.iter().find(|f| f.id == id).cloned()?;
-        (folder.kind == PublicFolderKind::Calendar).then_some((account, folder))
+}
+
+/// The early refusal a command gives for these params, without changing the session. The agent
+/// gate uses the same validation as the command instead of replacing it with a generic error.
+pub(crate) fn question_refusal(s: &Session, command: &str, v: &Value) -> Option<String> {
+    let disabled = match command {
+        "publicFolders.open" => has_account(s),
+        "publicFolders.close" => has_opened(s),
+        _ => None,
+    };
+    if let Some(reason) = disabled {
+        return Some(CmdError::Disabled(reason.to_string()).to_string());
     }
+    let result = match command {
+        "publicFolders.open" => open_target(s, v).map(|_| ()),
+        "publicFolders.close" => close_target(s, v).and_then(|(account, folder)| forget_rehome_check(&s.mailbox, account, &folder.id).map(|_| ())),
+        _ => return None,
+    };
+    result.err().map(|e| e.to_string())
 }
 
 /// The public folder a command's params name, for an agent's question: its kind, its name as the
