@@ -1955,6 +1955,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     // while the pointer is over the row; beside a single one there is room for it.
     let mut one_date_w = 0.0;
     let mut date_unsaid = false;
+    let mut cramped = false;
     let custom = app.session.prefs.list_dates == ListDates::Custom;
     let date_id = ui.scope_id().with(("msg_date", row.id, row.copy));
     let share = if compact { CUSTOM_DATE_SHARE_COMPACT } else { CUSTOM_DATE_SHARE };
@@ -1966,8 +1967,10 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         // The same format whatever the room: cut, not shortened.
         let spare = date_end - 10.0 - marks_w - 4.0 - left - ONE_LINE_SENDER_MIN;
         date_room = Some(spare.min((time_end - left) * CUSTOM_DATE_SHARE_ONE_LINE).max(CUSTOM_DATE_MIN));
+        // (Beside an action the least date would take the sender's name its room.)
+        cramped = spare < CUSTOM_DATE_MIN;
     }
-    if one && quick.as_ref().is_none_or(|quick| quick.len() < 2) {
+    if one && quick.as_ref().is_none_or(|quick| quick.is_empty() || (quick.len() < 2 && !cramped)) {
         // The whole date (#2868) leaves the sender's name its least room; where it can't, the
         // date is as short as Automatic says it, if that is shorter.
         let date_w = p.layout_no_wrap(date.clone(), date_font.clone(), date_color).size().x;

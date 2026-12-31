@@ -604,6 +604,14 @@ fn a_single_line_with_no_room_for_the_date_says_it_under_the_pointer() {
     harness.hover_at(delete.center());
     harness.run_steps(90);
     assert!(harness.query_by_label(&said).is_none(), "over Delete");
+    // With one action in the row there is no more room for it: the sender keeps its own.
+    harness.state_mut().execute("ui.rowAction", json!({"place": "upper", "action": "none"})).unwrap();
+    harness.hover_at(row.center());
+    harness.run_steps(3);
+    assert!(harness.state().hit.rect("messageDelete", id).is_some() && harness.state().hit.rect("messageFlag", id).is_none());
+    assert!(harness.state().hit.rect("messageTime", id).is_none(), "beside one action");
+    harness.run_steps(90);
+    assert!(harness.query_by_label(&said).is_some(), "beside one action, no hover with {said}");
 }
 
 /// File can close or change page with the field neither left nor pressed away from: an agent,
