@@ -125,7 +125,10 @@ impl MailApp {
         // (And whether its mail may be sent from it now.)
         if !quiet {
             self.shared_refused.remove(&account);
-            self.session.driver.sending.allowed(account);
+            if self.session.driver.sending.allowed(account) {
+                // (What waited for that goes with this run.)
+                mailcraft_engine::sync_driver::run_began(&mut self.session, account);
+            }
         }
         Ok(json!({"started": true, "account": account, "graph": true, "shared": true}))
     }
