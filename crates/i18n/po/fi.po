@@ -5938,7 +5938,7 @@ msgid "Decrypt Again"
 msgstr "Pura salaus uudelleen"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "Oletus"
@@ -10786,6 +10786,12 @@ msgid "Key made:"
 msgstr "Avain luotu:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keyboard shortcuts"
+msgstr "Pikanäppäimet"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Keychain"
@@ -11288,6 +11294,12 @@ msgstr "Vähemmän tärkeä"
 #, fuzzy
 msgid "Low on top"
 msgstr "Vähemmän tärkeät ensin"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mac style"
+msgstr "Mac-tyyli"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28018,6 +28030,12 @@ msgstr "Windowsin varmennesäilö"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows säilyttää varmenteen ja sen yksityisen avaimen varmennesäilössäsi ja kysyy sinulta ennen kuin MailCraft käyttää sitä."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With Mac style, these keys change: ⇧⌘D sends, ⇧⌘A attaches a file, ⇧⌘F forwards, ⌘F searches, ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the delete key deletes and ⌃⌘A archives. The other shortcuts stay as they are."
+msgstr "Mac-tyyli muuttaa nämä näppäimet: ⇧⌘D lähettää, ⇧⌘A liittää tiedoston, ⇧⌘F välittää, ⌘F hakee, ⇧⌘U merkitsee luetuksi tai lukemattomaksi, ⇧⌘J siirtää roskapostiin, ⇧⌘N lähettää ja vastaanottaa, poistonäppäin poistaa ja ⌃⌘A arkistoi. Muut pikanäppäimet pysyvät ennallaan."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
