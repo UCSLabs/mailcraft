@@ -282,6 +282,61 @@ fn the_shared_mailbox_follows_its_owners_server_until_its_mail_is_here() {
     assert_eq!((copy.trusted, copy.hierarchy.as_str()), ("cd".repeat(32), "H1"), "the same mailbox: its state stays");
 }
 
+/// An owner whose server address can't be used (a mailbox file can bring one) is put right though a
+/// shared mailbox opened through it has mail here, as it is when its own mail is (#2153 review).
+/// Another user name with it is still another mailbox, and refused.
+#[test]
+fn an_owners_unusable_server_address_is_put_right_though_its_shared_mailbox_has_mail() {
+    let (mut s, owner) = session();
+    let id = add(&mut s, owner, SHARED);
+    let inbox = EwsFolderDeltas { changed: vec![folder("F1", "Inbox", FolderKind::Inbox)], afresh: true, ..Default::default() };
+    apply_ews_mail(&mut s, result(id, SHARED, inbox)).unwrap();
+    s.mailbox.account_mut(owner).unwrap().ews.as_mut().unwrap().url = "http://exchange.example.org/EWS".into();
+    assert!(ews_mail_request(&s, id, false).is_err());
+    let why = s.run("account.edit", &json!({"id": owner, "ews": {"url": URL, "username": "CORP\\zoe"}})).unwrap_err().to_string();
+    assert!(why.contains("a shared mailbox opened through it has mail here"), "{why}");
+    s.run("account.edit", &json!({"id": owner, "ews": {"url": URL}})).unwrap();
+    assert_eq!(ews_mail_request(&s, id, false).unwrap().url, URL);
+    assert_eq!(s.mailbox.account(id).unwrap().ews.as_ref().unwrap().url, URL, "the copy shown follows");
+}
+
+/// An online archive opens no shared mailbox, whatever server a file gives it, and is no shared
+/// mailbox's owner; nor does a shared mailbox have an online archive to show or hide (#2153 review).
+#[test]
+fn an_online_archive_opens_no_shared_mailbox_and_a_shared_mailbox_has_no_archive() {
+    let (mut s, owner) = session();
+    let archive = s.mailbox.add_archive(owner).unwrap();
+    let settings = s.mailbox.account(owner).unwrap().ews.clone();
+    s.mailbox.account_mut(archive).unwrap().ews = settings;
+    let why = s.run("account.addSharedMailbox", &json!({"account": archive, "address": SHARED})).unwrap_err().to_string();
+    assert!(why.contains("Microsoft Graph or is an Exchange server account"), "{why}");
+    // None named: the account is taken, though a file lists its archive first.
+    let at = s.mailbox.accounts.iter().position(|a| a.id == archive).unwrap();
+    let first = s.mailbox.accounts.remove(at);
+    s.mailbox.accounts.insert(0, first);
+    let id = s.run("account.addSharedMailbox", &json!({"address": SHARED})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.ews_owner_of(id).map(|o| o.id), Some(owner));
+    for command in ["account.archive.show", "account.archive.hide"] {
+        let why = s.run(command, &json!({"account": id})).unwrap_err().to_string();
+        assert!(why.contains("only an Exchange server account has an online archive"), "{command}: {why}");
+    }
+    s.mailbox.account_mut(id).unwrap().shared_of = Some(archive);
+    assert!(s.mailbox.ews_owner_of(id).is_none() && ews_mail_request(&s, id, false).is_err());
+}
+
+/// A Microsoft account's shared mailbox is edited as before with Exchange server settings given:
+/// it has none, and they are left out (#2153 review).
+#[test]
+fn a_microsoft_shared_mailbox_is_edited_though_exchange_settings_are_given() {
+    let mut s = Session::empty();
+    let owner = s.run("account.add", &json!({"email": OWNER, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let id = add(&mut s, owner, SHARED);
+    s.run("account.edit", &json!({"id": id, "name": "Support", "ews": {"url": URL}})).unwrap();
+    let a = s.mailbox.account(id).unwrap();
+    assert_eq!((a.name.as_str(), a.kind), ("Support", AccountKind::Microsoft));
+    assert!(a.ews.is_none());
+}
+
 /// What a shared mailbox takes from the account it is opened through (#143, #503): the mail to keep
 /// offline and asking before deleting a conversation follow an Exchange server owner's as they
 /// follow a Microsoft account's, and can't be set on the shared mailbox.

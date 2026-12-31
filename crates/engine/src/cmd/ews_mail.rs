@@ -84,6 +84,10 @@ pub fn specs() -> Vec<CommandSpec> {
 fn archive_holder(s: &Session, v: &Value) -> Result<Id, CmdError> {
     let id = p::id(v, "account").ok_or_else(|| bad("`account` is required"))?;
     let a = s.mailbox.account(id).ok_or_else(|| failed!("no account with id {id}", id))?;
+    // (A shared mailbox has none here, #482: its runs never ask for one, so showing it would do nothing.)
+    if a.is_ews_shared() {
+        return Err(fail("only an Exchange server account has an online archive here"));
+    }
     let owner = if a.is_archive() { s.mailbox.archive_owner(id).map(|o| o.id) } else { Some(id) };
     owner
         .filter(|o| s.mailbox.account(*o).is_some_and(|o| o.kind == AccountKind::Exchange && o.ews.is_some()))

@@ -2645,10 +2645,10 @@ impl Mailbox {
 
     /// The Exchange server account whose server, user name and password read the shared mailbox
     /// `account` (#482): its owner, when that is an Exchange server account that is no shared
-    /// mailbox itself. `None` for any other account.
+    /// mailbox nor online archive itself. `None` for any other account.
     pub fn ews_owner_of(&self, account: Id) -> Option<&Account> {
         let owner = self.account(account)?.shared_of.filter(|owner| *owner != account)?;
-        self.account(owner).filter(|o| o.kind == AccountKind::Exchange && !o.is_shared())
+        self.account(owner).filter(|o| o.kind == AccountKind::Exchange && !o.is_shared() && !o.is_archive())
     }
 
     /// The account the shared mailbox `account` is opened through, and whose settings it follows
@@ -2760,7 +2760,8 @@ impl Mailbox {
         if o.goa.is_some() {
             return Err(invalid("shared mailboxes require a separate Microsoft sign-in in MailCraft"));
         }
-        if !matches!(o.kind, AccountKind::Microsoft | AccountKind::Exchange) {
+        // (Nor under an online archive, which is an Exchange server account's: that one opens them.)
+        if !matches!(o.kind, AccountKind::Microsoft | AccountKind::Exchange) || o.is_archive() {
             return Err(invalid(
                 "shared mailboxes open under an account that is kept in step through Microsoft Graph or is an Exchange server account",
             ));

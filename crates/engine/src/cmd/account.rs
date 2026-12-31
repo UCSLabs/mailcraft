@@ -1234,7 +1234,8 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let before = a.clone();
     // A shared mailbox opened through an Exchange server account (#482) is reached with its owner's
     // server settings and password, and with no others: the owner's password goes nowhere else.
-    if before.is_shared() && v.get("ews").is_some() {
+    // (A Microsoft account's shared mailbox has no such settings: given, they are left out, as for its owner.)
+    if before.is_ews_shared() && v.get("ews").is_some() {
         return Err(fail(SHARED_EWS));
     }
     let named_by_address = before.named_by_address();
@@ -1325,9 +1326,11 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         }
     }
     // The shared mailboxes opened through it (#482) are reached with its server and its user name:
-    // once one's mail is here, its ids are that server's, for that user.
+    // once one's mail is here, its ids are that server's, for that user. (An address that can't be
+    // used, as a mailbox file may bring, may be put right, as for the account's own mail above.)
     let dependents: Vec<Id> = s.mailbox.accounts.iter().filter(|x| s.mailbox.ews_owner_of(x.id).is_some_and(|o| o.id == id)).map(|x| x.id).collect();
-    if other_mailbox && dependents.iter().any(|shared| listed_ews(s, *shared)) {
+    let elsewhere_now = url(&before).is_some_and(|was| Some(was) != url(&a)) || login(&before) != login(&a);
+    if elsewhere_now && dependents.iter().any(|shared| listed_ews(s, *shared)) {
         return Err(fail(
             "an Exchange server account's server and user name can't be changed while a shared mailbox opened through it has mail here: remove the shared mailbox first",
         ));

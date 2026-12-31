@@ -58,7 +58,7 @@
 //! asked, by itself, for `Calendars.ReadWrite.Shared`. They are only shown and read here: a change
 //! to one is refused, and none of them raises a reminder (they are the mailbox's, not the owner's).
 
-use mailcraft_model::{AccountKind, FolderKind, Id};
+use mailcraft_model::{Account, AccountKind, FolderKind, Id};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
@@ -79,7 +79,9 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 fn has_owner(s: &Session) -> Option<&'static str> {
-    if s.mailbox.accounts.iter().any(|a| matches!(a.kind, AccountKind::Microsoft | AccountKind::Exchange) && !a.is_shared()) {
+    // (An online archive is an Exchange server account's, and opens none itself.)
+    let opens = |a: &Account| matches!(a.kind, AccountKind::Microsoft | AccountKind::Exchange) && !a.is_shared() && !a.is_archive();
+    if s.mailbox.accounts.iter().any(opens) {
         None
     } else {
         Some("shared mailboxes open under an account kept in step through Microsoft Graph, or an Exchange server account")
@@ -100,7 +102,7 @@ fn owner(s: &Session, v: &Value) -> Result<Id, CmdError> {
             .accounts
             .iter()
             .find(|a| a.kind == AccountKind::Microsoft && !a.is_shared())
-            .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind == AccountKind::Exchange && !a.is_shared()))
+            .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind == AccountKind::Exchange && !a.is_shared() && !a.is_archive()))
             .map(|a| a.id)
             .ok_or_else(|| fail("shared mailboxes open under an account kept in step through Microsoft Graph, or an Exchange server account")),
     }

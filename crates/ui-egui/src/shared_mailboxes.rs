@@ -38,9 +38,10 @@ use crate::{GraphRequest, GraphResult, MailApp, Tokens};
 
 /// Whether `a` is an account a shared mailbox may be opened under: a Microsoft account kept in
 /// step through Graph, of a work or school (not a personal Microsoft account, which has none), or
-/// an Exchange server account whose server can be used (#482), and no shared mailbox itself.
+/// an Exchange server account whose server can be used (#482), and no shared mailbox nor online
+/// archive itself.
 pub(crate) fn can_open_shared(a: &Account) -> bool {
-    if a.is_shared() {
+    if a.is_shared() || a.is_archive() {
         return false;
     }
     match a.kind {
