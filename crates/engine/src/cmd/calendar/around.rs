@@ -3,7 +3,7 @@
 //! What else is on the calendar around an event that isn't put there yet: for an invitation
 //! (`calendar.invitation`) and for a calendar file (`calendar.readFile`).
 
-use mailcraft_model::Occurrence;
+use mailcraft_model::{Occurrence, ShowAs};
 use mailcraft_time::{Date, DateTime};
 use serde_json::{Value, json};
 
@@ -32,8 +32,15 @@ impl Around {
         self.all.iter().filter(|o| wanted(o)).filter_map(|o| listed(s, o)).take(MAX_CONFLICTS).collect()
     }
 
+    /// The first few that are on at the same time as the event, of those that `wanted` takes: not what
+    /// is shown as free.
+    pub(super) fn at_the_same_time(&self, s: &Session, wanted: impl Fn(&Occurrence) -> bool) -> Vec<Value> {
+        let taken = |o: &Occurrence| s.mailbox.event(o.event).is_some_and(|other| other.show_as != ShowAs::Free);
+        self.listed(s, |o| self.conflicts(o) && wanted(o) && taken(o))
+    }
+
     /// Whether `o` is on at the same time as the event.
-    pub(super) fn conflicts(&self, o: &Occurrence) -> bool {
+    fn conflicts(&self, o: &Occurrence) -> bool {
         o.start < self.event.1 && o.end > self.event.0
     }
 

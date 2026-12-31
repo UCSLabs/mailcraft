@@ -622,6 +622,10 @@ impl Recurrence {
     /// when they run out before the end is found, none is named ([`EndNotFound`]).
     pub fn last_of(&self, start: Date, count: u32, skipped: &HashSet<Date>, steps: &mut i64) -> Result<Option<Date>, EndNotFound> {
         if self.per_period().is_some() || self.freq == Freq::Daily {
+            // (The calendar ends with the year 9999: a day reckoned there may be past its end.)
+            if count > 0 && self.nth_day(start, count).is_none_or(|day| day.year >= 9999) {
+                return Err(EndNotFound);
+            }
             // (No more of them are skipped than there are days to skip.)
             let most = u32::try_from(skipped.len()).unwrap_or(u32::MAX);
             let mut days = (count.saturating_sub(most)..=count).rev().filter_map(|n| self.nth_day(start, n));
@@ -655,6 +659,33 @@ impl Recurrence {
             }
         }
         if left == 0 { Ok(last) } else { Err(EndNotFound) }
+    }
+
+    /// The first day of a series that starts on `start` that it doesn't skip (`skipped`, the start
+    /// among them), if it is found: `steps` is how much may still be looked at, as for
+    /// [`Recurrence::last_of`].
+    pub fn first_after(&self, start: Date, skipped: &HashSet<Date>, steps: &mut i64) -> Option<Date> {
+        let mut left = self.count.unwrap_or(u32::MAX).saturating_sub(u32::from(self.start_counts && !self.names(start)));
+        let mut previous: Option<Date> = None;
+        for p in 0..MAX_STEPS {
+            *steps = steps.checked_sub(1).filter(|left| *left >= 0)?;
+            let period = self.period(start, p);
+            // (The calendar ends at year 9999.)
+            if period.first().zip(previous).is_some_and(|(first, previous)| *first <= previous) {
+                return None;
+            }
+            previous = period.last().copied().or(previous);
+            for day in period.into_iter().filter(|day| *day >= start) {
+                if left == 0 || self.until.is_some_and(|until| day > until) {
+                    return None;
+                }
+                left -= 1;
+                if !skipped.contains(&day) {
+                    return Some(day);
+                }
+            }
+        }
+        None
     }
 
     /// The last day up to `until` of a series that starts on `start`, whatever ends it, that it

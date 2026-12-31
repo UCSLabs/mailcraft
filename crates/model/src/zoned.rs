@@ -188,11 +188,15 @@ impl Event {
     }
 
     /// When the event first happens, by the clock here: as it starts, or for a series that skips the
-    /// day it starts on, on the first after that it doesn't (looked for over a year).
-    pub fn first_times(&self, here: OffsetAt) -> (DateTime, DateTime) {
-        let day = self.start.date;
-        let later = (self.recurrence.is_some() && self.exceptions.contains(&day)).then(|| self.occurrences_in(day, day.add_days(400), here));
-        later.and_then(|days| days.first().map(|first| (first.start, first.end))).unwrap_or((self.start, self.end))
+    /// day it starts on, on the first after that it doesn't, by [`Recurrence::first_after`]. `None`
+    /// when no such day is found.
+    pub fn first_times(&self, here: OffsetAt, steps: &mut i64) -> Option<(DateTime, DateTime)> {
+        let Some(rule) = self.recurrence.as_ref().filter(|_| self.exceptions.contains(&self.start.date)) else {
+            return Some((self.start, self.end));
+        };
+        let (first, shift) = self.anchor(here).map_or((self.start.date, 0), |anchor| (anchor.first.date, anchor.shift));
+        let skipped: HashSet<Date> = self.exceptions.iter().map(|day| day.add_days(-shift)).collect();
+        rule.first_after(first, &skipped, steps).map(|day| self.occurrence_times(day.add_days(shift), here))
     }
 
     /// When the event starts and ends as instants, for a timed event shown in a calendar whose

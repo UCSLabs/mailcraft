@@ -860,38 +860,39 @@ const MOST_SAID: usize = 32 << 10;
 /// several doesn't stand in for the others. The same is said once.
 pub(crate) fn say_of_file(app: &mut MailApp, said: &str) {
     let said = crate::file_names::names_only(said);
-    let before = if says_of_files(app) { std::mem::take(&mut app.said_of_files.1) } else { String::new() };
-    app.said_of_files.0 = if before.is_empty() || before.len().saturating_add(said.len()) > MOST_SAID {
-        said
-    } else if before.split(" · ").any(|one| one == said) {
-        before
-    } else {
-        format!("{before} · {said}")
-    };
-    show_said(app, app.said_of_files.0.clone());
-}
-
-/// Puts `all` in the status bar, and keeps it as it is shown there.
-fn show_said(app: &mut MailApp, all: String) {
-    app.status(all);
-    app.said_of_files.1 = app.status_msg.as_ref().map(|(shown, _)| shown.clone()).unwrap_or_default();
-}
-
-/// Whether the status bar still says what was last said of files handed over.
-fn says_of_files(app: &MailApp) -> bool {
-    let (_, all) = &app.said_of_files;
-    app.status_msg.as_ref().is_some_and(|(shown, at)| shown == all && crate::now_ms() - at < crate::chrome::STATUS_MSG_MS)
+    forget_said(app);
+    let of_each = &mut app.said_of_files.0;
+    if of_each.is_empty() || of_each.len().saturating_add(said.len()) > MOST_SAID {
+        *of_each = said;
+    } else if !of_each.split(" · ").any(|one| one == said) {
+        of_each.push_str(" · ");
+        of_each.push_str(&said);
+    }
+    show_said(app);
 }
 
 /// Says how many files are left out, beside what the status bar still says of others.
 fn say_of_files(app: &mut MailApp) {
-    if !says_of_files(app) {
-        app.said_of_files.0.clear();
-    }
+    forget_said(app);
     let (files, bytes) = app.waiting_left_out;
-    let left_out = left_out_said((files, MOST_WAITING), (bytes, MOST_WAITING_BYTES as u64));
-    let before = Some(app.said_of_files.0.clone()).filter(|said| !said.is_empty());
-    show_said(app, before.into_iter().chain(left_out).collect::<Vec<_>>().join(" · "));
+    app.said_of_files.1 = left_out_said((files, MOST_WAITING), (bytes, MOST_WAITING_BYTES as u64)).join(" · ");
+    show_said(app);
+}
+
+/// Lets go of what was said of files handed over once the status bar no longer says it.
+fn forget_said(app: &mut MailApp) {
+    let all = &app.said_of_files.2;
+    if !app.status_msg.as_ref().is_some_and(|(shown, at)| shown == all && crate::now_ms() - at < crate::chrome::STATUS_MSG_MS) {
+        app.said_of_files = Default::default();
+    }
+}
+
+/// Puts what is said of files in the status bar, and keeps it as it is shown there.
+fn show_said(app: &mut MailApp) {
+    let (of_each, left_out, _) = &app.said_of_files;
+    let all: Vec<&str> = [of_each.as_str(), left_out.as_str()].into_iter().filter(|said| !said.is_empty()).collect();
+    app.status(all.join(" · "));
+    app.said_of_files.2 = app.status_msg.as_ref().map(|(shown, _)| shown.clone()).unwrap_or_default();
 }
 
 /// A file handed over couldn't be read (`e`, a refusal of `file.import`'s): said as any refusal is

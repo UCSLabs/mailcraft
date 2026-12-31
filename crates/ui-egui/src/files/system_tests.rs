@@ -233,3 +233,14 @@ fn every_waiting_file_that_cannot_be_read_is_told_and_the_next_is_shown() {
     assert!(said(&a).starts_with("three.ics: "), "{}", said(&a));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// How many are left out is said once, as it is now, whatever else is said of files meanwhile.
+#[test]
+fn how_many_are_left_out_is_said_once() {
+    let mut a = app();
+    super::no_room_for_one(&mut a, super::NoRoom::Files);
+    super::say_of_file(&mut a, "Imported 1 contact");
+    super::no_room_for_one(&mut a, super::NoRoom::Files);
+    let said = a.status_msg.clone().map(|(said, _)| said).unwrap_or_default();
+    assert_eq!(said, "Imported 1 contact \u{b7} 2 more were left out: at most 32 files at a time");
+}

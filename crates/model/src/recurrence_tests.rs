@@ -247,3 +247,26 @@ fn a_count_past_what_is_looked_at_has_no_end_that_was_found() {
     assert_eq!(last(30_000), Err(EndNotFound));
     assert_eq!(last(8), Ok(Some(d(2027, 1, 31))));
 }
+
+/// The first that isn't skipped is the one that walking comes to, and none when there is none.
+#[test]
+fn the_first_that_is_not_skipped_is_the_one_that_walking_comes_to() {
+    for start in [d(2020, 2, 29), d(2026, 1, 31), d(2026, 10, 18)] {
+        for rule in rules() {
+            for (skip_short_months, start_counts, count) in [(false, false, None), (true, true, Some(6)), (false, true, Some(1))] {
+                let rule = Recurrence { skip_short_months, start_counts, count, ..rule.clone() };
+                let days = rule.dates(start, start, d(2200, 1, 1), &[]);
+                for many in [0, 1, 5, 6] {
+                    let skipped: HashSet<Date> = days.iter().take(many).copied().chain([start]).collect();
+                    let expected = days.iter().find(|day| !skipped.contains(day)).copied();
+                    // (Walked to 2200 only: one after that is as good as none here.)
+                    let first = rule.first_after(start, &skipped, &mut 100_000).filter(|day| *day <= d(2200, 1, 1));
+                    assert_eq!(first, expected, "{rule:?} from {start:?}, {many}");
+                }
+            }
+        }
+    }
+    let never = Recurrence { interval: 7, by_day: vec![Weekday::Mon], start_counts: true, ..Recurrence::every(Freq::Daily) };
+    let mut steps = 100;
+    assert_eq!((never.first_after(d(2026, 10, 15), &[d(2026, 10, 15)].into(), &mut steps), steps), (None, 0));
+}

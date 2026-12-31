@@ -244,15 +244,21 @@ fn a_link_to_join_by_is_kept_in_the_notes_and_what_was_called_off_goes_to_no_ser
     assert!(import(&mut s, &off, Some(main)).is_err());
 }
 
-/// A calendar server's calendar takes single appointments, once the owner sends changes there.
-#[test]
-fn a_calendar_servers_calendar_is_offered_by_the_rules_of_a_new_appointment() {
+/// With an account whose calendar server has the calendar "Work".
+fn with_dav() -> (Session, Id) {
     let mut s = session();
     s.switch_dav(None);
     let incoming = json!({"host": "imap.example.org"});
     let account = run(&mut s, "account.add", json!({"email": "ada@example.org", "name": "Ada", "incoming": incoming}))["id"].as_u64().unwrap();
     run(&mut s, "account.davSet", json!({"id": account, "calendarHomes": ["https://dav.example.org/cal/ada/"]}));
     apply(&mut s, account, Some(listing()), vec![]);
+    (s, account)
+}
+
+/// A calendar server's calendar takes single appointments, once the owner sends changes there.
+#[test]
+fn a_calendar_servers_calendar_is_offered_by_the_rules_of_a_new_appointment() {
+    let (mut s, account) = with_dav();
     let work = named(&s, "Work");
     let single = file(&[&event("a", "Assembly", EVENING)]);
     let series = file(&[&event("r", "Club", &format!("{EVENING}\r\nRRULE:FREQ=WEEKLY;COUNT=4"))]);
@@ -593,4 +599,91 @@ fn there_is_room_for_the_days_that_are_skipped_or_nothing_goes() {
         assert_eq!(import(&mut s, &text, Some(calendar)).is_ok(), fits, "{many}");
         assert_eq!(s.mailbox.events.len(), if fits { many } else { 0 });
     }
+}
+
+/// A series whose rule can't be read is here on its first day alone: no server gets that as an
+/// appointment that happens once, wherever in the file it is.
+#[test]
+fn a_series_that_is_cut_to_its_first_day_goes_to_no_server() {
+    let (mut dav, account) = with_dav();
+    crate::cmd::dav_account::answer_sending(&mut dav, account, Some(true), None).unwrap();
+    let main = &[("Calendar", true)][..];
+    for (mut s, name) in [(with_server(main).0, "Calendar"), (with_exchange(main).0, "Calendar"), (dav, "Work")] {
+        let calendar = named(&s, name);
+        let once = event("a", "Quiz", EVENING);
+        assert!(offered(&read(&mut s, &file(&[&once]))).contains(&calendar));
+        let text = file(&[&once, &event("b", "Pills", &format!("{EVENING}\r\nRRULE:FREQ=DAILY;BYHOUR=9,15"))]);
+        let said = read(&mut s, &text);
+        assert!(!offered(&said).contains(&calendar), "{said}");
+        let why = import(&mut s, &text, Some(calendar)).unwrap_err();
+        assert!(why.contains("it repeats in a way the server has no way of keeping"), "{why}");
+        assert!(s.mailbox.events.is_empty() && s.mailbox.event_changes.is_empty());
+    }
+}
+
+/// What is shown as free takes no place among what is on at the same time.
+#[test]
+fn free_time_does_not_hide_what_is_on() {
+    let mut s = session();
+    for n in 0..20 {
+        let free = json!({"title": format!("Free {n}"), "start": "2026-10-15T08:00", "end": "2026-10-15T20:00", "showAs": "free"});
+        run(&mut s, "calendar.new", free);
+    }
+    run(&mut s, "calendar.new", json!({"title": "Choir", "start": "2026-10-15T18:00", "end": "2026-10-15T19:00"}));
+    let said = read(&mut s, &file(&[&event("a", "Dinner", EVENING)]));
+    assert_eq!(said["conflicts"].as_array().unwrap().iter().map(|o| o["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Choir"]);
+    assert_eq!(said["day"].as_array().unwrap().len(), 21);
+}
+
+/// Another availability or privacy is another detail, and once it is brought in it is the same. The
+/// owner's own reminder and answer aren't the file's.
+#[test]
+fn availability_and_privacy_are_details() {
+    let mut s = session();
+    let state = |s: &mut Session, lines: &str| read(s, &file(&[&event("a", "Fair", lines)]))["items"][0]["state"].as_str().unwrap().to_string();
+    let plain = format!("{EVENING}\r\nTRANSP:TRANSPARENT");
+    import(&mut s, &file(&[&event("a", "Fair", &plain)]), None).unwrap();
+    assert_eq!(state(&mut s, &plain), "already");
+    let id = titled(&s, "Fair")[0].id;
+    run(&mut s, "calendar.edit", json!({"id": id, "reminder": 45}));
+    assert_eq!(state(&mut s, &plain), "already");
+    for other in [format!("{EVENING}\r\nTRANSP:OPAQUE"), format!("{EVENING}\r\nTRANSP:OPAQUE\r\nCLASS:PRIVATE")] {
+        assert_eq!(state(&mut s, &other), "changed", "{other}");
+        import(&mut s, &file(&[&event("a", "Fair", &other)]), None).unwrap();
+        assert_eq!(state(&mut s, &other), "already", "{other}");
+    }
+
+    // A meeting he answered here: it shows as his answer has it.
+    run(&mut s, "account.add", json!({"email": "ada@example.org", "kind": "local"}));
+    let people = "\r\nORGANIZER:mailto:bo@example.org\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ada@example.org";
+    let meeting = file(&[&event("m", "Review", &format!("{EVENING}{people}"))]);
+    import(&mut s, &meeting, None).unwrap();
+    let id = titled(&s, "Review")[0].id;
+    let made = s.mailbox.event_mut(id).unwrap();
+    made.show_as = mailcraft_model::ShowAs::Tentative;
+    made.attendees[0].response = mailcraft_model::Response::Tentative;
+    assert_eq!(read(&mut s, &meeting)["items"][0]["state"].as_str(), Some("already"));
+}
+
+/// The first day that isn't skipped, however far; and none when all of them are.
+#[test]
+fn a_series_is_never_told_by_a_day_it_skips() {
+    let mut s = session();
+    let years = "DTSTART;VALUE=DATE:20261015\r\nRRULE:FREQ=YEARLY;INTERVAL=2;COUNT=2\r\nEXDATE;VALUE=DATE:20261015";
+    let said = read(&mut s, &file(&[&event("a", "Fair", years)]));
+    assert_eq!(
+        (said["from"].as_str(), said["to"].as_str(), said["items"][0]["start"].as_str()),
+        (Some("2028-10-15"), Some("2028-10-15"), Some("2028-10-15"))
+    );
+    let said = read(&mut s, &file(&[&event("a", "Fair", &format!("{years},20281015"))]));
+    assert_eq!((said["items"][0]["start"].as_str(), said["items"][0]["end"].as_str()), (Some(""), Some("")), "{said}");
+    assert!(said["from"].is_null() && said["to"].is_null() && said["conflicts"] == json!([]) && said["day"] == json!([]), "{said}");
+}
+
+/// Past the last year there is, no end is made up.
+#[test]
+fn an_end_past_the_last_year_is_not_told() {
+    let mut s = session();
+    let said = read(&mut s, &file(&[&event("a", "Club", "DTSTART;VALUE=DATE:99991220\r\nRRULE:FREQ=DAILY;BYDAY=MO;COUNT=3")]));
+    assert!(said["to"].is_null() && said["from"].as_str() == Some("9999-12-20"), "{said}");
 }
