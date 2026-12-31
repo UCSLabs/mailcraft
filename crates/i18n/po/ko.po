@@ -73,6 +73,11 @@ msgstr "\"{line}\"은(는) IMAP 응답이 아닙니다."
 msgid "\"{line}\" is not an SMTP reply"
 msgstr "\"{line}\"은(는) SMTP 답변이 아닙니다."
 
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+msgid "\"{name}\" can't be used as a script name"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -162,6 +167,11 @@ msgstr "\"{title}\"이(가) 취소되어 선택 항목에 추가할 수 없습�
 #, fuzzy
 msgid "\"{typed}\" isn't a domain"
 msgstr "\"{typed}\"은(는) 도메인이 아닙니다"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "\"{value}\" isn't a relation (gt, ge, lt, le, eq or ne)."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -579,6 +589,36 @@ msgstr "6개월"
 msgid "60 Minutes"
 msgstr "60분"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid ":{tag} can't go with :{other}."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid ":{tag} is given twice."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid ":{tag} must come before the other arguments."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid ":{tag} needs a number after it."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid ":{tag} needs a string after it."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid ":{tag} needs a string or a list after it."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -614,6 +654,11 @@ msgstr "디지털 서명은 {account}에서 보낸 메시지가 본인이 보낸
 #, fuzzy
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "JMAP 계정의 메일은 아직 일시중지할 수 없습니다."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "A ManageSieve server greets as soon as it is connected to. This port may expect an encrypted connection from the start (on Dovecot, ssl = yes on the sieve listener), which ManageSieve doesn't use: it starts unencrypted and switches to encryption with STARTTLS. Or a proxy in front of the server waits for something MailCraft doesn't send. Check the Sieve server (Automatic Replies) in Account Settings, or ask the server's administrator."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -700,6 +745,21 @@ msgstr "U+2192 또는 2192로 작성된 코드 포인트 또는 # 뒤의 10진�
 msgid "A colleague's calendar, by their address, with your work or school account. Kept on this computer only"
 msgstr "직장이나 학교 계정으로 동료의 주소를 기준으로 캘린더를 확인하세요. 이 컴퓨터에만 보관"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "A comma or ) was expected here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "A comma or ] was expected here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "A command was expected here."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -711,6 +771,11 @@ msgstr "조건 또는 한 종류의 예외는 최대 20개의 단어나 주소�
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
 msgstr "연락처 카드에는 최대 32개의 인증서와 키가 보관됩니다."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "A control character can't be in a Sieve rule."
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -826,6 +891,11 @@ msgstr "{host}의 캘린더 링크: 구독을 누르기 전까지는 아무것�
 msgid "A link whose text is mostly characters that aren't shown goes to {host}."
 msgstr "텍스트가 대부분 표시되지 않는 문자로 구성된 링크는 {host}(으)로 이동합니다."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "A list holds only strings."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -915,6 +985,11 @@ msgstr "구독 취소를 요청하는 메시지는 보낼 편지함을 통해 {f
 #, fuzzy
 msgid "A message to somebody who has no Public key goes as it is, and the window says so before Send."
 msgstr "공개 키가 없는 사람에게 보내는 메시지는 그대로 전송되며, 보내기 전에 창에서 알려 줍니다."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "A name must follow the colon."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -1085,6 +1160,11 @@ msgid "A secure connection to the server couldn't be set up. Type the server's a
 msgstr "서버에 대한 보안 연결을 설정할 수 없습니다. 서버 설정에 서버 주소를 입력하세요."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "A semicolon is missing here."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "A series and one of its days are both named; nothing was changed."
@@ -1137,6 +1217,11 @@ msgstr "메일이나 채팅에 붙여넣기 위한 해당 페이지 링크가 �
 #, fuzzy
 msgid "A sign-in with your own identity provider is never sent to Microsoft's or Google's mail servers: change the servers above to your own."
 msgstr "자체 ID 공급자를 사용한 로그인은 Microsoft 또는 Google의 메일 서버로 전송되지 않습니다. 위의 서버를 자신의 서버로 변경하세요."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "A test was expected here."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/signature_files.rs
@@ -4369,6 +4454,16 @@ msgstr "입력하는 동안 맞춤법 검사"
 #, fuzzy
 msgid "Check spelling with a local dictionary"
 msgstr "지역 사전으로 철자를 확인하세요"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "Check the Sieve server (Automatic Replies) in Account Settings, and that your mail server has ManageSieve switched on."
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "Check the Sieve server (Automatic Replies) in Account Settings: ManageSieve is usually on port 4190 of the incoming mail server."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -11482,6 +11577,11 @@ msgstr "MailCraft는 아직 이 방법으로 이 서버에 로그인할 수 없�
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft에는 아래 소프트웨어가 포함되어 있습니다. 핵심의 Rust 라이브러리는 소스 저장소에 해당 버전과 함께 나열됩니다."
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "MailCraft connected to {at}, but the server said nothing"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -11529,6 +11629,11 @@ msgstr "MailCraft는 아직 JMAP 계정의 폴더를 삭제하지 않습니다. 
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "MailCraft에 아직 계정의 메일 비밀번호가 없습니다. 보내기/받기를 하면 요청합니다. 또는 위의 확인란을 선택하고 여기에 입력하세요."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "MailCraft doesn't know the extension {ext}; what it adds isn't checked."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -11727,6 +11832,11 @@ msgstr "MailCraft는 암호 없이 키를 읽고 해당 파일을 시스템의 �
 #, fuzzy
 msgid "MailCraft sends {host} the address this list gave for unsubscribing, which may identify you to it, and nothing else: no cookies, no sign-in. Like any connection, it also shows your internet address."
 msgstr "MailCraft는 이 목록이 구독 취소를 위해 제공한 주소를 {host}(으)로 보냅니다. 이를 통해 귀하를 식별할 수 있으며 쿠키나 로그인이 불가능합니다. 다른 연결과 마찬가지로 인터넷 주소도 표시됩니다."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "MailCraft signs in only over an encrypted connection, so it didn't sign in there: your password would cross the network unencrypted. Ask the server's administrator to turn on TLS for ManageSieve."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -11938,6 +12048,16 @@ msgstr "규칙 관리…"
 #, fuzzy
 msgid "Manage Task"
 msgstr "작업 관리"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "ManageSieve is made secure with STARTTLS, not encrypted from the first byte"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "ManageSieve starts unencrypted and switches to encryption with STARTTLS, so MailCraft doesn't sign in there. On Dovecot, set ssl = no on the sieve listener (the connection is still encrypted, by STARTTLS), or name another port in Account Settings › Sieve server (Automatic Replies)."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -12694,6 +12814,16 @@ msgstr "지금은 서버에서 더 많은 결과를 요청할 수 없습니다."
 msgid "More than one person matches \"{name}\". Choose one:"
 msgstr "두 명 이상이 일치합니다 \"{name}\". 하나를 선택하세요:"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "More than {n} arguments or tests."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "More than {n} commands."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -13164,6 +13294,11 @@ msgstr "새 버전이 있는지 확인하세요."
 #, fuzzy
 msgid "Needs Google sign-in"
 msgstr "Google 로그인 필요"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "Nested more than {n} levels deep."
+msgstr ""
 
 #. name
 #: crates/ui-egui/src/theme/blue.rs
@@ -13951,6 +14086,11 @@ msgstr "예정된 알림이 없습니다."
 msgid "No reply yet"
 msgstr "아직 회신이 없습니다"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "No require here: MailCraft writes it at the top of its script."
+msgstr ""
+
 #. interface, name
 #: crates/model/src/calendar.rs crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -14671,6 +14811,11 @@ msgstr "아무것도 바꾸지 않음: 사본이 남도록 먼저 이 브라우�
 msgid "Nothing was sent to Microsoft, and your password isn't kept."
 msgstr "Microsoft로 아무 것도 전송되지 않았으며 귀하의 비밀번호는 보관되지 않습니다."
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "Nothing was sent to it. Check the Sieve server (Automatic Replies) in Account Settings, or ask the server's administrator about its certificate."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/sending.rs
 #, fuzzy
@@ -15018,6 +15163,11 @@ msgstr "온라인 보관함 – {address}"
 #, fuzzy
 msgid "Online meeting"
 msgstr "온라인 모임"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "Only a comment may follow text: on its line."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -20222,6 +20372,11 @@ msgstr ""
 msgid "Side-by-Side"
 msgstr "나란히"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "Sieve scripts are only read from and written to the account's own mail server"
+msgstr ""
+
 #. command label, ribbon
 #: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -23817,6 +23972,16 @@ msgstr "동일한 페이지에서는 귀하가 액세스할 수 있는 공유 �
 msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
 msgstr "같은 페이지에서 Outlook.com의 메일 서버를 통해 메일을 보낼 권한도 요청합니다. 이것이 Microsoft가 메일을 전달하는 방식입니다."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "The script has too many parts to check."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "The script is larger than {mb} MB."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -24044,6 +24209,11 @@ msgstr "서버가 {name}{why}의 변경 내용을 받지 않았습니다. 서버
 #, fuzzy
 msgid "The server didn't take the change to {name}{why}: it is as the server has it again."
 msgstr "서버는 {name}{why}에 대한 변경 사항을 적용하지 않았습니다. 서버가 다시 적용한 것과 같습니다."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "The server doesn't have the extension {ext}."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -25380,6 +25550,16 @@ msgstr "이 인증서의 키는 MailCraft에서 사용하지 않는 종류입니
 msgid "This change is on this computer and goes to the server at the next Send/Receive."
 msgstr "이 변경 사항은 이 컴퓨터에 적용되며 다음 보내기/받기 시 서버로 이동됩니다."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "This character has no meaning here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "This comment has no */ to end it."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -26021,6 +26201,11 @@ msgid "This moves {n} appointment, the earliest with a time of day to {when} and
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] "이렇게 하면 하루 중 가장 빠른 약속인 {n} 약속이 {when}로 이동하고 나머지 약속도 그만큼 {to}로 이동합니다."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "This number is too large."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -26165,6 +26350,11 @@ msgstr "이 서명에는 그림이나 자체 레이아웃이 있습니다. 컴�
 msgid "This signs {address} out of Microsoft everywhere: every program, phone and browser that uses this account, not only MailCraft, has to sign in again. Microsoft has no way to end MailCraft's sign-in alone."
 msgstr "{address}이(가) Microsoft의 모든 곳에서 로그아웃됩니다. MailCraft뿐 아니라 이 계정을 사용하는 모든 프로그램, 휴대전화, 브라우저에서 다시 로그인해야 합니다. Microsoft에는 MailCraft의 로그인만 끝내는 방법이 없습니다."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "This string has no closing quote."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -26189,6 +26379,11 @@ msgstr "이 시스템에는 파일을 열 프로그램을 고르는 창이 없�
 msgid "This task could not be read."
 msgstr "이 작업을 읽을 수 없습니다."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "This text: has no line with a lone dot to end it."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
@@ -26208,10 +26403,20 @@ msgid "This weekend"
 msgstr "이번 주말"
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "This { has no } to close it."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "This {what} is kept by the server of {who}. Changes made here are not sent back yet, so it can't be changed or deleted here."
 msgstr "이 {what}은(는) {who} 서버에 보관됩니다. 여기에서 변경한 내용은 아직 다시 전송되지 않으므로 여기에서 변경하거나 삭제할 수 없습니다."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "This } has no { before it."
+msgstr ""
 
 #. name
 #: crates/time/src/lib.rs
@@ -26844,6 +27049,21 @@ msgstr "실행 취소 {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "펼쳐진"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "Unknown command {name}."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "Unknown comparator \"{name}\"."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "Unknown test {name}."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -28766,6 +28986,11 @@ msgstr "Microsoft 또는 Exchange 계정은 서버가 허용하는 경우에만 
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "a Microsoft 로그인은 Microsoft 자체 메일 서버에서만 사용됩니다. 이 계정은 다른 서버의 이름을 지정합니다."
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "a POP3 server"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -29062,6 +29287,11 @@ msgstr "서버로 가기를 기다리는 규칙은 그곳의 서버 이후에 �
 msgid "a sender address has no e-mail address"
 msgstr "보낸 사람 주소에 이메일 주소가 없습니다"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "a server that encrypts from the first byte"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -29177,6 +29407,11 @@ msgid "a task that repeats needs a due date"
 msgstr "반복하는 작업에는 기한이 필요합니다"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "a web server"
+msgstr ""
+
+#. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
 #, fuzzy
 msgid "access was refused on the sign-in page"
@@ -29230,11 +29465,26 @@ msgstr "HTML 서명은 웹 주소의 사진만 표시합니다. 먼저 이 서�
 msgid "an HTML signature shows pictures from their web address: switch it to rich text to add one"
 msgstr "HTML 서명은 웹 주소의 사진을 표시합니다. 서명을 추가하려면 서식 있는 텍스트로 전환하세요."
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "an IMAP server"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/digital_signature.rs
 #, fuzzy
 msgid "an S/MIME certificate is trusted through its certification authority and isn't marked Verified"
 msgstr "S/MIME 인증서는 인증 기관을 통해 신뢰되지만 확인됨으로 표시되지 않습니다."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "an SMTP server"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "an SSH server"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29518,6 +29768,11 @@ msgid "copy it to {folder} - {who}"
 msgstr "{folder} - {who}에 복사하세요."
 
 #. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "couldn't make a secure connection to {at}: {reason}"
+msgstr ""
+
+#. why a mail server couldn't be used
 #: crates/net/src/lib.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
@@ -29579,13 +29834,13 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "숨은 참조 수신자마다 별도의 메시지를 받습니다"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/lib.rs crates/net/src/sieve.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "로그인하려면 비밀번호를 입력하세요"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/password.rs
+#: crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "enter a user name to sign in"
 msgstr "로그인하려면 사용자 이름을 입력하세요"
@@ -30715,6 +30970,11 @@ msgstr "전송되지 않음: {why}. Send with \"confirmed\": 어쨌든 보내려
 msgid "not stated"
 msgstr "명시되지 않음"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "nothing answers at {at} ({reason})"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -31010,6 +31270,11 @@ msgstr "수신자 주소에 {words}이(가) 포함되어 있습니다."
 msgid "replies can go to at most {n} addresses"
 msgstr "회신은 최대 {n} 주소로 갈 수 있습니다."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "require goes before every other command."
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
@@ -31249,6 +31514,16 @@ msgstr "someone@example.org 또는 @example.org"
 msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr "MailCraft가 보관한 것이 아직 남아 있을 수 있습니다. 잠겨 있으면 잠금을 해제하고 MailCraft라는 이름의 항목을 찾아 삭제하세요. 다만 이 목록에 제거할 수 없었다고 나오지 않는 한 이름에 “mailbox-key”가 있는 항목은 두세요. 사서함에 아직 필요할 수 있습니다"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "something answers at {at}, but it isn't a ManageSieve server"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "something answers at {at}, but it isn't a ManageSieve server: it looks like {what}"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -31447,6 +31722,11 @@ msgstr ".pst 파일 판독기가 완료되기 전에 중지되었습니다."
 msgid "the Inbox of this account hasn't been read yet"
 msgstr "이 계정의 받은사서함을 아직 읽지 않았습니다."
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "the ManageSieve server at {at} doesn't offer STARTTLS"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
@@ -31454,7 +31734,17 @@ msgid "the OpenPGP key is larger than a Public key is kept"
 msgstr "OpenPGP 키가 보관된 공개 키보다 큽니다."
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/proto/src/managesieve/mod.rs
+msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+msgid "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "the account has no incoming server"
 msgstr "계정에 수신 서버가 없습니다"
@@ -31478,7 +31768,7 @@ msgid "the account has no usable e-mail address to send from"
 msgstr "계정에 보낼 수 있는 이메일 주소가 없습니다."
 
 #. why a mail server couldn't be used
-#: crates/net/src/send.rs crates/net/src/sync.rs
+#: crates/net/src/send.rs crates/net/src/sieve.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "the account has no user name or e-mail address to sign in with"
 msgstr "계정에 로그인에 사용할 사용자 이름이나 이메일 주소가 없습니다."
@@ -31700,7 +31990,7 @@ msgid "the client secret can only be letters, digits and punctuation"
 msgstr "클라이언트 암호에는 문자, 숫자, 문장 부호만 사용할 수 있습니다"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the command was refused"
 msgstr "명령이 거부되었습니다"
@@ -32395,6 +32685,11 @@ msgstr "해지 주소 {why}"
 msgid "the same calendar item is named twice; nothing was changed"
 msgstr "동일한 일정 항목의 이름이 두 번 지정되었습니다. 아무것도 바뀌지 않았습니다"
 
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+msgid "the script is larger than the {kb} KB MailCraft sends"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
@@ -32468,19 +32763,19 @@ msgid "the server answered {status}"
 msgstr "서버가 {status}에 응답했습니다."
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server asked for more than a sign-in has"
 msgstr "서버가 로그인보다 더 많은 것을 요청했습니다."
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server asked for more than a user name and access token"
 msgstr "서버가 사용자 이름과 액세스 토큰 이상의 것을 요청했습니다."
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server asked for more than a user name and password"
 msgstr "서버가 사용자 이름과 비밀번호 이상의 것을 요구했습니다."
@@ -32576,10 +32871,20 @@ msgid "the server didn't end IDLE properly"
 msgstr "서버가 IDLE을 제대로 종료하지 않았습니다"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+msgid "the server didn't greet like a ManageSieve server"
+msgstr ""
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server didn't greet like an IMAP server"
 msgstr "서버가 IMAP 서버처럼 인사하지 않았습니다"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+msgid "the server didn't send the script"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -32630,22 +32935,27 @@ msgid "the server ended the command early"
 msgstr "서버가 명령을 일찍 종료했습니다"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/status.rs
+#: crates/proto/src/imap/status.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server ended the session"
 msgstr "서버가 세션을 종료했습니다"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server ended the session: {reason}"
 msgstr "서버가 세션을 종료했습니다: {reason}"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server greeted with a refusal: {reason}"
 msgstr "서버가 거절 인사를 했습니다: {reason}"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+msgid "the server has more Sieve scripts than MailCraft reads ({n})"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -32666,13 +32976,18 @@ msgid "the server keeps this folder: it can't be renamed, moved or deleted"
 msgstr "서버는 이 폴더를 유지하므로 이름을 바꾸거나 이동하거나 삭제할 수 없습니다."
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs
+msgid "the server listed a Sieve script whose name MailCraft can't use"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server offers no way to sign in with a password"
 msgstr "서버는 비밀번호로 로그인할 수 있는 방법을 제공하지 않습니다."
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server offers no way to sign in with an access token"
 msgstr "서버는 액세스 토큰으로 로그인할 수 있는 방법을 제공하지 않습니다."
@@ -32726,6 +33041,11 @@ msgid "the server said: {reason}"
 msgstr "서버가 말했습니다: {reason}"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+msgid "the server sent MailCraft to another server for the Sieve scripts, which it doesn't follow"
+msgstr ""
+
+#. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server sent a line longer than {kb} KB"
@@ -32738,7 +33058,7 @@ msgid "the server sent a web page instead of a picture"
 msgstr "서버가 사진 대신 웹페이지를 보냈습니다"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server sent data before the secure connection started"
 msgstr "보안 연결이 시작되기 전에 서버가 데이터를 보냈습니다"
@@ -32756,7 +33076,12 @@ msgid "the server sent nothing"
 msgstr "서버가 아무것도 보내지 않았습니다"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/managesieve/parse.rs
+msgid "the server sent something that isn't a ManageSieve response"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server sent too many responses to one command"
 msgstr "서버가 하나의 명령에 대해 너무 많은 응답을 보냈습니다."
@@ -32774,7 +33099,7 @@ msgid "the server sent {claimed} bytes in one piece, more than the {mb} MB MailC
 msgstr "서버는 {mb} MB MailCraft가 허용하는 것보다 더 많은 {claimed} 바이트를 한 조각으로 보냈습니다."
 
 #. why a mail server couldn't be used
-#: crates/proto/src/line.rs
+#: crates/proto/src/line.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "서버는 {n} 바이트를 한 조각으로 보냈고, MailCraft보다 더 많은 바이트를 허용합니다."
@@ -32804,6 +33129,11 @@ msgid "the server wouldn't send “{subject}” whole, so it can't be printed"
 msgstr "서버가 “{subject}” 전체를 보내지 않아 인쇄할 수 없습니다"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+msgid "the server's answer to one command is too long"
+msgstr ""
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server's answer was longer than {kb} KB"
@@ -32816,7 +33146,7 @@ msgid "the server's reply has too many lines"
 msgstr "서버의 응답에 줄이 너무 많습니다"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server's response has too many parts"
 msgstr "서버의 응답에 너무 많은 부분이 있습니다"
@@ -32828,7 +33158,7 @@ msgid "the server's response is nested too deeply"
 msgstr "서버의 응답이 너무 깊게 중첩되어 있습니다."
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server's response is too long"
 msgstr "서버 응답이 너무 깁니다."
@@ -32936,13 +33266,13 @@ msgid "the user name or access token is too long to be sent"
 msgstr "사용자 이름 또는 액세스 토큰이 너무 길어서 보낼 수 없습니다."
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the user name or password has a character that can't be sent"
 msgstr "사용자 이름이나 비밀번호에 전송할 수 없는 문자가 있습니다."
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/password.rs
+#: crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the user name or password is too long"
 msgstr "사용자 이름이나 비밀번호가 너무 깁니다."
@@ -33938,6 +34268,16 @@ msgstr "{address}: {error}. 파일 보기 › 정보."
 msgid "{answer}: more ways to answer"
 msgstr "{answer}: 더 많은 답변 방법"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "{at} closed the connection without a word"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+msgid "{at} expects an encrypted connection from the start, which ManageSieve doesn't use"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -34288,6 +34628,11 @@ msgid "{name} has declined this meeting."
 msgstr "{name}님이 이 모임을 거부했습니다."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} has no :{tag}."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
 msgid "{name} has no Exchange server account it is opened through"
@@ -34336,16 +34681,31 @@ msgid "{name} has tentatively accepted this meeting."
 msgstr "{name}님이 이 미팅을 잠정 수락했습니다."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} has too many arguments."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "{name} is a JMAP account, and this version doesn't send and receive with one yet"
 msgstr "{name}은(는) JMAP 계정이며 이 버전에서는 아직 이 계정으로 보내고 받을 수 없습니다."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} is a command; a test belongs here."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "{name} is a shared mailbox whose account is gone: remove it and add it again"
 msgstr "{name}은(는) 계정이 사라진 공유 사서함입니다. 삭제하고 다시 추가하세요."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} is a test; a command belongs here."
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -34388,6 +34748,11 @@ msgstr "{name}은(는) {mb}MB보다 큽니다."
 #, fuzzy
 msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
 msgstr "{name}은(는) 여기에 표시된 내용으로 서버에 다시 만들어집니다. 카드에 있던 사진이나 다른 내용은 들어 있지 않습니다."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} is missing an argument."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
@@ -34497,6 +34862,46 @@ msgstr "{name}이(가) 보내기/받기에서 차례를 기다리고 있지 않�
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name}은(는) 모든 메일을 이 컴퓨터에 보관합니다. Microsoft, Exchange 서버 또는 IMAP 계정만 기간을 정해 보관합니다"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} needs a block in braces."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} needs a list of tests in brackets."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} needs a number here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} needs a string here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} needs a string or a list here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} needs a test."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} needs one of {tags}."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} needs require \"{ext}\"."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -34532,6 +34937,21 @@ msgstr "{name}님이 나와 ​​캘린더를 공유했습니다."
 #, fuzzy
 msgid "{name} shared a calendar with you. It is in your calendar list."
 msgstr "{name}님이 나와 ​​캘린더를 공유했습니다. 귀하의 캘린더 목록에 있습니다."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} takes no block; end it with a semicolon."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} takes no test."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} takes one test, not a list."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -34586,6 +35006,11 @@ msgstr "{name}이(가) 첨부되지 않았습니다. 이 앱이 읽을 수 있�
 #, fuzzy
 msgid "{name} was not attached: the files on a message can be 50 MB together."
 msgstr "{name}이(가) 첨부되지 않았습니다. 메시지의 파일 크기를 합하면 50MB가 될 수 있습니다."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+msgid "{name} without an if before it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs

@@ -1092,7 +1092,13 @@ fn mail_servers_text(a: &Account) -> String {
             None => "zimbra, no server address that can be used".to_string(),
         };
     }
-    let parts: Vec<String> = [one("imap", &a.incoming), one("smtp", &a.outgoing)].into_iter().flatten().collect();
+    // The ManageSieve server the owner named, which the sign-in goes to as well (#2057).
+    let sieve = (!a.sieve_host.is_empty() || a.sieve_port != 0).then(|| match (a.sieve_host.as_str(), a.sieve_port) {
+        ("", port) => format!("sieve port {port}"),
+        (host, 0) => format!("sieve {host}"),
+        (host, port) => format!("sieve {host}:{port}"),
+    });
+    let parts: Vec<String> = [one("imap", &a.incoming), one("smtp", &a.outgoing), sieve].into_iter().flatten().collect();
     let servers = if parts.is_empty() { "no server".to_string() } else { parts.join(", ") };
     if a.goa.is_some() { format!("GNOME Online Accounts (uses GNOME-managed credentials): {servers}") } else { servers }
 }
@@ -1762,6 +1768,10 @@ pub fn sign_in_identity(a: &Account) -> String {
         archive_of: _,
         // (A sign-in of its own, with a password of its own: a refusal there marks nothing.)
         dav: _,
+        // (The ManageSieve server takes the same sign-in, but a refusal there marks nothing: another
+        // one named doesn't undo what the mail server said, #2057.)
+        sieve_host: _,
+        sieve_port: _,
         // (How the account looks and what it does here, and what a server said of it.)
         name: _,
         display_name: _,

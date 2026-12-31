@@ -193,7 +193,7 @@ fn a_long_token_waits_for_the_server_to_ask() {
 
 #[test]
 fn a_refused_token_is_an_auth_error_that_never_shows_it() {
-    let payload = xoauth2("ada", "tok.en-123").unwrap();
+    let payload = xoauth2("ada", "tok.en-123").unwrap().to_string();
     let reasons = STANDARD.encode(r#"{"status":"401","schemes":"bearer","scope":"https://mail.example.org/"}"#);
     // The reasons come first and the verdict after an empty line; a careless server repeats what it was sent.
     let mut s = Script::new(format!("250-x\r\n250 AUTH XOAUTH2\r\n334 {reasons}\r\n535-5.7.3 no good: tok.en-123\r\n535 5.7.3 ({payload})\r\n"));
@@ -211,7 +211,7 @@ fn a_refused_token_is_an_auth_error_that_never_shows_it() {
     let mut smtp = Smtp::resume(&mut s);
     smtp.hello("localhost").unwrap();
     assert_eq!(smtp.auth_xoauth2("ada", &token), Err(ProtoError::Auth("535 5.7.3 Authentication unsuccessful".into())));
-    assert_eq!(s.sent(), format!("EHLO localhost\r\nAUTH XOAUTH2\r\n{}\r\n\r\n", xoauth2("ada", &token).unwrap()));
+    assert_eq!(s.sent(), format!("EHLO localhost\r\nAUTH XOAUTH2\r\n{}\r\n\r\n", xoauth2("ada", &token).unwrap().as_str()));
     assert!(s.finished());
 
     // Refused in one word, without reasons.
