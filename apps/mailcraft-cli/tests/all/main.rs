@@ -54,14 +54,25 @@ mod two_way;
 mod uidvalidity_rebind;
 mod view_mark_on_followed_folder;
 
-/// A file nobody names above would never be run, and nothing would say so.
+/// A file nobody names above, or in the `mod.rs` of its folder, would never be run, and nothing would
+/// say so.
 #[test]
 fn every_file_here_is_part_of_the_program() {
-    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/all");
-    let named = std::fs::read_to_string(here.join("main.rs")).unwrap();
-    for entry in std::fs::read_dir(here).unwrap().flatten() {
+    every_file_is_named(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/all"), "main.rs");
+}
+
+/// Every Rust file and every folder in `folder` is a module that `naming`, a file there, names.
+fn every_file_is_named(folder: &std::path::Path, naming: &str) {
+    let named = std::fs::read_to_string(folder.join(naming)).unwrap_or_else(|e| panic!("{}: {naming}: {e}", folder.display()));
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let entry = entry.unwrap();
         let file = entry.file_name().into_string().unwrap();
-        let name = file.trim_end_matches(".rs");
-        assert!(name == "main" || named.lines().any(|line| line == format!("mod {name};")), "{file} is not named in main.rs");
+        let is_folder = entry.file_type().unwrap().is_dir();
+        let Some(name) = file.strip_suffix(".rs").or(is_folder.then_some(file.as_str())) else { continue };
+        let is_named = named.lines().any(|line| line.trim_start_matches("pub ") == format!("mod {name};"));
+        assert!(file == naming || is_named, "{} is not named in {naming}", entry.path().display());
+        if is_folder {
+            every_file_is_named(&entry.path(), "mod.rs");
+        }
     }
 }

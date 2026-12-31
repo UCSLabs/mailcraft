@@ -5,7 +5,7 @@
 //! for trying the browser build against it by hand. It is not a test that runs by itself:
 //!
 //! ```text
-//! cargo test -p mailcraft-cli --test jmap_loopback -- --ignored --nocapture
+//! cargo test -p mailcraft-cli --test all jmap_loopback -- --ignored --nocapture
 //! ```
 //!
 //! serves `http://127.0.0.1:8780/jmap/session` (another port with `MAILCRAFT_JMAP_PORT`), which
