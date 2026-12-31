@@ -310,6 +310,18 @@ fn the_choices_are_at_the_start_of_working_hours_and_leave_out_a_weekend_already
     assert_eq!(chosen(&w.s).last().unwrap().1, october(26, 9));
 }
 
+/// Friday's work ten hours behind runs until 03:00 on Saturday here, which is no start of a day.
+#[test]
+fn this_weekend_is_not_the_midnight_that_fridays_work_runs_past() {
+    let mut w = world();
+    let email = w.s.mailbox.accounts.first().unwrap().email.clone();
+    let days = vec![mailcraft_time::Weekday::Thu, mailcraft_time::Weekday::Fri];
+    w.s.prefs.mailbox_hours =
+        Some(crate::cmd::calendar_settings::MailboxHours { email, days, start: 480, end: 1020, offset: Some(-600), ..Default::default() });
+    at(&mut w.s, october(14, 16));
+    assert_eq!(chosen(&w.s)[1..3], [(snooze::Choice::Tomorrow, october(15, 18)), (snooze::Choice::Weekend, october(17, 18))]);
+}
+
 #[test]
 fn across_a_change_of_the_clocks_the_days_keep_their_time_of_day() {
     let mut w = world();

@@ -60,7 +60,11 @@ pub fn choices(s: &Session) -> Vec<(Choice, i64)> {
     let weekday = i64::from(today.weekday().index());
     let mut out = vec![(Choice::LaterToday, now.saturating_add(LATER_TODAY)), (Choice::Tomorrow, morning(1))];
     if weekday < 5 {
-        out.push((Choice::Weekend, morning(5 - weekday)));
+        // (Not at the midnight Friday's work may run past: at the usual hour, when none begins that day.)
+        let saturday = today.add_days(5 - weekday);
+        let work = super::calendar_settings::work_hours_on(s, saturday);
+        let start = work.begins_on(saturday.weekday()).unwrap_or(work.start).clamp(0, 24 * 60 - 1);
+        out.push((Choice::Weekend, s.instant_of(mailcraft_time::DateTime::at_midnight(saturday).add_minutes(start))));
     }
     out.push((Choice::NextWeek, morning(7 - weekday)));
     out

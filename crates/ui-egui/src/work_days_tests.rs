@@ -65,13 +65,27 @@ fn a_day_ends_at_24_and_not_at_the_time_it_begins() {
     let mut w = options_window();
     let end = format!("{}: {}", tl!("Friday"), tl!("End"));
     for (twelve, said) in [(false, "24:00"), (true, "12:00 AM")] {
-        w.state_mut().execute("file.options", json!({"twelveHour": twelve, "workHours": {"fri": ["08:00", "24:00"]}})).unwrap();
+        w.state_mut().execute("file.options", json!({"twelveHour": twelve, "workEnd": 24, "workHours": {"fri": ["08:00", "24:00"]}})).unwrap();
         w.run_steps(4);
         assert_eq!(w.get_by_role_and_label(Role::ComboBox, &end).value().as_deref(), Some(said));
-        // The usual hours above say it the same way.
         assert_eq!(crate::dates::day_minutes(24 * 60, twelve), said);
+        // The usual hours above say it the same way, and none says the day's beginning.
+        let ends: Vec<_> = w.query_all_by_role(Role::ComboBox).filter_map(|field| field.value()).collect();
+        assert!(ends.iter().filter(|field| *field == said).count() >= 2 && !ends.iter().any(|field| field == "00:00"), "{ends:?}");
     }
     assert_eq!((crate::dates::day_minutes(0, false), crate::dates::day_minutes(20 * 60, false)), ("00:00".into(), "20:00".into()));
+}
+
+/// So does the line that says what the mailbox has.
+#[test]
+fn a_mailbox_whose_day_ends_at_midnight_says_24() {
+    let mut w = options_window();
+    let session = &mut w.state_mut().session;
+    let email = session.mailbox.accounts.first().unwrap().email.clone();
+    session.prefs.mailbox_hours = Some(MailboxHours { email, days: vec![Weekday::Mon], start: 480, end: 1440, ..Default::default() });
+    w.state_mut().execute("file.options", json!({"twelveHour": false})).unwrap();
+    w.run_steps(4);
+    assert!(w.query_by_label_contains("08:00 – 24:00").is_some());
 }
 
 /// Hours nobody would set, as a settings file can have them, still draw.

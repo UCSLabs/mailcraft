@@ -2059,7 +2059,7 @@ pub(crate) fn work_hours_option(app: &mut MailApp, ui: &mut Ui) {
     }
     let Some(theirs) = app.session.prefs.mailbox_hours.as_ref().and_then(|kept| kept.tidy()) else { return };
     let twelve = app.session.prefs.twelve_hour;
-    let clock = |minutes: u16| crate::dates::time(u8::try_from(minutes / 60 % 24).unwrap_or(0), u8::try_from(minutes % 60).unwrap_or(0), twelve);
+    let clock = |minutes: u16| crate::dates::day_minutes(minutes, twelve);
     // (The days in the order of the week as it is counted here.)
     let first = i64::from(app.session.prefs.week_start.index());
     let mut in_order = theirs.days.clone();
