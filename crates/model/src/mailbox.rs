@@ -5378,6 +5378,7 @@ impl Mailbox {
     }
 
     pub fn remove_contact(&mut self, id: Id) -> Result<(), ModelError> {
+        self.keep_member_addresses(id);
         self.contacts.remove(&id).map(|_| ()).ok_or(not_found("contact", id))
     }
 

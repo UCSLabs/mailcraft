@@ -5036,7 +5036,7 @@ msgid "Contact Changes to Send"
 msgstr "Küldendő névjegymódosítások"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/check_names.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Contact Group"
 msgstr "Névjegycsoport"
@@ -29046,6 +29046,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "Egy üzenet, amit megírnak vagy várnak, hogy elküldjék, nem lehet elaltatni."
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "a message from a Microsoft account can have at most {max} people on the {what} line"
+msgstr "egy Microsoft-fiókból küldött üzenet {what} mezőjében legfeljebb {max} személy lehet"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -30555,7 +30561,7 @@ msgid "no calendar with id {id}"
 msgstr "nincs ilyen azonosítójú naptár: {id}"
 
 #. what a command says
-#: crates/engine/src/cmd/people_groups.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/people_groups.rs
 #, fuzzy
 msgid "no contact group with id {id}"
 msgstr "nincs ilyen azonosítójú névjegycsoport: {id}"
@@ -35350,7 +35356,7 @@ msgstr[0] "{n} postafiókfájl"
 msgstr[1] "{n} postafiókfájl"
 
 #. interface
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs
+#: crates/ui-egui/src/check_names.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs
 #, fuzzy
 msgid "{n} member"
 msgid_plural "{n} members"

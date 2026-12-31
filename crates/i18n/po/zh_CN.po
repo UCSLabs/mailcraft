@@ -5034,7 +5034,7 @@ msgid "Contact Changes to Send"
 msgstr "待发送的联系人更改"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/check_names.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Contact Group"
 msgstr "联系人组"
@@ -29013,6 +29013,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "正在撰写或等待发送的邮件无法暂缓"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "a message from a Microsoft account can have at most {max} people on the {what} line"
+msgstr "从 Microsoft 帐户发送的邮件，{what} 行最多可以有 {max} 人"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -30516,7 +30522,7 @@ msgid "no calendar with id {id}"
 msgstr "没有 ID 为 {id} 的日历"
 
 #. what a command says
-#: crates/engine/src/cmd/people_groups.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/people_groups.rs
 #, fuzzy
 msgid "no contact group with id {id}"
 msgstr "没有 ID 为 {id} 的联系人组"
@@ -35234,7 +35240,7 @@ msgid_plural "{n} mailbox files"
 msgstr[0] "{n} 个邮箱文件"
 
 #. interface
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs
+#: crates/ui-egui/src/check_names.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs
 #, fuzzy
 msgid "{n} member"
 msgid_plural "{n} members"

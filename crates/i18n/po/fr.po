@@ -4698,7 +4698,7 @@ msgid "Contact Changes to Send"
 msgstr "Modifications de contacts à envoyer"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/check_names.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Contact Group"
 msgstr "Groupe de contacts"
@@ -28436,6 +28436,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "un message en cours de rédaction ou en attente d'envoi ne peut pas être reporté"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "a message from a Microsoft account can have at most {max} people on the {what} line"
+msgstr "un message d'un compte Microsoft peut avoir au plus {max} personnes sur la ligne {what}"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -29935,7 +29941,7 @@ msgid "no calendar with id {id}"
 msgstr "aucun calendrier avec l'id {id}"
 
 #. what a command says
-#: crates/engine/src/cmd/people_groups.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/people_groups.rs
 #, fuzzy
 msgid "no contact group with id {id}"
 msgstr "aucun groupe de contacts avec l'id {id}"
@@ -34721,7 +34727,7 @@ msgstr[0] "{n} fichier de boîte aux lettres"
 msgstr[1] "{n} fichiers de boîte aux lettres"
 
 #. interface
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs
+#: crates/ui-egui/src/check_names.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs
 #, fuzzy
 msgid "{n} member"
 msgid_plural "{n} members"

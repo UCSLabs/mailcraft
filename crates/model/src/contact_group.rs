@@ -83,6 +83,17 @@ impl Mailbox {
         group.members.iter().map(|m| self.member_address(m)).filter(|a| seen.insert(crate::search::address_key(&a.email))).collect()
     }
 
+    /// The contact is about to go: the groups it is in keep the name and address it is written to
+    /// at now, not those it was added with.
+    pub(crate) fn keep_member_addresses(&mut self, contact: Id) {
+        let mut groups = std::mem::take(&mut self.contact_groups);
+        for m in groups.iter_mut().flat_map(|g| &mut g.members).filter(|m| m.contact == contact) {
+            let now = self.member_address(m);
+            (m.name, m.email) = (now.name, now.email);
+        }
+        self.contact_groups = groups;
+    }
+
     /// The contact `old` is `new` from now on (merged into it, or moved to another folder), in the
     /// groups it is in too.
     pub fn regroup_contact(&mut self, old: Id, new: Id) {

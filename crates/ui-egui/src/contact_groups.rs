@@ -157,9 +157,8 @@ impl ContactGroups {
         self.deleting = delete;
         if write && let Some(group) = self.chosen.and_then(|id| app.session.mailbox.contact_group(id)) {
             let to = mailcraft_model::format_list(&app.session.mailbox.group_addresses(group));
-            if let Err(e) = app.execute("mail.new", json!({"to": to})) {
-                app.status(e);
-            }
+            // (In a window of its own where the owner has it so; a refusal is said in the status bar.)
+            let _ = app.run("mail.new", json!({"to": to}));
             done = true;
         }
         done
@@ -173,7 +172,8 @@ impl ContactGroups {
         ui.label(tl!("The contacts in it stay."));
         let (ok, cancel) = buttons(ui, tl!("Delete"), group.is_some());
         if ok && let Err(e) = app.execute("people.deleteGroup", json!({"id": self.chosen})) {
-            app.status(e);
+            let said = app.refusal_said(&e);
+            app.status(said);
         }
         self.deleting = !(ok || cancel);
         false
@@ -222,12 +222,16 @@ impl ContactGroups {
             egui::TextEdit::singleline(&mut form.adding).id(id).desired_width(f32::INFINITY).hint_text(tl!("Names or addresses, separated by ;"));
         let line = crate::compose::recipient_line(ui, &app.session, id, edit, true);
         let taken = line.accepted.is_some();
-        line.text_edit.response.response.labelled_by(members_label);
+        let line = line.text_edit.response.response.labelled_by(members_label);
         // (Enter on a member's × only takes that one out.)
         let enter = enter && gone.is_none();
         // A person chosen from the list is a member at once; Enter adds what was typed, and with
         // nothing typed saves.
         let typed = !form.adding.trim().is_empty();
+        if enter && typed {
+            // (For the next one: Enter takes the keyboard out of a line.)
+            line.request_focus();
+        }
         let mut unread = (taken || (enter && typed)) && !form.add(&app.session);
         if !self.error.is_empty() {
             ui.label(RichText::new(self.error.as_str()).color(t.red));
@@ -255,7 +259,7 @@ impl ContactGroups {
                 self.chosen = said["id"].as_u64();
                 self.form = None;
             }
-            Err(e) => self.error = e,
+            Err(e) => self.error = app.refusal_said(&e),
         }
     }
 }

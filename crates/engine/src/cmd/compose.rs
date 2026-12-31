@@ -88,7 +88,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("compose.checkNames", "Check Names", "Message › Names", check_names)
             .pure()
             .key("Mod+K")
-            .params(r#"{"found"?: {name: [{"name": string, "email": string, "kind"?: "mailbox"|"list"|"contact"|"group"|"publicFolder"|"other", "company"?, "department"?, "title"?}]} (the people an Exchange server account's address list has for each name, looked up by the window), "more"?: [name] (names the address list has more people for than `found` lists: never put in by themselves, always a choice), "pick"?: {name: {"name": string, "email": string}} (the one chosen for a name of `choices`)} — replaces each name typed on the recipient lines with the one person it stands for, among the contacts and the people `found` gives for it, and a contact group's name with everybody in the group; a name left is kept as it was typed. Answers `unresolved` (the names with nobody or several), `choices` (for a name with several: who they are, for the owner to choose one, given back as `pick`), `picked` (the names of `pick` that were still on the lines and were put in) and `directory` (the message's account has an address list to look names up in)"#)
+            .params(r#"{"found"?: {name: [{"name": string, "email": string, "kind"?: "mailbox"|"list"|"contact"|"group"|"publicFolder"|"other", "company"?, "department"?, "title"?}]} (the people an Exchange server account's address list has for each name, looked up by the window), "more"?: [name] (names the address list has more people for than `found` lists: never put in by themselves, always a choice), "pick"?: {name: {"name": string, "email": string} | {"contactGroup": number}} (the one chosen for a name of `choices`)} — replaces each name typed on the recipient lines with the one person it stands for, among the contacts and the people `found` gives for it, and a contact group's name with everybody in the group; a name left is kept as it was typed. Answers `unresolved` (the names with nobody or several), `choices` (for a name with several: who they are, for the owner to choose one, given back as `pick`), `picked` (the names of `pick` that were still on the lines and were put in) and `directory` (the message's account has an address list to look names up in)"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.suggest", "Suggest Recipients", "Message › Names", suggest_command)
             .pure()
@@ -2619,7 +2619,7 @@ fn check_names(s: &mut Session, v: &Value) -> CmdResult {
     let c = s.compose.clone().ok_or_else(|| fail("no message is being written"))?;
     let found = directory_found(v)?;
     let more = names_with_more(v)?;
-    let picks = picked(v)?;
+    let picks = picked(s, v)?;
     let mut put_in: Vec<String> = Vec::new();
     let mut unresolved: Vec<String> = Vec::new();
     let mut choices: Vec<Value> = Vec::new();
@@ -2636,9 +2636,13 @@ fn check_names(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 let typed = a.email.clone();
                 let key = text_key(&typed);
-                if let Some((_, address, given)) = picks.iter().find(|(text, _, _)| *text == key) {
+                if let Some((_, who, given)) = picks.iter().find(|(text, _, _)| *text == key) {
                     put_in.push(given.clone());
-                    return address.full();
+                    if let [address] = who.as_slice() {
+                        return address.full();
+                    }
+                    let new = who.iter().filter(|a| on_line.insert(mailcraft_model::search::address_key(&a.email)));
+                    return new.map(Address::full).collect::<Vec<_>>().join("; ");
                 }
                 // (A contact group's name stands for everybody in it, #3687; when somebody else could
                 // be meant as well, the owner chooses.)
@@ -2647,7 +2651,7 @@ fn check_names(s: &mut Session, v: &Value) -> CmdResult {
                     let new = group.iter().filter(|a| on_line.insert(mailcraft_model::search::address_key(&a.email)));
                     return new.map(Address::full).collect::<Vec<_>>().join("; ");
                 }
-                let mut hits: Vec<Value> = Vec::new();
+                let mut hits = super::people_groups::choices(s, &typed);
                 let mut addresses: Vec<Address> = Vec::new();
                 for k in s.mailbox.contacts.values().filter(|k| k.matches(&typed)) {
                     if let Some(address) = k.address().filter(|x| !addresses.iter().any(|y| y.same_mailbox(x))) {
@@ -2713,17 +2717,22 @@ fn choice(address: &Address, from: &str, company: &str, department: &str, title:
     out
 }
 
-/// `pick` of Check Names: `{name as typed: {"name", "email"}}`, the one the owner chose for a
-/// name of `choices`; with each, the name as it was given.
-fn picked(v: &Value) -> Result<Vec<(String, Address, String)>, CmdError> {
+/// `pick` of Check Names: `{name as typed: {"name", "email"}}` or `{"contactGroup": id}`, the one
+/// the owner chose for a name of `choices`; with each, the name as it was given.
+fn picked(s: &Session, v: &Value) -> Result<Vec<(String, Vec<Address>, String)>, CmdError> {
     let Some(pick) = v.get("pick").filter(|f| !f.is_null()) else { return Ok(Vec::new()) };
     let pick = pick.as_object().ok_or_else(|| bad("`pick` is an object of names, each with the person chosen"))?;
     let mut out = Vec::new();
     for (text, person) in pick.iter().take(MAX_CHECK_NAMES) {
+        if let Some(id) = p::id_strict(person, "contactGroup")? {
+            let group = s.mailbox.contact_group(id).ok_or_else(|| failed!("no contact group with id {id}", id))?;
+            out.push((text_key(text), s.mailbox.group_addresses(group), text.clone()));
+            continue;
+        }
         let person: DirectoryPerson =
             serde_json::from_value(person.clone()).map_err(|_| bad("each name of `pick` has a person: {\"name\", \"email\"}"))?;
         let person = person.checked().ok_or_else(|| bad("a person of `pick` has no address mail can go to"))?;
-        out.push((text_key(text), person.address(), text.clone()));
+        out.push((text_key(text), vec![person.address()], text.clone()));
     }
     Ok(out)
 }
@@ -2773,7 +2782,10 @@ fn low_importance(s: &mut Session, _: &Value) -> CmdResult {
 /// The message as written so far. When sending, every recipient must be a deliverable address. Under
 /// the Message-ID `message_id` when it is given (a draft saved again keeps its own, and so do the
 /// Content-IDs of its pictures).
-fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -> Result<Message, CmdError> {
+/// Most people on one recipient line of a message a Microsoft account sends (`graph/mail/drafts.rs`).
+const MAX_GRAPH_LINE: usize = 500;
+
+pub(super) fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -> Result<Message, CmdError> {
     // Mail written in a shared mailbox is from its address, kept in its Drafts and sent through
     // it (#70): never from its owner's own account instead.
     let account = s.mailbox.account(c.account).or(s.mailbox.default_account()).ok_or_else(|| fail("add an account first (File › Add Account)"))?;
@@ -2783,6 +2795,15 @@ fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -
             return Err(failed!(
                 "\"{address}\" on the {what} line isn't an e-mail address",
                 address = bad_one.email,
+                what = mailcraft_i18n::Arg::words(what)
+            ));
+        }
+        // (Microsoft's server is given no more than these of a draft's line: the rest would never
+        // get the message, and nothing would say so.)
+        if sending && list.len() > MAX_GRAPH_LINE && s.mailbox.is_graph(account.id) {
+            return Err(failed!(
+                "a message from a Microsoft account can have at most {max} people on the {what} line",
+                max = MAX_GRAPH_LINE,
                 what = mailcraft_i18n::Arg::words(what)
             ));
         }

@@ -5036,7 +5036,7 @@ msgid "Contact Changes to Send"
 msgstr "送信する連絡先の変更"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/check_names.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Contact Group"
 msgstr "連絡先グループ"
@@ -29018,6 +29018,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "作成中または送信待ちのメッセージは再通知できません"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "a message from a Microsoft account can have at most {max} people on the {what} line"
+msgstr "Microsoft アカウントから送るメッセージの {what} 行に入れられるのは {max} 人までです"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -30521,7 +30527,7 @@ msgid "no calendar with id {id}"
 msgstr "ID {id}の予定表はありません"
 
 #. what a command says
-#: crates/engine/src/cmd/people_groups.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/people_groups.rs
 #, fuzzy
 msgid "no contact group with id {id}"
 msgstr "ID {id}の連絡先グループはありません"
@@ -35239,7 +35245,7 @@ msgid_plural "{n} mailbox files"
 msgstr[0] "メールボックス ファイル {n} 個"
 
 #. interface
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs
+#: crates/ui-egui/src/check_names.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/contact_groups.rs
 #, fuzzy
 msgid "{n} member"
 msgid_plural "{n} members"

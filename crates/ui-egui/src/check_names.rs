@@ -318,7 +318,11 @@ impl NameChoice {
             chosen = Some(self.selected);
         }
         let Some(person) = chosen.and_then(|index| people.get(index)) else { return cancel };
-        let pick = json!({text.clone(): {"name": person["name"], "email": person["email"]}});
+        let one = match person.get("contactGroup") {
+            Some(id) => json!({"contactGroup": id}),
+            None => json!({"name": person["name"], "email": person["email"]}),
+        };
+        let pick = json!({text.clone(): one});
         match app.execute("compose.checkNames", json!({"pick": pick})) {
             Ok(v) => {
                 // The line was changed meanwhile, and the name is no longer on it: nothing was put in.
@@ -343,12 +347,21 @@ impl NameChoice {
 pub(crate) fn first_line(person: &Value) -> String {
     let (name, email) = (person["name"].as_str().unwrap_or(""), person["email"].as_str().unwrap_or(""));
     let name = crate::forms::kit::shown(name, 200);
-    if name.is_empty() { email.to_string() } else { format!("{name} <{email}>") }
+    if email.is_empty() {
+        name
+    } else if name.is_empty() {
+        email.to_string()
+    } else {
+        format!("{name} <{email}>")
+    }
 }
 
 /// What tells them apart: the job title, department and company, what kind of recipient it is
 /// when it isn't a person, and where it was found.
 fn second_line(person: &Value) -> String {
+    if let Some(n) = person["members"].as_u64().and_then(|n| usize::try_from(n).ok()) {
+        return format!("{} · {}", tl!("Contact Group"), tln!(n, "{n} member", "{n} members"));
+    }
     let mut parts: Vec<String> = ["title", "department", "company"].iter().filter_map(|key| person[*key].as_str()).map(str::to_string).collect();
     match person["kind"].as_str() {
         Some("list") => parts.push(tl!("Distribution list").to_string()),

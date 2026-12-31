@@ -113,3 +113,34 @@ fn every_button_of_the_list_is_inside_the_dialog_in_every_language() {
         }
     }
 }
+
+#[test]
+fn enter_adds_who_is_typed_and_the_line_keeps_the_keyboard() {
+    let mut w = crate::people_view::testing::window("view.people");
+    let form = Form { name: "Team".into(), adding: "bo@example.org".into(), ..Form::default() };
+    w.state_mut().dialog = Some(Dialog::ContactGroups(Box::new(ContactGroups { form: Some(form), ..ContactGroups::default() })));
+    w.run_steps(4);
+    let line = egui::Id::unique("contact_group_add");
+    w.ctx.memory_mut(|m| m.request_focus(line));
+    w.run_steps(2);
+    w.key_press(egui::Key::Enter);
+    w.run_steps(4);
+    assert!(matches!(&w.state().dialog, Some(Dialog::ContactGroups(d)) if d.form.as_ref().is_some_and(|f| f.members.len() == 1)));
+    assert_eq!(w.ctx.memory(|m| m.focused()), Some(line));
+}
+
+#[test]
+fn a_refusal_is_said_in_the_windows_language() {
+    use egui_kittest::kittest::Queryable;
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let mut w = crate::people_view::testing::window("view.people");
+    w.state_mut().execute("ui.language", json!({"language": "de"})).unwrap();
+    w.state_mut().execute("people.newGroup", json!({"name": "Team", "members": ["bo@example.org"]})).unwrap();
+    let form = Form { name: "Team".into(), ..Form::default() };
+    w.state_mut().dialog = Some(Dialog::ContactGroups(Box::new(ContactGroups { form: Some(form), ..ContactGroups::default() })));
+    w.run_steps(4);
+    w.get_by_label(tl!("Save")).click();
+    w.run_steps(4);
+    let Some(Dialog::ContactGroups(d)) = &w.state().dialog else { panic!("closed") };
+    assert!(!d.error.is_empty() && !d.error.starts_with("there is already"), "{}", d.error);
+}

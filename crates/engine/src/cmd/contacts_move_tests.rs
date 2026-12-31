@@ -159,6 +159,16 @@ fn between_two_accounts_the_source_is_deleted_only_once_the_target_has_made_it()
     assert_eq!(r.s.mailbox.contact(moved).unwrap().origin.id, "e-bo");
 }
 
+/// Moved, a contact is another one: it stays in its contact groups.
+#[test]
+fn a_moved_contact_stays_in_its_groups() {
+    let mut r = Rig::new();
+    let (bo, to) = (r.called("Bo"), r.main(r.eve));
+    run(&mut r.s, "people.newGroup", json!({"name": "Team", "members": [bo]}));
+    let moved = r.mv(&[bo], to)["moved"][0]["id"].as_u64().unwrap();
+    assert_eq!((moved == bo, r.s.mailbox.contact_groups[0].members[0].contact), (false, moved));
+}
+
 #[test]
 fn between_two_folders_of_one_account_the_delete_waits_for_the_create() {
     let mut r = Rig::new();

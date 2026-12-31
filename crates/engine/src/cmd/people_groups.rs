@@ -134,6 +134,15 @@ pub fn named(s: &Session, name: &str) -> Option<Vec<Address>> {
     Some(if other { Vec::new() } else { group })
 }
 
+/// The groups [`named`] could mean, for the owner to choose one: `contactGroup` is its id, and
+/// `members` how many it writes to.
+pub(super) fn choices(s: &Session, name: &str) -> Vec<Value> {
+    let name = name.trim().to_lowercase();
+    let same = sorted(s).into_iter().filter(|g| g.name.to_lowercase() == name);
+    let count = same.map(|g| (g, s.mailbox.group_addresses(g).len())).filter(|(_, n)| *n > 0);
+    count.map(|(g, n)| json!({"contactGroup": g.id, "name": g.name, "members": n, "from": "groups"})).collect()
+}
+
 fn groups(s: &mut Session, _: &Value) -> CmdResult {
     let row = |m: &GroupMember| {
         let now = s.mailbox.member_address(m);
