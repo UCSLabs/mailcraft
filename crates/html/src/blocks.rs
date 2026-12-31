@@ -4294,7 +4294,8 @@ fn is_pixel(tag: &Tag<'_>, css: &Css) -> bool {
     let large = |v: Option<f32>| v.is_some_and(|v| v > 2.0);
     // A share of the line it is in is no pixel, however low: that is how a dividing line is written.
     let share = |name: &str| tag.attr(name).is_some_and(|v| v.trim_end().ends_with('%'));
-    let shared = matches!(css.layout_width, Some(Length::Percent(_))) || (css.width.is_none() && share("width")) || share("height");
+    let shared =
+        matches!(css.layout_width, Some(Length::Percent(_))) || (css.width.is_none() && share("width")) || (css.height.is_none() && share("height"));
     is_speck(tag, css) && !shared && !large(css.width.or(px("width"))) && !large(css.height.or(px("height")))
 }
 

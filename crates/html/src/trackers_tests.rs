@@ -70,6 +70,9 @@ fn pixels_and_hidden_ones_are_counted_each_once() {
         format!("<img src=\"{pixel}\" style=\"width:0;height:0\"><img src=\"{pixel}\" width=1 height=1>"),
         format!("<div style=\"display:none\"><img src=\"{pixel}\" width=1 height=1></div>"),
         "<img src=\"//shop.example/open?id=7\" width=1>".to_string(),
+        // The style's size, not the attribute's share.
+        format!("<img src=\"{pixel}\" width=1 height=\"100%\" style=\"height:1px\">"),
+        format!("<img src=\"{pixel}\" width=\"100%\" height=1 style=\"width:1px\">"),
     ] {
         for load in [false, true] {
             assert_eq!(read(&html, load), (Vec::new(), vec![pixel.to_string()]), "{html}");
