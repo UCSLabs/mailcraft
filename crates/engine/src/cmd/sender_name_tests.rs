@@ -23,6 +23,7 @@ fn a_comma_says_which_name_is_the_last_name() {
         ("Smith, John Jr.", "John Jr.", "Smith"),
         ("Smith, S. A.", "S. A.", "Smith"),
         ("Kim, Se Hun", "Se Hun", "Kim"),
+        ("Kim, Se H.", "Se H.", "Kim"),
         ("Müller, Jürgen", "Jürgen", "Müller"),
         // First name first, or only one name.
         ("Robin Vale", "Robin", "Vale"),

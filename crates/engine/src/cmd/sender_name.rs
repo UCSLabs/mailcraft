@@ -24,8 +24,8 @@ fn last_name_first(name: &str) -> Option<(&str, &str)> {
     let is_name = |part: &str| (1..=MAX_WORDS).contains(&part.split_whitespace().count()) && !part.contains(|c: char| c == ',' || c.is_numeric());
     let bare = |word: &str| word.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
     let known = |word: &str| Some(bare(word)).is_none_or(|word| word.is_empty() || NO_FIRST_NAMES.split(' ').any(|known| known == word));
-    // A letter by itself is a first name's at the beginning (`S. A.`), and a degree's after that
-    // (`Ph. D.`). `Pty.Ltd.` is two words.
-    let is_first_name = |(at, word): (usize, &str)| (at == 0 || bare(word).chars().count() > 1) && !known(word) && !word.split('.').all(known);
-    (is_name(last) && is_name(first) && first.split_whitespace().enumerate().any(is_first_name)).then_some((first, last))
+    // `Ph. D.` is one word, and `Pty.Ltd.` is two.
+    let is_first_name = |(before, word): (&str, &str)| !known(word) && !known(&format!("{before}{word}")) && !word.split('.').all(known);
+    let words = first.split_whitespace();
+    (is_name(last) && is_name(first) && std::iter::once("").chain(words.clone()).zip(words).any(is_first_name)).then_some((first, last))
 }
