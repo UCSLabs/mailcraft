@@ -263,6 +263,13 @@ impl PartBuilder {
     }
 }
 
+/// The name a zone is found by: a `TZID` without its backslashes. Where the zone is defined, a comma
+/// in its name has one before it (`TZID` is a text there, RFC 5545 §3.8.3.1); where a time names the
+/// zone, in a parameter, it has none.
+fn name_of(tzid: &str) -> String {
+    prefix(&prefix(tzid.trim(), 2 * MAX_TZID).replace('\\', ""), MAX_TZID).trim().to_string()
+}
+
 /// How a `TZID` is read.
 #[derive(Clone, Copy)]
 pub(crate) enum Source<'a> {
@@ -279,7 +286,8 @@ pub(crate) enum Source<'a> {
 /// The zones a file defines.
 #[derive(Default)]
 pub(crate) struct FileZones {
-    /// The `TZID`, the definition, and the place it says it is (`X-LIC-LOCATION`).
+    /// The `TZID` (as [`name_of`] has it), the definition, and the place it says it is
+    /// (`X-LIC-LOCATION`).
     zones: Vec<(String, FileZone, String)>,
     /// Work spent so far (see `WORK_BUDGET`), times resolved so far, and whether the budget ran out.
     spent: Cell<u64>,
@@ -345,7 +353,7 @@ impl FileZones {
                         _ => {}
                     },
                     (Some((tzid, _, place)), None) => match name {
-                        "TZID" if tzid.is_empty() => *tzid = value.to_string(),
+                        "TZID" if tzid.is_empty() => *tzid = name_of(&line.value),
                         "X-LIC-LOCATION" if place.is_empty() => *place = value.to_string(),
                         _ => {}
                     },
@@ -381,7 +389,8 @@ impl FileZones {
 
     /// How times with this `TZID` are read.
     pub(crate) fn source(&self, tzid: &str) -> Source<'_> {
-        let tzid = prefix(tzid.trim(), MAX_TZID);
+        let tzid = name_of(tzid);
+        let tzid = tzid.as_str();
         let known = Zone::named(tzid);
         if known == Some(Zone::UTC) {
             return Source::Utc;
