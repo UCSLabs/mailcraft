@@ -295,3 +295,21 @@ fn a_heading_expanded_is_forgotten() {
         }
     }
 }
+
+/// Collapsing a category round the focus leaves a message selected under another one alone, also
+/// when it is the one the heading says.
+#[test]
+fn a_message_picked_elsewhere_outlives_the_focus_in_a_collapsed_group() {
+    let (mut s, ids) = list(&[&["Alpha", "Beta"], &["Beta", "Gamma"]]);
+    run(&mut s, "mail.select", json!({"id": ids[0]}));
+    run(&mut s, "mail.select", json!({"id": ids[1], "copy": 0, "extend": true}));
+    assert_eq!(s.sel.messages, ids);
+    run(&mut s, "view.collapseGroup", json!({"group": "Beta"}));
+    assert_eq!(seen(&mut s, &ids), [row("Alpha", 0, None), row("Beta", 0, Some(2)), row("Gamma", 1, None)]);
+    assert_eq!(s.sel.messages, [ids[0]]);
+    let rows = s.rows();
+    assert_eq!(s.sel.focus_in(&rows), Some(0), "on its own row, not on the heading");
+    let trash = |s: &Session| s.mailbox.message(ids[0]).and_then(|m| s.mailbox.folder(m.folder)).map(|f| f.kind) == Some(FolderKind::Deleted);
+    run(&mut s, "mail.delete", json!({}));
+    assert!(trash(&s), "Delete acts on it");
+}

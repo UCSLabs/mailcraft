@@ -5728,6 +5728,12 @@ impl Session {
         self.sel.messages.retain(|id| head_of(*id).is_none());
         self.sel.whole.retain(|id| head_of(*id).is_none());
         match landed {
+            // The group's row says a message that is selected itself, where it is shown under another
+            // category: that one stays selected, and the focus goes to what is.
+            Some((head, _)) if self.sel.messages.contains(&head) && rows.iter().any(|r| r.id == head && r.folded.is_none()) => {
+                self.sel.focus_row = None;
+                self.sel.on_group = None;
+            }
             // (The last selected is the focus, and the row is in the selection once.)
             Some((head, copy)) => {
                 self.sel.messages.retain(|id| *id != head);
