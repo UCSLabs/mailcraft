@@ -3,7 +3,7 @@
 //! In the window: the two actions a row offers under the pointer are the owner's choice (#1277).
 
 use egui::{Event, PointerButton};
-use mailcraft_model::{FolderKind, Id};
+use mailcraft_model::{FlagStatus, FolderKind, Id};
 use serde_json::json;
 
 use crate::people_view::testing;
@@ -57,6 +57,59 @@ fn mark_as_read_goes_both_ways_and_nothing_is_nothing() {
     assert_eq!(read(&w), before);
     let (w, id) = over_first("none", "none");
     assert!(offered(&w, id).is_empty());
+}
+
+#[test]
+fn flag_and_delete_do_what_they_say_in_either_place() {
+    for (upper, lower) in [("flag", "delete"), ("delete", "flag")] {
+        let (mut w, id) = over_first(upper, lower);
+        let flag = |w: &testing::Window| w.state().session.mailbox.message(id).unwrap().flag;
+        w.state_mut().execute("mail.complete", json!({"ids": [id]})).unwrap();
+        w.run_steps(2);
+        for after in [FlagStatus::None, FlagStatus::Flagged, FlagStatus::None] {
+            click(&mut w, "messageFlag", id);
+            assert_eq!(flag(&w), after, "{upper} {lower}");
+        }
+        click(&mut w, "messageDelete", id);
+        let mb = &w.state().session.mailbox;
+        assert_eq!(mb.message(id).and_then(|m| mb.folder(m.folder)).map(|f| f.kind), Some(FolderKind::Deleted));
+    }
+}
+
+/// In a single line two actions take the time's place; one leaves the time beside it, and no room
+/// for the other.
+#[test]
+fn a_single_action_in_a_single_line_leaves_the_time() {
+    for (upper, lower, only) in [("flag", "none", "messageFlag"), ("none", "delete", "messageDelete"), ("flag", "delete", "")] {
+        let (mut w, id) = over_first(upper, lower);
+        w.state_mut().execute("view.oneLine", json!({"value": true})).unwrap();
+        w.run_steps(3);
+        let row = w.state().hit.rect("message", id).unwrap().center();
+        w.input_mut().events.push(Event::PointerMoved(row));
+        w.run_steps(3);
+        let time = w.state().hit.rect("messageTime", id);
+        if only.is_empty() {
+            assert_eq!(time, None);
+            continue;
+        }
+        let (time, action) = (time.unwrap(), w.state().hit.rect(only, id).unwrap());
+        let gap = action.min.x - time.max.x;
+        assert!((super::QUICK_GAP - 0.01..=super::QUICK_GAP + 0.01).contains(&gap), "{only}: {time:?} {action:?}");
+    }
+}
+
+/// With no action in the upper place, a flagged message still wears its flag there.
+#[test]
+fn a_flag_stays_where_no_action_takes_its_place() {
+    let (w, id) = over_first("flag", "archive");
+    let place = w.state().hit.rect("messageFlag", id).unwrap().center();
+    let (mut w, id) = over_first("none", "archive");
+    let drawn = |w: &testing::Window| w.output().shapes.iter().any(|s| (s.shape.visual_bounding_rect().center() - place).length() < 4.0);
+    for (command, shown) in [("mail.clearFlag", false), ("mail.flag", true), ("mail.complete", true)] {
+        w.state_mut().execute(command, json!({"ids": [id]})).unwrap();
+        w.run_steps(3);
+        assert_eq!(drawn(&w), shown, "{command}");
+    }
 }
 
 #[test]

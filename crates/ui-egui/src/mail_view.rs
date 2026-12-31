@@ -1928,13 +1928,13 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         }
         icons::paint(p, Rect::from_center_size(shade.center(), vec2(16.0, 16.0)), icon, color, t.accent);
     }
-    if quick.is_some() {
-        // In a single line the marks keep clear of Delete, so a click meant for the row doesn't
-        // land on it; in two lines the quick actions are in the flag's column, right of where the
-        // marks end at rest, so the marks stay where they are (#2988).
-        if one {
-            x = delete_rect.min.x - QUICK_GAP;
-        }
+    // In a single line the time and the marks keep clear of the quick actions there are, so a
+    // click meant for the row doesn't land on one; in two lines those are in the flag's column,
+    // right of where the marks end at rest, so the marks stay where they are (#2988).
+    let mut date_end = sender_line_end;
+    if one && let Some(first) = quick.iter().flatten().map(|quick| quick.at.min.x).reduce(f32::min) {
+        x = first - QUICK_GAP;
+        date_end = date_end.min(x);
     }
     // The flag's own mark, unless an action has its place.
     if !quick.iter().flatten().any(|quick| quick.at == flag_target) {
@@ -1951,8 +1951,8 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     let seal = crate::reading::signature_seal(app, ui.ctx(), &m);
     // A meeting that came by mail wears its mark; its calendar part is not one of its files.
     let (meeting, files) = crate::reading::row_marks(&app.session, &m);
-    // In a single line the time comes before the marks, and the quick actions take its place
-    // while the pointer is over the row.
+    // In a single line the time comes before the marks, and two quick actions take its place
+    // while the pointer is over the row; beside a single one there is room for it.
     let mut one_date_w = 0.0;
     let mut date_unsaid = false;
     let custom = app.session.prefs.list_dates == ListDates::Custom;
@@ -1964,24 +1964,24 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     let marks_w = marks.into_iter().filter(|&on| on).count() as f32 * MARK_STEP;
     if one && custom {
         // The same format whatever the room: cut, not shortened.
-        let spare = sender_line_end - 10.0 - marks_w - 4.0 - left - ONE_LINE_SENDER_MIN;
+        let spare = date_end - 10.0 - marks_w - 4.0 - left - ONE_LINE_SENDER_MIN;
         date_room = Some(spare.min((time_end - left) * CUSTOM_DATE_SHARE_ONE_LINE).max(CUSTOM_DATE_MIN));
     }
-    if one && quick.is_none() {
+    if one && quick.as_ref().is_none_or(|quick| quick.len() < 2) {
         // The whole date (#2868) leaves the sender's name its least room; where it can't, the
         // date is as short as Automatic says it, if that is shorter.
         let date_w = p.layout_no_wrap(date.clone(), date_font.clone(), date_color).size().x;
-        if !custom && sender_line_end - date_w - 10.0 - marks_w - 4.0 < left + ONE_LINE_SENDER_MIN {
+        if !custom && date_end - date_w - 10.0 - marks_w - 4.0 < left + ONE_LINE_SENDER_MIN {
             // (A day of the past week with its time can be the longer of the two.)
             let short = crate::dates::mail_label(&app.session, m.account, mailcraft_engine::list::when(&m));
             if p.layout_no_wrap(short.clone(), date_font.clone(), date_color).size().x < date_w {
                 date = short;
             }
         }
-        let at = paint_date(ui, pos2(sender_line_end, line1), date_room, &date, date_font.clone(), date_color, date_id);
+        let at = paint_date(ui, pos2(date_end, line1), date_room, &date, date_font.clone(), date_color, date_id);
         app.hit.add("messageTime", row.id, at);
         one_date_w = at.width();
-        x = sender_line_end - one_date_w - 10.0;
+        x = date_end - one_date_w - 10.0;
     } else if one && let Some(room) = date_room {
         // The quick actions take the date's place. One of the owner's format that is cut moves
         // left of them, so that what is hovered is the date and nothing else (#2868).
