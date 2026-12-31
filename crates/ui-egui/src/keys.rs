@@ -782,6 +782,10 @@ pub fn resolve(app: &MailApp, key: &str) -> Option<&'static str> {
     hits.into_iter().find(|c| (c.enabled)(&app.session).is_none()).map(|c| c.id)
 }
 
+/// Marks as read or unread, whichever a message isn't: a key for it does that once a press, not
+/// again on each repeat of a key held down, which would mark it back (#2833).
+pub(crate) const TOGGLES_READ: &str = "mail.toggleRead";
+
 /// The same key in the other modules: Delete, or a key the key set in force has for it there
 /// (#2833), on a selected event (or a set of them), contact or task.
 fn module_delete(app: &MailApp, key: &str) -> Option<&'static str> {
@@ -874,7 +878,7 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
             let _ = app.run(id, json!({}));
             continue;
         }
-        let egui::Event::Key { key, pressed: true, modifiers, .. } = *e else { continue };
+        let egui::Event::Key { key, pressed: true, repeat, modifiers, .. } = *e else { continue };
         // Escape alone is handed out above (an open menu keeps it, to close).
         if key == Key::Escape && modifiers.is_none() {
             continue;
@@ -973,6 +977,9 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
             // Ctrl+A…) neither move a selection it hides nor take the message away (#727): a
             // click on a row does that.
             if (MOVES_IN_LIST.contains(&id) || id == "mail.selectAll") && crate::windows::compose_window::pane_compose(app).is_some() {
+                continue;
+            }
+            if repeat && id == TOGGLES_READ {
                 continue;
             }
             let params = key_params(app, id, modifiers);

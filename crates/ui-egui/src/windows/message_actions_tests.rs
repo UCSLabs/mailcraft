@@ -147,19 +147,35 @@ fn a_message_windows_keys_are_those_of_the_set() {
         let mut h = Harness::builder().with_size(vec2(1000.0, 700.0)).allow_missing_glyphs().build_ui_state(
             |ui, (app, what)| {
                 app.hit.clear();
+                // (The window shows the message as it is now, as the app has it each frame.)
+                if let What::Message { message, seen } = what {
+                    *seen = app.session.mailbox.messages.get(message).unwrap().clone();
+                }
                 let _ = contents(app, ui, 1, what, true, None);
             },
             (app, what),
         );
         h.run_steps(5);
-        let press = |h: &mut Harness<'static, (MailApp, What)>, key, modifiers| {
-            h.event(Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers });
+        let key_event = |h: &mut Harness<'static, (MailApp, What)>, key, pressed, modifiers| {
+            h.event(Event::Key { key, physical_key: None, pressed, repeat: false, modifiers });
             h.run_steps(2);
+        };
+        let press = |h: &mut Harness<'static, (MailApp, What)>, key, modifiers| {
+            key_event(h, key, true, modifiers);
+            key_event(h, key, false, modifiers);
         };
         let message = |h: &Harness<'static, (MailApp, What)>| h.state().0.session.mailbox.messages.get(&MESSAGE).unwrap().clone();
         let read = message(&h).read;
         press(&mut h, Key::U, SHIFT_COMMAND);
         assert_eq!(message(&h).read != read, set == KeyChoice::Mac, "{set:?}: \u{21e7}\u{2318}U");
+        // Held down it marks once more, and its repeats don't mark back (egui says itself which
+        // presses are the repeats of a key that is down).
+        let read = message(&h).read;
+        for _ in 0..4 {
+            key_event(&mut h, Key::U, true, SHIFT_COMMAND);
+        }
+        assert_eq!(message(&h).read != read, set == KeyChoice::Mac, "{set:?}: held");
+        key_event(&mut h, Key::U, false, SHIFT_COMMAND);
         for (held, written) in [(doesnt, 0), (forwards, 1)] {
             press(&mut h, Key::F, held);
             assert_eq!(h.state().0.session.all_composing().count(), written, "{set:?}: {held:?}");

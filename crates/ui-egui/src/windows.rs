@@ -2129,18 +2129,23 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
     let mut asked = None;
     // The keys the main window has for these, when this window has the keyboard to itself.
     if own_keys && !ui.ctx().egui_wants_keyboard_input() {
-        let pressed: Vec<String> = ui.input(|i| {
+        let pressed: Vec<(String, bool)> = ui.input(|i| {
             let keys = i.events.iter().filter_map(|e| match e {
-                egui::Event::Key { key, pressed: true, modifiers, .. } => keys::key_name(*key).map(|name| keys::combo(*modifiers, name)),
+                egui::Event::Key { key, pressed: true, repeat, modifiers, .. } => {
+                    keys::key_name(*key).map(|name| (keys::combo(*modifiers, name), *repeat))
+                }
                 _ => None,
             });
             keys.take(8).collect()
         });
-        let keys = app.session.key_set();
-        let hit = |command: &str| app.session.registry.get(command).is_some_and(|spec| pressed.iter().any(|p| keys.has(spec, p)));
+        let set = app.session.key_set();
+        let hit = |command: &str| {
+            let spec = app.session.registry.get(command);
+            spec.is_some_and(|spec| pressed.iter().any(|(p, repeat)| set.has(spec, p) && !(*repeat && command == keys::TOGGLES_READ)))
+        };
         for (.., command, action, _) in &row {
             // (A key set can have one key for Mark as Read and Unread, #2833.)
-            if hit(command) || (*action == Action::Read && hit("mail.toggleRead")) {
+            if hit(command) || (*action == Action::Read && hit(keys::TOGGLES_READ)) {
                 asked = Some(*action);
             }
         }

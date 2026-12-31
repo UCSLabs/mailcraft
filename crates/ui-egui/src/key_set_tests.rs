@@ -137,6 +137,37 @@ fn one_key_marks_a_message_as_read_or_unread_in_the_macs_set() {
     }
 }
 
+/// Held down, that key marks once: its repeats don't mark back what the press marked. In the text
+/// of a message being written they are taken too, and mark nothing. Pressed again it marks back.
+#[test]
+fn the_macs_key_for_read_or_unread_marks_once_however_long_it_is_held() {
+    for writing in [false, true] {
+        let mut h = window("view.mail", KeyChoice::Mac);
+        let message = first_message(&mut h);
+        let compose = writing.then(|| run(&mut h, "mail.new", json!({"subject": "Plans", "body": "Here they are."}))["compose"].as_u64().unwrap());
+        if let Some(compose) = compose {
+            focus(&mut h, crate::compose::editor::id_of(compose));
+        }
+        let read = |h: &Window| h.state().session.mailbox.message(message).unwrap().read;
+        for repeats in [1, 2] {
+            let before = read(&h);
+            for _ in 0..=repeats {
+                // (egui says itself which presses are the repeats of a key that is down.)
+                h.input_mut().events.push(Event::Key { key: Key::U, physical_key: None, pressed: true, repeat: false, modifiers: SHIFT_COMMAND });
+                h.run_steps(2);
+            }
+            assert_ne!(read(&h), before, "writing: {writing}, {repeats} repeats");
+            h.input_mut().events.push(Event::Key { key: Key::U, physical_key: None, pressed: false, repeat: false, modifiers: SHIFT_COMMAND });
+            h.run_steps(2);
+        }
+        if let Some(compose) = compose {
+            testing::text(&mut h, "!");
+            let text = h.state().session.composing_by_id(compose).unwrap().body.plain();
+            assert!(text.contains("Here they are.") && text.contains('!'), "{text:?}");
+        }
+    }
+}
+
 /// ⌘F searches and ⌘E still does; ⌫ in the box deletes text, not the message selected.
 #[test]
 fn the_search_box_has_the_macs_key_and_keeps_its_own() {
