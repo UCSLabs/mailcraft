@@ -158,8 +158,22 @@ fn what_goes_for_good_says_so_and_names_the_server_only_when_it_is_told() {
         let app = w.state_mut();
         let (_, bin) = account(app, kind);
         let junk = app.session.mailbox.folder_of_kind(app.session.mailbox.folder(bin).unwrap().account, FolderKind::Junk).unwrap();
+        // Mail the server doesn't have, one brought in from a file, is this computer's alone where the
+        // deletions are queued.
+        if folders_told {
+            let here = mail(app, junk, 1);
+            let text = confirmation(app, "mail.deletePermanently", &json!({"ids": here})).unwrap().text;
+            assert!(!text.contains("mail server"), "{kind:?}: {text}");
+            let text = asked(app, "folder.empty", junk).unwrap();
+            assert!(!text.contains("mail server"), "{kind:?}: {text}");
+            app.execute("mail.deletePermanently", json!({"ids": here})).unwrap();
+        }
         let one = mail(app, junk, 1);
-        mail(app, bin, 1);
+        let two = mail(app, bin, 1);
+        for id in one.iter().chain(&two) {
+            app.session.mailbox.message_mut(*id).unwrap().server =
+                Some(mailcraft_model::sync::ServerMessage { id: format!("S{id}"), ..Default::default() });
+        }
         let text = confirmation(app, "mail.deletePermanently", &json!({"ids": one})).unwrap().text;
         assert_eq!(text.contains("It is removed from the mail server too"), told, "{kind:?}: {text}");
         for f in [junk, bin] {

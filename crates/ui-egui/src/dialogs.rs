@@ -763,9 +763,8 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             } else {
                 tln!(n, "{n} message will be permanently deleted.", "{n} messages will be permanently deleted.")
             };
-            // (Of a JMAP account, only what its server has: the rest is this computer's alone.)
-            let jmap = |m: &mailcraft_model::Message| mb.account(m.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap);
-            let text = if going.iter().any(|m| on_server(m.account) && (m.server.is_some() || !jmap(m))) {
+            // (Where the deletions are queued, only what the server has: the rest is this computer's alone.)
+            let text = if going.iter().any(|m| on_server(m.account) && (m.server.is_some() || !mb.queues_deletions(m.account))) {
                 let too = if n == 1 {
                     tl!("It is removed from the mail server too, and that can't be undone.")
                 } else {
@@ -814,14 +813,14 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
                 tl!("Everything in \"{folder}\" will be permanently deleted: {what}."),
                 &[("folder", name), ("what", &messages_and_folders(messages, folders))],
             );
-            // (Of a JMAP account, only when its server has some of it: what is this computer's
-            // alone, a draft or mail brought in from a file, is removed nowhere else.)
-            let jmap = mb.account(f.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap);
+            // (Where the deletions are queued, only when the server has some of it: what is this
+            // computer's alone, a draft or mail brought in from a file, is removed nowhere else.)
+            let queued = mb.queues_deletions(f.account);
             let theirs = || going.iter().any(|m| mb.message(*m).is_some_and(|m| m.server.is_some()));
             // (An IMAP server isn't told of a folder that goes, nor of the mail in it: #2664. Of a
             // JMAP account only folders its server doesn't have can go, and its mail goes there.)
-            let told = folders == 0 || mb.queues_deletions(f.account);
-            let mut text = format!("{everything}{}", server_too(on_server(f.account) && told && (!jmap || theirs())));
+            let told = folders == 0 || queued;
+            let mut text = format!("{everything}{}", server_too(on_server(f.account) && told && (!queued || theirs())));
             // What stays: a standard folder its server keeps in Deleted Items, or any in Junk E-mail.
             for kept in mailcraft_engine::cmd::folder::kept_with_mail(&app.session, f.id).into_iter().filter_map(|k| mb.folder(k)) {
                 text.push(' ');
