@@ -62,8 +62,9 @@ pub struct IcsFile {
 
 /// The version of this reader: another number each time events read before are to be read again,
 /// because the same document gives them other days or texts now. (1: the days of an `RRULE`; 2: a
-/// line break written as `\r\n` in characters, #3439.)
-pub const READER: u32 = 2;
+/// line break written as `\r\n` in characters, #3439; 3: the rules and the names of the zones a
+/// document defines, #3673 and #3674.)
+pub const READER: u32 = 3;
 
 /// What [`write()`] puts around the events and to-dos.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

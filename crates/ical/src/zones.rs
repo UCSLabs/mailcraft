@@ -263,11 +263,17 @@ impl PartBuilder {
     }
 }
 
-/// The name a zone is found by: a `TZID` without its backslashes. Where the zone is defined, a comma
-/// in its name has one before it (`TZID` is a text there, RFC 5545 §3.8.3.1); where a time names the
-/// zone, in a parameter, it has none.
+/// The name a zone is found by. Where the zone is defined, a comma, a semicolon or a backslash in its
+/// name has a backslash before it (`TZID` is a text there, RFC 5545 §3.8.3.1); where a time names the
+/// zone, in a parameter, it has none. Any other backslash is the name's own.
 fn name_of(tzid: &str) -> String {
-    prefix(&prefix(tzid.trim(), 2 * MAX_TZID).replace('\\', ""), MAX_TZID).trim().to_string()
+    let mut chars = prefix(tzid.trim(), 2 * MAX_TZID).chars().peekable();
+    let mut name = String::new();
+    while let Some(c) = chars.next() {
+        let escaped = chars.next_if(|next| c == '\\' && matches!(next, '\\' | ',' | ';'));
+        name.push(escaped.unwrap_or(c));
+    }
+    prefix(&name, MAX_TZID).trim().to_string()
 }
 
 /// How a `TZID` is read.

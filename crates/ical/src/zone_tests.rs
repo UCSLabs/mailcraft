@@ -219,6 +219,22 @@ BEGIN:VEVENT\r\nDTSTART;TZID=\"{}\":20260115T160000\r\nEND:VEVENT\r\nEND:VCALEND
     }
 }
 
+/// A backslash that belongs to a name tells it from the same name without one.
+#[test]
+fn two_zones_that_differ_by_a_backslash_are_two() {
+    let define = |name: &str, offset: &str| {
+        format!(
+            "BEGIN:VTIMEZONE\r\nTZID:{name}\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:{offset}\r\nTZOFFSETTO:{offset}\r\n\
+END:STANDARD\r\nEND:VTIMEZONE\r\n"
+        )
+    };
+    let event = |name: &str| format!("BEGIN:VEVENT\r\nDTSTART;TZID={name}:20260715T120000\r\nEND:VEVENT\r\n");
+    let zones = define(r"Offices\\Vienna", "+0100") + &define("OfficesVienna", "+0200");
+    let text = format!("BEGIN:VCALENDAR\r\n{zones}{}{}END:VCALENDAR\r\n", event(r"Offices\Vienna"), event("OfficesVienna"));
+    let starts: Vec<DateTime> = read_in(&text, Zone::UTC).events.iter().map(|e| e.start).collect();
+    assert_eq!(starts, [at(2026, 7, 15, 11, 0), at(2026, 7, 15, 10, 0)]);
+}
+
 #[test]
 fn whole_days_are_days_in_every_zone() {
     for name in ["Pacific/Kiritimati", "Pacific/Pago_Pago", "Europe/Berlin"] {
