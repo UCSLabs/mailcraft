@@ -825,14 +825,32 @@ fn wait_to_ask(app: &mut MailApp, path: String) {
         Some(crate::dialogs::Dialog::CalendarFile(shown)) => shown.is_of(&path),
         _ => false,
     };
-    if !asking && app.opened_waiting.len() < MOST_WAITING && !app.opened_waiting.contains(&path) {
+    let room = app.opened_waiting.len() < MOST_WAITING;
+    let new = !asking && !app.opened_waiting.contains(&path);
+    if new && room {
         app.opened_waiting.push_back(path);
     }
     ask_next(app);
+    if new {
+        waits_or_left_out(app, room);
+    }
 }
 
-/// The most calendar and contact files waiting to be asked about; more are left alone.
+/// The most calendar and contact files waiting to be asked about; more are left out, and it says so.
 const MOST_WAITING: usize = 32;
+
+/// One more file came to be asked about, and there was `room` for it among those that wait, or it
+/// is left out: how many are is said.
+fn waits_or_left_out(app: &mut MailApp, room: bool) {
+    if room {
+        app.waiting_left_out = 0;
+        return;
+    }
+    app.waiting_left_out = app.waiting_left_out.saturating_add(1);
+    let (left, most) = (app.waiting_left_out, MOST_WAITING.to_string());
+    let said = tln!(left, "{n} more was left out: at most {most} files at a time", "{n} more were left out: at most {most} files at a time");
+    app.status(crate::i18n::fmt(&said, &[("most", &most)]));
+}
 
 /// [`MailApp::open_from_system`].
 pub(crate) fn from_system(app: &mut MailApp, what: &str) {
@@ -1138,11 +1156,13 @@ fn delivered_one(app: &mut MailApp, d: crate::Delivered) {
         }
     };
     if purpose == "import" && is_calendar_file(&d.name) {
-        if app.delivered_waiting.len() < MOST_WAITING {
+        let room = app.delivered_waiting.len() < MOST_WAITING;
+        if room {
             app.delivered_waiting.push_back((d.name, bytes));
         }
         app.ui.backstage = false;
         ask_next(app);
+        waits_or_left_out(app, room);
         return;
     }
     let (name, data) = (d.name, encode(&bytes));

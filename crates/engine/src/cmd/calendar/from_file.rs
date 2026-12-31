@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::{Calendar, Event, Id, Task};
-use mailcraft_time::{Date, DateTime};
+use mailcraft_time::{Date, DateTime, Timestamp};
 use serde_json::{Value, json};
 
 use super::super::{fail, remote, source};
@@ -27,6 +27,10 @@ pub const MAX_READ: usize = 8 << 20;
 const MAX_ITEMS: usize = 2_000;
 /// The most of the notes that is told, for a file with one item.
 const MAX_NOTES: usize = 4_000;
+/// The most months and years looked at, for all of a file, to find where its series end.
+const MAX_STEPS: i64 = 100_000;
+/// The most days a series skips, as a file is read.
+const MAX_SKIPPED: usize = 5_000;
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![CommandSpec::new("calendar.readFile", "Read Calendar File", "File › Open & Export", read_file).pure().params(
@@ -94,13 +98,13 @@ impl Known {
         let listed = |ids: Option<&Vec<Id>>| -> Vec<Id> { ids.map(|ids| ids.iter().copied().take(64).collect()).unwrap_or_default() };
         let same: Vec<&Event> = listed(self.uids.get(&e.uid)).into_iter().filter_map(|id| mb.event(id)).collect();
         if let Some(have) = same.iter().find(|have| have.origin.is_local() && same_organizer(have, e)) {
-            return if same_details(have, e) { Here::Already(have.id) } else { Here::Changed(have.id) };
+            return if same_details(s, have, e) { Here::Already(have.id) } else { Here::Changed(have.id) };
         }
         // (One that a server keeps is its to change. It went there without its organizer.)
         if let Some(have) = same.iter().find(|have| !have.origin.is_local() && (have.organizer.is_none() || same_organizer(have, e))) {
             return Here::Already(have.id);
         }
-        let twin = |have: &&Event| have.recurrence.is_some() == e.recurrence.is_some();
+        let twin = |have: &&Event| same_series(s, have, e);
         listed(self.times.get(&times(e))).into_iter().filter_map(|id| mb.event(id)).find(twin).map_or(Here::New, |have| Here::Already(have.id))
     }
 
@@ -109,11 +113,60 @@ impl Known {
     }
 }
 
+/// Whether two events that start at the same time happen on the same days: both once, or both by the
+/// same rule and the same clock. (One that names no zone goes by the calendar's own.)
+fn same_series(s: &Session, a: &Event, b: &Event) -> bool {
+    let (Some(one), Some(other)) = (&a.recurrence, &b.recurrence) else { return a.recurrence.is_none() && b.recurrence.is_none() };
+    let clock = |e: &Event| (!e.all_day).then(|| e.zone().unwrap_or_else(|| s.zone()));
+    let here = remote::offset_of(s);
+    clock(a) == clock(b) && one.plain(a.first_day(&here)) == other.plain(b.first_day(&here))
+}
+
+/// Of the versions of one appointment that a file holds (same UID, same organizer), only the last,
+/// for a calendar that a server keeps: it is to be told of one. (A changed day of a series is one of
+/// its own: its UID here ends in the day. It stays out of the version of the series that is kept.)
+pub(crate) fn last_versions(events: Vec<Event>, offset_at: &dyn Fn(Timestamp) -> i32) -> Vec<Event> {
+    let who = |e: &Event| e.organizer.as_ref().map_or("", |who| who.email.trim()).to_ascii_lowercase();
+    let mut last: HashMap<(String, String), usize> = HashMap::new();
+    let mut kept: Vec<Option<Event>> = Vec::with_capacity(events.len());
+    let mut twice: HashSet<usize> = HashSet::new();
+    for event in events {
+        let at = kept.len();
+        if !event.uid.is_empty()
+            && let Some(before) = last.insert((event.uid.clone(), who(&event)), at)
+        {
+            if let Some(before) = kept.get_mut(before) {
+                *before = None;
+            }
+            twice.insert(at);
+        }
+        kept.push(Some(event));
+    }
+    let changed: Vec<(usize, Timestamp)> = kept
+        .iter()
+        .flatten()
+        .filter_map(|day| {
+            let (series, _) = day.uid.rsplit_once('#')?;
+            let at = last.get(&(series.to_string(), who(day))).filter(|at| twice.contains(at))?;
+            Some((*at, day.origin.original?))
+        })
+        .collect();
+    for (at, instant) in changed {
+        let Some(series) = kept.get_mut(at).and_then(Option::as_mut).filter(|e| e.recurrence.is_some()) else { continue };
+        // (A whole day is named by its midnight in UTC.)
+        let day = if series.all_day { DateTime::from_timestamp(instant, 0).date } else { series.occurrence_day(instant, offset_at) };
+        if series.exceptions.len() < MAX_SKIPPED && !series.exceptions.contains(&day) {
+            series.exceptions.push(day);
+        }
+    }
+    kept.into_iter().flatten().collect()
+}
+
 /// Whether two of the same event say the same of what the owner is shown of it.
-fn same_details(a: &Event, b: &Event) -> bool {
+fn same_details(s: &Session, a: &Event, b: &Event) -> bool {
     (a.title.trim(), a.location.trim(), a.description.trim()) == (b.title.trim(), b.location.trim(), b.description.trim())
         && (a.start, a.end, a.all_day, a.cancelled) == (b.start, b.end, b.all_day, b.cancelled)
-        && a.recurrence == b.recurrence
+        && same_series(s, a, b)
         && remote::same_days(&a.exceptions, &b.exceptions)
 }
 
@@ -182,11 +235,12 @@ fn span(e: &Event) -> (String, String) {
 }
 
 fn last_day(e: &Event) -> Date {
-    if e.end > e.start && e.end == DateTime::at_midnight(e.end.date) {
-        e.end.date.add_days(-1).max(e.start.date)
-    } else {
-        e.end.date.max(e.start.date)
-    }
+    last_of(e.start, e.end)
+}
+
+/// The last day of what is from `start` to `end`.
+fn last_of(start: DateTime, end: DateTime) -> Date {
+    if end > start && end == DateTime::at_midnight(end.date) { end.date.add_days(-1).max(start.date) } else { end.date.max(start.date) }
 }
 
 fn cut(text: &str, most: usize) -> String {
@@ -228,11 +282,20 @@ fn read_file(s: &mut Session, v: &Value) -> CmdResult {
     let fresh: Vec<&Event> = read.iter().filter(|(_, here, _)| *here == Here::New).map(|(e, ..)| e).collect();
     let (calendars, calendar) = takers(s, &fresh);
 
-    // The days they span: up to a series' last, when it says one.
-    let ends = |e: &Event| last_day(e).max(e.recurrence.as_ref().and_then(|r| r.until).unwrap_or(e.start.date));
+    // The days they span: up to a series' last, when it has one.
+    let mut steps = MAX_STEPS;
+    let ends = |e: &Event| {
+        let until = e.recurrence.as_ref().and_then(|r| r.until);
+        let counted = e.last_counted_day(&offset_at, &mut steps).map(|day| {
+            let (start, end) = e.occurrence_times(day, &offset_at);
+            last_of(start, end)
+        });
+        let last = counted.map(|day| until.map_or(day, |until| day.min(until))).or(until);
+        last_day(e).max(last.unwrap_or(e.start.date))
+    };
     let due = || file.tasks.iter().filter_map(|t| t.due.or(t.start));
     let from = read.iter().map(|(e, ..)| e.start.date).min().or_else(|| due().min());
-    let to = read.iter().map(|(e, ..)| ends(e)).max().or_else(|| due().max());
+    let to = read.iter().map(|(e, ..)| e).map(ends).max().or_else(|| due().max());
 
     // (Of many, the notes aren't shown.)
     let notes = |text: &str| if events + tasks == 1 { cut(text, MAX_NOTES) } else { String::new() };

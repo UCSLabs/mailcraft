@@ -200,3 +200,22 @@ fn a_file_that_holds_nothing_says_so_and_the_next_one_is_shown() {
     let said = h.state().status_msg.clone().map(|(said, _)| said).unwrap_or_default();
     assert!(said.contains("empty.ics has no events or tasks"), "{said}");
 }
+
+/// Past what is listed, how many more there are, by the language's own rules for a number.
+#[test]
+fn what_is_past_the_list_is_counted_in_the_owners_language() {
+    let _restore = crate::i18n::RestoreLanguage::hold();
+    let mut h = window();
+    let many = |n: usize| (0..n).map(|n| event(&format!("u{n}"), &format!("Lesson {n}"), "20261015", "")).collect::<String>();
+    for (events, english, finnish) in [(2_001, "and 1 more", "ja 1 muu"), (2_003, "and 3 more", "ja 3 muuta")] {
+        h.state_mut().ui.language = "en".into();
+        h.state_mut().dialog = None;
+        hand(&mut h, &file(&many(events)));
+        h.get_by_label(&format!("Show all {events}")).click();
+        h.run_steps(8);
+        assert!(h.query_by_label(english).is_some(), "{english}");
+        h.state_mut().ui.language = "fi".into();
+        h.run_steps(3);
+        assert!(h.query_by_label(finnish).is_some(), "{finnish}");
+    }
+}

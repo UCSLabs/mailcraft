@@ -435,7 +435,7 @@ impl CalendarFile {
         let left = info.events.saturating_add(info.tasks).saturating_sub(items.len());
         if left > 0 {
             ui.add_space(6.0);
-            ui.label(RichText::new(crate::i18n::fmt(tl!("and {n} more"), &[("n", &left.to_string())])).font(regular(13.0)).color(t.text_dim));
+            ui.label(RichText::new(tln!(left, "and {n} more", "and {n} more")).font(regular(13.0)).color(t.text_dim));
         }
     }
 }

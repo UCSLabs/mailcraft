@@ -283,3 +283,119 @@ fn a_hostile_file_is_cut_to_size() {
     assert!(s.run("calendar.readFile", &json!({"name": "a.ics", "data": large})).is_err());
     assert!(s.run("calendar.readFile", &json!({"path": "/nowhere/a.ics"})).is_err(), "it reads no file by its path");
 }
+
+/// How many of a file are new, here with other details, and here already.
+fn counts(said: &Value) -> [Option<u64>; 3] {
+    ["new", "changed", "already"].map(|key| said[key].as_u64())
+}
+
+/// One of the same title at the same time is the same series only when it is on the same days.
+#[test]
+fn a_series_by_another_rule_is_not_the_one_that_is_here() {
+    let mut s = session();
+    let club = |uid: &str, rule: &str| file(&[&event(uid, "Club", &format!("{EVENING}\r\nRRULE:{rule}"))]);
+    import(&mut s, &club("a", "FREQ=WEEKLY"), None).unwrap();
+    for other in ["FREQ=MONTHLY", "FREQ=WEEKLY;INTERVAL=2", "FREQ=WEEKLY;COUNT=5", "FREQ=WEEKLY;BYDAY=TH,FR"] {
+        assert_eq!(counts(&read(&mut s, &club("b", other))), [Some(1), Some(0), Some(0)], "{other}");
+    }
+    // The same days, said in another way.
+    for same in ["FREQ=WEEKLY", "FREQ=WEEKLY;BYDAY=TH", "FREQ=WEEKLY;INTERVAL=1;WKST=SU"] {
+        assert_eq!(counts(&read(&mut s, &club("b", same))), [Some(0), Some(0), Some(1)], "{same}");
+    }
+    import(&mut s, &club("b", "FREQ=MONTHLY"), None).unwrap();
+    assert_eq!(titled(&s, "Club").len(), 2);
+}
+
+/// A series goes by the clock of its zone: at the same time in winter, another one in summer. One
+/// that names no zone goes by the calendar's own.
+#[test]
+fn a_series_in_another_zone_has_other_details() {
+    let mut s = session();
+    let utc = "DTSTART:20261105T183000Z\r\nDTEND:20261105T203000Z\r\nRRULE:FREQ=WEEKLY";
+    let london = "DTSTART;TZID=Europe/London:20261105T183000\r\nDTEND;TZID=Europe/London:20261105T203000\r\nRRULE:FREQ=WEEKLY";
+    import(&mut s, &file(&[&event("a", "Club", utc)]), None).unwrap();
+    let id = titled(&s, "Club")[0].id;
+    for zone in ["UTC", ""] {
+        s.mailbox.event_mut(id).unwrap().start_zone = zone.into();
+        assert_eq!(counts(&read(&mut s, &file(&[&event("a", "Club", utc)]))), [Some(0), Some(0), Some(1)], "{zone:?}");
+        assert_eq!(counts(&read(&mut s, &file(&[&event("a", "Club", london)]))), [Some(0), Some(1), Some(0)], "{zone:?}");
+        assert_eq!(counts(&read(&mut s, &file(&[&event("b", "Club", london)]))), [Some(1), Some(0), Some(0)], "{zone:?}");
+    }
+    // One time is one time, whichever clock it was written by.
+    let once = |text: &str| file(&[&event("c", "Quiz", text.trim_end_matches("\r\nRRULE:FREQ=WEEKLY"))]);
+    import(&mut s, &once(utc), None).unwrap();
+    assert_eq!(counts(&read(&mut s, &once(london))), [Some(0), Some(0), Some(1)]);
+}
+
+#[test]
+fn a_series_that_ends_after_a_number_of_times_spans_the_days_to_its_last() {
+    let mut s = session();
+    let mut to = |lines: &str| read(&mut s, &file(&[&event("a", "Club", lines)]))["to"].as_str().map(str::to_string);
+    assert_eq!(to(&format!("{EVENING}\r\nRRULE:FREQ=WEEKLY;COUNT=4")).as_deref(), Some("2026-11-05"));
+    // The last one is skipped, and one ends the day after it starts.
+    assert_eq!(to(&format!("{EVENING}\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\nEXDATE:20261105T183000Z")).as_deref(), Some("2026-10-29"));
+    assert_eq!(to("DTSTART:20261015T230000Z\r\nDTEND:20261016T010000Z\r\nRRULE:FREQ=DAILY;COUNT=3").as_deref(), Some("2026-10-18"));
+    assert_eq!(to("DTSTART;VALUE=DATE:20261015\r\nDTEND;VALUE=DATE:20261017\r\nRRULE:FREQ=MONTHLY;COUNT=3").as_deref(), Some("2026-12-16"));
+    // In a zone where it is the day before.
+    let evening = "DTSTART;TZID=America/New_York:20261015T220000\r\nDTEND;TZID=America/New_York:20261015T223000";
+    assert_eq!(to(&format!("{evening}\r\nRRULE:FREQ=WEEKLY;BYDAY=TH;COUNT=2")).as_deref(), Some("2026-10-23"));
+    // Many that would never end.
+    let endless: String =
+        (0..500).map(|n| event(&format!("e{n}"), "Club", "DTSTART:20261030T100000Z\r\nRRULE:FREQ=MONTHLY;BYDAY=5FR;COUNT=4000000000")).collect();
+    assert!(read(&mut s, &file(&[&endless]))["to"].is_string());
+}
+
+/// What is here is decided before anything of the file is.
+#[test]
+fn an_event_in_the_file_twice_does_not_undo_itself() {
+    let mut s = session();
+    import(&mut s, &file(&[&event("a", "Assembly", EVENING)]), None).unwrap();
+    let text = file(&[&event("a", "Assembly, moved", EVENING), &event("a", "Assembly", EVENING)]);
+    let said = read(&mut s, &text);
+    assert_eq!(counts(&said), [Some(0), Some(1), Some(1)], "{said}");
+    let done = import(&mut s, &text, None).unwrap();
+    assert_eq!((done["known"].as_u64(), done["updated"].as_u64()), (Some(1), Some(1)), "{done}");
+    assert_eq!((titled(&s, "Assembly, moved").len(), titled(&s, "Assembly").len()), (1, 0));
+}
+
+/// Two versions of one appointment in a file, into a server's calendar: the later one goes there,
+/// once, with or without somebody who organizes it.
+#[test]
+fn two_versions_in_a_file_are_one_appointment_on_a_server() {
+    for organizer in ["", "\r\nORGANIZER:mailto:bo@example.org"] {
+        let version = |title: &str| event("a", title, &format!("{EVENING}{organizer}"));
+        let text = file(&[&version("Assembly"), &version("Assembly, moved"), &event("b", "Quiz", EVENING)]);
+        let (mut s, account) = with_server(&[("Calendar", true)]);
+        let main = named(&s, "Calendar");
+        import(&mut s, &text, Some(main)).unwrap();
+        let mut all: Vec<(String, Id, Id)> = s.mailbox.events.values().map(|e| (e.title.clone(), e.calendar, e.origin.account)).collect();
+        all.sort();
+        assert_eq!(all, [("Assembly, moved".to_string(), main, account), ("Quiz".to_string(), main, account)], "{organizer:?}");
+        let changes = &s.mailbox.event_changes;
+        assert!(changes.len() == 2 && changes.iter().all(|c| c.kind == EventChangeKind::Create && s.mailbox.event(c.event).is_some()), "{changes:?}");
+
+        // On this computer the later one replaces the one before it.
+        let mut s = session();
+        let done = import(&mut s, &text, None).unwrap();
+        assert_eq!(done["updated"].as_u64(), Some(1), "{done}");
+        assert_eq!((s.mailbox.events.len(), titled(&s, "Assembly, moved").len()), (2, 1));
+    }
+}
+
+/// A changed day of a series has the series' UID, and is an appointment of its own.
+#[test]
+fn a_changed_day_goes_to_a_server_beside_its_series() {
+    let series = |title: &str| event("a", title, &format!("{EVENING}\r\nORGANIZER:mailto:bo@example.org\r\nRRULE:FREQ=WEEKLY;COUNT=4"));
+    let day = event("a", "Club, late", "RECURRENCE-ID:20261022T183000Z\r\nDTSTART:20261022T200000Z\r\nDTEND:20261022T210000Z");
+    for text in [file(&[&series("Club"), &day]), file(&[&series("Old club"), &series("Club"), &day])] {
+        let (mut s, _) = with_server(&[("Calendar", true)]);
+        let main = named(&s, "Calendar");
+        import(&mut s, &text, Some(main)).unwrap();
+        assert!(s.mailbox.events.values().all(|e| e.calendar == main));
+        assert_eq!((s.mailbox.events.len(), s.mailbox.event_changes.len()), (2, 2), "{:?}", s.mailbox.events);
+        assert_eq!(titled(&s, "Club, late").len(), 1);
+        // The series doesn't have that day as well.
+        let club = titled(&s, "Club");
+        assert_eq!(club[0].exceptions, [mailcraft_time::Date::parse_iso("2026-10-22").unwrap()]);
+    }
+}

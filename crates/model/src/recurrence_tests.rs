@@ -55,6 +55,50 @@ fn a_huge_count_far_in_the_past_costs_almost_nothing() {
 }
 
 #[test]
+fn the_nth_day_is_the_one_that_counting_comes_to() {
+    // (A leap day, the 31st, the end of a week.)
+    for start in [d(2020, 2, 29), d(2026, 1, 31), d(2026, 10, 18)] {
+        for rule in rules() {
+            for (skip_short_months, start_counts) in [(false, false), (true, false), (false, true), (true, true)] {
+                let rule = Recurrence { skip_short_months, start_counts, count: Some(60), ..rule.clone() };
+                let all = rule.dates(start, start, d(9999, 1, 1), &[]);
+                for n in (1..=60_u32).step_by(7).chain([2, 3, 60]) {
+                    let day = rule.nth_day(start, n, &mut 10_000);
+                    assert_eq!(day, all.get(n as usize - 1).copied().or(all.last().copied()), "{n} of {rule:?} from {start:?}");
+                }
+                assert_eq!(rule.nth_day(start, 0, &mut 10_000), None);
+                // However many, and with nothing left to look at.
+                let mut steps = 100;
+                assert!(rule.nth_day(start, u32::MAX, &mut steps).is_none_or(|day| day >= start) && steps >= 0, "{rule:?}");
+            }
+        }
+    }
+}
+
+/// Said in one way, a rule has the days it had, and two ways to say the same are one.
+#[test]
+fn a_rule_said_plainly_has_the_same_days() {
+    for start in [d(2020, 2, 29), d(2026, 1, 31), d(2026, 10, 18)] {
+        for rule in rules() {
+            for (skip_short_months, start_counts, week_start) in [(false, false, Weekday::Mon), (true, true, Weekday::Sun)] {
+                let rule = Recurrence { skip_short_months, start_counts, week_start, ..rule.clone() };
+                let plain = rule.plain(start);
+                assert_eq!(plain.dates(start, start, d(2060, 1, 1), &[]), rule.dates(start, start, d(2060, 1, 1), &[]), "{rule:?}, {plain:?}");
+                assert_eq!(plain.plain(start), plain);
+            }
+        }
+    }
+    let thursday = d(2026, 10, 15);
+    let weekly = Recurrence::every(Freq::Weekly);
+    let named = Recurrence { by_day: vec![Weekday::Thu], week_start: Weekday::Sun, start_counts: true, ..weekly.clone() };
+    assert_eq!(weekly.plain(thursday), named.plain(thursday));
+    let working = vec![Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri];
+    let by_day = Recurrence { by_day: working.clone(), ..Recurrence::every(Freq::Daily) };
+    assert_eq!(by_day.plain(thursday), Recurrence { by_day: working, ..weekly.clone() }.plain(thursday));
+    assert_ne!(weekly.plain(thursday), Recurrence::every(Freq::Monthly).plain(thursday));
+}
+
+#[test]
 fn many_excluded_days_are_cheap() {
     let rule = Recurrence { freq: Freq::Daily, interval: 1, ..Default::default() };
     let excluded: Vec<Date> = (0..5_000).map(|i| d(2000, 1, 1).add_days(i)).collect();

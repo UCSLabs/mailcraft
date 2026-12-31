@@ -94,6 +94,35 @@ fn files_waiting_to_be_asked_about_are_bounded() {
     // One on screen, the rest waiting, no more than the bound.
     assert!(a.dialog.is_some());
     assert!(a.opened_waiting.len() <= super::MOST_WAITING);
+    // The rest are left out, and it says how many.
+    let said = |a: &MailApp| a.status_msg.clone().map(|(said, _)| said).unwrap_or_default();
+    assert_eq!(said(&a), "19 more were left out: at most 32 files at a time");
+    // (One that waits already isn't left out.)
+    a.open_from_system("/nowhere/5.vcf");
+    assert_eq!(said(&a), "19 more were left out: at most 32 files at a time");
+    // With room again, they are counted anew.
+    a.dialog = None;
+    super::ask_next(&mut a);
+    a.open_from_system("/nowhere/a.vcf");
+    a.open_from_system("/nowhere/b.vcf");
+    assert_eq!(said(&a), "1 more was left out: at most 32 files at a time");
+}
+
+/// The same of those that come as bytes, as in the browser.
+#[test]
+fn files_handed_over_past_the_most_that_wait_are_said_to_be_left_out() {
+    let inbox = crate::Inbox::default();
+    let mut a =
+        MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services { inbox: Some(inbox.clone()), ..Default::default() });
+    a.autosave = false;
+    for i in 0..40 {
+        inbox.lock().unwrap().push(crate::Delivered { name: format!("{i}.ics"), bytes: Ok(ICS.as_bytes().to_vec()), asked: None, pick: 0 });
+    }
+    super::drain_inbox(&mut a);
+    assert!(matches!(a.dialog, Some(Dialog::CalendarFile(_))));
+    assert_eq!(a.delivered_waiting.len(), super::MOST_WAITING);
+    let said = a.status_msg.clone().map(|(said, _)| said).unwrap_or_default();
+    assert_eq!(said, "7 more were left out: at most 32 files at a time");
 }
 
 /// A calendar file that isn't there says so and holds nothing up.

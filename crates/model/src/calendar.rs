@@ -612,6 +612,86 @@ impl Recurrence {
         ahead.flatten().filter(move |day| *day >= start)
     }
 
+    /// The `n`th day (the first is 1) of a series that starts on `start`, those it skips counted,
+    /// whatever ends it. Reckoned, not walked, but where a month can lack its day: `steps` is how many
+    /// months or years may still be looked at, and once none are left it is the last day come to.
+    pub fn nth_day(&self, start: Date, n: u32, steps: &mut i64) -> Option<Date> {
+        // The start that the rule doesn't name comes before all its days.
+        let apart = self.start_counts && !self.names(start);
+        let n = usize::try_from(n).ok()?.checked_sub(1)?;
+        let Some(n) = n.checked_sub(usize::from(apart)) else { return Some(start) };
+        let first: Vec<Date> = self.period(start, 0).into_iter().filter(|day| *day >= start).collect();
+        if let Some(day) = first.get(n) {
+            return Some(*day);
+        }
+        let after = n.saturating_sub(first.len());
+        match self.per_period() {
+            Some(each) => {
+                let each = usize::try_from(each).ok().filter(|each| *each > 0)?;
+                let period = self.period(start, i64::try_from(after / each).ok()?.saturating_add(1));
+                period.get(after % each).copied()
+            }
+            // (Every seven periods give as many.)
+            None if self.freq == Freq::Daily => {
+                let on: Vec<i64> = (0..7).filter(|p| !self.period(start, *p).is_empty()).collect();
+                let weeks = i64::try_from(n.checked_div(on.len())?).ok()?;
+                let period = weeks.saturating_mul(7).saturating_add(*on.get(n % on.len())?);
+                self.period(start, period).first().copied()
+            }
+            None => {
+                let mut last = first.last().copied().or(apart.then_some(start));
+                let mut left = after;
+                for p in 1..MAX_STEPS {
+                    if *steps <= 0 {
+                        break;
+                    }
+                    *steps -= 1;
+                    let period = self.period(start, p);
+                    // (The calendar ends at year 9999.)
+                    if period.first().zip(last).is_some_and(|(day, last)| *day <= last) {
+                        break;
+                    }
+                    if let Some(day) = period.get(left) {
+                        return Some(*day);
+                    }
+                    left = left.saturating_sub(period.len());
+                    last = period.last().copied().or(last);
+                }
+                last
+            }
+        }
+    }
+
+    /// The rule said in one way, for a series whose first day is `first`: two that give the same
+    /// days are equal then, however the program that wrote them put it (no day named, or the
+    /// start's own; every weekday by the day, or by the week).
+    pub fn plain(&self, first: Date) -> Recurrence {
+        let mut out = Recurrence { interval: self.interval.clamp(1, 1000), nth: self.nth.filter(|nth| *nth != 0), ..self.clone() };
+        out.by_day.sort();
+        out.by_day.dedup();
+        match self.freq {
+            Freq::Daily | Freq::Weekly => {
+                out.nth = None;
+                if out.on_every_weekday() {
+                    (out.freq, out.by_day) = (Freq::Daily, Vec::new());
+                } else if self.freq == Freq::Daily && out.interval == 1 {
+                    out.freq = Freq::Weekly;
+                }
+            }
+            Freq::Monthly | Freq::Yearly if out.nth.is_none() => out.by_day.clear(),
+            Freq::Monthly | Freq::Yearly => {}
+        }
+        if out.by_day.is_empty() && (out.freq == Freq::Weekly || out.nth.is_some()) {
+            out.by_day.push(first.weekday());
+        }
+        out.skip_short_months &= self.meets_short_months(first);
+        out.start_counts &= !self.names(first);
+        if out.same_weeks(Some(first), Weekday::Mon) {
+            out.week_start = Weekday::Mon;
+        }
+        out
+    }
+
     fn step(&self) -> i64 {
         i64::from(self.interval.clamp(1, 1000))
     }

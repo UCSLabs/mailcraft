@@ -163,6 +163,25 @@ impl Event {
         Some(&self.end_zone).filter(|name| !name.is_empty()).and_then(|name| Zone::named(name)).or_else(|| self.zone())
     }
 
+    /// The day the series starts on by the clock it repeats by, in a calendar shown in `here`: what
+    /// its rule goes by.
+    pub fn first_day(&self, here: OffsetAt) -> Date {
+        self.anchor(here).map_or(self.start.date, |anchor| anchor.first.date)
+    }
+
+    /// The last day, as [`Event::exceptions`] names them, of a series that ends after a number of
+    /// occurrences: the last that it doesn't skip, of the last few. `steps` as in
+    /// [`Recurrence::nth_day`]. `None` for one that doesn't end so.
+    pub fn last_counted_day(&self, here: OffsetAt, steps: &mut i64) -> Option<Date> {
+        /// How many skipped days are looked past.
+        const PAST: u32 = 50;
+        let rule = self.recurrence.as_ref()?;
+        let count = rule.count?;
+        let (first, shift) = self.anchor(here).map_or((self.start.date, 0), |anchor| (anchor.first.date, anchor.shift));
+        let mut days = (count.saturating_sub(PAST)..=count).rev().map(|n| rule.nth_day(first, n, steps).map(|day| day.add_days(shift)));
+        days.find_map(|day| day.filter(|day| !self.exceptions.contains(day)))
+    }
+
     /// When the event starts and ends as instants, for a timed event shown in a calendar whose
     /// offset is `here`. (A whole-day event has no instants: it is days.)
     pub fn instants(&self, here: OffsetAt) -> (Timestamp, Timestamp) {

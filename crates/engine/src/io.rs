@@ -626,12 +626,19 @@ pub fn import_into(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>
             if let Some(calendar) = into.calendar {
                 crate::cmd::calendar::room(s, calendar, 0)?;
             }
+            // What a file says is cut to size as an invitation's is.
+            let mut found: Vec<_> = file.events.into_iter().map(|e| crate::cmd::calendar::tidy_imported(e, &offset_at)).collect();
+            if into.calendar.is_some_and(|calendar| crate::cmd::calendar::served(s, calendar)) {
+                found = crate::cmd::calendar::last_versions(found, &offset_at);
+            }
+            // (Before any of them is put here: what the file brings isn't what was here already.)
             let known = into.skip_known.then(|| crate::cmd::calendar::Known::of(s));
+            let is_here =
+                |e: &mailcraft_model::Event| known.as_ref().is_some_and(|k| matches!(k.event(s, e), crate::cmd::calendar::Here::Already(_)));
+            let here: Vec<bool> = found.iter().map(is_here).collect();
             let mut left = 0usize;
-            for e in file.events {
-                // What a file says is cut to size as an invitation's is.
-                let mut e = crate::cmd::calendar::tidy_imported(e, &offset_at);
-                if known.as_ref().is_some_and(|known| matches!(known.event(s, &e), crate::cmd::calendar::Here::Already(_))) {
+            for (mut e, here) in found.into_iter().zip(here) {
+                if here {
                     left += 1;
                     continue;
                 }
