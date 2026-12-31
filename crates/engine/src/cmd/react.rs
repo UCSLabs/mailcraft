@@ -81,7 +81,8 @@ pub fn refusal(s: &mut Session, m: &Message) -> Option<Why> {
 pub fn why_not(s: &Session, m: &Message) -> Option<Why> {
     let mb = &s.mailbox;
     let own_folder = mb.folder(m.folder).is_some_and(|f| matches!(f.kind, FolderKind::Drafts | FolderKind::Sent | FolderKind::Outbox));
-    let mine = mb.accounts.iter().any(|a| !a.email.is_empty() && a.email.eq_ignore_ascii_case(&m.from.email));
+    // The account's own address, a shared mailbox's, or one of an account's aliases (#3056).
+    let mine = mb.is_owners(&m.from.email);
     if m.draft || own_folder || mine {
         return Some(Why::Own);
     }
@@ -108,8 +109,7 @@ pub fn why_not(s: &Session, m: &Message) -> Option<Why> {
 /// `Reply-To` of another domain would learn that the address is read). The window shows it beside
 /// the emoji. `None` for a sender that isn't a valid address or is the owner's own.
 pub fn recipient(s: &Session, m: &Message) -> Option<Address> {
-    let mine = s.mailbox.accounts.iter().any(|x| !x.email.is_empty() && x.email.eq_ignore_ascii_case(&m.from.email));
-    (m.from.is_valid() && !mine).then(|| m.from.clone())
+    (m.from.is_valid() && !s.mailbox.is_owners(&m.from.email)).then(|| m.from.clone())
 }
 
 /// Enabled with a message selected that can be reacted to.
@@ -155,12 +155,29 @@ fn automated(m: &Message) -> bool {
 }
 
 /// The address a `List-Post` line names (`<mailto:list@example.org>`), lower case.
-fn list_post_address(value: &str) -> Option<String> {
-    let rest = value.to_ascii_lowercase();
-    let at = rest.find("mailto:")?;
-    let address = rest.get(at + "mailto:".len()..)?;
-    let end = address.find(['>', '?', ' ', ',']).unwrap_or(address.len());
-    address.get(..end).map(|a| a.trim().to_string()).filter(|a| !a.is_empty())
+pub(crate) fn list_post_address(value: &str) -> Option<String> {
+    list_post_addresses(value).into_iter().next()
+}
+
+/// All the addresses a `List-Post` line names, lower case: it may give several links to choose from,
+/// each between `<` and `>` (RFC 2369), with several addresses, in the query too and with names,
+/// written as in any link (RFC 6068). A line without the brackets is one link.
+pub(crate) fn list_post_addresses(value: &str) -> Vec<String> {
+    let links = match value.split_once('<') {
+        Some((_, rest)) => rest.split('<').filter_map(|link| link.split('>').next()).collect(),
+        None => vec![value],
+    };
+    let mut out = Vec::new();
+    for link in links {
+        // (A folded line leaves white space inside a link.)
+        let link: String = link.chars().filter(|c| !c.is_whitespace()).collect();
+        let Some(link) = mailcraft_mime::parse_mailto(&link) else { continue };
+        for named in link.to.iter().chain(&link.cc).chain(&link.bcc) {
+            let listed = mailcraft_model::Address::parse_list(named);
+            out.extend(listed.into_iter().map(|a| a.email.trim().to_lowercase()).filter(|a| !a.is_empty()));
+        }
+    }
+    out
 }
 
 /// Whether the part of `address` before the `@` is one of the names programs send from.

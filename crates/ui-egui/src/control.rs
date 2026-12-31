@@ -236,6 +236,7 @@ pub fn inspect(app: &mut MailApp, ctx: &egui::Context) -> Value {
         "saving": app.saving_inspect(),
         // A mailbox being read in the background (File › Open).
         "opening": crate::opening::ahead_inspect(app),
+        "mailboxEncryption": app.mailbox_encryption.inspect(),
         "status": app.status_msg.as_ref().map(|(m, _)| m.clone()),
         "textSelection": crate::reading::selection_inspect(app, ctx),
         "perf": {"frameMs": app.frame_ms},
@@ -316,11 +317,12 @@ fn click_events(app: &mut MailApp, pos: egui::Pos2, button: egui::PointerButton,
 /// Every command, the engine's and the window's, with whether it can run now.
 pub fn commands(app: &MailApp) -> Value {
     let reg = app.session.registry.clone();
+    let keys = app.session.key_set();
     let mut all: Vec<Value> = reg
         .all()
         .iter()
         .map(|c| {
-            let mut v = json!({"id": c.id, "label": c.label, "location": c.location, "shortcut": c.shortcut, "params": c.params, "enabled": (c.enabled)(&app.session).is_none()});
+            let mut v = json!({"id": c.id, "label": c.label, "location": c.location, "shortcut": keys.of(c), "params": c.params, "enabled": (c.enabled)(&app.session).is_none()});
             mailcraft_engine::agent_fields(&mut v, c.id);
             v
         })

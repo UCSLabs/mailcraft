@@ -103,3 +103,28 @@ fn in_classic_light_the_selection_bar_is_beside_the_stripe_not_over_it() {
     let row = harness.state().hit.rect("message", moved).unwrap();
     assert!(row.contains_rect(bar), "{bar:?} in {row:?}");
 }
+
+/// With View › Highlight Unread Messages (#2817), Classic Light puts an unread row's bar past its
+/// stripe and its selection's bar; a click anywhere on it is still the switch between read and
+/// unread, not a click on the row.
+#[test]
+fn in_classic_light_the_read_switch_covers_the_whole_unread_bar_beside_the_stripe() {
+    let (mut harness, _, _, moved) = window();
+    harness.state_mut().execute("view.highlightUnread", json!({"value": true})).unwrap();
+    harness.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    harness.state_mut().execute("view.search", json!({"query": "e", "scope": "everywhere"})).unwrap();
+    harness.state_mut().execute("mail.markUnread", json!({"ids": [moved]})).unwrap();
+    harness.run_steps(3);
+    let stripe = harness.state().hit.rect("messageAccountColor", moved).unwrap();
+    let bar = harness.state().hit.rect("messageUnreadBar", moved).expect("the unread bar");
+    assert!(bar.min.x >= stripe.max.x, "bar {bar:?} clear of stripe {stripe:?}");
+    let switch = harness.state().hit.rect("messageRead", moved).unwrap();
+    assert!(switch.min.x <= bar.min.x && switch.max.x >= bar.max.x, "switch {switch:?} covers bar {bar:?}");
+    let selection = |h: &Window| (h.state().session.sel.whole.clone(), h.state().session.sel.focus_row);
+    let before = selection(&harness);
+    testing::click(&mut harness, pos2(bar.max.x - 0.5, bar.center().y), egui::PointerButton::Primary, 1);
+    harness.run_steps(3);
+    assert!(harness.state().session.mailbox.message(moved).unwrap().read, "a click on the bar's right edge marks it read");
+    // Through the switch, not by selecting the row (which would mark it read too).
+    assert_eq!(selection(&harness), before, "the click leaves the selection as it was");
+}

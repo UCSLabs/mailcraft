@@ -201,6 +201,14 @@ fn a_message_sent_again_is_made_again_and_sends_nothing() {
     assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart), "what it was sent as isn't known");
 }
 
+/// Give the account a signature in HTML, which is found again in a draft it was saved with.
+fn sign_in_html(s: &mut Session) {
+    let a = s.mailbox.accounts[0].id;
+    run(s, "signature.set", json!({"name": "Card", "text": ""}));
+    run(s, "signature.html", json!({"name": "Card", "html": "<p><b>Avery Quinn</b>, <i>Harbour Desk</i></p>"}));
+    run(s, "signature.defaults", json!({"account": a, "new": "Card", "reply": "Card"}));
+}
+
 /// A new message written here, saved as a draft, closed and opened again.
 fn reopened_new_draft(s: &mut Session) {
     run(s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Lisbon"}));
@@ -245,7 +253,7 @@ fn a_plain_reply_reopened_without_its_opening_line_sends_nothing_once_signed() {
     delete_opening_line(&mut s);
     save_close_reopen(&mut s);
     let c = s.compose.as_ref().unwrap();
-    assert!(!c.original_in_text, "nothing in the saved draft says the original was there");
+    assert!(c.original_in_text.is_none() && c.original_mixed_in.is_none(), "the text alone doesn't say the original was there");
     assert!(c.body.plain().contains("Tomás"), "but it is");
     sign_at_the_end(&mut s);
     assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
@@ -261,7 +269,7 @@ fn a_reply_sent_without_its_opening_line_sends_nothing_when_sent_again_and_signe
     m.body.html = None;
     run(&mut s, "mail.resend", json!({"id": id}));
     let c = s.compose.as_ref().unwrap();
-    assert!(!c.original_in_text && c.body.plain().contains("Tomás"));
+    assert!(c.original_in_text.is_none() && c.body.plain().contains("Tomás"));
     sign_at_the_end(&mut s);
     assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
 }
@@ -275,7 +283,7 @@ fn an_html_reply_with_its_original_edited_in_sends_nothing_once_reopened_and_sig
     run(&mut s, "compose.editQuote", json!({}));
     save_close_reopen(&mut s);
     let c = s.compose.as_ref().unwrap();
-    assert!(c.quote.is_none() && !c.quote_away.in_text, "reopened, nothing says the original is in the text");
+    assert!(c.quote.is_none() && c.original_mixed_in.is_none(), "reopened, the text alone doesn't say the original is in it");
     assert!(c.body.plain().contains("secret plans"), "but it is");
     sign_at_the_end(&mut s);
     assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
@@ -284,15 +292,14 @@ fn an_html_reply_with_its_original_edited_in_sends_nothing_once_reopened_and_sig
 #[test]
 fn an_html_reply_reopened_with_its_original_kept_apart_is_still_checked() {
     let mut s = session();
+    sign_in_html(&mut s);
     let id = html_message(&mut s);
     run(&mut s, "mail.reply", json!({"id": id}));
     write(&mut s, "Thanks.");
     save_close_reopen(&mut s);
     assert!(s.compose.as_ref().unwrap().quote.is_some(), "the original is below the text, apart");
-    assert_eq!(to_check(&s), Err(Withheld::SignatureUnmarked), "where the owner's words end isn't marked yet");
-    sign_at_the_end(&mut s);
     let sent = checked(&s);
-    assert!(sent.text.starts_with("Thanks.") && !sent.text.contains("secret"), "{:?}", sent.text);
+    assert!(sent.text.starts_with("Thanks.") && !sent.text.contains("secret") && !sent.text.contains("Harbour Desk"), "{:?}", sent.text);
 }
 
 #[test]
@@ -314,16 +321,11 @@ fn the_reopened_flag_is_kept_with_the_message_being_written() {
 #[test]
 fn lines_quoted_with_a_mark_in_a_reopened_message_send_nothing() {
     let mut s = session();
+    sign_in_html(&mut s);
     reopened_new_draft(&mut s);
-    // Marked as a signature, so only the quote can stop it.
-    let c = s.compose.as_mut().unwrap();
-    let mut paragraphs = c.body.text().paragraphs().to_vec();
-    paragraphs.insert(0, mailcraft_model::rich::Paragraph::new(vec![mailcraft_model::rich::Run::plain("> what they wrote")], Default::default()));
-    paragraphs.push(mailcraft_model::rich::Paragraph {
-        signature: true,
-        ..mailcraft_model::rich::Paragraph::new(vec![mailcraft_model::rich::Run::plain("Avery")], Default::default())
-    });
-    c.body = mailcraft_model::RichBody::new(mailcraft_model::RichText::from_paragraphs(paragraphs));
+    // Its signature is found again, so only the quote can stop it.
+    assert!(to_check(&s).is_ok());
+    write(&mut s, "> what they wrote\n");
     assert_eq!(to_check(&s), Err(Withheld::QuoteInText));
 }
 
@@ -371,18 +373,13 @@ fn no_message_nothing_to_check() {
 }
 
 #[test]
-fn a_reopened_message_with_its_signature_marked_sends_the_words_above_it() {
+fn a_reopened_message_whose_signature_is_found_again_sends_the_words_above_it() {
     let mut s = session();
+    sign_in_html(&mut s);
     reopened_new_draft(&mut s);
-    let c = s.compose.as_mut().unwrap();
-    let mut paragraphs = c.body.text().paragraphs().to_vec();
-    paragraphs.push(mailcraft_model::rich::Paragraph {
-        signature: true,
-        ..mailcraft_model::rich::Paragraph::new(vec![mailcraft_model::rich::Run::plain("Marked Signature")], Default::default())
-    });
-    c.body = mailcraft_model::RichBody::new(mailcraft_model::RichText::from_paragraphs(paragraphs));
+    assert!(s.compose.as_ref().unwrap().body.text().signature().is_some(), "the draft's own");
     let sent = checked(&s);
-    assert!(sent.text.contains("Lisbon conference") && !sent.text.contains("Marked Signature"), "{:?}", sent.text);
+    assert!(sent.text.contains("Lisbon conference") && !sent.text.contains("Harbour Desk"), "{:?}", sent.text);
 }
 
 #[test]
@@ -407,19 +404,152 @@ fn a_reply_without_its_original_is_still_checked() {
     s.prefs.quote_on_reply = false;
     let id = in_folder(&s, FolderKind::Inbox, "RE: Release checklist");
     run(&mut s, "mail.reply", json!({"id": id}));
-    assert!(!s.compose.as_ref().unwrap().original_in_text);
+    assert!(s.compose.as_ref().unwrap().original_mixed_in.is_none());
     write(&mut s, "Looks good to me.");
     assert!(checked(&s).text.starts_with("Looks good to me."));
 }
 
 #[test]
-fn a_draft_saved_with_its_original_in_the_text_keeps_it_withheld() {
+fn why_nothing_may_be_asked_is_kept_with_the_message_being_written() {
     let mut s = session();
+    let id = in_folder(&s, FolderKind::Inbox, "RE: Release checklist");
+    run(&mut s, "mail.reply", json!({"id": id}));
+    let saved = serde_json::to_value(s.compose.as_ref().unwrap()).unwrap();
+    assert_eq!(saved["originalMixedIn"], json!("originalInText"));
+    let back: crate::Compose = serde_json::from_value(saved).unwrap();
+    assert_eq!(back.original_mixed_in, Some(Withheld::OriginalInText));
     let id = in_folder(&s, FolderKind::Sent, "RE: Release checklist");
     run(&mut s, "mail.resend", json!({"id": id}));
-    assert!(s.compose.as_ref().unwrap().original_in_text);
     let saved = serde_json::to_value(s.compose.as_ref().unwrap()).unwrap();
-    assert_eq!(saved["originalInText"], json!(true));
+    assert_eq!(saved["unsure"], json!("originalNotApart"));
+}
+
+/// Take the signature off the message being written, so that nothing but the opening line marks
+/// where an original in its text begins.
+fn unsign(s: &mut Session) {
+    let c = s.compose.as_mut().unwrap();
+    let paragraphs: Vec<_> = c.body.text().paragraphs().iter().filter(|p| !p.signature).cloned().collect();
+    c.body = mailcraft_model::RichBody::new(mailcraft_model::RichText::from_paragraphs(paragraphs));
+}
+
+/// Regression (#3007 review): a forward says what it forwards only while that is in the mailbox.
+#[test]
+fn a_forward_whose_source_is_gone_before_it_is_saved_sends_nothing_once_reopened_and_signed() {
+    let mut s = session();
+    let id = in_folder(&s, FolderKind::Inbox, "RE: Release checklist");
+    run(&mut s, "mail.forward", json!({"id": id}));
+    unsign(&mut s);
+    delete_opening_line(&mut s);
+    s.mailbox.remove_message(id).unwrap();
+    save_close_reopen(&mut s);
+    let c = s.compose.as_ref().unwrap();
+    assert!(s.mailbox.message(c.draft.unwrap()).unwrap().answers.is_none(), "nothing says it is a forward");
+    assert!(c.body.plain().contains("Tomás"), "but the original is there");
+    sign_at_the_end(&mut s);
+    assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
+}
+
+/// Regression (#3007 review): a Resend saved as a draft is a draft of a new message.
+#[test]
+fn a_resend_saved_as_a_draft_sends_nothing_once_reopened_and_signed() {
+    let mut s = session();
+    let id = in_folder(&s, FolderKind::Sent, "RE: Release checklist");
+    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+    m.body.text = m.body.text.replace("-----Original Message-----", "");
+    m.body.html = None;
+    (m.in_reply_to, m.references, m.answers) = (String::new(), Vec::new(), None);
+    run(&mut s, "mail.resend", json!({"id": id}));
+    // Saved and opened as often as it may be.
+    for _ in 0..3 {
+        save_close_reopen(&mut s);
+        assert!(s.compose.as_ref().unwrap().body.plain().contains("Tomás"));
+        assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
+    }
+    sign_at_the_end(&mut s);
+    assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
+}
+
+/// What was said of a draft's text is said of that text alone.
+#[test]
+fn a_draft_changed_since_it_was_saved_here_sends_nothing() {
+    let mut s = session();
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example"}));
+    unsign(&mut s);
+    write(&mut s, "My own words.");
+    run(&mut s, "compose.saveDraft", json!({}));
+    let draft = s.compose.as_ref().unwrap().draft.unwrap();
+    run(&mut s, "compose.close", json!({}));
+    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&draft).unwrap());
+    assert!(m.own_text.is_some());
+    // As its server brings it once another program put something in it.
+    m.body.text.push_str("\nTheir words.");
+    m.body.html = m.body.html.take().map(|html| html.replace("My own words.", "My own words. Their words."));
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
+}
+
+#[test]
+fn a_draft_from_elsewhere_sends_nothing_once_signed() {
+    let mut s = session();
+    let draft = in_folder(&s, FolderKind::Drafts, "RE: Feedback on the onboarding flow");
+    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&draft).unwrap());
+    (m.in_reply_to, m.references, m.answers) = (String::new(), Vec::new(), None);
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    sign_at_the_end(&mut s);
+    assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
+}
+
+#[test]
+fn a_draft_of_the_owners_words_alone_is_checked_again_once_reopened_also_from_a_file() {
+    let mut s = session();
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example"}));
+    unsign(&mut s);
+    write(&mut s, "My own words.");
+    run(&mut s, "compose.saveDraft", json!({}));
+    let draft = s.compose.as_ref().unwrap().draft.unwrap();
+    run(&mut s, "compose.close", json!({}));
+    let file = serde_json::to_string(&s.mailbox).unwrap();
+    let mut s = Session::at(serde_json::from_str(&file).unwrap(), now(), 0);
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    assert!(checked(&s).text.starts_with("My own words."));
+    // An original put in it then is withheld as in any message.
+    write(&mut s, "> theirs\n");
+    assert_eq!(to_check(&s), Err(Withheld::QuoteInText));
+}
+
+/// A signature that isn't found again is in the text above one put in afterwards.
+#[test]
+fn a_second_signature_doesnt_let_the_first_one_go() {
+    let mut s = session();
+    reopened_new_draft(&mut s);
+    let draft = s.compose.as_ref().unwrap().draft.unwrap();
+    run(&mut s, "compose.close", json!({"discard": true}));
+    // Saved with a signature nothing marks in what was saved.
+    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&draft).unwrap());
+    assert!(m.own_text.unwrap().signed);
+    m.signature = None;
+    m.body.html = None;
+    m.own_text = Some(mailcraft_model::OwnText { signed: true, body: crate::grammar::fingerprint(m).unwrap() });
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    assert!(s.compose.as_ref().unwrap().body.text().signature().is_none());
+    assert_eq!(to_check(&s), Err(Withheld::SignatureUnmarked));
+    sign_at_the_end(&mut s);
+    assert_eq!(to_check(&s), Err(Withheld::SignatureUnmarked));
+}
+
+#[test]
+fn an_original_opened_into_the_text_sends_nothing_also_once_reopened() {
+    let mut s = session();
+    let id = html_message(&mut s);
+    run(&mut s, "mail.forward", json!({"id": id}));
+    run(&mut s, "compose.editQuote", json!({"opening": true}));
+    let c = s.compose.as_ref().unwrap();
+    assert!(c.quote.is_none() && c.quote_away.quote.is_none() && c.body.plain().contains("secret plans"));
+    write(&mut s, "See below.");
+    assert_eq!(to_check(&s), Err(Withheld::QuoteInText));
+    save_close_reopen(&mut s);
+    sign_at_the_end(&mut s);
+    assert!(to_check(&s).is_err());
 }
 
 #[test]

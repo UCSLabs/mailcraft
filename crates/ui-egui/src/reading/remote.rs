@@ -60,7 +60,8 @@ pub const MAX_MESSAGE_BYTES: usize = 24 * 1024 * 1024;
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 /// How many pictures are on their way at a time.
 pub const AT_A_TIME: usize = 4;
-/// How long the host is waited on for one picture, in milliseconds (it gives up sooner by itself).
+/// How long the host is waited on for one picture, in milliseconds (it gives up by itself after 30 s, or
+/// after as long as this for one fetched over `http` with the owner's yes).
 pub const PATIENCE_MS: f64 = 60_000.0;
 /// How long an account's server that says it is busy is asked for no more pictures, in seconds, when it
 /// doesn't say how long; and the longest it is, whatever it says.
@@ -131,6 +132,8 @@ struct FromServer {
     /// The secret it went with, empty for a credential the host holds. `None` when nothing it says is news:
     /// the server wasn't to be asked, or that secret is known to have been turned down already.
     secret: Option<String>,
+    /// Who the account signed in as ([`MailApp::signer`]).
+    signer: Option<String>,
 }
 
 impl Answer {
@@ -165,6 +168,8 @@ pub struct Progress {
     /// Asked for or about to be.
     pub waiting: usize,
     pub failed: usize,
+    /// Those of `failed` whose address is an `http://` one and whose server has no `https`.
+    pub failed_plain: usize,
     /// Not asked for: the message has more pictures, or heavier ones, than are downloaded for one.
     pub left_out: usize,
 }
@@ -193,6 +198,14 @@ pub struct RemotePictures {
     /// Messages whose failed pictures the owner wants tried again: seen to when they are next
     /// laid out.
     retry: Vec<Id>,
+    /// The ones among them whose `http://` pictures the owner said yes to having by plain `http`, and
+    /// then those pictures, until they are asked for.
+    retry_plain: Vec<Id>,
+    plain: HashSet<(Id, Arc<str>)>,
+    /// The `http://` addresses whose server the host found to have no `https` ([`NO_HTTPS`]): only
+    /// these may be had by plain `http`. A picture that isn't there, or is too large, is no more to
+    /// be had that way.
+    no_https: HashSet<Arc<str>>,
     /// The owner cleared what is kept of pictures: what is in memory goes at the next frame.
     forget_all: bool,
     /// The addresses of the contacts that the switch for the contacts' mail trusts, as of the
@@ -209,6 +222,7 @@ impl RemotePictures {
     pub(crate) fn let_go(&mut self, ctx: &egui::Context) {
         self.leave_flying();
         self.waiting.clear();
+        self.plain.clear();
         self.spent.clear();
         Pictures::of(ctx).lock().unwrap_or_else(|e| e.into_inner()).let_go();
     }
@@ -309,7 +323,7 @@ fn in_junk(app: &MailApp, m: &Message) -> bool {
 
 /// Whether a remembered sender or domain stands for `m`'s sender, and the server vouches for it.
 fn remembered_and_vouched(app: &MailApp, m: &Message) -> bool {
-    (sender_remembered(&app.ui, &m.from.email) || domain_remembered(&app.ui, &m.from.email)) && vouched(app.session.mailbox.account(m.account), m)
+    (sender_remembered(&app.ui, &m.from.email) || domain_remembered(&app.ui, &m.from.email)) && vouched(app.session.mailbox.receiver(m.account), m)
 }
 
 /// A remembered sender or domain stands for `m`'s sender but nothing vouches for the address.
@@ -317,7 +331,7 @@ fn remembered_unvouched(app: &MailApp, m: &Message) -> bool {
     !in_junk(app, m)
         && !app.ui.download_pictures
         && (sender_remembered(&app.ui, &m.from.email) || domain_remembered(&app.ui, &m.from.email))
-        && !vouched(app.session.mailbox.account(m.account), m)
+        && !vouched(app.session.mailbox.receiver(m.account), m)
 }
 
 /// Whether `address` is one of the contacts' own addresses: that address exactly, letter case
@@ -352,7 +366,7 @@ fn contact_sender(app: &MailApp, m: &Message) -> bool {
 
 /// The switch for the contacts' mail stands for `m`'s sender but nothing vouches for the address.
 fn contact_unvouched(app: &MailApp, m: &Message) -> bool {
-    !in_junk(app, m) && !app.ui.download_pictures && contact_sender(app, m) && !vouched(app.session.mailbox.account(m.account), m)
+    !in_junk(app, m) && !app.ui.download_pictures && contact_sender(app, m) && !vouched(app.session.mailbox.receiver(m.account), m)
 }
 
 /// The account `m` is in now, when its server stores every message encrypted: that server is asked for
@@ -375,7 +389,11 @@ pub fn available(app: &MailApp, m: &Message) -> bool {
 /// well: the host only looks for what it kept.
 fn ask(app: &MailApp, message: Id, url: String, keep: bool, now: f64) -> Option<Answer> {
     let m = app.session.mailbox.messages.get(&message)?;
-    let Some(account) = by_server(app, m) else { return Some(Answer::Direct(app.services.pictures.as_ref()?(url, keep))) };
+    let Some(account) = by_server(app, m) else {
+        let plain = app.remote_pictures.plain.contains(&(message, Arc::from(url.as_str())));
+        let host = if plain { &app.services.pictures_unencrypted } else { &app.services.pictures };
+        return Some(Answer::Direct(host.as_ref()?(url, keep)));
+    };
     let (session, bearer) = account.jmap.as_ref().map(|server| (server.session.clone(), server.bearer)).unwrap_or_default();
     // (None at hand: the host may have the picture from before, and says what is missing otherwise.)
     let secret = app.jmap_secret(account.id).unwrap_or_default();
@@ -388,9 +406,9 @@ fn ask(app: &MailApp, message: Id, url: String, keep: bool, now: f64) -> Option<
         app.remote_pictures.busy.get(&of).filter(|until| still_busy(**until, now)).map(|_| NoPicture::Busy(None))
     };
     let asked = hold.is_none().then(|| secret.clone());
-    let job = JmapPictureJob { email: account.email.clone(), session, bearer, secret, url, keep, hold };
+    let job = JmapPictureJob { email: account.email.clone(), session, bearer, secret: secret.into(), url, keep, hold };
     let answer = app.services.jmap_pictures.as_ref()?(job);
-    Some(Answer::Server(FromServer { answer, of, secret: asked }))
+    Some(Answer::Server(FromServer { answer, of, secret: asked, signer: app.signer(account.id) }))
 }
 
 /// Whether a server left alone until `until` still is. (One further off than it can have asked for is of a clock that
@@ -401,15 +419,15 @@ fn still_busy(until: f64, now: f64) -> bool {
 
 /// What an account's server said of it when asked for a picture. A credential turned down for the session is so
 /// for everything the account does, as for a run ([`MailApp::jmap_secret_refused`]), unless the owner has
-/// given another since. What it answers to the picture's own request, a sender may have had a hand in: that holds
-/// this account's pictures and nothing else.
+/// given another since, or changed how the account signs in. What it answers to the picture's own request, a
+/// sender may have had a hand in: that holds this account's pictures and nothing else.
 fn heed(app: &mut MailApp, from: FromServer, why: &NoPicture, now: f64) {
     let Some(secret) = from.secret else { return };
     let (opening, account, _) = from.of;
-    let current = opening == app.session.openings() && app.jmap_secret(account).as_ref() == Some(&secret);
+    let current = opening == app.session.openings() && app.jmap_secret(account).as_ref() == Some(&secret) && app.signer(account) == from.signer;
     match why {
         NoPicture::Refused if current && !app.jmap_refused.contains(&account) => {
-            app.jmap_secret_refused(account);
+            app.jmap_secret_refused(account, Some(&secret));
             app.say_turned_down(account);
         }
         NoPicture::Denied if current => {
@@ -444,7 +462,7 @@ pub fn access(app: &MailApp, m: &Message) -> Access {
     let trusted = !in_junk(app, m)
         && (app.ui.download_pictures
             || remembered_and_vouched(app, m)
-            || (contact_sender(app, m) && vouched(app.session.mailbox.account(m.account), m)));
+            || (contact_sender(app, m) && vouched(app.session.mailbox.receiver(m.account), m)));
     if trusted || app.remote_pictures.asked.contains(&mark(m)) { Access::Allowed } else { Access::Blocked }
 }
 
@@ -467,6 +485,8 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         // What is on its way was asked for before: it is not waited for, and not kept.
         state.leave_flying();
         state.waiting.clear();
+        state.plain.clear();
+        state.no_https.clear();
         state.spent.clear();
         Pictures::of(ctx).lock().unwrap_or_else(|e| e.into_inner()).forget_remote();
         ctx.request_repaint();
@@ -479,6 +499,12 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
             Ok(Ok(bytes)) => Ok(bytes),
             Ok(Err(why)) => {
                 let said = why.clone().words();
+                if said == NO_HTTPS && matches!(flight.answer, Answer::Direct(_)) && is_plain(&flight.url) {
+                    if state.no_https.len() >= MAX_NO_HTTPS {
+                        state.no_https.clear();
+                    }
+                    state.no_https.insert(flight.url.clone());
+                }
                 // (Why may name the server: not for what an Encrypted message opened to.)
                 if flight.keep {
                     log::debug!("a picture was not downloaded: {}", said.chars().take(200).collect::<String>());
@@ -562,12 +588,35 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
             let keep = !opened && app.session.decrypted_authenticated(message).is_none();
             let Some(answer) = ask(app, message, url.to_string(), keep, now) else { continue };
             app.remote_pictures.spend(message, 1, 0);
+            // (A yes to plain http is for the one time.)
+            app.remote_pictures.plain.remove(&(message, url.clone()));
             app.remote_pictures.flying.push(Flight { message, url, answer, since: now, keep });
         }
     }
     if !app.remote_pictures.flying.is_empty() {
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }
+}
+
+/// What the host says of a picture whose address is an `http://` one and whose server has no `https`
+/// (the desktop's `mailcraft_net::pictures::PictureError::NoHttps`, in these words: a test there
+/// holds the two together).
+pub const NO_HTTPS: &str = "its server couldn't be reached over an encrypted connection";
+/// Most addresses remembered as such: past it they are asked for anew.
+const MAX_NO_HTTPS: usize = 4_096;
+
+/// Whether the message gave this address as an `http://` one.
+fn is_plain(url: &str) -> bool {
+    url.trim_start().get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("http://"))
+}
+
+/// Whether `m`'s pictures may be offered by plain `http`: a host for it, downloading them itself, and
+/// not what an Encrypted message opened to, whose addresses stay off the open network.
+fn plain_possible(app: &MailApp, m: &Message) -> bool {
+    app.services.pictures_unencrypted.is_some()
+        && by_server(app, m).is_none()
+        && app.session.decrypted_authenticated(m.id).is_none()
+        && access(app, m) == Access::Allowed
 }
 
 /// `m` is on screen and may show its pictures: note which of them are still to come, so that
@@ -586,10 +635,21 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
     // and so asked for once more, below.
     if let Some(at) = app.remote_pictures.retry.iter().position(|id| *id == m.id) {
         app.remote_pictures.retry.swap_remove(at);
+        let plain = app.remote_pictures.retry_plain.iter().position(|id| *id == m.id);
+        if let Some(at) = plain {
+            app.remote_pictures.retry_plain.swap_remove(at);
+        }
         let mut again = 0;
         for url in &doc.remote {
+            if plain.is_some() && !app.remote_pictures.no_https.contains(url) {
+                continue;
+            }
             if pictures.forget_failure(url) {
                 again += 1;
+                app.remote_pictures.no_https.remove(url);
+                if plain.is_some() {
+                    app.remote_pictures.plain.insert((m.id, url.clone()));
+                }
                 // (Not for what an Encrypted message opened to: the host's cache is not touched.)
                 if let Some(kept) = app.services.picture_cache.as_ref().filter(|_| !opened) {
                     kept.forget(url);
@@ -603,7 +663,10 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
     for url in &doc.remote {
         match pictures.remote(url, frame) {
             Some(Remote::Ready(_)) => progress.ready += 1,
-            Some(Remote::Failed(_)) => progress.failed += 1,
+            Some(Remote::Failed(_)) => {
+                progress.failed += 1;
+                progress.failed_plain += usize::from(state.no_https.contains(url));
+            }
             None if state.flying.iter().any(|flight| flight.url == *url) => progress.waiting += 1,
             None if out => progress.left_out += 1,
             None => {
@@ -708,6 +771,20 @@ pub fn line(app: &mut MailApp, ui: &mut Ui, m: &Message, doc: &Doc, access: Acce
                     if again.clicked() && !(opened.is_some() && app.driven) {
                         let _ = app.run("ui.retryPictures", json!({"message": m.id}));
                     }
+                    // By plain http, for those https didn't bring: it asks first.
+                    if progress.failed_plain > 0 && plain_possible(app, m) {
+                        let plain = action(
+                            ui,
+                            tl!("Download without encryption…").to_string(),
+                            tl!("The sender's server doesn't seem to offer these pictures over an encrypted connection. It asks first."),
+                        );
+                        if place == Place::Pane {
+                            app.hit.add("downloadPicturesUnencrypted", m.id, plain.rect);
+                        }
+                        if plain.clicked() {
+                            let _ = app.run("ui.downloadPicturesUnencrypted", json!({"message": m.id}));
+                        }
+                    }
                     return;
                 }
                 _ => return,
@@ -742,7 +819,7 @@ pub fn line(app: &mut MailApp, ui: &mut Ui, m: &Message, doc: &Doc, access: Acce
             // message, so it is not offered there. Where the server doesn't vouch for the address the option is shown greyed out
             // with the reason, and the domain's is left out (#1347).
             let Some(from) = sender(&m.from.email).filter(|_| opened.is_none() && !in_junk(app, m)) else { return };
-            if !vouched(app.session.mailbox.account(m.account), m) {
+            if !vouched(app.session.mailbox.receiver(m.account), m) {
                 // The bar already says a remembered sender is asked first: nothing more to say.
                 if sender_remembered(&app.ui, &m.from.email) || domain_remembered(&app.ui, &m.from.email) {
                     return;
@@ -943,6 +1020,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
             Ok(json!({"value": on}))
         }
         "ui.retryPictures" => retry(app, p),
+        "ui.downloadPicturesUnencrypted" => unencrypted(app, p),
         "ui.clearPictureCache" => clear(app),
         // The other commands of a message that is being read: its selected text, and the
         // meeting it carries.
@@ -981,6 +1059,24 @@ fn retry(app: &mut MailApp, p: &Value) -> Result<Value, String> {
         return Err(tl!("This build can't download pictures").to_string());
     }
     let waiting = &mut app.remote_pictures.retry;
+    if !waiting.contains(&m.id) {
+        if waiting.len() >= MAX_RETRIES {
+            waiting.remove(0);
+        }
+        waiting.push(m.id);
+    }
+    Ok(json!({"message": m.id}))
+}
+
+/// "Download without encryption": those of this message's pictures that `https` didn't bring are
+/// asked for by plain `http`, once.
+fn unencrypted(app: &mut MailApp, p: &Value) -> Result<Value, String> {
+    let m = subject(app, p)?;
+    if !plain_possible(app, &m) {
+        return Err(tl!("This message's pictures are downloaded over an encrypted connection only").to_string());
+    }
+    retry(app, &json!({"message": m.id}))?;
+    let waiting = &mut app.remote_pictures.retry_plain;
     if !waiting.contains(&m.id) {
         if waiting.len() >= MAX_RETRIES {
             waiting.remove(0);

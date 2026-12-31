@@ -62,18 +62,6 @@ impl UnpushedCache {
 }
 
 impl Session {
-    /// Whether the last look for a message whose rules wait found none ([`Session::note_rules_idle`])
-    /// and the mailbox is as it was then, within [`LONGEST_KEPT_SECS`]: the walks over every message
-    /// that look for one are skipped.
-    pub(crate) fn rules_known_idle(&self) -> bool {
-        self.rules_idle_at.is_some_and(|(was, at)| was == self.scan_stamp() && (0..LONGEST_KEPT_SECS).contains(&self.now().saturating_sub(at)))
-    }
-
-    /// A look for a message whose rules wait is done: `idle` when it found none.
-    pub(crate) fn note_rules_idle(&mut self, idle: bool) {
-        self.rules_idle_at = idle.then(|| (self.scan_stamp(), self.now()));
-    }
-
     /// What the mailbox is now, for [`UnpushedCache`].
     fn scan_stamp(&self) -> Stamp {
         Stamp {

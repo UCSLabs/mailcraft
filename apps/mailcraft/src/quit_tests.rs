@@ -253,3 +253,35 @@ fn minimizing_without_a_close_request_is_left_to_the_desktop() {
     let (_, commands) = tray_frame(&Context::default(), &mut app, false, true);
     assert!(commands.is_empty());
 }
+
+/// A host that is removing until it is let go.
+struct Removing(std::sync::Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>);
+
+impl mailcraft_ui_egui::data_removal::DataWipe for Removing {
+    fn erase(&self, _: Option<&std::path::Path>) -> mailcraft_ui_egui::data_removal::WipeReport {
+        let (open, wake) = &*self.0;
+        let _ = wake.wait_timeout_while(open.lock().unwrap_or_else(|e| e.into_inner()), std::time::Duration::from_secs(10), |open| !*open);
+        Default::default()
+    }
+}
+
+#[test]
+fn a_close_while_the_data_is_removed_neither_hides_nor_quits_but_brings_the_window_forward() {
+    let gate: std::sync::Arc<(std::sync::Mutex<bool>, std::sync::Condvar)> = Default::default();
+    let mut app = app();
+    app.ui.close_to_tray = true;
+    app.services.data_wipe = Some(Box::new(Removing(gate.clone())));
+    app.run("ui.removeAllData", json!({"confirmed": true})).unwrap();
+    assert!(app.removing_data());
+    let ctx = Context::default();
+    // The close, and the notice's own hide that follows a first one.
+    for _ in 0..2 {
+        let (quit, commands) = tray_frame(&ctx, &mut app, true, true);
+        assert!(!quit);
+        assert!(!commands.contains(&ViewportCommand::Visible(false)), "hid to the tray while the data goes: {commands:?}");
+        assert!(commands.contains(&ViewportCommand::CancelClose) && commands.contains(&ViewportCommand::Focus), "{commands:?}");
+    }
+    assert!(app.removing_data());
+    *gate.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    gate.1.notify_all();
+}

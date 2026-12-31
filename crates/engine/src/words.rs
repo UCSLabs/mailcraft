@@ -21,7 +21,8 @@
 //!   longer has is taken out.
 //! - **The file** is a header and a log of records, each with its length and a checksum, written
 //!   as the index changes (appended; [`Index::flush`]): the words not yet in it, the messages
-//!   read (each a list of word numbers and the parts they are in), and the messages taken out.
+//!   read (each a list of word numbers and the parts they are in), the messages taken out, and
+//!   the slots failed inserts used up (as `SLOTS` records).
 //!   When what was taken out outweighs what is left, an account is removed, or mail is found
 //!   gone that went while the file was closed (removed where no index is kept, as by
 //!   `mailcraft-cli`), the file is written again whole without it ([`Index::compact`]), to a
@@ -42,6 +43,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 
+use mailcraft_model::chunk_follower::{ChangedChunk, ChunkFollower};
 use mailcraft_model::shown::ShownBudget;
 use mailcraft_model::{Id, Mailbox, Message, words};
 
@@ -73,6 +75,20 @@ const POSTINGS: u8 = 5;
 
 /// Records of a whole file written again are at most about this large.
 const CHUNK: usize = 1 << 20;
+
+/// Minimum delta words before merging `extra` into the sorted `order` array during bulk inserts.
+const MERGE_EXTRA: usize = 16_384;
+
+/// Minimum words with overflow postings before packing `overflow` back into the flat `slab`.
+const PACK_OVERFLOW_WORDS: usize = 65_536;
+
+/// Minimum pending overflow bytes before packing `overflow` back into the flat `slab`.
+const PACK_OVERFLOW_BYTES: usize = 8 << 20;
+
+// Compile-time bounds: concatenated UTF-8 words fit in `u32` byte offsets (`word_ends`), and any
+// single word's gap-encoded postings (at most 5 varint bytes + 1 mask byte per slot) fit in `u32`.
+const _: () = assert!((MAX_WORDS as u64) * (words::MAX_WORD as u64) * 4 <= u32::MAX as u64);
+const _: () = assert!((MAX_SLOTS as u64) * 6 <= u32::MAX as u64);
 
 // ---- numbers ----
 
@@ -203,19 +219,13 @@ pub(crate) fn sha256(bytes: &[u8]) -> [u8; 32] {
     out
 }
 
-/// The text of a message's body the index reads, what the reading pane shows of it
-/// ([`Message::shown_text`]): `None` when its text or its HTML is kept on disk and must be read
-/// from there first ([`body_text`]).
-pub fn body_in_memory(m: &Message) -> Option<std::borrow::Cow<'_, str>> {
-    (!body_on_disk(m)).then(|| m.shown_text())
-}
-
-/// Whether some of what [`body_in_memory`] reads is kept on disk.
+/// Whether some of what [`body_text`] reads is kept on disk and not in memory.
 pub fn body_on_disk(m: &Message) -> bool {
     text_kept(m) || html_kept(m)
 }
 
-/// [`body_in_memory`], its text and HTML read with `read` from where they are kept when they
+/// The text of a message's body the index reads, what the reading pane shows of it
+/// ([`Message::shown_text`]), its text and HTML read with `read` from where they are kept when they
 /// aren't in memory (a text that can't be read is taken to be empty, and so is the body when its
 /// HTML can't be: never its text part instead, which the pane may not show).
 pub fn body_text(m: &Message, read: &dyn Fn(&mailcraft_model::ContentRef) -> Option<Vec<u8>>) -> String {
@@ -344,8 +354,47 @@ impl Bits {
 
 // ---- the index ----
 
+/// Decode gap-encoded `(slot, mask)` entries starting from `*slot`, calling `f` for each entry.
+/// Returns `false` if the bytes are malformed or overflow `u32`.
+fn decode_postings(bytes: &[u8], slot: &mut Option<u32>, f: &mut impl FnMut(u32, u8)) -> bool {
+    let mut at = 0;
+    while at < bytes.len() {
+        let (Some(gap), Some(mask)) = (varint(bytes, &mut at), byte_at(bytes, &mut at)) else { return false };
+        let next = match *slot {
+            None => u32::try_from(gap).ok(),
+            Some(s) => u32::try_from(gap).ok().and_then(|g| s.checked_add(g)),
+        };
+        let Some(next) = next else { return false };
+        *slot = Some(next);
+        f(next, mask);
+    }
+    true
+}
+
+/// Validate postings read from a file without copying them: strictly increasing slots below
+/// `slots`, masks of known parts. Returns the last slot (`None` if empty).
+fn validate_postings(bytes: &[u8], slots: usize) -> Option<Option<u32>> {
+    let mut last: Option<u32> = None;
+    let mut at = 0;
+    while at < bytes.len() {
+        let gap = u32::try_from(varint(bytes, &mut at)?).ok()?;
+        let mask = byte_at(bytes, &mut at)?;
+        let slot = match last {
+            None => gap,
+            Some(prev) if gap > 0 => prev.checked_add(gap)?,
+            Some(_) => return None,
+        };
+        if slot as usize >= slots || mask == 0 || mask & !words::ALL != 0 {
+            return None;
+        }
+        last = Some(slot);
+    }
+    Some(last)
+}
+
 /// The messages that hold one word, in order of slot: each as the distance from the one before
-/// and the parts of the message the word is in.
+/// and the parts of the message the word is in. Used for sparse overflow appends and as a scratch
+/// buffer during compaction.
 #[derive(Clone, Debug, Default)]
 struct Postings {
     bytes: Vec<u8>,
@@ -364,43 +413,48 @@ impl Postings {
         self.last = Some(slot);
         true
     }
+}
 
-    /// Each slot and its mask; stops at the first thing that doesn't read.
-    fn each(&self, mut f: impl FnMut(u32, u8)) {
-        let mut at = 0;
-        let mut slot: Option<u32> = None;
-        while at < self.bytes.len() {
-            let (Some(gap), Some(mask)) = (varint(&self.bytes, &mut at), byte_at(&self.bytes, &mut at)) else { return };
-            let next = match slot {
-                None => u32::try_from(gap).ok(),
-                Some(s) => u32::try_from(gap).ok().and_then(|g| s.checked_add(g)),
-            };
-            let Some(next) = next else { return };
-            slot = Some(next);
-            f(next, mask);
-        }
+/// Append `bytes` to `buf` using fallible reservation, falling back to exact capacity so growth
+/// near `isize::MAX` (e.g., 32-bit targets) does not abort by doubling capacity.
+fn try_extend_bytes(buf: &mut Vec<u8>, bytes: &[u8]) -> bool {
+    if buf.try_reserve(bytes.len()).is_err() && buf.try_reserve_exact(bytes.len()).is_err() {
+        return false;
     }
+    buf.extend_from_slice(bytes);
+    true
+}
 
-    /// Postings read from a file, checked: slots rising and below `slots`, masks of known parts.
-    fn read(bytes: &[u8], slots: usize) -> Option<Postings> {
-        let mut out = Postings::default();
-        let mut at = 0;
-        while at < bytes.len() {
-            let gap = u32::try_from(varint(bytes, &mut at)?).ok()?;
-            let mask = byte_at(bytes, &mut at)?;
-            let slot = match out.last {
-                None => gap,
-                Some(last) if gap > 0 => last.checked_add(gap)?,
-                Some(_) => return None,
-            };
-            if slot as usize >= slots || mask == 0 || mask & !words::ALL != 0 {
-                return None;
-            }
-            out.last = Some(slot);
-        }
-        out.bytes = bytes.to_vec();
-        Some(out)
+/// Append `s` to `buf` using fallible reservation, falling back to exact capacity so growth near
+/// `isize::MAX` (e.g., 32-bit targets) does not abort by doubling capacity.
+fn try_push_str(buf: &mut String, s: &str) -> bool {
+    if buf.try_reserve(s.len()).is_err() && buf.try_reserve_exact(s.len()).is_err() {
+        return false;
     }
+    buf.push_str(s);
+    true
+}
+
+/// Result of appending a word to the vocabulary arena.
+enum PushWord {
+    Added(u32),
+    /// Vocabulary limit (`MAX_WORDS`) or `u32` offset bound reached.
+    Full,
+    /// Arena reservation failed under memory pressure.
+    OutOfMemory,
+}
+
+/// Location and last slot of one word's postings inside [`Index::slab`].
+#[derive(Clone, Copy, Debug)]
+struct SlabSlice {
+    start: usize,
+    len: u32,
+    /// Last slot stored in `slab[start..start + len]`, or `u32::MAX` if empty.
+    last: u32,
+}
+
+impl SlabSlice {
+    const EMPTY: SlabSlice = SlabSlice { start: 0, len: 0, last: u32::MAX };
 }
 
 #[derive(Clone, Debug)]
@@ -415,11 +469,29 @@ struct Slot {
 }
 
 /// The word index of one mailbox (see the module's documentation).
+///
+/// Words and their postings are stored in flat arenas (`word_bytes`/`word_ends` and
+/// `slab`/`slab_ranges`) with small delta maps (`extra` and `overflow`) for incremental inserts
+/// since the last open, merge, or compaction. This avoids per-word heap allocations while keeping
+/// the on-disk format unchanged.
 #[derive(Debug, Default)]
 pub struct Index {
-    /// Each word, by its number.
-    lookup: BTreeMap<Box<str>, u32>,
-    postings: Vec<Postings>,
+    /// Concatenated UTF-8 bytes of all words, in word-number order.
+    word_bytes: String,
+    /// Cumulative end byte offsets into `word_bytes`, one per word number.
+    word_ends: Vec<u32>,
+    /// Word numbers sorted lexicographically by [`Index::word`].
+    order: Vec<u32>,
+    /// Words inserted since the last `open`, merge, or `compact`.
+    extra: BTreeMap<Box<str>, u32>,
+    /// Flat contiguous postings bytes for words read from disk or packed in memory.
+    slab: Vec<u8>,
+    /// Per-word slice metadata into `slab`, indexed by word number.
+    slab_ranges: Vec<SlabSlice>,
+    /// Sparse postings appended to a word after it was placed in `slab`.
+    overflow: HashMap<u32, Postings>,
+    /// Total encoded bytes currently held across `overflow`.
+    overflow_bytes: usize,
     slots: Vec<Slot>,
     by_id: HashMap<Id, u32>,
     dead: usize,
@@ -428,12 +500,18 @@ pub struct Index {
     /// How long the file is as far as it was read or written whole; anything after it is cut off
     /// before the next record goes on.
     file_len: u64,
-    /// Words numbered since the file was last written to, to go in before the records that use them.
-    new_words: Vec<Box<str>>,
+    /// First word number not yet written to the file.
+    new_words_from: u32,
     /// Records waiting to be written.
     pending: Vec<u8>,
     /// Writing to the file failed: the index goes on in memory only.
     broken: bool,
+    /// Forces word arena allocation failure in unit tests.
+    #[cfg(test)]
+    fail_word_alloc: bool,
+    /// Forces a posting to fail in unit tests, once this many more have gone in.
+    #[cfg(test)]
+    fail_posting_after: Option<usize>,
 }
 
 impl Index {
@@ -446,10 +524,15 @@ impl Index {
     /// error says why the file can't be used (damaged, another version, too large), and it is
     /// for the caller to throw it away.
     pub fn open(file: &Path) -> Result<Index, String> {
+        Self::open_while(file, &|| true)?.ok_or_else(|| "reading the index was cancelled".into())
+    }
+
+    /// A cancelled read has no result. Only an error describes an unusable file.
+    fn open_while(file: &Path, active: &impl Fn() -> bool) -> Result<Option<Index>, String> {
         let mut index = Index::new(Some(file.to_path_buf()));
         let f = match std::fs::File::open(file) {
             Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(index),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(active().then_some(index)),
             Err(e) => return Err(format!("it can't be read ({e})")),
         };
         let len = f.metadata().map_err(|e| format!("it can't be read ({e})"))?.len();
@@ -457,15 +540,17 @@ impl Index {
             return Err("it is larger than an index is ever written".into());
         }
         let mut r = std::io::BufReader::with_capacity(1 << 20, f);
-        index.read_from(&mut r, len)?;
-        Ok(index)
+        Ok(index.read_from(&mut r, len, active)?.then_some(index))
     }
 
-    fn read_from(&mut self, r: &mut impl std::io::Read, len: u64) -> Result<(), String> {
+    fn read_from(&mut self, r: &mut impl std::io::Read, len: u64, active: &impl Fn() -> bool) -> Result<bool, String> {
+        if !active() {
+            return Ok(false);
+        }
         let mut head = [0u8; HEADER_LEN as usize];
         if len < HEADER_LEN || r.read_exact(&mut head).is_err() {
             // An empty file (created, then stopped before the header): nothing in it.
-            return if len == 0 { Ok(()) } else { Err("it is cut short".into()) };
+            return if len == 0 { Ok(true) } else { Err("it is cut short".into()) };
         }
         if head.get(..8) != Some(MAGIC.as_slice()) {
             return Err("it isn't a word index".into());
@@ -478,6 +563,9 @@ impl Index {
         let mut frame = [0u8; 5];
         let mut payload = Vec::new();
         loop {
+            if !active() {
+                return Ok(false);
+            }
             if len - at < FRAME {
                 // Nothing more, or a record cut short at its start.
                 break;
@@ -504,7 +592,210 @@ impl Index {
             at += FRAME + u64::from(size);
         }
         self.file_len = at;
-        Ok(())
+        let count = self.word_ends.len();
+        let mut order: Vec<u32> = (0..count as u32).collect();
+        if !order.windows(2).all(|w| match (w.first(), w.get(1)) {
+            (Some(&a), Some(&b)) => self.word(a) < self.word(b),
+            _ => true,
+        }) {
+            order.sort_unstable_by(|&a, &b| self.word(a).cmp(self.word(b)));
+            if order.windows(2).any(|w| match (w.first(), w.get(1)) {
+                (Some(&a), Some(&b)) => self.word(a) == self.word(b),
+                _ => false,
+            }) {
+                return Err("a record doesn't read".into());
+            }
+        }
+        self.order = order;
+        self.new_words_from = count as u32;
+        self.pack_in_memory();
+        Ok(active())
+    }
+
+    fn word(&self, id: u32) -> &str {
+        let idx = id as usize;
+        let Some(&end) = self.word_ends.get(idx) else { return "" };
+        let start = if idx == 0 { 0 } else { self.word_ends.get(idx - 1).copied().unwrap_or(end) };
+        self.word_bytes.get(start as usize..end as usize).unwrap_or("")
+    }
+
+    fn push_word(&mut self, word: &str) -> PushWord {
+        #[cfg(test)]
+        if self.fail_word_alloc {
+            return PushWord::OutOfMemory;
+        }
+        if self.word_ends.len() >= MAX_WORDS {
+            return PushWord::Full;
+        }
+        let Ok(id) = u32::try_from(self.word_ends.len()) else {
+            return PushWord::Full;
+        };
+        let Some(new_end) = self.word_bytes.len().checked_add(word.len()).and_then(|e| u32::try_from(e).ok()) else {
+            return PushWord::Full;
+        };
+        if self.word_ends.try_reserve(1).is_err() || self.slab_ranges.try_reserve(1).is_err() || !try_push_str(&mut self.word_bytes, word) {
+            return PushWord::OutOfMemory;
+        }
+        self.word_ends.push(new_end);
+        self.slab_ranges.push(SlabSlice::EMPTY);
+        PushWord::Added(id)
+    }
+
+    fn lookup_word(&self, word: &str) -> Option<u32> {
+        if let Ok(pos) = self.order.binary_search_by(|&id| self.word(id).cmp(word)) {
+            return self.order.get(pos).copied();
+        }
+        self.extra.get(word).copied()
+    }
+
+    fn push_posting(&mut self, word_id: u32, slot: u32, mask: u8) -> bool {
+        #[cfg(test)]
+        if let Some(left) = &mut self.fail_posting_after {
+            let Some(fewer) = left.checked_sub(1) else { return false };
+            *left = fewer;
+        }
+        let Some(range) = self.slab_ranges.get(word_id as usize) else { return false };
+        match self.overflow.entry(word_id) {
+            std::collections::hash_map::Entry::Occupied(mut o) => {
+                let p = o.get_mut();
+                let before = p.bytes.len();
+                if !p.push(slot, mask) {
+                    return false;
+                }
+                self.overflow_bytes = self.overflow_bytes.saturating_add(p.bytes.len().saturating_sub(before));
+                true
+            }
+            std::collections::hash_map::Entry::Vacant(v) => {
+                let mut p = Postings { bytes: Vec::new(), last: (range.last != u32::MAX).then_some(range.last) };
+                if !p.push(slot, mask) {
+                    return false;
+                }
+                self.overflow_bytes = self.overflow_bytes.saturating_add(p.bytes.len());
+                v.insert(p);
+                true
+            }
+        }
+    }
+
+    fn each_posting(&self, word_id: u32, mut f: impl FnMut(u32, u8)) {
+        let Some(range) = self.slab_ranges.get(word_id as usize) else { return };
+        let mut slot: Option<u32> = None;
+        if range.len > 0 {
+            let Some(end) = range.start.checked_add(range.len as usize) else { return };
+            let Some(bytes) = self.slab.get(range.start..end) else { return };
+            if !decode_postings(bytes, &mut slot, &mut f) {
+                return;
+            }
+        }
+        if let Some(ov) = self.overflow.get(&word_id) {
+            let _ = decode_postings(&ov.bytes, &mut slot, &mut f);
+        }
+    }
+
+    fn should_merge_extra(&self) -> bool {
+        self.extra.len() >= MERGE_EXTRA && self.extra.len().saturating_mul(4) >= self.order.len()
+    }
+
+    fn should_pack_postings(&self) -> bool {
+        self.overflow.len() >= PACK_OVERFLOW_WORDS
+            && self.overflow_bytes >= PACK_OVERFLOW_BYTES
+            && self.overflow_bytes.saturating_mul(2) >= self.slab.len()
+    }
+
+    /// Merge the sorted delta `extra` into the sorted base `order` in linear time.
+    fn merge_extra(&mut self) {
+        if self.extra.is_empty() {
+            return;
+        }
+        let extra = std::mem::take(&mut self.extra);
+        let old = std::mem::take(&mut self.order);
+        let mut merged = Vec::with_capacity(old.len().saturating_add(extra.len()));
+        let mut a = old.into_iter().peekable();
+        let mut b = extra.into_iter().peekable();
+        while let (Some(&id_a), Some((w_b, _))) = (a.peek(), b.peek()) {
+            if self.word(id_a) <= w_b.as_ref() {
+                merged.push(id_a);
+                let _ = a.next();
+            } else if let Some((_, id_b)) = b.next() {
+                merged.push(id_b);
+            }
+        }
+        merged.extend(a);
+        merged.extend(b.map(|(_, id)| id));
+        self.order = merged;
+    }
+
+    /// Pack sparse `overflow` postings back into the flat contiguous `slab`.
+    fn pack_postings(&mut self) {
+        if self.overflow.is_empty() {
+            return;
+        }
+        let extra_bytes = self.overflow.values().try_fold(0usize, |acc, p| acc.checked_add(p.bytes.len()));
+        let Some(total) = extra_bytes.and_then(|e| self.slab.len().checked_add(e)) else { return };
+        let mut new_slab = Vec::new();
+        if new_slab.try_reserve_exact(total).is_err() {
+            return;
+        }
+        let mut remaining: HashMap<u32, Postings> = HashMap::new();
+        let mut remaining_bytes = 0usize;
+        for (idx, range) in self.slab_ranges.iter_mut().enumerate() {
+            let Ok(id) = u32::try_from(idx) else { break };
+            let old_end = range.start.saturating_add(range.len as usize);
+            let old_slice = if range.len > 0 { self.slab.get(range.start..old_end).unwrap_or(&[]) } else { &[] };
+            let new_start = new_slab.len();
+            new_slab.extend_from_slice(old_slice);
+            if let Some(ov) = self.overflow.get(&id) {
+                let combined_len = old_slice.len().checked_add(ov.bytes.len()).and_then(|n| u32::try_from(n).ok());
+                if let Some(len) = combined_len {
+                    new_slab.extend_from_slice(&ov.bytes);
+                    range.last = ov.last.unwrap_or(u32::MAX);
+                    range.start = new_start;
+                    range.len = len;
+                } else {
+                    remaining_bytes = remaining_bytes.saturating_add(ov.bytes.len());
+                    remaining.insert(id, ov.clone());
+                    range.start = new_start;
+                }
+            } else {
+                range.start = new_start;
+            }
+        }
+        self.slab = new_slab;
+        self.overflow = remaining;
+        self.overflow_bytes = remaining_bytes;
+    }
+
+    fn shrink_arenas(&mut self) {
+        self.word_bytes.shrink_to_fit();
+        self.word_ends.shrink_to_fit();
+        self.order.shrink_to_fit();
+        self.slab.shrink_to_fit();
+        self.slab_ranges.shrink_to_fit();
+        self.slots.shrink_to_fit();
+        self.by_id.shrink_to_fit();
+    }
+
+    fn pack_in_memory(&mut self) {
+        self.merge_extra();
+        self.pack_postings();
+        self.shrink_arenas();
+    }
+
+    /// Pack deltas at the end of a background build only for an initial build or when the delta
+    /// has grown enough to justify copying the existing base arena.
+    fn finish_build(&mut self) {
+        let mut changed = false;
+        if !self.extra.is_empty() && (self.order.is_empty() || self.should_merge_extra()) {
+            self.merge_extra();
+            changed = true;
+        }
+        if !self.overflow.is_empty() && (self.slab.is_empty() || self.should_pack_postings()) {
+            self.pack_postings();
+            changed = true;
+        }
+        if changed {
+            self.shrink_arenas();
+        }
     }
 
     /// Take in one record read back from the file.
@@ -518,14 +809,12 @@ impl Index {
                     let end = at.checked_add(len)?;
                     let word = std::str::from_utf8(p.get(at..end)?).ok()?;
                     at = end;
-                    if word.is_empty() || word.chars().count() > words::MAX_WORD || self.lookup.len() >= MAX_WORDS {
+                    if word.is_empty() || word.chars().count() > words::MAX_WORD {
                         return None;
                     }
-                    let id = u32::try_from(self.postings.len()).ok()?;
-                    if self.lookup.insert(word.into(), id).is_some() {
+                    if !matches!(self.push_word(word), PushWord::Added(_)) {
                         return None;
                     }
-                    self.postings.push(Postings::default());
                 }
             }
             DOC => {
@@ -537,9 +826,9 @@ impl Index {
                 }
                 let slot = u32::try_from(self.slots.len()).ok()?;
                 for _ in 0..n {
-                    let word = usize::try_from(varint(p, &mut at)?).ok()?;
+                    let word = u32::try_from(varint(p, &mut at)?).ok()?;
                     let mask = byte_at(p, &mut at)?;
-                    if mask == 0 || mask & !words::ALL != 0 || !self.postings.get_mut(word)?.push(slot, mask) {
+                    if mask == 0 || mask & !words::ALL != 0 || !self.push_posting(word, slot, mask) {
                         return None;
                     }
                 }
@@ -575,16 +864,25 @@ impl Index {
             POSTINGS => {
                 let n = varint(p, &mut at)?;
                 for _ in 0..n {
-                    let word = usize::try_from(varint(p, &mut at)?).ok()?;
+                    let word = u32::try_from(varint(p, &mut at)?).ok()?;
                     let len = usize::try_from(varint(p, &mut at)?).ok()?;
                     let end = at.checked_add(len)?;
-                    let read = Postings::read(p.get(at..end)?, self.slots.len())?;
+                    let slice = p.get(at..end)?;
+                    let last = validate_postings(slice, self.slots.len())?;
                     at = end;
-                    let target = self.postings.get_mut(word)?;
-                    if target.last.is_some() {
+                    let target = self.slab_ranges.get(word as usize)?;
+                    if target.last != u32::MAX || self.overflow.contains_key(&word) {
                         return None;
                     }
-                    *target = read;
+                    let start = self.slab.len();
+                    let len_u32 = u32::try_from(slice.len()).ok()?;
+                    let _ = start.checked_add(len_u32 as usize)?;
+                    if !try_extend_bytes(&mut self.slab, slice) {
+                        return None;
+                    }
+                    if let Some(target) = self.slab_ranges.get_mut(word as usize) {
+                        *target = SlabSlice { start, len: len_u32, last: last.unwrap_or(u32::MAX) };
+                    }
                 }
             }
             _ => return None,
@@ -635,7 +933,7 @@ impl Index {
 
     /// How many different words it holds.
     pub fn word_count(&self) -> usize {
-        self.lookup.len()
+        self.word_ends.len()
     }
 
     /// Whether message `id` is in it as `fp` says it is now.
@@ -674,17 +972,28 @@ impl Index {
         let mut out: Option<Bits> = None;
         for w in wanted {
             let mut bits = Bits::new(n);
-            for (word, id) in self.lookup.range::<str, _>((std::ops::Bound::Included(w.as_str()), std::ops::Bound::Unbounded)) {
-                if !word.starts_with(w.as_str()) {
-                    break;
-                }
-                if let Some(p) = self.postings.get(*id as usize) {
-                    p.each(|slot, mask| {
+            let start = self.order.partition_point(|&id| self.word(id) < w.as_str());
+            if let Some(tail) = self.order.get(start..) {
+                for &id in tail {
+                    if !self.word(id).starts_with(w.as_str()) {
+                        break;
+                    }
+                    self.each_posting(id, |slot, mask| {
                         if mask & fields != 0 {
                             bits.set(slot);
                         }
                     });
                 }
+            }
+            for (word, &id) in self.extra.range::<str, _>((std::ops::Bound::Included(w.as_str()), std::ops::Bound::Unbounded)) {
+                if !word.starts_with(w.as_str()) {
+                    break;
+                }
+                self.each_posting(id, |slot, mask| {
+                    if mask & fields != 0 {
+                        bits.set(slot);
+                    }
+                });
             }
             match &mut out {
                 Some(acc) => acc.and(&bits),
@@ -706,36 +1015,66 @@ impl Index {
     /// Put `doc` in, in the place of what the index held of its message; `seen`: the message it
     /// was read from.
     pub fn insert(&mut self, doc: Doc, seen: Option<&Arc<Message>>) {
+        let _ = self.try_insert(doc, seen);
+    }
+
+    /// Use up the next slot as one already taken out, here and in the file: the postings that
+    /// went in for it before one failed must not become a later message's.
+    fn add_dead_slot(&mut self, id: Id, fp: u64) {
+        let mut p = Vec::with_capacity(18);
+        put_varint(&mut p, 1);
+        p.extend_from_slice(&id.to_le_bytes());
+        p.extend_from_slice(&fp.to_le_bytes());
+        p.push(0);
+        record(&mut self.pending, SLOTS, &p);
+        let slot = self.add_slot(id, fp);
+        self.kill(slot, false);
+    }
+
+    /// Put `doc` in, returning `false` if the slot limit, an arena allocation or a posting that
+    /// couldn't be added prevented indexing it. On failure, any prior slot for `doc.id` is
+    /// invalidated so searches fall back to the message text instead of trusting a stale entry.
+    fn try_insert(&mut self, doc: Doc, seen: Option<&Arc<Message>>) -> bool {
         if self.slots.len() >= MAX_SLOTS {
-            return;
+            if let Some(old) = self.by_id.get(&doc.id).copied() {
+                self.kill(old, true);
+            }
+            return false;
+        }
+        let mut entries: Vec<(u32, u8)> = Vec::with_capacity(doc.words.len());
+        for (word, mask) in doc.words {
+            let id = match self.lookup_word(&word) {
+                Some(id) => id,
+                None => match self.push_word(&word) {
+                    PushWord::Added(id) => {
+                        self.extra.insert(word.into(), id);
+                        id
+                    }
+                    PushWord::Full => continue,
+                    PushWord::OutOfMemory => {
+                        if let Some(old) = self.by_id.get(&doc.id).copied() {
+                            self.kill(old, true);
+                        }
+                        log::warn!("search: not enough memory to index a word; leaving document for later retry");
+                        return false;
+                    }
+                },
+            };
+            entries.push((id, mask));
         }
         if let Some(old) = self.by_id.get(&doc.id).copied() {
             self.kill(old, true);
         }
         let slot = self.slots.len() as u32;
-        let mut p = Vec::with_capacity(16 + doc.words.len() * 4);
+        let mut p = Vec::with_capacity(16 + entries.len() * 4);
         p.extend_from_slice(&doc.id.to_le_bytes());
         p.extend_from_slice(&doc.fp.to_le_bytes());
-        let mut entries: Vec<(u32, u8)> = Vec::with_capacity(doc.words.len());
-        for (word, mask) in doc.words {
-            let id = match self.lookup.get(word.as_str()) {
-                Some(id) => *id,
-                None if self.lookup.len() < MAX_WORDS => {
-                    let id = self.postings.len() as u32;
-                    let word: Box<str> = word.into();
-                    self.lookup.insert(word.clone(), id);
-                    self.new_words.push(word);
-                    self.postings.push(Postings::default());
-                    id
-                }
-                None => continue,
-            };
-            entries.push((id, mask));
-        }
         put_varint(&mut p, entries.len() as u64);
         for (id, mask) in entries {
-            if let Some(postings) = self.postings.get_mut(id as usize) {
-                postings.push(slot, mask);
+            if !self.push_posting(id, slot, mask) {
+                self.add_dead_slot(doc.id, doc.fp);
+                log::warn!("search: a word's posting can't be added; leaving document for later retry");
+                return false;
             }
             put_varint(&mut p, u64::from(id));
             p.push(mask);
@@ -745,6 +1084,13 @@ impl Index {
         if let Some(m) = seen {
             self.note_seen(m);
         }
+        if self.should_merge_extra() {
+            self.merge_extra();
+        }
+        if self.should_pack_postings() {
+            self.pack_postings();
+        }
+        true
     }
 
     /// Take message `id` out.
@@ -762,29 +1108,37 @@ impl Index {
     /// Write what changed to the file, at its end. A file that can't be written leaves the
     /// index in memory only (it is built again the next time).
     pub fn flush(&mut self) {
-        if self.new_words.is_empty() && self.pending.is_empty() {
+        let count = self.word_count();
+        let from = self.new_words_from as usize;
+        if from >= count && self.pending.is_empty() {
             return;
         }
         let Some(file) = self.file.clone().filter(|_| !self.broken) else {
-            self.new_words.clear();
+            self.new_words_from = count as u32;
             self.pending.clear();
             return;
         };
-        let mut out = Vec::with_capacity(self.pending.len() + self.new_words.len() * 12 + 32);
-        for chunk in self.new_words.chunks(16_384) {
+        let new_count = count.saturating_sub(from);
+        let mut out = Vec::with_capacity(self.pending.len() + new_count * 12 + 32);
+        let mut start = from;
+        while start < count {
+            let end = start.saturating_add(16_384).min(count);
             let mut p = Vec::new();
-            put_varint(&mut p, chunk.len() as u64);
-            for w in chunk {
+            put_varint(&mut p, (end - start) as u64);
+            for id in start..end {
+                let w = self.word(id as u32);
                 put_varint(&mut p, w.len() as u64);
                 p.extend_from_slice(w.as_bytes());
             }
             record(&mut out, WORDS, &p);
+            start = end;
         }
         out.extend_from_slice(&self.pending);
-        self.new_words.clear();
+        self.new_words_from = count as u32;
         self.pending.clear();
-        match append(&file, self.file_len, &out) {
-            Ok(len) => self.file_len = len,
+        match kept_beside(&file, || append(&file, self.file_len, &out)) {
+            Ok(None) => self.file = None,
+            Ok(Some(len)) => self.file_len = len,
             Err(e) => {
                 log::warn!("search: the word index can't be written ({e}); it is kept in memory this time");
                 self.broken = true;
@@ -806,32 +1160,81 @@ impl Index {
                 map.push(u32::MAX);
             }
         }
+        // Merge any delta words so `self.order` visits every word in sorted order.
+        self.merge_extra();
         // Each word's messages, renumbered; words no message holds any more go.
-        let mut lookup = BTreeMap::new();
-        let mut postings = Vec::new();
-        for (word, id) in &self.lookup {
-            let Some(old) = self.postings.get(*id as usize) else { continue };
-            let mut fresh = Postings::default();
-            old.each(|slot, mask| {
+        let mut word_bytes = String::new();
+        let mut word_ends: Vec<u32> = Vec::new();
+        let mut slab: Vec<u8> = Vec::new();
+        let mut slab_ranges: Vec<SlabSlice> = Vec::new();
+        let mut overflow: HashMap<u32, Postings> = HashMap::new();
+        let mut overflow_bytes = 0usize;
+        let mut fresh = Postings::default();
+        for &id in &self.order {
+            fresh.bytes.clear();
+            fresh.last = None;
+            self.each_posting(id, |slot, mask| {
                 if let Some(to) = map.get(slot as usize).copied().filter(|s| *s != u32::MAX) {
                     fresh.push(to, mask);
                 }
             });
             if fresh.last.is_some() {
-                lookup.insert(word.clone(), postings.len() as u32);
-                postings.push(fresh);
+                let w = self.word(id);
+                let Some(new_end) = word_bytes.len().checked_add(w.len()).and_then(|e| u32::try_from(e).ok()) else {
+                    log::warn!("search: word arena exceeded u32 offset limit during compaction; keeping existing index");
+                    self.broken = true;
+                    return;
+                };
+                let Ok(new_id) = u32::try_from(word_ends.len()) else {
+                    log::warn!("search: word count exceeded u32 during compaction; keeping existing index");
+                    self.broken = true;
+                    return;
+                };
+                if word_ends.try_reserve(1).is_err() || slab_ranges.try_reserve(1).is_err() || !try_push_str(&mut word_bytes, w) {
+                    log::warn!("search: not enough memory for word arena during compaction; keeping existing index");
+                    self.broken = true;
+                    return;
+                }
+                let start = slab.len();
+                let range = match (u32::try_from(fresh.bytes.len()).ok(), start.checked_add(fresh.bytes.len())) {
+                    (Some(len), Some(_)) if try_extend_bytes(&mut slab, &fresh.bytes) => {
+                        SlabSlice { start, len, last: fresh.last.unwrap_or(u32::MAX) }
+                    }
+                    _ => {
+                        if overflow.try_reserve(1).is_err() {
+                            log::warn!("search: not enough memory for overflow postings during compaction; keeping existing index");
+                            self.broken = true;
+                            return;
+                        }
+                        let moved = std::mem::take(&mut fresh);
+                        overflow_bytes = overflow_bytes.saturating_add(moved.bytes.len());
+                        overflow.insert(new_id, moved);
+                        SlabSlice::EMPTY
+                    }
+                };
+                word_ends.push(new_end);
+                slab_ranges.push(range);
             }
         }
+        let new_count = word_ends.len();
         self.by_id = slots.iter().enumerate().map(|(i, s)| (s.id, i as u32)).collect();
         self.slots = slots;
-        self.lookup = lookup;
-        self.postings = postings;
+        self.word_bytes = word_bytes;
+        self.word_ends = word_ends;
+        self.order = (0..new_count as u32).collect();
+        self.extra = BTreeMap::new();
+        self.slab = slab;
+        self.slab_ranges = slab_ranges;
+        self.overflow = overflow;
+        self.overflow_bytes = overflow_bytes;
         self.dead = 0;
-        self.new_words.clear();
+        self.new_words_from = new_count as u32;
         self.pending.clear();
+        self.shrink_arenas();
         let Some(file) = self.file.clone() else { return };
-        match self.write_whole(&file) {
-            Ok(len) => {
+        match kept_beside(&file, || self.write_whole(&file)) {
+            Ok(None) => self.file = None,
+            Ok(Some(len)) => {
                 self.file_len = len;
                 self.broken = false;
             }
@@ -853,20 +1256,19 @@ impl Index {
             out.write_all(&buf)
         };
         // The words in the order of their numbers.
-        let mut by_number: Vec<&str> = vec![""; self.postings.len()];
-        for (word, id) in &self.lookup {
-            if let Some(slot) = by_number.get_mut(*id as usize) {
-                *slot = word;
-            }
-        }
-        for chunk in by_number.chunks(16_384) {
+        let count = self.word_count();
+        let mut start = 0;
+        while start < count {
+            let end = start.saturating_add(16_384).min(count);
             let mut p = Vec::new();
-            put_varint(&mut p, chunk.len() as u64);
-            for w in chunk {
+            put_varint(&mut p, (end - start) as u64);
+            for id in start..end {
+                let w = self.word(id as u32);
                 put_varint(&mut p, w.len() as u64);
                 p.extend_from_slice(w.as_bytes());
             }
             emit(&mut out, WORDS, &p)?;
+            start = end;
         }
         for chunk in self.slots.chunks(CHUNK / 17) {
             let mut p = Vec::new();
@@ -881,10 +1283,20 @@ impl Index {
         let mut p = Vec::new();
         let mut n = 0u64;
         let mut body = Vec::new();
-        for (id, postings) in self.postings.iter().enumerate() {
-            put_varint(&mut body, id as u64);
-            put_varint(&mut body, postings.bytes.len() as u64);
-            body.extend_from_slice(&postings.bytes);
+        for (idx, range) in self.slab_ranges.iter().enumerate() {
+            let id = idx as u32;
+            let base = if range.len > 0 {
+                let end = range.start.saturating_add(range.len as usize);
+                self.slab.get(range.start..end).unwrap_or(&[])
+            } else {
+                &[]
+            };
+            let ov = self.overflow.get(&id).map_or(&[][..], |o| o.bytes.as_slice());
+            let total_len = base.len().saturating_add(ov.len());
+            put_varint(&mut body, u64::from(id));
+            put_varint(&mut body, total_len as u64);
+            body.extend_from_slice(base);
+            body.extend_from_slice(ov);
             n += 1;
             if body.len() >= CHUNK {
                 put_varint(&mut p, n);
@@ -917,6 +1329,13 @@ fn record(out: &mut Vec<u8>, kind: u8, payload: &[u8]) {
     out.push(kind);
     out.extend_from_slice(payload);
     out.extend_from_slice(&checksum(kind, payload).to_le_bytes());
+}
+
+/// Write the word index `file` with `write`, unless its mailbox is an encrypted one, which keeps its
+/// index in memory alone (`None`: the words would be there in the clear). Asked at each writing, for
+/// a mailbox is encrypted while its index is in use.
+fn kept_beside<T>(file: &Path, write: impl FnOnce() -> std::io::Result<T>) -> std::io::Result<Option<T>> {
+    crate::store::while_form_stays(|| if crate::store::keeps_words(file) { write().map(Some) } else { Ok(None) })
 }
 
 /// Append `bytes` to `file` after its first `len` bytes (what follows them, a record cut short,
@@ -960,6 +1379,8 @@ const BATCH: usize = 256;
 /// is read the next time).
 pub struct Words {
     mailbox: PathBuf,
+    // The target the worker uses even if the mailbox was opened through a retargeted link.
+    worker_mailbox: PathBuf,
     shared: Arc<Shared>,
     thread: Option<std::thread::JoinHandle<()>>,
     /// The accounts of the mailbox when it was last brought in step: one gone since takes its
@@ -970,6 +1391,14 @@ pub struct Words {
     stepped: bool,
     /// Messages the last [`Words::in_step`] left out of the index (for the background to read).
     left: usize,
+    /// The chunks of the mailbox's messages (`Messages::chunks`) whose every message the index
+    /// was found to hold as it is, at the last [`Words::in_step`], and how many of them go on the
+    /// disk: one unchanged since isn't looked into again (#2594: a search brings the index in
+    /// step at each key, and looked at every message each time).
+    held: ChunkFollower<usize>,
+    /// The archive accounts when `held` was found, whose mail doesn't go on the disk
+    /// ([`on_disk`]): other ones, and every chunk is looked into again.
+    archives: Vec<Id>,
 }
 
 struct Shared {
@@ -980,11 +1409,16 @@ struct Shared {
     total: AtomicUsize,
     /// The background is reading (its file, or messages).
     building: AtomicBool,
-    /// Stop at the next message.
+    /// Stop at the next index record or message.
     cancel: AtomicBool,
     /// Counts the times the background finished: what was searched before may be answered
     /// otherwise now.
     finished: AtomicU64,
+    /// The messages the background wrote into the index since the last [`Words::in_step`],
+    /// each as it had it when it was given it: their chunks are looked into again (#3019
+    /// review: the mailbox can have gone back meanwhile to what the index held, and a step found
+    /// that held). Locked only with `index` held.
+    written: std::sync::Mutex<Vec<Id>>,
 }
 
 /// What [`Words::in_step`] did.
@@ -1028,9 +1462,22 @@ impl Words {
             building: AtomicBool::new(true),
             cancel: AtomicBool::new(false),
             finished: AtomicU64::new(0),
+            written: std::sync::Mutex::new(Vec::new()),
         });
         // Not complete until it has been brought in step with the mailbox as it is once read.
-        let mut words = Words { mailbox: mailbox.to_path_buf(), shared, thread: None, accounts: Vec::new(), stepped: false, left: 1 };
+        let target = crate::store::resolve(mailbox);
+        let worker_mailbox = std::fs::canonicalize(&target).or_else(|_| std::path::absolute(&target)).unwrap_or(target);
+        let mut words = Words {
+            mailbox: mailbox.to_path_buf(),
+            worker_mailbox,
+            shared,
+            thread: None,
+            accounts: Vec::new(),
+            stepped: false,
+            left: 1,
+            held: ChunkFollower::default(),
+            archives: Vec::new(),
+        };
         words.build(messages, true);
         words
     }
@@ -1038,7 +1485,7 @@ impl Words {
     /// Read `messages` into the index on the background's thread (its file first, `open`).
     fn build(&mut self, messages: Vec<Arc<Message>>, open: bool) {
         let shared = self.shared.clone();
-        let mailbox = self.mailbox.clone();
+        let mailbox = self.worker_mailbox.clone();
         shared.done.store(0, Ordering::Relaxed);
         shared.total.store(messages.len(), Ordering::Relaxed);
         shared.building.store(true, Ordering::Relaxed);
@@ -1052,10 +1499,10 @@ impl Words {
             Err(e) => {
                 // No thread to be had: the index is read here, at the next search.
                 log::warn!("search: the word index can't be built in the background ({e})");
-                let file = crate::store::words_file(&self.mailbox);
+                let file = crate::store::words_file(&self.worker_mailbox);
                 let mut index = lock(&self.shared.index);
                 if index.is_none() {
-                    *index = Some(open_or_new(&file));
+                    *index = open_or_new(&file, &self.shared.cancel);
                 }
                 self.shared.building.store(false, Ordering::Relaxed);
             }
@@ -1065,6 +1512,10 @@ impl Words {
     /// The mailbox file it is the index of.
     pub fn mailbox(&self) -> &Path {
         &self.mailbox
+    }
+
+    pub(crate) fn worker_mailbox(&self) -> &Path {
+        &self.worker_mailbox
     }
 
     /// The index, while nothing else changes it; `None` while its file is being read.
@@ -1091,6 +1542,15 @@ impl Words {
     /// in step, with nothing being read.
     pub fn complete(&self) -> bool {
         !self.building() && self.left == 0 && self.lock().is_some()
+    }
+
+    /// Ask the worker to stop without joining it.
+    pub(crate) fn cancel(&self) {
+        self.shared.cancel.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn worker_running(&self) -> bool {
+        self.thread.as_ref().is_some_and(|thread| !thread.is_finished())
     }
 
     /// Wait for the background to finish (tests, and the bench).
@@ -1130,20 +1590,39 @@ impl Words {
             };
             let first = !self.stepped;
             self.stepped = true;
-            let mut held = 0;
             let mut went = false;
             let mut left: Vec<(&Arc<Message>, u64)> = Vec::new();
-            for m in mb.messages.values().filter(|m| on_disk(mb, m)) {
-                if index.seen(m) {
-                    held += 1;
-                    continue;
+            let archives: Vec<Id> = mb.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect();
+            if first || archives != self.archives {
+                self.held.clear();
+                self.archives = archives;
+            }
+            // What the background wrote since, as it had it: not known to be as it is now.
+            for id in std::mem::take(&mut *lock(&self.shared.written)) {
+                self.held.look_again(id);
+            }
+            let step = self.held.step(&mb.messages);
+            let mut held: usize = self.held.values().sum();
+            for ChangedChunk { chunk, .. } in step.changed {
+                let (mut here, mut all) = (0, true);
+                for m in chunk.values().filter(|m| on_disk(mb, m)) {
+                    if index.seen(m) {
+                        here += 1;
+                        continue;
+                    }
+                    let fp = fingerprint(m);
+                    if index.current(m.id, fp) {
+                        index.note_seen(m);
+                        here += 1;
+                    } else {
+                        all = false;
+                        left.push((m, fp));
+                    }
                 }
-                let fp = fingerprint(m);
-                if index.current(m.id, fp) {
-                    index.note_seen(m);
-                    held += 1;
-                } else {
-                    left.push((m, fp));
+                held += here;
+                // (One that isn't held whole is looked into again at the next step.)
+                if all {
+                    self.held.keep(chunk, here);
                 }
             }
             if index.len() > held {
@@ -1190,8 +1669,15 @@ impl Words {
                         out.left += 1;
                         continue;
                     };
-                    index.insert(Doc::with_fingerprint(m, &text, fp), Some(m));
-                    out.read += 1;
+                    let had_slot = index.slot_of(m.id).is_some();
+                    if index.try_insert(Doc::with_fingerprint(m, &text, fp), Some(m)) {
+                        out.read += 1;
+                    } else {
+                        if had_slot {
+                            out.removed += 1;
+                        }
+                        out.left += 1;
+                    }
                 }
             }
             // Mail gone while the file was closed: its words leave the disk now, as an account
@@ -1220,20 +1706,26 @@ pub fn on_disk(mb: &Mailbox, m: &Message) -> bool {
 
 impl Drop for Words {
     fn drop(&mut self) {
-        self.shared.cancel.store(true, Ordering::Relaxed);
+        self.cancel();
         self.wait();
     }
 }
 
 /// The index in `file`, or an empty one in its place when it can't be used.
-fn open_or_new(file: &Path) -> Index {
-    match Index::open(file) {
+fn open_or_new(file: &Path, cancel: &AtomicBool) -> Option<Index> {
+    let active = || !cancel.load(Ordering::Relaxed);
+    // An encrypted mailbox's index is built anew in memory each time it opens.
+    if !crate::store::keeps_words(file) {
+        return active().then(|| Index::new(None));
+    }
+    match Index::open_while(file, &active) {
         Ok(index) => index,
-        Err(why) => {
+        Err(why) if active() => {
             log::info!("search: the mailbox's word index is built again: {why}");
             let _ = std::fs::remove_file(file);
-            Index::new(Some(file.to_path_buf()))
+            Some(Index::new(Some(file.to_path_buf())))
         }
+        Err(_) => None,
     }
 }
 
@@ -1242,8 +1734,11 @@ fn open_or_new(file: &Path) -> Index {
 /// the content cache is left alone.
 fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open: bool) {
     if open {
-        let index = open_or_new(&crate::store::words_file(mailbox));
+        let Some(index) = open_or_new(&crate::store::words_file(mailbox), &shared.cancel) else { return };
         *lock(&shared.index) = Some(index);
+    }
+    if shared.cancel.load(Ordering::Relaxed) {
+        return;
     }
     messages.sort_by_key(|m| std::cmp::Reverse((crate::list::when(m), m.id)));
     let reader = crate::store::Reader::new(mailbox);
@@ -1289,19 +1784,25 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
         {
             let mut guard = lock(&shared.index);
             let Some(index) = guard.as_mut() else { break };
+            let mut written = lock(&shared.written);
             for (doc, m) in docs {
+                written.push(m.id);
                 index.insert(doc, Some(&m));
             }
+            drop(written);
             index.flush();
         }
         shared.done.fetch_add(n, Ordering::Relaxed);
     }
     let mut guard = lock(&shared.index);
     if let Some(index) = guard.as_mut()
-        && index.wants_compacting()
         && !shared.cancel.load(Ordering::Relaxed)
     {
-        index.compact();
+        if index.wants_compacting() {
+            index.compact();
+        } else {
+            index.finish_build();
+        }
     }
 }
 
@@ -1315,5 +1816,13 @@ pub fn remove(mailbox: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
+#[path = "words_follow_tests.rs"]
+mod follow_tests;
+
+#[cfg(test)]
 #[path = "words_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "words_step_tests.rs"]
+mod step_tests;

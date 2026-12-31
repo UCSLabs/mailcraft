@@ -6,13 +6,15 @@
 //! (`mailcraft_net::languagetool`); the engine does no I/O and builds for the browser.
 //!
 //! Where the owner's words end can't always be known for sure: an original quoted in the text (a
-//! reply or forward in plain text, or Edit Original), a reply, forward or Resend made again from
-//! one saved before without its original kept apart, or a message made again whose signature was
-//! not marked (a draft opened, Resend). Then nothing at all is asked
+//! reply or forward in plain text, or Edit Original), a draft that wasn't saved here from text known
+//! to be the owner's ([`own_text_of`]) or was changed since, a Resend without its original kept
+//! apart, or a message made again whose signature isn't found in it. Then nothing at all is asked
 //! about ([`Withheld`]), and the window says checking is paused. The text is the owner's: it is
 //! never logged here.
 
 use mailcraft_model::rich::{LINE_BREAK, OBJECT};
+use mailcraft_model::{Message, OwnText};
+use serde::{Deserialize, Serialize};
 
 use crate::{Compose, ComposeMode, Session};
 
@@ -31,21 +33,84 @@ pub struct ToCheck {
 }
 
 /// Why nothing of a message may be asked about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Withheld {
     /// An original is quoted in the text, as a reply or forward in plain text carries it.
     OriginalInText,
     /// Edit Original put the original into the text, or the text carries lines quoted with `>`:
     /// the owner's words and someone else's are one text.
     QuoteInText,
-    /// Made again from a saved message whose signature isn't marked: where the owner's words end
-    /// isn't known.
+    /// Made again from a saved message whose signature isn't found in its text: where the owner's
+    /// words end isn't known. One put in afterwards doesn't tell: the old one may be above it.
     SignatureUnmarked,
-    /// Made again from a saved reply or forward (a draft opened, Resend) that has no original kept
-    /// apart below the text: its original may be in the text with nothing left to mark it (its
-    /// opening line deleted before it was saved, or Edit Original), and a signature put in
-    /// afterwards would be taken for the end of the owner's words.
+    /// Made again from a saved message that isn't known to hold the owner's words alone: an
+    /// original may be in its text with nothing left to mark it (its opening line deleted before it
+    /// was saved, or Edit Original), whatever signature is put in afterwards.
     OriginalNotApart,
+}
+
+/// What a draft being saved as `m` says of its text for when it is opened again: `None` unless the
+/// text is known to be the owner's own. Only what is said here lets a check ask about a draft
+/// opened again, so one saved in any other way, or from elsewhere, is never asked about.
+pub(crate) fn own_text_of(s: &Session, c: &Compose, m: &Message) -> Option<OwnText> {
+    if c.unsure.is_some() || original_in(s, c).is_some() {
+        return None;
+    }
+    Some(OwnText { signed: c.body.text().signature().is_some(), body: fingerprint(m)? })
+}
+
+/// Why nothing of the message made again from `m` may be asked about ([`Compose::unsure`]).
+/// `apart`: its original is kept apart from its text; `marked`: its signature was found in it.
+pub(crate) fn unsure_of(m: &Message, apart: bool, marked: bool) -> Option<Withheld> {
+    let signed = if m.draft {
+        match m.own_text {
+            Some(own) if fingerprint(m) == Some(own.body) => own.signed,
+            _ => return Some(Withheld::OriginalNotApart),
+        }
+    } else if apart {
+        // (A sent message doesn't say whether it was signed.)
+        true
+    } else {
+        return Some(Withheld::OriginalNotApart);
+    };
+    (signed && !marked).then_some(Withheld::SignatureUnmarked)
+}
+
+/// The body of `m` in a number: a draft whose body was changed since (by its server, say) has
+/// another.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn fingerprint(m: &Message) -> Option<u64> {
+    let mut bytes = Vec::with_capacity(m.body.text.len().saturating_add(m.body.html.as_ref().map_or(0, String::len)).saturating_add(1));
+    bytes.extend_from_slice(m.body.text.as_bytes());
+    if let Some(html) = &m.body.html {
+        // (Never in UTF-8, so no text runs into the HTML.)
+        bytes.push(0xff);
+        bytes.extend_from_slice(html.as_bytes());
+    }
+    Some(crate::words::sha256(&bytes).iter().take(8).fold(0, |n, b| (n << 8) | u64::from(*b)))
+}
+
+/// None in the browser build, which asks no server: no draft of its is ever known to be the
+/// owner's own.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn fingerprint(_: &Message) -> Option<u64> {
+    None
+}
+
+/// Why the text of `c` holds an original, or may.
+fn original_in(s: &Session, c: &Compose) -> Option<Withheld> {
+    // (Marked when the original was put in, so that it stays withheld once its opening line is
+    // deleted; while the message carries it apart, as when Edit Original was undone, it isn't in.)
+    if let Some(why) = c.original_mixed_in.filter(|_| c.quote.is_none()) {
+        return Some(why);
+    }
+    let answers = match c.mode {
+        ComposeMode::Reply | ComposeMode::ReplyAll | ComposeMode::Forward => true,
+        ComposeMode::Draft => crate::cmd::format::draft_continues_reply_or_forward(s, c),
+        ComposeMode::New => false,
+    };
+    ((answers || c.reopened) && crate::cmd::compose::plain_quote_start(&c.body.plain()).is_some()).then_some(Withheld::OriginalInText)
 }
 
 /// What of the message being written may be asked about: `Ok(None)` when there is nothing to ask
@@ -59,32 +124,12 @@ pub fn to_check(s: &Session) -> Result<Option<ToCheck>, Withheld> {
 
 /// [`to_check`] of `c`, one of the messages being written.
 pub fn to_check_in(s: &Session, c: &Compose) -> Result<Option<ToCheck>, Withheld> {
-    if c.quote_away.in_text && c.quote_away.quote.is_some() {
-        return Err(Withheld::QuoteInText);
+    if let Some(why) = original_in(s, c).or(c.unsure) {
+        return Err(why);
     }
-    let reopened = c.reopened || c.mode == ComposeMode::Draft;
-    let answers = match c.mode {
-        ComposeMode::Reply | ComposeMode::ReplyAll | ComposeMode::Forward => true,
-        ComposeMode::Draft => crate::cmd::format::draft_continues_reply_or_forward(s, c),
-        ComposeMode::New => false,
-    };
-    let text = c.body.text();
-    // (Marked when the original was written in, so that it stays withheld once its opening line
-    // is deleted.)
-    if c.original_in_text || ((answers || reopened) && crate::cmd::compose::plain_quote_start(&c.body.plain()).is_some()) {
-        return Err(Withheld::OriginalInText);
-    }
-    // Fails closed: whether the original was ever in the text isn't kept with a draft or a sent
-    // message, so a reply, forward or Resend made again without one kept apart is never asked
-    // about, whatever signature it has now.
-    let resend = c.reopened && c.mode == ComposeMode::New;
-    if (resend || (reopened && answers)) && c.quote.is_none() {
-        return Err(Withheld::OriginalNotApart);
-    }
-    let paragraphs = text.paragraphs();
+    let paragraphs = c.body.text().paragraphs();
     let own = match paragraphs.iter().position(|p| p.signature) {
         Some(at) => paragraphs.get(..at).unwrap_or_default(),
-        None if reopened => return Err(Withheld::SignatureUnmarked),
         None => paragraphs,
     };
     // A line quoted with `>`, in any message: every line, those after a manual line break too.

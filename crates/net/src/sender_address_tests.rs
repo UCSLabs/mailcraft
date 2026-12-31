@@ -12,7 +12,7 @@ const ALIAS: &str = "support@product.example";
 
 /// The account of the other tests, which sends from `ALIAS` too.
 fn with_alias(imap: Option<&FakeImap>, smtp: Option<&FakeSmtp>) -> Account {
-    let alias = SenderAddress { email: ALIAS.into(), display_name: "Product Support".into(), signature: String::new() };
+    let alias = SenderAddress { email: ALIAS.into(), display_name: "Product Support".into(), ..Default::default() };
     Account { sender_addresses: vec![alias], ..account(imap, smtp) }
 }
 

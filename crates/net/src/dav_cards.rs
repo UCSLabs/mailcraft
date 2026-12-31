@@ -17,7 +17,7 @@ use mailcraft_dav::status::{self, Verdict};
 use mailcraft_model::dav_down::{MAX_READ, MAX_WRITES};
 use mailcraft_model::{DavChange, DavProblem, DavWrite, DavWriteKind, DavWriteResult, DavWritten};
 
-use super::{Fail, Run};
+use super::{Fail, Run, text_of};
 
 impl Run<'_> {
     /// Sends `writes` in order, until one ends the run. Each has an answer, those it didn't come
@@ -135,10 +135,11 @@ impl Run<'_> {
                 // (A character a fold cut in two is put back together first, as in a read: RFC 6350
                 // §3.2. Only where a `.vcf` file's is: [`mailcraft_vcard::mended`].)
                 let whole = mailcraft_vcard::mended(response.body());
-                let raw = String::from_utf8_lossy(&whole).into_owned();
+                // (One too large as text is said without it: a card that can't be read.)
+                let raw = text_of(&whole);
                 // (The run's bytes are the same as a read's: what is left is for the next one.)
-                self.raw = self.raw.saturating_add(raw.len());
-                (out.result, out.card) = (result, Some(DavChange { href: write.href.clone(), etag, raw: Some(raw), gone: false }));
+                self.raw = self.raw.saturating_add(raw.as_ref().map_or(0, String::len));
+                (out.result, out.card) = (result, Some(DavChange { href: write.href.clone(), etag, raw, gone: false }));
                 if self.raw > self.limits.raw_bytes {
                     return Err(Fail::Stop(DavProblem::Limits));
                 }
