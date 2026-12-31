@@ -262,6 +262,24 @@ fn a_run_whose_task_ended_early_says_so_and_the_round_goes_on() {
     assert_eq!(job.request.account, bo);
 }
 
+/// Two messages of the same subject that the server wouldn't send, each told by a piece of its own,
+/// are two problems, and still two after the next run (#3546).
+#[test]
+fn a_problem_two_pieces_of_a_run_tell_is_there_twice() {
+    let (mut app, accounts, jobs) = window(&["ada@example.org"]);
+    for _ in 0..2 {
+        app.execute("ui.sync", json!({"account": accounts[0], "password": "typed here"})).unwrap();
+        let [(job, tx)]: [_; 1] = taken(&jobs).try_into().ok().unwrap();
+        for partial in [true, false] {
+            let refused = JmapMailResult { errors: vec!["\"Rota\" wasn't sent".into()], ..Default::default() };
+            tx.send(JmapMailResult { partial, ..last(&job, refused) }).unwrap();
+            app.poll_sync();
+        }
+        assert!(!app.syncing());
+        assert_eq!(app.account_problem_lines(accounts[0]), ["\"Rota\" wasn't sent"; 2]);
+    }
+}
+
 #[test]
 fn a_run_under_way_when_another_mailbox_is_opened_brings_nothing_into_it() {
     let (mut app, accounts, jobs) = window(&["ada@example.org"]);

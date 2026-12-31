@@ -204,6 +204,7 @@ impl MailApp {
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
         self.jmap_made = 0;
+        self.run_told.clear();
         self.sync_rx = Some(MailRun::Jmap { account, opening: self.session.openings(), pieces });
         // (Send/Receive Progress: under way from now, the server's mailboxes first.)
         self.session.sync_progress.phase(account, SyncPhase::Folders);
@@ -298,7 +299,9 @@ impl MailApp {
                         self.note_sign_in_needed(account, false);
                     }
                     let errors = said["errors"].as_array().map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>());
-                    self.note_sync_problems(account, &errors.unwrap_or_default(), false);
+                    let errors = errors.unwrap_or_default();
+                    self.log_problems_from("mail", account, &errors, None, false);
+                    self.keep_piece_problems(account, errors.into_iter().map(mailcraft_i18n::Text::verbatim).collect());
                     // What the server wouldn't do in a run that went well otherwise (a change it
                     // refused, a message it wouldn't send) stays to be read in its problems.
                     whole &= said["refused"].as_u64().unwrap_or(0) == 0;

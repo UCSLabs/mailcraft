@@ -376,6 +376,39 @@ fn a_problem_every_run_says_again_is_there_once() {
     }
 }
 
+/// Nor is one that a later piece of the same run tells the one of the piece before it: two messages
+/// of the same subject, sent one after the other (#3546).
+#[test]
+fn a_problem_two_pieces_of_a_run_tell_is_there_twice() {
+    let (mut a, ids, pipe) = app();
+    let [receipt, away] = ["Sent \"Rota\" without a delivery receipt", "Couldn't reach the server"].map(str::to_string);
+    let piece = |errors: &[&String], partial| SyncResult {
+        account: ids[0],
+        partial,
+        errors: errors.iter().map(|e| (*e).clone()).collect(),
+        ..Default::default()
+    };
+    for polled in [true, false, true] {
+        a.execute("ui.sync", json!({"account": ids[0], "quiet": true})).unwrap();
+        for errors in [&[&receipt][..], &[], &[&away], &[&receipt]] {
+            send(&pipe, piece(errors, true));
+            // (Taken in one by one, or all together.)
+            if polled {
+                a.poll_sync();
+            }
+        }
+        send(&pipe, piece(&[], false));
+        a.poll_sync();
+        assert!(!a.syncing());
+        assert_eq!(a.account_problem_lines(ids[0]), [receipt.clone(), away.clone(), receipt.clone()]);
+    }
+    // (A run that tells it once has it once.)
+    a.execute("ui.sync", json!({"account": ids[0], "quiet": true})).unwrap();
+    send(&pipe, piece(&[&receipt], false));
+    a.poll_sync();
+    assert_eq!(a.account_problem_lines(ids[0]), [away, receipt]);
+}
+
 /// `syncProblems` opens the panel at the first problem, however far down its account is.
 #[test]
 fn sync_problems_opens_the_panel_at_the_first_problem() {
