@@ -437,11 +437,11 @@ impl Css {
                     height_zero = is_zero(value) == Some(true);
                 }
                 "width" => {
-                    css.width = length_px(value).or(css.width);
-                    css.layout_width = css_length(value).or(css.layout_width);
-                    if length_px(value).is_some() || is_share(value) || value == "auto" {
-                        css.width_shared = is_share(value);
+                    let (px, shared) = (length_px(value), is_share(value));
+                    if px.is_some() || shared || value == "auto" {
+                        (css.width, css.width_shared) = (px, shared);
                     }
+                    css.layout_width = css_length(value).or(css.layout_width);
                     width_zero = is_zero(value) == Some(true);
                 }
                 "margin" => {
@@ -986,7 +986,7 @@ pub(crate) fn dimension(value: &str) -> Option<(f32, &str)> {
 }
 
 /// Whether a size is a percentage (a negative one is no size).
-fn is_share(value: &str) -> bool {
+pub(crate) fn is_share(value: &str) -> bool {
     matches!(dimension(value), Some((n, "%")) if n >= 0.0)
 }
 

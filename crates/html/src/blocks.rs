@@ -4293,7 +4293,7 @@ fn is_pixel(tag: &Tag<'_>, css: &Css) -> bool {
     let px = |name: &str| tag.attr(name).and_then(|v| style::attr_px(&v));
     let large = |v: Option<f32>| v.is_some_and(|v| v > 2.0);
     // A share of the line it is in is no pixel, however low: that is how a dividing line is written.
-    let share = |name: &str| tag.attr(name).is_some_and(|v| v.trim_end().ends_with('%'));
+    let share = |name: &str| tag.attr(name).is_some_and(|v| style::is_share(&v));
     // (A share of a height nobody said is the picture's own, which `height=1` tells.)
     let shared = css.width_shared
         || (css.width.is_none() && share("width"))

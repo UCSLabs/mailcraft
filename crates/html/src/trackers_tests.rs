@@ -127,6 +127,8 @@ fn a_size_in_pixels_said_last_is_a_pixel() {
         "width=1 height=1 style=\"height:100%;height:auto\"",
         "height=1 style=\"width:100%;width:1px\"",
         "style=\"width:100%;width:0;height:0\"",
+        "width=1 height=\"-5%\"",
+        "height=1 width=\"-5%\"",
     ] {
         assert_eq!(read(&format!("<img src=\"https://shop.example/gap\" {said}>"), false).1.len(), 1, "{said}");
     }
@@ -163,4 +165,12 @@ fn a_flood_of_them_is_bounded() {
 fn a_quote_takes_none_along() {
     let html = format!("<p>Hi</p><img src=\"{COUNTS}\" width=20 height=20>");
     assert!(!crate::quotable(&html).contains("emltrk"));
+}
+
+/// A width in pixels that a share or `auto` took the place of is no size any more.
+#[test]
+fn a_width_in_pixels_said_before_another_does_not_count() {
+    for said in ["width:1px;width:100%;width:auto", "width:1px;width:auto", "width:1px;width:100%"] {
+        assert_eq!(read(&format!("<img src=\"https://shop.example/photo.png\" style=\"{said}\">"), false).1, Vec::<String>::new(), "{said}");
+    }
 }
