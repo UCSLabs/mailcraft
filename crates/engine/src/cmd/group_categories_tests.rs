@@ -313,3 +313,16 @@ fn a_message_picked_elsewhere_outlives_the_focus_in_a_collapsed_group() {
     run(&mut s, "mail.delete", json!({}));
     assert!(trash(&s), "Delete acts on it");
 }
+
+/// The focus such a collapse leaves is on the row the message is seen on: Delete goes on from there,
+/// not from the heading.
+#[test]
+fn after_a_collapse_round_the_focus_delete_goes_on_below_the_message() {
+    let (mut s, ids) = list(&[&["Beta", "Gamma"], &["Beta", "Delta"], &["Gamma"]]);
+    run(&mut s, "mail.select", json!({"id": ids[0], "copy": 1}));
+    run(&mut s, "mail.select", json!({"id": ids[1], "copy": 0, "extend": true}));
+    run(&mut s, "view.collapseGroup", json!({"group": "Beta"}));
+    assert_eq!((s.sel.messages.clone(), s.sel.focus_copy()), (vec![ids[0]], 1));
+    run(&mut s, "mail.delete", json!({}));
+    assert_eq!(s.sel.messages, [ids[2]]);
+}
