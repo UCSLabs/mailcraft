@@ -10310,7 +10310,7 @@ msgstr "Вместе с ней удаляются её сообщения, вл�
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
 msgid_plural "Its {n} rules go too; those its server keeps stay there."
-msgstr[0] "Его правило тоже удаляется; если сервер его хранит, оно остаётся там."
+msgstr[0] "Его {n} правило тоже удаляется; если сервер его хранит, оно остаётся там."
 msgstr[1] "Его {n} правила тоже удаляются; те, что хранит сервер, остаются там."
 msgstr[2] "Его {n} правил тоже удаляются; те, что хранит сервер, остаются там."
 
@@ -34026,7 +34026,7 @@ msgstr[2] "{account} теперь использует Microsoft Graph, и её 
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "{account} stays on IMAP for now. To switch later, search the commands for \"Switch to Microsoft Graph\"."
-msgstr "{account} пока остаётся на IMAP. Чтобы переключиться позже, найдите среди команд «Switch to Microsoft Graph»."
+msgstr "{account} пока остаётся на IMAP. Чтобы переключиться позже, найдите среди команд «Перейти на Microsoft Graph»."
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -35176,18 +35176,18 @@ msgstr[2] "{n} контактов не перемещены, так как он�
 #, fuzzy
 msgid "{n} copy on this computer of mail its server has removed"
 msgid_plural "{n} copies on this computer of mail its server has removed"
-msgstr[0] "{n} копия на этом компьютере письма, удалённого с сервера"
-msgstr[1] "{n} копии на этом компьютере писем, удалённых с сервера"
-msgstr[2] "{n} копий на этом компьютере писем, удалённых с сервера"
+msgstr[0] "Удалена {n} копия на этом компьютере письма, которое есть на сервере"
+msgstr[1] "Удалены {n} копии на этом компьютере писем, которые есть на сервере"
+msgstr[2] "Удалено {n} копий на этом компьютере писем, которые есть на сервере"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} copy on this computer of mail its server has would be removed"
 msgid_plural "{n} copies on this computer of mail its server has would be removed"
-msgstr[0] "Будет удалена {n} копия на этом компьютере письма, удалённого с сервера"
-msgstr[1] "Будут удалены {n} копии на этом компьютере писем, удалённых с сервера"
-msgstr[2] "Будет удалено {n} копий на этом компьютере писем, удалённых с сервера"
+msgstr[0] "Будет удалена {n} копия на этом компьютере письма, которое есть на сервере"
+msgstr[1] "Будут удалены {n} копии на этом компьютере писем, которые есть на сервере"
+msgstr[2] "Будет удалено {n} копий на этом компьютере писем, которые есть на сервере"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
