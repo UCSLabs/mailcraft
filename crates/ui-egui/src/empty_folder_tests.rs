@@ -192,6 +192,29 @@ fn what_goes_for_good_says_so_and_names_the_server_only_when_it_is_told() {
     }
 }
 
+/// #3538: what a server deletes though no message here is one it has: a folder of its own, and
+/// mail that is still on its way from another account.
+#[test]
+fn a_folder_the_server_has_and_mail_coming_from_another_account_are_deleted_there_too() {
+    let server = "They are removed from the mail server too.";
+    for kind in [AccountKind::Microsoft, AccountKind::Exchange] {
+        let mut w = window();
+        let app = w.state_mut();
+        let (_, bin) = account(app, kind);
+        let clients = folder(app, bin, "Clients");
+        assert!(!asked(app, "folder.empty", bin).unwrap().contains(server), "{kind:?}");
+        app.session.mailbox.folder_mut(clients).unwrap().server = Some(mailcraft_model::ServerFolder { id: "F1".into(), ..Default::default() });
+        assert!(asked(app, "folder.empty", bin).unwrap().contains(server), "{kind:?}");
+        let junk = app.session.mailbox.folder_of_kind(app.session.mailbox.folder(bin).unwrap().account, FolderKind::Junk).unwrap();
+        let coming = mail(app, junk, 1);
+        app.session.mailbox.message_mut(coming[0]).unwrap().moving_out =
+            Some(mailcraft_model::sync::MovingOut { account: 1, id: "A1".into(), ..Default::default() });
+        assert!(asked(app, "folder.empty", junk).unwrap().contains(server), "{kind:?}");
+        let text = confirmation(app, "mail.deletePermanently", &json!({"ids": coming})).unwrap().text;
+        assert!(text.contains("It is removed from the mail server too"), "{kind:?}: {text}");
+    }
+}
+
 #[test]
 fn a_folder_deleted_for_good_says_so_and_how_much_goes() {
     let mut w = window();
