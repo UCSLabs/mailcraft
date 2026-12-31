@@ -3,7 +3,7 @@
 //! `*bold*` and `_italic_` in a message of plain text, as people write them and as mail programs
 //! write a formatted text that they send without its formatting.
 
-use mailcraft_names::is_part_of_a_letter;
+use mailcraft_names::extends_a_letter;
 
 use crate::{Block, Span, text_blocks};
 
@@ -107,7 +107,7 @@ fn begins_an_address(text: &str, at: usize) -> bool {
 
 /// Whether `c` is part of a word, an accent written as a character of its own included, in any script.
 fn continues_a_word(c: char) -> bool {
-    c.is_alphanumeric() || is_part_of_a_letter(c)
+    c.is_alphanumeric() || extends_a_letter(c)
 }
 
 fn is_mark(c: char) -> bool {

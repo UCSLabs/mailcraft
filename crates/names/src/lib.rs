@@ -91,9 +91,11 @@ pub fn is_joiner(c: char) -> bool {
     matches!(c, '\u{200c}' | '\u{200d}')
 }
 
-/// Whether `c` goes with the character before it, as one letter with it (a grapheme cluster,
+/// Whether `c` goes with any letter it stands after, as one letter with it (a grapheme cluster,
 /// Unicode's UAX #29): an accent or a vowel sign written as a character of its own, in any script.
-pub fn is_part_of_a_letter(c: char) -> bool {
+/// Not what goes only with some characters: the last part of a Korean syllable (U+11A8), the
+/// second half of a flag. So this doesn't say where a text may be cut.
+pub fn extends_a_letter(c: char) -> bool {
     !c.is_ascii() && !c.is_control() && ['a', c].iter().collect::<String>().graphemes(true).count() == 1
 }
 
