@@ -817,6 +817,15 @@ impl Dictionary {
     }
 
     pub(crate) fn expansions(&self, id: u32, out: &mut Vec<String>) {
+        let start = out.len();
+        self.expand_into(id, out);
+        // What the checker would mark wrong (a forbidden stem, one that needs an affix) is not offered.
+        let mut kept = out.split_off(start.min(out.len()));
+        kept.retain(|word| self.suggestable(word));
+        out.extend(kept);
+    }
+
+    fn expand_into(&self, id: u32, out: &mut Vec<String>) {
         let Some(stem) = self.stems.get(id as usize) else { return };
         let text = stem.text.clone();
         let flags = stem_flags(&self.flag_arena, stem).to_string();

@@ -14,8 +14,8 @@ impl Dictionary {
     ///
     /// A word is a run of letters, digits, combining marks, the affix file's `WORDCHARS`,
     /// and an apostrophe or hyphen that is not at either edge. An apostrophe is `'` or
-    /// U+2019. Tokens that are only digits, and tokens that contain a letter from outside
-    /// the Latin script, are left alone. Only the first mebibyte is scanned, cut on a
+    /// U+2019. Tokens that are only digits, and tokens with a letter outside the
+    /// dictionary's own script (Latin, Cyrillic or Greek), are left alone. Only the first mebibyte is scanned, cut on a
     /// character boundary; a token that continues past that cut is not reported.
     pub fn check_text(&self, text: &str, limit: usize) -> Vec<Range<usize>> {
         if limit == 0 || text.is_empty() {

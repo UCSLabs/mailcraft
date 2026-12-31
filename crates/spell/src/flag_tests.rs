@@ -163,6 +163,17 @@ fn a_cyrillic_or_greek_list_checks_its_own_script() {
 }
 
 #[test]
+fn a_suggestion_is_never_a_word_the_checker_would_mark_wrong() {
+    let aff = "SET UTF-8\nFORBIDDENWORD !\nNEEDAFFIX n\nSFX S Y 1\nSFX S 0 s .\n";
+    let dict = Dictionary::parse(aff, "4\nbutterfly/!\nbutterflies\nsunflower/nS\nbutterfliy\n").unwrap();
+    for typo in ["butterfli", "butterflyy", "sunflowr", "sunflowerr"] {
+        for word in dict.suggest(typo, &[]) {
+            assert!(dict.is_correct(&word), "{typo}: {word} is offered but marked wrong");
+        }
+    }
+}
+
+#[test]
 fn many_prefix_rules_hide_no_later_one() {
     let aff = format!("SET UTF-8\nPFX A Y 300\n{}PFX Q Y 1\nPFX Q 0 un .\nSFX S Y 1\nSFX S 0 s .\n", "PFX A 0 0 .\n".repeat(300));
     assert!(Dictionary::parse(&aff, "1\ndog/QS\n").unwrap().is_correct("undogs"));

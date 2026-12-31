@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The affix file: the directives this dictionary uses, read from the format described
 //! by the hunspell(5) manual page. Unknown directives and malformed lines are skipped.
-//! A `SET` other than UTF-8 is an error.
+//! A `SET` other than UTF-8 is an error, unless the caller has decoded the files itself
+//! (`parse_with`).
 
 use std::collections::HashMap;
 
