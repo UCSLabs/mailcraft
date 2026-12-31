@@ -1967,10 +1967,11 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         // The same format whatever the room: cut, not shortened.
         let spare = date_end - 10.0 - marks_w - 4.0 - left - ONE_LINE_SENDER_MIN;
         date_room = Some(spare.min((time_end - left) * CUSTOM_DATE_SHARE_ONE_LINE).max(CUSTOM_DATE_MIN));
-        // (Beside an action the least date would take the sender's name its room.)
-        cramped = spare < CUSTOM_DATE_MIN;
+        // (Beside an action the date, or the least of it, would take the sender's name its room.)
+        cramped = quick.as_ref().is_some_and(|quick| quick.len() == 1)
+            && spare < CUSTOM_DATE_MIN.min(p.layout_no_wrap(date.clone(), date_font.clone(), date_color).size().x);
     }
-    if one && quick.as_ref().is_none_or(|quick| quick.is_empty() || (quick.len() < 2 && !cramped)) {
+    if one && quick.as_ref().is_none_or(|quick| quick.len() < 2 && !cramped) {
         // The whole date (#2868) leaves the sender's name its least room; where it can't, the
         // date is as short as Automatic says it, if that is shorter.
         let date_w = p.layout_no_wrap(date.clone(), date_font.clone(), date_color).size().x;
@@ -1989,7 +1990,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         // The quick actions take the date's place. One of the owner's format that is cut moves
         // left of them, so that what is hovered is the date and nothing else (#2868).
         let room = room.min(x - marks_w - 4.0 - left - ONE_LINE_SENDER_MIN);
-        if room < CUSTOM_DATE_MIN {
+        if cramped || room < CUSTOM_DATE_MIN {
             // No room to draw it: the row says it whole. (Over its text only: the pointer reaches
             // the row through the buttons on it too.)
             date_unsaid = true;
