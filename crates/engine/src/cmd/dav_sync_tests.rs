@@ -303,12 +303,13 @@ fn a_change_that_waits_outlasts_another_reading_of_the_same_rule() {
 }
 
 /// The same where an earlier version read the event at another time (#3673). Moved here as well, it
-/// can't be told from an event the server moved: the change is given up, and said.
+/// can't be told from an event the server moved: the change is given up, and said. So it is when the
+/// server doesn't name the version. The event counts once in each case.
 #[test]
 fn a_change_that_waits_outlasts_another_reading_of_its_times() {
     use mailcraft_model::Event;
     use mailcraft_model::remote::{EventChange, EventChangeKind};
-    for (theirs, moved) in [("Miete", false), ("Miete (neu)", false), ("Miete", true)] {
+    for (theirs, etag, moved) in [("Miete", "\"8\"", false), ("Miete (neu)", "\"8\"", false), ("Miete", "\"8\"", true), ("Miete", "W/\"8\"", false)] {
         let (mut s, id, e, dir) = theirs_kept("waits-times");
         apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &event("a", 22, "Miete"))], false, true, "t2")]);
         let read_now = s.mailbox.event(e).unwrap().clone();
@@ -328,13 +329,13 @@ fn a_change_that_waits_outlasts_another_reading_of_its_times() {
         });
         s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().reader = 0;
         apply(&mut s, id, None, vec![read(vec![], false, true, "t3")]);
-        let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &event("a", 22, theirs))], true, true, "t4")]);
+        let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", etag, &event("a", 22, theirs))], true, true, "t4")]);
         let (up, here) = (updates(&mut s, id), s.mailbox.event(e).unwrap().clone());
         assert_eq!((here.start, here.end), (read_now.start, read_now.end));
-        if theirs == "Miete" && !moved {
+        assert_eq!(said["updated"], json!(1), "{theirs} {etag} {moved}");
+        if theirs == "Miete" && etag == "\"8\"" && !moved {
             assert_eq!((said["kept"].clone(), here.title.as_str()), (json!([]), "Meins"));
             assert!(up.len() == 1 && up[0].body.contains("SUMMARY:Meins") && up[0].body.contains("DTSTART:20261122T100000Z"), "{up:?}");
-            assert_eq!(said["updated"], json!(1));
         } else {
             assert_eq!((said["kept"].clone(), here.title.as_str(), up.len()), (json!(["Miete"]), theirs, 0));
         }

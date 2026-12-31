@@ -107,6 +107,10 @@ fn a_zone_with_a_rule_that_cant_be_read_is_the_one_of_its_name() {
         "FREQ=YEARLY;BYMONTH=3;BYDAY=-1FR;BYHOUR=5",
         "FREQ=YEARLY;BYMONTH=3;BYDAY=-1FR\r\nRRULE:FREQ=YEARLY;BYMONTH=4;BYDAY=1FR",
         "FREQ=YEARLY;BYMONTH=3;BYDAY=-1FR\r\nRDATE;VALUE=PERIOD:20260327T020000/PT1H",
+        // Days of the year, and of every month.
+        "FREQ=YEARLY;BYDAY=-1FR",
+        "FREQ=YEARLY;BYMONTHDAY=23,24,25,26,27,28,29;BYDAY=FR",
+        "FREQ=YEARLY;BYMONTHDAY=29",
         // Not every year has one: the count of them would be off.
         "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=23,24,25,26,27,28,29;BYDAY=FR;COUNT=12",
         "FREQ=YEARLY;BYMONTH=3;BYDAY=5FR",

@@ -15,8 +15,9 @@
 //! The zone an event keeps as its own ([`Event::start_zone`](mailcraft_model::Event)) is a zone of
 //! the database: the one the name says when the file's definition agrees with it at the event's
 //! time, else one that keeps the same clock as the definition around that time, else the offset
-//! the definition gives. Cases 4 and 5, a definition that contradicts its name, and one that is used
-//! though it can't be read whole are said ([`IcsFile::notes`](crate::IcsFile)).
+//! the definition gives. Said ([`IcsFile::notes`](crate::IcsFile)) are cases 4 and 5, a definition
+//! that contradicts its name at the event's time, and one that is used though it can't be read whole,
+//! where no name bears it out.
 //!
 //! Definitions are hostile text: offsets of more than eighteen hours are not offsets, and the
 //! zones, their parts and their dates are all capped.
@@ -292,6 +293,8 @@ fn yearly(rule: &str, start: DateTime, from: i32) -> Option<Rule> {
     if !yearly {
         return None;
     }
+    // (Days without a month are days of the year, or of every month.)
+    whole &= month.is_some() || (by_day.is_none() && month_days.is_empty());
     let month = month.unwrap_or(start.date.month);
     let yearly = match (by_day, month_days.as_slice()) {
         // Which one of the month it is says it all, or nearly.

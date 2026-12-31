@@ -31,8 +31,9 @@ Output is always UTF-8.
 
 A `VTIMEZONE` in an `.ics` file that can't be read whole (a rule or a part that isn't understood, or
 more of them than are kept: 64 parts, 64 dates in each) gives way to the zone of the IANA database
-that its `TZID` or `X-LIC-LOCATION` names. When neither is known, what was read of it is used, and
-the import says that some times may be off (#3673).
+that its `TZID` or `X-LIC-LOCATION` names, unless that zone's clocks never change and the file's do
+(`EST`, `GMT+0100`). When neither names a zone that will do, what was read of it is used, and the
+import says so where the two disagree, or when no zone is named: some times may be off (#3673).
 
 ### `.mailcraft` exports
 

@@ -2260,6 +2260,7 @@ fn take_read(
             };
             tidy(&mut event);
             let size = text_size(&event);
+            let updated = took.updated;
             match here.get(&key).copied() {
                 Some(id) if pending.contains(&id) && !settle_update(s, account, id, &event, &own_days, offset_at, took) => {
                     read_again(s, account, change, took);
@@ -2282,7 +2283,8 @@ fn take_read(
                         }
                         *slot = event;
                         room.text = room.text.saturating_sub(old).saturating_add(size);
-                        took.updated += 1;
+                        // (Once, also when its waiting change took other times just now.)
+                        took.updated = updated + 1;
                     }
                 }
                 None if room.total < MAX_ACCOUNT_RESOURCES && room.text.saturating_add(size) <= MAX_ACCOUNT_TEXT => {
