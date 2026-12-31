@@ -363,7 +363,7 @@ fn about(s: &Session, invitation: &Invitation) -> About {
         (uid(&invitation.event.uid), uid(&invitation.own_uid()))
     };
     let (found, own) = copies(false);
-    if !found.is_empty() || !own.is_empty() {
+    if !found.is_empty() || !own.is_empty() || moved_day(s, invitation).is_some() {
         return about_among(s, invitation, &found, &own);
     }
     let (found, own) = copies(true);
@@ -384,6 +384,15 @@ fn about(s: &Session, invitation: &Invitation) -> About {
         about_among(s, invitation, &found, &own)
     };
     calendars.into_iter().map(found_in).find(|about| as_invited(s, invitation, *about)).unwrap_or(About::Nothing)
+}
+
+/// The event made here of the one day of a series the message is about, however either names the
+/// day: one made here by its instant, the organizer perhaps by a clock.
+fn moved_day(s: &Session, invitation: &Invitation) -> Option<Id> {
+    invitation.instance.as_ref()?;
+    let at = invitation.event.origin.original?;
+    let same_day = |event: &&Arc<Event>| event.origin.original == Some(at) && arriving::is_day_of(s, event, &invitation.event.uid);
+    s.mailbox.events.values().find(same_day).map(|event| event.id)
 }
 
 /// Whether a calendar server's copy of a meeting is what the invitation says: it has the same
@@ -424,14 +433,8 @@ fn about_among(s: &Session, invitation: &Invitation, found: &[&Event], own: &[&E
     if let Some(own) = own.first() {
         return About::Event(own.id);
     }
-    // (One made here names the day by its instant, the organizer perhaps by a clock.)
-    let same_day = |event: &&Arc<Event>| {
-        event.origin.original.is_some()
-            && event.origin.original == invitation.event.origin.original
-            && arriving::is_day_of(s, event, &invitation.event.uid)
-    };
-    if let Some(own) = s.mailbox.events.values().find(same_day) {
-        return About::Event(own.id);
+    if let Some(own) = moved_day(s, invitation) {
+        return About::Event(own);
     }
     let Some(series) = series else {
         return shown_occurrence(s, found, written, *day, &invitation.event).map_or(About::Nothing, About::Event);

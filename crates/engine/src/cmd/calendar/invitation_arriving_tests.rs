@@ -501,4 +501,42 @@ fn an_invitation_is_taken_in_however_much_the_run_brought_elsewhere() {
     crate::cmd::account::apply_sync_part(&mut a.s, &mut run, rest).unwrap();
     assert_eq!(a.s.mailbox.messages.values().filter(|m| m.folder == filed).count(), arriving::MAX_LOOKED_AT);
     assert_eq!(days(&a), [15]);
+    // And it can be answered through the mail.
+    let (id, mail) = (a.events()[0].id, a.s.mailbox.messages.values().find(|m| m.folder != filed && !m.attachments.is_empty()).unwrap().id);
+    assert_eq!(invitation_to_answer(&a.s, id), Some(mail));
+}
+
+/// The day called off may be moved later by a message that names it another way: by a clock, not
+/// by its instant.
+#[test]
+fn a_day_moved_after_it_was_called_off_stays_however_it_is_named() {
+    for name in ["RECURRENCE-ID:20261016T140000Z\r\n", "RECURRENCE-ID;TZID=Europe/Berlin:20261016T160000\r\n"] {
+        let mut a = Arriving::new();
+        a.one(sent(mail("CANCEL", 16, "RECURRENCE-ID:20261016T140000Z\r\n"), 60));
+        a.one(sent(mail("REQUEST", 20, name), 90));
+        a.one(sent(mail("REQUEST", 15, "RRULE:FREQ=DAILY;COUNT=3\r\n"), 0));
+        assert_eq!(days(&a), [15, 17, 20], "{name}");
+    }
+}
+
+/// Nor is a day moved twice there twice, or answered through the message from before.
+#[test]
+fn a_moved_day_named_another_way_is_the_same_one() {
+    let mut a = Arriving::new();
+    a.one(sent(mail("REQUEST", 20, "RECURRENCE-ID:20261016T140000Z\r\n"), 0));
+    let clock = "SEQUENCE:1\r\nRECURRENCE-ID;TZID=Europe/Berlin:20261016T160000\r\n";
+    let update = a.one(sent(mail("REQUEST", 21, clock), 60));
+    assert_eq!(days(&a), [21]);
+    assert_eq!(invitation_to_answer(&a.s, a.events()[0].id), Some(update));
+    // Also when the update came into another folder, where it isn't taken in.
+    let mut a = Arriving::new();
+    a.one(sent(mail("REQUEST", 20, "RECURRENCE-ID:20261016T140000Z\r\n"), 0));
+    let filed = a.run("folder.new", json!({"name": "Filed", "account": a.account}))["id"].as_u64().unwrap();
+    let mut result = a.result(vec![sent(mail("REQUEST", 21, clock), 60)], false);
+    result.folders[0].id = Some(filed);
+    (result.folders[0].remote, result.folders[0].kind) = ("Filed".into(), FolderKind::Custom);
+    a.run("sync.apply", json!({"result": result}));
+    assert_eq!(days(&a), [20]);
+    let update = a.s.mailbox.messages.values().find(|m| m.folder == filed).unwrap().id;
+    assert_eq!(invitation_to_answer(&a.s, a.events()[0].id), Some(update));
 }

@@ -83,7 +83,13 @@ fn carrying(s: &Session, account: Id) -> impl Iterator<Item = &Arc<Message>> {
 fn overrides(later: &Invitation, earlier: &Invitation) -> bool {
     let whole = later.method == "CANCEL" && later.instance.is_none() && later.event.uid == earlier.event.uid;
     let says = matches!(later.method.as_str(), "REQUEST" | "CANCEL");
-    says && (whole || later.own_uid() == earlier.own_uid()) && same_organizer(&later.event, &earlier.event)
+    // (One day may be named by its instant in one message and by a clock in the other.)
+    let same_day = later.event.uid == earlier.event.uid
+        && later.instance.is_some()
+        && earlier.instance.is_some()
+        && later.event.origin.original.is_some()
+        && later.event.origin.original == earlier.event.origin.original;
+    says && (whole || same_day || later.own_uid() == earlier.own_uid()) && same_organizer(&later.event, &earlier.event)
 }
 
 /// Take one message into the calendar; whether that changed it.
@@ -180,10 +186,16 @@ fn waits(s: &Session, event: &Event) -> bool {
 pub fn invitation_to_answer(s: &Session, event: Id) -> Option<Id> {
     let meeting = s.mailbox.event(event).filter(|event| waits(s, event))?;
     // (Also one that was filed: an older one left in the Inbox would bring back the time before.)
-    let all = s.mailbox.account_rows().into_iter().flat_map(|row| carrying(s, row.id).take(MAX_LOOKED_AT));
+    // (As many of the Inbox for themselves, as when they arrived.)
+    let all = s.mailbox.account_rows().into_iter().flat_map(|row| {
+        let inbox = s.mailbox.folder_of_kind(row.id, FolderKind::Inbox);
+        let of = move |here: bool| carrying(s, row.id).filter(move |m| (Some(m.folder) == inbox) == here).take(MAX_LOOKED_AT);
+        of(true).chain(of(false))
+    });
     let latest = all.filter_map(|m| {
         let invitation = read(s, &json!({"message": m.id})).ok()?;
-        let of_it = invitation.method == "REQUEST" && invitation.own_uid() == meeting.uid && is_genuine(s, &invitation, meeting);
+        let named = invitation.own_uid() == meeting.uid || moved_day(s, &invitation) == Some(event);
+        let of_it = invitation.method == "REQUEST" && named && is_genuine(s, &invitation, meeting);
         let about = of_it.then(|| about(s, &invitation)).filter(|about| *about == About::Event(event))?;
         blocked(s, &invitation, about, &invitation.event).is_none().then_some((invitation.sequence, m.date, m.id))
     });
