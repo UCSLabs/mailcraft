@@ -89,6 +89,11 @@ fn is_iso_2022_jp_escape(b: &[u8]) -> bool {
     matches!(b, b"\x1B(B" | b"\x1B(J" | b"\x1B(I" | b"\x1B$@" | b"\x1B$B")
 }
 
+/// Whether [`decode`] has a set of this name, rather than falling back to UTF-8.
+pub fn knows(label: &str) -> bool {
+    encoding(&normalised(label)).is_some()
+}
+
 /// The character set a name means: the standard's own names, and a few more that mail uses.
 /// None for a name it doesn't know and for its "replacement" sets.
 fn encoding(label: &str) -> Option<&'static Encoding> {
