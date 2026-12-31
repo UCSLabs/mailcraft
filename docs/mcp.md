@@ -158,7 +158,8 @@ the selection.
 **The question in the window.** Bridged (`--connect`), the bridge marks every request it sends as
 an agent's ([control protocol](control-protocol.md#agents)), and the app asks the owner about what
 needs them, over the window: "An agent wants to send "Re: Invoice" to someone@example.org with 1
-attachment (report.pdf)." with Send and Don't Send (or Delete, Allow), Don't being the default
+attachment (report.pdf)." with Yes and No (Send Anyway and Don't Send where its recipients should be
+checked), No being the default
 (Enter and Escape say no). The command runs only on the owner's yes; no answer in 50 seconds is a
 no. While the question is up, no click or key from the control channel reaches the window.
 

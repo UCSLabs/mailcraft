@@ -514,18 +514,11 @@ pub fn expire(app: &mut MailApp, now: f64) {
     }
 }
 
-/// The buttons: going ahead, and not (the default). A rule made, edited or switched on asks as a delete
-/// does, and answering it deletes nothing yet: Delete would read as getting rid of that rule
-/// (#566). One made from a message does: it runs at once on the mail from that sender.
-pub(crate) fn verbs(class: Class, id: &str) -> (&'static str, &'static str) {
-    match class {
-        Class::Send => (tl!("Send"), tl!("Don't Send")),
-        Class::Delete if matches!(id, "rules.add" | "rules.edit" | "rules.keepOnServer" | "rules.enable" | "rules.move") => {
-            (tl!("Allow"), tl!("Don't Allow"))
-        }
-        Class::Delete => (tl!("Delete"), tl!("Don't Delete")),
-        _ => (tl!("Allow"), tl!("Don't Allow")),
-    }
+/// The buttons: going ahead, and not (the default). The question says what is to be done, so they
+/// answer it: yes or no. Only one about a message with something to check about its recipients
+/// (`warned`, #509) says what a yes does in spite of that, beside Move to Bcc.
+pub(crate) fn answers(warned: bool) -> (&'static str, &'static str) {
+    if warned { (tl!("Send Anyway"), tl!("Don't Send")) } else { (tl!("Yes"), tl!("No")) }
 }
 
 /// The question's layer: a modal one, over everything.
@@ -560,10 +553,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
     let what: String = a.what.chars().filter(|c| !c.is_control()).take(agent::MAX_QUESTION).collect();
     let text = crate::i18n::fmt(tl!("An agent wants to {what}."), &[("what", what.trim())]);
-    let (yes_label, no_label) = verbs(a.class, &a.id);
     // A send warned about (#509): each reason, and Send Anyway, or Move to Bcc for the outsiders.
     let warned = crate::send_warnings::lines(&a.warnings);
-    let yes_label = if warned.is_empty() { yes_label } else { tl!("Send Anyway") };
+    let (yes_label, no_label) = answers(!warned.is_empty());
     let bcc = crate::send_warnings::offers_bcc(&a.warnings);
     let waiting = app.asking.len();
     let mut said = None;

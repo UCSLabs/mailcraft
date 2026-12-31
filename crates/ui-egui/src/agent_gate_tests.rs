@@ -1,17 +1,12 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The buttons of an agent's question (#566).
+//! The buttons of an agent's question.
 
-use mailcraft_engine::agent::Class;
+use crate::agent_gate::answers;
 
-use crate::agent_gate::verbs;
-
+/// The question says "Say yes only if...": the buttons are the answers to it.
 #[test]
-fn a_rule_made_or_switched_on_isnt_answered_with_delete() {
-    for id in ["rules.add", "rules.keepOnServer", "rules.enable", "rules.move"] {
-        assert_eq!(verbs(Class::Delete, id), (tl!("Allow"), tl!("Don't Allow")), "{id}");
-    }
-    for id in ["rules.fromMessage", "rules.remove", "mail.delete"] {
-        assert_eq!(verbs(Class::Delete, id), (tl!("Delete"), tl!("Don't Delete")), "{id}");
-    }
+fn a_question_is_answered_with_yes_or_no() {
+    assert_eq!(answers(false), (tl!("Yes"), tl!("No")));
+    assert_eq!(answers(true), (tl!("Send Anyway"), tl!("Don't Send")));
 }
