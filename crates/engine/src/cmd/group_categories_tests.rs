@@ -326,3 +326,15 @@ fn after_a_collapse_round_the_focus_delete_goes_on_below_the_message() {
     run(&mut s, "mail.delete", json!({}));
     assert_eq!(s.sel.messages, [ids[2]]);
 }
+
+/// A message picked under one category stays the focus there when the group of another is collapsed.
+#[test]
+fn after_a_collapse_the_focus_is_on_the_row_that_was_picked() {
+    let (mut s, ids) = list(&[&["Beta", "Delta", "Gamma"], &["Beta"], &["Delta"], &["Gamma"]]);
+    run(&mut s, "mail.select", json!({"id": ids[0], "copy": 2}));
+    run(&mut s, "mail.select", json!({"id": ids[1], "copy": 0, "extend": true}));
+    run(&mut s, "view.collapseGroup", json!({"group": "Beta"}));
+    assert_eq!((s.sel.messages.clone(), s.sel.focus_copy()), (vec![ids[0]], 2));
+    run(&mut s, "mail.delete", json!({}));
+    assert_eq!(s.sel.messages, [ids[3]]);
+}

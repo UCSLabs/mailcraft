@@ -5733,8 +5733,11 @@ impl Session {
             Some((head, _)) if self.sel.messages.contains(&head) && rows.iter().any(|r| r.id == head && r.folded.is_none()) => {
                 self.sel.focus_row = None;
                 self.sel.on_group = None;
-                // (On the row it is seen on, which a removal goes on from.)
-                let at = self.sel.focus_in(&rows).and_then(|i| rows.get(i)).filter(|r| Some(r.id) == self.sel.focus());
+                // (On the row it was picked on, else the first it is seen on: a removal goes on from there.)
+                let (focus, seen) = (self.sel.focus(), |r: &&Row| r.folded.is_none());
+                let picked = self.sel.anchor_row.filter(|(id, _)| Some(*id) == focus);
+                let at = picked.and_then(|(id, copy)| rows.iter().filter(seen).find(|r| (r.id, r.copy) == (id, copy)));
+                let at = at.or_else(|| self.sel.focus_in(&rows).and_then(|i| rows.get(i)).filter(|r| Some(r.id) == focus));
                 self.sel.focus_row = at.map(|r| (r.id, r.copy));
             }
             // (The last selected is the focus, and the row is in the selection once.)
