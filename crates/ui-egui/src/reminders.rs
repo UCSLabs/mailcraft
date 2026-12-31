@@ -526,6 +526,7 @@ fn paint(ui: &mut egui::Ui, class: egui::ViewportClass, shared: &Mutex<Shared>) 
     let mut hits = Vec::new();
     let own_window = class != egui::ViewportClass::EmbeddedWindow;
     if own_window {
+        crate::window_theme::tell_again(&ctx);
         if ctx.input(|i| i.viewport().close_requested()) {
             done.push(Action::Close);
         }

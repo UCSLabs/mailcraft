@@ -513,6 +513,9 @@ pub mod widgets;
 mod window_alt_tests;
 pub mod window_geometry;
 pub mod window_places;
+mod window_theme;
+#[cfg(test)]
+mod window_theme_tests;
 pub mod windows;
 #[cfg(test)]
 mod writing_tools_tests;
@@ -8551,6 +8554,7 @@ impl MailApp {
     /// Lay out the window.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         let t0 = now_ms();
+        window_theme::tell_again(ui.ctx());
         let ctx = ui.ctx().clone();
         self.apply_language();
         // Fonts installed by `logic` take effect on the next frame.
