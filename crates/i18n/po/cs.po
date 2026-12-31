@@ -1765,6 +1765,12 @@ msgstr "Adresy, jejichž jménem smíte odesílat"
 msgid "Addresses, separated by semicolons"
 msgstr "Adresy oddělené středníky"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Advanced"
+msgstr "Pokročilé"
+
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -2426,8 +2432,8 @@ msgstr "Jakýkoli poskytovatel, který nabízí IMAP. Přihlásíte se heslem, n
 msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
 msgstr "Vše, co ještě čeká na odeslání na server, jde první: pošta ve složce Pošta k odeslání a příznaky a přesuny provedené offline. Pokud se MailCraft k serveru nedostane, přepnutí počká, dokud to nepůjde."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Appearance"
 msgstr "Vzhled"
@@ -7832,12 +7838,6 @@ msgstr "Find a font"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Find a time"
-msgstr "Najít čas"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
 msgid "Find a time that suits everyone"
 msgstr "Najít čas, který vyhovuje všem"
 
@@ -12811,7 +12811,7 @@ msgid "More"
 msgstr "Další"
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "More Actions"
 msgstr "Další akce"
@@ -12834,8 +12834,8 @@ msgstr "Další výsledky na serveru"
 msgid "More about this"
 msgstr "Více o tomto"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/people_view.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
 #, fuzzy
 msgid "More actions"
 msgstr "Další akce"
@@ -16853,8 +16853,8 @@ msgstr[2] "Tiskne se {n} stran na {printer}"
 msgid "Print…"
 msgstr "Tisk…"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Privacy"
 msgstr "Soukromí"

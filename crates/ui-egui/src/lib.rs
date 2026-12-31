@@ -1501,6 +1501,8 @@ pub struct UiState {
     /// Trusted local paths, scoped to the mailbox and named signature, never imported with mail.
     pub signature_files: std::collections::HashMap<String, signature_files::Setting>,
     pub folder_pane_width: f32,
+    /// The contact list's width where People's books are the pane at the window's left (#2220).
+    pub people_list_width: f32,
     pub list_width: f32,
     /// The message list's height with the reading pane at the bottom, as the owner dragged it
     /// (#1372; 0: a share of the window's height).
@@ -1680,6 +1682,7 @@ impl Default for UiState {
             people_account_address: String::new(),
             signature_files: Default::default(),
             folder_pane_width: 230.0,
+            people_list_width: people_view::LIST_W,
             list_width: 380.0,
             list_height: 0.0,
             sync_panel_width: sync_panel::WIDTH,
@@ -3451,6 +3454,7 @@ impl MailApp {
         self.ui.tab = "Home".into();
         self.ui.backstage_page = "info".into();
         self.ui.folder_pane_width = if self.ui.folder_pane_width.is_finite() { self.ui.folder_pane_width.clamp(150.0, 500.0) } else { 230.0 };
+        self.ui.people_list_width = people_view::sane_list_width(self.ui.people_list_width);
         self.ui.list_width = if self.ui.list_width.is_finite() { self.ui.list_width.clamp(240.0, 900.0) } else { 380.0 };
         self.ui.list_height =
             if self.ui.list_height.is_finite() && self.ui.list_height > 0.0 { self.ui.list_height.clamp(120.0, 4000.0) } else { 0.0 };
@@ -8034,6 +8038,7 @@ impl MailApp {
         };
         if self.applied_theme != Some((preference, choice)) {
             theme::apply(ctx, preference, &choice);
+            theme::apply_scroll_bars(ctx, self.card_look(), self.overlay_scroll_bars);
             self.applied_theme = Some((preference, choice));
             // (In case a theme ever sets them: its styles are told again whether animations play.)
             self.motion.applied = None;

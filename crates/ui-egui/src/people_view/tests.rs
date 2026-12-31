@@ -511,7 +511,7 @@ fn the_card_looks_contact_card_is_the_designs() {
     let maya = w.state().session.mailbox.contacts.values().find(|c| c.name().starts_with("Maya")).map(|c| c.id).unwrap();
     w.state_mut().execute("people.select", serde_json::json!({"id": maya})).unwrap();
     w.run_steps(3);
-    for label in ["Email", "Meeting", "Edit", "More actions"] {
+    for label in ["Email", "Meeting", "Edit", "More Actions"] {
         assert!(w.query_all_by_label(label).count() >= 1, "{label}");
     }
     assert!(w.query_by_label_contains("Email · Work: maya@lumen.example").is_some(), "the address in the grid");

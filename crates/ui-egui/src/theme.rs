@@ -1721,6 +1721,31 @@ pub fn apply(ctx: &egui::Context, preference: egui::ThemePreference, choice: &Th
     });
 }
 
+/// The scroll bars of everything that scrolls: in the card look (`cards`) a slim rounded handle that
+/// is there while there is more than fits, in the ink of the message list's own, within the margin
+/// rows keep at their pane's edge. egui's own elsewhere, and where scroll bars show only while they
+/// are used (`overlay`), as a Mac's do.
+pub(crate) fn apply_scroll_bars(ctx: &egui::Context, cards: bool, overlay: bool) {
+    let style = if cards && !overlay {
+        egui::style::ScrollStyle {
+            bar_width: 7.0,
+            floating_width: 7.0,
+            bar_inner_margin: 0.0,
+            bar_outer_margin: 1.0,
+            handle_min_length: 24.0,
+            active_background_opacity: 0.0,
+            interact_background_opacity: 0.0,
+            dormant_handle_opacity: 0.53,
+            active_handle_opacity: 0.53,
+            interact_handle_opacity: 0.75,
+            ..egui::style::ScrollStyle::floating()
+        }
+    } else {
+        egui::style::ScrollStyle::default()
+    };
+    ctx.all_styles_mut(|s| s.spacing.scroll = style);
+}
+
 /// egui's visuals for one of our palettes.
 fn visuals(t: &Tokens) -> Visuals {
     let mut v = if t.dark { Visuals::dark() } else { Visuals::light() };

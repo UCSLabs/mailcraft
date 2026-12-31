@@ -169,6 +169,10 @@ fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             "about" => about(app, ui, t),
             _ => info(app, ui, t),
         });
+        // (So that a page's last buttons don't end on the card's edge.)
+        if t.cards {
+            ui.add_space(16.0);
+        }
     });
 }
 
@@ -271,15 +275,15 @@ fn card_column(app: &mut MailApp, ui: &mut Ui, t: &Tokens, full: Rect) {
 
 /// The pages of File › Options in the card look: code, label, icon.
 pub const OPTION_PAGES: &[(&str, &str, &str)] = &[
-    ("general", "General", "options"),
-    ("mail", "Mail", "mail"),
-    ("calendar", "Calendar", "calendar"),
-    ("accounts", "Accounts", "account"),
-    ("appearance", "Appearance", "theme"),
-    ("language", "Language", "globe"),
-    ("security", "Security", "digitalSign"),
-    ("privacy", "Privacy", "private"),
-    ("advanced", "Advanced", "server"),
+    ("general", tl_later!("General"), "options"),
+    ("mail", tl_later!("Mail"), "mail"),
+    ("calendar", tl_later!("Calendar"), "calendar"),
+    ("accounts", tl_later!("Accounts"), "account"),
+    ("appearance", tl_later!("Appearance"), "theme"),
+    ("language", tl_later!("Language"), "globe"),
+    ("security", tl_later!("Security"), "digitalSign"),
+    ("privacy", tl_later!("Privacy"), "private"),
+    ("advanced", tl_later!("Advanced"), "server"),
 ];
 
 /// The column of File › Options in the card look: Options and the arrow back to File's own
@@ -445,8 +449,8 @@ fn tile_text(ui: &Ui, t: &Tokens, title: &str, detail: &str, width: f32) -> (Arc
 }
 
 /// The card look's tile background and its icon on the accent's wash, centred down its left.
-fn paint_card_tile(ui: &Ui, t: &Tokens, r: Rect, fill: egui::Color32, icon: &str) {
-    ui.painter().rect(r, f32::from(crate::theme::CARD_RADIUS), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+fn paint_card_tile(ui: &Ui, t: &Tokens, r: Rect, (fill, edge): (egui::Color32, egui::Color32), icon: &str) {
+    ui.painter().rect(r, f32::from(crate::theme::CARD_RADIUS), fill, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
     let square = Rect::from_center_size(pos2(crate::rtl::x_at(r, TILE_CARDS.pad_x + 20.0), r.center().y), vec2(40.0, 40.0));
     ui.painter().rect_filled(square, f32::from(t.control_radius) + 2.0, t.accent_soft);
     icons::paint(ui.painter(), Rect::from_center_size(square.center(), vec2(20.0, 20.0)), icon, t.accent_soft_text, t.accent_soft_text);
@@ -459,12 +463,23 @@ fn tile(ui: &mut Ui, icon: &str, title: &str, detail: &str, t: &Tokens) -> bool 
     if !t.cards {
         return classic_tile(ui, icon, title, detail, t);
     }
+    card_tile(ui, icon, title, detail, t, false).clicked()
+}
+
+/// The card look's [`tile`]; `flagged`: on the ground of what wants the owner's eye, with an orange
+/// edge (automatic replies going out).
+pub(crate) fn card_tile(ui: &mut Ui, icon: &str, title: &str, detail: &str, t: &Tokens, flagged: bool) -> egui::Response {
     let width = ui.available_width().min(PAGE_MAX_W);
     let m = &TILE_CARDS;
     let (title_g, detail_g) = tile_text(ui, t, title, detail, width - m.text_left - m.pad_x);
     let text_h = title_g.size().y + m.gap + detail_g.size().y;
     let (r, resp) = ui.allocate_exact_size(vec2(width, (text_h + 2.0 * m.pad_y).max(m.min_h)), Sense::click());
-    paint_card_tile(ui, t, r, if resp.hovered() { t.hover_subtle } else { t.surface }, icon);
+    let colours = match (flagged, resp.hovered()) {
+        (true, _) => (t.flagged_row, t.orange),
+        (false, true) => (t.hover_subtle, t.border),
+        (false, false) => (t.surface, t.border),
+    };
+    paint_card_tile(ui, t, r, colours, icon);
     // The text is centred down the tile, as its icon is. (A right-aligned galley's rows end at
     // its origin: in Hebrew every row meets the text's right edge.)
     let top = r.center().y - text_h / 2.0;
@@ -473,7 +488,7 @@ fn tile(ui: &mut Ui, icon: &str, title: &str, detail: &str, t: &Tokens) -> bool 
     ui.painter().galley(pos2(text_x, top), title_g, t.text);
     ui.painter().galley(pos2(text_x, below), detail_g, t.text_dim);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
-    resp.clicked()
+    resp
 }
 
 /// [`tile`] outside the card look: with a line of explanation, two at most.
@@ -511,12 +526,7 @@ fn tile_button_w(ui: &Ui, label: &str, cap: f32) -> f32 {
 /// A card tile's outlined button at `r`, its label cut to fit and then named whole in its tip.
 fn tile_button(ui: &mut Ui, t: &Tokens, r: Rect, id: egui::Id, label: &str, tip: &str) -> egui::Response {
     let resp = ui.interact(r, id, Sense::click());
-    let fill = match (resp.hovered(), resp.is_pointer_button_down_on()) {
-        (true, true) => t.pressed,
-        (true, false) => t.hover,
-        _ => t.surface,
-    };
-    ui.painter().rect(r, f32::from(t.control_radius), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    crate::widgets::paint_outline(ui, t, r, &resp, true);
     let mut job = egui::text::LayoutJob::single_section(
         label.to_string(),
         egui::text::TextFormat { font_id: crate::theme::medium(13.0), color: t.text, ..Default::default() },
@@ -731,19 +741,14 @@ fn account_title(a: &mailcraft_model::Account) -> String {
     if a.email.is_empty() { tl!("Local mailbox").to_string() } else { a.address().full() }
 }
 
-/// The height of the card look's choice of account on File › Info, and of Add account beside it.
+/// The height of the card look's choice of account on File › Info.
 const CHOICE_H: f32 = 52.0;
 
 /// The card look's choice of the account File › Info is about (a menu of them all when there is
-/// more than one, each shared mailbox a little in under the account it is opened through), with
-/// Add account beside it, as the design has them.
+/// more than one, each shared mailbox a little in under the account it is opened through).
 fn account_choice(app: &mut MailApp, ui: &mut Ui, t: &Tokens, current: &mailcraft_model::Account, accounts: &[mailcraft_model::Account]) {
     let width = ui.available_width().min(PAGE_MAX_W);
-    let add_label = tl!("Add account");
-    let add_w = ui.painter().layout_no_wrap(add_label.to_string(), crate::theme::medium(13.5), egui::Color32::WHITE).size().x + 16.0 + 8.0 + 32.0;
-    let (row, _) = ui.allocate_exact_size(vec2(width, CHOICE_H), Sense::hover());
-    let choice = Rect::from_min_max(row.min, pos2((row.max.x - add_w - 10.0).max(row.min.x), row.max.y));
-    let add = Rect::from_min_max(pos2((choice.max.x + 10.0).min(row.max.x), row.min.y), row.max);
+    let (choice, _) = ui.allocate_exact_size(vec2(width, CHOICE_H), Sense::hover());
     let more = accounts.len() > 1;
     let title = account_title(current);
     let resp = ui.interact(choice, ui.scope_id().with("infoAccount"), if more { Sense::click() } else { Sense::hover() });
@@ -775,33 +780,40 @@ fn account_choice(app: &mut MailApp, ui: &mut Ui, t: &Tokens, current: &mailcraf
             }
         });
     }
-    // Add account: the app colour's filled button.
-    let add_resp = ui.interact(add, ui.scope_id().with("infoAddAccount"), Sense::click());
-    let fill = if add_resp.hovered() { t.accent_text } else { t.accent };
-    ui.painter().rect_filled(add, f32::from(t.control_radius), fill);
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(pos2(add.min.x + 16.0 + 8.0, add.center().y), vec2(16.0, 16.0)),
-        "plus",
-        t.on_accent,
-        t.on_accent,
-    );
-    ui.painter().text(pos2(add.min.x + 16.0 + 16.0 + 8.0, add.center().y), Align2::LEFT_CENTER, add_label, crate::theme::medium(13.5), t.on_accent);
-    add_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, add_label));
-    let add_resp = add_resp.on_hover_text(tl!(
-        "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
-    ));
-    if add_resp.clicked() {
-        let _ = app.run("ui.dialog", json!({"name": "account"}));
-    }
 }
 
-/// The card look's File › Info, as the design has it: one account at a time, chosen above (with
-/// Add account beside), what it says about itself under that, then its tiles (its settings, the
+/// The heading of the card look's File › Info, with Add account at the end of its line: it is about
+/// none of the accounts, so it isn't beside the choice of one.
+fn info_heading(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    const ADD_H: f32 = 30.0;
+    let label = tl!("Add account");
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width().min(PAGE_MAX_W), ADD_H), Sense::hover());
+    let add_w = crate::widgets::primary_icon_button_width(ui, label).min(row.width());
+    let (text, add) = if crate::rtl::is_rtl() {
+        let (add, rest) = row.split_left_right_at_x(row.min.x + add_w);
+        (rest.with_min_x((rest.min.x + 10.0).min(rest.max.x)), add)
+    } else {
+        let (rest, add) = row.split_left_right_at_x(row.max.x - add_w);
+        (rest.with_max_x((rest.max.x - 10.0).max(rest.min.x)), add)
+    };
+    let title = egui::RichText::new(tl!("Account information")).font(semibold(22.0)).color(t.text);
+    let layout =
+        if crate::rtl::is_rtl() { egui::Layout::right_to_left(egui::Align::Center) } else { egui::Layout::left_to_right(egui::Align::Center) };
+    ui.new_child(egui::UiBuilder::new().max_rect(text).layout(layout)).add(egui::Label::new(title).truncate());
+    let button = crate::widgets::primary_icon_button(&mut ui.new_child(egui::UiBuilder::new().max_rect(add)), "plus", label, ADD_H);
+    let tip = tl!(
+        "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
+    );
+    if button.on_hover_text(tip).clicked() {
+        let _ = app.run("ui.dialog", json!({"name": "account"}));
+    }
+    ui.add_space(4.0);
+}
+
+/// The card look's File › Info, as the design has it: one account at a time, chosen above, what it says about itself under that, then its tiles (its settings, the
 /// mail kept on this device, shared mailboxes, rules, signatures and categories).
 fn info_cards(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcraft_model::Account]) {
-    heading(ui, tl!("Account information"), t);
-    ui.add_space(4.0);
+    info_heading(app, ui, t);
     let Some(a) = info_account(app).and_then(|id| accounts.iter().find(|a| a.id == id)).cloned() else { return };
     account_choice(app, ui, t, &a, accounts);
     ui.add_space(4.0);
@@ -813,17 +825,19 @@ fn info_cards(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcraft_
     ui.add_space(8.0);
     // (With the page's own spacing, the design's 14 between tiles.)
     let gap = 14.0 - ui.spacing().item_spacing.y;
-    // Its settings, and Remove. The only account can be removed too, leaving an empty mailbox
+    // Its settings, Set as default where another account is, and Remove. The only account can be removed too, leaving an empty mailbox
     // (#313); the empty mailbox's own placeholder can't. (A shared mailbox has both: its settings
     // are its name and colour, #1385.)
     let removable = a.is_shared() || app.session.mailbox.placeholder() != Some(a.id);
-    let mut actions = Vec::new();
-    if !a.email.is_empty() {
-        actions.push((tl!("Settings"), settings_tip(&a)));
-    }
-    if removable {
-        actions.push((tl!("Remove"), remove_tip(&a)));
-    }
+    let default = default_choice(app, &a) == Some(false);
+    // (Each with the command it runs.)
+    let offered = [
+        (!a.email.is_empty(), "ui.dialog", tl!("Settings"), settings_tip(&a)),
+        (default, "account.setDefault", tl!("Set as default"), default_tip()),
+        (removable, if a.is_shared() { "account.removeSharedMailbox" } else { "account.remove" }, tl!("Remove"), remove_tip(&a)),
+    ];
+    let (commands, actions): (Vec<&str>, Vec<(&str, &str)>) =
+        offered.into_iter().filter(|(shown, ..)| *shown).map(|(_, command, label, tip)| (command, (label, tip))).unzip();
     if !actions.is_empty() {
         let detail = if a.is_shared() {
             tl!("The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here.")
@@ -834,19 +848,11 @@ fn info_cards(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcraft_
         } else {
             tl!("Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes.")
         };
-        // (Settings comes first when there is one.)
-        let settings = !a.email.is_empty();
-        match action_tile(ui, t, "settings", tl!("Account Settings"), detail, &actions, |_| {}) {
-            Some(0) if settings => {
-                let _ = app.run("ui.dialog", json!({"name": "account", "id": a.id}));
-            }
-            Some(_) if a.is_shared() => {
-                let _ = app.run("account.removeSharedMailbox", json!({"id": a.id}));
-            }
-            Some(_) => {
-                let _ = app.run("account.remove", json!({"id": a.id}));
-            }
-            None => {}
+        let clicked = action_tile(ui, t, "settings", tl!("Account Settings"), detail, &actions, |_| {});
+        if let Some(command) = clicked.and_then(|n| commands.get(n)) {
+            // (`name` is the dialog's, which only Settings opens.)
+            let params = if *command == "ui.dialog" { json!({"name": "account", "id": a.id}) } else { json!({"id": a.id}) };
+            let _ = app.run(command, params);
         }
         ui.add_space(gap);
     }
@@ -917,11 +923,11 @@ fn consent_link(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account) {
     }
     // An account kept in step through Graph gets its mail that way too: without it, none.
     let link = if a.kind == AccountKind::Microsoft {
-        ui.link(tl!("Connect to Microsoft (mail, calendar and contacts)")).on_hover_text(tl!(
+        crate::widgets::action_link(ui, tl!("Connect to Microsoft (mail, calendar and contacts)")).on_hover_text(tl!(
             "Sign in once more to let MailCraft read and change your mail, send, and show your calendar and contacts through Microsoft."
         ))
     } else {
-        ui.link(tl!("Connect calendar and contacts")).on_hover_text(tl!(
+        crate::widgets::action_link(ui, tl!("Connect calendar and contacts")).on_hover_text(tl!(
             "Sign in once more to let MailCraft send through Microsoft and show your calendar and contacts. Mail works without it."
         ))
     };
@@ -1066,6 +1072,21 @@ fn info_accounts(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcra
     }
 }
 
+/// Whether new mail is written from the account (#775): yes, no but it can be, or `None` where there
+/// is nothing to choose (one account of the owner's alone, or one that can't be the default).
+fn default_choice(app: &MailApp, a: &mailcraft_model::Account) -> Option<bool> {
+    let mb = &app.session.mailbox;
+    if mb.accounts_in_order().iter().filter(|o| !o.is_shared()).count() < 2 {
+        return None;
+    }
+    if mb.default_account().is_some_and(|d| d.id == a.id) { Some(true) } else { mb.default_refusal(a).is_none().then_some(false) }
+}
+
+/// The tip of Set as default.
+fn default_tip() -> &'static str {
+    tl!("Write new mail from this account when no other account is in view")
+}
+
 /// What an account says about itself on File › Info, under its card (or the card look's choice of
 /// it), `indent` in: a shared mailbox's calendars, an Exchange account's server and certificate,
 /// calendar and contact servers, keeping things in step with Outlook, to-dos kept only here,
@@ -1073,32 +1094,18 @@ fn info_accounts(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcra
 fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model::Account, indent: f32) {
     // Which account new mail is written from, and the way to choose another (#775): with two
     // accounts of the owner's at least, on each that can be the default.
-    let own_accounts = app.session.mailbox.accounts_in_order().iter().filter(|o| !o.is_shared()).count();
-    if own_accounts > 1 {
-        let mb = &app.session.mailbox;
-        let line = if mb.default_account().is_some_and(|d| d.id == a.id) {
-            Some(true)
-        } else if mb.default_refusal(a).is_none() {
-            Some(false)
-        } else {
-            None
-        };
-        if let Some(is_default) = line {
-            crate::rtl::line(ui, |ui| {
-                ui.add_space(indent);
-                if is_default {
-                    ui.label(egui::RichText::new(tl!("Default account")).font(regular(11.5)).color(t.text_dim))
-                        .on_hover_text(tl!("New mail is written from this account when no other account is in view"));
-                } else if ui
-                    .link(tl!("Set as default"))
-                    .on_hover_text(tl!("Write new mail from this account when no other account is in view"))
-                    .clicked()
-                {
-                    let _ = app.run("account.setDefault", json!({"id": a.id}));
-                }
-            });
-            ui.add_space(4.0);
-        }
+    // (The card look has that way among the account's buttons, on its Account Settings tile.)
+    if let Some(is_default) = default_choice(app, a).filter(|is_default| *is_default || !t.cards) {
+        crate::rtl::line(ui, |ui| {
+            ui.add_space(indent);
+            if is_default {
+                ui.label(egui::RichText::new(tl!("Default account")).font(regular(11.5)).color(t.text_dim))
+                    .on_hover_text(tl!("New mail is written from this account when no other account is in view"));
+            } else if ui.link(tl!("Set as default")).on_hover_text(default_tip()).clicked() {
+                let _ = app.run("account.setDefault", json!({"id": a.id}));
+            }
+        });
+        ui.add_space(4.0);
     }
     // How much of its room on the server is left, where the server says it (#2089).
     if let Some(quota) = a.quota.filter(|quota| quota.limit > 0) {
@@ -1152,7 +1159,7 @@ fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model
             ui.add_space(indent);
             ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim)).on_hover_text(&details);
             let tip = app.sync_tip(a.id);
-            if again && ui.link(tl!("Ask again")).on_hover_text(tip).clicked() {
+            if again && crate::widgets::action_link(ui, tl!("Ask again")).on_hover_text(tip).clicked() {
                 app.ask_sync_again(a.id);
             }
         });
@@ -1182,7 +1189,7 @@ fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model
             match again {
                 Some(crate::auto_replies::Again::SignIn) => {
                     let tip = tl!("Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile.");
-                    if ui.link(tl!("Sign In Again")).on_hover_text(tip).clicked() {
+                    if crate::widgets::action_link(ui, tl!("Sign In Again")).on_hover_text(tip).clicked() {
                         let _ = app.run("ui.automaticRepliesSignIn", json!({"account": a.id}));
                     }
                 }
@@ -1200,7 +1207,7 @@ fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model
             let tip = tl!(
                 "Ask for these messages again at the next Send / Receive. The mail on the server is untouched, and nothing is lost if they fail again."
             );
-            if ui.link(tl!("Try again")).on_hover_text(tip).clicked() {
+            if crate::widgets::action_link(ui, tl!("Try again")).on_hover_text(tip).clicked() {
                 app.retry_left_out(a.id);
             }
         });
@@ -1348,10 +1355,10 @@ fn subscribed_calendars(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             if chosen != sub.interval() {
                 let _ = app.run("calendar.subscriptionSettings", json!({"id": id, "intervalMinutes": chosen}));
             }
-            if can_update && !needs_address && ui.link(tl!("Update Now")).clicked() {
+            if can_update && !needs_address && crate::widgets::action_link(ui, tl!("Update Now")).clicked() {
                 let _ = app.run("calendar.refreshSubscribed", json!({"id": id}));
             }
-            if ui.link(tl!("Unsubscribe")).clicked() {
+            if crate::widgets::action_link(ui, tl!("Unsubscribe")).clicked() {
                 let _ = app.run("calendar.unsubscribe", json!({"id": id}));
             }
         });
@@ -1361,8 +1368,8 @@ fn subscribed_calendars(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             crate::rtl::line(ui, |ui| {
                 let field =
                     egui::TextEdit::singleline(&mut again.1).password(true).hint_text(tl!("The address of the calendar")).desired_width(280.0);
-                crate::text_menu::field(ui.add(field));
-                submit = ui.button(tl!("Use This Address")).clicked();
+                crate::text_menu::field(ui.add(crate::widgets::beside_button(ui, field)));
+                submit = crate::widgets::quiet_button(ui, tl!("Use This Address"), true).clicked();
             });
             if submit {
                 match app.execute("calendar.subscriptionSettings", json!({"id": id, "address": again.1.trim()})) {
@@ -1792,7 +1799,7 @@ fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 for word in shown {
                     crate::rtl::line(ui, |ui| {
                         ui.add(egui::Label::new(word.clone()).truncate());
-                        if ui.button(tl!("Remove")).clicked() {
+                        if crate::widgets::quiet_small_button(ui, tl!("Remove"), true).clicked() {
                             let _ = app.run("ui.dictionary.remove", json!({"word": word}));
                         }
                     });
@@ -1803,8 +1810,9 @@ fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let draft_id = ui.scope_id().with("spelling_dict_draft");
     let mut draft = ui.ctx().data(|data| data.get_temp::<String>(draft_id)).unwrap_or_default();
     crate::rtl::line(ui, |ui| {
-        let edit = ui.add(egui::TextEdit::singleline(&mut draft).hint_text(tl!("Words, separated by commas or spaces")).desired_width(280.0));
-        let add = ui.button(tl!("Add"));
+        let field = egui::TextEdit::singleline(&mut draft).hint_text(tl!("Words, separated by commas or spaces")).desired_width(280.0);
+        let edit = ui.add(crate::widgets::beside_button(ui, field));
+        let add = crate::widgets::quiet_button(ui, tl!("Add"), true);
         if add.clicked() || (edit.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id())) {
             let pending: Vec<String> = crate::spelling::split_words(&draft).iter().map(|word| (*word).to_string()).collect();
             draft = crate::spelling::words_not_added(app, pending).join(" ");
@@ -2602,11 +2610,11 @@ fn remember_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     } else if let Some(said) = app.kept_notice() {
         ui.label(egui::RichText::new(said).color(t.text_dim));
         ui.horizontal(|ui| {
-            if ui.button(tl!("Remove Sign-ins")).clicked() {
+            if crate::widgets::quiet_button(ui, tl!("Remove Sign-ins"), true).clicked() {
                 let _ = app.run("ui.rememberSignIn", json!({"value": false}));
             }
             // (For entries that aren't there any more, or in a store that is gone.)
-            if ui.button(tl!("Stop Tracking")).on_hover_text(crate::names_forgotten()).clicked() {
+            if crate::widgets::quiet_button(ui, tl!("Stop Tracking"), true).on_hover_text(crate::names_forgotten()).clicked() {
                 let _ = app.run("ui.rememberSignIn", json!({"forgetNames": true}));
             }
         });
@@ -2807,7 +2815,7 @@ fn about(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
     section(ui, tl!("Contributors"), t);
     contributors(ui);
-    if ui.button(tl!("Show Contributors")).clicked() {
+    if crate::widgets::quiet_button(ui, tl!("Show Contributors"), true).clicked() {
         app.ui.backstage = false;
         let _ = app.run("ui.dialog", json!({"name": "contributors"}));
     }
@@ -2821,7 +2829,7 @@ fn about(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         tl!("Everything the interface does is a command: {commands} of them, covering {percent}% of the feature catalog. The command line, the control channel and the MCP server run the same commands."),
         &[("commands", &parity["commands"].to_string()), ("percent", &parity["percent"].to_string())],
     ));
-    if ui.button(tl!("Search Commands")).clicked() {
+    if crate::widgets::quiet_button(ui, tl!("Search Commands"), true).clicked() {
         app.ui.backstage = false;
         let _ = app.run("ui.dialog", json!({"name": "commands"}));
     }

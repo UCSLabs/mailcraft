@@ -1762,6 +1762,12 @@ msgstr "다른 이름으로 보낼 수 있는 주소"
 msgid "Addresses, separated by semicolons"
 msgstr "세미콜론으로 구분된 주소"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Advanced"
+msgstr "고급"
+
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -2417,8 +2423,8 @@ msgstr "IMAP을 제공하는 모든 공급자. 비밀번호로 로그인하며, 
 msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
 msgstr "서버로 이동하기 위해 아직 대기 중인 모든 항목이 먼저 처리됩니다. 보낼 편지함에 있는 메일, 오프라인 상태에서 수행된 플래그 및 이동 등입니다. MailCraft가 서버에 도달할 수 없으면 스위치는 서버에 도달할 수 있을 때까지 기다립니다."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Appearance"
 msgstr "모양"
@@ -7801,12 +7807,6 @@ msgstr "글꼴 찾기"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Find a time"
-msgstr "시간 찾기"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
 msgid "Find a time that suits everyone"
 msgstr "모두에게 맞는 시간 찾기"
 
@@ -12765,7 +12765,7 @@ msgid "More"
 msgstr "더보기"
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "More Actions"
 msgstr "추가 작업"
@@ -12788,8 +12788,8 @@ msgstr "서버에 대한 더 많은 결과"
 msgid "More about this"
 msgstr "이에 대해 자세히 알아보기"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/people_view.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
 #, fuzzy
 msgid "More actions"
 msgstr "추가 작업"
@@ -16799,8 +16799,8 @@ msgstr[0] "{printer}에서 {n}페이지를 인쇄하는 중"
 msgid "Print…"
 msgstr "인쇄…"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Privacy"
 msgstr "개인 정보 보호"
@@ -27049,9 +27049,8 @@ msgstr "조직의 주소 목록을 검색하려면 검색창에 이름을 입력
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid "Type a sender name, for example from:\"Maya Okafor\"."
-msgstr "보낸 사람 이름을 입력하세요. 예: from:\"Maya Okafor\""
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs

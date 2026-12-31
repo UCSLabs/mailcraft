@@ -88,3 +88,27 @@ fn a_language_and_a_theme_changed_at_once_keep_both_faces() {
         ctx.run_ui(egui::RawInput::default(), |_| {}).drop_without_applying_deltas();
     }
 }
+
+/// The card look's scroll bars are there while there is more than fits, not only under the pointer;
+/// the other themes', and those that float as a Mac's do, stay egui's own, also after a change of theme.
+#[test]
+fn the_card_looks_scroll_bars_stay_in_view() {
+    let own = egui::style::ScrollStyle::default();
+    assert!(own.dormant_handle_opacity <= 0.0, "egui's are out of view until they are used");
+    let ctx = egui::Context::default();
+    let mut a = app();
+    a.overlay_scroll_bars = false;
+    for (theme, cards) in [("modernLight", true), ("light", false), ("modernDark", true), ("dark", false)] {
+        a.execute("ui.theme", json!({"value": theme})).unwrap();
+        shown(&mut a, &ctx);
+        let bar = ctx.global_style().spacing.scroll;
+        assert_eq!(bar.dormant_handle_opacity > 0.0, cards, "{theme}");
+        assert!(cards || bar == own, "{theme}: as it was");
+        assert!(bar.allocated_width() <= 0.0, "{theme}: it takes no room from what it scrolls");
+    }
+    let mut mac = app();
+    mac.overlay_scroll_bars = true;
+    mac.execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    shown(&mut mac, &ctx);
+    assert!(ctx.global_style().spacing.scroll == own);
+}

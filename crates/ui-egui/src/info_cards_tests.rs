@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! File › Info in the card look, as the design has it: one account at a time, chosen above (or
-//! with `ui.backstage`'s `account`) with Add account beside it, and its tiles as wide as the page
+//! with `ui.backstage`'s `account`), Add account beside the heading, and its tiles as wide as the page
 //! (up to the design's column) and as high as what they say, their buttons beside the text or,
 //! in a narrow page, under it.
 
@@ -111,7 +111,7 @@ fn the_choice_of_account_lists_them_all_and_shows_the_one_picked() {
     assert!(w.state().ui.backstage && w.state().ui.backstage_page == "signatures");
     w.state_mut().execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
     w.run_steps(3);
-    // Add account is beside the choice, and asks for the address.
+    // Add account asks for the address.
     w.get_by_label("Add account").click();
     w.run_steps(3);
     assert_eq!(w.state().dialog.as_ref().map(|d| d.name()), Some("account"));
@@ -174,4 +174,99 @@ fn an_imap_account_has_a_tile_with_how_far_back_its_mail_is_kept() {
     assert!(drawn(&w, "Mail on This Computer").is_some(), "the tile");
     assert!(w.state().hit.rect("keepOffline", imap).is_some(), "how far back the mail is kept");
     assert!(w.query_by_label_contains("Download messages in full").is_none(), "not Download messages in full");
+}
+
+/// Add account is about none of the accounts: it is on the heading's line, at the far end of the
+/// column, and the choice of account takes the whole width under it.
+#[test]
+fn add_account_is_on_the_headings_line_and_the_choice_takes_the_width() {
+    let (w, _) = info(1280.0);
+    let first = crate::backstage::info_account(w.state()).unwrap();
+    let (add, heading) = (w.get_by_label("Add account").rect(), w.get_by_label("Account information").rect());
+    let choice = w.state().hit.rect("infoAccount", first).expect("the choice");
+    assert!((add.center().y - heading.center().y).abs() < 4.0 && add.min.x > heading.max.x, "{heading:?} {add:?}");
+    assert!((add.height() - 30.0).abs() < 0.5, "as high as the other buttons: {add:?}");
+    assert!((add.max.x - choice.max.x).abs() < 1.0 && choice.min.y > add.max.y, "{add:?} {choice:?}");
+}
+
+/// Set as default is one of the account's buttons, beside Settings and Remove; the account that is
+/// the default says so instead.
+#[test]
+fn set_as_default_is_a_button_of_the_accounts_tile() {
+    let (mut w, imap) = info(1280.0);
+    // (One that can send, or it can't be the default.)
+    let account = w.state_mut().session.mailbox.account_mut(imap).unwrap();
+    account.outgoing = account.incoming.clone();
+    w.state_mut().execute("ui.backstage", json!({"value": true, "account": imap})).unwrap();
+    w.run_steps(4);
+    let rect = |label: &str| w.get_by_role_and_label(egui::accesskit::Role::Button, label).rect();
+    let (settings, default, remove) = (rect("Settings"), rect("Set as default"), rect("Remove"));
+    assert!(settings.max.x < default.min.x && default.max.x < remove.min.x, "{settings:?} {default:?} {remove:?}");
+    assert!((settings.center().y - default.center().y).abs() < 0.5);
+    assert!(w.query_by_label("Default account").is_none());
+    w.get_by_label("Set as default").click();
+    w.run_steps(4);
+    assert_eq!(w.state().session.mailbox.default_account().map(|a| a.id), Some(imap));
+    assert!(w.query_by_label("Set as default").is_none() && w.query_by_label("Default account").is_some());
+    // The buttons beside it still do what they say.
+    w.get_by_label("Settings").click();
+    w.run_steps(3);
+    assert_eq!(w.state().dialog.as_ref().map(|d| d.name()), Some("account"));
+}
+
+/// The plain buttons on File's pages: outlined and 30 high in the card look, with the keyboard's
+/// outline; egui's own elsewhere.
+#[test]
+fn files_plain_buttons_are_the_card_looks() {
+    let (mut w, _) = info(1280.0);
+    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "about"})).unwrap();
+    w.run_steps(4);
+    let button = w.get_by_label("Show Contributors").rect();
+    assert!((button.height() - 30.0).abs() < 0.5, "{button:?}");
+    let t = crate::theme::Tokens::get(w.state().ctx.as_ref().unwrap());
+    let ringed = |w: &Window| {
+        w.output().shapes.iter().any(|c| matches!(&c.shape, Shape::Rect(r) if (r.rect.min - button.min).length() < 1.0 && r.stroke.color == t.accent))
+    };
+    assert!(!ringed(&w));
+    w.get_by_label("Show Contributors").focus();
+    w.run_steps(2);
+    assert!(ringed(&w), "it has the keyboard");
+    w.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+    w.run_steps(4);
+    assert!(w.get_by_label("Show Contributors").rect().height() < 29.0, "as it was in the other themes");
+}
+
+/// The names of Options' pages are all in the catalogue, so that each can be translated.
+#[test]
+fn the_options_pages_names_are_in_the_catalogue() {
+    let catalogue = include_str!("../../i18n/po/messages.pot").replace("\r\n", "\n");
+    for (_, label, _) in crate::backstage::OPTION_PAGES {
+        assert!(catalogue.contains(&format!("\nmsgid \"{label}\"\n")), "{label}");
+    }
+}
+
+/// A field with a button beside it is as high as the button, on one line with it.
+#[test]
+fn a_field_is_as_high_as_the_button_beside_it() {
+    /// (The words of one's own are offered where the system checks spelling.)
+    struct NoWords;
+    impl crate::spelling::HostChecker for NoWords {
+        fn locales(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn check(&self, _: &str, _: &str) -> Option<Vec<std::ops::Range<usize>>> {
+            None
+        }
+        fn suggest(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+    let (mut w, _) = info(1280.0);
+    w.state_mut().services.spelling = Some(Box::new(NoWords));
+    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "language"})).unwrap();
+    w.run_steps(4);
+    let add = w.get_by_label("Add").rect();
+    let fields = w.query_all_by_role(egui::accesskit::Role::TextInput).map(|n| n.rect());
+    let field = fields.filter(|r| r.max.x <= add.min.x).max_by(|a, b| a.min.y.total_cmp(&b.min.y)).expect("the field for new words");
+    assert!((field.center().y - add.center().y).abs() < 1.0 && (field.height() - add.height()).abs() < 1.0, "{field:?} {add:?}");
 }

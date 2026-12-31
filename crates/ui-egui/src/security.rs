@@ -722,18 +722,20 @@ fn own_keys(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         request_list(app);
     }
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .button(tl!("Import a certificate (.p12)…"))
+        if crate::widgets::quiet_button(ui, tl!("Import a certificate (.p12)…"), true)
             .on_hover_text(tl!("An S/MIME certificate with its private key, in a .p12 or .pfx file"))
             .clicked()
         {
             let _ = app.run("ui.importPrivateKey", json!({"format": "smime"}));
         }
-        if ui.button(tl!("Import an OpenPGP key (.asc)…")).on_hover_text(tl!("An OpenPGP secret key, protected by a passphrase")).clicked() {
+        if crate::widgets::quiet_button(ui, tl!("Import an OpenPGP key (.asc)…"), true)
+            .on_hover_text(tl!("An OpenPGP secret key, protected by a passphrase"))
+            .clicked()
+        {
             let _ = app.run("ui.importPrivateKey", json!({"format": "openpgp"}));
         }
         let looking = app.security.listing_rx.is_some();
-        if ui.add_enabled(!looking, egui::Button::new(tl!("Refresh"))).on_hover_text(tl!("Look for your certificates and keys again")).clicked() {
+        if crate::widgets::quiet_button(ui, tl!("Refresh"), !looking).on_hover_text(tl!("Look for your certificates and keys again")).clicked() {
             let _ = app.run("ui.refreshOwnKeys", json!({}));
         }
         if looking {
@@ -814,7 +816,7 @@ fn own_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, key: &OwnKey, t: &Token
             ui.add(egui::Label::new(RichText::new(crate::own_keys::clip(&who)).font(semibold(12.5)).color(t.text)).truncate());
             if key.place == KeyPlace::Imported {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let r = ui.small_button(tl!("Remove")).on_hover_text(tl!("Delete this key from this computer"));
+                    let r = crate::widgets::quiet_small_button(ui, tl!("Remove"), true).on_hover_text(tl!("Delete this key from this computer"));
                     app.hit.add("removeOwnKey", i as u64, r.rect);
                     // (Not for a click the control channel injected.)
                     if r.clicked() && !app.driven {
@@ -848,7 +850,10 @@ fn own_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, key: &OwnKey, t: &Token
 fn public_keys(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     heading(ui, tl!("Public keys of other people"), t);
     dim(ui, tl!("Digital signatures are checked with these. They are collected from Digitally signed mail you receive, or imported here."), t);
-    if ui.button(tl!("Import a Public key…")).on_hover_text(tl!("An X.509 certificate (.cer, .pem) or an OpenPGP Public key (.asc)")).clicked() {
+    if crate::widgets::quiet_button(ui, tl!("Import a Public key…"), true)
+        .on_hover_text(tl!("An X.509 certificate (.cer, .pem) or an OpenPGP Public key (.asc)"))
+        .clicked()
+    {
         let _ = app.run("ui.importPublicKey", json!({}));
     }
     let rows: Vec<(String, mailcraft_model::public_keys::PublicKey)> =
@@ -868,12 +873,12 @@ fn public_keys(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
         if pages > 1 {
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(page > 0, egui::Button::new(tl!("Previous")).small()).clicked() {
+                if crate::widgets::quiet_small_button(ui, tl!("Previous"), page > 0).clicked() {
                     page = page.saturating_sub(1);
                 }
                 let at = crate::i18n::fmt(tl!("Page {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &pages.to_string())]);
                 ui.label(at);
-                if ui.add_enabled(page + 1 < pages, egui::Button::new(tl!("Next")).small()).clicked() {
+                if crate::widgets::quiet_small_button(ui, tl!("Next"), page + 1 < pages).clicked() {
                     page += 1;
                 }
             });
@@ -911,8 +916,7 @@ fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: 
         }
         ui.label(RichText::new(facts.join(" · ")).color(t.text_dim).size(11.5));
         if key.format == SignatureFormat::OpenPgp {
-            let r = ui
-                .small_button(tl!("Compare fingerprint…"))
+            let r = crate::widgets::quiet_small_button(ui, tl!("Compare fingerprint…"), true)
                 .on_hover_text(tl!("Compare the key's fingerprint with the person's, and mark it as verified"));
             app.hit.add("compareFingerprint", i as u64, r.rect);
             // (Not for a click the control channel injected: the dialog is the owner's.)
@@ -920,7 +924,7 @@ fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: 
                 let _ = app.run("ui.verifyKey", json!({"address": address, "fingerprint": key.fingerprint}));
             }
         }
-        let r = ui.small_button(tl!("Remove")).on_hover_text(tl!("Stop keeping this Public key"));
+        let r = crate::widgets::quiet_small_button(ui, tl!("Remove"), true).on_hover_text(tl!("Stop keeping this Public key"));
         app.hit.add("removePublicKey", i as u64, r.rect);
         if r.clicked() {
             let _ = app.run("keys.remove", json!({"address": address, "fingerprint": key.fingerprint}));

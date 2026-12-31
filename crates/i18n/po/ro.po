@@ -1765,6 +1765,12 @@ msgstr "Adrese în numele cărora puteți trimite"
 msgid "Addresses, separated by semicolons"
 msgstr "Adrese, separate prin punct și virgulă"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Advanced"
+msgstr "Avansat"
+
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -2426,8 +2432,8 @@ msgstr "Orice furnizor care oferă IMAP. Vă conectați cu o parolă sau cu o pa
 msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
 msgstr "Tot ce încă așteaptă să ajungă pe server pleacă primul: e-mailurile din Mesaje de trimis și marcajele și mutările făcute cât ați fost offline. Dacă MailCraft nu poate contacta serverul, schimbarea așteaptă până poate."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Appearance"
 msgstr "Aspect"
@@ -7832,12 +7838,6 @@ msgstr "Find a font"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Find a time"
-msgstr "Găsește o oră"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
 msgid "Find a time that suits everyone"
 msgstr "Găsește o oră potrivită pentru toți"
 
@@ -12809,7 +12809,7 @@ msgid "More"
 msgstr "Mai multe"
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "More Actions"
 msgstr "Mai multe acțiuni"
@@ -12832,8 +12832,8 @@ msgstr "Mai multe rezultate pe server"
 msgid "More about this"
 msgstr "Mai multe despre aceasta"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/people_view.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
 #, fuzzy
 msgid "More actions"
 msgstr "Mai multe acțiuni"
@@ -16851,8 +16851,8 @@ msgstr[2] "Se imprimă {n} de pagini pe {printer}"
 msgid "Print…"
 msgstr "Imprimare…"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Privacy"
 msgstr "Confidențialitate"

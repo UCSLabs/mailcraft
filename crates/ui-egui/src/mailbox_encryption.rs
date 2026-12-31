@@ -859,7 +859,8 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
     };
     ui.add_space(10.0);
-    ui.label(egui::RichText::new(tl!("Encryption")).font(semibold(14.0)).color(t.accent_text));
+    let (font, ink) = if t.cards { (semibold(15.0), t.text) } else { (semibold(14.0), t.accent_text) };
+    ui.label(egui::RichText::new(tl!("Encryption")).font(font).color(ink));
     let said = if known.encrypted {
         tl!("The mailbox is encrypted on this computer. Its key is in the system's credential store.")
     } else {
@@ -888,7 +889,7 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         };
         ui.label(egui::RichText::new(why).color(t.red));
         listed(ui, &known.left);
-        if ui.button(tl!("Remove or Move Them Aside…")).clicked() {
+        if crate::widgets::quiet_button(ui, tl!("Remove or Move Them Aside…"), true).clicked() {
             let _ = app.run("ui.encryptionLeftovers", json!({}));
         }
     }
@@ -917,13 +918,13 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
     ui.horizontal_wrapped(|ui| {
         if known.encrypted {
-            if ui.button(tl!("Show Recovery Key…")).clicked() {
+            if crate::widgets::quiet_button(ui, tl!("Show Recovery Key…"), true).clicked() {
                 let _ = app.run("ui.showRecoveryKey", json!({}));
             }
-            if ui.button(tl!("Stop Encrypting This Mailbox…")).clicked() {
+            if crate::widgets::quiet_button(ui, tl!("Stop Encrypting This Mailbox…"), true).clicked() {
                 let _ = app.run("ui.decryptMailbox", json!({}));
             }
-        } else if ui.button(tl!("Encrypt This Mailbox…")).clicked() {
+        } else if crate::widgets::quiet_button(ui, tl!("Encrypt This Mailbox…"), true).clicked() {
             let _ = app.run("ui.encryptMailbox", json!({}));
         }
     });

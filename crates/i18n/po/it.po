@@ -1761,6 +1761,12 @@ msgstr "Indirizzi con cui puoi inviare"
 msgid "Addresses, separated by semicolons"
 msgstr "Indirizzi, separati da punto e virgola"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Advanced"
+msgstr "Avanzate"
+
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -2419,8 +2425,8 @@ msgstr "Qualsiasi provider che offre IMAP. Accedi con una password, o con una pa
 msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
 msgstr "Tutto ciò che è ancora in attesa di andare al server parte per primo: la posta in Posta in uscita e i contrassegni e gli spostamenti fatti offline. Se MailCraft non riesce a raggiungere il server, il passaggio attende finché non ci riesce."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Appearance"
 msgstr "Aspetto"
@@ -7808,12 +7814,6 @@ msgstr "Trova un carattere"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Find a time"
-msgstr "Trova un orario"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
 msgid "Find a time that suits everyone"
 msgstr "Trova un orario adatto a tutti"
 
@@ -12768,7 +12768,7 @@ msgid "More"
 msgstr "Altro"
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "More Actions"
 msgstr "Altre azioni"
@@ -12791,8 +12791,8 @@ msgstr "Altri risultati sul server"
 msgid "More about this"
 msgstr "Ulteriori informazioni"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/people_view.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
 #, fuzzy
 msgid "More actions"
 msgstr "Altre azioni"
@@ -16798,8 +16798,8 @@ msgstr[1] "Stampa di {n} pagine su {printer}"
 msgid "Print…"
 msgstr "Stampa…"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Privacy"
 msgstr "Privacy"

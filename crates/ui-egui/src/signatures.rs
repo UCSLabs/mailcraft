@@ -223,7 +223,7 @@ fn list(app: &mut MailApp, ui: &mut Ui, t: &Tokens, names: &[String], open: Opti
         }
     }
     ui.horizontal(|ui| {
-        if ui.button(tl!("New")).clicked() {
+        if crate::widgets::quiet_button(ui, tl!("New"), true).clicked() {
             // "Signature", "Signature 2"… whichever is free.
             let name = (1..100)
                 .map(|n| if n == 1 { "Signature".to_string() } else { format!("Signature {n}") })
@@ -234,7 +234,7 @@ fn list(app: &mut MailApp, ui: &mut Ui, t: &Tokens, names: &[String], open: Opti
                 choose(app, &name);
             }
         }
-        if ui.add_enabled(open.is_some(), egui::Button::new(tl!("Rename"))).clicked()
+        if crate::widgets::quiet_button(ui, tl!("Rename"), open.is_some()).clicked()
             && let Some(from) = open
         {
             if was_open && !entered {
@@ -249,7 +249,7 @@ fn list(app: &mut MailApp, ui: &mut Ui, t: &Tokens, names: &[String], open: Opti
         }
         // The open one as it is named now: leaving the field may have just renamed it.
         let current = app.session.signature_edit.as_ref().map(|e| e.signature.name.clone());
-        if ui.add_enabled(open.is_some(), egui::Button::new(tl!("Delete"))).clicked()
+        if crate::widgets::quiet_button(ui, tl!("Delete"), open.is_some()).clicked()
             && let Some(name) = current
         {
             let _ = app.run("signature.remove", json!({"name": name}));
@@ -328,7 +328,7 @@ fn editing(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
     let dirty = app.session.signature_edit.as_ref().is_some_and(|e| e.dirty);
     ui.horizontal(|ui| {
-        if ui.add_enabled(dirty, egui::Button::new(tl!("Save"))).clicked() {
+        if crate::widgets::quiet_button(ui, tl!("Save"), dirty).clicked() {
             save(app);
         }
         if dirty {
@@ -361,10 +361,11 @@ fn file_source(app: &mut MailApp, ui: &mut Ui, name: &str) {
         // what a screen reader reads.
         let mut shown = path_tail(&file.path, PATH_SHOWN);
         let hint = tl!("Choose a signature file");
-        let field = ui.add(egui::TextEdit::singleline(&mut shown).interactive(false).desired_width(350.0).hint_text(hint));
+        let field = egui::TextEdit::singleline(&mut shown).interactive(false).desired_width(350.0).hint_text(hint);
+        let field = ui.add(crate::widgets::beside_button(ui, field));
         let field = if file.path.is_empty() { field } else { field.on_hover_text(file.path.as_str()) };
         field.widget_info(|| egui::WidgetInfo::text_edit(false, file.path.as_str(), file.path.as_str(), hint));
-        let choose = ui.button(tl!("Choose…"));
+        let choose = crate::widgets::quiet_button(ui, tl!("Choose…"), true);
         app.hit.add("signatureFileChoose", 0, choose.rect);
         if choose.clicked() {
             if let Err(why) = app.run("ui.chooseSignatureFile", json!({"name": name})) {
@@ -374,7 +375,7 @@ fn file_source(app: &mut MailApp, ui: &mut Ui, name: &str) {
             }
         }
     });
-    if ui.button(tl!("Refresh Preview")).clicked() {
+    if crate::widgets::quiet_button(ui, tl!("Refresh Preview"), true).clicked() {
         app.signature_file_preview = None;
     }
     ui.label(tl!("Read again for each new message. If unavailable, the usual signature is used."));
@@ -569,12 +570,15 @@ fn details_form(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         );
         let details = || serde_json::Value::Object(FIELDS.iter().zip(&form.fields).map(|((k, _), v)| (k.to_string(), json!(v))).collect());
         if kept.is_none() {
-            if ui.button(tl!("Make the signature from these details")).on_hover_text(tl!("Its text is replaced")).clicked() {
+            if crate::widgets::quiet_button(ui, tl!("Make the signature from these details"), true)
+                .on_hover_text(tl!("Its text is replaced"))
+                .clicked()
+            {
                 let _ = app.run("signature.details", json!({"details": details(), "restart": true}));
             }
         } else if hand_edited {
             ui.label(egui::RichText::new(tl!("You edited the signature by hand, so the details no longer change it.")).color(t.text_dim));
-            if ui.button(tl!("Start again from the details")).clicked() {
+            if crate::widgets::quiet_button(ui, tl!("Start again from the details"), true).clicked() {
                 let _ = app.run("signature.details", json!({"details": details(), "restart": true}));
             }
         } else if changed {
@@ -744,7 +748,7 @@ fn picture(app: &mut MailApp, ui: &mut Ui) {
         if crate::text_menu::field(ui.add(egui::TextEdit::singleline(&mut alt).desired_width(200.0).char_limit(200))).changed() {
             let _ = app.execute("signature.picture.set", json!({"id": id, "alt": alt}));
         }
-        if ui.button(tl!("Remove Picture")).clicked() {
+        if crate::widgets::quiet_small_button(ui, tl!("Remove Picture"), true).clicked() {
             let _ = app.run("signature.picture.remove", json!({"id": id}));
         }
     });

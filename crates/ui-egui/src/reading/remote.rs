@@ -936,7 +936,7 @@ pub fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
         );
         ui.label(kept).on_hover_text(tip);
-        if ui.add_enabled(count > 0, egui::Button::new(tl!("Clear")).small()).on_hover_text(tl!("Forget the pictures that are kept; they are downloaded again when you ask.")).clicked() {
+        if crate::widgets::quiet_small_button(ui, tl!("Clear"), count > 0).on_hover_text(tl!("Forget the pictures that are kept; they are downloaded again when you ask.")).clicked() {
             let _ = app.run("ui.clearPictureCache", json!({}));
         }
     });
@@ -965,7 +965,7 @@ fn remembered(app: &mut MailApp, ui: &mut Ui, senders: Vec<String>, domains: Vec
                 (name.clone(), tl!("Ask before downloading this sender's pictures again"), json!({"sender": name, "value": false}))
             };
             ui.horizontal(|ui| {
-                if ui.small_button(tl!("Remove")).on_hover_text(tip).clicked() {
+                if crate::widgets::quiet_small_button(ui, tl!("Remove"), true).on_hover_text(tip).clicked() {
                     let _ = app.run("ui.alwaysDownloadPictures", remove);
                 }
                 ui.add(egui::Label::new(label).truncate());
@@ -974,12 +974,12 @@ fn remembered(app: &mut MailApp, ui: &mut Ui, senders: Vec<String>, domains: Vec
         if pages > 1 {
             // Under each other when the page is too narrow for them side by side.
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(page > 0, egui::Button::new(tl!("Previous")).small()).clicked() {
+                if crate::widgets::quiet_small_button(ui, tl!("Previous"), page > 0).clicked() {
                     page = page.saturating_sub(1);
                 }
                 let at = crate::i18n::fmt(tl!("Page {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &pages.to_string())]);
                 ui.label(at);
-                if ui.add_enabled(page + 1 < pages, egui::Button::new(tl!("Next")).small()).clicked() {
+                if crate::widgets::quiet_small_button(ui, tl!("Next"), page + 1 < pages).clicked() {
                     page += 1;
                 }
             });

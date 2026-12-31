@@ -1767,6 +1767,12 @@ msgstr "Adına gönderebileceğiniz adresler"
 msgid "Addresses, separated by semicolons"
 msgstr "Noktalı virgülle ayrılmış adresler"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Advanced"
+msgstr "Gelişmiş"
+
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -2425,8 +2431,8 @@ msgstr "IMAP sunan herhangi bir sağlayıcı. Bir parolayla ya da sağlayıcı i
 msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
 msgstr "Sunucuya gitmeyi bekleyen her şey önce gönderilir: Giden Kutusu'ndaki e-postalar ve çevrimdışıyken yapılan işaretlemeler ile taşımalar. MailCraft sunucuya ulaşamazsa geçiş, ulaşana kadar bekler."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Appearance"
 msgstr "Görünüm"
@@ -7820,12 +7826,6 @@ msgstr "Yazı tipi bul"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Find a time"
-msgstr "Zaman bul"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
 msgid "Find a time that suits everyone"
 msgstr "Herkese uyan bir zaman bul"
 
@@ -12791,7 +12791,7 @@ msgid "More"
 msgstr "Daha fazla"
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "More Actions"
 msgstr "Diğer Eylemler"
@@ -12814,8 +12814,8 @@ msgstr "Sunucuda Daha Fazla Sonuç"
 msgid "More about this"
 msgstr "Bunun hakkında daha fazla bilgi"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/people_view.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
 #, fuzzy
 msgid "More actions"
 msgstr "Diğer işlemler"
@@ -16830,8 +16830,8 @@ msgstr[1] "{printer} yazıcısında {n} sayfa yazdırılıyor"
 msgid "Print…"
 msgstr "Yazdır…"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Privacy"
 msgstr "Gizlilik"

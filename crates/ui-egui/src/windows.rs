@@ -3008,9 +3008,9 @@ mod tests {
         assert!(windows(&mut harness).as_array().is_some_and(Vec::is_empty), "closed: nothing in it to save");
     }
 
-    /// The card look's meeting window, as the design has it: Optional and Find a time are links at
+    /// The card look's meeting window, as the design has it: Optional and Find a Time are links at
     /// the end of the line of people; the line for optional attendees waits for Optional, and
-    /// Find a time is the Scheduling page; Show As and the reminder say what they are.
+    /// Find a Time is the Scheduling page; Show As and the reminder say what they are.
     #[test]
     fn the_card_looks_meeting_window_has_the_designs_links() {
         use egui::accesskit::Role;
@@ -3029,8 +3029,8 @@ mod tests {
         harness.run_steps(3);
         assert_eq!(lines(&harness), before + 1);
         assert!(harness.query_by_role_and_label(Role::Link, "Optional").is_none());
-        // Find a time: the Scheduling page.
-        harness.get_by_role_and_label(Role::Link, "Find a time").click();
+        // Find a Time: the Scheduling page.
+        harness.get_by_role_and_label(Role::Link, "Find a Time").click();
         harness.run_steps(3);
         assert_eq!(windows(&mut harness)[0]["page"], "scheduling");
     }

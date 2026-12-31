@@ -57,8 +57,11 @@ const HOST: usize = 253;
 const SECRET: usize = 256;
 /// Room left and right of a page's content.
 const PAD: i8 = 12;
-/// Room around the text inside a field.
+/// Room around the text inside a field, and in the card look, whose fields are taller, with the
+/// size of their text.
 const FIELD_MARGIN: Margin = Margin::symmetric(8, 6);
+const CARD_FIELD_MARGIN: Margin = Margin::symmetric(12, 10);
+const CARD_FIELD_TEXT: f32 = 14.0;
 
 /// The pages of the wizard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -3094,7 +3097,7 @@ impl AccountSetup {
     /// copied or spoken (`secret_field`).
     fn password_field(&mut self, ui: &mut Ui, pass: &mut Pass, watch: Watch, hint: &str) {
         caption(ui, tl!("Password"), &pass.t);
-        let resp = secret_field::field(ui, &mut self.password.0, &mut self.reveal, watch, FIELD_MARGIN, |edit| {
+        let resp = secret(ui, &pass.t, &mut self.password.0, &mut self.reveal, watch, |edit| {
             edit.id(password_id()).char_limit(SECRET).hint_text(hint.to_owned())
         });
         pass.field(&resp);
@@ -3146,7 +3149,7 @@ impl AccountSetup {
                     LINE,
                 );
                 caption(ui, tl!("Outgoing password"), &pass.t);
-                let resp = secret_field::field(ui, &mut self.outgoing_password.0, &mut self.outgoing_reveal, watch, FIELD_MARGIN, |edit| {
+                let resp = secret(ui, &pass.t, &mut self.outgoing_password.0, &mut self.outgoing_reveal, watch, |edit| {
                     edit.id(outgoing_password_id()).char_limit(SECRET).hint_text(tl!("Leave empty to keep the one in use"))
                 });
                 pass.field(&resp);
@@ -3236,18 +3239,29 @@ fn caption(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.label(RichText::new(text).font(font).color(ink));
 }
 
+/// A field with the room round its text and, in the card look, the size of it that every field here has.
+fn sized<'t>(edit: TextEdit<'t>, t: &Tokens) -> TextEdit<'t> {
+    if t.cards { edit.margin(CARD_FIELD_MARGIN).font(regular(CARD_FIELD_TEXT)) } else { edit.margin(FIELD_MARGIN) }
+}
+
+/// A password field ([`secret_field::field`]) as high as the others.
+fn secret(ui: &mut Ui, t: &Tokens, text: &mut String, shown: &mut bool, watch: Watch, style: impl FnOnce(TextEdit<'_>) -> TextEdit<'_>) -> Response {
+    if !t.cards {
+        return secret_field::field(ui, text, shown, watch, FIELD_MARGIN, style);
+    }
+    // (It writes in the body's font, its dots and the text shown alike.)
+    ui.scope(|ui| {
+        ui.style_mut().text_styles.insert(egui::TextStyle::Body, regular(CARD_FIELD_TEXT));
+        secret_field::field(ui, text, shown, watch, CARD_FIELD_MARGIN, style)
+    })
+    .inner
+}
+
 /// A one-line field as wide as the page, with its name above it.
 fn field(ui: &mut Ui, pass: &mut Pass, key: &'static str, label: &str, value: &mut String, hint: &str, limit: usize) -> Response {
     caption(ui, label, &pass.t);
-    let edit = TextEdit::singleline(value)
-        .id(field_id(("account", key)))
-        .desired_width(f32::INFINITY)
-        .margin(FIELD_MARGIN)
-        .char_limit(limit)
-        .hint_text(hint.to_owned());
-    // (The card look's fields are taller, as the design has them.)
-    let edit = if pass.t.cards { edit.margin(Margin::symmetric(12, 10)).font(regular(14.0)) } else { edit };
-    let resp = crate::text_menu::field(ui.add(edit));
+    let edit = TextEdit::singleline(value).id(field_id(("account", key))).desired_width(f32::INFINITY).char_limit(limit).hint_text(hint.to_owned());
+    let resp = crate::text_menu::field(ui.add(sized(edit, &pass.t)));
     pass.field(&resp);
     resp
 }
@@ -3267,10 +3281,9 @@ fn server_row(ui: &mut Ui, pass: &mut Pass, label: &str, key: &'static str, serv
         let host = TextEdit::singleline(&mut server.host)
             .id(field_id(("account", key, "host")))
             .desired_width(width)
-            .margin(FIELD_MARGIN)
             .char_limit(HOST)
             .hint_text(host_hint.to_owned());
-        let resp = crate::text_menu::field(ui.add(host)).on_hover_text(tl!("The server's name"));
+        let resp = crate::text_menu::field(ui.add(sized(host, &pass.t))).on_hover_text(tl!("The server's name"));
         pass.field(&resp);
         let usual = if server.security == Security::Tls { ports.0 } else { ports.1 };
         // (What is pasted into it is its digits, or nothing: `text_menu::digits_only`.)
@@ -3278,10 +3291,9 @@ fn server_row(ui: &mut Ui, pass: &mut Pass, label: &str, key: &'static str, serv
         let port = TextEdit::singleline(&mut server.port)
             .id(field_id(("account", key, "port")))
             .desired_width(64.0)
-            .margin(FIELD_MARGIN)
             .char_limit(5)
             .hint_text(usual.to_string());
-        let resp = crate::text_menu::field(ui.add(port)).on_hover_text(tl!("The port; leave it empty for the usual one"));
+        let resp = crate::text_menu::field(ui.add(sized(port, &pass.t))).on_hover_text(tl!("The port; leave it empty for the usual one"));
         pass.field(&resp);
         // A port is a number of at most five digits.
         if server.port.chars().any(|c| !c.is_ascii_digit()) || server.port.chars().count() > 5 {
@@ -3538,6 +3550,9 @@ mod tests {
     mod app_password_pages_tests;
     /// An Exchange server found from the domain's Autodiscover records.
     mod autodiscover;
+    /// An account with its own identity provider: the OAuth settings, Discover, the client
+    /// secret, and a Microsoft or Google account set up for an own provider.
+    mod card_fields;
     /// Digital Signatures… waits for every unsaved change (#30).
     mod digital_signatures_tests;
     /// Servers found in the domain's own records, and the question before a password goes
@@ -3560,8 +3575,6 @@ mod tests {
     mod legacy_alias;
     /// An outgoing server with sign-in details of its own (#1089).
     mod outgoing_own_sign_in;
-    /// An account with its own identity provider: the OAuth settings, Discover, the client
-    /// secret, and a Microsoft or Google account set up for an own provider.
     mod own_provider;
     /// "Your name" on the password page of a new account (#1628).
     mod owners_name_tests;

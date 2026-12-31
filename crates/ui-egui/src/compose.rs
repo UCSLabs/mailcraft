@@ -941,7 +941,7 @@ fn designed_action_bar(app: &mut MailApp, ui: &mut Ui, c: &Shown) {
                 let _ = app.run("compose.discard", json!({}));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let more = icon_button(ui, "more", tl!("More actions"), 16.0, true);
+                let more = icon_button(ui, "more", tl!("More Actions"), 16.0, true);
                 app.hit.add("composeMore", 0, more.rect);
                 egui::Popup::menu(&more).show(|ui| {
                     crate::widgets::mi_icon(ui, app, "clock", None, "Send Later…", "compose.sendLater", json!({}));

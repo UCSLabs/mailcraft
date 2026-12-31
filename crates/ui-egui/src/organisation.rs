@@ -123,10 +123,10 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let draft_id = ui.scope_id().with("organisation_domain_draft");
     let mut draft = ui.ctx().data(|data| data.get_temp::<String>(draft_id)).unwrap_or_default();
     crate::rtl::line(ui, |ui| {
-        let edit = ui.add(egui::TextEdit::singleline(&mut draft).hint_text(tl!("Domain, such as example.org")).desired_width(240.0));
+        let field = egui::TextEdit::singleline(&mut draft).hint_text(tl!("Domain, such as example.org")).desired_width(240.0);
+        let edit = ui.add(crate::widgets::beside_button(ui, field));
         let enter = edit.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id());
-        let add = ui
-            .add_enabled(!draft.trim().is_empty(), egui::Button::new(tl!("Add")))
+        let add = crate::widgets::quiet_button(ui, tl!("Add"), !draft.trim().is_empty())
             .on_hover_text(tl!("Count mail from this domain as from inside your organisation"));
         if (add.clicked() || enter) && !draft.trim().is_empty() {
             let mut list: Vec<String> = added.clone();

@@ -674,8 +674,7 @@ pub fn outline_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> Re
         return icon_text_button(ui, icon, label, enabled);
     }
     let (r, resp) = ui.allocate_exact_size(vec2(icon_text_width(ui, label) + 10.0, 30.0), Sense::click());
-    let fill = if resp.hovered() && enabled { if resp.is_pointer_button_down_on() { t.pressed } else { t.hover } } else { t.surface };
-    ui.painter().rect(r, f32::from(t.control_radius), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    paint_outline(ui, &t, r, &resp, enabled);
     let c = if enabled { t.icon } else { t.text_disabled };
     icons::paint(
         ui.painter(),
@@ -689,13 +688,65 @@ pub fn outline_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> Re
     resp
 }
 
+/// The outline of the card look's plain buttons at `r`: filled under the pointer and while pressed,
+/// in the accent when the button has the keyboard.
+pub(crate) fn paint_outline(ui: &Ui, t: &Tokens, r: Rect, resp: &Response, enabled: bool) {
+    let fill = match (enabled && resp.hovered(), resp.is_pointer_button_down_on()) {
+        (true, true) => t.pressed,
+        (true, false) => t.hover,
+        _ => t.surface,
+    };
+    ui.painter().rect(r, f32::from(t.control_radius), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    crate::chrome::focus_ring(ui, resp, r, f32::from(t.control_radius));
+}
+
+/// A button of words alone: in the card look outlined, 30 high; elsewhere egui's own.
+pub(crate) fn quiet_button(ui: &mut Ui, label: &str, enabled: bool) -> Response {
+    if !Tokens::get(ui.ctx()).cards {
+        return ui.add_enabled(enabled, egui::Button::new(label));
+    }
+    words_button(ui, label, enabled, 30.0, 12.0)
+}
+
+/// A field with a [`quiet_button`] beside it: as high as that is.
+pub(crate) fn beside_button<'t>(ui: &Ui, edit: egui::TextEdit<'t>) -> egui::TextEdit<'t> {
+    if Tokens::get(ui.ctx()).cards { edit.min_size(vec2(0.0, 30.0)).vertical_align(egui::Align::Center) } else { edit }
+}
+
+/// [`quiet_button`] for a line of a list or of small text: 24 high in the card look.
+pub(crate) fn quiet_small_button(ui: &mut Ui, label: &str, enabled: bool) -> Response {
+    if !Tokens::get(ui.ctx()).cards {
+        return ui.add_enabled(enabled, egui::Button::new(label).small());
+    }
+    words_button(ui, label, enabled, 24.0, 9.0)
+}
+
+/// What a line offers to do at once (not to open): in the card look a small button, elsewhere a link.
+pub(crate) fn action_link(ui: &mut Ui, label: &str) -> Response {
+    if Tokens::get(ui.ctx()).cards { quiet_small_button(ui, label, true) } else { ui.link(label) }
+}
+
+/// The card look's outlined button with `label`, `side` of room either side of it.
+fn words_button(ui: &mut Ui, label: &str, enabled: bool, height: f32, side: f32) -> Response {
+    // (`add_enabled` draws a disabled one faint, and takes neither clicks nor the keyboard for it.)
+    ui.add_enabled(enabled, |ui: &mut Ui| {
+        let t = Tokens::get(ui.ctx());
+        let font = crate::theme::medium(if height < 30.0 { 12.0 } else { 13.0 });
+        let text = ui.painter().layout_no_wrap(label.to_owned(), font, t.text);
+        let (r, resp) = ui.allocate_exact_size(vec2(text.size().x + 2.0 * side, height), Sense::click());
+        paint_outline(ui, &t, r, &resp, enabled);
+        ui.painter().galley(r.center() - text.size() / 2.0, text, t.text);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+        resp
+    })
+}
+
 /// An outlined button with an icon alone (`tip` its name), as high as [`outline_button`] in the
 /// card look: a contact's `…`.
 pub(crate) fn outline_icon_button(ui: &mut Ui, icon: &str, tip: &str, height: f32) -> Response {
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(vec2(height + 2.0, height), Sense::click());
-    let fill = if resp.hovered() { if resp.is_pointer_button_down_on() { t.pressed } else { t.hover } } else { t.surface };
-    ui.painter().rect(r, f32::from(t.control_radius), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    paint_outline(ui, &t, r, &resp, true);
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, t.icon, t.accent);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     resp.on_hover_text(tip)

@@ -226,7 +226,7 @@ pub(crate) fn info_rows(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::
             let tip = tl!(
                 "Stop trusting this certificate for this account. If the server shows it again and this computer doesn't trust it, you are asked."
             );
-            if ui.link(tl!("Forget")).on_hover_text(tip).clicked() {
+            if crate::widgets::action_link(ui, tl!("Forget")).on_hover_text(tip).clicked() {
                 let _ = app.run("account.forgetEwsCertificate", json!({"id": a.id}));
             }
         });

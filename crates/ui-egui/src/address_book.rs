@@ -34,6 +34,8 @@ use serde_json::json;
 
 use crate::check_names::EwsResolveJob;
 use crate::graph_fetch::SignedInWith;
+use crate::people_view::{CARD_MIN, LIST_MIN};
+use crate::tasks_view::{SIDE_MIN, SIDE_MOST};
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::{MailApp, icons, widgets};
 
@@ -658,16 +660,10 @@ impl MailApp {
 
 /// People with an address list in place of the contacts: the list of who was found, and the card
 /// of the one chosen.
-pub(crate) fn show(app: &mut MailApp, ui: &mut Ui) {
+pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, books: bool) {
     let t = Tokens::get(ui.ctx());
-    // The same panes as the contacts' own: one width for the pane at the left, rounded corners.
-    crate::nav::restore_side_width(app, ui);
-    let side = crate::nav::side_panel(app).show_separator_line(t.pane_rule && !t.cards).frame(crate::nav::side_frame(&t, t.surface)).show(ui, |ui| {
-        let pane = crate::nav::left_sheet(app, ui, &t, t.surface);
-        list(app, ui);
-        crate::nav::sheet_line(ui.painter(), pane, &t);
-    });
-    crate::nav::keep_side_width(app, ui, side.response.rect);
+    // The same panes as the contacts' own.
+    crate::people_view::list_pane(app, ui, books, list);
     let shown = egui::CentralPanel::default().frame(crate::nav::right_frame(&t, true)).show(ui, |ui| card(app, ui));
     crate::nav::sheet_right(ui.painter(), shown.response.rect, &t, true);
 }
@@ -799,21 +795,21 @@ fn books_in_pane(app: &MailApp, ui: &Ui) -> bool {
 /// them (in the folder pane's rows): the contacts of every account, of each (its contacts
 /// folders under it), of this computer, and the address lists. Shown when there is anything to
 /// choose.
-pub(crate) fn books_pane(app: &mut MailApp, ui: &mut Ui) {
+pub(crate) fn books_pane(app: &mut MailApp, ui: &mut Ui) -> bool {
     if !books_in_pane(app, ui) {
-        return;
+        return false;
     }
-    let Some((books, current)) = books(app) else { return };
+    let Some((books, current)) = books(app) else { return false };
     let t = Tokens::get(ui.ctx());
-    let frame = t.card(t.panel, egui::Margin { right: crate::theme::CARD_GAP as i8, ..Default::default() });
     let mut picked = None;
-    egui::Panel::left("people_books").default_size(220.0).size_range(160.0..=340.0).resizable(true).show_separator_line(false).frame(frame).show(
+    crate::nav::restore_side_width(app, ui);
+    let most = (ui.available_width() - LIST_MIN - CARD_MIN).clamp(SIDE_MIN, SIDE_MOST);
+    let side = crate::nav::side_panel(app).size_range(SIDE_MIN..=most).show_separator_line(false).frame(crate::nav::side_frame(&t, t.panel)).show(
         ui,
         |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                 ui.add_space(6.0);
-                widgets::pane_heading(ui, tl!("Contacts"));
                 let mailbox = &app.session.mailbox;
                 for (n, book) in books.iter().copied().enumerate() {
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
@@ -853,9 +849,11 @@ pub(crate) fn books_pane(app: &mut MailApp, ui: &mut Ui) {
             });
         },
     );
+    crate::nav::keep_side_width(app, ui, side.response.rect);
     if let Some(book) = picked.filter(|book| *book != current) {
         choose_book(app, book);
     }
+    true
 }
 
 /// The contacts folders of `account`, as a list of folders shows them: its own main folder

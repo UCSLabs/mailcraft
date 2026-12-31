@@ -1146,7 +1146,7 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account, 
         crate::rtl::line(ui, |ui| {
             ui.add_space(indent);
             ui.label(egui::RichText::new(server_line(a)).font(regular(11.5)).color(t.text_dim));
-            if ui.link(tl!("Stop using these servers")).on_hover_text(stop_tip()).clicked() {
+            if crate::widgets::action_link(ui, tl!("Stop using these servers")).on_hover_text(stop_tip()).clicked() {
                 let _ = app.run("account.davOff", json!({"id": a.id}));
             }
         });

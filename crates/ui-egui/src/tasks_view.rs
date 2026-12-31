@@ -45,7 +45,7 @@ const LABEL_W: f32 = 112.0;
 const NOTES_MAX: usize = 20_000;
 /// The narrowest and widest the pane at the window's left is ([`crate::nav::side_panel`]).
 pub(crate) const SIDE_MIN: f32 = 160.0;
-const SIDE_MOST: f32 = 420.0;
+pub(crate) const SIDE_MOST: f32 = 420.0;
 /// The narrowest a task's details are, and the width they open with when there is room.
 pub(crate) const DETAILS_MIN: f32 = 260.0;
 const DETAILS_W: f32 = 340.0;

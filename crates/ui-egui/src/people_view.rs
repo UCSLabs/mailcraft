@@ -25,6 +25,14 @@ pub(crate) const GROUP_H: f32 = 26.0;
 const RECENT: usize = 8;
 /// The widest the card's content gets.
 const CARD_W: f32 = 720.0;
+/// The narrowest and widest the list is beside People's books, and the room the card keeps then: in
+/// a small window the books' pane gives way first, then the list.
+pub(crate) const LIST_MIN: f32 = 200.0;
+const LIST_MOST: f32 = 500.0;
+pub(crate) const CARD_MIN: f32 = 260.0;
+const LIST_PANE: &str = "people_list";
+/// The width it opens with ([`crate::UiState::people_list_width`]).
+pub(crate) const LIST_W: f32 = 300.0;
 /// Characters of notes the card lays out; longer notes end with an ellipsis.
 const NOTES_MAX: usize = 20_000;
 /// The widest the account beside a row's name gets.
@@ -32,25 +40,51 @@ const PLACE_W: f32 = 200.0;
 
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     // The books (whose contacts, or an address list), where they are a pane of their own.
-    crate::address_book::books_pane(app, ui);
+    let books = crate::address_book::books_pane(app, ui);
     // The organisation's address list, chosen in place of the contacts (#1262).
     if app.address_book_shown().is_some() {
-        crate::address_book::show(app, ui);
+        crate::address_book::show(app, ui, books);
         return;
     }
     let t = Tokens::get(ui.ctx());
     let layout = list_layout(app, ui.ctx());
     keyboard(app, ui, &layout);
     keep_picked(app);
-    crate::nav::restore_side_width(app, ui);
-    let side = crate::nav::side_panel(app).show_separator_line(t.pane_rule && !t.cards).frame(crate::nav::side_frame(&t, t.surface)).show(ui, |ui| {
-        let pane = crate::nav::left_sheet(app, ui, &t, t.surface);
-        list(app, ui, &layout);
-        crate::nav::sheet_line(ui.painter(), pane, &t);
-    });
-    crate::nav::keep_side_width(app, ui, side.response.rect);
+    list_pane(app, ui, books, |app, ui| list(app, ui, &layout));
     let shown = egui::CentralPanel::default().frame(crate::nav::right_frame(&t, true)).show(ui, |ui| card(app, ui, layout.total));
     crate::nav::sheet_right(ui.painter(), shown.response.rect, &t, true);
+}
+
+/// The pane left of the card with the contacts or an address list in it: the pane at the window's
+/// left, as wide as the other modules', or, where People's books are that one (`books`), a pane
+/// beside it with a width of its own.
+pub(crate) fn list_pane(app: &mut MailApp, ui: &mut Ui, books: bool, list: impl FnOnce(&mut MailApp, &mut Ui)) {
+    let t = Tokens::get(ui.ctx());
+    let panel = if books {
+        crate::mail_view::restore_pane_width(ui, LIST_PANE, app.ui.people_list_width);
+        let most = (ui.available_width() - CARD_MIN).clamp(LIST_MIN, LIST_MOST);
+        egui::Panel::left(LIST_PANE).default_size(app.ui.people_list_width).size_range(LIST_MIN..=most).resizable(true)
+    } else {
+        crate::nav::restore_side_width(app, ui);
+        crate::nav::side_panel(app)
+    };
+    let shown = panel.show_separator_line(t.pane_rule && !t.cards).frame(crate::nav::side_frame(&t, t.surface)).show(ui, |ui| {
+        let pane = crate::nav::left_sheet(app, ui, &t, t.surface);
+        list(app, ui);
+        crate::nav::sheet_line(ui.painter(), pane, &t);
+    });
+    let drawn = shown.response.rect;
+    if books {
+        app.hit.add("peopleList", 0, drawn);
+        crate::mail_view::keep_pane_width(ui, LIST_PANE, &mut app.ui.people_list_width, drawn.width());
+    } else {
+        crate::nav::keep_side_width(app, ui, drawn);
+    }
+}
+
+/// The list's width as saved, or its own when that is nonsense.
+pub(crate) fn sane_list_width(width: f32) -> f32 {
+    if width.is_finite() { width.clamp(LIST_MIN, LIST_MOST) } else { LIST_W }
 }
 
 /// The contacts picked together are those still there and in the list, and only while the
@@ -937,7 +971,7 @@ fn designed_actions(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
         if widgets::outline_button(ui, "edit", tl!("Edit"), app.enabled("people.edit")).clicked() {
             let _ = app.run("people.edit", json!({}));
         }
-        let more = widgets::outline_icon_button(ui, "more", tl!("More actions"), 30.0);
+        let more = widgets::outline_icon_button(ui, "more", tl!("More Actions"), 30.0);
         egui::Popup::menu(&more).show(|ui| {
             widgets::mi_icon(ui, app, "move", None, "Move to Contacts Folder…", "people.moveToFolder", json!({"ids": [id]}));
             widgets::mi_icon(ui, app, "delete", None, "Delete", "people.delete", json!({"id": id}));

@@ -228,7 +228,9 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui) {
     if response.changed() && !app.ui.attachment_previews {
         app.attachment_preview = None;
     }
-    if !app.ui.attachment_preview_without_warning.is_empty() && ui.button(tl!("Restore attachment preview warnings")).clicked() {
+    if !app.ui.attachment_preview_without_warning.is_empty()
+        && crate::widgets::quiet_button(ui, tl!("Restore attachment preview warnings"), true).clicked()
+    {
         app.ui.attachment_preview_without_warning.clear();
     }
 }

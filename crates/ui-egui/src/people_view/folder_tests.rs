@@ -299,3 +299,61 @@ fn the_modules_at_the_foot_stay_in_place_when_people_opens() {
     assert!(w.state().hit.rect("peopleBook", 0).is_some(), "the pane again");
     assert_eq!(w.query_all_by_role(egui::accesskit::Role::ComboBox).count(), 0);
 }
+
+/// People with its books in the pane at the window's left, `width` wide, the owner's widths 300
+/// (that pane) and 360 (the list).
+fn beside_the_books(width: f32) -> testing::Window {
+    let mut w = testing::modern_window("view.mail");
+    let ada = add(&mut w, "ada@example.org");
+    put(&mut w, ada, None, "Mo Main");
+    (w.state_mut().ui.folder_pane_width, w.state_mut().ui.people_list_width) = (300.0, 360.0);
+    w.set_size(vec2(width, 800.0));
+    w.run_steps(4);
+    w
+}
+
+fn pane(w: &testing::Window, name: &'static str) -> Rect {
+    w.state().hit.rect(name, 0).unwrap_or_else(|| panic!("no {name}"))
+}
+
+/// People's books are the pane at the window's left, so that it doesn't jump from Mail to People,
+/// and start with the first of them; dragging the list's edge changes the list's width alone.
+#[test]
+fn the_books_are_the_pane_at_the_left_and_the_list_has_a_width_of_its_own() {
+    let mut w = beside_the_books(1400.0);
+    let mail = pane(&w, "sidePane");
+    run(&mut w, "view.people", json!({}));
+    let (books, list) = (pane(&w, "sidePane"), pane(&w, "peopleList"));
+    assert!((books.min.x - mail.min.x).abs() < 0.5 && (books.max.x - mail.max.x).abs() < 0.5, "{mail:?} in Mail, {books:?}");
+    assert!((list.width() - 360.0).abs() < 1.0 && list.min.x >= books.max.x - 0.5, "{books:?} {list:?}");
+    assert!(pane(&w, "peopleBook").min.y - books.min.y < 12.0, "no heading over the first");
+    let edge = egui::pos2(list.max.x, 600.0);
+    let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    let to = edge + vec2(60.0, 0.0);
+    for event in
+        [egui::Event::PointerMoved(edge), button(edge, true), egui::Event::PointerMoved(to), egui::Event::PointerMoved(to), button(to, false)]
+    {
+        w.input_mut().events.push(event);
+        w.step();
+    }
+    w.run_steps(3);
+    let ui = &w.state().ui;
+    assert!((ui.people_list_width - 420.0).abs() < 6.0, "{}", ui.people_list_width);
+    assert_eq!(ui.folder_pane_width, 300.0);
+}
+
+/// In the smallest window the card keeps its room, and the owner's widths come back with a larger one.
+#[test]
+fn a_small_window_leaves_the_card_room_beside_the_books_and_the_list() {
+    let mut w = beside_the_books(760.0);
+    run(&mut w, "view.people", json!({}));
+    let (books, list) = (pane(&w, "sidePane"), pane(&w, "peopleList"));
+    assert!(books.width() < 300.0 && 760.0 - list.max.x >= CARD_MIN - 1.0, "{books:?} {list:?}");
+    w.set_size(vec2(1400.0, 800.0));
+    w.run_steps(4);
+    assert!((pane(&w, "sidePane").width() - 300.0).abs() < 1.0 && (pane(&w, "peopleList").width() - 360.0).abs() < 1.0);
+    // A settings file with nonsense in it opens with the list's own width.
+    let odd = crate::UiState { people_list_width: f32::NAN, ..Default::default() };
+    w.state_mut().apply_prefs(odd);
+    assert_eq!(w.state().ui.people_list_width, LIST_W);
+}

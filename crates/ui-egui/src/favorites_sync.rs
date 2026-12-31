@@ -363,7 +363,7 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::To
         };
         ui.horizontal(|ui| {
             ui.add_space(24.0);
-            let link = ui.link(tl!("Connect Outlook's Favorites")).on_hover_text(tl!(
+            let link = crate::widgets::action_link(ui, tl!("Connect Outlook's Favorites")).on_hover_text(tl!(
                 "Sign in with Microsoft once more to let MailCraft read the folders you keep under Favorites in Outlook. They are only read, never changed, and everything else stays as it is."
             ));
             app.hit.add("favoritesConnect", account, link.rect);

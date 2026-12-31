@@ -3540,12 +3540,12 @@ mod event {
                 let (need, may) = if t.cards { (tl!("Invite people"), tl!("Optional attendees")) } else { (hint, hint) };
                 // The card look's quiet links at the end of the line of people, as the design has
                 // them: Optional brings the line for optional attendees, which is left out while
-                // it is empty; Find a time is the Scheduling page (in a window, which has it).
+                // it is empty; Find a Time is the Scheduling page (in a window, which has it).
                 let optional_id = kit::field_id("optional");
                 let optional_line = !t.cards || self.optional_wanted || !self.optional.trim().is_empty() || ui.memory(|m| m.has_focus(optional_id));
                 let links: Vec<(&'static str, &str, &str)> = if t.cards && !self.guest {
                     let optional = (!optional_line).then_some(("optional", tl!("Optional"), tl!("Add a line for optional attendees")));
-                    let find = windowed.then_some(("scheduling", tl!("Find a time"), tl!("Find a time that suits everyone")));
+                    let find = windowed.then_some(("scheduling", tl!("Find a Time"), tl!("Find a time that suits everyone")));
                     [optional, find].into_iter().flatten().collect()
                 } else {
                     Vec::new()
