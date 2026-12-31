@@ -24924,8 +24924,9 @@ msgstr "De koppeling om aan deze vergadering deel te nemen gaat naar {host}, nie
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
-msgstr ""
+msgstr "De koppeling om aan deze vergadering deel te nemen verbergt waar die naartoe gaat, dus het is misschien niet Teams. Open de koppeling vanuit de vergadering als u die vertrouwt."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

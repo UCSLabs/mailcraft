@@ -25525,8 +25525,9 @@ msgstr "O link para participar nesta reunião leva a {host}, não ao Teams."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
-msgstr ""
+msgstr "O link para participar nesta reunião esconde aonde leva, pelo que pode não ser o Teams. Abra-o a partir da reunião se confiar nele."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

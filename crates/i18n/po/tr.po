@@ -25530,8 +25530,9 @@ msgstr "Bu toplantıya katılma bağlantısı Teams'e değil, {host} adresine gi
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
-msgstr ""
+msgstr "Bu toplantıya katılma bağlantısı nereye gittiğini gizliyor, bu yüzden Teams olmayabilir. Güveniyorsanız toplantıdan açın."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

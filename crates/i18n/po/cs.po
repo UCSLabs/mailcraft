@@ -25583,8 +25583,9 @@ msgstr "Odkaz pro připojení k této schůzce vede na {host}, ne do Teams."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
-msgstr ""
+msgstr "Odkaz pro připojení k této schůzce skrývá, kam vede, takže to nemusí být Teams. Pokud mu důvěřujete, otevřete ho ze schůzky."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
