@@ -35,6 +35,8 @@ mod write;
 #[cfg(test)]
 mod zone_budget_tests;
 #[cfg(test)]
+mod zone_rules_tests;
+#[cfg(test)]
 mod zone_tests;
 mod zones;
 

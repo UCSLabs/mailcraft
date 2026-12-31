@@ -6,7 +6,8 @@
 //! Reading, a time with a `TZID` is an instant, found in this order:
 //! 1. the name is one of UTC's;
 //! 2. the file defines the zone (`VTIMEZONE`): its own definition says when its times are, since
-//!    whoever wrote the file reckoned with it;
+//!    whoever wrote the file reckoned with it (but not a definition that can't be read whole, when
+//!    the next step knows the name);
 //! 3. the name is one that is known (the IANA database, Windows' names): that zone;
 //! 4. the name mentions an offset (`(UTC-05:00) Somewhere`): that offset;
 //! 5. otherwise the time is kept as it is written, like a time without a zone.
@@ -53,6 +54,8 @@ const WEEKS: i64 = 60;
 enum Yearly {
     /// The `nth` (1–5, or negative from the end) `weekday` of `month`.
     Nth { month: u8, nth: i8, weekday: Weekday },
+    /// The first `weekday` of `month` on `day` or after it.
+    From { month: u8, day: u8, weekday: Weekday },
     /// Day `day` of `month`.
     Day { month: u8, day: u8 },
 }
@@ -61,13 +64,16 @@ impl Yearly {
     fn date(self, year: i32) -> Option<Date> {
         match self {
             Yearly::Day { month, day } => Date::new(year, month, day),
+            Yearly::From { month, day, weekday } => {
+                let first = Date::new(year, month, day)?;
+                let begins = first.add_days((i64::from(weekday.index()) - i64::from(first.weekday().index())).rem_euclid(7));
+                (begins.month == month).then_some(begins)
+            }
             Yearly::Nth { month, nth, weekday } => {
-                let first = Date::new(year, month, 1)?;
                 if nth > 0 {
-                    let offset = (i64::from(weekday.index()) - i64::from(first.weekday().index())).rem_euclid(7);
-                    Date::new(year, month, u8::try_from(1 + offset + 7 * (i64::from(nth) - 1)).ok()?)
+                    Yearly::From { month, day: u8::try_from(7 * (nth - 1) + 1).ok()?, weekday }.date(year)
                 } else {
-                    let last = first.end_of_month();
+                    let last = Date::new(year, month, 1)?.end_of_month();
                     let back = (i64::from(last.weekday().index()) - i64::from(weekday.index())).rem_euclid(7);
                     let day = last.add_days(-back - 7 * (i64::from(nth.saturating_neg()) - 1));
                     (day.month == month).then_some(day)
@@ -145,6 +151,9 @@ impl Part {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct FileZone {
     parts: Vec<Part>,
+    /// Something of it isn't in `parts` as the file has it: a rule or a part that can't be read, or
+    /// more of them than are kept. Its times can be off.
+    unread: bool,
 }
 
 impl FileZone {
@@ -204,10 +213,11 @@ fn utc_offset(text: &str) -> Option<i32> {
     (minutes < 60 && seconds < 60 && total <= MAX_OFFSET).then_some(sign * total)
 }
 
-/// The rule of a part: `FREQ=YEARLY;BYMONTH=3;BYDAY=2SU`, with the day of the month or the
-/// part's own day when no weekday is named. `None` for a rule that isn't yearly.
+/// The rule of a part: `FREQ=YEARLY;BYMONTH=3;BYDAY=2SU`, or a weekday in a week of days
+/// (`BYMONTHDAY=8,9,10,11,12,13,14;BYDAY=SU`), with the day of the month or the part's own day when
+/// no weekday is named. `None` for a rule that isn't one of these.
 fn yearly(rule: &str, start: DateTime) -> Option<(Yearly, Option<Timestamp>, Option<u32>)> {
-    let (mut yearly, mut month, mut by_day, mut month_day) = (false, None, None, None);
+    let (mut yearly, mut month, mut by_day, mut month_days) = (false, None, None, Vec::new());
     let (mut until, mut count) = (None, None);
     for part in prefix(rule, 512).split(';').take(16) {
         let Some((key, value)) = part.split_once('=') else { continue };
@@ -215,19 +225,24 @@ fn yearly(rule: &str, start: DateTime) -> Option<(Yearly, Option<Timestamp>, Opt
         match key.trim().to_ascii_uppercase().as_str() {
             "FREQ" => yearly = value.eq_ignore_ascii_case("YEARLY"),
             "INTERVAL" if value != "1" => return None,
-            "BYMONTH" => month = value.parse::<u8>().ok().filter(|m| (1..=12).contains(m)),
-            "BYMONTHDAY" => month_day = value.parse::<u8>().ok().filter(|d| (1..=31).contains(d)),
+            "BYMONTH" => month = Some(value.parse::<u8>().ok().filter(|m| (1..=12).contains(m))?),
+            "BYMONTHDAY" => {
+                month_days =
+                    value.split(',').map(|day| day.trim().parse::<u8>().ok().filter(|d| (1..=31).contains(d))).collect::<Option<Vec<_>>>()?;
+            }
             "BYDAY" => {
                 let split = value.len().checked_sub(2)?;
                 let weekday = Weekday::from_ical(value.get(split..)?)?;
                 let nth = match value.get(..split)? {
-                    "" => return None,
-                    nth => nth.parse::<i8>().ok().filter(|n| (1..=5).contains(n) || (-5..=-1).contains(n))?,
+                    "" => None,
+                    nth => Some(nth.parse::<i8>().ok().filter(|n| (1..=5).contains(n) || (-5..=-1).contains(n))?),
                 };
                 by_day = Some((nth, weekday));
             }
             "UNTIL" => until = When::parse(value).map(|at| at.wall().to_timestamp(0)),
             "COUNT" => count = value.parse::<u32>().ok(),
+            // Days said in another way: of the year, of a week, the second of several.
+            "BYYEARDAY" | "BYWEEKNO" | "BYSETPOS" => return None,
             _ => {}
         }
     }
@@ -235,9 +250,17 @@ fn yearly(rule: &str, start: DateTime) -> Option<(Yearly, Option<Timestamp>, Opt
         return None;
     }
     let month = month.unwrap_or(start.date.month);
-    let rule = match (by_day, month_day) {
-        (Some((nth, weekday)), _) => Yearly::Nth { month, nth, weekday },
-        (None, day) => Yearly::Day { month, day: day.unwrap_or(start.date.day) },
+    let rule = match (by_day, month_days.as_slice()) {
+        (Some((Some(nth), weekday)), _) => Yearly::Nth { month, nth, weekday },
+        // Seven days in a row have each weekday once.
+        (Some((None, weekday)), days) => {
+            let day = days.iter().copied().min()?;
+            let week = days.len() == 7 && (day..day.saturating_add(7)).all(|d| days.contains(&d));
+            week.then_some(Yearly::From { month, day, weekday })?
+        }
+        (None, []) => Yearly::Day { month, day: start.date.day },
+        (None, [day]) => Yearly::Day { month, day: *day },
+        (None, _) => return None,
     };
     Some((rule, until, count))
 }
@@ -250,16 +273,21 @@ struct PartBuilder {
     to: Option<i32>,
     rule: Option<String>,
     dates: Vec<DateTime>,
+    /// It has more dates than `MAX_DATES`.
+    more_dates: bool,
 }
 
 impl PartBuilder {
-    fn finish(self) -> Option<Part> {
+    /// The part, and whether that is all the file says of it.
+    fn finish(self) -> Option<(Part, bool)> {
         let (start, from, to) = (self.start?, self.from?, self.to?);
-        let (yearly, until, count) = match self.rule.as_deref().and_then(|rule| yearly(rule, start)) {
+        let rule = self.rule.as_deref().map(|rule| yearly(rule, start));
+        let whole = rule != Some(None) && !self.more_dates;
+        let (yearly, until, count) = match rule.flatten() {
             Some((rule, until, count)) => (Some(rule), until, count),
             None => (None, None, None),
         };
-        Some(Part { start, from, to, yearly, until, count, dates: self.dates })
+        Some((Part { start, from, to, yearly, until, count, dates: self.dates }, whole))
     }
 }
 
@@ -324,10 +352,14 @@ impl FileZones {
                 }
                 ("BEGIN", "STANDARD" | "DAYLIGHT") if zone.is_some() => part = Some(PartBuilder::default()),
                 ("END", "STANDARD" | "DAYLIGHT") => {
-                    if let (Some((_, definition, _)), Some(built)) = (&mut zone, part.take().and_then(PartBuilder::finish))
-                        && definition.parts.len() < MAX_PARTS
-                    {
-                        definition.parts.push(built);
+                    if let (Some((_, definition, _)), Some(built)) = (&mut zone, part.take()) {
+                        match built.finish() {
+                            Some((built, whole)) if definition.parts.len() < MAX_PARTS => {
+                                definition.unread |= !whole;
+                                definition.parts.push(built);
+                            }
+                            _ => definition.unread = true,
+                        }
                     }
                 }
                 // Anything else that begins inside a zone is not a part of it.
@@ -340,6 +372,7 @@ impl FileZones {
                         "RRULE" if part.rule.is_none() => part.rule = Some(prefix(&line.value, 512).to_string()),
                         "RDATE" => {
                             let room = MAX_DATES.saturating_sub(part.dates.len());
+                            part.more_dates |= line.value.split(',').nth(room).is_some();
                             part.dates.extend(line.value.split(',').take(room).filter_map(When::parse).map(When::wall));
                         }
                         _ => {}
@@ -389,7 +422,11 @@ impl FileZones {
         if let Some((_, definition, place)) =
             self.zones.iter().find(|(name, _, _)| name == tzid).or_else(|| self.zones.iter().find(|(name, _, _)| name.eq_ignore_ascii_case(tzid)))
         {
-            return Source::File(definition, known.or_else(|| Zone::named(place)));
+            return match known.or_else(|| Zone::named(place)) {
+                // Half a definition is worse than the zone of that name.
+                Some(zone) if definition.unread => Source::Known(zone),
+                named => Source::File(definition, named),
+            };
         }
         match (known, Zone::offset_in_name(tzid)) {
             (Some(zone), _) => Source::Known(zone),
@@ -450,7 +487,10 @@ impl Source<'_> {
                 }
                 let affordable = zones.is_none_or(|zones| zones.spend(SAMPLES.saturating_mul(definition.cost())));
                 let contradicts = named
-                    .map(|_| note(tzid, "is defined in the file otherwise than the zone of that name: its times are read as the file defines them."));
+                    .map(|_| note(tzid, "is defined in the file otherwise than the zone of that name: its times are read as the file defines them."))
+                    .or_else(|| {
+                        definition.unread.then(|| note(tzid, "is defined in the file by rules that can't all be read: some of its times may be off."))
+                    });
                 // A zone of the database that keeps the same clock around then.
                 let same = |zone: &Zone| {
                     (-WEEKS..=WEEKS).all(|week| {
