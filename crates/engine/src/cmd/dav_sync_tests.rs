@@ -21,6 +21,7 @@ fn session() -> (Session, Id) {
         .as_u64()
         .unwrap();
     s.run("account.davSet", &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"]})).unwrap();
+    crate::cmd::dav_account::answer_sending(&mut s, id, Some(true), Some(true)).unwrap();
     (s, id)
 }
 
@@ -211,6 +212,169 @@ fn a_series_with_changed_and_skipped_occurrences_is_shown_right() {
 }
 
 #[test]
+fn a_series_that_repeats_in_a_way_that_cannot_be_kept_is_said_to() {
+    let (mut s, id) = session();
+    let of = |name: &str, rule: &str| {
+        let ics = format!(
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:{name}\r\nDTSTART:20261102T100000Z\r\nDTEND:20261102T110000Z\r\nRRULE:{rule}\r\nSUMMARY:{name}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        );
+        change(&format!("{name}.ics"), "\"1\"", &ics)
+    };
+    let last_working_day = "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1";
+    let said = apply(&mut s, id, Some(listing()), vec![read(vec![of("Rent", last_working_day), of("Standup", "FREQ=DAILY")], true, true, "")]);
+    assert_eq!(said["messages"], json!(["Rent: shown on the first day only. How it repeats can't be kept."]));
+    let days = |title: &str| {
+        let event = s.mailbox.events.values().find(|e| e.title == title).unwrap();
+        event.occurrences(Date::new(2026, 11, 1).unwrap(), Date::new(2026, 11, 30).unwrap()).len()
+    };
+    assert_eq!((days("Rent"), days("Standup")), (1, 29));
+    // A great many are not all named.
+    let (mut s, id) = session();
+    let many = ["A", "B", "C", "D", "E"].map(|name| of(name, last_working_day)).to_vec();
+    let said = apply(&mut s, id, Some(listing()), vec![read(many, true, true, "")]);
+    assert_eq!(said["messages"], json!(["A, B, C, ...: shown on the first day only. How it repeats can't be kept."]));
+    // One that is here on some of its days says that instead, each once: not when it comes again as
+    // it was (under another ETag), and again when it was changed there.
+    let (mut s, id) = session();
+    let both = |title: &str| vec![of(title, "FREQ=MONTHLY;BYMONTHDAY=2,16"), of("Work", last_working_day)];
+    let said = apply(&mut s, id, Some(listing()), vec![read(both("Club"), true, true, "")]);
+    let first = "Work: shown on the first day only. How it repeats can't be kept.";
+    assert_eq!(said["messages"], json!([first, "Club: shown on some of its days only. How it repeats can't be kept."]));
+    let mut again = both("Club");
+    again.iter_mut().for_each(|c| c.etag = "\"2\"".into());
+    let said = apply(&mut s, id, None, vec![read(again, false, true, "")]);
+    assert_eq!((said["updated"].as_u64(), &said["messages"]), (Some(2), &json!([])));
+    // Nor when it is read again though the server has it as it was (its ETag gone from here).
+    s.mailbox.events.values_mut().for_each(|e| std::sync::Arc::make_mut(e).origin.change_key.clear());
+    let mut again = both("Club");
+    again.iter_mut().for_each(|c| c.etag = "\"2\"".into());
+    let said = apply(&mut s, id, None, vec![read(again, false, true, "")]);
+    assert_eq!((said["updated"].as_u64(), &said["messages"]), (Some(2), &json!([])));
+    // One that happened once, and begins to repeat on the server.
+    // (Without a zone, which a series would keep, it is otherwise the same event.)
+    let hourly = of("Call", "FREQ=HOURLY").raw.unwrap().replace("00Z\r\n", "00\r\n");
+    let once = hourly.replace("RRULE:FREQ=HOURLY\r\n", "");
+    let said = apply(&mut s, id, None, vec![read(vec![change("Call.ics", "\"1\"", &once)], false, true, "")]);
+    assert_eq!(said["messages"], json!([]));
+    let said = apply(&mut s, id, None, vec![read(vec![change("Call.ics", "\"2\"", &hourly)], false, true, "")]);
+    assert_eq!(said["messages"], json!(["Call: shown on the first day only. How it repeats can't be kept."]));
+}
+
+/// A changed title that waits for a series an earlier version read as being on other days goes up all
+/// the same: the server changed nothing. When the server has another title by then, it is as on any
+/// other event: the change is given up, and said.
+#[test]
+fn a_change_that_waits_outlasts_another_reading_of_the_same_rule() {
+    use mailcraft_model::Event;
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    for theirs in ["Miete", "Miete (neu)"] {
+        let (mut s, id, e, dir) = theirs_kept("waits-reader");
+        let rent = |title: &str| event("a", 22, title).replace("20261122", "20261031").replace("END:VEVENT", "RRULE:FREQ=MONTHLY\r\nEND:VEVENT");
+        apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &rent("Miete"))], false, true, "t2")]);
+        let read_now = s.mailbox.event(e).unwrap().clone();
+        assert!(read_now.recurrence.as_ref().unwrap().skip_short_months);
+        // As an earlier version had it, and the change made with it.
+        let mut before = read_now.clone();
+        before.recurrence = Some(mailcraft_model::Recurrence::every(mailcraft_model::Freq::Monthly));
+        *s.mailbox.event_mut(e).unwrap() = Event { title: "Meins".into(), ..before.clone() };
+        s.mailbox.event_changes.push(EventChange {
+            account: id,
+            kind: EventChangeKind::Update,
+            event: e,
+            remote: before.origin.id.clone(),
+            base: Some(Box::new(before)),
+            ..Default::default()
+        });
+        s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().reader = 0;
+        apply(&mut s, id, None, vec![read(vec![], false, true, "t3")]);
+        let etag = if theirs == "Miete" { "\"8\"" } else { "\"9\"" };
+        let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", etag, &rent(theirs))], true, true, "t4")]);
+        let (up, here) = (updates(&mut s, id), s.mailbox.event(e).unwrap().clone());
+        assert_eq!(here.recurrence, read_now.recurrence);
+        if theirs == "Miete" {
+            assert_eq!((said["kept"].clone(), here.title.as_str()), (json!([]), "Meins"));
+            assert!(up.len() == 1 && up[0].etag == etag && up[0].body.contains("SUMMARY:Meins"), "{up:?}");
+            assert!(up[0].body.contains("RRULE:FREQ=MONTHLY\r\n"), "{up:?}");
+        } else {
+            assert_eq!((said["kept"].clone(), here.title.as_str(), up.len()), (json!(["Miete"]), theirs, 0));
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// How a series repeats was changed here and there, and nothing says on which version: the server's
+/// stays, and the owner is told. What an earlier try made of it is no change of the server's, and
+/// taking that back here goes up.
+#[test]
+fn another_reading_of_a_rule_hides_no_change_of_it() {
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    use mailcraft_model::{Event, Freq, Recurrence};
+    let every = |freq| Some(Recurrence::every(freq));
+    for tried in [false, true] {
+        let (mut s, id, e, dir) = theirs_kept("rule-both");
+        let rent = |rule: &str| event("a", 22, "Miete").replace("END:VEVENT", &format!("RRULE:{rule}\r\nEND:VEVENT"));
+        apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &rent("FREQ=MONTHLY"))], false, true, "t2")]);
+        let mut base = s.mailbox.event(e).unwrap().clone();
+        base.origin.change_key = String::new();
+        let here = if tried { base.clone() } else { Event { recurrence: every(Freq::Daily), ..base.clone() } };
+        *s.mailbox.event_mut(e).unwrap() = here;
+        let sent = Event { recurrence: every(Freq::Yearly), ..base.clone() };
+        s.mailbox.event_changes.push(EventChange {
+            account: id,
+            kind: EventChangeKind::Update,
+            event: e,
+            remote: base.origin.id.clone(),
+            base: Some(Box::new(base)),
+            tried: if tried { vec![sent] } else { Vec::new() },
+            ..Default::default()
+        });
+        let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"9\"", &rent("FREQ=YEARLY"))], false, true, "t3")]);
+        let (up, freq) = (updates(&mut s, id), s.mailbox.event(e).unwrap().recurrence.as_ref().unwrap().freq);
+        if tried {
+            assert_eq!((said["kept"].clone(), freq), (json!([]), Freq::Monthly));
+            assert!(up.len() == 1 && up[0].etag == "\"9\"" && up[0].body.contains("RRULE:FREQ=MONTHLY"), "{up:?}");
+        } else {
+            assert_eq!((said["kept"].clone(), freq, up.len()), (json!(["Miete"]), Freq::Yearly, 0));
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// A series that an earlier version read as being on other days is put right though nothing changed
+/// on the server, once; it stays the same event, and so does what waits to be sent.
+#[test]
+fn events_read_by_an_earlier_version_are_read_again_once() {
+    let (mut s, id, e, dir) = theirs_kept("earlier-reader");
+    let doc = crate::dav_raw::read(s.path.as_deref().unwrap(), id, &format!("{COLLECTION}a.ics"), "").unwrap();
+    let rent = event("rent", 22, "Miete").replace("END:VEVENT", "RRULE:FREQ=MONTHLY;BYMONTHDAY=8,22\r\nEND:VEVENT");
+    apply(&mut s, id, None, vec![read(vec![change("rent.ics", "\"1\"", &rent)], false, true, "t2")]);
+    let series = s.mailbox.events.values().find(|e| e.title == "Miete").unwrap().id;
+    let right = s.mailbox.event(series).unwrap().clone();
+    assert!(right.recurrence.as_ref().unwrap().partly);
+    // As it was read before.
+    let wrong = s.mailbox.event_mut(series).unwrap();
+    wrong.recurrence = Some(mailcraft_model::Recurrence::every(mailcraft_model::Freq::Weekly));
+    s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().reader = 0;
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+
+    apply(&mut s, id, None, vec![read(vec![], false, true, "t3")]);
+    let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap()["ask"]["collections"][0].clone();
+    assert!(ask["syncToken"].as_str().unwrap_or("").is_empty() && ask["known"].as_array().is_none_or(Vec::is_empty), "read whole: {ask}");
+    let whole = || vec![change("a.ics", "\"7\"", &doc), change("rent.ics", "\"1\"", &rent)];
+    let said = apply(&mut s, id, None, vec![read(whole(), true, true, "t4")]);
+    assert_eq!(s.mailbox.event(series), Some(&right));
+    assert_eq!(said["messages"], json!(["Miete: shown on some of its days only. How it repeats can't be kept."]));
+    assert_eq!((said["added"].as_u64(), said["removed"].as_u64()), (Some(0), Some(0)));
+    assert_eq!(s.mailbox.event(e).unwrap().title, "Meins");
+    let up = updates(&mut s, id);
+    assert!(up.len() == 1 && up[0].etag == "\"7\"" && up[0].body.contains("SUMMARY:Meins"), "{up:?}");
+    // Once: the next taking-in leaves the ETags alone, and says nothing.
+    let said = apply(&mut s, id, None, vec![read(vec![], false, true, "t5")]);
+    assert_eq!((&said["messages"], s.mailbox.event(series)), (&json!([]), Some(&right)));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn a_meeting_is_shown_with_its_people_and_the_owner_as_a_guest() {
     let (mut s, id) = session();
     let ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:m\r\nDTSTART:20261102T100000Z\r\nDTEND:20261102T110000Z\r\nSUMMARY:Review\r\nORGANIZER:mailto:grace@example.org\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
@@ -291,7 +455,7 @@ fn putting_the_server_away_or_changing_it_takes_what_it_gave() {
     s.run("calendar.new", &json!({"title": "Mine", "start": "2026-11-05T09:00", "calendar": calendar})).unwrap();
     s.run("calendar.edit", &json!({"id": a, "title": "Mine"})).unwrap();
     s.run("calendar.delete", &json!({"id": a})).unwrap();
-    s.run("account.davSet", &json!({"id": id, "username": "grace"})).unwrap();
+    s.run("account.davSet", &json!({"id": id, "username": "grace", "discard": true})).unwrap();
     assert!(!titles(&s).contains(&"A".to_string()));
     apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &event("a", 2, "A"))], true, true, "")]);
     s.run("account.davOff", &json!({"id": id})).unwrap();
@@ -659,7 +823,10 @@ struct Scratch(std::path::PathBuf);
 #[cfg(unix)]
 impl Scratch {
     fn new(name: &str) -> Scratch {
-        let dir = std::env::temp_dir().join(format!("mc-dav-{name}-{}", std::process::id()));
+        // (Numbered, so that it is no other test's folder, whatever that one is called.)
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("mc-dav-{name}-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Refusals are kept under the mailbox's resolved folder: the scratch is spelled that way.
@@ -1020,8 +1187,8 @@ fn a_document_is_let_go_of_whether_or_not_it_was_there_when_the_folder_was_liste
 
 #[test]
 fn i1_a_series_the_expansion_misjudges_is_never_removed_by_a_read_of_a_stretch() {
-    // BYMONTH is not expanded here: read as daily it has days in the stretch, and the server (which
-    // knows better) leaves it out of the stretch's answer. Nothing but the server's own word may
+    // BYMONTH is not expanded here: it is on the day it starts, in the stretch, and the server (which
+    // knows better) may leave it out of the stretch's answer. Nothing but the server's own word may
     // remove it.
     let (mut s, id) = session();
     s.clock.now = Some(1_793_000_000);
@@ -1339,8 +1506,9 @@ fn r6_a_calendar_no_longer_listed_and_a_whole_listing_keep_what_is_not_the_serve
     let mut empty = listing();
     empty.calendars.clear();
     apply(&mut s, id, Some(empty), vec![]);
-    assert_eq!(titles(&s), vec!["Mine"]);
-    let calendar = s.mailbox.event(own).unwrap().calendar;
+    let mine = s.mailbox.event(own).unwrap();
+    assert!(mine.title == "Mine" && mine.origin.is_local(), "it stays, as the mailbox's own");
+    let calendar = mine.calendar;
     let c = s.mailbox.calendar(calendar).unwrap();
     assert_eq!((c.origin.account, c.origin.id.as_str()), (0, ""), "the calendar stays, as the mailbox's own");
 }
@@ -1478,7 +1646,7 @@ fn meetings_and_changes_to_the_servers_events_stay_refused() {
 #[test]
 fn an_unsent_appointment_stays_the_owners_when_the_server_is_put_away() {
     let (mut s, id, _, event) = made();
-    s.run("account.davOff", &json!({"id": id})).unwrap();
+    s.run("account.davOff", &json!({"id": id, "discard": true})).unwrap();
     let e = s.mailbox.event(event).expect("still here");
     assert_eq!(e.origin.account, 0);
     assert!(!s.mailbox.event_changes.iter().any(|c| c.event == event));
@@ -1555,18 +1723,21 @@ fn a_deletion_the_server_kept_is_given_up_and_the_calendar_is_read_whole_again()
 }
 
 #[test]
-fn one_day_of_a_series_or_a_meeting_on_the_server_is_not_deleted_from_here() {
+fn one_day_of_a_series_without_its_document_kept_is_not_deleted_from_here() {
     let (mut s, id, _, _kept) = theirs();
     let series = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART:20261123T100000Z\r\nDTEND:20261123T110000Z\r\nRRULE:FREQ=DAILY;COUNT=5\r\nSUMMARY:Serie\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
     apply(&mut s, id, None, vec![read(vec![change("s.ics", "\"8\"", series)], false, true, "t3")]);
     let serie = s.mailbox.events.values().find(|e| e.title == "Serie").unwrap().id;
+    crate::dav_raw::drop_one(&s.path.clone().unwrap(), id, &format!("{COLLECTION}s.ics"));
     assert!(s.run("calendar.delete", &json!({"id": serie, "occurrence": "2026-11-24"})).is_err());
     assert!(deletes(&mut s, id).is_empty());
     // Nor the selected day, without naming it.
     (s.sel.event, s.sel.event_day) = (Some(serie), mailcraft_model::time::Date::parse_iso("2026-11-24"));
     assert!(s.run("calendar.delete", &json!({"id": serie, "scope": "occurrence"})).is_err());
+    // Nor among others.
+    assert!(s.run("calendar.delete", &json!({"items": [{"id": serie, "day": "2026-11-24"}]})).is_err());
     assert!(s.mailbox.event_changes.is_empty() && s.mailbox.event(serie).unwrap().exceptions.is_empty());
-    // Nor is the series changed from here yet.
+    // Nor is the series changed: there is no document to write it into.
     assert!(s.run("calendar.edit", &json!({"id": serie, "title": "Anders"})).is_err());
 }
 
@@ -1856,6 +2027,10 @@ fn what_was_settled_with_the_server_is_not_undone_here_alone() {
         s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
         assert_eq!(updates(&mut s, id).len(), 1);
         update_answer(&mut s, id, outcome);
+        if outcome == DavPutOver::Conflict {
+            // (What the server has says whether it is the change itself.)
+            apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"9\"", &self::event("a", 22, "Am Telefon"))], true, true, "t2")]);
+        }
         assert!(!s.can_undo() && !s.can_redo(), "{outcome:?}");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -2144,7 +2319,7 @@ fn what_waits_from_a_session_with_writes_on_stays_in_one_without() {
         assert_eq!(ask.collections.len(), 1, "read all the same");
         (ask.creates.len(), ask.updates.len(), ask.deletes.len())
     };
-    s.switch_dav(None);
+    s.switch_dav(Some("read"));
     let waiting = s.mailbox.event_changes.clone();
     assert_eq!((waiting.len(), going(&mut s)), (3, (0, 0, 0)));
     assert!(super::remote::held_for_rights(&s.mailbox, id).is_empty(), "not for want of rights");
@@ -2152,7 +2327,7 @@ fn what_waits_from_a_session_with_writes_on_stays_in_one_without() {
     assert_eq!(s.mailbox.event_changes, waiting);
     for (command, params) in [("calendar.edit", json!({"id": c, "title": "Anders"})), ("calendar.delete", json!({"id": c}))] {
         let refused = s.run(command, &params).unwrap_err().to_string();
-        assert!(refused.contains("reads it but can't send changes to it yet"), "{command}: {refused}");
+        assert!(refused.contains("can only be read"), "{command}: {refused}");
     }
     assert_eq!(s.mailbox.event_changes, waiting);
     s.switch_dav(Some("1"));
@@ -2164,7 +2339,7 @@ fn what_waits_from_a_session_with_writes_on_stays_in_one_without() {
     s.run("calendar.delete", &json!({"id": e})).unwrap();
     assert_eq!(deletes(&mut s, id).len(), 1);
     assert!(s.undo());
-    s.switch_dav(None);
+    s.switch_dav(Some("read"));
     let said = gone_answer(&mut s, id, mailcraft_model::DavGone::Deleted);
     assert_eq!((said["refused"].clone(), s.mailbox.event_changes.len()), (json!(["Vom Server"]), 0));
     apply(&mut s, id, None, vec![read(vec![], true, true, "t2")]);
@@ -2436,7 +2611,7 @@ fn categories_of_a_servers_appointment_go_up_and_its_calendar_says_it_may_be_edi
 }
 
 /// A category renamed or removed while a calendar server's series and meeting carry it: the
-/// change is made here and the appointment's goes up; the series and the meeting keep the old
+/// change is made here; the appointment's and the whole series' go up, the meeting keeps the old
 /// name on the server, as on a calendar this account may only read. Switched off, nothing goes up.
 #[test]
 fn a_category_on_a_servers_series_or_meeting_is_renamed_and_removed_here_only() {
@@ -2453,16 +2628,20 @@ fn a_category_on_a_servers_series_or_meeting_is_renamed_and_removed_here_only() 
     s.run("category.rename", &json!({"from": "Rot", "to": "Blau"})).unwrap();
     for &x in &others {
         assert_eq!(categories(&s, x), ["Blau"]);
-        assert!(!waiting(&s, x), "a series or a meeting isn't changed on the server");
     }
+    let series_id = s.mailbox.events.values().find(|x| x.title == "Standup").unwrap().id;
+    let meeting_id = s.mailbox.events.values().find(|x| x.title == "Review").unwrap().id;
+    assert!(waiting(&s, series_id), "a whole series is changed on the server");
+    assert!(!waiting(&s, meeting_id), "a meeting isn't changed on the server");
     assert!(waiting(&s, e), "the appointment's change goes up");
     update_answer(&mut s, id, mailcraft_model::DavPutOver::Done);
+    let before = s.mailbox.event_changes.clone();
     s.dav_writes = false;
     s.run("category.remove", &json!({"name": "Blau"})).unwrap();
     for &x in others.iter().chain([&e]) {
         assert!(categories(&s, x).is_empty());
-        assert!(!waiting(&s, x), "switched off, nothing goes up");
     }
+    assert_eq!(s.mailbox.event_changes, before, "switched off, nothing more goes up");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -2521,6 +2700,18 @@ fn a_document_holding_more_than_mailcraft_shows_is_neither_changed_nor_deleted_f
         assert!(s.mailbox.event_changes.is_empty(), "{what}: nothing goes up");
         assert_eq!(s.mailbox.event(e).unwrap().title, before.title, "{what}");
     }
+    // One that is here on some of its days: the others would go from the server with it.
+    let (mut s, id) = session();
+    let _kept = kept(&mut s);
+    let some = doc("RRULE:FREQ=MONTHLY;BYMONTHDAY=8,22\r\n");
+    apply(&mut s, id, Some(listing()), vec![read(vec![change("x.ics", "\"1\"", &some)], true, true, "t1")]);
+    let e = s.mailbox.events.values().find(|e| e.title == "Mehr").unwrap().clone();
+    assert!(e.recurrence.as_ref().unwrap().partly);
+    for (command, params) in [("calendar.edit", json!({"id": e.id, "title": "Meins"})), ("calendar.delete", json!({"id": e.id}))] {
+        assert!(s.run(command, &params).is_err(), "{command}");
+    }
+    assert!(!super::remote::shown_whole(&some, &e));
+    assert!(s.mailbox.event_changes.is_empty() && s.mailbox.event(e.id) == Some(&e));
 }
 
 // ----- Writes whose answer was lost (#209 D6) -----
@@ -2655,6 +2846,30 @@ fn a_change_taken_back_after_a_lost_answer_is_taken_back_on_the_server() {
         assert!(s.mailbox.event_changes.is_empty() && titles(&s) == ["Vom Server"], "{how} {taken}");
         let _ = std::fs::remove_dir_all(dir);
     }
+}
+
+/// Undone past the read that brought another event at its address, after a lost answer: what is
+/// here then is never written into that one.
+#[test]
+fn what_an_undo_puts_back_is_never_written_into_another_event_at_its_address() {
+    let (mut s, id, e, dir) = theirs_kept("undo-another");
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    s.run("calendar.edit", &json!({"id": e, "title": "Vom Server"})).unwrap();
+    assert!(s.mailbox.event_changes.is_empty());
+    apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &event("another", 23, "Fremd"))], false, true, "t2")]);
+    s.run("calendar.edit", &json!({"id": e, "title": "Fremd, anders"})).unwrap();
+    assert_eq!(updates(&mut s, id).len(), 1);
+    update_answer(&mut s, id, mailcraft_model::DavPutOver::NotNow);
+    assert!(s.undo() && s.undo());
+    assert_eq!((titles(&s), s.mailbox.event(e).unwrap().uid.as_str()), (vec!["Meins".to_string()], "a"));
+    let up = updates(&mut s, id);
+    assert!(up.is_empty(), "{up:?}");
+    // It is given up, the owner is told, and the next read brings what is there.
+    let said = apply(&mut s, id, None, vec![]);
+    assert_eq!((said["kept"].clone(), s.mailbox.event_changes.len()), (json!(["Fremd"]), 0));
+    apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &event("another", 23, "Fremd"))], false, true, "t3")]);
+    assert_eq!(titles(&s), ["Fremd"]);
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// An undone change that is done again after its lost answer is known on the server as it went.
@@ -3312,8 +3527,9 @@ fn what_waited_for_a_server_that_is_put_away_is_named_and_goes_nowhere() {
         s.mailbox.event_changes.push(other);
         let mut params = params;
         params["id"] = json!(id);
+        params["discard"] = json!(true);
         let said = s.run(command, &params).unwrap();
-        assert_eq!(said["lost"], json!(["Meins", "Weg"]), "{command}");
+        assert_eq!((&said["lost"], &said["notDeleted"]), (&json!(["Meins"]), &json!(["Weg"])), "{command}");
         assert_eq!(s.mailbox.event_changes.iter().map(|c| c.account).collect::<Vec<_>>(), [77], "{command}");
         // Nothing waited: nothing is said.
         assert_eq!(s.run(command, &params).unwrap()["lost"], json!([]), "{command}");
@@ -3359,9 +3575,9 @@ fn appointments_are_pasted_and_moved_into_a_calendar_servers_calendar() {
     refused(&mut s, "calendar.paste", at(meeting, true, cal), "not meetings yet");
     refused(&mut s, "calendar.paste", at(e, true, own), "can't send that change");
     s.dav_writes = false;
-    refused(&mut s, "calendar.paste", at(here, false, cal), "can't send changes to it yet");
-    refused(&mut s, "calendar.paste", at(here, true, cal), "can't send changes to it yet");
-    refused(&mut s, "calendar.edit", json!({"id": here, "calendar": cal}), "can't send changes to it yet");
+    refused(&mut s, "calendar.paste", at(here, false, cal), "can only be read");
+    refused(&mut s, "calendar.paste", at(here, true, cal), "can only be read");
+    refused(&mut s, "calendar.edit", json!({"id": here, "calendar": cal}), "can only be read");
     // Nor a time change of one whose document isn't kept here.
     s.switch_dav(Some("1"));
     let file = s.path.clone().unwrap();
@@ -3705,7 +3921,7 @@ fn a_home_that_goes_takes_only_what_waited_in_it() {
     s.run("calendar.delete", &json!({"id": gone})).unwrap();
     assert_eq!(updates(&mut s, id).len(), 1);
     s.run("calendar.edit", &json!({"id": there, "title": "Deins"})).unwrap();
-    let homes = json!({"id": id, "calendarHomes": [ADA], "contactHomes": ["https://dav.example.org/card/ada/"]});
+    let homes = json!({"id": id, "calendarHomes": [ADA], "contactHomes": ["https://dav.example.org/card/ada/"], "discard": true});
     assert_eq!(s.run("account.davSet", &homes).unwrap()["lost"], json!(["Deins"]));
     assert_eq!(titles(&s), ["Meins"]);
     let up = updates(&mut s, id);
@@ -3915,6 +4131,196 @@ fn a_412_to_a_new_appointment_is_taken_only_with_its_document() {
     }
 }
 
+/// As above, and the deletion the undo leaves found no room to wait (the queue was full): what the
+/// earlier put made goes from the server all the same.
+#[test]
+fn what_an_earlier_put_made_goes_though_no_deletion_was_left_for_it() {
+    use mailcraft_model::DavPut;
+    use mailcraft_model::remote::EventChangeKind::Delete;
+    let (mut s, id, cal, _) = made();
+    let _kept = kept(&mut s);
+    let own = s.mailbox.calendars.iter().find(|c| c.origin.account == 0).map(|c| c.id).unwrap();
+    let new = json!({"title": "Umzug", "start": "2026-11-24T10:00", "end": "2026-11-24T11:00", "calendar": own});
+    let e = s.run("calendar.new", &new).unwrap()["id"].as_u64().unwrap();
+    s.run("calendar.edit", &json!({"id": e, "calendar": cal})).unwrap();
+    let first = creates(&mut s, id).into_iter().find(|c| c.event == e).unwrap();
+    assert!(s.undo());
+    s.run("calendar.edit", &json!({"id": e, "calendar": cal})).unwrap();
+    s.mailbox.event_changes.retain(|c| c.kind != Delete);
+    answered(&mut s, id, vec![answer(e, &first.name, DavPut::Created)]);
+    let name = format!("{}.ics", first.name);
+    apply(&mut s, id, None, vec![read(vec![change(&name, "\"e9\"", &first.body)], false, true, "t2")]);
+    let gone = deletes(&mut s, id);
+    assert!(gone.iter().any(|d| d.href == format!("{COLLECTION}{name}") && d.etag == "\"e9\""), "{gone:?}");
+}
+
+/// A 412 whose document isn't known has its calendar read whole, or the put would get it again and
+/// again.
+#[test]
+fn a_412_of_an_unknown_document_has_the_calendar_read_whole() {
+    use mailcraft_model::DavPut;
+    let token_of = |s: &Session, id: Id| s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections[0].sync_token.clone();
+    let (mut s, id, _, ev) = made();
+    let up = creates(&mut s, id);
+    assert_eq!(token_of(&s, id), "t1");
+    answered(&mut s, id, vec![answer(ev, &up[0].name, DavPut::Exists)]);
+    assert_eq!(token_of(&s, id), "", "read whole next");
+}
+
+/// A 412 whose document is here already, with the appointment's own UID, is settled at once, and
+/// the appointment is here once.
+#[test]
+fn a_412_of_a_document_known_as_the_appointments_own_is_settled() {
+    use mailcraft_model::DavPut;
+    let (mut s, id, cal, ev) = made();
+    let _kept = kept(&mut s);
+    let up = creates(&mut s, id);
+    let href = format!("{COLLECTION}{}.ics", up[0].name);
+    let uid = s.mailbox.event(ev).unwrap().uid.clone();
+    let origin = mailcraft_model::Origin { account: id, id: href.clone(), change_key: "\"e1\"".into(), ..Default::default() };
+    s.mailbox.add_event(mailcraft_model::Event { calendar: cal, title: "Zahnarzt".into(), uid, origin, ..Default::default() }).unwrap();
+    let said = answered(&mut s, id, vec![answer(ev, &up[0].name, DavPut::Exists)]);
+    assert_eq!(said["sent"], 1, "{said}");
+    assert!(creates(&mut s, id).is_empty(), "nothing waits");
+    assert_eq!(s.mailbox.events.values().filter(|e| e.origin.id == href).count(), 1);
+    assert_eq!(titles(&s), ["Zahnarzt"]);
+}
+
+/// An appointment that never went to the server leaves nothing to delete there, and its deletion
+/// can be undone after the next run.
+#[test]
+fn an_appointment_deleted_before_it_ever_went_leaves_nothing_for_the_server() {
+    let (mut s, id, _, ev) = made();
+    s.run("calendar.delete", &json!({"id": ev})).unwrap();
+    assert!(s.mailbox.event_changes.is_empty(), "{:?}", s.mailbox.event_changes);
+    apply(&mut s, id, None, vec![read(vec![], true, true, "t2")]);
+    assert!(s.undo());
+    assert_eq!(creates(&mut s, id).iter().map(|c| c.event).collect::<Vec<_>>(), [ev], "it is back, and goes up");
+}
+
+/// A mailbox file that has someone invited to an appointment that waits to go up: it isn't sent,
+/// since the server could write to them, but kept on this computer, and the owner told.
+#[test]
+fn a_waiting_appointment_with_people_in_it_is_not_sent() {
+    let (mut s, id, _, ev) = made();
+    let guest = mailcraft_model::Attendee { address: mailcraft_model::Address::new("Grace", "grace@example.org"), ..Default::default() };
+    s.mailbox.event_mut(ev).unwrap().attendees.push(guest);
+    assert!(creates(&mut s, id).is_empty());
+    let said = answered(&mut s, id, vec![]);
+    assert_eq!(said["refused"], json!(["Zahnarzt"]), "{said}");
+    assert!(s.mailbox.event(ev).unwrap().origin.is_local() && s.mailbox.event_changes.is_empty());
+}
+
+/// A calendar with an appointment whose title, place, description and categories are longer than
+/// what is kept here, read in with its document, and a short one: the session, the account, the
+/// two, and the long title.
+fn long_and_short() -> (Session, Id, [Id; 2], String, Kept) {
+    let (mut s, id) = session();
+    let folder = kept(&mut s);
+    let many: Vec<String> = (0..60).map(|n| format!("K{n}")).collect();
+    // (A space where the title is cut: what is kept ends before it.)
+    let title = format!("{} {}", "t".repeat(499), "u".repeat(50));
+    let texts =
+        format!("LOCATION:{}\r\nDESCRIPTION:{}\r\nCATEGORIES:\u{200b},{}\r\nEND:VEVENT", "o".repeat(600), "d".repeat(100_001), many.join(","));
+    let long = event("a", 22, &title).replace("END:VEVENT", &texts);
+    let short = event("b", 23, "Kurz").replace("END:VEVENT", "CATEGORIES:K1\r\nEND:VEVENT");
+    apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"7\"", &long), change("b.ics", "\"8\"", &short)], true, true, "t1")]);
+    let find = |name: &str| s.mailbox.events.values().find(|e| e.origin.id == format!("{COLLECTION}{name}")).unwrap().id;
+    let both = [find("a.ics"), find("b.ics")];
+    (s, id, both, title, folder)
+}
+
+/// What was cut on its way in is not written back, which would lose the rest on the server: a change
+/// of such a text is refused, and one of anything else goes up with the whole texts as they were.
+#[test]
+fn a_text_that_was_cut_is_not_written_over_the_servers() {
+    let (mut s, id, [long, short], title, _kept) = long_and_short();
+    assert_eq!(s.mailbox.event(long).unwrap().title.chars().count(), 499);
+    for (key, value) in [("title", json!("Neu")), ("location", json!("Neu")), ("description", json!("Neu")), ("categories", json!(["Neu"]))] {
+        let said = s.run("calendar.edit", &json!({"id": long, key: value})).map_err(|e| e.to_string());
+        assert!(said.as_ref().is_err_and(|e| e.contains("lose the rest")), "{key}: {said:?}");
+        s.run("calendar.edit", &json!({"id": short, key: value})).unwrap();
+    }
+    assert!(s.run("calendar.categorize", &json!({"id": long, "category": "K1"})).is_err());
+    assert!(s.mailbox.event_changes.iter().all(|c| c.event == short));
+    // (What is long only here since is the owner's to change.)
+    for title in ["l".repeat(500), "Wieder kurz".to_string()] {
+        s.run("calendar.edit", &json!({"id": short, "title": title})).unwrap();
+    }
+    s.run("calendar.edit", &json!({"id": long, "private": true})).unwrap();
+    let up = updates(&mut s, id);
+    // (Folded lines: put together again.)
+    let body = up.iter().find(|u| u.href.ends_with("a.ics")).unwrap().body.replace("\r\n ", "");
+    assert!(body.contains(&"d".repeat(100_001)) && body.contains(&title) && body.contains("K59") && body.contains("CLASS:PRIVATE"));
+}
+
+/// The list of categories is full here though one of the server's shows nothing and is left out:
+/// that is how a list that was cut is told.
+#[test]
+fn a_category_that_shows_nothing_does_not_hide_that_the_list_was_cut() {
+    let (s, _, [long, _], _, _kept) = long_and_short();
+    assert_eq!(s.mailbox.event(long).unwrap().categories.len(), 50);
+}
+
+/// One appointment whose categories may not all be here doesn't stop a category's new name: it gets
+/// it here, and the server keeps its own, as for a series.
+#[test]
+fn a_category_is_renamed_though_an_appointment_has_more_than_are_shown() {
+    let (mut s, id, [long, short], _, _kept) = long_and_short();
+    s.run("category.set", &json!({"name": "K1", "color": "#cc0000"})).unwrap();
+    s.run("category.rename", &json!({"from": "K1", "to": "Blau"})).unwrap();
+    assert!(s.mailbox.event(long).unwrap().categories.contains(&"Blau".to_string()));
+    assert_eq!(s.mailbox.event(short).unwrap().categories, ["Blau"]);
+    assert_eq!(s.mailbox.event_changes.iter().map(|c| c.event).collect::<Vec<_>>(), [short], "only the other goes up");
+    // Nor does the list go up with another change of that one, made before a rename or after.
+    s.run("calendar.edit", &json!({"id": long, "private": true})).unwrap();
+    s.run("category.rename", &json!({"from": "Blau", "to": "Rot"})).unwrap();
+    let up = updates(&mut s, id);
+    let body = up.iter().find(|u| u.href.ends_with("a.ics")).unwrap().body.replace("\r\n ", "");
+    assert!(body.contains("K1,K2,") && body.contains("K59") && body.contains("CLASS:PRIVATE"), "the server's list as it was");
+    // What else is changed of it is still taken.
+    s.run("calendar.edit", &json!({"id": long, "start": "2026-11-22T12:00", "end": "2026-11-22T13:00"})).unwrap();
+}
+
+/// A category deleted leaves fewer than are kept of an appointment that has more on the server:
+/// it still counts as one, so none is put on it, and nothing goes up over the server's list.
+#[test]
+fn an_appointment_with_more_categories_than_are_shown_stays_so_when_one_is_deleted() {
+    let (mut s, id, [long, short], _, _kept) = long_and_short();
+    let calendar = s.mailbox.event(long).unwrap().calendar;
+    let many: Vec<String> = (0..50).map(|n| format!("K{n}")).collect();
+    let new = json!({"title": "Neu", "start": "2026-11-25T10:00", "categories": many, "calendar": calendar});
+    let unsent = s.run("calendar.new", &new).unwrap()["id"].as_u64().unwrap();
+    s.run("category.set", &json!({"name": "K1", "color": "#cc0000"})).unwrap();
+    s.run("category.remove", &json!({"name": "K1"})).unwrap();
+    assert_eq!(s.mailbox.event(long).unwrap().categories.len(), 49);
+    // (One the server doesn't have yet has no more there.)
+    assert_eq!(s.mailbox.event(unsent).map(|e| (e.categories.len(), e.categories_cut)).unwrap(), (49, false));
+    // Also once the mailbox was saved and opened again.
+    let saved = serde_json::to_value(s.mailbox.event(long).unwrap()).unwrap();
+    *s.mailbox.event_mut(long).unwrap() = serde_json::from_value(saved).unwrap();
+    for (edit, params) in
+        [("calendar.categorize", json!({"id": long, "category": "Neu"})), ("calendar.edit", json!({"id": long, "categories": ["Neu"]}))]
+    {
+        let said = s.run(edit, &params).map_err(|e| e.to_string());
+        assert!(said.as_ref().is_err_and(|e| e.contains("lose the rest")), "{edit}: {said:?}");
+    }
+    // Another change of it goes up, with the server's list as it was.
+    s.run("calendar.edit", &json!({"id": long, "private": true})).unwrap();
+    let up = updates(&mut s, id);
+    let body = up.iter().find(|u| u.href.ends_with("a.ics")).unwrap().body.replace("\r\n ", "");
+    assert!(body.contains("K1,K2,") && body.contains("K59") && body.contains("CLASS:PRIVATE"), "{body}");
+    // One whose categories are all here may change as ever.
+    s.run("calendar.categorize", &json!({"id": short, "category": "Neu"})).unwrap();
+    assert!(!s.mailbox.event(short).unwrap().categories_cut);
+    // So may one moved into the calendar, which had more on the server it was on before.
+    let moved = s.run("calendar.new", &json!({"title": "Umzug", "start": "2026-11-24T10:00", "categories": ["K2"]})).unwrap()["id"].as_u64().unwrap();
+    assert_ne!(s.mailbox.event(moved).unwrap().calendar, calendar);
+    s.mailbox.event_mut(moved).unwrap().categories_cut = true;
+    s.run("calendar.edit", &json!({"id": moved, "calendar": calendar})).unwrap();
+    assert_eq!(s.mailbox.event(moved).map(|e| (e.calendar, e.categories_cut)).unwrap(), (calendar, false));
+}
+
 #[cfg(unix)]
 #[test]
 fn a_documents_folder_that_cannot_be_read_is_said_at_the_opening() {
@@ -4015,4 +4421,25 @@ fn the_documents_thread_says_it_is_busy_while_a_job_is_held() {
     assert!(crate::dav_raw::busy(), "held: busy, whatever else is queued meanwhile");
     hold.send(()).unwrap();
     crate::dav_raw::settle();
+}
+
+#[path = "dav_series_tests.rs"]
+mod series;
+
+#[test]
+fn a_deletion_undone_that_found_nothing_there_makes_no_second_appointment() {
+    // (404: gone, or a server out of order. The whole read that follows says which.)
+    for still_there in [true, false] {
+        let (mut s, id, e, _kept) = theirs();
+        s.run("calendar.delete", &json!({"id": e})).unwrap();
+        assert_eq!(deletes(&mut s, id).len(), 1);
+        assert!(s.undo());
+        gone_answer(&mut s, id, mailcraft_model::DavGone::Missing);
+        assert!(creates(&mut s, id).is_empty() && updates(&mut s, id).is_empty(), "{still_there}: nothing before the read");
+        let there = if still_there { vec![change("a.ics", "\"7\"", &event("a", 22, "Vom Server"))] } else { vec![] };
+        apply(&mut s, id, None, vec![read(there, true, true, "t2")]);
+        assert_eq!(titles(&s), ["Vom Server"], "{still_there}");
+        assert_eq!(creates(&mut s, id).len(), usize::from(!still_there), "{still_there}");
+        assert_eq!(s.mailbox.event_changes.len(), usize::from(!still_there), "{still_there}");
+    }
 }

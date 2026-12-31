@@ -5,9 +5,9 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use mailcraft_model::search::Query;
+use mailcraft_model::search::{Query, Read};
 use mailcraft_model::shown::ShownBudget;
-use mailcraft_model::{FlagStatus, FolderKind, Id, Importance, Message, ThreadIndex, ThreadKey};
+use mailcraft_model::{FlagStatus, FolderKind, Id, Importance, Message, SearchFavorite, ThreadIndex, ThreadKey};
 use mailcraft_time::{Date, DateGroup, Timestamp};
 use serde::Serialize;
 
@@ -217,9 +217,31 @@ pub(crate) fn group_of(s: &Session, id: Id) -> Option<String> {
     heading(s, m, s.today()).map(|h| h.key(s.view.sort))
 }
 
+/// The group `row` of `rows` is shown in, as it is kept when it is collapsed ([`group_of`]): a row
+/// under an open conversation in that conversation's, and a conversation any of whose messages
+/// came back (#949) in Pinned, whatever its newest is.
+pub(crate) fn group_of_row(s: &Session, rows: &[Row], row: &Row) -> Option<String> {
+    let head = row.under.map_or(Some(row), |top| rows.iter().find(|r| r.under.is_none() && r.id == top));
+    if s.view.sort == SortBy::Date && head.is_some_and(|r| came_back(s, r)) {
+        return Some(Heading::Pinned.key(SortBy::Date));
+    }
+    group_of(s, row.under.unwrap_or(row.id))
+}
+
+/// Whether any message `row` stands for is snoozed mail that came back and hasn't been read.
+fn came_back(s: &Session, row: &Row) -> bool {
+    row.members.iter().any(|id| s.mailbox.message(*id).is_some_and(|m| m.came_back()))
+}
+
+/// Whether a list sorted by `sort` first has `m` on top, under Pinned: pinned mail, and in a
+/// date-sorted list snoozed mail that came back and hasn't been read (#949).
+fn on_top(m: &Message, sort: SortBy) -> bool {
+    m.pinned || (sort == SortBy::Date && m.came_back())
+}
+
 fn heading(s: &Session, m: &Message, today: Date) -> Option<Heading> {
     match s.view.sort {
-        _ if m.pinned => Some(Heading::Pinned),
+        sort if on_top(m, sort) => Some(Heading::Pinned),
         SortBy::Date => Some(Heading::Date(date_group(s, m, today))),
         _ => group_label(s, m).map(Heading::Words),
     }
@@ -239,7 +261,7 @@ impl<F: Fn(Timestamp) -> i32> Headings<'_, F> {
     fn of(&mut self, m: &Message) -> Option<Heading> {
         let s = self.s;
         match s.view.sort {
-            _ if m.pinned => Some(Heading::Pinned),
+            sort if on_top(m, sort) => Some(Heading::Pinned),
             SortBy::Date => {
                 let at = when(m);
                 let day = mailcraft_time::DateTime::from_timestamp(at, (self.offsets)(at)).date;
@@ -369,9 +391,16 @@ pub(crate) fn messages_in_view(s: &Session) -> Box<dyn Iterator<Item = &Message>
 /// The folders the list looks in ([`in_view`]), or, for a search of every mailbox (`true`),
 /// the folders it leaves out.
 fn view_folders(s: &Session) -> (bool, HashSet<Id>) {
-    let mb = &s.mailbox;
-    let folder = s.view.folder;
     let scope = if Query::parse(&s.view.search).is_empty() { Scope::Folder } else { s.view.scope };
+    // The folder in view, or while the list shows every account's of a kind, theirs (#625).
+    let here: Vec<Id> = crate::unified::in_view(s).unwrap_or_else(|| vec![s.view.folder]);
+    folders_of(s, here, scope)
+}
+
+/// The folders a search of `scope` from the folders `here` looks in, or, for a search of every
+/// mailbox (`true`), the folders it leaves out ([`view_folders`]).
+fn folders_of(s: &Session, here: Vec<Id>, scope: Scope) -> (bool, HashSet<Id>) {
+    let mb = &s.mailbox;
     // Deleted and junk mail stays out of a search of a whole mailbox (`account`) or of all.
     let hidden = |account: Option<Id>| -> HashSet<Id> {
         mb.folders
@@ -380,19 +409,14 @@ fn view_folders(s: &Session) -> (bool, HashSet<Id>) {
             .flat_map(|f| mb.subtree(f.id))
             .collect()
     };
-    // The folders looked in, or (for every mailbox) the folders left out. Here: the folder in
-    // view, or while the list shows every account's of a kind, theirs (#625).
-    let here: Vec<Id> = crate::unified::in_view(s).unwrap_or_else(|| vec![folder]);
+    // The folders looked in, or (for every mailbox) the folders left out.
     let (everywhere, folders): (bool, HashSet<Id>) = match scope {
         Scope::Folder => (false, here.into_iter().collect()),
         Scope::Subfolders => (false, here.into_iter().flat_map(|f| mb.subtree(f)).collect()),
         Scope::Mailbox => {
             // The mailbox in view: the folder's account's, or with every account's folder of a
             // kind in view (#625), each of theirs.
-            let accounts: HashSet<Id> = match crate::unified::in_view(s) {
-                Some(listed) => listed.iter().filter_map(|f| mb.folder(*f)).map(|f| f.account).collect(),
-                None => mb.folder(folder).map(|f| f.account).into_iter().collect(),
-            };
+            let accounts: HashSet<Id> = here.iter().filter_map(|f| mb.folder(*f)).map(|f| f.account).collect();
             let hidden: HashSet<Id> = accounts.iter().flat_map(|a| hidden(Some(*a))).collect();
             let of_accounts = mb.folders.iter().filter(|f| accounts.contains(&f.account) && !hidden.contains(&f.id));
             (false, of_accounts.map(|f| f.id).collect())
@@ -400,6 +424,61 @@ fn view_folders(s: &Session) -> (bool, HashSet<Id>) {
         Scope::Everywhere => (true, hidden(None)),
     };
     (everywhere, folders)
+}
+
+/// The unread mail a search saved in Favorites finds ([`saved_search_unread`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SavedSearchUnread {
+    /// Every unread message it looked at was decided: this many match, as a click on the search
+    /// lists them.
+    Found(usize),
+    /// An unread message it couldn't say of: whether it matches turns on a body it would have had
+    /// to bring in from disk, or one the session's search budget ran out on. The count stops there,
+    /// as any number would be one the list may show more than.
+    Undecided,
+}
+
+impl SavedSearchUnread {
+    /// The unread messages it found, when every one it looked at was decided.
+    pub fn found(self) -> Option<usize> {
+        match self {
+            SavedSearchUnread::Found(n) => Some(n),
+            SavedSearchUnread::Undecided => None,
+        }
+    }
+}
+
+/// How many unread messages a search saved in Favorites finds (#2626): its query searched with its
+/// scope from its folder, as a click on its row lists it, but for the filter in view, which a
+/// saved search doesn't keep. A message whose body it would have to bring in from disk to tell,
+/// or that the session's search budget runs out on, ends the count as undecided
+/// ([`SavedSearchUnread::Undecided`]), so a partial count is never taken for the whole one and no
+/// more bodies are searched for a number the row won't show.
+/// `None` for a search that needs a folder and has none (its folder was removed: a click searches
+/// the folder in view then), or that is empty.
+pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSearchUnread> {
+    let scope = crate::session::parse_enum::<Scope>(&fav.scope).unwrap_or(Scope::Folder);
+    let folder = fav.folder;
+    let query = Query::parse(&fav.query).on(s.today(), s.prefs.week_start);
+    if query.is_empty() || (folder == 0 && scope != Scope::Everywhere) {
+        return None;
+    }
+    let (everywhere, folders) = folders_of(s, vec![folder], scope);
+    let out_of_time = s.search_clock();
+    let _pass = mailcraft_model::shown::remembered::pass();
+    let mut budget = ShownBudget { work: s.search_work, out_of_time: &out_of_time };
+    let offset = |at| s.offset_at(at);
+    let unread = looked_at(s, everywhere, &folders).into_iter().filter(|m| !m.read);
+    let mut found = 0;
+    for m in unread {
+        let read = |need| if m.body_is_kept() { Read::default() } else { Read::within(m, need, &mut budget) };
+        match query.matches_within(m, offset, |_| None, read) {
+            Some(true) => found += 1,
+            Some(false) => {}
+            None => return Some(SavedSearchUnread::Undecided),
+        }
+    }
+    Some(SavedSearchUnread::Found(found))
 }
 
 /// The messages the list looks at ([`in_view`]): those of the folders looked in, from the
@@ -517,10 +596,8 @@ pub(crate) fn listing(
                         m,
                         offset,
                         |_| None,
-                        || {
-                            (m.body.html.is_none() && !m.body_is_kept())
-                                .then(|| m.shown_within(&mut ShownBudget::none()).map(|shown| shown.text))
-                                .flatten()
+                        |need| {
+                            if m.body.html.is_none() && !m.body_is_kept() { Read::within(m, need, &mut ShownBudget::none()) } else { Read::default() }
                         },
                     ),
                 }
@@ -536,7 +613,7 @@ pub(crate) fn listing(
     for i in costly {
         let Some((m, hit)) = judged.get_mut(i) else { continue };
         let m: &Message = m;
-        *hit = query.matches_within(m, offset, |_| None, || (!m.body_is_kept()).then(|| m.shown_within(budget).map(|shown| shown.text)).flatten());
+        *hit = query.matches_within(m, offset, |_| None, |need| if m.body_is_kept() { Read::default() } else { Read::within(m, need, budget) });
     }
     let mut unsearched = 0usize;
     let mut shown: Vec<&Message> = judged
@@ -627,9 +704,13 @@ pub(crate) fn listing(
         // Where the rows go on without a heading after a group (arranged by subject or size, the
         // rows after Pinned): no group goes on there (#929).
         let mut no_heading = HashSet::new();
+        // (Looked through once: most lists have no snoozed mail that came back.)
+        let back = s.view.sort == SortBy::Date && shown.iter().any(|m| m.came_back());
         for (i, row) in out.iter_mut().enumerate().filter(|(_, r)| r.under.is_none()) {
             let m = if direct { shown.get(i).copied() } else { mb.message(row.id) };
-            let heading = m.and_then(|m| headings.of(m));
+            // (A conversation's row is on top for any of its messages, not only its newest.)
+            let top = back && came_back(s, row);
+            let heading = if top { Some(Heading::Pinned) } else { m.and_then(|m| headings.of(m)) };
             if heading != last {
                 row.group = heading.as_ref().map(Heading::label);
                 row.group_key = heading.as_ref().map(|h| h.key(s.view.sort));
@@ -653,9 +734,13 @@ pub(crate) fn listing(
 }
 
 /// `rows` with each group the owner collapsed in the folder in view as one row (#929): its first
-/// row, standing for every message of the group ([`Row::folded`]).
+/// row, standing for every message of the group ([`Row::folded`]). Pinned stays open while it holds
+/// snoozed mail that came back (#949): that is there to be seen.
 /// `no_heading` are the rows (by their place in `rows`) where the list goes on without a heading.
 fn folded(s: &Session, rows: Vec<Row>, no_heading: &HashSet<usize>) -> Vec<Row> {
+    let pinned = Heading::Pinned.key(SortBy::Date);
+    // (Wherever in the list: Pinned may be there twice, with a conversation of another heading between.)
+    let shown = s.view.sort == SortBy::Date && rows.iter().any(|r| came_back(s, r));
     let mut out: Vec<Row> = Vec::with_capacity(rows.len());
     // Whether the rows now are of a collapsed group, whose first row is the last of `out`.
     let mut folding = false;
@@ -664,7 +749,7 @@ fn folded(s: &Session, rows: Vec<Row>, no_heading: &HashSet<usize>) -> Vec<Row> 
             folding = false;
         }
         if let Some(group) = &row.group_key {
-            folding = s.prefs.is_collapsed(s.view.folder, group);
+            folding = s.prefs.is_collapsed(s.view.folder, group) && !(shown && *group == pinned);
             if folding {
                 // A conversation's messages under it come with it (they are its members). The
                 // rows it stands for are counted as `listed` counts them: a message's second row
@@ -765,7 +850,7 @@ fn sort_by_keys(mb: &mailcraft_model::Mailbox, shown: &mut Vec<&Message>, primar
     let mut rows: Vec<(Vec<Keyed>, Timestamp, &Message)> =
         shown.iter().map(|m| (keys.iter().map(|k| take(m, k.by)).collect(), when(m), *m)).collect();
     rows.sort_by(|(ak, aw, a), (bk, bw, b)| {
-        let mut order = b.pinned.cmp(&a.pinned);
+        let mut order = on_top(b, primary).cmp(&on_top(a, primary));
         for (i, k) in keys.iter().enumerate() {
             if order.is_ne() {
                 break;
@@ -789,7 +874,8 @@ fn sort_by_keys(mb: &mailcraft_model::Mailbox, shown: &mut Vec<&Message>, primar
 /// rather than read from both messages at each of the two million comparisons a list of
 /// 100,000 makes.
 fn sort_by_dates(shown: &mut Vec<&Message>, sort: SortBy, desc: bool) {
-    let mut keyed: Vec<(bool, Timestamp, Importance, Id, &Message)> = shown.iter().map(|m| (m.pinned, when(m), m.importance, m.id, *m)).collect();
+    let mut keyed: Vec<(bool, Timestamp, Importance, Id, &Message)> =
+        shown.iter().map(|m| (on_top(m, sort), when(m), m.importance, m.id, *m)).collect();
     keyed.sort_unstable_by(|a, b| {
         let key = match sort {
             SortBy::Importance => a.2.cmp(&b.2).then(a.1.cmp(&b.1)),

@@ -194,11 +194,11 @@ impl OfflineWindow {
         OfflineWindow::with(mb, since)
     }
 
-    /// Every message of a Microsoft or Exchange server account counts as outside, but for those
-    /// that are always within: what of the mailbox may leave a device whose limits say so
-    /// (MB3.16), the server having it as it is here.
+    /// Every message of an account that keeps a window counts as outside, but for those that are
+    /// always within: what of the mailbox may leave a device whose limits say so (MB3.16), the
+    /// server having it as it is here.
     pub fn server_copies(mb: &Mailbox) -> OfflineWindow {
-        let since = mb.accounts.iter().filter(|a| a.kind.has_offline_window()).map(|a| (a.id, Timestamp::MAX)).collect();
+        let since = mb.accounts.iter().filter(|a| a.kind.keeps_offline_window()).map(|a| (a.id, Timestamp::MAX)).collect();
         OfflineWindow::with(mb, since)
     }
 
@@ -266,11 +266,6 @@ impl OfflineWindow {
         let received = if m.received != 0 { m.received } else { m.date };
         received == 0 || received >= since
     }
-
-    /// The earliest received time `account` keeps in full; `None` when it keeps all.
-    pub fn since_of(&self, account: Id) -> Option<Timestamp> {
-        self.since.get(&account).copied()
-    }
 }
 
 impl Mailbox {
@@ -292,9 +287,10 @@ impl Mailbox {
     }
 
     /// Whether `m` is not fetched whole yet and its server can give it: by its server id, or by
-    /// its UID ([`Mailbox::imap_key`]).
+    /// its UID ([`Mailbox::imap_key`]). Not one that never comes
+    /// ([`Message::never_coming`]).
     pub fn fetchable(&self, m: &Message) -> bool {
-        m.unfetched && (m.server.is_some() || self.imap_key(m).is_some())
+        m.unfetched && !m.never_coming() && (m.server.is_some() || self.imap_key(m).is_some())
     }
 
     /// Once a mailbox (#653): IMAP accounts added before they kept a window keep all their mail,

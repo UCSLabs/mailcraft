@@ -594,7 +594,8 @@ fn contacts_server() -> Option<DavServer> {
 #[test]
 fn a_calendar_is_kept_whichever_server_keeps_it() {
     let ews = || Some(EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() });
-    assert_eq!(alone_with(AccountKind::Exchange, |a| a.ews = ews()), ["calendar", "contacts", "auto_replies"]);
+    // (And a shared mailbox opens under it, #482.)
+    assert_eq!(alone_with(AccountKind::Exchange, |a| a.ews = ews()), ["calendar", "contacts", "auto_replies", "shared_mailbox"]);
     assert!(alone_with(AccountKind::Exchange, |_| {}).is_empty(), "no server set");
     assert!(alone_with(AccountKind::Exchange, |a| a.ews = Some(EwsServer::default())).is_empty(), "a server that can't be used");
     for kind in [AccountKind::Imap, AccountKind::Jmap, AccountKind::Exchange] {
@@ -612,7 +613,10 @@ fn a_calendar_is_kept_whichever_server_keeps_it() {
     let owner = mb.add_account(Account { ews: ews(), ..account("ada@example.org", AccountKind::Exchange) });
     let archive = mb.add_archive(owner).unwrap();
     let shared = mb.add_account(Account { ews: ews(), shared_of: Some(owner), ..account("team@example.org", AccountKind::Exchange) });
-    assert_eq!(can(&mb, owner), ["calendar", "contacts", "auto_replies"]);
+    assert_eq!(can(&mb, owner), ["calendar", "contacts", "auto_replies", "shared_mailbox"]);
+    // (The shared mailbox is read with its owner's sign-in, #482.)
+    let through = |mb: &Mailbox, id: Id| mb.account_row(id).unwrap().sign_in_account().map(|a| a.id);
+    assert_eq!((through(&mb, shared), mb.account_row(shared).unwrap().can_send_mail()), (Some(owner), true));
     assert!(can(&mb, archive).is_empty() && can(&mb, shared).is_empty());
     mb.account_mut(archive).unwrap().ews = ews();
     assert!(can(&mb, archive).is_empty(), "an online archive is read through its account's server");
@@ -855,4 +859,46 @@ fn contacts_kept_as_the_mailboxs_own_bring_their_categories() {
     mb.keep_dav_as_own(id, &["book-1".into()]);
     assert_eq!(mb.contact(contact).unwrap().folder, 0);
     assert!(mb.categories.iter().any(|c| c.name == "Rowing") && !mb.categories.iter().any(|c| c.name == "Unused"));
+}
+
+#[test]
+fn an_account_is_named_as_names_are_shown() {
+    let named = Account { name: "Work\n\u{200b}Mail".into(), email: "me@example.org".into(), ..Default::default() };
+    assert_eq!(named.shown_name(200), "Work Mail");
+    // A name that shows nothing leaves the address; nothing at all, nothing.
+    let hidden = Account { name: "\u{200b}\u{202e}".into(), email: " me@example.org ".into(), ..Default::default() };
+    assert_eq!(hidden.shown_name(200), "me@example.org");
+    // The address is held to the length asked for as the name is, and cleaned.
+    let long = Account { email: format!("{}\u{200b}@example.org", "a".repeat(300)), ..Default::default() };
+    assert_eq!(long.shown_name(100), format!("{}…", "a".repeat(99)));
+    let odd = Account { email: "me\u{200b}@example.org\n".into(), ..Default::default() };
+    assert_eq!(odd.shown_name(100), "me@example.org");
+    assert_eq!(Account::default().shown_name(200), "");
+}
+
+/// What each kind answers to each question asked of it: a server, an identity provider of the
+/// owner's own, an offline window, mail kept in full by a window, sending, a switch, the server's
+/// ids, and changes that go up as differences.
+#[test]
+fn each_kind_answers_each_question() {
+    let said = |k: AccountKind| {
+        [
+            k.has_server(),
+            k.may_sign_in_with_own_provider(),
+            k.has_offline_window(),
+            k.keeps_offline_window(),
+            k.sends_mail(),
+            k.needs_switch(),
+            k.server_ids(),
+            k.sends_differences(),
+        ]
+        .map(u8::from)
+    };
+    assert_eq!(said(AccountKind::Local), [0, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(said(AccountKind::Imap), [1, 1, 0, 1, 1, 0, 0, 0]);
+    assert_eq!(said(AccountKind::Microsoft), [1, 0, 1, 1, 1, 0, 1, 1]);
+    assert_eq!(said(AccountKind::Jmap), [1, 0, 0, 0, 1, 0, 1, 1]);
+    assert_eq!(said(AccountKind::Exchange), [1, 0, 1, 1, 1, 0, 1, 1]);
+    assert_eq!(said(AccountKind::Zimbra), [1, 0, 1, 1, 0, 1, 1, 0]);
+    assert_eq!(said(AccountKind::Unknown), [0, 0, 0, 0, 0, 0, 0, 0]);
 }

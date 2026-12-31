@@ -108,7 +108,7 @@ impl MailApp {
             mail.sends.clear();
         }
         let (pieces, taken) = std::sync::mpsc::sync_channel(8);
-        let ask = GraphRequest {
+        let mut ask = GraphRequest {
             account: mailbox,
             oauth: self.effective_oauth(oauth),
             refresh: refresh.to_string(),
@@ -124,7 +124,7 @@ impl MailApp {
             favorites_scopes: false,
             mail: Some(mail),
             mail_pieces: Some(pieces),
-            cancel: self.services.sync_cancel.clone(),
+            cancel: Default::default(),
             // A renewed sign-in that isn't the owner's stops the run before the Outbox or
             // anything of the mail goes.
             signer: Some(owner.clone()),
@@ -137,21 +137,25 @@ impl MailApp {
         if self.services.graph.is_none() {
             return Err(tl!("This build can't connect to Microsoft").to_string());
         }
-        self.services.sync_cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        ask.cancel = self.services.sync_cancel.begin();
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let opening = self.session.openings();
         let rx = self.hand_graph(account, ask)?;
         self.graph_pieces = Some(taken);
         self.graph_problems.clear();
-        self.graph_pieces_taken = 0;
+        (self.graph_pieces_taken, self.graph_answered) = (0, false);
         // Asked for: the owner wants to know whether the server opens it now.
         // (And whether its mail may be sent from it now.)
         if !quiet {
             self.shared_refused.remove(&account);
-            self.session.driver.sending.allowed(account);
+            if self.session.driver.sending.allowed(account) {
+                // (What waited for that goes with this run.)
+                mailcraft_engine::sync_driver::run_began(&mut self.session, account);
+            }
         }
         self.sync_run = Some((account, None, false, quiet));
         self.graph_rx = Some((account, quiet, false, opening, rx));
+        self.graph_signer = self.signer(account);
         self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account, "graph": true, "shared": true}))
@@ -160,7 +164,10 @@ impl MailApp {
     /// A shared mailbox's run came back (its pieces are in already): keep the owner's refresh
     /// token as his and the access token for this mailbox, ask for the permission when it is
     /// missing, and say what went wrong.
-    pub(crate) fn finish_shared_mail(&mut self, account: Id, quiet: bool, mut result: GraphResult) {
+    /// `answered`: Graph answered the run
+    /// ([`GraphMailResult::answered`](mailcraft_model::sync::GraphMailResult::answered)); `signer`:
+    /// who the owner signed in as when it started ([`MailApp::signer`]).
+    pub(crate) fn finish_shared_mail(&mut self, account: Id, quiet: bool, mut result: GraphResult, answered: bool, signer: Option<&str>) {
         let owner = self.session.mailbox.owner_of(account).map(|o| (o.id, o.email.clone()));
         let mut errors = std::mem::take(&mut result.errors);
         errors.append(&mut self.graph_problems);
@@ -201,9 +208,16 @@ impl MailApp {
         // The owner's sign-in was refused (run out, taken back, #124): signing in again is theirs
         // to do, from their own account's Send/Receive.
         if result.sign_in_refused && !result.consent_needed {
+            // The owner's account says so until a sign-in goes through (#1556).
+            self.note_sign_in_needed_as(account, signer, true);
             errors.push(
                 tl!("The sign-in of the account this shared mailbox is opened through was refused: sign in again with Send/Receive").to_string(),
             );
+        } else if answered && !result.consent_needed && !refused {
+            // Its mail came with the owner's sign-in, nothing refused on the way: the owner's
+            // sign-in went through, as their own run's does (#1556 review). (Not for a mailbox the
+            // server won't open, a permission still to be given, or a run that brought nothing.)
+            self.note_sign_in_needed_as(account, signer, false);
         }
         let mut asking = false;
         if result.consent_needed {

@@ -385,6 +385,9 @@ pub struct HeaderField {
     written: Option<crate::upright::Written>,
     /// What a copy writes between it and the field before.
     join: &'static str,
+    /// The whole text, when `galley` was laid out with only part of it, and how many characters
+    /// from its start are shown before it is cut.
+    whole: Option<(Arc<String>, usize)>,
 }
 
 impl HeaderField {
@@ -415,9 +418,12 @@ impl Surface for [HeaderField] {
         let Some(field) = self.get(seg) else { return false };
         // A field that is cut short with an ellipsis is copied whole when it is selected to its end.
         let to = if field.galley.elided && part.end >= field.shown() { usize::MAX } else { part.end };
-        let piece = match (&field.written, to) {
-            (Some(written), usize::MAX) => std::borrow::Cow::Borrowed(written.text()),
-            (written, _) => written_part(field.galley.text(), written.as_ref(), part.start..to),
+        // So is one laid out only in part, from a start in what it shows of the whole text.
+        let whole = field.whole.as_ref().filter(|(_, cut)| part.end >= field.shown() && part.start < *cut);
+        let piece = match (whole, &field.written, to) {
+            (Some((whole, _)), ..) => std::borrow::Cow::Borrowed(char_slice(whole, part.start, usize::MAX)),
+            (None, Some(written), usize::MAX) => std::borrow::Cow::Borrowed(written.text()),
+            (None, written, _) => written_part(field.galley.text(), written.as_ref(), part.start..to),
         };
         if piece.is_empty() {
             return false;
@@ -463,6 +469,8 @@ struct Shown {
     response: Response,
     /// What of it may be painted: a line in a scroll area is cut at its edge (#2734).
     clip: Rect,
+    /// [`HeaderField::whole`].
+    whole: Option<(Arc<String>, usize)>,
 }
 
 /// The fields of a header as they are laid out, to be painted once the pointer has had its say
@@ -487,7 +495,17 @@ impl Fields {
         // What is cut short is shown whole when the pointer rests on it.
         let response = if galley.elided { response.on_hover_text(text.to_string()) } else { response };
         let clip = ui.clip_rect();
-        self.shown.push(Shown { field, pos, galley, written, response, clip });
+        self.shown.push(Shown { field, pos, galley, written, response, clip, whole: None });
+    }
+
+    /// [`Self::add`], `label` showing only part of `whole` when that is given (with how many
+    /// characters of it are shown): a copy that goes to the end of what is shown takes the rest of
+    /// `whole` with it ([`HeaderField`]'s `write`).
+    pub(super) fn add_part(&mut self, ui: &mut Ui, field: Field, label: egui::Label, whole: Option<(String, usize)>) {
+        self.add(ui, field, label);
+        if let Some(shown) = self.shown.last_mut() {
+            shown.whole = whole.map(|(text, cut)| (Arc::new(text), cut));
+        }
     }
 }
 
@@ -584,6 +602,8 @@ pub struct PlaceState {
     pub(super) recipients_open: [bool; 3],
     /// The link that was under the pointer when the body's menu was asked for.
     menu_link: Option<Arc<str>>,
+    /// What holds for the links of the body shown here.
+    link_rules: crate::links::Rules,
     /// The picture that was under the pointer then, when it is one that is shown.
     menu_picture: Option<Pick>,
     /// Whether the system has a window to pick the program a picture opens with (#288), as the
@@ -622,6 +642,7 @@ impl PlaceState {
             header: Vec::new(),
             recipients_open: [false; 3],
             menu_link: None,
+            link_rules: crate::links::Rules::default(),
             menu_picture: None,
             can_open_with: false,
             copy_when_laid: false,
@@ -697,6 +718,10 @@ impl PlaceState {
         if !(held && taken) {
             self.selection = None;
         }
+    }
+
+    pub(super) fn set_link_rules(&mut self, rules: crate::links::Rules) {
+        self.link_rules = rules;
     }
 
     pub(super) fn menu_link(&self) -> Option<Arc<str>> {
@@ -968,6 +993,9 @@ pub(super) enum Action {
     Copy,
     SelectAll,
     CopyLink(Arc<str>),
+    /// The link as written, its tracking codes and all: opened, or its address copied.
+    OpenOriginalLink(Arc<str>),
+    CopyOriginalLink(Arc<str>),
     SavePicture(Pick),
     /// Open the picture with the computer's program for pictures, or (`true`) with the program the
     /// owner picks in the system's window (#288).
@@ -1037,11 +1065,29 @@ fn params(place: Place) -> Value {
     }
 }
 
+/// The parameters of `ui.copyLinkAddress` from a menu at `place`.
+fn link_params(place: Place, url: &str, original: bool) -> Value {
+    let mut p = params(place);
+    if let Some(map) = p.as_object_mut() {
+        map.insert("url".into(), json!(url));
+        map.insert("original".into(), json!(original));
+    }
+    p
+}
+
 pub(super) fn act(app: &mut MailApp, place: Place, action: Action) {
     let _ = match action {
         Action::Copy => app.run("ui.copySelection", params(place)),
         Action::SelectAll => app.run("ui.selectAllInMessage", params(place)),
-        Action::CopyLink(url) => app.run("ui.copyLinkAddress", json!({"url": &*url})),
+        Action::CopyLink(url) => app.run("ui.copyLinkAddress", link_params(place, &url, false)),
+        Action::CopyOriginalLink(url) => app.run("ui.copyLinkAddress", link_params(place, &url, true)),
+        // (As the click on the link is: not a command, which could open any address.)
+        Action::OpenOriginalLink(url) => {
+            if let Some(ctx) = &app.ctx {
+                ctx.open_url(egui::OpenUrl::new_tab(url.to_string()));
+            }
+            Ok(json!({}))
+        }
         Action::SavePicture(pick) => {
             let params = pick.params(&app.session);
             app.run("mail.savePicture", params)
@@ -1165,7 +1211,14 @@ impl Marks {
 
 /// The items of a text's menu: Copy, and for the body Select All, on a picture Save Picture As,
 /// and, on a link, Copy Link Address. What was chosen.
-pub(super) fn menu(ui: &mut Ui, can_copy: bool, body: bool, link: Option<&Arc<str>>, picture: Option<&Pick>, can_open_with: bool) -> Option<Action> {
+pub(super) fn menu(
+    ui: &mut Ui,
+    can_copy: bool,
+    body: bool,
+    link: Option<(&Arc<str>, bool)>,
+    picture: Option<&Pick>,
+    can_open_with: bool,
+) -> Option<Action> {
     let item = |ui: &mut Ui, enabled: bool, label: &str, key: &str| crate::text_menu::menu_item(ui, enabled, label, key).clicked();
     let mut chosen = None;
     if item(ui, can_copy, "Copy", "Mod+C") {
@@ -1187,10 +1240,16 @@ pub(super) fn menu(ui: &mut Ui, can_copy: bool, body: bool, link: Option<&Arc<st
             chosen = Some(Action::SavePicture(pick.clone()));
         }
     }
-    if let Some(url) = link {
+    if let Some((url, cleaned)) = link {
         ui.separator();
-        if item(ui, true, "Copy Link Address", "") {
+        if item(ui, true, tl_later!("Copy Link Address"), "") {
             chosen = Some(Action::CopyLink(url.clone()));
+        }
+        if cleaned && item(ui, true, tl_later!("Open Original Link"), "") {
+            chosen = Some(Action::OpenOriginalLink(url.clone()));
+        }
+        if cleaned && item(ui, true, tl_later!("Copy Original Link"), "") {
+            chosen = Some(Action::CopyOriginalLink(url.clone()));
         }
     }
     if chosen.is_some() {
@@ -1248,7 +1307,12 @@ pub(super) fn header(app: &mut MailApp, ui: &Ui, place: Place, mut fields: Field
     if let Some(state) = app.text_selection.state(place) {
         let header: Vec<HeaderField> = shown
             .iter()
-            .map(|field| HeaderField { galley: field.galley.clone(), written: field.written.clone(), join: field.field.join() })
+            .map(|field| HeaderField {
+                galley: field.galley.clone(),
+                written: field.written.clone(),
+                join: field.field.join(),
+                whole: field.whole.clone(),
+            })
             .collect();
         if pressed_elsewhere {
             (state.selection, state.dragging) = (None, None);
@@ -1471,8 +1535,23 @@ fn copy_link(app: &mut MailApp, p: &Value) -> Result<Value, String> {
         return Err(tl!("That is not a link's address").to_string());
     }
     let ctx = app.ctx.clone().ok_or_else(|| tl!("No message is being read there").to_string())?;
-    ctx.copy_text(url.to_string());
-    Ok(json!({"chars": url.chars().count()}))
+    let place = if p.get("quote").and_then(Value::as_bool) == Some(true) {
+        Place::Quote
+    } else if p.get("preview").and_then(Value::as_bool) == Some(true) {
+        Place::Preview
+    } else {
+        place_of(app, p)?
+    };
+    // The rules of the body shown there (its sender's unsubscribe addresses, whether it is the
+    // owner's own); the setting as it is now, also with no body on screen.
+    let unshown = || crate::links::Rules { untouched: place == Place::Preview, ..Default::default() };
+    let mut rules = app.text_selection.state(place).map_or_else(unshown, |state| state.link_rules.clone());
+    rules.on = app.ui.remove_tracking_codes;
+    let original = p.get("original").and_then(Value::as_bool) == Some(true);
+    let copied = if original { None } else { rules.clean(url) }.unwrap_or_else(|| url.to_string());
+    let chars = copied.chars().count();
+    ctx.copy_text(copied);
+    Ok(json!({"chars": chars}))
 }
 
 /// What is selected in the messages on screen, for `ui.inspect`: where, in which of its texts,
@@ -1554,3 +1633,7 @@ mod tests {
         assert!(all.state(pane).is_none() && all.state(Place::Window(100 + MAX_PLACES as u64 * 3 - 1)).is_some());
     }
 }
+
+#[cfg(test)]
+#[path = "select_copy_tests.rs"]
+mod select_copy_tests;

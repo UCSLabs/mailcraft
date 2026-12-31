@@ -54,6 +54,7 @@ mod diagnostics;
 mod diagnostics_problem_tests;
 #[cfg(any(target_os = "macos", test))]
 mod dock_badge;
+mod download_places;
 #[cfg(target_os = "windows")]
 mod drag_out;
 #[cfg(test)]
@@ -232,6 +233,9 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             // Where the system won't let a window step in front by itself, its button says so.
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+            // With the desktop's token from the start that was handed over, the main window may
+            // come forward where Focus alone isn't allowed (Wayland, #1059).
+            activate(frame, asked.token);
         }
         // The menu bar's choices run before the frame's own work (macOS).
         #[cfg(target_os = "macos")]
@@ -253,7 +257,7 @@ impl eframe::App for App {
         if let Some(guard) = &self.4
             && !self.0.is_opening()
         {
-            guard.follow(self.0.session.path.as_deref());
+            guard.follow_mailbox(&mut self.0.session, ctx);
         }
         save_prefs_when_changed(&self.0, ctx);
         self.3.show(frame);
@@ -271,6 +275,8 @@ impl eframe::App for App {
         }
         // Pages to open, with the browser brought in front (`browser`).
         open_pages(ctx, frame);
+        // A click on an alert brings the window in front with the desktop's token (#959).
+        activate(frame, mailcraft_ui_egui::alerts::take_activation(&mut self.0));
         // Leaving (the close button, Quit, the Dock): a message being written asks first, then
         // the platform's own way out (`quit`). Last in `logic`, which runs while minimized too.
         self.6.pump(ctx, &mut self.0);
@@ -315,6 +321,7 @@ impl eframe::App for App {
         mailcraft_ui_egui::drag_out::sweep();
         // A window closed while its mailbox was still opening has nothing to save (#519).
         if !self.0.is_opening() {
+            self.0.keep_date_format();
             save_prefs(&self.0);
             // The last changes, if the timer hadn't got to them yet, and whatever the background
             // saver is still writing.
@@ -754,6 +761,21 @@ fn open_pages(ctx: &egui::Context, _frame: &eframe::Frame) {
     }
 }
 
+/// Bring the window in front with a token the desktop gave for it (a click on an alert): under
+/// Wayland a window may raise itself only so (xdg-activation), and `ViewportCommand::Focus` does
+/// nothing there (#959). A token the compositor doesn't take leaves the window where it was.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn activate(frame: &eframe::Frame, token: Option<String>) {
+    use winit::platform::startup_notify::WindowExtStartupNotify as _;
+    if let (Some(window), Some(token)) = (frame.winit_window(), token) {
+        window.activate_with_token(winit::window::ActivationToken::from_raw(token));
+    }
+}
+
+/// Elsewhere, asking for the focus is enough (`alerts::open`).
+#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+fn activate(_frame: &eframe::Frame, _token: Option<String>) {}
+
 /// eframe's own handling of winit's events, and the activation tokens the window asked for
 /// (`open_pages`), which eframe would drop, handed to the pages waiting for them.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -872,8 +894,8 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
 
     use mailcraft_net::oauth::{Endpoints, Resource, SignInEnd};
     use mailcraft_ui_egui::approval::{
-        GOOGLE_REAUTH_REQUIRED, GOOGLE_SIGN_IN_BLOCKED, GOOGLE_SIGN_IN_DECLINED, GOOGLE_SIGN_IN_TIMED_OUT, NEEDS_APPROVAL, NO_BROWSER,
-        SIGN_IN_DECLINED, SIGN_IN_TIMED_OUT,
+        GOOGLE_NEEDS_SIGN_IN, GOOGLE_REAUTH_REQUIRED, GOOGLE_SIGN_IN_BLOCKED, GOOGLE_SIGN_IN_DECLINED, GOOGLE_SIGN_IN_TIMED_OUT, NEEDS_APPROVAL,
+        NO_BROWSER, SIGN_IN_DECLINED, SIGN_IN_TIMED_OUT, sign_in_run_out,
     };
     // No browser could be started: nothing can come back, so the wait is called off at once,
     // and that is what is said.
@@ -968,6 +990,10 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
             Err(e) if e.is_unreachable() => log::info!("sign-in: the provider couldn't be reached for the renewal"),
             Err(_) => log::info!("sign-in: the renewal failed"),
         }
+        // Said to the window whatever the page after it comes to (#1556).
+        if refreshed.as_ref().is_err_and(mailcraft_net::NetError::is_refused_sign_in) {
+            request.refresh_refused.store(true, Ordering::Relaxed);
+        }
         match refreshed {
             Ok(tokens) => return Ok(tokens),
             // The machine-readable invalid_grant response confirms this Google refresh
@@ -987,9 +1013,9 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
     // Nobody asked for this run: no page is put in front of the owner.
     if request.quiet {
         if request.oauth.provider == mailcraft_model::OAuthProvider::Google {
-            return Err("Google needs a new sign-in. Use Send/Receive to reconnect.".into());
+            return Err(GOOGLE_NEEDS_SIGN_IN.into());
         }
-        return Err(format!("The sign-in for {} has run out. Use Send/Receive to sign in again.", request.email));
+        return Err(sign_in_run_out(&request.email));
     }
     if request.mail_only {
         // Without the calendar and contacts along: for when the provider's page won't have both.
@@ -1071,11 +1097,13 @@ fn favorites_refusal(refusal: mailcraft_net::oauth::FavoritesRefusal) -> String 
 }
 
 /// Microsoft Graph's run, with what is to go Digitally signed signed first (#30): what can't be
-/// is held and never sent unsigned.
+/// is held and never sent unsigned. Stopped meanwhile, nothing that was to be signed goes.
 fn signed_graph(mut request: GraphRequest) -> mailcraft_ui_egui::GraphResult {
-    let mut unsigned = signing::sign_outbox(&mut request.outbox);
+    let cancel = request.cancel.clone();
+    let stopped = || cancel.load(std::sync::atomic::Ordering::Relaxed);
+    let mut unsigned = signing::sign_outbox(&mut request.outbox, &stopped);
     // (A run kept in step through Graph says them here too: its mail may come back in pieces.)
-    unsigned.extend(request.mail.as_mut().map(|mail| signing::sign_sends(&mut mail.sends, &|| false)).unwrap_or_default());
+    unsigned.extend(request.mail.as_mut().map(|mail| signing::sign_sends(&mut mail.sends, &stopped)).unwrap_or_default());
     let mut out = mailcraft_host::graph::graph(request);
     out.unsigned.extend(unsigned);
     out
@@ -1344,8 +1372,8 @@ fn services(
     let goa_ctx = ctx.clone();
     let revoke_ctx = ctx.clone();
     let (sync_ctx, sign_in_ctx, graph_ctx, mx_ctx, test_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx);
-    let sync_cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let cancel = sync_cancel.clone();
+    let sync_cancel = mailcraft_ui_egui::run_stop::RunStop::default();
+    let runs = sync_cancel.clone();
     let idle_ctx = tasks_ctx.clone();
     // The host: what the platform gives the program, held by the threads that run its jobs. The
     // desktop's platform asks the window, by message, for what only the window may do.
@@ -1377,8 +1405,8 @@ fn services(
         sync: Some(Box::new(move |request| {
             use std::sync::atomic::Ordering;
             let (tx, rx) = std::sync::mpsc::sync_channel(8);
-            let (wake, cancel) = (sync_ctx.clone(), cancel.clone());
-            cancel.store(false, Ordering::Relaxed);
+            // (A flag of its own: a run called off that still waits for a key stays called off.)
+            let (wake, cancel) = (sync_ctx.clone(), runs.begin());
             let spawned = std::thread::Builder::new().name("send/receive".into()).spawn(move || {
                 // What is to go Digitally signed is signed first; what can't be is held (#30).
                 let mut deliver = |piece| {
@@ -1479,7 +1507,10 @@ fn services(
         })),
         // An Exchange server account (#252): read through Exchange Web Services, and its messages fetched whole.
         ews: Some(Box::new(move |job| ews_runner::run_mail(job, &ews_ctx))),
-        ews_fetch: Some(Box::new(move |job| ews_runner::run_fetch(job, &ews_fetch_ctx))),
+        ews_fetch: Some(Box::new({
+            let places = download_places::Places::new();
+            move |job| ews_runner::run_fetch(job, &ews_fetch_ctx, &places)
+        })),
         // Its calendar alone, for the days the owner went to (#1274).
         ews_calendar: Some(Box::new(move |job| ews_runner::run_calendar(job, &ews_calendar_ctx))),
         ews_setup: Some(Box::new(move |job| ews_setup::run_setup(job, &ews_setup_ctx))),
@@ -1582,7 +1613,7 @@ fn services(
         // window shows its progress and cancels it.
         import_tree: Some(Box::new(move |job: mailcraft_ui_egui::import_tree::TreeJob| {
             background(&tree_ctx, "folder import", move || {
-                mailcraft_engine::import_tree::load_path(&job.path, None, job.count_only, &job.progress).map_err(|e| e.to_string())
+                mailcraft_engine::import_tree::load_path(&job.path, None, job.count_only, &job.room, &job.progress).map_err(|e| e.to_string())
             })
         })),
         // A .pst file's mail, read off the window's thread a batch at a time (#815): a small
@@ -1883,7 +1914,14 @@ fn main() -> eframe::Result {
         // (This copy runs from the data folder, not from where the installer put MailCraft.)
         let folders = mailcraft_control_key::settings_dir().filter(|_| prefs_enabled()).map(self_update::Folders::new);
         let code = match (self_update::Job::parse(&all), folders) {
-            (Some(job), Some(folders)) => self_update::finish(&job, &folders),
+            (Some(job), Some(folders)) => {
+                // Its own log, beside the installer's: the program's own log is another process's
+                // file, and nothing said here would be kept without one (#3045).
+                if let Some(Err(e)) = logger.map(|l| l.attach_dir(&folders.helper())) {
+                    log::warn!("the update has no log file: {e}");
+                }
+                self_update::finish(&job, &folders)
+            }
             _ => 2,
         };
         std::process::exit(code);
@@ -1961,7 +1999,11 @@ fn main() -> eframe::Result {
     let kept = if sample { None } else { mailbox_path.clone().or_else(|| default_mailbox_path().filter(|_| prefs_enabled())) };
     let guard = match kept {
         Some(path) => match single_instance::start(&path, &files) {
-            single_instance::Start::First(guard) => Some(guard),
+            single_instance::Start::First(guard, given) => {
+                // Open and save under the same path so the store can reuse what it read.
+                mailbox_path = Some(given);
+                Some(guard)
+            }
             single_instance::Start::Handed => return Ok(()),
             single_instance::Start::Unreachable(why) => {
                 log::error!("MailCraft already has {} open and can't be reached: {why}", path.display());
@@ -2040,6 +2082,12 @@ fn main() -> eframe::Result {
     // Ask the device for no more than the graphics chip offers, so a smaller one (a Raspberry Pi)
     // still opens the window (#2069). After the Windows probe, which judges by what eframe wants.
     graphics::fit_limits_to_adapter(&mut options);
+    // An Intel Mac's Metal compiler can't build wgpu's indirect-call validation shaders, which loses the
+    // device before a window opens (#1485). MailCraft makes no indirect calls to validate.
+    graphics::configure_indirect_validation(
+        &mut options,
+        graphics::skips_indirect_validation(cfg!(target_os = "macos"), cfg!(target_arch = "x86_64")),
+    );
     let (prefs, settings_unread) = load_prefs();
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
     let restored = prefs.as_ref().and_then(UiState::restored_window);
@@ -2126,8 +2174,9 @@ fn main() -> eframe::Result {
                 session.mailbox_keys = mailbox_keys().map(|keys| std::sync::Arc::new(keys) as _);
                 // A draft that is to be Encrypted is kept Encrypted to the owner's own key (#30).
                 session.sealer = Some(std::sync::Arc::new(encrypting::DraftSealer::new()));
-                // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; changes go up
-                // only with `MAILCRAFT_DAV=1`, while that is being built.
+                // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; what is
+                // changed goes up for the accounts the owner said yes for, and never with
+                // `MAILCRAFT_DAV=read`.
                 session.switch_dav(std::env::var("MAILCRAFT_DAV").ok().as_deref());
                 // A run that keeps its mailbox and its settings keeps downloaded pictures too.
                 let kept_pictures = if kept && !sample && prefs_enabled() { keep_pictures() } else { None };
