@@ -48,10 +48,11 @@ pub struct Icons {
     shown: Shown,
     #[cfg(target_os = "windows")]
     said: bool,
-    /// The dot's icon, built once. winsafe 0.0.29 has no `CreateIconIndirect`, so the bytes are
-    /// loaded through a file that is removed as soon as the icon exists.
+    /// The dot's icon and its side, built again only for another size. winsafe 0.0.29 has no
+    /// `CreateIconIndirect`, so the bytes are loaded through a file that is removed as soon as the
+    /// icon exists.
     #[cfg(target_os = "windows")]
-    dot: Option<winsafe::guard::DestroyIconGuard>,
+    dot: Option<(i32, winsafe::guard::DestroyIconGuard)>,
     /// The counts' icons, each built the first time it is shown, by figures and size: at most
     /// [`KEPT`], so a hundred of them at most for one size.
     #[cfg(target_os = "windows")]
@@ -210,10 +211,12 @@ impl Icons {
         match want {
             Shown::Nothing => list.SetOverlayIcon(hwnd, None, "").map_err(|e| e.to_string()),
             Shown::Dot { words } => {
-                if self.dot.is_none() {
-                    self.dot = Some(load_icon(&dot_icon(), 16)?);
+                let side = small_icon_side(hwnd);
+                if self.dot.as_ref().is_none_or(|(at, _)| *at != side) {
+                    let edge = usize::try_from(side).unwrap_or(16);
+                    self.dot = Some((side, load_icon(&ico(edge, &dot_rgba(edge)), side)?));
                 }
-                let Some(icon) = self.dot.as_ref() else {
+                let Some((_, icon)) = self.dot.as_ref() else {
                     return Err("the dot's icon couldn't be made".to_string());
                 };
                 list.SetOverlayIcon(hwnd, Some(icon), words).map_err(|e| e.to_string())
@@ -244,75 +247,46 @@ impl Icons {
 fn load_icon(bytes: &[u8], side: i32) -> Result<winsafe::guard::DestroyIconGuard, String> {
     use std::io::Write;
     use winsafe::prelude::*;
-    /// Removes the icon file however the load ends, including a failed write.
-    struct RemoveFile(std::path::PathBuf);
-    impl Drop for RemoveFile {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_file(&self.0);
-        }
-    }
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let path = std::env::temp_dir().join(format!("mailcraft-dot-{}-{nanos}.ico", std::process::id()));
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| e.to_string())?;
-    let remove = RemoveFile(path);
+    let mut file = tempfile::Builder::new().prefix("mailcraft-icon-").suffix(".ico").tempfile().map_err(|e| e.to_string())?;
     file.write_all(bytes).map_err(|e| e.to_string())?;
-    drop(file);
-    let text = remove.0.to_str().ok_or_else(|| "the overlay's icon couldn't be kept".to_string())?;
+    // (Closed before Windows reads it, and removed however the load ends.)
+    let path = file.into_temp_path();
+    let text = path.to_str().ok_or_else(|| "the overlay's icon couldn't be kept".to_string())?;
     winsafe::HINSTANCE::NULL
         .LoadImageIcon(winsafe::IdOicStr::from_str(text), winsafe::SIZE { cx: side, cy: side }, winsafe::co::LR::LOADFROMFILE)
         .map_err(|e| e.to_string())
 }
 
-/// A 16×16 icon: a red dot on a clear square. The corner pixels are clear.
+/// The dot's picture, `side` pixels square, for [`ico`]: a red dot on a clear square. At 16 pixels
+/// its edge is hard, as it was drawn first; at a larger side it is the same dot with a smooth edge.
 #[cfg(any(test, target_os = "windows"))]
-fn dot_icon() -> Vec<u8> {
-    const SIDE: usize = 16;
-    let xor = SIDE * SIDE * 4;
-    let mask = 4 * SIDE;
-    let image = 40 + xor + mask;
-    let mut bytes = Vec::with_capacity(22 + image);
-    bytes.extend_from_slice(&[0, 0, 1, 0, 1, 0, SIDE as u8, SIDE as u8, 0, 0]);
-    bytes.extend_from_slice(&1u16.to_le_bytes());
-    bytes.extend_from_slice(&32u16.to_le_bytes());
-    bytes.extend_from_slice(&(image as u32).to_le_bytes());
-    bytes.extend_from_slice(&22u32.to_le_bytes());
-    bytes.extend_from_slice(&40u32.to_le_bytes());
-    bytes.extend_from_slice(&(SIDE as i32).to_le_bytes());
-    bytes.extend_from_slice(&((SIDE as i32) * 2).to_le_bytes());
-    bytes.extend_from_slice(&1u16.to_le_bytes());
-    bytes.extend_from_slice(&32u16.to_le_bytes());
-    bytes.extend_from_slice(&0u32.to_le_bytes());
-    bytes.extend_from_slice(&(xor as u32).to_le_bytes());
-    bytes.extend_from_slice(&[0u8; 16]);
-    for y in (0..SIDE).rev() {
-        for x in 0..SIDE {
-            if dot_pixel(x, y) {
-                bytes.extend_from_slice(&[32, 32, 220, 255]);
-            } else {
-                bytes.extend_from_slice(&[0, 0, 0, 0]);
-            }
-        }
-    }
-    for y in (0..SIDE).rev() {
-        let mut row = [0u8; 4];
-        for x in 0..SIDE {
-            if !dot_pixel(x, y)
-                && let Some(cell) = row.get_mut(x / 8)
-            {
-                *cell |= 1 << (7 - (x % 8));
-            }
-        }
-        bytes.extend_from_slice(&row);
-    }
-    bytes
+fn dot_rgba(side: usize) -> Vec<u8> {
+    let side = side.clamp(*SIDES.start(), *SIDES.end());
+    let pixel = |at: usize| match dot_cover(at % side, at / side, side) {
+        0 => [0; 4],
+        cover => [220, 32, 32, cover],
+    };
+    (0..side * side).flat_map(pixel).collect()
 }
 
-/// Whether `(x, y)` is inside the dot. The middle of the 16×16 square, a small radius.
+/// How much of the pixel `(x, y)` of `side` across the dot covers. The dot is that of the 16-pixel
+/// square, a radius of four pixels and a half around the middle of its pixel (7, 7).
 #[cfg(any(test, target_os = "windows"))]
-fn dot_pixel(x: usize, y: usize) -> bool {
-    let dx = x as i32 - 7;
-    let dy = y as i32 - 7;
-    dx * dx + dy * dy <= 16
+fn dot_cover(x: usize, y: usize, side: usize) -> u8 {
+    if side == 16 {
+        let (dx, dy) = (x.abs_diff(7), y.abs_diff(7));
+        return if dx * dx + dy * dy <= 16 { 255 } else { 0 };
+    }
+    /// Points looked at in a pixel, each way.
+    const POINTS: usize = 4;
+    let from_middle = |pixel: usize, point: usize| (pixel as f32 + (point as f32 + 0.5) / POINTS as f32) * 16.0 / side as f32 - 7.5;
+    let inside = (0..POINTS * POINTS)
+        .filter(|i| {
+            let (dx, dy) = (from_middle(x, i % POINTS), from_middle(y, i / POINTS));
+            dx * dx + dy * dy <= 4.5 * 4.5
+        })
+        .count();
+    u8::try_from(inside * 255 / (POINTS * POINTS)).unwrap_or(255)
 }
 
 /// The smallest and largest side an icon is drawn at.

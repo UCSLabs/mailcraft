@@ -6,7 +6,7 @@ use super::*;
 
 #[test]
 fn the_dot_is_a_red_point_on_a_clear_square() {
-    let bytes = super::dot_icon();
+    let bytes = ico(16, &dot_rgba(16));
     assert_eq!(&bytes[..6], &[0, 0, 1, 0, 1, 0]);
     assert_eq!(bytes.len(), 22 + 40 + 16 * 16 * 4 + 4 * 16);
     let at = |x: usize, y: usize| {
@@ -17,6 +17,36 @@ fn the_dot_is_a_red_point_on_a_clear_square() {
     assert_eq!(at(0, 0), [0, 0, 0, 0]);
     assert_eq!(at(15, 15), [0, 0, 0, 0]);
     assert_eq!(at(7, 7), [32, 32, 220, 255]);
+    // Nine pixels across, with a hard edge.
+    assert!((0..16).all(|x| at(x, 7)[3] == if (3..=11).contains(&x) { 255 } else { 0 }));
+}
+
+/// On a scaled screen the dot is drawn at the size it is shown at, not stretched (#3132 review).
+#[test]
+fn the_dot_is_the_same_share_of_the_icon_at_every_size() {
+    for side in [20, 24, 32, 40, 48, 64] {
+        let rgba = dot_rgba(side);
+        assert_eq!(rgba.len(), side * side * 4);
+        let covers: Vec<f32> = (0..side * side).map(|at| f32::from(pixel(&rgba, side, at % side, at / side)[3]) / 255.0).collect();
+        let share = covers.iter().sum::<f32>() / (side * side) as f32;
+        let round = std::f32::consts::PI * 4.5 * 4.5 / 256.0;
+        assert!((share - round).abs() < 0.01, "{side}: {share} of the icon, not {round}");
+        assert!(covers.iter().any(|c| *c > 0.0 && *c < 1.0), "{side}: a smooth edge");
+        assert_eq!(pixel(&rgba, side, 0, 0), [0; 4], "{side}: a clear corner");
+        let middle = side * 15 / 32;
+        assert_eq!(pixel(&rgba, side, middle, middle), [220, 32, 32, 255], "{side}: a full middle");
+    }
+}
+
+/// Windows takes the icons from the file they are handed over in, and the file is gone after.
+#[cfg(target_os = "windows")]
+#[test]
+fn windows_loads_the_icons_at_every_size() {
+    for side in [16usize, 20, 24, 32, 64] {
+        assert!(load_icon(&ico(side, &dot_rgba(side)), side as i32).is_ok(), "the dot at {side}");
+        assert!(load_icon(&ico(side, &count_rgba("12", side)), side as i32).is_ok(), "a count at {side}");
+    }
+    assert!(load_icon(b"no icon", 16).is_err());
 }
 
 #[test]
