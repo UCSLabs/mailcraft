@@ -79,7 +79,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("zimbra", Class::Layer(3)),
     ("net", Class::Layer(3)),
     ("engine", Class::Layer(4)),
-    // The engine's tests from outside it, one program (#2688).
+    // The engine's tests from outside it (#2688).
     ("engine-tests", Class::Testkit),
     ("mcp", Class::Layer(5)),
     // Host services (credential store, platform entries) below the window, over engine and net.

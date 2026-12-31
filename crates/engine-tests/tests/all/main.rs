@@ -4,9 +4,9 @@
 //! module of it, so the engine is linked once, not once a file.
 //!
 //! They run beside each other in one process under `cargo test`: a folder and the like are each
-//! test's own.
+//! test's own. One that changes something of the whole process, as `before_relative.rs` does its
+//! working folder, is a program of its own beside this folder.
 
-mod before_relative;
 mod calendar_batch_agent;
 mod calendar_batch_binding_tests;
 mod calendar_batch_edge_tests;

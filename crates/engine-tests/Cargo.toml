@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
-description = "Tests of MailCraft's engine from outside, by what it offers other crates: one program, and not the engine's own, whose tests would wait for it to be built first"
+description = "Tests of MailCraft's engine from outside, by what it offers other crates, and not the engine's own, whose tests would wait for it to be built first"
 
 [lints]
 workspace = true
