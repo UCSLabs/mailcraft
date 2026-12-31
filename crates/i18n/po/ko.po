@@ -11548,6 +11548,12 @@ msgstr "MailCraft는 아직 JMAP 계정 폴더의 이름을 바꾸거나 이동�
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft는 아직 POP를 지원하지 않습니다. 대신 공급자의 IMAP 서버를 사용하세요(일반적으로 imap.<사용자 도메인>, 포트 993)."
 
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "MailCraft downloads the list when it starts, offers the people in it and stops offering those who have left."
+msgstr "MailCraft는 시작할 때 목록을 다운로드하여 목록에 있는 사람을 제안하고, 떠난 사람은 더 이상 제안하지 않습니다."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
@@ -21296,6 +21302,12 @@ msgstr "계정 설정 제안"
 #, fuzzy
 msgid "Suggest Recipients"
 msgstr "수신자 추천"
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "Suggest people from my organisation's address list"
+msgstr "조직의 주소 목록에 있는 사람 제안"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
