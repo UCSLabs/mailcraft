@@ -31,9 +31,9 @@ fn a_long_hidden_text_leaves_the_record_comes_back_and_goes_with_a_thinned_messa
     save(&path, &mb).unwrap();
     clear_cache();
     // The record the mailbox file keeps has none of it, and names the content file.
-    let record = prepare(id, mb.messages.get(&id).unwrap(), &mut HashMap::new(), None).unwrap();
+    let record = record(id, mb.messages.get(&id).unwrap());
     assert!(!String::from_utf8_lossy(&record.json).contains(NEEDLE));
-    assert_eq!(record.parts.hidden.map(|p| p.r.len), Some(long_hidden().len() as u64));
+    assert_eq!(record.hidden, Some(long_hidden().len() as u64));
     assert!(blob_file(&path, long_hidden().as_bytes()).is_file());
 
     // Opened with no room for bodies: not in memory, named, and the body is "kept".
@@ -82,8 +82,8 @@ fn a_long_hidden_text_leaves_the_record_comes_back_and_goes_with_a_thinned_messa
 #[test]
 fn a_short_hidden_text_stays_in_the_record_and_old_files_load() {
     let (mb, id) = with_hidden("a short preheader");
-    let record = prepare(id, mb.messages.get(&id).unwrap(), &mut HashMap::new(), None).unwrap();
-    assert!(record.parts.hidden.is_none() && String::from_utf8_lossy(&record.json).contains("a short preheader"));
+    let record = record(id, mb.messages.get(&id).unwrap());
+    assert!(record.hidden.is_none() && String::from_utf8_lossy(&record.json).contains("a short preheader"));
     let tmp = Temp::new("hidden-inline");
     let path = tmp.file();
     save(&path, &mb).unwrap();
@@ -198,7 +198,7 @@ fn a_missing_hidden_file_is_no_notice_on_any_open() {
     fs::remove_file(blob_file(&path, long_hidden().as_bytes())).unwrap();
     clear_cache();
     let opens = |budget: u64, launch: Launch| {
-        *lock(&shared(&path).state) = State::default();
+        forget_state(&path);
         with_budget(budget, || open_as(&path, &OpenProgress::default(), launch).unwrap())
     };
     for (budget, launch) in [
@@ -233,7 +233,7 @@ fn a_missing_hidden_file_is_no_failure_when_the_bodies_are_read_later() {
     save(&path, &mb).unwrap();
     fs::remove_file(blob_file(&path, long_hidden().as_bytes())).unwrap();
     clear_cache();
-    *lock(&shared(&path).state) = State::default();
+    forget_state(&path);
     let opened = with_budget(1 << 30, || open_as(&path, &OpenProgress::default(), Launch { checks_later: true, rows: Some(0) }).unwrap());
     assert!(opened.notice().is_none());
     let (missing, read) = content_later(&path);

@@ -1,0 +1,1 @@
+| 2026-12-31 | #2688: the storage of the mailbox (its file, content folder, encryption, saver and lock) is a crate of its own, `mailcraft-store`, below the engine; nothing changes in how a mailbox is kept |

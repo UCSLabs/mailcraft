@@ -56,7 +56,7 @@ pub fn lock(mailbox: &Path) -> Result<Option<Lock>, Taken> {
 /// The lock of `mailbox` for work on the files beside it: the one this process holds already, or
 /// taken now. `Taken` when another program has it: what is beside the mailbox is that one's to
 /// change, and may be what it is writing at this moment.
-pub(crate) fn share(mailbox: &Path) -> Result<Option<Lock>, Taken> {
+pub fn share(mailbox: &Path) -> Result<Option<Lock>, Taken> {
     take(mailbox, true)
 }
 

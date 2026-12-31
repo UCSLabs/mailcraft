@@ -44,7 +44,7 @@
 //! once for a whole taking-in), so a crash or a full disk may leave one missing, or the folder may
 //! be cleared by hand. That is expected: [`read`] and [`has`] answer "none", and whatever edits a
 //! server's event (D6) refuses then, and has the document read from the server again
-//! ([`crate::Session::want_document`]). Nothing may assume that an event from a calendar server has its document.
+//! (`Session::want_document`). Nothing may assume that an event from a calendar server has its document.
 //!
 //! **The disk work is not done on the caller's thread** (the window's, when a read is taken in):
 //! writes, removals, the sweep and the flush go, in order, to one thread of their own
@@ -145,12 +145,12 @@ mod writer {
 pub use writer::{busy, settle};
 
 /// Queues `job` on the documents' thread, for a test that needs it held.
-#[cfg(test)]
-pub(crate) use writer::run as queue;
+#[cfg(any(test, feature = "test-support"))]
+pub use writer::run as queue;
 
 /// A folder of documents: an account's, or its cards'.
 #[derive(Clone, Debug)]
-pub(crate) struct Folder {
+pub struct Folder {
     mailbox: PathBuf,
     /// Its place in the mailbox's folder of documents (`5`, `5/cards`).
     place: String,
@@ -279,17 +279,17 @@ pub(crate) fn bring(link: &Path, file: &Path, vault: Option<&Vault>) {
     }
 }
 
-/// Where the cards of the account's address books are kept ([`crate::dav_cards`]): a folder of
+/// Where the cards of the account's address books are kept (the engine's `dav_cards`): a folder of
 /// their own in the account's, with a cap of their own, so that the calendars' documents and these
 /// never make room for each other.
-pub(crate) fn cards_folder(mailbox_file: &Path, account: Id) -> Folder {
+pub fn cards_folder(mailbox_file: &Path, account: Id) -> Folder {
     Folder { mailbox: mailbox_file.to_path_buf(), place: format!("{account}/cards") }
 }
 
 // How many times a folder was listed (for tests, which count work instead of timing it).
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
-    pub(crate) static LISTINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub static LISTINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The folder of an account's documents as it stands during one taking-in: listed once, with what
@@ -320,12 +320,12 @@ impl Store {
     }
 
     /// [`Store::open`], of the folder `dir`.
-    pub(crate) fn open_in(folder: Folder) -> Store {
+    pub fn open_in(folder: Folder) -> Store {
         // lean: waits on the writer on the caller's thread (the window's, for `sync.applyDav`):
         // queued writes are capped per account, so the wait is short; listing and keeping on the
         // writer itself if it shows.
         settle();
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         LISTINGS.with(|n| n.set(n.get() + 1));
         let mut held: HashMap<String, u64> = HashMap::new();
         let mut total: u64 = 0;
@@ -348,7 +348,7 @@ impl Store {
     }
 
     /// Whether a document is kept for `href`.
-    pub(crate) fn has_one(&self, href: &str) -> bool {
+    pub fn has_one(&self, href: &str) -> bool {
         self.held.contains_key(&self.on_disk(&name_of(href)))
     }
 
@@ -389,7 +389,7 @@ impl Store {
     }
 
     /// [`Store::keep`], of the whole `bytes` of the file.
-    pub(crate) fn put(&mut self, href: &str, bytes: Vec<u8>, end: i64, ends: &dyn Fn() -> HashMap<String, i64>) -> bool {
+    pub fn put(&mut self, href: &str, bytes: Vec<u8>, end: i64, ends: &dyn Fn() -> HashMap<String, i64>) -> bool {
         let plain = name_of(href);
         let name = self.on_disk(&plain);
         let needed = bytes.len() as u64;
@@ -507,7 +507,7 @@ pub fn read(mailbox_file: &Path, account: Id, href: &str, etag: &str) -> Option<
 
 /// The whole file kept for `href` in `folder`, as it was put ([`Store::put`]): a contact's
 /// card, which says its ETag itself.
-pub(crate) fn read_in(folder: &Folder, href: &str) -> Option<String> {
+pub fn read_in(folder: &Folder, href: &str) -> Option<String> {
     settle();
     let bytes = folder.read(href).ok()?;
     if bytes.len() > MAX_RAW {
@@ -517,7 +517,7 @@ pub(crate) fn read_in(folder: &Folder, href: &str) -> Option<String> {
 }
 
 /// Whether the document kept for `href` came without an ETag.
-pub(crate) fn has_untagged(mailbox_file: &Path, account: Id, href: &str) -> bool {
+pub fn has_untagged(mailbox_file: &Path, account: Id, href: &str) -> bool {
     settle();
     let bytes = Folder::of(mailbox_file, account).read(href).unwrap_or_default();
     bytes.get(..NAME) == Some(name_of("").as_bytes()) && bytes.get(NAME) == Some(&b'\n')
@@ -567,7 +567,7 @@ pub fn sweep(mailbox_file: &Path, account: Id, hrefs: &HashSet<String>) {
 }
 
 /// [`sweep`], of `folder` (a folder in it is left alone).
-pub(crate) fn sweep_in(folder: Folder, hrefs: &HashSet<String>) {
+pub fn sweep_in(folder: Folder, hrefs: &HashSet<String>) {
     let keep: HashSet<String> = hrefs.iter().map(|h| name_of(h)).collect();
     writer::run(Box::new(move || crate::store::while_form_stays(|| sweep_now(&folder, &keep))));
 }
@@ -729,7 +729,7 @@ static REFUSED: std::sync::Mutex<Option<Pending>> = std::sync::Mutex::new(None);
 /// name is kept: what is refused is said of the mailbox by the name it was opened by. Refusals, and the
 /// folders they name, are kept and found under it (#3059 review). It touches the file system, so
 /// a host works it out once, when the mailbox is opened or kept elsewhere
-/// ([`crate::Session::mailbox_place`]), never each frame.
+/// (`Session::mailbox_place`), never each frame.
 pub fn place(mailbox_file: &Path) -> PathBuf {
     let (Some(dir), Some(name)) = (mailbox_file.parent(), mailbox_file.file_name()) else { return mailbox_file.to_path_buf() };
     let dir = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };

@@ -1,0 +1,46 @@
+[package]
+name = "mailcraft-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "MailCraft's mailbox on disk: the mailbox file and its content folder, encryption at rest, background saving, the documents of calendar servers beside it, the lock"
+
+[lints]
+workspace = true
+
+[dependencies]
+mailcraft-model = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+# An encrypted mailbox's key is overwritten when it is let go of (`store::seal`).
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
+
+# SHA-256 names the content files of a mailbox kept on disk (`store`). Not in the browser, which
+# keeps the mailbox as one file.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ring = { workspace = true }
+
+# `O_NONBLOCK` for opening a file named from outside (`io::regular_file`).
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+# The room left on the disk, before a mailbox is written again in its other form
+# (`store::convert`); already in the tree under the window's crates.
+rustix = { version = "1.1", default-features = false, features = ["std", "fs"] }
+
+# The machine's physical memory (`store::physical_memory`) and the room left on the disk
+# (`store::convert`), which Windows says only through calls that need `unsafe`.
+[target.'cfg(windows)'.dependencies]
+sysinfo = { workspace = true, features = ["disk"] }
+
+[features]
+# Small limits for the tests of opening a mailbox file (`test_support`), and what the engine's
+# tests of a mailbox on disk set and are made with (`store::helpers`): a build of the program never
+# turns it on.
+test-support = []
+
+[dev-dependencies]
+# The sample mailbox (`crates/engine/src/sample.rs`), which some tests save.
+mailcraft-time = { workspace = true }
+proptest = { workspace = true }

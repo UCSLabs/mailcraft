@@ -23,12 +23,6 @@ fn tail_of(path: &Path) -> Tail {
     index::replay(&bytes[..], bytes.len() as u64).unwrap().tail
 }
 
-/// Every file beside the mailbox file whose name begins `mailbox.mailcraft.<what>`.
-fn kept(path: &Path, what: &str) -> Vec<PathBuf> {
-    let prefix = format!("mailbox.mailcraft.{what}");
-    files(path.parent().unwrap()).into_iter().map(|(f, _)| f).filter(|f| f.file_name().unwrap().to_str().unwrap().starts_with(&prefix)).collect()
-}
-
 #[test]
 fn a_mailbox_of_either_earlier_form_becomes_this_one_without_loss() {
     for form in [1, 2] {
@@ -290,76 +284,6 @@ fn a_retired_favorites_choice_in_this_form_is_written_away_at_the_next_save() {
     assert!(save(&path, &again.mailbox).unwrap().unchanged);
 }
 
-/// Where each record of a format-3 file begins, its bytes and its kind.
-fn records(bytes: &[u8]) -> Vec<(usize, usize, u8)> {
-    let mut out = Vec::new();
-    let mut at = index::HEADER_LEN as usize;
-    while at + 5 <= bytes.len() {
-        let len = u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
-        let size = index::FRAME as usize + len;
-        out.push((at, size, bytes[at + 4]));
-        at += size;
-    }
-    out
-}
-
-/// The bytes of `bytes` with the one at `at` changed.
-fn flipped(bytes: &[u8], at: usize) -> Vec<u8> {
-    let mut out = bytes.to_vec();
-    out[at] ^= 0x40;
-    out
-}
-
-#[test]
-fn a_damaged_save_stops_the_reading_there_so_no_later_save_says_mail_is_here_that_isnt() {
-    let tmp = Temp::new("damaged-middle");
-    let path = tmp.file();
-    let mut mb = mailbox(20);
-    let inbox = mb.inbox().unwrap();
-    mb.folder_mut(inbox).unwrap().uid_seen = 100;
-    save(&path, &mb).unwrap();
-    let before = mb.clone();
-    let at_n = fs::metadata(&path).unwrap().len() as usize;
-    // Save N brings new mail: a message, and the Inbox read up to 110.
-    let fresh = mb.add_message(Message { folder: inbox, subject: "New mail".into(), ..Default::default() }).unwrap();
-    mb.folder_mut(inbox).unwrap().uid_seen = 110;
-    assert!(!save(&path, &mb).unwrap().compacted);
-    let at_n1 = fs::metadata(&path).unwrap().len() as usize;
-    // Save N+1 only makes a folder a favourite: its rest record says 110 too.
-    let sent = mb.folders.iter().find(|f| f.id != inbox).unwrap().id;
-    mb.folder_mut(sent).unwrap().favorite = true;
-    assert!(!save(&path, &mb).unwrap().compacted);
-    let good = fs::read(&path).unwrap();
-
-    // One byte of the new message's record in save N changes on the disk.
-    let (put_at, _, kind) = records(&good).into_iter().find(|(at, _, _)| *at == at_n).unwrap();
-    assert_eq!(kind, 2);
-    let bytes = flipped(&good, put_at + 30);
-    fs::write(&path, &bytes).unwrap();
-    let opened = open(&path).unwrap();
-    // The reading stops at save N: the mailbox is as before it, the Inbox read up to 100, so the
-    // new mail is fetched again; save N+1 is left out with it, and both are said.
-    assert!(loaded(&path, &opened.mailbox) == before, "the mailbox is the one before the damaged save");
-    assert!(opened.mailbox.message(fresh).is_none());
-    assert_eq!(opened.mailbox.folder(inbox).unwrap().uid_seen, 100);
-    assert_eq!((opened.lost_saves, opened.lost_records, opened.unfinished), (2, 0, (bytes.len() - at_n) as u64));
-    let notice = opened.notice().unwrap();
-    assert!(notice.starts_with("2 saves of the mailbox file were damaged, or came after a damaged one, and were left out"), "{notice}");
-    let mut s = crate::Session::empty();
-    let said = s.run("file.open", &json!({"path": path.to_string_lossy()})).unwrap();
-    assert_eq!((said["lostSaves"].as_u64(), said["unfinished"].as_u64()), (Some(2), Some((bytes.len() - at_n) as u64)));
-    assert_eq!(said["notice"].as_str(), Some(notice.as_str()));
-    // The next save writes the file whole and keeps the damaged one aside, as it was.
-    let mut edited = open(&path).unwrap().mailbox;
-    let first = *edited.messages.keys().next().unwrap();
-    edited.message_mut(first).unwrap().read = true;
-    assert!(save(&path, &edited).unwrap().compacted);
-    assert_eq!(fs::read(&kept(&path, "damaged-")[0]).unwrap(), bytes);
-    let back = open(&path).unwrap();
-    assert!(back.notice().is_none() && back.mailbox == edited);
-    assert!(at_n1 > at_n);
-}
-
 #[test]
 fn a_damaged_commit_counts_every_save_it_costs() {
     let tmp = Temp::new("damaged-commit");
@@ -444,8 +368,6 @@ fn a_damaged_item_of_the_first_save_costs_that_item_and_the_mail_is_fetched_agai
     let notice = opened.notice().unwrap();
     assert!(notice.starts_with("1 item of the mailbox file (a message, contact, event or task) was damaged and left out"), "{notice}");
     assert!(notice.contains("fetched again") && !notice.contains("no save"), "{notice}");
-    let mut s = crate::Session::empty();
-    assert_eq!(s.run("file.open", &json!({"path": path.to_string_lossy()})).unwrap()["lostRecords"].as_u64(), Some(1));
     // The next save writes it whole and keeps the damaged file aside.
     let mut edited = open(&path).unwrap().mailbox;
     edited.message_mut(*edited.messages.keys().next().unwrap()).unwrap().read = true;

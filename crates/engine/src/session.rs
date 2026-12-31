@@ -15,6 +15,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub use mailcraft_store::io::{BodyLater, BodyRead, Missing};
+
 use crate::list::Row;
 use crate::{CmdError, Registry};
 
@@ -7332,37 +7334,6 @@ fn may_go(m: &Message) -> bool {
         || out(m.hidden_text.len())
         || m.attachments.iter().any(|a| out(a.data.len()))
         || m.original.as_ref().is_some_and(|o| !o.data.is_empty())
-}
-
-/// A body an opening for a window left on disk though the memory budget holds it, to be read
-/// once the window shows (`store::bodies_later`, #519): its text and HTML as the message names them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BodyLater {
-    pub id: Id,
-    pub text: Option<ContentRef>,
-    pub html: Option<ContentRef>,
-    pub hidden: Option<ContentRef>,
-}
-
-/// A [`BodyLater`] read: each part with its bytes, or left out when it couldn't be read
-/// ([`Session::take_bodies`]).
-#[derive(Clone, Debug, Default)]
-pub struct BodyRead {
-    pub id: Id,
-    pub text: Option<(ContentRef, Vec<u8>)>,
-    pub html: Option<(ContentRef, Vec<u8>)>,
-    pub hidden: Option<(ContentRef, Vec<u8>)>,
-}
-
-/// The content files an opening for a window left unlooked for, looked for once it shows
-/// (`store::check_parts`, #519): how many parts are missing (a file named by two parts counts
-/// twice), and which files; and which of those are surely gone (the content folder is there and
-/// whole, and the file isn't), for their messages to be fetched again (#3100).
-#[derive(Clone, Debug, Default)]
-pub struct Missing {
-    pub count: usize,
-    pub refs: Vec<ContentRef>,
-    pub gone: Vec<ContentRef>,
 }
 
 /// Bytes as the text they hold; what isn't UTF-8 is read as well as it can be.

@@ -215,7 +215,8 @@ pub const PLAIN_HERE: &str = "an encrypted mailbox was kept here, but the mailbo
 const COPY: &str = "copy ";
 
 /// The end of the name of the file that says a conversion began.
-pub(super) const CONVERTING: &str = ".converting";
+#[doc(hidden)]
+pub const CONVERTING: &str = ".converting";
 
 /// The end of the name of the [`Note`].
 pub(super) const NOTE: &str = ".encryption";
@@ -293,8 +294,8 @@ fn link_line(path: &Path, file: &Path) -> Option<PathBuf> {
 fn copies_beside(path: &Path) -> Vec<PathBuf> {
     let mut out = kept_aside(&resolve(path), &FAMILIES);
     for place in places(path) {
-        out.extend(crate::cmd::graph_switch::backups_of(&place));
-        out.extend(crate::import_pst::reports_beside(&place).ours);
+        out.extend(crate::beside::backups_of(&place));
+        out.extend(crate::beside::reports_beside(&place).ours);
     }
     out.sort();
     out.dedup();
@@ -333,7 +334,7 @@ pub fn leans_on_folder(path: &Path, copy: &Path) -> bool {
 /// they don't say whose they are, and there is another in the folder. They stay, and are told.
 pub fn unsure_reports(path: &Path) -> Vec<PathBuf> {
     let ours = copies_beside(path);
-    let mut out: Vec<PathBuf> = places(path).iter().flat_map(|place| crate::import_pst::reports_beside(place).unsure).collect();
+    let mut out: Vec<PathBuf> = places(path).iter().flat_map(|place| crate::beside::reports_beside(place).unsure).collect();
     out.retain(|p| !ours.contains(p));
     out.sort();
     out.dedup();
@@ -355,7 +356,7 @@ pub fn in_the_clear(path: &Path) -> Vec<PathBuf> {
     for place in places(path) {
         parts.push(beside(&place, PLAIN_DAV));
         // (A backup that was opened since has a folder of its own beside it, and may be gone itself.)
-        parts.extend(crate::cmd::graph_switch::parts_of_backups(&place, &[PLAIN, PLAIN_DAV, WORDS]));
+        parts.extend(crate::beside::parts_of_backups(&place, &[PLAIN, PLAIN_DAV, WORDS]));
     }
     parts.extend(moved_aside(&file, &[PLAIN, PLAIN_DAV]));
     out.extend(parts.into_iter().filter(|p| fs::symlink_metadata(p).is_ok()));
@@ -384,10 +385,10 @@ impl Form {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     /// For a test: the step at which the program "stops" (0: none), leaving everything as it is.
-    pub(super) static STOP_AT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    pub static STOP_AT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
@@ -397,15 +398,15 @@ thread_local! {
     pub(super) static UNREADABLE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     /// For a test: no file of a folder of content can be removed (somebody has them open).
-    pub(super) static UNREMOVABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub static UNREMOVABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Remove a content file. Whether it went.
 fn remove_content(file: &Path) -> bool {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if UNREMOVABLE.get() {
         return false;
     }
@@ -456,12 +457,12 @@ fn removing() {
 }
 
 /// Why a test's conversion stopped.
-#[cfg(test)]
-pub(super) const STOPPED: &str = "stopped by the test";
+#[cfg(any(test, feature = "test-support"))]
+pub const STOPPED: &str = "stopped by the test";
 
 /// A step of the conversion is done: a test may stop here, as the power going would.
 fn passed(_step: u32) -> Result<(), String> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if STOP_AT.get() == _step {
         return Err(STOPPED.into());
     }
@@ -469,9 +470,9 @@ fn passed(_step: u32) -> Result<(), String> {
 }
 
 fn stopped(_why: &str) -> bool {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     return _why == STOPPED;
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     false
 }
 
@@ -904,7 +905,7 @@ pub fn sealed_remains(path: &Path) -> bool {
     places(path).iter().any(|place| {
         fs::symlink_metadata(beside(place, seal::FOLDER)).is_ok()
             || !moved_aside(place, &[seal::FOLDER, SEALED_DAV]).is_empty()
-            || !crate::cmd::graph_switch::parts_of_backups(place, &[seal::FOLDER]).is_empty()
+            || !crate::beside::parts_of_backups(place, &[seal::FOLDER]).is_empty()
     }) || sealed_copy_remains(path)
 }
 
@@ -956,7 +957,7 @@ pub fn accept_plain(path: &Path) {
 static ACCEPTED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 
 /// Let go of what is known only for as long as the program runs, as when it is started again.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(super) fn restart(path: &Path) {
     lock(&ACCEPTED).remove(&resolve(path));
 }
@@ -1341,7 +1342,7 @@ fn write_other(
         check_pieces(to, &named, &blocks, progress)?;
         passed(5)
     });
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Err(why) = &checked
         && stopped(why)
     {
@@ -1396,7 +1397,7 @@ fn write_other(
         return Err("another program changed the mailbox file meanwhile; nothing was changed: open the mailbox again first".into());
     }
     let ready = passed(6);
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Err(why) = ready {
         whole.abandon();
         return Err(why.into());
@@ -1658,7 +1659,7 @@ fn copy_files(from: &Form, to: &Form, files: &[(Digest, u64)], progress: &Conver
 
 /// Remove `file`; whether it is gone.
 fn gone(file: &Path) -> bool {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if UNREMOVABLE.get() {
         return fs::symlink_metadata(file).is_err();
     }
@@ -1861,7 +1862,8 @@ fn other_form(file: &Path, sealed: bool) -> Form {
 /// here on the file changes), and `<file>.converting` goes once nothing else of it is there. **No
 /// content, document or copy is removed.** Not while another program holds the mailbox: that one may
 /// be converting it at this moment. And have it remembered that the mailbox is encrypted ([`remember`]).
-pub(super) fn look_beside(path: &Path) {
+#[doc(hidden)]
+pub fn look_beside(path: &Path) {
     if !unfinished(path) && !remember(path, false) {
         return;
     }
@@ -1955,7 +1957,7 @@ fn drop_void(file: &Path, marker: &Marker) {
 /// without the mailbox's lock, which not every program that opens a mailbox takes (`mailcraft-cli
 /// run`, for one it only reads), nor where there are no locks to be had: a window's start does it
 /// there.
-pub(crate) fn look_later(path: &Path) {
+pub fn look_later(path: &Path) {
     if (unfinished(path) || remember(path, false))
         && let Ok(Some(ours)) = crate::mailbox_lock::share(path)
     {

@@ -9,6 +9,7 @@
 //! What the file holds goes into it (folder names, subjects), so every list is capped and every
 //! text cut to size: a hostile file makes a long report, never an unbounded one.
 
+use mailcraft_store::beside::BEGINS;
 use serde_json::{Value, json};
 
 /// Most items left out listed one by one (the rest are counted).
@@ -19,8 +20,6 @@ pub const MAX_NOTES: usize = 2000;
 pub const MAX_ROWS: usize = 2000;
 /// Most damaged parts of the file listed.
 const MAX_DAMAGE: usize = 200;
-/// How every report begins, by which one is known again ([`super::reports_beside`]).
-pub(super) const BEGINS: &str = "MailCraft: import of the .pst file ";
 /// Most characters of a subject or a folder's path in the report.
 const MAX_TEXT: usize = 200;
 

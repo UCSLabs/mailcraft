@@ -348,7 +348,7 @@ fn move_out(mut m: Message, keep: &mut dyn FnMut(Arc<Vec<u8>>) -> Result<Content
 /// every sweep as [`stash`] says, and held for as long as the messages are. A message of which a
 /// virus scanner refuses a part keeps all of its content in memory, as a save would leave the part
 /// out. After an error the messages are as they were. `written` keeps what was written here.
-pub(crate) fn stash_messages(written: &Written, messages: &mut [Arc<Message>]) -> Result<(), String> {
+pub fn stash_messages(written: &Written, messages: &mut [Arc<Message>]) -> Result<(), String> {
     let path = written.path.as_path();
     let file = resolve(path);
     let done = while_form_stays(|| {
@@ -388,7 +388,7 @@ pub(crate) fn stash_messages(written: &Written, messages: &mut [Arc<Message>]) -
 
 /// What [`stash_messages`] leaves of `messages`, with nothing written: their content is let go of,
 /// and what stands for it names none (a look at what an import would bring).
-pub(crate) fn lighten(messages: &mut [Arc<Message>]) {
+pub fn lighten(messages: &mut [Arc<Message>]) {
     for m in messages {
         let named = &mut |bytes: Arc<Vec<u8>>| Ok(ContentRef { sha256: [0; 32], len: bytes.len() as u64 });
         if let Ok((lean, _)) = move_out(Message::clone(m), named) {
@@ -640,7 +640,7 @@ pub(super) fn open(st: &mut State, file: &Path, len: u64, progress: &OpenProgres
 
 /// The bodies of the Inbox's newest [`OPENING_ROWS`] messages that were left on disk, within the
 /// budget for bodies, for [`bodies_later`] to read.
-fn newest_bodies(mailbox: &Mailbox) -> Vec<crate::session::BodyLater> {
+fn newest_bodies(mailbox: &Mailbox) -> Vec<crate::io::BodyLater> {
     let inbox = mailbox.inbox();
     let mut listed: Vec<(i64, Id)> = mailbox.messages.iter().filter(|(_, m)| Some(m.folder) == inbox).map(|(id, m)| (m.date, *id)).collect();
     listed.sort_unstable_by(|a, b| b.cmp(a));
@@ -653,7 +653,7 @@ fn newest_bodies(mailbox: &Mailbox) -> Vec<crate::session::BodyLater> {
             continue;
         }
         budget -= len;
-        later.push(crate::session::BodyLater { id, text: kept.text, html: kept.html, hidden: kept.hidden });
+        later.push(crate::io::BodyLater { id, text: kept.text, html: kept.html, hidden: kept.hidden });
     }
     later
 }

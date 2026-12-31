@@ -15,10 +15,15 @@ const PARSES: &[&str] =
 /// `load_limit::within` with every item `Counted`.
 const ALLOWED: &[(&str, &str)] = &[("store_stream.rs", "serde_json::Deserializer::from_reader(&mut reader)")];
 
-/// The engine's sources that read mailbox files: the store, `io`, `file.open` and the imports.
+/// The sources that read mailbox files: the store's crate, `io`, `file.open` and the imports.
 fn readers() -> Vec<PathBuf> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut out = vec![src.join("io.rs"), src.join("cmd/file.rs")];
+    let store = Path::new(env!("CARGO_MANIFEST_DIR")).join("../store/src");
+    out.extend(std::fs::read_dir(store).unwrap().map(|e| e.unwrap().path()).filter(|p| {
+        let name = p.file_name().unwrap().to_string_lossy().to_string();
+        name.ends_with(".rs") && !name.ends_with("_tests.rs") && name != "test_support.rs"
+    }));
     let mut dirs = vec![src.clone()];
     while let Some(dir) = dirs.pop() {
         for entry in std::fs::read_dir(&dir).unwrap() {
@@ -32,7 +37,7 @@ fn readers() -> Vec<PathBuf> {
             }
             let name = path.file_name().unwrap().to_string_lossy().to_string();
             let test = name.ends_with("_tests.rs") || name == "tests.rs" || rel.contains("/tests/") || name == "test_support.rs";
-            if !test && name.ends_with(".rs") && (rel.starts_with("store") || rel.starts_with("import")) {
+            if !test && name.ends_with(".rs") && rel.starts_with("import") {
                 out.push(path);
             }
         }

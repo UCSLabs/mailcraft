@@ -78,6 +78,8 @@ pub const TABLE: &[(&str, Class)] = &[
     // A Zimbra server's web service over any HTTP, the same: no sockets, no browser APIs.
     ("zimbra", Class::Layer(3)),
     ("net", Class::Layer(3)),
+    // The mailbox on disk (#2688), over `model` alone; the browser has the one-file form of it.
+    ("store", Class::Layer(3)),
     ("engine", Class::Layer(4)),
     ("mcp", Class::Layer(5)),
     // Host services (credential store, platform entries) below the window, over engine and net.

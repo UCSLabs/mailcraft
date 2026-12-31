@@ -43,6 +43,7 @@ mailcraft-ews = { path = "crates/ews" }
 mailcraft-zimbra = { path = "crates/zimbra" }
 mailcraft-net = { path = "crates/net" }
 mailcraft-engine = { path = "crates/engine" }
+mailcraft-store = { path = "crates/store" }
 mailcraft-mcp = { path = "crates/mcp" }
 mailcraft-control-key = { path = "crates/control-key" }
 mailcraft-host = { path = "crates/host" }
@@ -93,7 +94,7 @@ ring = "0.17"
 # named can't hold the window (#505). Constants only (already in the tree).
 libc = "0.2"
 # The machine's physical memory on Windows, which sets how much of a mailbox is read into memory
-# (`mailcraft-engine`, `store`): a safe call, where the system's own needs `unsafe`. MIT; the
+# (`mailcraft-store`): a safe call, where the system's own needs `unsafe`. MIT; the
 # `system` part alone. Windows only: Linux, macOS and FreeBSD read it themselves.
 sysinfo = { version = "0.40.1", default-features = false, features = ["system"] }
 # gzip and deflate, for a picture a web server sends packed (already in the tree: the PNG decoder

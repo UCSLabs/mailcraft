@@ -43,9 +43,9 @@ fn the_original_is_kept_outside_named_read_back_and_written_whole() {
     clear_cache();
     // The record has none of it (its closing boundary, say: the header's Content-Type line is
     // kept for a rule) and names the content file, which holds it.
-    let record = prepare(id, mb.messages.get(&id).unwrap(), &mut HashMap::new(), None).unwrap();
+    let record = record(id, mb.messages.get(&id).unwrap());
     assert!(!String::from_utf8_lossy(&record.json).contains("--b--"));
-    assert_eq!(record.parts.original.map(|p| p.r.len), Some(bytes.len() as u64));
+    assert_eq!(record.original, Some(bytes.len() as u64));
     assert!(String::from_utf8_lossy(&record.refs).contains("\"original\""));
     assert_eq!(fs::read(blob_file(&path, &bytes)).unwrap(), bytes);
 
@@ -232,7 +232,7 @@ fn an_opening_for_a_window_looks_for_originals_afterwards() {
     save(&path, &mb).unwrap();
     clear_cache();
     fs::remove_file(blob_file(&path, &signed_bytes())).unwrap();
-    *lock(&shared(&path).state) = State::default();
+    forget_state(&path);
     let opened = with_budget(1 << 30, || open_as(&path, &OpenProgress::default(), Launch { checks_later: true, rows: Some(3) }).unwrap());
     // Nothing decided while opening.
     assert!(opened.mailbox.message(id).unwrap().has_original());
@@ -260,7 +260,7 @@ fn saved_on_imap(path: &Path) -> (Id, PathBuf, PathBuf) {
 
 /// Whether the message opened from `path` asked for its original again; it is named either way.
 fn asked_at_opening(path: &Path, id: Id) -> bool {
-    *lock(&shared(path).state) = State::default();
+    forget_state(path);
     clear_cache();
     let opened = open(path).unwrap();
     let m = opened.mailbox.message(id).unwrap();

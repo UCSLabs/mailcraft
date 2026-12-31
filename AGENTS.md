@@ -107,7 +107,7 @@ UNKNOWN before the change isn't a check that didn't run: it is an existing gap.
 | L0 | `time`, `control-key`, `charset`, `link`, `names`, `i18n`, `ber`, `jmap-types` | calendar maths, date text, the clock; control-port key files; bytes in any WHATWG character set to text; web addresses as they are shown and launched; one list of format characters, and a name coming in and being shown; interface text in other languages (`.po` catalogues, plural rules); bounded BER/DER reading for signed messages; JMAP request and response types (serde only, no I/O) |
 | L1 | `model`, `html` | the mailbox and its edit primitives, recurrence, search, sync data; hostile HTML to display blocks |
 | L2 | `mime`, `mime-model`, `ical`, `vcard`, `pst`, `tnef`, `oab` | Internet messages and mbox on their own types (no `model`); the mailbox's messages to and from them; iCalendar; vCard; Outlook data files (.pst), read; TNEF streams (`winmail.dat`), read; Exchange Offline Address Books and their LZX compression, read |
-| L3 | `proto`, `net`, `jmap`, `dav` | IMAP and SMTP over any `Read + Write`; TLS sockets, sending, synchronising; JMAP requests and answers, no I/O of its own; bounded DAV documents and XML, no I/O |
+| L3 | `proto`, `net`, `jmap`, `dav`, `store` | IMAP and SMTP over any `Read + Write`; TLS sockets, sending, synchronising; JMAP requests and answers, no I/O of its own; bounded DAV documents and XML, no I/O; the mailbox on disk (its file, content folder, encryption, saver, lock) |
 | L4 | `engine` | Session, undo, **command registry**, Outlook feature catalog, sample, I/O dispatch |
 | L5 | `mcp` | MCP server (headless or bridged to the app) |
 | L6 | `ui-egui` | Outlook-style egui front end (swappable) |

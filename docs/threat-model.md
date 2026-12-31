@@ -760,7 +760,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
 ### Other programs and users on the same computer
 
 - **Files are the owner's alone:** on Unix the mailbox file and its message content are created
-  0600 and their folders 0700 (`crates/engine/src/store.rs`), and so are the settings folder, the
+  0600 and their folders 0700 (`crates/store/src/store.rs`), and so are the settings folder, the
   logs and the pictures kept from the web (`apps/mailcraft/src/logging.rs`,
   `apps/mailcraft/src/picture_cache.rs`); a settings, log or picture folder that an earlier version
   left open to others is closed when MailCraft next uses it. On Windows they live in the owner's
@@ -949,7 +949,7 @@ the file that holds it.
 messages and attachments (`crates/mime`, `crates/html`, `crates/ical`, `crates/vcard`,
 `crates/charset`); mail servers and Microsoft Graph (`crates/proto`, `crates/net`); the web, for
 pictures the owner asked for (`mailcraft_net::pictures::fetch`, the only way out but for the account's own server, `crates/jmap/src/pictures.rs`); mailbox and
-settings files (`crates/engine/src/store.rs`); commands from the control channel and MCP
+settings files (`crates/store/src/store.rs`); commands from the control channel and MCP
 (`crates/engine`, the agent gate in `docs/mcp.md`).
 
 **Secure design principles applied.**

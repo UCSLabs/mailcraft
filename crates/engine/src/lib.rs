@@ -38,8 +38,6 @@ pub mod date_format;
 mod date_format_tests;
 mod dav_aside;
 pub(crate) mod dav_cards;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod dav_raw;
 pub mod decrypt;
 #[cfg(test)]
 mod decrypt_tests;
@@ -60,10 +58,6 @@ mod launchable_tests;
 pub mod list;
 #[cfg(test)]
 mod load_where_tests;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod mailbox_lock;
-#[cfg(test)]
-mod mailbox_lock_tests;
 #[cfg(test)]
 mod mailbox_readers_tests;
 pub mod mark;
@@ -107,14 +101,10 @@ pub mod spelling;
 pub(crate) mod spill;
 #[cfg(test)]
 mod steps_aside_tests;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod store;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod store_before;
+#[cfg(test)]
+mod stored_tests;
 pub mod sync_driver;
 pub mod system_fonts;
-#[cfg(any(test, feature = "test-support"))]
-pub mod test_support;
 mod undo;
 pub mod unified;
 #[cfg(test)]
@@ -133,6 +123,11 @@ pub use digital_signature::background::{SignatureChecked, SignatureJob};
 pub use mailcraft_html as html;
 pub use mailcraft_mime_model as mime;
 pub use mailcraft_model as model;
+pub use mailcraft_store::store_placeholder;
+#[cfg(any(test, feature = "test-support"))]
+pub use mailcraft_store::test_support;
+#[cfg(not(target_arch = "wasm32"))]
+pub use mailcraft_store::{dav_raw, mailbox_lock, store, store_before};
 pub use mailcraft_time as time;
 pub use session::{
     AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, ListDates,
@@ -140,12 +135,6 @@ pub use session::{
     RefusedDocuments, Scope, SelectedEvent, Selection, Session, SignatureEdit, SortBy, SortKey, Stays, TaskFilter, TaskSort, ViewState, WordIndex,
     clean_then_by,
 };
-
-/// What a message says instead of text that couldn't be read back from where the mailbox keeps
-/// it (`store::UNAVAILABLE`; the same words in every build).
-pub fn store_placeholder() -> &'static str {
-    "[This message's text is unavailable: the file that keeps it is missing from the mailbox's content folder, or damaged.]"
-}
 
 /// Whether message `m` says [`store_placeholder`] in place of its text: one whose text couldn't be
 /// read here, or such a message in a copy of a mailbox, where that is all there is of its text.

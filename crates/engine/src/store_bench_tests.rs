@@ -120,7 +120,7 @@ fn open_bench() {
         let mut times = Vec::new();
         for run in 0..RUNS {
             // As at a launch: nothing known of the file yet (what was is let go of untimed).
-            *lock(&shared(&path).state) = State::default();
+            forget_state(&path);
             let started = Instant::now();
             let opened = open_as(&path, &OpenProgress::default(), launch).unwrap();
             let open_time = started.elapsed();
@@ -173,7 +173,7 @@ fn open_bench() {
         took = times;
     }
     // Closing with the word index: dropped while it reads its file and the mailbox, and once done.
-    *lock(&shared(&path).state) = State::default();
+    forget_state(&path);
     let messages: Vec<Arc<Message>> = open(&path).unwrap().mailbox.messages.values().cloned().collect();
     let building = Instant::now();
     let mut words = crate::words::Words::open(&path, messages.clone());

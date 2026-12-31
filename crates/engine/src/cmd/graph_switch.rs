@@ -180,44 +180,6 @@ pub fn backup_path(path: &std::path::Path, date: &str) -> Option<std::path::Path
         })
 }
 
-/// The copies [`backup_path`] named beside the mailbox file at `path`; one a cloud drive put away, by
-/// its stand-in.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn backups_of(path: &std::path::Path) -> Vec<std::path::PathBuf> {
-    called_as_backups(path, |name| Some(crate::store::stood_in(name).unwrap_or(name)))
-}
-
-/// What is beside such copies, there or gone, whose name goes on from theirs with one of `ends` (the
-/// content folder of one that was opened).
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn parts_of_backups(path: &std::path::Path, ends: &[&str]) -> Vec<std::path::PathBuf> {
-    called_as_backups(path, |name| ends.iter().find_map(|end| name.strip_suffix(end)))
-}
-
-/// The entries beside the mailbox file at `path` whose names, by what `of` makes of them, are those
-/// of its backups.
-#[cfg(not(target_arch = "wasm32"))]
-fn called_as_backups(path: &std::path::Path, of: impl for<'a> Fn(&'a str) -> Option<&'a str>) -> Vec<std::path::PathBuf> {
-    let (Some(stem), Some(dir)) = (path.file_stem().and_then(|s| s.to_str()), path.parent()) else { return Vec::new() };
-    let listed = if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir };
-    let start = format!("{stem} (backup ");
-    let end = format!(").{}", path.extension().and_then(|e| e.to_str()).unwrap_or(crate::io::MAILBOX_EXT));
-    // `2026-10-16`, or `2026-10-16, 2`.
-    let dated = |middle: &str| {
-        let (date, n) = middle.split_once(", ").unwrap_or((middle, "2"));
-        date.len() == 10 && date.bytes().all(|b| b.is_ascii_digit() || b == b'-') && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
-    };
-    let ours = |name: &str| of(name).and_then(|name| name.strip_prefix(&start)?.strip_suffix(&end)).is_some_and(dated);
-    std::fs::read_dir(listed)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .take(100_000)
-        .filter(|e| e.file_name().to_str().is_some_and(ours))
-        .map(|e| dir.join(e.file_name()))
-        .collect()
-}
-
 /// What a switch did.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Switched {

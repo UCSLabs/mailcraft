@@ -198,6 +198,9 @@ jobs:
           [profile.test.package.mailcraft-engine]
           opt-level = 0
 
+          [profile.test.package.mailcraft-store]
+          opt-level = 0
+
           [profile.test.package.mailcraft-ui-egui]
           opt-level = 0
           '@
