@@ -85,7 +85,7 @@ pub fn start(app: &mut MailApp, ctx: &egui::Context, compose: u64, picture: u32,
     if app.gifs_arriving.len() >= MAX_ARRIVING {
         return;
     }
-    let Some(still) = held_bytes(app, picture) else { return };
+    let Some(still) = held_bytes(app, compose, picture) else { return };
     let (send, gif) = channel();
     let ctx = ctx.clone();
     let started = std::thread::Builder::new().name("gif-download".into()).spawn(move || {
@@ -98,9 +98,10 @@ pub fn start(app: &mut MailApp, ctx: &egui::Context, compose: u64, picture: u32,
     }
 }
 
-/// The bytes picture `picture` holds in the message being written now, if it is there.
-fn held_bytes(app: &MailApp, picture: u32) -> Option<Arc<Vec<u8>>> {
-    app.session.compose.as_ref()?.pictures.iter().find(|p| p.id == picture).map(|p| p.data.clone())
+/// The bytes picture `picture` holds in message `compose` (the one that asked for the GIF, whether
+/// it is the current one or another being written, #2132), if it is there.
+fn held_bytes(app: &MailApp, compose: u64, picture: u32) -> Option<Arc<Vec<u8>>> {
+    app.session.composing_by_id(compose)?.pictures.iter().find(|p| p.id == picture).map(|p| p.data.clone())
 }
 
 /// Swap in the GIFs that have come, each for the still frame it was started for, in the message it
@@ -117,8 +118,9 @@ pub fn poll(app: &mut MailApp) {
             Err(TryRecvError::Disconnected) => None,
         };
         let waiting = app.gifs_arriving.remove(i);
-        // Changed meanwhile (the owner put another picture in its place): the GIF is let go of.
-        if held_bytes(app, waiting.picture).is_none_or(|now| !Arc::ptr_eq(&now, &waiting.still)) {
+        // Changed meanwhile (the owner put another picture in its place, or the message is gone):
+        // the GIF is let go of. The message is the one that asked, not the one in front now.
+        if held_bytes(app, waiting.compose, waiting.picture).is_none_or(|now| !Arc::ptr_eq(&now, &waiting.still)) {
             log::debug!("the GIF was not put in the message: its still frame is not the picture there any more");
             continue;
         }

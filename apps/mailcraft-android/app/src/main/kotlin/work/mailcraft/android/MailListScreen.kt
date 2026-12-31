@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -60,17 +61,19 @@ internal class MailListActions(
     val onOpen: (InboxRow) -> Unit = {},
     /** Reply to a message (continue it, in Drafts), from the row's actions. */
     val onReply: (InboxRow) -> Unit = {},
+    /** The owner answered whether to delete for good. */
+    val onAnswer: (DeleteQuestion, Boolean) -> Unit = { _, _ -> },
 ) {
     /** These actions with a tap on a row doing [open]. */
     fun withOpen(open: (InboxRow) -> Unit) = MailListActions(
         onSearch, onEverywhere, onFilter, onConversations, onSplit, onRefresh, onRange, onTriage, onUndo,
-        onNoticeShown, open, onReply,
+        onNoticeShown, open, onReply, onAnswer,
     )
 
     /** These actions with Reply on a row doing [reply]. */
     fun withReply(reply: (InboxRow) -> Unit) = MailListActions(
         onSearch, onEverywhere, onFilter, onConversations, onSplit, onRefresh, onRange, onTriage, onUndo,
-        onNoticeShown, onOpen, reply,
+        onNoticeShown, onOpen, reply, onAnswer,
     )
 
     companion object {
@@ -89,6 +92,9 @@ internal class MailListContext(
     val avatars: Map<ULong, ByteArray>? = null,
 )
 
+/** The Shell's snackbar host, where it has one: the list's notices are shown there, above the floating buttons. */
+internal val LocalShellSnackbar = staticCompositionLocalOf<SnackbarHostState?> { null }
+
 /**
  * The Mail tab's list: the filter chips (search and funnel are in the top bar), the Inbox split's tabs, how fresh the
  * list is, and the rows. A row swipes (the two actions the owner chose) and a long press opens all
@@ -100,11 +106,15 @@ internal fun MailListScreen(
     ui: MailListUi,
     actions: MailListActions,
     modifier: Modifier = Modifier,
+    /** The shell's host, which the system places above the floating buttons; null: the list draws its own. */
+    shellSnackbar: SnackbarHostState? = LocalShellSnackbar.current,
 ) {
     val texts = context.texts
     val query = ui.query
-    val snackbar = remember { SnackbarHostState() }
+    val own = remember { SnackbarHostState() }
+    val snackbar = shellSnackbar ?: own
     NoticeEffect(texts, ui.notice, snackbar, actions)
+    ui.question?.let { asked -> DeleteForGood(texts, asked) { yes -> actions.onAnswer(asked, yes) } }
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (query != null) {
@@ -129,7 +139,7 @@ internal fun MailListScreen(
             }
             ListBody(context, ui, actions)
         }
-        SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
+        if (shellSnackbar == null) SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -145,7 +155,7 @@ private fun ListBody(context: MailListContext, ui: MailListUi, actions: MailList
         when {
             ui.load == LoadState.Failed -> PullableLine(texts.t("The mailbox could not be read."))
             ui.snapshot.total == 0 ->
-                PullableLine(if (ui.query?.narrowed == true) texts.t("No messages match.") else texts.t("No messages."))
+                PullableLine(emptyListText(texts, context.accounts, ui.query))
             else -> Rows(context, ui, actions)
         }
     }
@@ -161,7 +171,9 @@ private fun PullableLine(text: String) {
 
 @Composable
 private fun Rows(context: MailListContext, ui: MailListUi, actions: MailListActions) {
-    val texts = context.texts
+    // During a search the visible rows can still belong to the previous query.
+    val visibleQuery = ui.rowsOf ?: ui.query
+    val markers = remember(visibleQuery, context.accounts) { rowAccounts(visibleQuery, context.accounts) }
     val state = rememberLazyListState()
     var menuFor by remember { mutableStateOf<InboxRow?>(null) }
     // The rows on screen are reported as they change, and again when the list is read afresh, so
@@ -182,7 +194,21 @@ private fun Rows(context: MailListContext, ui: MailListUi, actions: MailListActi
             key = { index -> ui.snapshot.row(index)?.id?.toString() ?: "page-$index" },
         ) { index ->
             val row = ui.snapshot.row(index)
-            if (row == null) RowPlaceholder() else ListedRow(context, row, actions) { menuFor = row }
+            if (row == null) {
+                RowPlaceholder()
+            } else {
+                ListedRow(context, row, actions, markers[row.account]) { menuFor = row }
+            }
+        }
+        if (visibleQuery?.moreOnServer(context.accounts) == true) {
+            item(key = "more-on-server") {
+                Text(
+                    moreOnServerText(context.texts),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(Gutter),
+                )
+            }
         }
     }
     menuFor?.let { row ->
@@ -195,6 +221,7 @@ private fun LazyItemScope.ListedRow(
     context: MailListContext,
     row: InboxRow,
     actions: MailListActions,
+    account: RowAccount?,
     onMenu: () -> Unit,
 ) {
     Column(modifier = Modifier.animateItem()) {
@@ -209,6 +236,7 @@ private fun LazyItemScope.ListedRow(
                 onOpen = { actions.onOpen(row) },
             ),
             avatar = context.avatars?.let { AvatarState(it[row.id]) },
+            account = account,
         )
         HorizontalDivider(modifier = Modifier.fillMaxWidth())
     }

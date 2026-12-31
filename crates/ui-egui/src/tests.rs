@@ -90,7 +90,7 @@ fn rename_folder_without_a_name_asks_for_the_folder_s_new_name() {
     // New Folder still asks for a folder in the one in view.
     a.dialog = None;
     assert_eq!(a.run("folder.new", json!({})).unwrap()["pending"], "folder");
-    assert!(matches!(a.dialog, Some(Dialog::Folder { mode: FolderMode::New { parent: Some(p) }, .. }) if p == reports));
+    assert!(matches!(a.dialog, Some(Dialog::Folder { mode: FolderMode::New { parent: Some(p), .. }, .. }) if p == reports));
 }
 
 #[test]
@@ -310,12 +310,12 @@ fn saved_settings_come_back_and_bad_ones_are_tamed() {
     assert!(b.session.view.conversations);
     // How People and Tasks were arranged carries over too (#327).
     assert_eq!((b.session.view.people_sort, b.session.view.task_sort), (PeopleSort::Categories, TaskSort::Categories));
-    // A file from before they were kept starts them on Name and Due Date.
+    // A file from before they were kept starts them on First Name and Due Date.
     let mut older = fields.clone();
     older["view"].as_object_mut().unwrap().retain(|k, _| k != "peopleSort" && k != "taskSort");
     let mut c = app();
     c.apply_prefs(serde_json::from_value(older).unwrap());
-    assert_eq!((c.session.view.people_sort, c.session.view.task_sort), (PeopleSort::Name, TaskSort::DueDate));
+    assert_eq!((c.session.view.people_sort, c.session.view.task_sort), (PeopleSort::FirstName, TaskSort::DueDate));
     assert!(c.session.view.conversations);
     // A hand-edited file with nonsense in it still loads.
     let odd: UiState = serde_json::from_value(
@@ -591,11 +591,45 @@ fn click_at(harness: &mut egui_kittest::Harness<'static, MailApp>, pos: egui::Po
     harness.run_steps(2);
 }
 
-/// Ctrl+Q is Mark as Read: egui's own Mod+Q quit is off, so it doesn't also close the window.
+/// On macOS the native menu owns Command-Q. The command, its hint and the Message
+/// menu agree on Command-T for Mark as Read (#2720). Ctrl+Q still works elsewhere.
 #[test]
-fn ctrl_q_does_not_quit() {
-    let harness = window(app());
+fn mark_as_read_shortcut_leaves_the_macos_quit_chord_free() {
+    use egui::{Event, Key, Modifiers};
+
+    let mut app = app();
+    app.session.prefs.mark_read_on_open = false;
+    let id = app.session.rows().iter().find(|row| row.unread > 0).unwrap().id;
+    app.execute("mail.select", json!({"id": id})).unwrap();
+    let mut harness = window(app);
+    let macos = cfg!(target_os = "macos");
+    let modifiers = Modifiers { command: true, mac_cmd: macos, ctrl: !macos, ..Modifiers::NONE };
+    let is_read = |h: &egui_kittest::Harness<'static, MailApp>| h.state().session.mailbox.message(id).unwrap().read;
+    let press = |h: &mut egui_kittest::Harness<'static, MailApp>, key| {
+        for pressed in [true, false] {
+            h.event(Event::Key { key, physical_key: None, pressed, repeat: false, modifiers });
+            h.step();
+        }
+    };
+
     assert!(harness.ctx.options(|o| o.quit_shortcuts.is_empty()));
+    assert!(!is_read(&harness));
+    press(&mut harness, if macos { Key::Q } else { Key::T });
+    assert!(!is_read(&harness), "the other platform's Mark as Read shortcut leaves the message alone");
+    press(&mut harness, if macos { Key::T } else { Key::Q });
+    assert!(is_read(&harness));
+    assert!(!harness.state().quit_requested);
+    assert_eq!(crate::widgets::shortcut_text(harness.state(), "mail.markRead"), if macos { "⌘T" } else { "Ctrl+Q" });
+
+    if macos {
+        use crate::menubar::{Action, Chord, Entry};
+        let menus = crate::menubar::menus(harness.state());
+        let item = menus.iter().flat_map(|m| &m.entries).find_map(|entry| match entry {
+            Entry::Item(item) if matches!(item.action, Action::Command { id: "mail.markRead", .. }) => Some(item),
+            _ => None,
+        });
+        assert_eq!(item.unwrap().chord, Some(Chord { shift: false, alt: false, key: "T".into() }));
+    }
 }
 
 /// The strip down the left edge of a row switches read and unread, and leaves the selection alone.
@@ -682,11 +716,15 @@ fn send_receive_signs_in_first_for_an_account_without_a_password() {
     let mut a = app();
     let (synced2, refuse2, error2) = (synced.clone(), refuse.clone(), error.clone());
     a.services.sync = Some(Box::new(move |req: SyncRequest| {
-        synced2.lock().unwrap().push((req.access_token.clone(), req.password.clone()));
-        let mut errors = if refuse2.load(Ordering::Relaxed) { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
-        errors.extend(error2.lock().unwrap().take());
+        synced2.lock().unwrap().push((req.access_token.to_string(), req.password.to_string()));
+        let refused = refuse2.load(Ordering::Relaxed);
+        let mut errors = if refused { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
+        // (The run says a refusal itself, as `mailcraft-net` does: a token let go of part-way too.)
+        let ended = error2.lock().unwrap().take();
+        let spent = ended.as_deref().is_some_and(|e| e.contains("AccessTokenExpired"));
+        errors.extend(ended);
         let (tx, rx) = mpsc::channel();
-        tx.send(SyncResult { account: req.account.id, errors, ..Default::default() }).unwrap();
+        tx.send(SyncResult { account: req.account.id, errors, auth_refused: Some(refused || spent), ..Default::default() }).unwrap();
         rx
     }));
     let (asked2, answer2, waiting2) = (asked.clone(), answer.clone(), waiting.clone());
@@ -721,16 +759,37 @@ fn send_receive_signs_in_first_for_an_account_without_a_password() {
     a.poll_sync();
     assert_eq!((asked.lock().unwrap().len(), synced.lock().unwrap().len()), (1, 2));
 
-    // The server refuses the token: the next run renews it with the refresh token.
+    // The server refuses the token: the same Send/Receive renews it with the refresh token and
+    // goes again, nobody having to press anything.
     refuse.store(true, Ordering::Relaxed);
     a.execute("ui.sync", json!({"account": id})).unwrap();
+    refuse.store(false, Ordering::Relaxed);
+    *answer.lock().unwrap() = Some(good("tok-2"));
     a.poll_sync();
+    assert!(a.signing_in(), "the refused token is renewed at once");
+    a.poll_sign_in();
+    assert!(a.syncing(), "and the run goes again");
+    a.poll_sync();
+    assert_eq!(asked.lock().unwrap().last().unwrap().1, "ref-1");
+    assert_eq!(synced.lock().unwrap().last().unwrap().0, "tok-2");
+    assert!(!a.signing_in() && !a.syncing());
+
+    // Refused again with the renewed token: tried once more, never in a loop; the next
+    // Send/Receive renews it.
+    let (signs, runs) = (asked.lock().unwrap().len(), synced.lock().unwrap().len());
+    refuse.store(true, Ordering::Relaxed);
+    *answer.lock().unwrap() = Some(good("tok-x"));
+    a.execute("ui.sync", json!({"account": id})).unwrap();
+    a.poll_sync();
+    a.poll_sign_in();
+    a.poll_sync();
+    assert!(!a.signing_in() && !a.syncing(), "a second refusal waits for the next Send/Receive");
+    assert_eq!((asked.lock().unwrap().len(), synced.lock().unwrap().len()), (signs + 1, runs + 2));
     refuse.store(false, Ordering::Relaxed);
     *answer.lock().unwrap() = Some(good("tok-2"));
     assert_eq!(a.execute("ui.sync", json!({"account": id})).unwrap()["pending"], "signIn");
     a.poll_sign_in();
     a.poll_sync();
-    assert_eq!(asked.lock().unwrap().last().unwrap().1, "ref-1");
     assert_eq!(synced.lock().unwrap().last().unwrap().0, "tok-2");
 
     // A token that runs out before a run could be over is renewed first, not taken along.
@@ -741,12 +800,12 @@ fn send_receive_signs_in_first_for_an_account_without_a_password() {
     a.poll_sync();
     assert_eq!(synced.lock().unwrap().last().unwrap().0, "tok-3");
 
-    // Microsoft ends the session when the token runs out during the run: the next run renews it.
+    // Microsoft ends the session when the token runs out during the run: renewed, and the run
+    // goes again.
     *error.lock().unwrap() = Some("Couldn't open \"Inbox\": the server ended the session: Session invalidated - AccessTokenExpired".into());
     a.execute("ui.sync", json!({"account": id})).unwrap();
-    a.poll_sync();
     *answer.lock().unwrap() = Some(good("tok-4"));
-    assert_eq!(a.execute("ui.sync", json!({"account": id})).unwrap()["pending"], "signIn");
+    a.poll_sync();
     a.poll_sign_in();
     a.poll_sync();
     assert_eq!(synced.lock().unwrap().last().unwrap().0, "tok-4");
@@ -755,10 +814,10 @@ fn send_receive_signs_in_first_for_an_account_without_a_password() {
     // the network); the host decides when the provider has refused it for good.
     refuse.store(true, Ordering::Relaxed);
     a.execute("ui.sync", json!({"account": id})).unwrap();
-    a.poll_sync();
     refuse.store(false, Ordering::Relaxed);
     *answer.lock().unwrap() = Some(Err("Microsoft didn't sign you in: the request was declined".into()));
-    a.execute("ui.sync", json!({"account": id})).unwrap();
+    a.poll_sync();
+    assert!(a.signing_in());
     a.status_msg = None;
     a.poll_sign_in();
     assert!(!a.signing_in() && !a.syncing());
@@ -819,10 +878,12 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
         a.autosave = false;
         let (synced, refuse) = (synced.clone(), refuse.clone());
         a.services.sync = Some(Box::new(move |req: SyncRequest| {
-            synced.lock().unwrap().push((req.password.clone(), req.access_token.clone()));
-            let errors = if refuse.load(Ordering::Relaxed) { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
+            synced.lock().unwrap().push((req.password.to_string(), req.access_token.to_string()));
+            let refused = refuse.load(Ordering::Relaxed);
+            let errors = if refused { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
             let (tx, rx) = mpsc::channel();
-            tx.send(SyncResult { account: req.account.id, errors, ..Default::default() }).unwrap();
+            // (The run says the refusal itself, as `mailcraft-net` does.)
+            tx.send(SyncResult { account: req.account.id, errors, auth_refused: Some(refused), ..Default::default() }).unwrap();
             rx
         }));
         let renewals = renewals.clone();
@@ -936,7 +997,7 @@ fn a_sign_in_as_somebody_else_is_never_taken_for_an_account_that_exists() {
     a.session.driver.set_auto_sync(false);
     let log = synced.clone();
     a.services.sync = Some(Box::new(move |req: SyncRequest| {
-        log.lock().unwrap().push(req.access_token.clone());
+        log.lock().unwrap().push(req.access_token.to_string());
         let (tx, rx) = mpsc::channel();
         tx.send(SyncResult { account: req.account.id, ..Default::default() }).unwrap();
         rx
@@ -1047,7 +1108,7 @@ fn a_store_that_cant_be_used_is_said_once_and_the_next_start_asks() {
         a.autosave = false;
         let synced = synced.clone();
         a.services.sync = Some(Box::new(move |req: SyncRequest| {
-            synced.lock().unwrap().push(req.password.clone());
+            synced.lock().unwrap().push(req.password.to_string());
             let (tx, rx) = mpsc::channel();
             tx.send(SyncResult { account: req.account.id, ..Default::default() }).unwrap();
             rx
@@ -2154,6 +2215,14 @@ fn opening_a_damaged_mailbox_file_says_what_was_left_out() {
     // Otherwise what the content folder lost, and nothing when nothing was.
     assert!(said(json!({"lostSaves": 0, "unfinished": 0, "unavailable": 2})).unwrap().starts_with("2 parts of messages"));
     assert_eq!(said(json!({"lostSaves": 0, "unfinished": 0, "unavailable": 0})), None);
+}
+
+#[test]
+fn a_copy_of_the_mailbox_that_is_not_whole_says_so() {
+    let said = |v: Value| crate::feedback("file.saveAs", &v);
+    assert_eq!(said(json!({"copy": true, "unavailable": 1})).as_deref(), Some("The copy is not complete: 1 file of the mailbox couldn't be read"));
+    assert_eq!(said(json!({"copy": true, "unavailable": 3})).as_deref(), Some("The copy is not complete: 3 files of the mailbox couldn't be read"));
+    assert_eq!(said(json!({"copy": true, "unavailable": 0, "held": 0})), None);
 }
 
 /// R3 spec S30: mail imported for a Microsoft account goes to a local folder, and the status bar

@@ -107,6 +107,8 @@ pub struct State {
     pub refused: Vec<u64>,
     /// The `reason` a faulted answer gives (Gmail's `errors[].reason`), when set.
     pub reason: String,
+    /// The `reason` a faulted answer gives in `error.details[].reason`, when set.
+    pub detail_reason: String,
 }
 
 impl State {
@@ -122,8 +124,19 @@ impl State {
 
     fn answer(&mut self, asked: &Asked) -> (u16, Value) {
         let reason = self.reason.clone();
-        let refuse =
-            |status: u16, why: &str| (status, json!({"error": {"code": status, "message": why, "status": "FAILED", "errors": [{"reason": reason}]}}));
+        let detail_reason = self.detail_reason.clone();
+        let refuse = |status: u16, why: &str| {
+            let errors = if reason.is_empty() { json!([]) } else { json!([{"reason": reason}]) };
+            let mut err = serde_json::Map::new();
+            err.insert("code".into(), json!(status));
+            err.insert("message".into(), json!(why));
+            err.insert("status".into(), json!("FAILED"));
+            err.insert("errors".into(), errors);
+            if !detail_reason.is_empty() {
+                err.insert("details".into(), json!([{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": detail_reason}]));
+            }
+            (status, Value::Object(serde_json::Map::from_iter([("error".into(), Value::Object(err))])))
+        };
         // (0: this one is answered as it would be.)
         if let Some(status) = self.faults.pop_front().filter(|status| *status != 0) {
             return refuse(status, "As the test asked.");

@@ -118,7 +118,7 @@ pub(super) fn drafts(graph: &Graph<'_>, drafts: &[DraftUp], out: &mut Vec<DraftD
     Ok(())
 }
 
-fn marker_ok(marker: &str) -> bool {
+pub(super) fn marker_ok(marker: &str) -> bool {
     !marker.is_empty() && marker.len() <= MAX_MARKER && marker.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
@@ -205,12 +205,13 @@ pub(super) fn one(graph: &Graph<'_>, d: &DraftUp, done: &mut DraftDone) -> Resul
     if let Some(up) = &d.attachments {
         done.attachments = attachments(graph, &id, &up.here, &up.synced)?;
     }
-    // Its change key after all of it.
-    let query = http::form(&[("$select", "changeKey,parentFolderId")]);
+    // Its change key after all of it, and the Message-ID it has there.
+    let query = http::form(&[("$select", "changeKey,parentFolderId,internetMessageId")]);
     let reply = graph.call(Kind::Read, &graph.url(&format!("{}/{id}?{query}", messages(graph))), "GET", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
     if reply.status == 200 {
         let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
         done.change_key = change_key(&json);
+        done.message_id = text(&json, "internetMessageId").trim().trim_start_matches('<').trim_end_matches('>').to_string();
         if let Some(folder) = id_of(text(&json, "parentFolderId")) {
             done.folder = folder;
         }
@@ -482,9 +483,14 @@ pub(super) fn look(graph: &Graph<'_>, marker: &str) -> Result<Option<(String, St
             _ => graph.refusal(Doing::Mail, &reply, ""),
         });
     }
-    let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
-    let first = json.get("value").and_then(Value::as_array).and_then(|all| all.first());
-    Ok(first.and_then(|m| Some((id_of(text(m, "id"))?, id_of(text(m, "parentFolderId")).unwrap_or_default()))))
+    // An answer that can't be read is no answer: never "not there", which would make the draft a
+    // second time or send a message whose draft stays behind.
+    let json =
+        serde_json::from_slice::<Value>(&reply.body).map_err(|_| super::super::nonsense("Microsoft Graph's answer isn't the JSON it should be"))?;
+    let all = json.get("value").and_then(Value::as_array).ok_or_else(|| super::super::nonsense("Microsoft Graph's answer has no list in it"))?;
+    let Some(first) = all.first() else { return Ok(None) };
+    let id = id_of(text(first, "id")).ok_or_else(|| super::super::nonsense("Microsoft Graph didn't say which draft it found"))?;
+    Ok(Some((id, id_of(text(first, "parentFolderId")).unwrap_or_default())))
 }
 
 /// Make the draft: as an answer or a forward when it is one, else from its fields.

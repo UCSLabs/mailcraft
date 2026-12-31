@@ -10,12 +10,16 @@ use super::{bad, fail, needs_message, remote};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 #[cfg(test)]
+mod dav_commands_tests;
+#[cfg(test)]
 mod hostile_tests;
 mod invitation;
 #[cfg(test)]
 mod invitation_tests;
 pub(crate) use invitation::{merge_answered_copies, same_organizer, tidy_imported};
 mod meeting;
+#[cfg(test)]
+mod repeat_tests;
 mod selection;
 pub mod share;
 #[cfg(test)]
@@ -86,7 +90,7 @@ fn own_specs() -> Vec<CommandSpec> {
     ]
 }
 
-const EVENT: &str = r#"{"title": string, "start"?: "YYYY-MM-DDTHH:MM" (default: the next half hour on the day in view), "end"?: same (default: 30 minutes), "startZone"?: zone | null, "endZone"?: zone | null (the time zones the event has of its own, by a name `calendar.timeZones` lists: `Europe/Berlin`, `Eastern Standard Time`, `UTC+05:30`; a time given together with its zone is a time by that zone's clock, a zone given alone keeps the event's time on the clock and moves it; times given without a zone, and all times in answers, are by the clock of the zone the calendar is shown in, `view.timeZone`), "allDay"?: bool, "location"?: string, "description"?: string, "attendees"?: "a@x; b@y", "optional"?: "c@z", "recurrence"?: {"freq": "daily"|"weekly"|"monthly"|"yearly", "interval"?: n, "byDay"?: ["mon",…], "nth"?: 1-5|-1, "count"?: n, "until"?: "YYYY-MM-DD"} | null, "reminder"?: minutes | null, "showAs"?: string, "categories"?: [string], "private"?: bool, "importance"?: "high"|"normal"|"low", "requestResponses"?: bool, "allowProposals"?: bool (what the people invited to a meeting are asked for; both true unless said), "online"?: bool (a Teams meeting, which the server of the calendar makes: refused for a calendar on this computer, and for an account that can't make one), "calendar"?: number (default: the calendar being worked in, calendar.setCurrent), "send"?: bool} — a meeting with people invited that goes into a calendar an account's server keeps makes that server send the invitations by mail, so it has to say which is meant: "send": true invites them, "send": false keeps the meeting in a calendar on this computer and invites nobody (the answer then says "keptHere": true); without either the command refuses"#;
+const EVENT: &str = r#"{"title": string, "start"?: "YYYY-MM-DDTHH:MM" (default: the next half hour on the day in view), "end"?: same (default: 30 minutes), "startZone"?: zone | null, "endZone"?: zone | null (the time zones the event has of its own, by a name `calendar.timeZones` lists: `Europe/Berlin`, `Eastern Standard Time`, `UTC+05:30`; a time given together with its zone is a time by that zone's clock, a zone given alone keeps the event's time on the clock and moves it; times given without a zone, and all times in answers, are by the clock of the zone the calendar is shown in, `view.timeZone`), "allDay"?: bool, "location"?: string, "description"?: string, "attendees"?: "a@x; b@y", "optional"?: "c@z", "recurrence"?: {"freq": "daily"|"weekly"|"monthly"|"yearly", "interval"?: n, "byDay"?: ["mon",…], "nth"?: 1-5|-1, "count"?: n, "until"?: "YYYY-MM-DD", "skipShortMonths"?: bool (a month without the start's day is left out, instead of on its last day), "weekStart"?: "mon" (the day the weeks of every other week are counted from), "startCounts"?: bool (the start is an occurrence even if the rule doesn't name its day)} (these three stay as they were when they aren't given) | null, "reminder"?: minutes | null, "showAs"?: string, "categories"?: [string], "private"?: bool, "importance"?: "high"|"normal"|"low", "requestResponses"?: bool, "allowProposals"?: bool (what the people invited to a meeting are asked for; both true unless said), "online"?: bool (a Teams meeting, which the server of the calendar makes: refused for a calendar on this computer, and for an account that can't make one), "calendar"?: number (default: the calendar being worked in, calendar.setCurrent), "send"?: bool} — a meeting with people invited that goes into a calendar an account's server keeps makes that server send the invitations by mail, so it has to say which is meant: "send": true invites them, "send": false keeps the meeting in a calendar on this computer and invites nobody (the answer then says "keptHere": true); without either the command refuses"#;
 
 /// How long before its first day a new whole-day event reminds, when reminders are on: 18
 /// hours, which is six in the evening of the day before.
@@ -116,29 +120,198 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
     let id = target(s, v)?;
     let e = s.mailbox.event(id).cloned().ok_or_else(|| fail("the event is gone"))?;
     may_alter(s, &e)?;
+    document_kept(s, &e, false)?;
     Ok(e)
+}
+
+/// A calendar server's event is changed in the document the server sent (#209 D6): without that
+/// document kept here (no mailbox file, too large, let go of for room, or cleared), a change could
+/// never go up, so it is refused, and the document asked for with the next read. One just made here, waiting for the read that brings its document
+/// and its ETag, is not: its change waits for that read. Nor is it deleted (`deleting`): only the
+/// document tells whether it holds more than the event shows ([`remote::dav_shown`]). Nor is one
+/// whose server doesn't say which version of it it has ([`super::dav_sync::untagged`]).
+pub(super) fn document_kept(s: &Session, e: &Event, deleting: bool) -> Result<(), CmdError> {
+    if e.origin.id.is_empty() || !remote::dav_addable(&s.mailbox, e.calendar) {
+        return Ok(());
+    }
+    if super::dav_sync::untagged(s, e) {
+        return Err(fail(
+            "The calendar server doesn't say which version of this appointment it has, so changing or deleting it from here could undo somebody else's change: do that on the server.",
+        ));
+    }
+    if e.origin.change_key.is_empty() {
+        return Ok(());
+    }
+    if s.path.as_deref().is_some_and(|file| super::dav_sync::raw::has(file, e.origin.account, &e.origin.id, &e.origin.change_key)) {
+        return Ok(());
+    }
+    s.want_document(e);
+    if deleting {
+        return Err(fail(
+            "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here now. It is read again: try again in a few minutes, or delete it on the server.",
+        ));
+    }
+    Err(fail(
+        "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server.",
+    ))
 }
 
 /// Whether the event `e` may be changed or deleted here: refused for one in a calendar the account
 /// may only read, and for one in a copy of a calendar on the web (#209). What [`changing`] asks of
 /// one event and a batch asks of each of its items (`selection`), so that the two can't differ.
-fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
+pub fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
     // (A copy of a calendar on the web is read here, as one the account may only read is.)
     if kept_by(s, e).is_some() || s.mailbox.calendar(e.calendar).is_some_and(|c| c.is_subscribed()) {
-        writable(s, e.calendar)?;
+        // (A calendar server's event is checked for what may change when it is noted.)
+        remote::writable_for_new(s, e.calendar)?;
+        if remote::dav_addable(&s.mailbox, e.calendar) && !e.origin.id.is_empty() {
+            remote::dav_changeable(e, e)?;
+            remote::dav_shown(s, e)?;
+        }
     }
     Ok(())
+}
+
+/// The event to delete when it is in a calendar of a calendar server that may be written to (#209
+/// D6): a whole event or series, or one day of a series (which the series then skips: a change of
+/// it, as `changed` notes it), not a day changed on its own, and not a meeting (its server could
+/// send the cancellations by itself). `None` for any other event, and while nothing goes up
+/// ([`Session::sends_calendar_changes`]): [`changing`] looks at those.
+fn dav_deleting(s: &Session, v: &Value) -> Result<Option<Event>, CmdError> {
+    let id = target(s, v)?;
+    let Some(e) = s.mailbox.event(id).filter(|e| s.sends_calendar_changes(e.origin.account) && remote::dav_addable(&s.mailbox, e.calendar)).cloned()
+    else {
+        return Ok(None);
+    };
+    // (The day may be the selected one: `"scope": "occurrence"` alone means that.)
+    if !e.origin.series.is_empty() {
+        return Err(fail(
+            "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete it on the server.",
+        ));
+    }
+    part(s, &e, v)?;
+    if !e.attendees.is_empty() || e.origin.guest {
+        return Err(fail("A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."));
+    }
+    remote::dav_shown(s, &e)?;
+    document_kept(s, &e, true)?;
+    Ok(Some(e))
 }
 
 /// The change to an event that was `before` is made: its server is told, when it has one.
 fn changed(s: &mut Session, before: &Event) -> Result<(), CmdError> {
     let offset_at = remote::offset_of(s);
-    remote::note_changed(&mut s.mailbox, before, &offset_at)
+    remote::note_changed(&mut s.mailbox, before, &offset_at)?;
+    super::dav_sync::takes(s, before.id)
+}
+
+/// The day `e` starts on by its own clock, which the rule of a series goes by.
+pub(super) fn start_there(e: &Event, here: mailcraft_model::zoned::OffsetAt) -> Date {
+    e.zone().filter(|_| !e.all_day).map_or(e.start.date, |zone| zone.wall(e.instants(here).0).date)
+}
+
+/// The series `before` was moved as `e`: the days it skips go along, so that the same occurrences
+/// are skipped (one that falls on the same days as before keeps the days it skips), and so does the
+/// day it ends on unless it was given (`ends`). A series that names other weekdays than its start's
+/// stays on those. (Not for Microsoft's servers, which do that themselves.)
+fn days_follow(s: &Session, before: &Event, e: &mut Event, ends: bool) {
+    let (Some(old), Some(new)) = (&before.recurrence, &e.recurrence) else { return };
+    if kept_by(s, before).is_some() && !remote::dav_addable(&s.mailbox, before.calendar) {
+        return;
+    }
+    let here = remote::offset_of(s);
+    // (Skipped days are named by the day here, the rule goes by the series' own clock.)
+    let (from, to) = (start_there(before, &here), start_there(e, &here));
+    let (shown, by) = (before.start.date.days_until(e.start.date), from.days_until(to));
+    let alike = (old.freq, old.interval.max(1)) == (new.freq, new.interval.max(1));
+    let goes = alike && old.on_every_weekday() == new.on_every_weekday() && old.goes_by(from) && new.goes_by(to);
+    let until = old.until_moved(from, new, to).filter(|_| alike && ends && by != 0);
+    if let Some(last) = before.exceptions.iter().max().filter(|_| shown != 0 || by != 0) {
+        // The same occurrence by its number: a month can lack the day.
+        let (off_was, off_is) = (from.days_until(before.start.date), to.days_until(e.start.date));
+        let last = last.add_days(-off_was);
+        let was: Vec<Date> = if goes { old.days(from).take_while(|day| *day <= last).collect() } else { Vec::new() };
+        // Moved by whole weeks, say, it falls on the days it fell on: it only starts so many
+        // occurrences later (`fewer`) or sooner (`more`), and the days skipped stay the days they are.
+        let nth =
+            |rule: &Recurrence, start: Date, day: Date| rule.days(start).take_while(|d| *d <= day).enumerate().last().filter(|(_, d)| *d == day);
+        let onto_itself = |off_was: i64, off_is: i64| {
+            let first_was = old.days(from).next()?.add_days(off_was);
+            let first_is = new.days(to).next()?.add_days(off_is);
+            if first_is >= first_was {
+                nth(old, from, first_is.add_days(-off_was)).map(|(n, _)| (n, 0))
+            } else {
+                nth(new, to, first_was.add_days(-off_is)).map(|(n, _)| (0, n))
+            }
+        };
+        // (By the days here, or else by the series' own clock, which can be other days here now.)
+        let by_its_clock = || Some((onto_itself(0, 0)?, off_is - off_was));
+        let same_days = if goes { onto_itself(off_was, off_is).map(|n| (n, 0)).or_else(by_its_clock) } else { None };
+        let ((fewer, more), kept) = same_days.unwrap_or_default();
+        let is: Vec<Date> = new.days(to).take(was.len().saturating_add(more)).collect();
+        // One that names its weekdays stays on them by its own clock, and so do the days it skips;
+        // at another time on the same day here, they stay the days they are if it shows them all
+        // (but those before its start).
+        let stays = || {
+            let on: Vec<Date> = new.days(to).map(|day| day.add_days(off_is)).take_while(|day| *day <= last.add_days(off_was)).collect();
+            before.exceptions.iter().all(|day| *day < e.start.date || on.binary_search(day).is_ok())
+        };
+        let apart = if goes || (shown == 0 && stays()) { shown } else { shown.saturating_sub(by) };
+        let follows = |day: &Date| {
+            let n = was.binary_search(&day.add_days(-off_was)).ok();
+            match n.and_then(|n| is.get(n.checked_sub(fewer)?.saturating_add(more))) {
+                Some(same) => same.add_days(off_is),
+                // (One before the start, the old or the new, stays for when it starts sooner again.)
+                None if same_days.is_some() => day.add_days(kept),
+                None => day.add_days(apart),
+            }
+        };
+        let moved = before.exceptions.iter().map(follows).collect();
+        e.exceptions = moved;
+    }
+    if let (Some(_), Some(rule)) = (until, e.recurrence.as_mut()) {
+        rule.until = until;
+    }
 }
 
 /// Whose server keeps an event, in words; `None` for one of the mailbox's own.
 fn kept_by(s: &Session, e: &Event) -> Option<String> {
-    remote::keeper(&s.mailbox, &e.origin).map(|a| remote::who(a).to_string())
+    remote::keeper(&s.mailbox, &e.origin).map(remote::who)
+}
+
+/// The addresses, in lower case, under which the owner's answer to `event` is among its people:
+/// for a meeting an account's server keeps, that account's own address only (another of the
+/// owner's accounts invited too has an answer of its own there, which this copy neither reads nor
+/// changes: CodeRabbit on #2809), or, in somebody else's calendar that the account lists, the
+/// address of the calendar's owner, whom the server answers for there (benandez on #2809); for one
+/// on this computer, every account's.
+fn answering_as(s: &Session, event: &Event) -> Vec<String> {
+    match remote::keeper(&s.mailbox, &event.origin) {
+        Some(account) => {
+            let theirs =
+                s.mailbox.calendar(event.calendar).filter(|c| super::calendar_settings::is_shared_with(&s.mailbox, account, c)).and_then(|c| {
+                    // (One opened by address, #70, is named by it when the server said no owner.)
+                    let owner = c.owner.as_ref().map(|o| o.address.trim()).filter(|a| !a.is_empty()).map(str::to_string);
+                    owner.or_else(|| mailcraft_model::remote::opened_address(&c.origin.id))
+                });
+            vec![theirs.unwrap_or_else(|| account.email.trim().to_string()).to_lowercase()]
+        }
+        None => s.mailbox.accounts.iter().map(|a| a.email.trim().to_lowercase()).collect(),
+    }
+}
+
+/// What the owner has answered to `event`, as its list of people has it ([`answering_as`]); `None`
+/// when the owner isn't in it. What `calendar.list`, the invitation and the calendar's answer menu
+/// show, so that each reads the entry an answer writes (CodeRabbit on #2809).
+pub fn owners_answer(s: &Session, event: &Event) -> Option<Response> {
+    let answering = answering_as(s, event);
+    event.attendees.iter().find(|who| answering.contains(&who.address.email.trim().to_lowercase())).map(|who| who.response)
+}
+
+/// Whether the calendar can only be read here, so that every command that would change what is in it
+/// is refused: whoever asks the owner something first asks nothing about one.
+pub fn only_read(s: &Session, calendar: Id) -> bool {
+    remote::writable_for_new(s, calendar).is_err()
 }
 
 /// Whether a calendar is one that an account's server keeps.
@@ -203,6 +376,12 @@ pub(crate) fn resolve_target(s: &Session, e: &Event, v: &Value) -> Result<Target
 /// What of an event a command is about, as the command reads it.
 fn part(s: &Session, e: &Event, v: &Value) -> Result<Part, CmdError> {
     resolve_target(s, e, v).map(|resolved| resolved.part)
+}
+
+/// Whether the command is about one occurrence of the event, which stays in the series' calendar
+/// whatever `calendar` it names. For whoever asks the owner first.
+pub fn about_one(s: &Session, e: &Event, v: &Value) -> bool {
+    matches!(part(s, e, v), Ok(Part::One(_)))
 }
 
 /// The date the occurrence of the series' day `day` starts on here: what the owner is shown for
@@ -294,14 +473,16 @@ pub(crate) fn own_calendar_or_new(s: &mut Session) -> Result<Id, CmdError> {
 
 /// Refuse to put into a calendar that a server keeps what would not arrive there as it is here:
 /// a meeting that repeats and skips days (each skipped day would be a cancellation in the mail of
-/// everyone invited), and anything into a calendar the account may only read.
+/// everyone invited), anything but an appointment into a calendar server's ([`remote::dav_new_fits`]),
+/// and anything into a calendar the account may only read.
 fn fits_server(s: &Session, e: &Event) -> Result<(), CmdError> {
     if !e.attendees.is_empty() && e.recurrence.is_some() && !e.exceptions.is_empty() {
         return Err(fail(
             "A meeting that repeats and skips some days can't be put on the server's calendar from here: everyone invited would get a cancellation for each skipped day. Keep it in a calendar on this computer, or make it again without the skipped days.",
         ));
     }
-    writable(s, e.calendar)
+    remote::writable_for_new(s, e.calendar)?;
+    if remote::dav_addable(&s.mailbox, e.calendar) { remote::dav_new_fits(e) } else { Ok(()) }
 }
 
 /// Refuse to change what is in a calendar the account may only read.
@@ -318,7 +499,9 @@ pub(crate) fn next_color(mailbox: &mailcraft_model::Mailbox) -> Rgb {
     COLORS.get(mailbox.calendars.len() % COLORS.len()).copied().unwrap_or_default()
 }
 
-fn parse_recurrence(v: &Value) -> Result<Recurrence, CmdError> {
+/// The rule `v` says. How the rule that was there (`before`) counts its days, which most callers
+/// know nothing of and don't say, stays as it was while the event repeats as often.
+pub(super) fn parse_recurrence(v: &Value, before: Option<&Recurrence>) -> Result<Recurrence, CmdError> {
     let freq = Freq::parse(p::req_str(v, "freq")?).ok_or_else(|| bad("`freq` is daily, weekly, monthly or yearly"))?;
     let mut by_day = Vec::new();
     for d in p::strings(v, "byDay").unwrap_or_default() {
@@ -331,14 +514,26 @@ fn parse_recurrence(v: &Value) -> Result<Recurrence, CmdError> {
         Some(n @ (1..=5 | -1)) => Some(n as i8),
         Some(_) => return Err(bad("`nth` is 1 to 5, or -1 for the last")),
     };
-    Ok(Recurrence {
+    let before = before.filter(|rule| rule.freq == freq).cloned().unwrap_or_default();
+    let week_start = match p::str(v, "weekStart") {
+        Some(d) => Weekday::parse(d).or_else(|| Weekday::from_ical(d)).ok_or_else(|| bad(format!("`weekStart`: \"{d}\" isn't a day of the week")))?,
+        None => before.week_start,
+    };
+    let mut rule = Recurrence {
+        week_start,
+        skip_short_months: p::bool(v, "skipShortMonths").unwrap_or(before.skip_short_months),
+        start_counts: p::bool(v, "startCounts").unwrap_or(before.start_counts),
         freq,
         interval: p::u64(v, "interval").unwrap_or(1).clamp(1, 999) as u32,
         by_day,
         nth,
         count: p::u64(v, "count").filter(|c| *c > 0).map(|c| c.min(9999) as u32),
         until: p::date(v, "until")?,
-    })
+        partly: false,
+    };
+    // (A part of a series' days stays one until the owner says other days.)
+    rule.partly = before.partly && (rule.interval, &rule.by_day, rule.nth) == (before.interval, &before.by_day, before.nth);
+    Ok(rule)
 }
 
 fn parse_attendees(text: &str, optional: bool) -> Result<Vec<Attendee>, CmdError> {
@@ -431,7 +626,7 @@ fn apply(s: &Session, e: &mut Event, v: &Value) -> Result<(), CmdError> {
             e.recurrence = None;
             e.exceptions.clear();
         }
-        Some(r) => e.recurrence = Some(parse_recurrence(r)?),
+        Some(r) => e.recurrence = Some(parse_recurrence(r, e.recurrence.as_ref())?),
         None => {}
     }
     match v.get("reminder") {
@@ -500,6 +695,9 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
     // says so; with nothing said, nothing is made.
     let people = if served(s, e.calendar) { e.attendees.len() } else { 0 };
     let kept_here = people > 0 && p::bool(v, "send") == Some(false);
+    if !kept_here {
+        remote::writable_for_new(s, e.calendar)?;
+    }
     if kept_here {
         e.calendar = own_calendar_or_new(s)?;
     } else if people > 0 && p::bool(v, "send") != Some(true) {
@@ -508,7 +706,9 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
             "{who} invited to this meeting, and {TELLS_INVITE} Nothing was made. Say \"send\": true to invite them, or \"send\": false to keep the meeting on this computer and invite nobody."
         )));
     }
-    if served(s, e.calendar) {
+    if remote::dav_addable(&s.mailbox, e.calendar) {
+        remote::dav_new_fits(&e)?;
+    } else if served(s, e.calendar) {
         fits_server(s, &e)?;
         // The account whose calendar it is organizes it.
         let owner = s.mailbox.calendar(e.calendar).and_then(|c| remote::keeper(&s.mailbox, &c.origin)).map(|a| a.address());
@@ -551,7 +751,8 @@ fn new_meeting(s: &mut Session, v: &Value) -> CmdResult {
 /// Whether the owner said yes to that mail.
 fn may_change(s: &Session, v: &Value, before: &Event, e: &Event) -> Result<bool, CmdError> {
     let Some(who) = kept_by(s, before) else { return Ok(false) };
-    writable(s, before.calendar)?;
+    // (What a calendar server's event may change is checked when the change is noted.)
+    remote::writable_for_new(s, before.calendar)?;
     let fields = remote::changed_fields(before, e, &remote::offset_of(s));
     if before.origin.guest {
         let why = if fields.attendees.is_some() {
@@ -586,6 +787,11 @@ fn change_one(s: &mut Session, v: &Value, series: &Event, day: Date, changed: Ev
     let kept = kept_by(s, series).is_some();
     if kept && series.origin.id.is_empty() {
         return Err(fail("This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."));
+    }
+    if remote::dav_addable(&s.mailbox, series.calendar) {
+        return Err(fail(
+            "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server.",
+        ));
     }
     let apart = series.start.date.days_until(day);
     let origin = if kept {
@@ -783,8 +989,13 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     if let Part::One(day) = one {
         return change_one(s, v, &before, day, e);
     }
+    // (A rule that is given says itself when it ends.)
+    days_follow(s, &before, &mut e, v.get("recurrence").is_none());
     let kept = kept_by(s, &before);
     let moved = e.calendar != before.calendar;
+    if moved && remote::dav_addable(&s.mailbox, before.calendar) && !before.origin.id.is_empty() {
+        return Err(fail("An appointment on a calendar server can't be moved to another calendar from here yet."));
+    }
     let mut send = false;
     meeting::online_fits(s, &e, Some(&before))?;
     if let Some(who) = &kept {
@@ -802,6 +1013,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     } else if moved && served(s, e.calendar) {
         // One of the mailbox's own that goes into a server's calendar: a meeting is then one
         // the server sends invitations for.
+        remote::writable_for_new(s, e.calendar)?;
         fits_server(s, &e)?;
         send = may_send(v, e.attendees.len(), TELLS_INVITE)?;
         if send {
@@ -842,6 +1054,7 @@ fn move_event(s: &mut Session, v: &Value) -> CmdResult {
     if let Part::One(day) = part(s, &before, v)? {
         return change_one(s, v, &before, day, e);
     }
+    days_follow(s, &before, &mut e, true);
     let send = may_change(s, v, &before, &e)?;
     *s.mailbox.event_mut(id)? = e;
     changed(s, &before)?;
@@ -895,14 +1108,17 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
     if delete_form(&s.sel, v)? == DeleteForm::Batch {
         return selection::delete_selected(s, v);
     }
-    let before = changing(s, v)?;
+    let before = match dav_deleting(s, v)? {
+        Some(event) => event,
+        None => changing(s, v)?,
+    };
     let id = before.id;
     if p::date(v, "occurrence")?.is_some() && before.recurrence.is_none() {
         return Err(fail("that event doesn't repeat"));
     }
     let kept = kept_by(s, &before).is_some();
     if kept {
-        writable(s, before.calendar)?;
+        remote::writable_for_new(s, before.calendar)?;
     }
     // Somebody else's meeting can be declined rather than only taken out of the calendar.
     let decline = p::bool(v, "decline") == Some(true) && kept && before.origin.guest && !before.origin.id.is_empty();
@@ -922,8 +1138,10 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
         let send = if decline { tell } else { may_send(v, people, TELLS_CANCEL)? };
         s.mailbox.event_mut(id)?.exceptions.push(day);
         // Its server is to delete (or decline) that occurrence too; a series that isn't there
-        // yet arrives without it.
-        if kept && !before.origin.id.is_empty() {
+        // yet arrives without it. (A calendar server's series skips it: the series is changed there.)
+        if kept && remote::dav_addable(&s.mailbox, before.calendar) {
+            changed(s, &before)?;
+        } else if kept && !before.origin.id.is_empty() {
             let response = if decline { Response::Declined } else { Response::None };
             remote::note_occurrence_gone(s, &before, day, response, send, &note)?;
         }
@@ -1022,7 +1240,6 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
         return Err(bad("the range is longer than ten years"));
     }
     let named = named_calendars(s, v)?;
-    let mine: Vec<String> = s.mailbox.accounts.iter().map(|a| a.email.to_lowercase()).collect();
     let found = match &named {
         None => occurrences(s, from, to),
         Some(ids) => {
@@ -1037,7 +1254,7 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
         .into_iter()
         .filter_map(|o| {
             let e = s.mailbox.event(o.event)?;
-            let response = e.attendees.iter().find(|a| mine.contains(&a.address.email.to_lowercase())).map(|a| a.response);
+            let response = owners_answer(s, e);
             Some(json!({"id": e.id, "title": e.title, "start": o.start.iso(), "end": o.end.iso(), "allDay": e.all_day, "location": e.location, "repeats": e.recurrence.is_some(), "showAs": e.show_as, "categories": e.categories,
                 "calendar": e.calendar, "uid": e.uid, "private": e.private, "cancelled": e.cancelled, "response": response}))
         })
@@ -1065,6 +1282,11 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
         }
         if before.origin.id.is_empty() {
             return Err(failed!("This meeting hasn't reached the server of {who} yet.", who));
+        }
+        // Graph takes an answer only in a person's own calendar (`/me`, `/users/{id}`), never at
+        // `/groups/{id}`: a Microsoft 365 group's calendar takes no answers (#2353).
+        if remote::is_group_calendar(&s.mailbox, before.calendar) {
+            return Err(fail("A Microsoft 365 group's calendar takes no answers: answer the meeting in your own calendar."));
         }
         writable(s, before.calendar)?;
         let (send, note) = (p::bool(v, "send") == Some(true), comment(v));
@@ -1094,8 +1316,9 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
                 }
             }
             Part::Series => {
+                let answering = answering_as(s, &before);
                 let e = s.mailbox.event_mut(id)?;
-                for a in e.attendees.iter_mut().filter(|a| mine.contains(&a.address.email.to_lowercase())) {
+                for a in e.attendees.iter_mut().filter(|a| answering.contains(&a.address.email.trim().to_lowercase())) {
                     a.response = response;
                 }
                 e.show_as = if response == Response::Tentative { ShowAs::Tentative } else { ShowAs::Busy };
@@ -1167,7 +1390,8 @@ pub(crate) fn categorizing(s: &Session, v: &Value) -> Result<(Event, String, Id,
     let before = changing(s, v)?;
     let name = mailcraft_model::remote::category_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
     if kept_by(s, &before).is_some() {
-        writable(s, before.calendar)?;
+        // (A calendar server's that takes changes from here, too: categories go up, #209 D6.)
+        remote::writable_for_new(s, before.calendar)?;
     }
     let has = before.categories.iter().any(|c| mailcraft_model::sync::same_category(c, &name));
     let on = p::bool(v, "value").unwrap_or(!has);
@@ -1302,7 +1526,8 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
     let owner = s.mailbox.account(account).map(|a| a.address());
     let (mut moved, mut already, mut kept) = (0usize, 0usize, Vec::new());
     // What the account's calendars have already: the same title at the same time, repeating
-    // the same way. Such an item is on the server; a second one there would help nobody.
+    // the same way. Such an item is on the server; a second one there would help nobody. (What is
+    // on the account's calendar server, #209, is on another server than the one moved to.)
     let twin = |s: &Session, e: &Event| {
         let same = |other: &Event| {
             other.origin.account == account
@@ -1310,7 +1535,8 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
                 && (other.start, other.end, other.all_day) == (e.start, e.end, e.all_day)
                 && other.recurrence == e.recurrence
         };
-        s.mailbox.events.values().any(|other| same(other))
+        let elsewhere = |other: &Event| s.mailbox.calendar(other.calendar).is_some_and(|c| remote::from_dav(&s.mailbox, c));
+        s.mailbox.events.values().any(|other| same(other) && !elsewhere(other))
     };
     for id in ids {
         let Some(before) = s.mailbox.event(id).cloned() else { continue };

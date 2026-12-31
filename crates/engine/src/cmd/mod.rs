@@ -10,11 +10,23 @@ mod account_name_tests;
 #[cfg(test)]
 mod account_order_tests;
 #[cfg(test)]
+mod account_sign_in_tests;
+#[cfg(test)]
+mod account_zone_tests;
+#[cfg(test)]
+mod after_removal_read_tests;
+#[cfg(test)]
+mod after_removal_tests;
+#[cfg(test)]
 mod agent_leaves_compose_tests;
 #[cfg(test)]
 mod agent_owners_message_tests;
 #[cfg(test)]
+mod always_cc_tests;
+#[cfg(test)]
 mod answered_tests;
+#[cfg(test)]
+mod auto_link_tests;
 pub mod auto_replies;
 #[cfg(test)]
 mod auto_replies_ews_tests;
@@ -23,6 +35,7 @@ mod auto_replies_tests;
 pub mod calendar;
 pub mod calendar_extra;
 pub mod calendar_opened;
+pub mod calendar_reminders;
 pub mod calendar_settings;
 pub mod calendar_subscribed;
 pub mod categories_remote;
@@ -45,6 +58,8 @@ mod compose_subject_tests;
 #[cfg(test)]
 mod compose_suggest_names_tests;
 #[cfg(test)]
+mod compose_suggest_recent_tests;
+#[cfg(test)]
 mod compose_trust_tests;
 pub mod contacts_move;
 pub mod contacts_remote;
@@ -53,9 +68,23 @@ mod conversation_thread_tests;
 pub mod dav_account;
 #[cfg(test)]
 mod dav_account_tests;
+#[cfg(test)]
+mod dav_aside_tests;
+#[cfg(test)]
+mod dav_beside_tests;
+pub mod dav_contacts;
+#[cfg(test)]
+mod dav_contacts_tests;
+pub mod dav_contacts_up;
+#[cfg(test)]
+mod dav_contacts_up_tests;
+#[cfg(test)]
+mod dav_settings_change_tests;
 pub mod dav_sync;
 #[cfg(test)]
 mod dav_sync_tests;
+#[cfg(test)]
+mod dav_two_way_tests;
 #[cfg(test)]
 mod default_account_tests;
 #[cfg(test)]
@@ -65,6 +94,10 @@ pub mod device_limits;
 mod device_limits_relist_tests;
 #[cfg(test)]
 mod device_limits_tests;
+#[cfg(test)]
+mod draft_line_tests;
+#[cfg(test)]
+mod draft_signature_tests;
 pub mod edit;
 pub mod encrypting;
 #[cfg(test)]
@@ -85,6 +118,8 @@ pub mod folder;
 #[cfg(test)]
 mod folder_empty_tests;
 #[cfg(test)]
+mod folder_kept_tests;
+#[cfg(test)]
 mod folder_kind_tests;
 #[cfg(test)]
 mod folder_new_tests;
@@ -92,9 +127,13 @@ mod folder_new_tests;
 mod folder_order_tests;
 #[cfg(test)]
 mod folder_properties_tests;
+#[cfg(test)]
+mod folder_sync_tests;
 pub mod followup;
 #[cfg(test)]
 mod followup_tests;
+#[cfg(test)]
+mod foreign_picture_cid_tests;
 pub mod format;
 #[cfg(test)]
 mod format_tests;
@@ -109,6 +148,9 @@ mod full_count_tests;
 pub mod gmail_move;
 #[cfg(test)]
 mod gmail_move_tests;
+mod gone_folders;
+#[cfg(test)]
+mod gone_folders_tests;
 pub mod graph_down;
 #[cfg(test)]
 mod graph_draft_thread_tests;
@@ -116,6 +158,8 @@ pub mod graph_drafts;
 pub mod graph_mail;
 pub mod graph_place;
 pub mod graph_send;
+#[cfg(test)]
+mod graph_send_smtp_tests;
 pub mod graph_switch;
 pub mod graph_up;
 #[cfg(test)]
@@ -152,6 +196,9 @@ pub mod keys;
 mod keys_tests;
 #[cfg(test)]
 mod leave_compose_tests;
+mod line_marks;
+#[cfg(test)]
+mod list_dates_tests;
 pub mod mail;
 #[cfg(test)]
 mod message_summary_tests;
@@ -169,8 +216,15 @@ mod offline_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod opened_file_tests;
+pub mod organisation;
 #[cfg(test)]
 mod outgoing_own_sign_in_tests;
+#[cfg(test)]
+mod own_addresses_tests;
+#[cfg(test)]
+mod parts_cut_tests;
+#[cfg(test)]
+mod pasted_look_tests;
 mod pasted_pictures;
 #[cfg(test)]
 mod pasted_pictures_tests;
@@ -178,9 +232,13 @@ pub mod people;
 pub mod people_merge;
 pub mod picture;
 #[cfg(test)]
+mod picture_link_tests;
+#[cfg(test)]
 mod picture_tests;
 #[cfg(test)]
 mod protected_moves_tests;
+#[cfg(test)]
+mod quota_tests;
 pub mod quote_edit;
 #[cfg(test)]
 mod quote_edit_tests;
@@ -198,6 +256,7 @@ mod refused_delete_tests;
 #[cfg(test)]
 mod relay_without_sign_in_tests;
 pub mod remote;
+pub(crate) mod repeats;
 #[cfg(test)]
 mod reply_to_first_tests;
 #[cfg(test)]
@@ -210,11 +269,15 @@ mod rules_archive_tests;
 #[cfg(test)]
 mod rules_budget_tests;
 #[cfg(test)]
+mod rules_categories_tests;
+#[cfg(test)]
 mod rules_edit_agent_tests;
 #[cfg(test)]
 mod rules_edit_tests;
 #[cfg(test)]
 mod rules_holds_tests;
+#[cfg(test)]
+mod rules_idle_tests;
 #[cfg(test)]
 mod rules_parts_tests;
 pub mod rules_remote;
@@ -231,6 +294,8 @@ pub mod search_server;
 mod search_suggest_tests;
 pub mod send_later;
 pub mod send_receive;
+#[cfg(test)]
+mod send_recover_tests;
 pub mod senders;
 #[cfg(test)]
 mod senders_tests;
@@ -243,6 +308,8 @@ pub mod signing;
 mod signing_tests;
 pub mod snooze;
 #[cfg(test)]
+mod snooze_resets_tests;
+#[cfg(test)]
 mod snooze_review_tests;
 #[cfg(test)]
 mod snooze_servers_tests;
@@ -254,11 +321,19 @@ pub mod tasks_remote;
 #[cfg(test)]
 mod tasks_remote_tests;
 #[cfg(test)]
+mod tasks_repeat_tests;
+#[cfg(test)]
 mod tasks_tests;
 mod thread_ids;
 pub mod todo;
 #[cfg(test)]
 mod todo_tests;
+mod undeliverable;
+#[cfg(test)]
+mod undeliverable_tests;
+mod unmarked_drafts;
+#[cfg(test)]
+mod unmarked_drafts_tests;
 pub mod unsubscribe;
 #[cfg(test)]
 mod unsubscribe_tests;
@@ -266,12 +341,15 @@ mod unsubscribe_tests;
 mod upcoming_reminders_tests;
 pub mod view;
 #[cfg(test)]
+mod view_holder_jobs_tests;
+#[cfg(test)]
 mod wipe_tests;
 pub mod writing_tools;
 #[cfg(test)]
 mod writing_tools_tests;
 #[cfg(test)]
 mod written_quote_tests;
+mod zimbra_down;
 pub mod zimbra_mail;
 #[cfg(test)]
 mod zone_tests;
@@ -305,6 +383,7 @@ pub fn registry() -> Registry {
     v.extend(calendar::specs());
     v.extend(calendar_extra::specs());
     v.extend(calendar_opened::specs());
+    v.extend(calendar_reminders::specs());
     v.extend(calendar_subscribed::specs());
     v.extend(calendar_settings::specs());
     v.extend(zones::specs());
@@ -333,6 +412,7 @@ pub fn registry() -> Registry {
     v.extend(signing::specs());
     v.extend(encrypting::specs());
     v.extend(senders::specs());
+    v.extend(organisation::specs());
     v.extend(graph_mail::specs());
     v.extend(imap_fetch::specs());
     v.extend(jmap_mail::specs());
@@ -433,16 +513,19 @@ fn named_or_selected(s: &Session, named: Option<Vec<Id>>) -> Result<Vec<Id>, Cmd
 /// work out, and the window waits on this, however many answers it takes in at a frame. First
 /// the mail whose rules wait for that has them run, oldest first (a body kept on disk brought in
 /// for it); then the answer's own mail. A message whose body doesn't fit has its rules wait, kept
-/// with it in the file, for a later turn. The messages a rule that waited now marks for a desktop
-/// alert are added to the answer's `alerts`.
+/// with it in the file, for a later turn. A turn that reads the first body of a period begins the
+/// period again as it ends ([`Session::rule_work_left`]). The messages a rule that waited now
+/// marks for a desktop alert are added to the answer's `alerts`.
 pub(crate) fn with_rule_work(s: &mut Session, take_in: impl FnOnce(&mut Session) -> CmdResult) -> CmdResult {
     s.mailbox.rule_work = Some(s.rule_work_now());
     let alerted = rules_due(s);
     let taken = take_in(s);
     if let Some(left) = s.mailbox.rule_work.take() {
-        s.rule_left = left;
+        s.rule_work_left(left);
     }
-    s.rules_still_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here());
+    s.due_rules.update(&s.mailbox.messages);
+    let waiting = s.due_rules.ids().any(|id| s.mailbox.message(id).is_some_and(|m| !rules_held(s, m)));
+    s.rules_still_waiting = waiting;
     let mut taken = taken?;
     if !alerted.is_empty()
         && let Some(answer) = taken.as_object_mut()
@@ -455,29 +538,113 @@ pub(crate) fn with_rule_work(s: &mut Session, take_in: impl FnOnce(&mut Session)
     Ok(taken)
 }
 
+/// The id of the mailbox's newest message (0: none), to find what is made after it
+/// ([`made_after`]).
+pub(crate) fn last_message(mb: &mailcraft_model::Mailbox) -> Id {
+    mb.messages.last_key_value().map_or(0, |(id, _)| *id)
+}
+
+/// The messages made since `last` was the newest ([`last_message`]): a new message takes the
+/// mailbox's next id, which is past every id it has given (a rule's copies, #2616).
+pub(crate) fn made_after(mb: &mailcraft_model::Mailbox, last: Id) -> impl Iterator<Item = Id> + '_ {
+    mb.messages.range(last.saturating_add(1)..).map(|(id, _)| *id)
+}
+
+/// Whether the rules of message `m` wait for what couldn't be read of it this session
+/// ([`Session::rules_unread`]), which still isn't in memory.
+fn rules_held(s: &Session, m: &Message) -> bool {
+    s.rules_unread.contains(&m.id) && s.mailbox.rule_parts(m).any
+}
+
+/// Bring in what the rules that wait for message `id` read of it, its body first, which says which
+/// pictures count. An error when some of it can't be read (why, for the log): the rules wait then.
+/// Not for a calendar part that is gone for good: it stays out, and the rules that read it can't
+/// tell ([`mailcraft_model::Condition::unread_in`]), while the others act. Answers what
+/// `rules::let_go_of_header` takes, once they have run. Which pictures count is told by laying the
+/// HTML out: `laid_out` gets what that took of the rules' work, to be charged.
+fn bring_in_for_rules(s: &mut Session, id: Id, words: bool, laid_out: &mut u64) -> Result<Option<rules::Brought>, String> {
+    // (A body comes in without hidden text that can't be read, as if it had none.)
+    if words {
+        s.content(id, crate::session::Part::Hidden).map_err(|e| e.to_string())?;
+    }
+    s.load_where(id, |_| false).map_err(|e| e.to_string())?;
+    let mut budget = mailcraft_model::shown::ShownBudget::of(u64::MAX);
+    let Some(parts) = s.mailbox.message(id).map(|m| s.mailbox.rule_parts_shown(m, &mut budget)) else { return Ok(None) };
+    *laid_out = u64::MAX - budget.work;
+    if parts.files > mailcraft_model::MAX_RULE_FILES {
+        return Err("its files are too large".into());
+    }
+    if let Err(e) = s.load_where(id, |a| parts.wants(a)) {
+        let missed = s.mailbox.message(id).into_iter().flat_map(|m| &m.attachments).filter(|a| parts.wants(a) && parts.can_miss(a));
+        let gone: Vec<_> = missed.filter_map(|a| a.kept).filter(|r| s.is_gone(r)).collect();
+        s.load_where(id, |a| parts.wants(a) && !(parts.can_miss(a) && a.kept.is_some_and(|r| gone.contains(&r)))).map_err(|_| e.to_string())?;
+    }
+    if !parts.header {
+        return Ok(None);
+    }
+    rules::bring_in_header(s, id).map(Some).ok_or_else(|| "its header lines".into())
+}
+
 /// The rules that wait for mail here whole have their say, the oldest first, while there is
-/// work left ([`mailcraft_model::Mailbox::run_rules_due`]): a body kept on disk is brought in
-/// first. Returns the messages a rule marked for a desktop alert.
+/// work left ([`mailcraft_model::Mailbox::run_rules_due`]): what they read that is kept on disk is
+/// brought in first. With some of it unreadable they wait on, and the disk isn't asked again until
+/// the mailbox is opened again, as for a body, or the rules change. Which messages wait is looked
+/// for only among those of the chunks of the map of messages changed since the last look
+/// ([`crate::rules_due`], #2142). Returns the messages a rule marked for a desktop alert.
 fn rules_due(s: &mut Session) -> Vec<Id> {
     let clock = s.rule_clock();
     let (mut ran, mut alerted, mut moved) = (false, Vec::new(), false);
-    for id in s.mailbox.rules_due() {
+    let last = last_message(&s.mailbox);
+    // (A rule taken away or changed may be the one that a message waited for.)
+    if s.rules_unread_by != s.mailbox.rules {
+        s.rules_unread.clear();
+        s.rules_unread_by = s.mailbox.rules.clone();
+    }
+    for id in s.due_rules.of(&s.mailbox.messages) {
         if s.mailbox.rule_work.is_some_and(|w| w.left == 0 && !w.fresh) {
             break;
         }
-        // (One that may not fit waits for a later period, its body not brought in for nothing:
+        // (One that may not fit waits for a later period, nothing of it brought in for nothing:
         // the reading goes on with the next.)
         if !s.mailbox.rules_may_read(id) {
             continue;
         }
-        let Some((account, alert, kept)) = s.mailbox.message(id).map(|m| (m.account, m.rule_alert, m.body_is_kept())) else {
+        let Some((account, alert, parts)) =
+            s.mailbox.message(id).filter(|m| !rules_held(s, m)).map(|m| (m.account, m.rule_alert, s.mailbox.rule_parts(m)))
+        else {
             continue;
         };
-        // (One that can't be brought in now waits on.)
-        if kept && s.load_where(id, |_| false).is_err() {
+        let mut laid_out = 0;
+        let brought = bring_in_for_rules(s, id, parts.words, &mut laid_out);
+        let loaded = brought.is_ok();
+        match brought {
+            Ok(header) => {
+                let before = last_message(&s.mailbox);
+                s.mailbox.run_rules_due(id, &clock);
+                // The header block goes again, from what the rules copied too.
+                if let Some(header) = header {
+                    let copies: Vec<Id> = made_after(&s.mailbox, before).collect();
+                    for id in std::iter::once(id).chain(copies) {
+                        rules::let_go_of_header(s, id, header.clone());
+                    }
+                }
+            }
+            Err(e) => {
+                log::warn!("message {id}: its rules wait on, what they read of it couldn't be brought in ({e})");
+                s.rules_unread.insert(id);
+            }
+        }
+        // The disk read counts even if it failed or no rule read the text, and as `parts` has it,
+        // with pictures the body turned out not to show: never less than was read. Charge it after the
+        // rules have run so the first message still has its turn whatever its body costs.
+        if let Some(work) = &mut s.mailbox.rule_work {
+            let bytes = parts.bytes.saturating_add(laid_out);
+            work.left = work.left.saturating_sub(bytes);
+            work.fresh &= bytes == 0;
+        }
+        if !loaded {
             continue;
         }
-        s.mailbox.run_rules_due(id, &clock);
         let now = s.mailbox.message(id);
         ran |= now.is_none_or(|m| m.rules_waiting.is_none());
         moved |= now.is_none_or(|m| m.account != account);
@@ -485,6 +652,9 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
             alerted.push(id);
         }
     }
+    // What the rules copied: whole bodies again, counted against the memory budget (#2616).
+    let copies: Vec<Id> = made_after(&s.mailbox, last).collect();
+    s.took_whole(&copies);
     if ran {
         s.mailbox_changed();
     }
@@ -497,12 +667,42 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
 }
 
 /// After messages left the list (deleted, moved): select the row that took the place of the
-/// first one, as mail programs do, so Delete, Delete, Delete walks down the list.
+/// first one, as mail programs do, so Delete, Delete, Delete walks down the list. When the owner
+/// chose to go up (`afterRemoval`, #1604), the nearest row still listed above the first one, or
+/// the first row when none is left above it, so the list is walked up.
+///
+/// What is selected then is read as a message stepped to is (#2004): marked read when the
+/// reading pane shows it alone, or once File › Options' seconds are up
+/// ([`mail::mark_opened`]). Only while Mail is in view, as for the seconds waited
+/// (`mail.markShownRead`): with another module in view (a message deleted in a window of its
+/// own, or by an agent), no reading pane shows it. As a click's, the mark is no part of the
+/// command's step ([`Session::run`]): Undo leaves the message read. While a message is being
+/// written, which may have the reading pane, it waits for the window to say the pane shows it
+/// ([`mail::mark_when_shown`]).
 pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[Id]) {
+    if select_after_removal_unopened(s, before, removed) && s.view.module == crate::Module::Mail {
+        if s.compose_id().is_some() {
+            mail::mark_when_shown(s);
+        } else {
+            mail::mark_opened(s, false);
+        }
+    }
+}
+
+/// [`select_after_removal`], what it selects left as it is, not marked read. Whether the
+/// selection changed (a message of it was removed).
+pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], removed: &[Id]) -> bool {
     let gone: HashSet<Id> = removed.iter().copied().collect();
     if !s.sel.messages.iter().any(|id| gone.contains(id)) {
-        return;
+        return false;
     }
+    // Which way: the one chosen, or the way the keyboard was going through the list, read while
+    // the focus is still on the row it came to; below when it had not moved since a click.
+    let heading = s.heading();
+    let way = match s.prefs.after_removal {
+        crate::session::AfterRemoval::Heading => heading.unwrap_or(crate::session::AfterRemoval::Below),
+        chosen => chosen,
+    };
     // Where each removed message is listed, in one pass for a whole folder selected: its first
     // row, its first row under an open conversation, the first row it is one of (#503).
     let mut at: HashMap<Id, [Option<usize>; 3]> = HashMap::new();
@@ -533,36 +733,35 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
         .min();
     s.sel.messages.retain(|id| !gone.contains(id));
     if !s.sel.messages.is_empty() {
-        return;
+        return true;
     }
     // (Built afresh, the mailbox changed since the session's own were; a search reads only what
     // the window's list read, and the window builds its list again after.)
     let rows = crate::list::rows_read_before(s, before);
     // Where each message is listed now: its own row under its open conversation, and the row it
-    // is one of.
+    // is one of. A message under two categories is one of two rows (#327), each of its copies.
     let mut now: HashMap<(Id, bool), usize> = HashMap::new();
+    let mut copies: HashMap<(Id, u16), usize> = HashMap::new();
     for (i, r) in rows.iter().enumerate() {
         if r.under.is_some() {
             now.entry((r.id, true)).or_insert(i);
         } else {
             for m in &r.members {
                 now.entry((*m, false)).or_insert(i);
+                copies.entry((*m, r.copy)).or_insert(i);
             }
         }
     }
-    // The first row from its place down that is still listed: a conversation's row with messages
-    // left shows the newest of those now; one under a conversation that closed is gone with it
-    // (#503).
-    let next = first.map(|i| {
-        before
-            .iter()
-            .skip(i)
-            .find_map(|r| match r.under {
-                Some(_) => now.get(&(r.id, true)).copied(),
-                None => r.members.iter().filter(|m| !gone.contains(m)).find_map(|m| now.get(&(*m, false)).copied()),
-            })
-            .and_then(|j| rows.get(j))
-            .or_else(|| rows.last())
+    // The first row from its place down (or up) that is still listed: a conversation's row with
+    // messages left shows the newest of those now; one under a conversation that closed is gone
+    // with it (#503). A row of a message listed twice is the same copy of it, if still listed.
+    let listed = |r: &Row| match r.under {
+        Some(_) => now.get(&(r.id, true)).copied(),
+        None => r.members.iter().filter(|m| !gone.contains(m)).find_map(|m| copies.get(&(*m, r.copy)).or_else(|| now.get(&(*m, false))).copied()),
+    };
+    let next = first.map(|i| match way {
+        crate::session::AfterRemoval::Above => before.iter().take(i).rev().find_map(listed).and_then(|j| rows.get(j)).or_else(|| rows.first()),
+        _ => before.iter().skip(i).find_map(listed).and_then(|j| rows.get(j)).or_else(|| rows.last()),
     });
     if let Some(row) = next.flatten() {
         s.sel.messages = vec![row.id];
@@ -571,11 +770,20 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
         // switch that expands the group and stands for no message (#929): the focus goes there,
         // so the keyboard carries on from it, and no command acts on it.
         s.sel.whole = if row.conversation() && row.folded.is_none() { vec![row.id] } else { Vec::new() };
-        if row.under.is_some() {
+        // The row it is on, which a Shift range then runs from: its own row under its open
+        // conversation, or the copy of it found.
+        if row.under.is_some() || row.copy != 0 {
             s.sel.focus_row = Some((row.id, row.copy));
+            s.sel.anchor_row = Some((row.id, row.copy));
         }
         s.keep_selected(&rows);
+        // Delete, Delete goes on the way the keyboard was going; an agent's Delete takes the
+        // owner's heading, as its moves do.
+        if let Some(way) = heading {
+            s.went(way);
+        }
     }
+    true
 }
 
 /// A message as agents see it in lists. For a message of a Gmail account's Inbox, its
@@ -657,9 +865,22 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
             m.attachments
                 .iter()
                 .enumerate()
-                .map(|(i, a)| json!({"index": i, "name": a.name, "mime": a.mime, "size": a.size(), "inline": !listed.contains(&i)}))
+                .map(|(i, a)| {
+                    let mut v = json!({"index": i, "name": a.name, "mime": a.mime, "size": a.size(), "inline": !listed.contains(&i)});
+                    // An attached message (#3026) is marked, never opened here: `mail.get` with its
+                    // `index` lists its own files, so a read costs the same however many it carries.
+                    if let (Some(o), true) = (v.as_object_mut(), mail::attached::is_attached_message(a)) {
+                        o.insert("attachedMessage".into(), json!(true));
+                    }
+                    v
+                })
                 .collect(),
         );
+        // Parts past what the reader takes of one message (1,000 parts, 20 levels) weren't read:
+        // `attachments` and `body` are what was, not the whole message (#3139).
+        if m.parts_cut {
+            o.insert("partsCut".into(), json!(true));
+        }
         o.insert("conversation".into(), json!(s.mailbox.conversation(m.id)));
     }
     v

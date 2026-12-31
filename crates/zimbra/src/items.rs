@@ -218,6 +218,7 @@ pub fn message(m: &Value) -> Option<GraphMessage> {
         from: people("f").into_iter().next().unwrap_or_default(),
         to,
         cc,
+        reply_to: None,
         sent,
         received: arrived,
         preview: json::line(m.get("fr")),
@@ -226,5 +227,6 @@ pub fn message(m: &Value) -> Option<GraphMessage> {
         delivery_receipt: None,
         cut,
         categories_cut,
+        sealed_listing: Default::default(),
     })
 }

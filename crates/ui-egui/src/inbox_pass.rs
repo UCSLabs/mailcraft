@@ -58,7 +58,7 @@ pub(crate) struct InboxCheck {
     last: i64,
     /// Checks that gave way to a run: only their answer's sign-in is still waited for.
     /// (With the mailbox opening each was started under: one for another mailbox is let go of.)
-    gave_way: Vec<(Id, u64, Receiver<GraphResult>)>,
+    gave_way: Vec<(Id, u64, Option<crate::job_sign_in::StartedFor>, Receiver<GraphResult>)>,
     /// Accounts whose last check went wrong and said so: said once, until one gets through.
     failing: HashSet<Id>,
 }
@@ -150,12 +150,16 @@ impl MailApp {
             cancel.store(true, Ordering::Relaxed);
         }
         if let Some((account, _, _, opening, job)) = self.graph_rx.take() {
-            self.inbox_check.gave_way.push((account, opening, job));
+            // (What it signed in as goes with it: the next Graph job sets its own, #1556 review.)
+            self.graph_signer = None;
+            // (With the sign-in it was started with: its answer's tokens are kept only for that.)
+            let started = self.take_job_sign_in(crate::jobs::JobKind::Graph, account);
+            self.inbox_check.gave_way.push((account, opening, started, job));
             self.take_in_given_way();
         }
         self.graph_pieces = None;
         self.inbox_run = None;
-        self.graph_pieces_taken = 0;
+        (self.graph_pieces_taken, self.graph_answered) = (0, false);
         self.graph_problems.clear();
     }
 
@@ -210,18 +214,17 @@ impl MailApp {
         // A check every minute goes with the token it had a minute ago while that is still good,
         // as the calendar's job does: one request, not two.
         let access = if check {
-            self.graph_tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now() + 60)).map(|t| t.access.clone()).unwrap_or_default()
+            self.graph_tokens.get(&account).filter(|t| t.fresh_for(mailcraft_time::now(), 60)).map(|t| t.access.clone()).unwrap_or_default()
         } else {
-            String::new()
+            String::new().into()
         };
-        let cancel = if check { Arc::new(AtomicBool::new(false)) } else { self.services.sync_cancel.clone() };
         let (pieces, taken) = std::sync::mpsc::sync_channel(8);
-        let ask = GraphRequest {
+        let mut ask = GraphRequest {
             account: mailbox,
             oauth: self.effective_oauth(oauth),
-            refresh,
+            refresh: refresh.to_string(),
             // (A round's is renewed for the job, as the run's own is.)
-            access,
+            access: access.to_string(),
             outbox: Vec::new(),
             directory: false,
             calendar: None,
@@ -232,32 +235,37 @@ impl MailApp {
             favorites_scopes: false,
             mail: Some(mail),
             mail_pieces: Some(pieces),
-            cancel: cancel.clone(),
+            cancel: Default::default(),
             // A renewed sign-in that isn't the account's own (a shared mailbox's: its owner's)
             // stops the run before anything is read.
             signer: Some(owner.clone()),
             contacts: None,
         };
         let graph = self.services.graph.as_ref()?;
-        if !check {
-            self.services.sync_cancel.store(false, Ordering::Relaxed);
-        }
+        let cancel = if check { Arc::new(AtomicBool::new(false)) } else { self.services.sync_cancel.begin() };
+        ask.cancel = cancel.clone();
         let opening = self.session.openings();
         let job = graph(ask);
+        // (It only reads: what an earlier run left with is not this one's.)
+        self.left_with_changes.remove(&account);
         self.graph_pieces = Some(taken);
         self.graph_problems.clear();
-        self.graph_pieces_taken = 0;
+        (self.graph_pieces_taken, self.graph_answered) = (0, false);
         self.inbox_run = Some(account);
         if check {
             // Quiet: no row of Send/Receive Progress, no word in the status line.
             (self.inbox_check.running, self.inbox_check.cancel) = (Some(account), Some(cancel));
             self.graph_rx = Some((account, true, false, opening, job));
+            self.graph_signer = self.signer(account);
+            self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
             return Some(json!({"started": true, "account": account, "graph": true, "inbox": true, "check": true}));
         }
         // (No run of its own to call off for something made here: the round's runs do that.)
         self.sync_run = None;
         self.session.sync_progress.phase(account, mailcraft_model::sync::SyncPhase::Inbox);
         self.graph_rx = Some((account, quiet, false, opening, job));
+        self.graph_signer = self.signer(account);
+        self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Some(json!({"started": true, "account": account, "graph": true, "inbox": true}))
     }
@@ -265,14 +273,16 @@ impl MailApp {
     /// The answers of checks that gave way, as they come: their sign-in is kept, nothing else.
     fn take_in_given_way(&mut self) {
         let mut waiting = Vec::new();
-        for (account, opening, job) in std::mem::take(&mut self.inbox_check.gave_way) {
+        for (account, opening, started, job) in std::mem::take(&mut self.inbox_check.gave_way) {
             if opening != self.session.openings() {
                 log::info!("inbox check: its answer is for a mailbox that is no longer open; let go of");
                 continue;
             }
             match job.try_recv() {
-                Ok(result) => self.keep_inbox_tokens(account, &result),
-                Err(TryRecvError::Empty) => waiting.push((account, opening, job)),
+                // (Only for the sign-in it was started with, GHSA-m8gv-9w82-whgj.)
+                Ok(result) if self.sign_in_still(started.as_ref(), account) => self.keep_inbox_tokens(account, &result),
+                Ok(_) => log::info!("inbox check, account {account}: the sign-in changed while it ran; its tokens are let go of"),
+                Err(TryRecvError::Empty) => waiting.push((account, opening, started, job)),
                 Err(TryRecvError::Disconnected) => {}
             }
         }
@@ -305,12 +315,26 @@ impl MailApp {
     /// The Inbox pass's job came back (its pieces are in already): keep the tokens it got and
     /// let the account wait for the rest of its run. Whatever went wrong is the run's to meet
     /// again, and to ask about.
-    pub(crate) fn finish_inbox_pass(&mut self, account: Id, result: GraphResult) {
+    /// `answered`: Graph answered the pass
+    /// ([`GraphMailResult::answered`](mailcraft_model::sync::GraphMailResult::answered)); `signer`:
+    /// who the account signed in as when it started ([`MailApp::signer`]).
+    pub(crate) fn finish_inbox_pass(&mut self, account: Id, result: GraphResult, answered: bool, signer: Option<&str>) {
         // (Its last piece let go of what the account had, unless the job ended without it.)
         self.session.end_run_unfinished(account);
         let check = self.inbox_check.running.take() == Some(account);
         self.inbox_check.cancel = None;
         self.keep_inbox_tokens(account, &result);
+        // A sign-in turned down in it is said as a whole run's is (#1556), the quiet check's too:
+        // the round may end before another run of the account's says it. (A permission still to
+        // be given is no sign-in that ran out.)
+        // An answer of Graph's with no refusal on its way is a sign-in that went through, as a whole
+        // run's is; a failed or called-off check says nothing of it. Either only for the
+        // sign-in the pass started with (an address edited meanwhile is another's).
+        if result.sign_in_refused && !result.consent_needed {
+            self.note_sign_in_needed_as(account, signer, true);
+        } else if answered && !result.consent_needed {
+            self.note_sign_in_needed_as(account, signer, false);
+        }
         let problems: Vec<String> = std::mem::take(&mut self.graph_problems).into_iter().chain(result.errors).collect();
         if check && problems.is_empty() {
             self.inbox_check.failing.remove(&account);

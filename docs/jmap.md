@@ -1,6 +1,6 @@
 # JMAP accounts
 
-> **Last reviewed:** 2026-10-28 · **Last updated:** 2026-11-25 · **Change:** minor
+> **Last reviewed:** 2026-10-28 · **Last updated:** 2026-12-13 · **Change:** minor
 
 A JMAP account is one whose server speaks JMAP (RFC 8620 and RFC 8621) over HTTPS. MailCraft reads
 such an account in the desktop app and in the browser build, takes what you change in its mail up
@@ -18,11 +18,92 @@ to its server, and sends mail through it. The command line has no way to reach a
 - **A message comes whole** when you open it, before Reply, Reply All, Forward, saving it or one of
   its attachments, and in the background for the Inbox's forty newest (one larger than 10 MB waits
   until it is opened).
+- **A server that stores every message encrypted** (#1520) says so in its session, with the
+  capability `urn:mailcraft:params:jmap:encrypted-bodies` and the list of the properties it serves
+  of a message (`emailProperties`). It is asked for those alone: who a message is from and to, its
+  subject, dates, size and marks. (A list that can't be used, or one without the id, the blob, the
+  mailboxes, the marks, the size or the arrival date, stands for `id`, `blobId`, `threadId`,
+  `mailboxIds`, `keywords`, `size`, `receivedAt`, `sentAt`, `subject`, `from`, `to`, `messageId` and
+  `references`.) The rest is in the message, which comes down whole as any other does and is opened
+  as any Encrypted message is: in the desktop app, when you open it, with a key GnuPG has on
+  this computer. Then the list shows its first words and its paperclip, and the message its Cc; all
+  of that is in memory only and goes when the app closes, or sooner when many others are opened
+  after it. Until then its row says neither. With no key at hand the message says that it
+  can't be opened and why, and stays as it is; the browser build has no keys, so there the bar above
+  every such message says so. What the server listed stays, also where the header
+  of the encrypted message says less or something else (raw `headers` it may list too are read only for
+  a field it doesn't list). Only a list of recipients or a subject too long to be kept whole is gone on
+  with from that header, when the header begins with it; a rule on it then does nothing, as for what isn't listed. A sender listed by name without an address stays
+  so: the header's address isn't put to the name, and isn't known to a rule. What the server doesn't list is shown as that
+  header has it, and isn't taken for known.
+  - **A reply goes to who the server lists.** A Cc or a Reply-To known only from inside the
+    encryption is not put into a reply, as a draft is saved and an agent may read it: the window the
+    reply is written in says that people were left out, without naming them, while the message has
+    been open in this run of the app, and no longer once they were all added. (A draft closed and
+    opened again doesn't say it. Nor can it be said of a message that couldn't be opened, with no key at hand or in the browser build: who its Cc
+    names isn't known then.)
+  - **What the server can't say is never taken for "no".** Whether such a message has files, what its
+    text and header say, whether it is a meeting request or an automatic reply, its sensitivity and who
+    its Cc names are not known, downloaded or not. A rule with a condition or an exception on an
+    attachment, on words in the body, on a header, on a meeting request, on an automatic reply or on
+    sensitivity does nothing to these messages. The same goes for "sent only to me", "my name is in the
+    Cc box" and "in the To or Cc box", and for people or words in the recipients unless the To has them;
+    and for importance, unless it is known to be high or low. A sender, a To or a subject that such a server
+    doesn't list, or lists as nothing at all (`null`), isn't known either, whatever the header of the encrypted
+    message says, so a rule on it does nothing; a To or a Cc listed as nobody (an empty list) is known, and
+    with a Cc it does list the rules on the Cc work. (Words in the subject or the body are
+    found in the subject; as an exception, not finding them there settles nothing.) Rules on the sender,
+    the subject, the To alone ("not sent to me" too), the date and the size work; the size is that of the
+    encrypted message. A rule that can't be decided doesn't stop the rules after it either, though it
+    says "stop processing more rules": they run as if it didn't apply, but copy or move nothing into
+    another account. Elsewhere that ends when the message is downloaded; here it lasts, for a rule on
+    the text or on attachments say. (A message such a server hands over unencrypted says itself what it has, once it
+    is downloaded, and rules go by that.)
+  - **A search** runs on this computer, as it does for every JMAP account, and finds such a message by
+    what the server lists of it, not by its encrypted text. So a search for what doesn't have a word
+    (`-word`) finds it unless what is listed has the word, though its text may. Neither `hasattachment:yes` nor
+    `-hasattachment:yes` finds it, the list's filter for attachments leaves it out, and Arrange By
+    Attachments puts it with the messages that show none.
+  - **Its pictures on the web come through the server** (#1524), when the capability names where
+    (`imageProxyUrl`, an address template with `{url}`), so that a sender never sees your internet
+    address. You still ask for them as for any message's; then each is asked of that address with the
+    account's password or token in the `Authorization` field, never in the address, and checked like any
+    other picture (8 MB at the most, and a picture by its own bytes). The address must be an `https://` one
+    at the session's own server, port included. **Nothing is ever downloaded past the server**: when it is busy,
+    fails, sends the request on elsewhere or names an address that can't be used, while you aren't signed in
+    (after a restart too, until the password or token is typed), and when the session can't be read, the
+    picture stays a placeholder that says why, with Try again. Only when the session names no such address does the desktop app download the picture
+    itself, as for any account; the browser build can't. The account a message is in now decides: one you
+    move or copy to another account, or save and open from a file, has its pictures downloaded as that account's
+    are, and one you move into such an account has them come through its server. The pictures of a reply's
+    or a forward's original go the way the original's do, whichever account you write from. A picture kept on this
+    computer from before, for whatever account, is shown without asking anyone. In the browser build the
+    window decodes the bytes itself, so no `blob:` address is made.
+    **MailCraft learns that a server does this from a Send/Receive that reaches it**, and goes by the last one:
+    until the first one that says so (an account just added, a server that begins to do it, a mailbox file from
+    before MailCraft knew of it), the pictures you ask for in that account are downloaded directly, as in
+    any JMAP account, and their senders' servers see your internet address. Asking every JMAP server before each
+    picture would leave an ordinary account without pictures whenever it isn't signed in. What was learnt stays through an
+    undo and a redo, and a server that can't be reached changes nothing. An account whose session address you change
+    (which you can until its mail is here) is a new account in this: its pictures are downloaded directly until
+    the new server's first Send/Receive says otherwise, unless the old server already had them come through it.
+    A password or token the server turns down **when the session is read** for a picture is turned down for the
+    account, as in a Send/Receive: it is forgotten, you are told, and no more pictures are asked for with it until you
+    sign in again with Send/Receive (the few already on their way finish). A 401 **to the picture's own request**
+    (or a 403 whose problem details say 401) holds only that account's pictures: you stay signed in, mail comes and goes
+    as before, and no more pictures are asked for with that password or token until you give another or the
+    next Send/Receive with it has gone well; then Try again loads them. An account whose server says it is busy (429 or
+    503) has no more of them asked for until the time it names has passed, an hour at the most, a minute when it
+    names none (in the browser build also when it names a date and not a number of seconds); other accounts, also at the
+    same server, go on.
+    **A server that offers this must not pass on the 401, 403, 429 or 503 of a picture's own host** as its own answer:
+    they would be about somebody else's server, and the sender chooses it. One that does has the account's pictures held as
+    above, and nothing else of the account; a plain 403 fails that one picture. 502 or 404 says what is meant.
 - **What the server changes comes down**: new mail, read marks, flags, answered and forwarded marks,
   and mail gone from a mailbox small enough to be read whole in a run (no more messages than
   Messages to download per folder, nor than the server takes in one request).
-- **New mail the moment the server has it** (#1522), in the browser build: while the page is open and
-  Send/Receive runs by itself, an account whose server offers push (an `eventSourceUrl` in its session, RFC 8620
+- **New mail the moment the server has it** (#1522 in the browser build, #2405 in the desktop app):
+  while the page or the window is open and Send/Receive runs by itself, an account whose server offers push (an `eventSourceUrl` in its session, RFC 8620
   §7.3) keeps one request to that address open, and hears there what changes: its mailboxes, mail
   delivered, its address books and contacts. When the server says something changed, the account's
   Send/Receive is queued quietly, once, as a change made here is; it brings the mail the way it
@@ -44,8 +125,10 @@ to its server, and sends mail through it. The command line has no way to reach a
   before the first opening does that count as turned down. Without push, or while it is left
   alone, the timer reads the account as before. It is the same rule as for an IMAP account's IDLE: only with the password
   or token in memory (or held by the page), never while Send/Receive is off or you work offline, and
-  stopped when the account changes, is removed or another mailbox is opened. The desktop app has no
-  push for JMAP accounts.
+  stopped when the account changes, is removed or another mailbox is opened. The desktop app keeps the
+  request open over its own connection (TLS checked by the system, the password or token in the
+  request's header, never in its address, no redirect followed), on a thread of the account's own, and
+  a stop is heard within a fraction of a second.
 
 - **What you change goes up** (#1074): a read mark, a flag, the answered and forwarded marks, a
   move between two of the server's mailboxes (Delete is a move into its Deleted Items) and a
@@ -73,7 +156,7 @@ to its server, and sends mail through it. The command line has no way to reach a
   the next Send/Receive, which starts by itself a few seconds after Send; Send asks for the
   password or token when it isn't at hand. The server itself sends it (JMAP submission, RFC 8621):
   the message is uploaded, filed in the server's Sent mailbox (in Drafts where it has none) and
-  submitted, as the identity the server has for the account's address. Who is named in Bcc is told
+  submitted, as the identity the server has for its From address. Who is named in Bcc is told
   to the server as recipients only; the message names none of them. A message the server refuses
   is held in the Outbox with the reason, and so is one whose answer was lost, which may have gone:
   neither is sent again by itself. The copy is filed in Sent (or Drafts) marked as a draft before
@@ -81,19 +164,34 @@ to its server, and sends mail through it. The command line has no way to reach a
   longer marked as a draft went, and one still marked may have gone too (the mark stays when the
   server sends it and then fails to change the copy), and the message held says so. A server that
   offers no submission, or has no identity for the
-  account's address, sends nothing: the message is held and says so. Only Send sends: a message
+  message's From address, sends nothing: the message is held and says so. Only Send sends: a message
   moved into the account's Outbox (a draft, or mail only this computer has) is held there until
   Send Again, and a copy doesn't go into it. A message that was never dated is dated before its
   first try and keeps that date, and what is read or flagged here is not in the message, so that a
   try after one that ended early uploads the same message; a copy the server has from that earlier
   try is sent instead, and filed in Sent as well wherever else it lies (moved into Sent on a server
   that keeps an email in one mailbox).
-  The identity is the one the server has for the account's own address, or failing that one for
-  its whole domain (`*@domain`); an alias the server keeps an identity of its own for is not used,
-  so a message written from that alias is refused by the server (`forbiddenFrom`) and held. The
+  The identity is the one the server has for the message's From address, or failing that one for
+  its whole domain (`*@domain`), the first the server lists (#2377). The
   copy in Sent names no Bcc recipients either, and once the server has the message this
   computer's own copy is let go of, so after sending nothing here records who got a blind copy
   (an IMAP account's copy in Sent keeps them).
+- **The addresses the account sends from are the server's** (#2377): its identities (RFC 8621
+  §6), each with the name the server gives it, are offered in From under the account's own
+  address, as an IMAP account's other addresses are, and a reply is from the address the original
+  was sent to. With each Send/Receive that reads every mailbox, the account asks what changed
+  since the state it kept (`Identity/changes`), and reads the whole list (`Identity/get`) only
+  when there is no state yet, when something changed, or when the server can't say what did
+  (`cannotCalculateChanges`); the Outbox goes with that answer. The account's own address, one for a whole domain (`*@domain`) and
+  one that is no address are left out; 50 at most, and Account Settings says so when there are
+  that many. A list that could not be read leaves the one kept as it was, with a line and a
+  Send/Receive that is not whole; one that was read but can't be taken (nothing usable in it, or
+  more than 1,000 identities) leaves it as it was too, noted in the log only, so that the
+  Send/Receive stays whole and what was deleted or moved on the server is still swept here. They
+  are not typed in: Account Settings › Your other addresses (aliases) shows them, read only, and
+  they have no signature of their own. Each counts as the owner's own, as an IMAP account's
+  aliases do (#1313): a reply is from the one the original was sent to, and Reply All leaves them
+  out.
 - **Contacts are kept in step both ways** (#1068, #1076), when the server offers JMAP for
   Contacts (RFC 9610): with each Send/Receive, after the mail. Every address book the account may
   read is a contacts folder in People (its default one is the account's main Contacts), and so is
@@ -102,7 +200,10 @@ to its server, and sends mail through it. The command line has no way to reach a
   changed since, and whole again when the server can't say. A contact you make, change or delete in
   one of them goes up with the next run: only the fields you changed are written, each worked out
   from the card as the server has it then, so what the card holds and MailCraft doesn't show (instant
-  messaging addresses, a title in a name, an entry's preference) stays. A change made on both sides
+  messaging addresses, a title in a name, an entry's preference) stays. The order you give its numbers
+  and addresses is kept on the card too, as each entry's preference where the card doesn't read in that
+  order by itself (#3041); an order another device gave it stays unless you changed it here too. A change
+  made on both sides
   keeps yours for the fields you changed and the server's for the rest. A change the server refuses
   is put back to how the server has it and said once; one it can't take now (busy, failing) is tried
   again later. A contact deleted from one folder leaves only that address book: the server deletes
@@ -294,14 +395,31 @@ File › Open, and give the token when Send/Receive asks.
 - Push: `mailcraft_jmap::push` holds what a watch decides (the request, the event stream read by an
   I/O-free parser of its format, what a StateChange and a ping say, when to open it again) and runs
   over a host that does the I/O; the window starts and stops watches by the IDLE watch's rules
-  (`Services::jmap_push`, `crates/ui-egui/src/idle_watch.rs`); the browser build is the host
-  (`apps/mailcraft-web/src/push.rs`), reading the stream with `fetch` a chunk at a time.
+  (`Services::jmap_push`, `crates/ui-egui/src/idle_watch.rs`); the browser build is a host
+  (`apps/mailcraft-web/src/push.rs`), reading the stream with `fetch` a chunk at a time, and the
+  desktop app is another (`apps/mailcraft/src/jmap_push.rs`), one thread an account, reading it with
+  `mailcraft_net::https::listen`: the head of the answer held to a deadline, the body read a chunk at
+  a time with no limit but its silences, and stopped from outside.
 
 ## Revision history
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-13 | minor | #1524: pictures on the web in the messages of a server that stores them encrypted come through its `imageProxyUrl`; a failure is a placeholder, never a direct download |
+| 2026-12-13 | minor | #1520: a server that stores every message encrypted is asked only for the properties it lists; the first words, the paperclip and the Cc of a message come from what it opened to, in memory; a rule, or a search for attachments, never takes what the server can't say for "none" (a search for what lacks a word goes by what is listed); what the server lists never gives way to the header of the encrypted message, and a sender, a To or a subject it doesn't list is known to no rule; and a reply says when it left out people named only inside the encryption |
+| 2026-12-09 | minor | #2405: the desktop app listens to a JMAP account's event source too, as the browser build does: new mail starts the account's Send/Receive the moment the server has it |
+| 2026-12-06 | patch | #1522: an account whose session turns the password or token down while push listens is treated as a turned-down Send/Receive: the password or token is forgotten, the owner is told, and the next Send/Receive asks for it again |
+| 2026-12-06 | patch | #1072: a whole series answered here gives way to the server's occurrences, so its dates outside the stretch no longer show |
+| 2026-12-06 | patch | #1072: an invitation to one occurrence of a series is about the occurrence the server says the series has at that time, and of two on that day it can't tell apart, about neither |
+| 2026-12-06 | patch | #1072: a meeting answered before the server's calendar showed it shows once when the server's copy comes, which takes the place of the copy made here |
+| 2026-12-05 | patch | #1522: a page that hands over no password or token once the event stream has been open counts as no push, not as turned down |
+| 2026-12-05 | patch | #1522: the wait before the event stream is opened again is said to be five minutes at most, also when the stream asks for longer |
+| 2026-12-03 | patch | #1522: an event source that alone turns the password or token down, while the session takes it, counts as no push: the account is left alone for a day and its timer goes on, instead of waiting for the owner |
+| 2026-12-01 | patch | #1522: a Send/Receive follows every opening of the event stream, the first too; a change heard while it still waits its turn queues nothing more; an account whose password or token is turned down waits for the owner's Send/Receive |
+| 2026-12-01 | minor | Calendars read over JMAP for Calendars, read only (#1072) |
+| 2026-11-28 | minor | #1522: new mail the moment the server has it in the browser build, through the event source read with `fetch` and the credential in the `Authorization` field; what the server has to allow for the stream |
 | 2026-11-25 | minor | Contacts kept in step both ways over JMAP for Contacts (#1068, #1076) |
+| 2026-11-20 | minor | #1014: the desktop app reads JMAP accounts too, takes changes up and sends mail, over HTTPS on a thread of its own: what it keeps of the credential, the redirects it follows and the certificate it takes; trying it against the stand-in |
 | 2026-11-14 | patch | #1074: which identity a message is sent as (not an alias with an identity of its own), and that who got a blind copy isn't kept after sending |
 | 2026-11-13 | patch | #1074 part 2: a copy still marked as a draft may have gone too, and it may be in Drafts; what is read or flagged here is not in the message sent; a copy is moved into Sent on a server that keeps an email in one mailbox |
 | 2026-11-13 | patch | #1074 part 2: a message whose answer was lost says to look in Sent for a copy no longer marked as a draft, since a copy is there either way |

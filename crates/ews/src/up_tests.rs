@@ -193,6 +193,108 @@ fn moves_into_one_folder_go_up_in_one_request_and_each_is_answered() {
     assert_eq!(state.items.iter().filter(|item| item.folder == archive).count(), 2);
 }
 
+/// A big move is told of while it goes on: a program closed in the middle of it knows the new ids
+/// of what was moved so far, and a run called off stops with nothing moved that it hasn't told.
+#[test]
+fn a_big_move_is_told_of_as_it_goes() {
+    let standin = StandIn::new();
+    let ids: Vec<String> = (0..600).map(|n| mail(&standin, &format!("Mail {n}"))).collect();
+    let archive = standin.state().add_folder("Archive");
+    let changes: Vec<MessageChange> =
+        ids.iter().zip(1..).map(|(id, message)| MessageChange::Move { message, id: id.clone(), to: archive.clone(), to_folder: None }).collect();
+    let request = EwsMailRequest { messages: changes, push_only: true, ..base() };
+    let cancel = AtomicBool::new(false);
+    let mut told = Vec::new();
+    block_on(sync_mail(&client(), &standin, &request, &cancel, &mut |_| true, &mut |piece: EwsMailResult| {
+        told.extend(piece.messages.into_iter().map(|done| match done.outcome {
+            MessageOutcome::Done { id, .. } => id,
+            other => panic!("{other:?}"),
+        }));
+        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    }))
+    .unwrap();
+    let moved: Vec<String> = standin.state().items.iter().filter(|i| i.folder == archive).map(|i| i.id.clone()).collect();
+    assert!((250..600).contains(&told.len()), "{} told of", told.len());
+    assert_eq!(told.iter().collect::<std::collections::BTreeSet<_>>(), moved.iter().collect());
+}
+
+/// A draft or a message with big files can take long to go up: what was done before it is known
+/// here by then, and a message that was sent isn't held as one that may have been.
+#[test]
+fn what_was_done_is_told_of_before_the_next_draft_or_message_goes_up() {
+    let standin = StandIn::new();
+    let archive = standin.state().add_folder("Archive");
+    let ids = [mail(&standin, "One"), mail(&standin, "Two")];
+    let messages = ids.iter().zip(1..).map(|(id, message)| MessageChange::Move { message, id: id.clone(), to: archive.clone(), to_folder: None });
+    let send = |id| SendUp { message: id, mime: Some(message("zoe@example.org", "")), ..Default::default() };
+    let request = EwsMailRequest {
+        messages: messages.collect(),
+        drafts: vec![draft("mark-1", "Hello"), draft("mark-2", "Hello again")],
+        sends: vec![send(3), send(4)],
+        push_only: true,
+        ..base()
+    };
+    let in_folder = |name: &str| {
+        let state = standin.state();
+        let folder = state.folder_id(name).unwrap();
+        state.items.iter().filter(|i| i.folder == folder).count()
+    };
+    let (mut told, mut steps) = ((0, 0, 0), Vec::new());
+    block_on(sync_mail(&client(), &standin, &request, &AtomicBool::new(false), &mut |_| true, &mut |piece: EwsMailResult| {
+        told = (told.0 + piece.messages.len(), told.1 + piece.drafts.len(), told.2 + piece.sent.len());
+        assert_eq!((told.1, told.2), (in_folder("drafts"), in_folder("sentitems")), "nothing went up that isn't told of");
+        steps.push(told);
+    }))
+    .unwrap();
+    steps.dedup();
+    assert_eq!(steps, [(2, 0, 0), (2, 1, 0), (2, 2, 0), (2, 2, 1), (2, 2, 2)]);
+}
+
+/// A message that went is told of before anything that is done after it: taking its draft away
+/// (found by its marker or not), and looking for clear copies. The draft is told of as left with
+/// it, and then as deleted, so that one the run doesn't get to is deleted by the next.
+#[test]
+fn a_message_that_went_is_told_of_before_its_draft_is_taken_away() {
+    for case in ["saved", "unknown", "clear copies"] {
+        let standin = StandIn::new();
+        let (send, clear_copies, left) = match case {
+            "saved" => {
+                let send = saved_draft_to_send(&standin);
+                let id = send.draft.as_ref().unwrap().id.clone();
+                (send, Vec::new(), id)
+            }
+            "unknown" => (draft_made_but_unknown(&standin), Vec::new(), mailcraft_model::sync::marker_id("mark-9")),
+            _ => {
+                run(&standin, &EwsMailRequest { drafts: vec![draft("mark-7", "Hello")], ..base() });
+                let send = SendUp { message: 5, mime: Some(message("zoe@example.org", "")), ..Default::default() };
+                (send, vec!["mark-7".to_string()], String::new())
+            }
+        };
+        let request = EwsMailRequest { sends: vec![send], clear_copies, push_only: true, ..base() };
+        let drafts = || {
+            let state = standin.state();
+            let folder = state.folder_id("drafts").unwrap();
+            state.items.iter().filter(|i| i.folder == folder).count()
+        };
+        let (mut told, mut deleted) = (Vec::new(), Vec::new());
+        block_on(sync_mail(&client(), &standin, &request, &AtomicBool::new(false), &mut |_| true, &mut |piece: EwsMailResult| {
+            if !piece.sent.is_empty() {
+                assert_eq!((drafts(), piece.cleared.len()), (1, 0), "{case}");
+            }
+            told.extend(piece.sent);
+            deleted.extend(piece.messages);
+        }))
+        .unwrap();
+        assert_eq!((told.len(), &told[0].outcome, &told[0].draft_left), (1, &SendOutcome::Sent, &left), "{case}");
+        assert_eq!(
+            deleted.iter().map(|d| d.change.id().to_string()).collect::<Vec<_>>(),
+            Vec::from_iter(Some(left).filter(|l| !l.is_empty())),
+            "{case}"
+        );
+        assert_eq!(drafts(), 0, "{case}");
+    }
+}
+
 #[test]
 fn moves_into_different_folders_are_asked_one_by_one() {
     let standin = StandIn::new();
@@ -219,6 +321,23 @@ fn a_delete_for_good_is_a_soft_delete_and_never_a_hard_one() {
     assert!(standin.state().item(&id).is_none());
     // Gone already: nothing to do.
     let again = run(&standin, &EwsMailRequest { messages: vec![MessageChange::Delete { id }], ..base() });
+    assert!(matches!(done(&again, 0), MessageOutcome::Gone));
+}
+
+/// #2964 review: the copy of a message moved out of the account goes, recoverably.
+#[test]
+fn the_original_of_a_message_moved_out_is_deleted_softly() {
+    let standin = StandIn::new();
+    let id = mail(&standin, "Budget");
+    let out = MessageChange::MovedOut { message: 7, id: id.clone() };
+    let result = run(&standin, &EwsMailRequest { messages: vec![out.clone()], ..base() });
+    // (One answer, for that change: the message is let go of by it.)
+    assert_eq!(result.messages.iter().map(|d| &d.change).collect::<Vec<_>>(), [&out]);
+    assert!(matches!(done(&result, 0), MessageOutcome::Done { .. }));
+    assert_eq!(standin.state().deletes, ["SoftDelete"]);
+    assert!(standin.state().item(&id).is_none());
+    let again = run(&standin, &EwsMailRequest { messages: vec![out.clone()], ..base() });
+    assert_eq!(again.messages.iter().map(|d| &d.change).collect::<Vec<_>>(), [&out]);
     assert!(matches!(done(&again, 0), MessageOutcome::Gone));
 }
 
@@ -513,7 +632,7 @@ fn folders_are_made_renamed_moved_and_deleted_softly() {
     assert!(matches!(&again.changes[0].outcome, ChangeOutcome::Refused { why } if why.contains("already")));
     let changes = vec![
         FolderChange::Rename { folder: 10, id: projects.id.clone(), name: "Work".into() },
-        FolderChange::Move { folder: 11, id: apollo.id.clone(), parent: String::new() },
+        FolderChange::Move { folder: 11, id: apollo.id.clone(), name: String::new(), parent: String::new() },
         FolderChange::Delete { id: apollo.id.clone(), shown: Default::default() },
         FolderChange::Delete { id: apollo.id.clone(), shown: Default::default() },
     ];
@@ -543,7 +662,8 @@ fn a_special_folder_the_server_wont_move_is_said_to_be_its_own() {
     let standin = StandIn::new();
     let junk = standin.state().folder_id("junkemail").unwrap();
     let deleted = standin.state().folder_id("deleteditems").unwrap();
-    let result = run(&standin, &EwsMailRequest { changes: vec![FolderChange::Move { folder: 9, id: junk, parent: deleted }], ..base() });
+    let result =
+        run(&standin, &EwsMailRequest { changes: vec![FolderChange::Move { folder: 9, id: junk, name: String::new(), parent: deleted }], ..base() });
     assert!(matches!(&result.changes[0].outcome, ChangeOutcome::OwnFolder { why } if why.contains("moved")), "{:?}", result.changes);
 }
 
@@ -705,7 +825,8 @@ fn message(to: &str, bcc: &str) -> Box<Message> {
 #[test]
 fn a_message_never_saved_goes_as_mime_with_its_bcc_and_a_copy_is_filed_in_sent_items() {
     let standin = StandIn::new();
-    let send = SendUp { message: 3, draft: None, mime: Some(message("zoe@example.org", "kit@example.org")), discard: String::new() };
+    let send =
+        SendUp { message: 3, draft: None, mime: Some(message("zoe@example.org", "kit@example.org")), discard: String::new(), ..Default::default() };
     let result = run(&standin, &EwsMailRequest { sends: vec![send], ..base() });
     assert_eq!(result.sent[0].outcome, SendOutcome::Sent);
     let state = standin.state();
@@ -719,8 +840,14 @@ fn a_message_never_saved_goes_as_mime_with_its_bcc_and_a_copy_is_filed_in_sent_i
 fn a_message_that_cannot_go_is_held_with_why() {
     let standin = StandIn::new();
     let sends = vec![
-        SendUp { message: 1, draft: None, mime: Some(message("not an address", "")), discard: String::new() },
-        SendUp { message: 2, draft: None, mime: Some(Box::new(Message { to: vec![], ..*message("a@example.org", "") })), discard: String::new() },
+        SendUp { message: 1, draft: None, mime: Some(message("not an address", "")), discard: String::new(), ..Default::default() },
+        SendUp {
+            message: 2,
+            draft: None,
+            mime: Some(Box::new(Message { to: vec![], ..*message("a@example.org", "") })),
+            discard: String::new(),
+            ..Default::default()
+        },
     ];
     let result = run(&standin, &EwsMailRequest { sends, ..base() });
     assert!(matches!(&result.sent[0].outcome, SendOutcome::Held { lost: false, why } if !why.is_empty()));
@@ -739,6 +866,7 @@ fn saved_draft_to_send(standin: &StandIn) -> SendUp {
         draft: Some(DraftUp { id, ..draft("mark-4", "Hello") }),
         mime: Some(message("zoe@example.org", "kit@example.org")),
         discard: String::new(),
+        ..Default::default()
     }
 }
 
@@ -748,7 +876,7 @@ fn a_saved_draft_is_sent_once_as_its_mime_with_one_copy_in_sent_items_and_no_dra
     let send = saved_draft_to_send(&standin);
     let result = run(&standin, &EwsMailRequest { sends: vec![send], ..base() });
     assert_eq!(result.sent[0].outcome, SendOutcome::Sent);
-    assert!(result.sent[0].draft_left.is_empty());
+    assert!(matches!(done(&result, 0), MessageOutcome::Done { .. }), "its draft is deleted");
     let state = standin.state();
     assert_eq!(state.outgoing.len(), 1);
     let out = String::from_utf8_lossy(&state.outgoing[0]).into_owned();
@@ -769,7 +897,13 @@ fn draft_made_but_unknown(standin: &StandIn) -> SendUp {
     let drafts = state.folder_id("drafts").unwrap();
     assert_eq!(state.items.iter().filter(|i| i.folder == drafts).count(), 1, "but it is there");
     drop(state);
-    SendUp { message: 5, draft: Some(draft("mark-9", "Hello")), mime: Some(message("zoe@example.org", "kit@example.org")), discard: String::new() }
+    SendUp {
+        message: 5,
+        draft: Some(draft("mark-9", "Hello")),
+        mime: Some(message("zoe@example.org", "kit@example.org")),
+        discard: String::new(),
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -778,7 +912,7 @@ fn a_draft_whose_make_was_lost_is_found_by_its_marker_and_taken_away_after_the_s
     let send = draft_made_but_unknown(&standin);
     let result = run(&standin, &EwsMailRequest { sends: vec![send], ..base() });
     assert_eq!(result.sent[0].outcome, SendOutcome::Sent);
-    assert!(result.sent[0].draft_left.is_empty());
+    assert!(matches!(done(&result, 0), MessageOutcome::Done { .. }), "its draft is deleted");
     let state = standin.state();
     assert_eq!(state.outgoing.len(), 1);
     let (sent, drafts) = (state.folder_id("sentitems").unwrap(), state.folder_id("drafts").unwrap());
@@ -870,8 +1004,10 @@ impl HttpExchange for Refusing<'_> {
 #[test]
 fn a_send_whose_answer_was_lost_is_held_and_never_sent_twice() {
     {
-        let (operation, send) =
-            ("CreateItem", SendUp { message: 3, draft: None, mime: Some(message("zoe@example.org", "")), discard: String::new() });
+        let (operation, send) = (
+            "CreateItem",
+            SendUp { message: 3, draft: None, mime: Some(message("zoe@example.org", "")), discard: String::new(), ..Default::default() },
+        );
         let standin = StandIn::new();
         let losing = Losing { inner: &standin, operation, lost: Cell::new(1) };
         let (pieces, _) = run_with(&losing, &EwsMailRequest { sends: vec![send], ..base() });
@@ -943,7 +1079,9 @@ fn fault_answer(operation: &str, code: &str) -> HttpResponse {
 
 #[test]
 fn a_word_that_may_follow_the_send_holds_it_as_maybe_sent_and_only_a_refusal_before_it_does_not() {
-    let sends = || [("CreateItem", SendUp { message: 3, draft: None, mime: Some(message("zoe@example.org", "")), discard: String::new() })];
+    let sends = || {
+        [("CreateItem", SendUp { message: 3, draft: None, mime: Some(message("zoe@example.org", "")), discard: String::new(), ..Default::default() })]
+    };
     let may_have_gone = |answer: HttpResponse| {
         for (operation, send) in sends() {
             let standin = StandIn::new();
@@ -981,7 +1119,8 @@ fn a_word_that_may_follow_the_send_holds_it_as_maybe_sent_and_only_a_refusal_bef
 
 #[test]
 fn a_bare_503_to_a_send_is_lost_and_only_a_soap_busy_is_waited_out() {
-    let (operation, send) = ("CreateItem", SendUp { message: 3, draft: None, mime: Some(message("zoe@example.org", "")), discard: String::new() });
+    let (operation, send) =
+        ("CreateItem", SendUp { message: 3, draft: None, mime: Some(message("zoe@example.org", "")), discard: String::new(), ..Default::default() });
     let standin = StandIn::new();
     let replacing = Replacing { inner: &standin, operation, answer: HttpResponse::new(503, Vec::new()) };
     let (pieces, waits) = run_with(&replacing, &EwsMailRequest { sends: vec![send.clone()], ..base() });
@@ -996,6 +1135,77 @@ fn a_bare_503_to_a_send_is_lost_and_only_a_soap_busy_is_waited_out() {
     assert_eq!(waits, [1000]);
     assert!(pieces.iter().flat_map(|p| &p.sent).any(|d| d.outcome == SendOutcome::Sent));
     assert_eq!(standin.state().outgoing.len(), 1);
+}
+
+/// Turns the first `times` requests that send or make something away with `answer`, before the
+/// stand-in hears of them; the rest go through.
+struct TurningAway<'a> {
+    inner: &'a StandIn,
+    times: Cell<u32>,
+    answer: HttpResponse,
+}
+
+impl HttpExchange for TurningAway<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        let hit = !request.is_repeatable() && self.times.get() > 0;
+        if hit {
+            self.times.set(self.times.get() - 1);
+        }
+        std::future::ready(if hit { Ok(self.answer.clone()) } else { block_on(self.inner.exchange(request)).unwrap() })
+    }
+}
+
+#[test]
+fn a_send_turned_away_for_too_many_requests_never_may_have_been_sent() {
+    let send = || SendUp { message: 3, draft: None, mime: Some(message("zoe@example.org", "")), discard: String::new(), ..Default::default() };
+    // A 429, with nothing in it: waited out as the server asks, and the message goes once.
+    let busy = HttpResponse::new(429, Vec::new()).with_field("Retry-After", "7");
+    let standin = StandIn::new();
+    let turning = TurningAway { inner: &standin, times: Cell::new(1), answer: busy.clone() };
+    let (pieces, waits) = run_with(&turning, &EwsMailRequest { sends: vec![send()], ..base() });
+    assert_eq!(waits, [7_000]);
+    assert_eq!(pieces.iter().flat_map(|p| &p.sent).map(|d| d.outcome.clone()).collect::<Vec<_>>(), [SendOutcome::Sent]);
+    assert_eq!(standin.state().outgoing.len(), 1);
+    // For as long as the run waits: the message is not told of as held, and goes with the next.
+    let turning = TurningAway { inner: &standin, times: Cell::new(u32::MAX), answer: busy };
+    let (pieces, _) = run_with(&turning, &EwsMailRequest { sends: vec![send()], ..base() });
+    assert!(
+        pieces.iter().flat_map(|p| &p.sent).all(|d| d.outcome == SendOutcome::Waits),
+        "{:?}",
+        pieces.iter().flat_map(|p| &p.sent).collect::<Vec<_>>()
+    );
+    assert_eq!(standin.state().outgoing.len(), 1);
+    // Too many recipients: it wasn't sent, waiting won't change that, and why is said.
+    for code in ["ErrorExceededMaxRecipientLimit", "ErrorExceededMaxRecipientLimitBlock"] {
+        let standin = StandIn::new();
+        let refusing = Refusing { inner: &standin, operation: "CreateItem", code };
+        let (pieces, _) = run_with(&refusing, &EwsMailRequest { sends: vec![send()], ..base() });
+        let held: Vec<_> = pieces.iter().flat_map(|p| &p.sent).collect();
+        assert!(matches!(&held[0].outcome, SendOutcome::Held { lost: false, why } if !why.is_empty()), "{code}: {:?}", held[0].outcome);
+    }
+}
+
+/// A limit that passes by itself (so many requests at once, so many messages in a time): what is to
+/// go waits for a later run, each message told of as not in doubt, so that a restart meanwhile
+/// doesn't hold it. No other is tried on the same run, the mail is read all the same, and the
+/// message goes once.
+#[test]
+fn a_send_over_a_limit_that_passes_waits_and_goes_with_a_later_run() {
+    let send = |id| SendUp { message: id, draft: None, mime: Some(message("zoe@example.org", "")), discard: String::new(), ..Default::default() };
+    for code in ["ErrorExceededConnectionCount", "ErrorExceededMessageLimit", "ErrorSubmissionQuotaExceeded"] {
+        let standin = StandIn::new();
+        let turning = TurningAway { inner: &standin, times: Cell::new(1), answer: fault_answer("CreateItem", code) };
+        let (pieces, waits) = run_with(&turning, &EwsMailRequest { sends: vec![send(3), send(4)], ..base() });
+        let told: Vec<_> = pieces.iter().flat_map(|p| &p.sent).map(|d| (d.message, d.outcome.clone())).collect();
+        assert_eq!(told, [(3, SendOutcome::Waits), (4, SendOutcome::Waits)], "{code}");
+        assert_eq!((standin.state().outgoing.len(), waits.len()), (0, 0), "{code}: nothing more is tried in this run");
+        assert!(pieces.iter().flat_map(|p| &p.errors).any(|line| line.contains("takes no more messages")), "{code}: said");
+        assert!(pieces.last().is_some_and(|p| p.whole && p.busy_for.is_none()), "{code}: the mail is read");
+        // The next run asks again, and each goes once.
+        let (pieces, _) = run_with(&turning, &EwsMailRequest { sends: vec![send(3), send(4)], ..base() });
+        assert!(pieces.iter().flat_map(|p| &p.sent).all(|d| d.outcome == SendOutcome::Sent), "{code}");
+        assert_eq!(standin.state().outgoing.len(), 2, "{code}");
+    }
 }
 
 #[test]
@@ -1084,7 +1294,7 @@ fn a_message_sent_asks_for_a_delivery_receipt_on_the_item_that_goes() {
     let standin = StandIn::new();
     let mut going = message("zoe@example.org", "");
     going.delivery_receipt = true;
-    let send = SendUp { message: 4, draft: None, mime: Some(going), discard: String::new() };
+    let send = SendUp { message: 4, draft: None, mime: Some(going), discard: String::new(), ..Default::default() };
     let result = run(&standin, &EwsMailRequest { sends: vec![send], ..base() });
     assert_eq!(result.sent[0].outcome, SendOutcome::Sent);
     let state = standin.state();
@@ -1130,7 +1340,7 @@ fn encrypted_bcc(to: &[&str], bcc: &[&str]) -> Box<Message> {
 }
 
 fn bcc_send(message: Box<Message>) -> EwsMailRequest {
-    EwsMailRequest { sends: vec![SendUp { message: 3, draft: None, mime: Some(message), discard: String::new() }], ..base() }
+    EwsMailRequest { sends: vec![SendUp { message: 3, draft: None, mime: Some(message), discard: String::new(), ..Default::default() }], ..base() }
 }
 
 /// Answers a send that stops the run (the server busy, and nobody to wait for it) from the `after`th

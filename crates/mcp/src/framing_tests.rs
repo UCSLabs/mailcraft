@@ -154,6 +154,8 @@ fn fixture() -> Fixture {
             region: marked("region"),
             postal_code: marked("postalCode"),
             country: marked("country"),
+            key: marked("key"),
+            read_as: marked("readAs"),
         }],
         websites: vec![format!("https://example.org/{}", marked("website"))],
         notes: marked("notes"),
@@ -935,6 +937,8 @@ const WRITTEN_PARAMS: &[&str] = &[
     "clientId",
     "provider", // GOA provider identifier, checked by account.add.
     "tenant",
+    "scopes",
+    "baseScopes",
     "session",
     "remember",
     "showAs",
@@ -960,6 +964,9 @@ const WRITTEN_PARAMS: &[&str] = &[
     "failure",
     "removed",
     "unknown",
+    "copies",
+    // (`account.senderAddresses`: framed as every such answer is.)
+    "told",
     // `compose.sign`'s answer: the label of the key the account signs with (#30). The key itself
     // is chosen only in the window (`account.setSigning` is never an agent's).
     "key",

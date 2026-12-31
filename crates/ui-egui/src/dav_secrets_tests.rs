@@ -54,6 +54,7 @@ fn app() -> (MailApp, Id) {
         json!({"id": id, "calendarHomes": [format!("{A}/cal/")], "contactHomes": [format!("{B}/c/")], "separatePassword": true}),
     )
     .unwrap();
+    mailcraft_engine::cmd::dav_account::answer_sending(&mut a.session, id, Some(true), Some(true)).unwrap();
     a.dav_passwords.insert((id, A.into()), "one".into());
     a.dav_passwords.insert((id, B.into()), "two".into());
     (a, id)
@@ -73,7 +74,7 @@ fn a_password_is_held_for_its_origin_and_never_named_like_the_mail_password() {
 fn a_home_that_goes_takes_only_its_origins_password() {
     let (mut a, id) = app();
     a.execute("account.davSet", json!({"id": id, "contactHomes": []})).unwrap();
-    assert_eq!(a.dav_passwords.get(&(id, A.to_string())).map(String::as_str), Some("one"));
+    assert_eq!(a.dav_passwords.get(&(id, A.to_string())).map(|s| s.as_str()), Some("one"));
     assert!(!a.dav_passwords.contains_key(&(id, B.to_string())));
 }
 
@@ -154,7 +155,7 @@ fn a_read_that_was_out_when_the_key_was_dropped_does_not_bring_it_back() {
     a.secret_read = Some((a.session.openings(), receive));
     a.poll_secret_read();
     assert!(!a.secret_cache.contains_key(&old), "a name the settings no longer give is let go");
-    assert_eq!(a.secret_cache.get(&new).map(String::as_str), Some("fresh"));
+    assert_eq!(a.secret_cache.get(&new).map(|s| s.as_str()), Some("fresh"));
 }
 
 /// Waits for the threads forgetting entries, and takes in what they found.
@@ -192,12 +193,13 @@ fn the_window_thread_never_reads_the_store_to_forget() {
     store.set(&key, "one").unwrap();
     a.index_secret_key(key.clone());
     a.execute("account.davSet", json!({"id": id, "username": "grace"})).unwrap();
+    mailcraft_engine::cmd::dav_account::answer_sending(&mut a.session, id, Some(true), Some(true)).unwrap();
     settle(&mut a);
     assert!(store.0.get(&key).is_none() && !a.ui.remembered_keys.contains(&key));
 }
 
 #[test]
-fn undoing_a_server_change_forgets_the_new_servers_passwords_and_keeps_the_mail_ones() {
+fn a_server_changed_back_forgets_the_other_servers_passwords_and_keeps_the_mail_ones() {
     let (mut a, id, store) = with_store(false);
     a.passwords.insert(id, "mail".into());
     a.execute("account.davSet", json!({"id": id, "username": "grace"})).unwrap();
@@ -206,11 +208,12 @@ fn undoing_a_server_change_forgets_the_new_servers_passwords_and_keeps_the_mail_
     store.set(&grace, "two").unwrap();
     a.dav_passwords.insert((id, A.into()), "two".into());
     a.index_secret_key(grace.clone());
-    a.execute("edit.undo", json!({})).unwrap();
+    // (No step is undone past a change of server: what was read from it would stay behind.)
+    assert!(a.execute("edit.undo", json!({})).is_err());
+    a.execute("account.davSet", json!({"id": id, "username": ""})).unwrap();
     settle(&mut a);
-    assert_eq!(a.session.mailbox.account(id).unwrap().dav.as_ref().unwrap().username, "");
-    assert_eq!(a.passwords.get(&id).map(String::as_str), Some("mail"), "no reason to ask for the mail password again");
-    assert!(a.dav_passwords.is_empty() && store.get(&grace).is_none(), "the password for the server undone is forgotten");
+    assert_eq!(a.passwords.get(&id).map(|s| s.as_str()), Some("mail"), "no reason to ask for the mail password again");
+    assert!(a.dav_passwords.is_empty() && store.get(&grace).is_none(), "the password for the server left is forgotten");
 }
 
 #[test]

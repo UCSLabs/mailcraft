@@ -61,7 +61,7 @@ fn ctx(store: &Store, now_s: i64) -> Context<'_> {
 fn a_job_uses_the_sessions_token_while_it_is_good_and_else_renews_from_the_refresh_token() {
     let (s, account) = session();
     let store = Store::default();
-    let mut sr = SendReceive::new().graph_only();
+    let mut sr = SendReceive::new().own_kinds_only();
     // Nothing to sign in with: no job.
     assert!(sr.mail_access(&s, &ctx(&store, 1_000), account).is_none());
 
@@ -90,7 +90,7 @@ fn no_job_gets_a_token_offline_unconfirmed_or_for_an_account_the_phone_doesnt_ru
     let (mut s, account) = session();
     let store = Store::default();
     store.set(&secret_key("refresh", s.mailbox.account(account).unwrap()), "stored-refresh").unwrap();
-    let mut sr = SendReceive::new().graph_only();
+    let mut sr = SendReceive::new().own_kinds_only();
     s.prefs.offline = true;
     assert!(sr.mail_access(&s, &ctx(&store, 1_000), account).is_none(), "Work Offline");
     s.prefs.offline = false;
@@ -112,7 +112,8 @@ fn a_renewal_hands_back_its_tokens_and_says_why_none_came() {
             covers_favorites: false,
         })
     };
-    let (answer, renewal) = with_access_renewing(Access::Renew { oauth: oauth.clone(), refresh: "r1".into() }, &renew_ok, |t| t.to_string());
+    let (answer, renewal) =
+        with_access_renewing(Access::Renew { oauth: Box::new(oauth.clone()), refresh: "r1".into() }, &renew_ok, |t| t.to_string());
     assert_eq!(answer.as_deref(), Some("a2"));
     assert_eq!(renewal.tokens.as_ref().map(|t| t.refresh.as_str()), Some("r2"));
     // Nothing of a token in the `Debug` output.
@@ -120,11 +121,11 @@ fn a_renewal_hands_back_its_tokens_and_says_why_none_came() {
     assert!(!shown.contains("a2") && !shown.contains("r2") && !shown.contains("secret-token"), "{shown}");
 
     let consent = |_: &OAuth, _: &str| -> Result<GraphTokens, NetError> { Err(NetError::ConsentNeeded("no".into())) };
-    let (answer, renewal) = with_access_renewing(Access::Renew { oauth: oauth.clone(), refresh: "r1".into() }, &consent, |_| ());
+    let (answer, renewal) = with_access_renewing(Access::Renew { oauth: Box::new(oauth.clone()), refresh: "r1".into() }, &consent, |_| ());
     assert!(answer.is_none() && renewal.consent_needed && renewal.tokens.is_none());
 
     let failing = |_: &OAuth, _: &str| -> Result<GraphTokens, NetError> { Err(NetError::Config("nope".into())) };
-    let (answer, renewal) = with_access_renewing(Access::Renew { oauth, refresh: "r1".into() }, &failing, |_| ());
+    let (answer, renewal) = with_access_renewing(Access::Renew { oauth: Box::new(oauth), refresh: "r1".into() }, &failing, |_| ());
     assert!(answer.is_none() && renewal.error.is_some() && !renewal.sign_in_refused);
 
     // A token held is used without asking anybody.

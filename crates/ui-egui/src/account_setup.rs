@@ -21,6 +21,7 @@
 
 mod exchange;
 mod help;
+mod oauth_settings;
 mod senders;
 
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -47,6 +48,9 @@ pub(crate) use help::Help;
 pub const WIDTH: f32 = 520.0;
 /// The most characters an address, a name or a user name takes.
 const LINE: usize = 254;
+/// Longest Always Cc line: the addresses it takes, each as long as it may be with a name as long as
+/// it is kept (escaped, a letter of it takes two), and `"" <>; ` round them.
+const ALWAYS_CC: usize = mailcraft_engine::cmd::account::MAX_ALWAYS_CC * (LINE + 2 * mailcraft_model::MAX_NAME + 7);
 /// The most characters a host name takes.
 const HOST: usize = 253;
 /// The most characters a password takes.
@@ -221,6 +225,10 @@ pub enum Action {
     Imap,
     /// Ask the domain's DNS again where its Autodiscover is (Search again).
     LookAgain,
+    /// Sign in with an own identity provider (OAuth 2.0) instead of a password.
+    OwnProvider,
+    /// Sign in with a password after all.
+    PasswordInstead,
 }
 
 /// How setting the account up ended, for the last page to say.
@@ -385,6 +393,8 @@ pub struct Preset {
     guessed: (bool, bool),
     /// Where each of the two servers came from, the incoming first; `None` for a guess.
     sources: (Option<Via>, Option<Via>),
+    /// The identity provider the domain's document names for an OAuth 2.0 sign-in; empty for none.
+    oauth_issuer: String,
 }
 
 impl Preset {
@@ -408,6 +418,7 @@ impl Preset {
             found,
             guessed: if found.is_some() { (sources.0.is_none(), sources.1.is_none()) } else { (false, false) },
             sources,
+            oauth_issuer: text("oauthIssuer", 2048),
         }
     }
 
@@ -453,15 +464,14 @@ pub struct AccountSetup {
     google_app_password_selected: bool,
     /// The steps for making a Google app password are open under the password field.
     app_password_steps: bool,
-    /// Google sign-in is open only to the project's testers ([`Services::google_testers_only`]):
-    /// a new Gmail account starts on an app password.
-    google_testers_only: bool,
     email: String,
     /// The owner's name, as recipients see it.
     name: String,
     /// For the settings of an account: the name the folder pane calls it by, empty while that is
     /// its address (#1017).
     account_name: String,
+    /// **Always Cc** (#1996), as typed; `account.edit` checks it.
+    always_cc: String,
     /// Advanced options are shown.
     advanced: bool,
     /// Skip detection and ask for the kind of account.
@@ -490,6 +500,7 @@ pub struct AccountSetup {
     /// Its password, while [`Self::outgoing_own_sign_in`] is on. Never written to the mailbox;
     /// empty on Account Settings means the one kept.
     outgoing_password: Secret,
+    skip_sent_append: Option<bool>,
     /// The servers are shown on the password page.
     settings_open: bool,
     /// The servers are a guess made from the domain: the page says so.
@@ -506,6 +517,9 @@ pub struct AccountSetup {
     client_id: String,
     /// The Microsoft directory an existing account signs in to.
     tenant: String,
+    /// The OAuth settings' fields beside [`AccountSetup::oauth`] (an own identity provider's
+    /// redirect port, client secret, Discover).
+    own: oauth_settings::OwnFields,
     /// What went wrong, shown on the page in view.
     error: String,
     /// The page's first field takes the keyboard.
@@ -518,6 +532,9 @@ pub struct AccountSetup {
     /// What the lookup found when it named no provider this program knows: kept while the
     /// Autodiscover answer is awaited, and for IMAP when the owner says it isn't Exchange.
     discovered: Option<Discovered>,
+    /// The hosts an Exchange server's Autodiscover is at, when the domain names its own IMAP
+    /// servers too and the owner wasn't asked: the IMAP page offers Exchange. Empty otherwise.
+    exchange_too: Vec<String>,
     /// Whether the servers took the password, once the host knows.
     check: Option<Receiver<Result<(), mailcraft_i18n::Text>>>,
     /// The owner is in the browser, signing in for this wizard.
@@ -554,10 +571,19 @@ pub struct AccountSetup {
     /// For the settings of an account of its own: whether Delete on a whole conversation asks
     /// first, as it was and as the box has it now (#503).
     ask_conversation: Option<(bool, bool)>,
+    /// (was, now): the window asks to keep a Microsoft sign-in's account in step with Outlook (#1129).
+    ask_sync: Option<(bool, bool)>,
+    /// (was, now): the categories given to an IMAP account's mail go to its server (#3355).
+    categories: Option<(bool, bool)>,
     /// For the settings of an IMAP account: the other addresses it sends from (#797).
     senders: Option<senders::Senders>,
     /// For the settings of an account: its colour as it was and as the swatch has it now (#893).
     color: Option<(Option<Rgb>, Option<Rgb>)>,
+    /// For the settings of an account: the time zone of its own its mail's times are shown in, as
+    /// it was and as the dialog has it now (#1903); empty for none, the one in File › Options.
+    zone: Option<(String, String)>,
+    /// What is typed into the list of time zones.
+    zone_query: String,
     /// Default signatures selected in this dialog, applied only on Save.
     signature_changes: [Option<String>; 2],
     /// For the settings of a Gmail account: whether Gmail's categories are shown under its Inbox,
@@ -663,13 +689,13 @@ impl AccountSetup {
             email: String::new(),
             name: String::new(),
             account_name: String::new(),
+            always_cc: String::new(),
             advanced: false,
             manual: false,
             picked: false,
             app_passwords: false,
             google_app_password_selected: false,
             app_password_steps: false,
-            google_testers_only: false,
             service: String::new(),
             note: String::new(),
             oauth: None,
@@ -681,6 +707,7 @@ impl AccountSetup {
             outgoing_own_sign_in: false,
             outgoing_username: String::new(),
             outgoing_password: Secret::default(),
+            skip_sent_append: None,
             settings_open: false,
             guessed: false,
             found: None,
@@ -689,11 +716,13 @@ impl AccountSetup {
             password: Secret::default(),
             client_id: String::new(),
             tenant: String::new(),
+            own: Default::default(),
             error: String::new(),
             focus: true,
             lookup: None,
             autodiscover: None,
             discovered: None,
+            exchange_too: Vec::new(),
             check: None,
             waiting: false,
             reconnecting_google: false,
@@ -711,8 +740,12 @@ impl AccountSetup {
             keep_offline: None,
             desktop_mail_alerts: None,
             ask_conversation: None,
+            ask_sync: None,
+            categories: None,
             senders: None,
             color: None,
+            zone: None,
+            zone_query: String::new(),
             signature_changes: Default::default(),
             gmail: None,
             graph: false,
@@ -765,8 +798,6 @@ impl AccountSetup {
 
     fn with_identity(app: &MailApp, email: &str, display_name: &str) -> AccountSetup {
         let mut w = AccountSetup::blank(Page::Address);
-        w.google_testers_only = app.services.google_testers_only;
-        w.google_app_password_selected = w.google_testers_only;
         w.email = line(email, LINE);
         w.name = line(display_name, LINE);
         if w.name.is_empty() {
@@ -783,6 +814,7 @@ impl AccountSetup {
         if !a.named_by_address() {
             w.account_name = line(&a.name, LINE);
         }
+        w.always_cc = line(&mailcraft_model::format_list(&a.always_cc), ALWAYS_CC);
         w.username = line(&a.username, LINE);
         w.incoming = ServerFields::of(a.incoming.as_ref());
         w.outgoing = ServerFields::of(a.outgoing.as_ref());
@@ -792,11 +824,15 @@ impl AccountSetup {
             w.outgoing_without_sign_in = false;
         }
         w.outgoing_username = line(&a.outgoing_username, LINE);
+        if a.kind == AccountKind::Imap && !a.is_shared() {
+            w.skip_sent_append = Some(a.skip_sent_append);
+        }
         if let Some(oauth) = &a.oauth {
             w.client_id = line(&oauth.client_id, 200);
             w.tenant = line(&oauth.tenant, 64);
         }
         w.oauth = a.oauth.clone();
+        w.own = oauth_settings::OwnFields::of(a.oauth.as_ref());
         w.edit = Some(Editing { id: a.id, baseline: w.fields() });
         // (An IMAP account's too, #653.)
         if a.kind.keeps_offline_window() && !a.is_shared() {
@@ -805,6 +841,15 @@ impl AccountSetup {
         // (A shared mailbox asks as its owner does.)
         if !a.is_shared() {
             w.ask_conversation = Some((!a.skip_conversation_question, !a.skip_conversation_question));
+        }
+        if !a.is_shared()
+            && (a.kind == AccountKind::Microsoft || a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft))
+        {
+            w.ask_sync = Some((!a.skip_sync_question, !a.skip_sync_question));
+        }
+        if a.kind == AccountKind::Imap && a.incoming.is_some() {
+            let keep = a.categories_on_server() == Some(true);
+            w.categories = Some((keep, keep));
         }
         if a.kind.has_server() && !a.is_shared() {
             w.desktop_mail_alerts = Some((!a.mute_desktop_mail, !a.mute_desktop_mail));
@@ -818,6 +863,7 @@ impl AccountSetup {
         w.newer = a.kind == AccountKind::Unknown;
         if !w.newer {
             w.color = Some((a.color, a.color));
+            w.zone = Some((a.time_zone.clone(), a.time_zone.clone()));
         }
         if a.kind == AccountKind::Exchange {
             w.ews = Some(a.ews.clone().unwrap_or_default());
@@ -846,22 +892,7 @@ impl AccountSetup {
     /// service the owner picked. `None` while the text isn't an address.
     pub fn preset_command(&self, found: Option<&Discovered>, service: Option<&str>) -> Option<(&'static str, Value)> {
         let (email, _) = address(&self.email)?;
-        let mut m = object(json!({"email": email}));
-        if let Some(found) = found {
-            m.insert("mx".into(), json!(found.exchangers.iter().take(20).map(|host| line(host, 255)).collect::<Vec<_>>()));
-            let server = |server: &provider::FoundServer| json!({"host": line(&server.server.host, HOST), "port": server.server.port, "security": server.server.security.code(), "via": server.via.code()});
-            let mut records = Map::new();
-            if let Some(incoming) = &found.incoming {
-                records.insert("incoming".into(), server(incoming));
-            }
-            if let Some(outgoing) = &found.outgoing {
-                records.insert("outgoing".into(), server(outgoing));
-            }
-            if !records.is_empty() {
-                records.insert("username".into(), json!(line(&found.username, LINE)));
-                m.insert("found".into(), Value::Object(records));
-            }
-        }
+        let mut m = mailcraft_engine::cmd::account::preset_request(email, found);
         if let Some(service) = service {
             m.insert("service".into(), json!(service));
         }
@@ -887,6 +918,9 @@ impl AccountSetup {
             Some(oauth) => {
                 m.insert("auth".into(), json!("oauth2"));
                 m.insert("provider".into(), json!(oauth.provider.code()));
+                if oauth.provider == OAuthProvider::Custom {
+                    self.oauth_params(&mut m);
+                }
                 // Which kind of Microsoft account it is, once a sign-in has said.
                 if let Some(kind) = self.directory.code() {
                     m.insert("directory".into(), json!(kind));
@@ -987,6 +1021,7 @@ impl AccountSetup {
         let mut m = object(json!({
             "name": self.account_name.trim(),
             "displayName": self.name.trim(),
+            "alwaysCc": self.always_cc.trim(),
             "username": self.username.trim(),
             "incoming": self.incoming.value(),
             "outgoing": self.outgoing.value(),
@@ -994,12 +1029,16 @@ impl AccountSetup {
         if self.oauth.is_some() {
             m.insert("clientId".into(), json!(self.client_id.trim()));
             m.insert("tenant".into(), json!(self.tenant.trim()));
+            self.oauth_params(&mut m);
         } else if self.outgoing.value().is_some() {
             m.insert("outgoingWithoutSignIn".into(), json!(self.outgoing_without_sign_in && !self.outgoing_own_sign_in));
             m.insert("outgoingOwnSignIn".into(), json!(self.outgoing_own_sign_in));
             if self.outgoing_own_sign_in {
                 m.insert("outgoingUsername".into(), json!(self.outgoing_username.trim()));
             }
+        }
+        if let Some(skip) = self.skip_sent_append {
+            m.insert("skipSentAppend".into(), json!(skip));
         }
         m
     }
@@ -1042,6 +1081,9 @@ impl AccountSetup {
                 _ => {}
             }
         }
+        if self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Custom) {
+            return self.oauth_problem();
+        }
         None
     }
 
@@ -1069,10 +1111,11 @@ impl AccountSetup {
 
     /// Take over what `account.preset` answered.
     fn take(&mut self, preset: Preset) {
-        self.google_app_password_selected = self.google_testers_only;
+        self.google_app_password_selected = false;
         self.service = preset.service;
         self.note = preset.note;
         self.oauth = preset.oauth.map(|provider| OAuth { provider, ..Default::default() });
+        self.own = oauth_settings::OwnFields::offering(preset.oauth_issuer);
         self.username = preset.username;
         self.incoming = preset.incoming;
         self.outgoing = preset.outgoing;
@@ -1156,6 +1199,10 @@ impl AccountSetup {
                     // Cancel must not discard Google's detected server settings or typed address.
                     self.oauth = None;
                     self.someone_else = None;
+                    self.go(Page::Password);
+                } else if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Custom) {
+                    // Back to its OAuth settings as they were typed, as Cancel Sign-In elsewhere
+                    // does (#1844 review).
                     self.go(Page::Password);
                 } else {
                     self.go(Page::Address);
@@ -1258,6 +1305,32 @@ impl AccountSetup {
                     self.proceed(app);
                 }
             }
+            (Page::Password, Action::OwnProvider) => {
+                let offered = self.own.offered.clone();
+                self.choose_own_provider(&offered);
+                // (A client secret typed for another provider before is not this one's, #1844 review.)
+                app.client_secrets.remove(&0);
+            }
+            (Page::Password, Action::PasswordInstead) => {
+                self.oauth = None;
+                self.own.wipe();
+                // (Nor is a client secret typed for that provider kept, #1844 review.)
+                app.client_secrets.remove(&0);
+                self.error.clear();
+            }
+            (Page::Password, Action::Go) if self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Custom) => {
+                if let Some(problem) = self.settings_problem(true).or_else(|| self.own_sign_in_problem()) {
+                    self.error = problem;
+                } else if !self.hosts_to_ask().is_empty() {
+                    self.go(Page::ServerConsent);
+                } else {
+                    self.start_own_sign_in(app);
+                }
+            }
+            (Page::ServerConsent, Action::Go) if self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Custom) => {
+                self.agreed_hosts.extend(self.hosts_to_ask());
+                self.start_own_sign_in(app);
+            }
             (Page::Password, Action::Go) => {
                 // Do not let an Enter key or a command bypass the OAuth-first choice and
                 // add a Google account without the owner selecting app-password setup.
@@ -1319,6 +1392,7 @@ impl AccountSetup {
 
     /// Connect on the first page: find out whose the address is, or ask, and move on.
     fn connect(&mut self, app: &mut MailApp) {
+        self.exchange_too.clear();
         if let Some((_, kind)) = self.imported_kind.take().filter(|(email, _)| !self.manual && email.eq_ignore_ascii_case(self.email.trim())) {
             self.pick(app, kind);
             return;
@@ -1348,7 +1422,8 @@ impl AccountSetup {
         }
         // A domain nobody here has heard of: the servers are a guess for the owner to check,
         // unless the domain's mail exchangers say whose it is, or its Autodiscover records name
-        // a host: Microsoft 365's, or one the owner is asked about (an Exchange server or IMAP).
+        // a host: Microsoft 365's, or one the owner is asked about (an Exchange server or IMAP),
+        // unless the domain names its IMAP server itself.
         // Only the domain is asked about.
         (self.guessed, self.settings_open) = (true, true);
         let Some(domain) = address(&self.email).map(|(_, domain)| domain.to_ascii_lowercase()) else {
@@ -1493,6 +1568,14 @@ impl AccountSetup {
             self.reconnecting_google = true;
             self.start_sign_in(app);
         }
+    }
+
+    /// A new account with its own identity provider: its client secret where the sign-in finds
+    /// it, then the provider's page.
+    fn start_own_sign_in(&mut self, app: &mut MailApp) {
+        self.oauth = self.oauth_now();
+        self.keep_client_secret(app, 0);
+        self.start_sign_in(app);
     }
 
     /// Send the owner to the provider's page.
@@ -1648,9 +1731,11 @@ impl AccountSetup {
 
     /// Add the account the owner just signed in to, with the tokens that brought back. One that
     /// signed in as somebody other than the address typed is not added: the owner is asked
-    /// whether to sign in again, set up that account, or confirm a personal custom-domain alias.
+    /// whether to sign in again, set up that account, or confirm a personal account's alias.
     fn add_signed_in(&mut self, app: &mut MailApp, tokens: mailcraft_model::sync::Tokens) {
-        if tokens.someone_else(self.email.trim(), "") {
+        // (An own identity provider's names needn't be the address: its mail servers judge the token.)
+        let own = self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Custom);
+        if !own && tokens.someone_else(self.email.trim(), "") {
             self.someone_else = Some(tokens);
             self.go(Page::SomeoneElse);
             return;
@@ -1688,12 +1773,15 @@ impl AccountSetup {
         }
     }
 
-    /// Offer alias confirmation only for custom-domain Outlook.com setup and a personal Microsoft identity.
+    /// Offer alias confirmation only for Outlook.com setup and a personal Microsoft identity, of
+    /// which the address typed can be another name: one at a custom domain, or one of Microsoft's
+    /// own consumer addresses (#1890). An address of another provider's never is.
     fn can_keep_alias(&self) -> bool {
         self.edit.is_none()
             && self.service == "Outlook.com"
             && self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Microsoft)
-            && address(&self.email).is_some_and(|(_, domain)| provider::by_domain(domain).is_none())
+            && address(&self.email)
+                .is_some_and(|(_, domain)| provider::by_domain(domain).is_none_or(|preset| preset.oauth == Some(OAuthProvider::Microsoft)))
             && self.someone_else.as_ref().is_some_and(|tokens| {
                 Directory::of_tenant(&tokens.tenant) == Directory::Personal
                     && address(tokens.email.trim()).is_some()
@@ -1767,7 +1855,10 @@ impl AccountSetup {
             && self.outgoing_password.0.is_empty()
             && self.signature_changes.iter().all(Option::is_none)
             && self.color.is_none_or(|(was, color)| was == color)
+            && self.zone.as_ref().is_none_or(|(was, zone)| was == zone)
             && self.ask_conversation.is_none_or(|(was, ask)| was == ask)
+            && self.ask_sync.is_none_or(|(was, ask)| was == ask)
+            && self.categories.is_none_or(|(was, keep)| was == keep)
             && self.keep_offline.is_none_or(|(was, keep)| was == keep)
             && self.gmail.is_none_or(|g| !g.changed())
             && self.desktop_mail_alerts.is_none_or(|(was, on)| was == on)
@@ -1788,11 +1879,17 @@ impl AccountSetup {
             self.error = problem;
             return false;
         }
+        // (As it was: a client secret kept under settings that change goes with them, #1844 review.)
+        let before = app.session.mailbox.account(id).cloned();
         if let Some((command, params)) = self.edit_command()
             && let Err(e) = app.execute(command, params)
         {
             self.error = e;
             return false;
+        }
+        self.keep_client_secret(app, id);
+        if let Some(before) = before {
+            app.drop_stale_client_secret(&before);
         }
         let [new, reply] = &self.signature_changes;
         if new.is_some() || reply.is_some() {
@@ -1816,6 +1913,23 @@ impl AccountSetup {
             }
             self.ask_conversation = Some((ask, ask));
         }
+        if let Some((_, ask)) = self.ask_sync.filter(|(was, ask)| was != ask) {
+            if let Err(e) = app.execute("account.edit", json!({"id": id, "askToKeepInStep": ask})) {
+                self.error = e;
+                return false;
+            }
+            if ask {
+                app.sync_question_back_on(id);
+            }
+            self.ask_sync = Some((ask, ask));
+        }
+        if let Some((_, keep)) = self.categories.filter(|(was, keep)| was != keep) {
+            if let Err(e) = app.answer_categories(id, keep) {
+                self.error = e;
+                return false;
+            }
+            self.categories = Some((keep, keep));
+        }
         if let Some((command, params)) = self.senders.as_ref().and_then(|x| x.command(id)) {
             if let Err(e) = app.execute(command, params) {
                 self.error = e;
@@ -1831,6 +1945,14 @@ impl AccountSetup {
                 return false;
             }
             self.color = Some((color, color));
+        }
+        if let Some((_, zone)) = self.zone.clone().filter(|(was, zone)| was != zone) {
+            let named = if zone.is_empty() { Value::Null } else { json!(zone) };
+            if let Err(e) = app.execute("account.edit", json!({"id": id, "timeZone": named})) {
+                self.error = e;
+                return false;
+            }
+            self.zone = Some((zone.clone(), zone));
         }
         if let Some(gmail) = self.gmail.filter(|g| g.changed()) {
             let params = json!({"id": id, "showGmailCategories": gmail.show.1, "alertPrimaryOnly": gmail.primary_only.1});
@@ -1878,13 +2000,15 @@ impl AccountSetup {
             Page::Checking => self.poll_check(app),
             Page::ExchangeChecking | Page::ExchangeConsent => self.poll_exchange(app),
             Page::Exchange => self.poll_look_again(),
+            Page::Password | Page::Settings => self.poll_discover(),
             _ => {}
         }
     }
 
     /// The exchangers first: a provider they name is the answer. Else the Autodiscover records:
-    /// Microsoft 365, or an Exchange server the owner is asked about; else the servers the
-    /// domain's own records name (#1063), or the guess.
+    /// Microsoft 365, or an Exchange server the owner is asked about, unless the domain names its
+    /// IMAP server itself (#3231); else the servers the domain's own records name (#1063), or the
+    /// guess.
     fn poll_lookup(&mut self, app: &mut MailApp) {
         if self.lookup.is_some() {
             let answer = match self.lookup.as_ref().map(Receiver::try_recv) {
@@ -1918,10 +2042,24 @@ impl AccountSetup {
         self.autodiscover = None;
         match provider::by_autodiscover(&hosts) {
             provider::Autodiscover::Microsoft => self.microsoft_by_autodiscover(app),
+            // The domain names its IMAP server itself: nothing to ask the owner (#3231). That page
+            // offers the Exchange server.
+            provider::Autodiscover::Exchange if self.domain_names_imap() => {
+                self.exchange_too = hosts;
+                self.imap_from_discovered(app);
+            }
             provider::Autodiscover::Exchange => self.exchange_or_imap(hosts),
             // What the domain's own records name (#1063), else the guess made from the domain.
             provider::Autodiscover::Nothing => self.imap_from_discovered(app),
         }
+    }
+
+    /// Whether the domain itself says where its mail is read over IMAP: in its SRV records
+    /// (RFC 6186) or in the document it publishes for mail programs. A database's word isn't the
+    /// domain's, and an outgoing server says nothing of where the mail is.
+    fn domain_names_imap(&self) -> bool {
+        let incoming = self.discovered.as_ref().and_then(|found| found.incoming.as_ref());
+        incoming.is_some_and(|found| matches!(found.via, Via::Srv | Via::Autoconfig))
     }
 
     /// IMAP at a domain whose exchangers name no provider this program knows: the servers its
@@ -1993,6 +2131,8 @@ impl AccountSetup {
                     } else if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google) {
                         self.oauth = None;
                         self.go(Page::Password);
+                    } else if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Custom) {
+                        self.go(Page::Password);
                     } else {
                         self.go(Page::Address);
                     }
@@ -2023,9 +2163,37 @@ impl AccountSetup {
                 if google && e.starts_with("sign-in failed") && e != NO_PASSWORD_HERE {
                     self.error = tl!("Google didn't accept the password. An account with 2-Step Verification needs an app password: make one on Google's App passwords page, then paste it here in place of your usual password.").to_string();
                     self.app_passwords = true;
+                } else if let Some(page) =
+                    self.app_password_here(true).filter(|_| !google && e.starts_with("sign-in failed") && e != NO_PASSWORD_HERE)
+                {
+                    // The refusal is kept as the server said it: a wrong app password is refused the
+                    // same way, so the app password is offered as the likely remedy, not the cause.
+                    let advice = fmt(
+                        tl!(
+                            "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+                        ),
+                        &[("service", page.service)],
+                    );
+                    // The error label shows 400 characters: a long refusal is cut, never the advice.
+                    let room = 400usize.saturating_sub(advice.chars().count() + 2);
+                    self.error = format!("{}\n{advice}", shown(&self.error, room));
+                    self.app_password_steps = true;
                 }
             }
         }
+    }
+
+    /// The provider's app-password page, when its password goes to that provider alone: not to an
+    /// outgoing server of anyone else's. After a refusal (`refused`), also only when the provider's
+    /// servers are the only ones that could have said no: an outgoing server with a sign-in of its
+    /// own may be the one that refused.
+    fn app_password_here(&self, refused: bool) -> Option<&'static AppPasswordPage> {
+        let page = app_password_page(&self.incoming.host)?;
+        let outgoing = self.outgoing.host.trim().trim_end_matches('.');
+        let own = self.outgoing_own_sign_in;
+        let alone =
+            outgoing.is_empty() || (self.outgoing_without_sign_in && !own) || (own && !refused) || (outgoing.eq_ignore_ascii_case(page.smtp) && !own);
+        alone.then_some(page)
     }
 
     /// Whether the host owes an answer: frames keep coming until it is in.
@@ -2067,6 +2235,7 @@ impl AccountSetup {
             app.cancel_admin_consent();
         }
         self.forget_password();
+        app.client_secrets.remove(&0);
     }
 
     /// A wizard that went while its owner was in the browser, in a way it couldn't see, left that
@@ -2155,19 +2324,22 @@ impl AccountSetup {
                 (!named.is_empty()).then(|| fmt(why, &[("domain", &domain), ("hosts", &named.join(", "))]))
             })
             .collect();
+        // (Signing in with an own identity provider, the mail servers get a token from it, not
+        // the password: said as it is, #1844 review.)
+        let token = self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Custom);
         page(ui, &t, |ui| {
-            heading(ui, tl!("Send your password to another server?"), &t);
+            heading(ui, if token { tl!("Send your sign-in to another server?") } else { tl!("Send your password to another server?") }, &t);
             for why in &whys {
                 ui.label(RichText::new(why).font(medium(13.0)).color(t.text));
             }
-            note(
-                ui,
-                &fmt(
-                    tl!("If you go on, your user name and password are sent to {hosts}. Go on only if you know it is your provider's."),
-                    &[("hosts", &hosts)],
-                ),
-                t.text_dim,
-            );
+            let what = if token {
+                tl!(
+                    "If you go on, you sign in on your identity provider's page and the access token it gives is sent to {hosts}. Go on only if you know it is your provider's."
+                )
+            } else {
+                tl!("If you go on, your user name and password are sent to {hosts}. Go on only if you know it is your provider's.")
+            };
+            note(ui, &fmt(what, &[("hosts", &hosts)]), t.text_dim);
             note(ui, tl!("If you don't, nothing is sent, and you can change the servers in Server settings."), t.text_dim);
         });
         let (mut yes, mut no) = (false, false);
@@ -2294,6 +2466,10 @@ impl AccountSetup {
         };
         let mut offered = None;
         let mut change_method = None;
+        // An own identity provider instead of a password: for a new account on servers nobody
+        // here knows the sign-in of (a provider this program knows has its own).
+        let own = self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Custom);
+        let can_own = self.edit.is_none() && !oauth_first && !google && (own || (self.oauth.is_none() && self.service.is_empty()));
         page(ui, &t, |ui| {
             heading(ui, &title, &t);
             note(ui, &shown(self.email.trim(), 120), t.text_dim);
@@ -2359,11 +2535,7 @@ impl AccountSetup {
             }
             if oauth_first {
                 note(ui, tl!("Sign in securely with Google in your browser. Your Google password is never entered in MailCraft."), t.text);
-                if self.google_testers_only {
-                    note(ui, google_testers_note(), t.orange);
-                } else {
-                    note(ui, tl!("Recommended"), t.accent);
-                }
+                note(ui, tl!("Recommended"), t.accent);
                 ui.add_space(4.0);
                 if button(ui, tl!("Use an app password instead"), false, true).clicked() {
                     change_method = Some(Action::GooglePassword);
@@ -2376,9 +2548,6 @@ impl AccountSetup {
                         if button(ui, tl!("Use Google sign-in instead"), false, true).clicked() {
                             change_method = Some(Action::GooglePreferSignIn);
                         }
-                        if self.google_testers_only {
-                            note(ui, google_testers_note(), t.text_dim);
-                        }
                     }
                 }
                 if google_password {
@@ -2388,11 +2557,61 @@ impl AccountSetup {
                         indented(ui, |ui| google_app_password_steps(ui, &t));
                     }
                 }
-                if asks {
+                if let Some(page) = self.app_password_here(false).filter(|_| self.edit.is_none() && self.oauth.is_none()) {
+                    disclosure(ui, tl!("How do I make an app password?"), &mut self.app_password_steps, &t);
+                    if self.app_password_steps {
+                        indented(ui, |ui| app_password_steps(ui, &t, page));
+                    }
+                }
+                if own {
+                    self.oauth_section(app, ui, pass);
+                    if button(ui, tl!("Use a password instead"), false, true).clicked() {
+                        change_method = Some(Action::PasswordInstead);
+                    }
+                } else if asks {
+                    // Above the password: a domain that names an Exchange server too (#3231).
+                    if !self.exchange_too.is_empty() {
+                        crate::reading::remote::notice(t.accent, &t).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            note(
+                                ui,
+                                tl!(
+                                    "Your domain names a server for Exchange's automatic setup too. With Exchange, your calendar and contacts come along with your mail."
+                                ),
+                                t.text,
+                            );
+                            if button(ui, tl!("Use Exchange instead"), false, true).clicked() {
+                                change_method = Some(Action::Pick(Kind::Exchange));
+                            }
+                        });
+                        ui.add_space(4.0);
+                    }
                     self.password_field(ui, pass, app.secret_watch(), "");
                     note(ui, kept_where(app), t.text_dim);
                 } else {
                     note(ui, tl!("This build can't connect to mail servers. The account can still be added."), t.text_dim);
+                }
+                // An IMAP account with a password has no sign-in to take the owner's name from
+                // (#1628). Below the password: the page opens with the keyboard in the first field.
+                if self.edit.is_none() && self.oauth.is_none() {
+                    let name = field(ui, pass, "name", tl!("Your name"), &mut self.name, tl!("The name people you write to will see"), LINE);
+                    // In a short window it can be out of view when Tab reaches it.
+                    if name.gained_focus() {
+                        name.scroll_to_me(None);
+                    }
+                }
+                let own_provider = can_own && !own && app.services.sign_in.is_some();
+                if own_provider && !self.own.offered.is_empty() {
+                    note(ui, &fmt(tl!("{domain} says its mail signs in with an identity provider (OAuth 2.0)."), &[("domain", &domain)]), t.text_dim);
+                }
+                // The other way in, on one line (a language with longer words takes a second).
+                if own_provider {
+                    ui.horizontal_wrapped(|ui| {
+                        let why = tl!("Sign in with your identity provider (OAuth 2.0) instead");
+                        if button(ui, tl!("Sign in with OAuth 2.0 instead"), false, true).on_hover_text(why).clicked() {
+                            change_method = Some(Action::OwnProvider);
+                        }
+                    });
                 }
             }
             ui.add_space(2.0);
@@ -2407,7 +2626,7 @@ impl AccountSetup {
                 ui.hyperlink(GOOGLE_APP_PASSWORDS);
             });
         }
-        let ready = !asks || !self.password.0.is_empty();
+        let ready = own || !asks || !self.password.0.is_empty();
         let (mut go, mut back, mut google_sign_in) = (false, false, false);
         strip(ui, self.page, |ui| {
             if oauth_first {
@@ -2461,7 +2680,7 @@ impl AccountSetup {
             note(ui, &next, t.text_dim);
             if can_keep_alias {
                 ui.add_space(4.0);
-                note(ui, tl!("Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."), t.text_dim);
+                note(ui, tl!("Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."), t.text_dim);
                 let label = fmt(tl!("Keep {address}"), &[("address", &shown(typed, 40))]);
                 keep_alias = button(ui, &label, false, true).clicked();
             }
@@ -2535,7 +2754,7 @@ impl AccountSetup {
             return self.newer_page(ui, pass);
         }
         if let Some(owner) = self.shared.clone() {
-            return self.shared_page(ui, pass, &owner);
+            return self.shared_page(app, ui, pass, &owner);
         }
         let t = pass.t;
         let exchange = self.ews.is_some();
@@ -2564,6 +2783,8 @@ impl AccountSetup {
         let how = match &self.oauth {
             _ if managed => tl!("This account is managed by GNOME Online Accounts. Change its connection or repair its sign-in there. Removing it from MailCraft leaves it in GNOME.").to_string(),
             None if exchange => tl!("Signs in to an Exchange server with a user name and password").to_string(),
+            // (An own identity provider has no name to put in a sentence made for one, #1844 review.)
+            Some(oauth) if oauth.provider == OAuthProvider::Custom => tl!("Signs in on your identity provider's page in your browser").to_string(),
             Some(oauth) => fmt(tl!("Signs in on the {provider} page in your browser"), &[("provider", oauth.provider.label())]),
             None if self.incoming.host.trim().is_empty() && self.outgoing.host.trim().is_empty() => {
                 tl!("On this device only: no mail server").to_string()
@@ -2629,6 +2850,7 @@ impl AccountSetup {
             field(ui, pass, "accountName", tl!("Account name"), &mut self.account_name, &address, LINE);
             note(ui, tl!("Shown in the folder pane, such as Work or Home. Leave it empty to show the address."), t.text_dim);
             field(ui, pass, "name", tl!("Your name"), &mut self.name, tl!("The name people you write to will see"), LINE);
+            self.always_cc_field(ui, pass);
             if let Some(account) = managed_account {
                 caption(ui, tl!("Signatures"), &t);
                 let fields = [(tl!("New messages"), account.signature.as_str()), (tl!("Replies and forwards"), account.reply_signature())];
@@ -2656,12 +2878,14 @@ impl AccountSetup {
                 } else if !self.graph {
                     self.settings(ui, pass, app.secret_watch());
                 }
-                if let Some(oauth) = &self.oauth {
-                    field(ui, pass, "clientId", tl!("Application (client) ID"), &mut self.client_id, tl!("The one in File › Options"), 200);
-                    if oauth.provider == OAuthProvider::Microsoft {
-                        field(ui, pass, "tenant", tl!("Tenant"), &mut self.tenant, "common", 64);
-                    }
+                if self.oauth.is_some() {
+                    self.oauth_section(app, ui, pass);
                 }
+            }
+            if let Some(skip) = self.skip_sent_append.as_mut() {
+                let tick = ui.checkbox(skip, tl!("Skip uploading sent copies"));
+                pass.field(&tick);
+                note(ui, tl!("Use this if your server already saves messages sent through SMTP."), t.text_dim);
             }
             if let Some((_, keep)) = self.keep_offline.as_mut() {
                 caption(ui, tl!("Mail to keep offline"), &t);
@@ -2684,6 +2908,21 @@ impl AccountSetup {
                 ui.checkbox(ask, tl!("Ask before deleting a conversation"))
                     .on_hover_text(tl!("Delete on a conversation's row that takes more than one message asks first."));
             }
+            if let Some((_, ask)) = self.ask_sync.as_mut() {
+                caption(ui, tl!("Keeping in step"), &t);
+                ui.checkbox(ask, tl!("Ask to keep tasks, rules and settings in step with Outlook"))
+                    .on_hover_text(tl!("When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."));
+            }
+            if let Some((_, keep)) = self.categories.as_mut() {
+                caption(ui, tl!("Categories"), &t);
+                let mut ticked = *keep;
+                ui.checkbox(&mut ticked, tl!("Keep categories on the mail server"))
+                    .on_hover_text(tl!("They then show on your other computers, and to anyone else who opens this mailbox."));
+                // (The owner's click only: never input the control channel injected.)
+                if crate::mailbox_encryption::by_owner(app) {
+                    *keep = ticked;
+                }
+            }
             if let Some(senders) = self.senders.as_mut() {
                 senders.show(ui, &t, &signatures);
             }
@@ -2694,6 +2933,7 @@ impl AccountSetup {
                 }
                 note(ui, tl!("Shown beside the account's name, and on its mail where mail of several accounts is listed together."), t.text_dim);
             }
+            self.zone_row(ui, &app.session, &t);
             // Which certificate or OpenPGP key its mail is Digitally signed with (#30).
             if let Some(key) = &signing {
                 caption(ui, tl!("Digital Signatures"), &t);
@@ -2742,10 +2982,38 @@ impl AccountSetup {
         }
     }
 
-    /// The settings of a shared mailbox (#1385): what the folder pane calls it and its colour,
-    /// kept on this computer. Its sign-in, servers and mail to keep offline are the account's it
+    /// Always Cc (#1996): who is put on the Cc line of what is written from the account.
+    fn always_cc_field(&mut self, ui: &mut Ui, pass: &mut Pass) {
+        field(ui, pass, "alwaysCc", tl!("Always Cc"), &mut self.always_cc, tl!("(none)"), ALWAYS_CC);
+        note(
+            ui,
+            tl!("Put on the Cc line of each new message, reply and forward from this account. You can take them out before sending."),
+            pass.t.text_dim,
+        );
+    }
+
+    /// The time zone the times of the account's mail are shown in (#1903): ticked, the one picked
+    /// here; unticked, the one in File › Options, this computer's unless another is chosen there.
+    fn zone_row(&mut self, ui: &mut Ui, session: &mailcraft_engine::Session, t: &Tokens) {
+        let (Some((_, zone)), query) = (self.zone.as_mut(), &mut self.zone_query) else { return };
+        caption(ui, tl!("Time zone"), t);
+        let mut own = !zone.is_empty();
+        if ui.checkbox(&mut own, tl!("A time zone of its own")).changed() {
+            // (Ticked, it starts from the zone its mail is shown in now.)
+            *zone = if own { Some(session.zone().id()).filter(|id| !id.is_empty()).unwrap_or_else(|| "UTC".into()) } else { String::new() };
+        }
+        if let Some(current) = mailcraft_time::Zone::named(zone)
+            && let Some(picked) = crate::zones::picker(ui, egui::Id::unique("account_zone"), session, current, query, 250.0)
+        {
+            *zone = picked.id();
+        }
+        note(ui, tl!("For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."), t.text_dim);
+    }
+
+    /// The settings of a shared mailbox (#1385): what the folder pane calls it, its Always Cc
+    /// and its colour, kept on this computer. Its sign-in, servers and mail to keep offline are the account's it
     /// is opened through (`owner`).
-    fn shared_page(&mut self, ui: &mut Ui, pass: &mut Pass, owner: &str) -> Option<Action> {
+    fn shared_page(&mut self, app: &MailApp, ui: &mut Ui, pass: &mut Pass, owner: &str) -> Option<Action> {
         let t = pass.t;
         page(ui, &t, |ui| {
             heading(ui, &shown(self.email.trim(), 120), &t);
@@ -2762,6 +3030,7 @@ impl AccountSetup {
                 tl!("Shown in the folder pane, such as Team or Support. Leave it empty to show the address. Kept on this computer only."),
                 t.text_dim,
             );
+            self.always_cc_field(ui, pass);
             if let Some((_, color)) = self.color.as_mut() {
                 caption(ui, tl!("Colour"), &t);
                 if let Some(picked) = crate::widgets::color_swatch(ui, 24.0, *color, Some(tl!("No colour"))) {
@@ -2769,6 +3038,7 @@ impl AccountSetup {
                 }
                 note(ui, tl!("Shown beside the account's name, and on its mail where mail of several accounts is listed together."), t.text_dim);
             }
+            self.zone_row(ui, &app.session, &t);
         });
         problem(ui, &self.error);
         let (mut save, mut cancel) = (false, false);
@@ -3045,8 +3315,78 @@ fn google_app_password_steps(ui: &mut Ui, t: &Tokens) {
     );
 }
 
-fn google_testers_note() -> &'static str {
-    tl!("Google sign-in is open only to invited testers while Google reviews MailCraft.")
+/// Where an app password is made for one provider: keyed by its IMAP host, the address the
+/// provider's own page is opened at (https, the provider's domain), and the steps in our words.
+pub(crate) struct AppPasswordPage {
+    pub(crate) host: &'static str,
+    /// The provider's own outgoing server, the one other host its password goes to.
+    pub(crate) smtp: &'static str,
+    pub(crate) service: &'static str,
+    pub(crate) url: &'static str,
+    steps: &'static [&'static str],
+}
+
+/// Yahoo's and AOL's account pages are one platform's, so they share their steps.
+const YAHOO_STEPS: &[&str] = &[
+    tl_later!("1. Open {service}'s account security page and sign in to the account you are adding."),
+    tl_later!("2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."),
+    tl_later!("3. Copy the password {service} shows, which it shows only once, and paste it here."),
+    tl_later!("If the option isn't there, {service} doesn't offer app passwords for that account."),
+];
+
+/// One row per provider whose preset says "app password". Google's steps are its own
+/// ([`google_app_password_steps`]), so its row has none. AOL's is its account-security page:
+/// AOL's help page could not be read to confirm a deeper link.
+pub(crate) const APP_PASSWORD_PAGES: &[AppPasswordPage] = &[
+    AppPasswordPage { host: "imap.gmail.com", smtp: "smtp.gmail.com", service: "Google", url: GOOGLE_APP_PASSWORDS, steps: &[] },
+    AppPasswordPage {
+        host: "imap.mail.yahoo.com",
+        smtp: "smtp.mail.yahoo.com",
+        service: "Yahoo",
+        url: "https://login.yahoo.com/account/security",
+        steps: YAHOO_STEPS,
+    },
+    AppPasswordPage { host: "imap.aol.com", smtp: "smtp.aol.com", service: "AOL", url: "https://login.aol.com/account/security", steps: YAHOO_STEPS },
+    AppPasswordPage {
+        host: "imap.mail.me.com",
+        smtp: "smtp.mail.me.com",
+        service: "iCloud",
+        url: "https://account.apple.com",
+        steps: &[
+            tl_later!("1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."),
+            tl_later!("2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."),
+            tl_later!("3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."),
+        ],
+    },
+    AppPasswordPage {
+        host: "imap.fastmail.com",
+        smtp: "smtp.fastmail.com",
+        service: "Fastmail",
+        url: "https://app.fastmail.com/settings/security",
+        steps: &[
+            tl_later!("1. Open Fastmail's Privacy & Security settings and sign in."),
+            tl_later!("2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."),
+            tl_later!(
+                "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+            ),
+            tl_later!("Fastmail's Basic plan has no app passwords."),
+        ],
+    },
+];
+
+/// The row for a mail server's host when that provider wants an app password and isn't Google.
+fn app_password_page(host: &str) -> Option<&'static AppPasswordPage> {
+    let host = host.trim().trim_end_matches('.');
+    APP_PASSWORD_PAGES.iter().find(|p| !p.steps.is_empty() && p.host.eq_ignore_ascii_case(host))
+}
+
+/// The steps for a provider other than Google, with a link to its own page (opened in the
+/// system browser like Google's).
+fn app_password_steps(ui: &mut Ui, t: &Tokens, page: &AppPasswordPage) {
+    for step in page.steps {
+        note(ui, &fmt(tl!(*step), &[("service", page.service)]), t.text_dim);
+    }
+    ui.hyperlink_to(fmt(tl!("Open {service}'s app password page"), &[("service", page.service)]), page.url);
 }
 
 /// Whether `host` is Google's mail server (Gmail, Google Workspace).
@@ -3160,6 +3500,10 @@ mod tests {
 
     /// The account's name in the folder pane (#1017).
     mod account_name;
+    /// Always Cc, for an account and a shared mailbox (#1996).
+    mod always_cc;
+    /// The per-provider app-password table, steps and refusal.
+    mod app_password_pages_tests;
     /// An Exchange server found from the domain's Autodiscover records.
     mod autodiscover;
     /// Digital Signatures… waits for every unsaved change (#30).
@@ -3180,10 +3524,15 @@ mod tests {
     mod google_signin_outcome_tests;
     /// What the wizard says about a sign-in on Microsoft's page, and the approval help (M4.4).
     mod help;
-    /// Explicit confirmation of personal Outlook.com custom-domain aliases.
+    /// Explicit confirmation of a personal Outlook.com mailbox's aliases, either way round.
     mod legacy_alias;
     /// An outgoing server with sign-in details of its own (#1089).
     mod outgoing_own_sign_in;
+    /// An account with its own identity provider: the OAuth settings, Discover, the client
+    /// secret, and a Microsoft or Google account set up for an own provider.
+    mod own_provider;
+    /// "Your name" on the password page of a new account (#1628).
+    mod owners_name_tests;
     /// An outgoing server that needs no sign-in (#836).
     mod relay_without_sign_in;
     /// The password's eye (#438).
@@ -3302,7 +3651,7 @@ mod tests {
         let log = asked.clone();
         let running: Log<mpsc::Sender<SyncResult>> = Default::default();
         app.services.sync = Some(Box::new(move |req: SyncRequest| {
-            log.lock().unwrap().push((req.account.clone(), req.access_token.clone(), req.password.clone()));
+            log.lock().unwrap().push((req.account.clone(), req.access_token.to_string(), req.password.to_string()));
             let (tx, rx) = mpsc::channel();
             running.lock().unwrap().push(tx);
             rx
@@ -3455,6 +3804,7 @@ mod tests {
             }),
             outgoing: None,
             username: "%EMAILLOCALPART%".into(),
+            oauth_issuer: String::new(),
         };
         let (_, params) = w.preset_command(Some(&found), None).unwrap();
         assert_eq!(
@@ -3605,6 +3955,7 @@ mod tests {
             incoming: Some(provider::FoundServer { server: Server { host: long.clone(), port: 993, security: Security::Tls }, via: Via::Srv }),
             outgoing: None,
             username: long.clone(),
+            oauth_issuer: long.clone(),
         };
         let (_, params) = w.preset_command(Some(&hostile), None).unwrap();
         let passed = params["mx"].as_array().unwrap();
@@ -4392,12 +4743,18 @@ mod tests {
         // A new name and a new password: the name goes into the account, the password to this
         // session's Send/Receive, and neither into the other's place.
         wizard_mut(&mut h).name = "Noor Haddad".into();
+        assert_eq!(wizard(&h).unwrap().skip_sent_append, Some(false));
+        h.get_by_role_and_label(Role::CheckBox, "Skip uploading sent copies").scroll_to_me();
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::CheckBox, "Skip uploading sent copies").click();
+        h.run_steps(3);
         type_password(&mut h);
         click(&mut h, "Save");
         assert_eq!(page(&h), None);
         assert!(TextEdit::load_state(&h.ctx, password_id()).is_none());
         let account = h.state().session.mailbox.account(id).unwrap().clone();
         assert_eq!((account.display_name.as_str(), account.incoming.as_ref().map(|s| s.host.as_str())), ("Noor Haddad", Some("imap.lumen.example")));
+        assert!(account.skip_sent_append);
         assert!(!serde_json::to_string(&h.state().session.mailbox.accounts).unwrap().contains(TYPED));
         h.state_mut().execute("ui.sync", json!({"account": id})).unwrap();
         assert_eq!(synced.lock().unwrap()[0].2, TYPED);
@@ -4429,6 +4786,7 @@ mod tests {
         assert!(says(&h, "Signs in on the Microsoft page") && says(&h, "kept in step through Microsoft Graph"));
         assert!(says(&h, "Application (client) ID") && says(&h, "Tenant") && says(&h, "Mail to keep offline"));
         assert!(!says(&h, "User name") && !says(&h, "Incoming mail (IMAP)") && !says(&h, "Outgoing mail (SMTP)"));
+        assert!(!says(&h, "Skip uploading sent copies"));
         assert!(h.query_by_role(Role::PasswordInput).is_none());
         wizard_mut(&mut h).name = "Ada Lovelace".into();
         click(&mut h, "Save");

@@ -3,6 +3,7 @@
 //! Saved message-list columns. Geometry is in bounded, whole interface points.
 
 use crate::{CmdResult, Session, SortBy};
+use mailcraft_model::MeetingMail;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -19,6 +20,9 @@ pub enum Column {
     Flag,
     Categories,
     Folder,
+    /// When a snoozed message comes back (#949): the Snoozed folder's own, which the window adds
+    /// there. Not chosen or saved.
+    Returns,
     #[serde(other)]
     Unknown,
 }
@@ -37,7 +41,7 @@ impl Column {
             Self::Attachments => Some(SortBy::Attachments),
             Self::Flag => Some(SortBy::Flag),
             Self::Categories => Some(SortBy::Categories),
-            Self::Folder | Self::Unknown => None,
+            Self::Folder | Self::Returns | Self::Unknown => None,
         }
     }
 
@@ -48,6 +52,7 @@ impl Column {
             Self::Date => 140,
             Self::Size => 90,
             Self::Categories | Self::Folder => 140,
+            Self::Returns => 140,
             _ => 48,
         }
     }
@@ -117,7 +122,7 @@ impl Columns {
         let mut seen = Vec::new();
         self.items.truncate(32);
         self.items.retain_mut(|item| {
-            if item.column == Column::Unknown || seen.contains(&item.column) {
+            if matches!(item.column, Column::Unknown | Column::Returns) || seen.contains(&item.column) {
                 return false;
             }
             seen.push(item.column);
@@ -140,14 +145,45 @@ pub fn is_outgoing(f: &mailcraft_model::Folder) -> bool {
 pub const NO_RECIPIENTS: &str = "(no recipients)";
 
 /// The name a row is arranged by under From, and its heading: the recipients in a folder of
-/// mail going out, else the sender.
+/// mail going out, else the sender, as the row shows them ([`shown_names`]).
 pub fn person(mb: &mailcraft_model::Mailbox, m: &mailcraft_model::Message) -> String {
     if mb.folder(m.folder).is_some_and(is_outgoing) {
-        let names: Vec<&str> = m.to.iter().map(|a| a.display()).collect();
-        if names.is_empty() { NO_RECIPIENTS.to_string() } else { names.join("; ") }
+        let names = shown_names(&m.to);
+        if names.is_empty() { NO_RECIPIENTS.to_string() } else { names }
     } else {
-        m.from.display().to_string()
+        m.from.shown_name(SHOWN_NAME)
     }
+}
+
+/// How many characters of a person's name a row of the message list shows, and of the names of
+/// the people a message went to, together: more than a row has room for.
+pub const SHOWN_NAME: usize = 200;
+
+/// How many of the people a message went to a row looks at for their names: more than
+/// [`SHOWN_NAME`] characters hold.
+const LOOKED_AT: usize = 100;
+
+/// The people a message went to, as a row of the message list names them, as names are shown
+/// (#454): each by name, or by address when the name shows nothing, parted by `; `, as many as
+/// [`SHOWN_NAME`] characters hold, the last cut to fit (a message may go to thousands).
+pub fn shown_names(people: &[mailcraft_model::Address]) -> String {
+    let mut names = String::new();
+    let mut room = SHOWN_NAME;
+    for who in people.iter().take(LOOKED_AT) {
+        if room == 0 {
+            break;
+        }
+        let name = who.shown_name(room);
+        if name.is_empty() {
+            continue;
+        }
+        if !names.is_empty() {
+            names.push_str("; ");
+        }
+        room = room.saturating_sub(name.chars().count().saturating_add(2));
+        names.push_str(&name);
+    }
+    names
 }
 
 /// [`person`] in lower case, to sort by.
@@ -170,13 +206,13 @@ pub fn has_files(m: &mailcraft_model::Message) -> bool {
     by_parts(m)
 }
 
-/// Whether a message has files by its parts, while their bytes are here: the calendar part of
+/// Whether a message has files by its parts: the calendar part of
 /// meeting mail is not one (the row wears the meeting's mark for it), any other calendar file
 /// is, and a message not fetched yet goes by the server.
 pub(crate) fn by_parts(m: &mailcraft_model::Message) -> bool {
     let index = m.attachments.iter().position(crate::session::is_calendar_part);
     match index.and_then(|i| Some((i, m.attachments.get(i)?))) {
-        Some((index, a)) if is_meeting_mail(&a.data) => m.listed_attachments().any(|(other, _)| other != index),
+        Some((index, a)) if meeting_mail(a).is_some() => m.listed_attachments().any(|(other, _)| other != index),
         _ => m.has_attachments(),
     }
 }
@@ -205,19 +241,57 @@ pub fn sorts_with_files(m: &mailcraft_model::Message) -> bool {
 /// What the message's server last said of whether it has attachments (or, once some were removed
 /// here, what its parts said then), while that speaks for it: not for a draft, which is written
 /// here and goes up later, so that the server's answer lags behind its files.
+/// None to show for one whose server can't say ([`mailcraft_model::Message::parts_sealed`], #1520): its parts
+/// are the encrypted message, and say nothing of its files.
 fn server_answer(m: &mailcraft_model::Message) -> Option<bool> {
+    if m.parts_sealed {
+        return Some(false);
+    }
     m.attachments_changed_here.or(m.server_attachments).filter(|_| !m.draft)
 }
 
-/// Whether a calendar part is meeting mail (a request, a counter-proposal, a cancellation or an
-/// answer), from its `METHOD` in its first lines: the window's glance at it for the row's mark.
-pub fn is_meeting_mail(data: &[u8]) -> bool {
+/// What meeting mail an attachment is: by its bytes, or as noted when they were put on disk
+/// (they are never read for this). `None` for any other file, and for a part on disk nobody has
+/// noted. The row's mark and its paperclip both go by this, so that it wears one or the other.
+pub fn meeting_mail(a: &mailcraft_model::Attachment) -> Option<MeetingMail> {
+    if !a.is_calendar() {
+        return None;
+    }
+    if a.is_loaded() { read_meeting(&a.data) } else { a.kept_meeting }
+}
+
+/// What a calendar part says it is, from its first lines. A glance, not a reading: the part is
+/// read when the message is opened.
+pub(crate) fn read_meeting(data: &[u8]) -> Option<MeetingMail> {
     let head = data.get(..16 * 1024).unwrap_or(data);
     let method = head.split(|byte| *byte == b'\n').take(400).find_map(|line| {
         let line = line.trim_ascii();
         line.get(..7).filter(|start| start.eq_ignore_ascii_case(b"METHOD:")).and_then(|_| line.get(7..)).map(<[u8]>::trim_ascii)
-    });
-    method.is_some_and(|method| [&b"REQUEST"[..], b"COUNTER", b"CANCEL", b"REPLY"].iter().any(|word| method.eq_ignore_ascii_case(word)))
+    })?;
+    let is = |word: &[u8]| method.eq_ignore_ascii_case(word);
+    if is(b"REQUEST") || is(b"COUNTER") {
+        return Some(MeetingMail::Request);
+    }
+    if is(b"CANCEL") {
+        return Some(MeetingMail::Cancelled);
+    }
+    if !is(b"REPLY") {
+        return None;
+    }
+    // What the one who answers said.
+    const SAID: &[u8] = b"PARTSTAT=";
+    let said = head.windows(SAID.len()).position(|window| window.eq_ignore_ascii_case(SAID)).and_then(|at| head.get(at + SAID.len()..));
+    let said = said.map(|rest| rest.split(|byte| !byte.is_ascii_alphabetic() && *byte != b'-').next().unwrap_or(&[]));
+    let answer = |word: &[u8]| said.is_some_and(|said| said.eq_ignore_ascii_case(word));
+    Some(if answer(b"ACCEPTED") {
+        MeetingMail::Accepted
+    } else if answer(b"DECLINED") {
+        MeetingMail::Declined
+    } else if answer(b"TENTATIVE") {
+        MeetingMail::Tentative
+    } else {
+        MeetingMail::Request
+    })
 }
 
 /// Query with `{}`; change the view with `enabled` and/or an ordered `items` array.

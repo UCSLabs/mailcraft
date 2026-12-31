@@ -25,6 +25,9 @@ use crate::{MAX_INPUT_WITH_PICTURES, is_embedded, is_safe_url, truncate};
 /// `None` to leave it out.
 pub type WrittenPicture<'w> = dyn FnMut(&str, &Picture) -> Option<String> + 'w;
 
+/// The editor's policy for links in the owner's text.
+type DraftLink = fn(&str) -> Option<String>;
+
 /// Deepest elements may nest in what is written; tags opened deeper are left out, their text kept.
 const MAX_DEPTH: usize = 128;
 
@@ -211,13 +214,31 @@ const RISKY_STYLE: [&str; 9] = ["url(", "image(", "image-set(", "expression(", "
 /// reading pane reads (at most [`MAX_INPUT`](crate::MAX_INPUT) bytes besides the pictures written
 /// into the message) and is linear in it.
 pub fn quotable(html: &str) -> String {
-    quote(html, None, &[Env::default()])
+    quote(html, None, &[Env::default()], None, None, false).html
 }
 
 /// [`quotable`], read as the panes `envs` read it, as [`quotable_with_pictures`] reads them,
 /// without the pictures written into the message (nothing of them is decoded).
 pub fn quotable_in(html: &str, envs: &[Env]) -> String {
-    quote(html, None, envs)
+    quote(html, None, envs, None, None, false).html
+}
+
+/// Split a draft at the quote's opening tag, using its whole-document visibility rules.
+/// Keep the prefix as written when reading it by itself would carry the same content.
+/// Otherwise keep the visible prefix with the editor's links and table markers. The quote
+/// always uses the received-mail rules. Returns `None` if the pass cannot reach the split
+/// or if the rewritten prefix would be cut short when read back into the editor.
+pub fn split_draft_quote(html: &str, split_at: usize, draft_link: DraftLink) -> Option<(String, String)> {
+    let Quoted { before, html: quoted, .. } = quote(html, None, &[], Some(split_at), Some(draft_link), false);
+    let visible_prefix = before?;
+    let raw_prefix = html.get(..split_at)?;
+    let stand_alone = quote(raw_prefix, None, &[Env::default()], None, Some(draft_link), false).html;
+    if stand_alone == visible_prefix {
+        return Some((raw_prefix.to_string(), quoted));
+    }
+    // Inlining stylesheet rules can make the full prefix exceed the next reader's input
+    // cap even when the stored HTML fitted. Keep the draft closed in that case.
+    (visible_prefix.len() <= crate::MAX_INPUT).then_some((visible_prefix, quoted))
 }
 
 /// [`quotable`], with the pictures written into the message (`data:`) carried as parts of their
@@ -237,10 +258,42 @@ pub fn quotable_in(html: &str, envs: &[Env]) -> String {
 /// shows is carried, and nothing of it when it has more looks than are told apart
 /// ([`crate::MAX_MEDIA_ENVS`]).
 pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs: &[Env]) -> String {
-    quote(html, Some(written), envs)
+    quote(html, Some(written), envs, None, None, false).html
 }
 
-fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> String {
+/// Clean the owner's signature with the same bounds as quoted mail, keeping picture
+/// descriptions for its plain-text stand-in. Only pictures the reader draws are carried.
+/// Supplying `written` carries embedded pictures as parts; `None` cleans existing CID HTML.
+pub fn signature_html(html: &str, written: Option<&mut WrittenPicture<'_>>) -> String {
+    quote(html, written, &[Env::default()], None, None, true).html
+}
+
+/// The first picture that [`signature_html`] leaves out of the owner's signature because its
+/// address names a file on this computer (`file:`, a drive or a network share's path, or an address
+/// relative to where the HTML was): that address, as it is written. Not one that is hidden or too small
+/// to see, which would not go out from the web either.
+pub fn signature_file_picture(html: &str) -> Option<String> {
+    quote(html, None, &[Env::default()], None, None, true).file_picture
+}
+
+/// What [`quote`] wrote.
+#[derive(Default)]
+struct Quoted {
+    /// What comes before the place the caller asked to split at, when it was reached.
+    before: Option<String>,
+    html: String,
+    /// See [`signature_file_picture`]; only looked for in a signature.
+    file_picture: Option<String>,
+}
+
+fn quote(
+    html: &str,
+    written: Option<&mut WrittenPicture<'_>>,
+    envs: &[Env],
+    split_at: Option<usize>,
+    draft_link: Option<DraftLink>,
+    signature: bool,
+) -> Quoted {
     let html = truncate(html, MAX_INPUT_WITH_PICTURES);
     // What the reading pane shows, token by token: nothing it leaves out is carried, and it is
     // read as far as the pane reads it.
@@ -251,7 +304,7 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> 
         // lean: a message whose looks can't all be told is not quoted at all.
         _ => match blocks::seen_everywhere(html, envs, decode) {
             Some(seen) => seen,
-            None => return String::new(),
+            None => return Quoted::default(),
         },
     };
     let env = envs.first().copied().unwrap_or_default();
@@ -259,24 +312,32 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> 
     let last = seen.shown.len().checked_sub(1);
     let mut after = seen.after.iter().peekable();
     let mut drawn = seen.drawn.iter().peekable();
-    let mut q = Quoter { written, ..Quoter::default() };
+    let mut q = Quoter { written, draft_link, signature, draft_style_left: crate::MAX_INPUT, ..Quoter::default() };
     // The message's style sheets are read to see what the sender hid with them; they are not
     // carried.
     let mut sheet = Sheet::read_in(html, env);
     let mut opened = 0usize;
-    for (at, mut token) in Tokenizer::new(html).enumerate() {
+    let mut before = None;
+    let mut tokens = Tokenizer::new(html);
+    for (at, (end, mut token)) in std::iter::from_fn(|| tokens.next().map(|token| (tokens.pos(), token))).enumerate() {
         if let Token::Open(tag) = &mut token {
             if let Some(sheet) = &mut sheet {
                 sheet.apply(opened, tag);
             }
             opened = opened.saturating_add(1);
         }
-        match seen.shown.get(at) {
-            None => break,
-            Some(false) => continue,
-            Some(true) => {}
+        let Some(&shown) = seen.shown.get(at) else { break };
+        let cut = seen.cut.filter(|_| Some(at) == last);
+        // A hidden opening tag is still a boundary, but a token cut short before the
+        // boundary is not evidence that the reader reached it.
+        if before.is_none() && cut.is_none() && split_at.is_some_and(|split_at| end > split_at) {
+            before = Some(Quoter { out: std::mem::take(&mut q.out), open: q.open.clone(), ..Quoter::default() }.finish());
+            q.draft_link = None;
         }
-        if let (Some(cut), Token::Text(text)) = (seen.cut.filter(|_| Some(at) == last), &token) {
+        if !shown {
+            continue;
+        }
+        if let (Some(cut), Token::Text(text)) = (cut, &token) {
             q.token(Token::Text(truncate(text, cut)));
             break;
         }
@@ -288,11 +349,20 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> 
             q.token(Token::Text(text));
         }
     }
-    q.finish()
+    let file_picture = q.file_picture.take();
+    Quoted { before, html: q.finish(), file_picture }
 }
 
 #[derive(Default)]
 struct Quoter<'a, 'w> {
+    draft_link: Option<DraftLink>,
+    /// It is the owner's signature: it keeps its picture descriptions for the plain-text part, and
+    /// `file_picture` is looked for.
+    signature: bool,
+    /// The first picture left out because it is a file on this computer.
+    file_picture: Option<String>,
+    /// Limit the copied styles that one sheet can add to a draft prefix.
+    draft_style_left: usize,
     /// Where the pictures written into the message go, when they are carried.
     written: Option<&'a mut WrittenPicture<'w>>,
     /// The `<img>` being written was drawn by the reading pane, with the picture written into the
@@ -322,9 +392,16 @@ impl Quoter<'_, '_> {
         {
             // What is before the body is the head, or out of place: only the body is carried.
             if !self.body {
-                // (Where the pictures go stays.)
+                // Where the pictures go and the signature's description policy stay.
                 let written = self.written.take();
-                *self = Quoter { body: true, written, ..Quoter::default() };
+                *self = Quoter {
+                    body: true,
+                    written,
+                    draft_link: self.draft_link,
+                    signature: self.signature,
+                    draft_style_left: self.draft_style_left,
+                    ..Quoter::default()
+                };
             }
             return;
         }
@@ -409,7 +486,12 @@ impl Quoter<'_, '_> {
         let picture = if kept == "img" {
             match self.picture(tag) {
                 Some(src) => Some(src),
-                None => return,
+                None => {
+                    if self.signature && self.file_picture.is_none() && !blocks::left_out(tag, &css_of(tag)) {
+                        self.file_picture = tag.attr("src").filter(|src| names_a_file(src));
+                    }
+                    return;
+                }
             }
         } else {
             None
@@ -420,6 +502,12 @@ impl Quoter<'_, '_> {
         }
         self.out.push('<');
         self.out.push_str(kept);
+        let style = self.draft_style(tag);
+        if let Some(style) = &style {
+            self.out.push_str(" style=\"");
+            self.out.push_str(style);
+            self.out.push('"');
+        }
         let mut seen: Vec<String> = Vec::new();
         for (attr, value) in tag.attributes() {
             let attr = attr.to_ascii_lowercase();
@@ -430,8 +518,14 @@ impl Quoter<'_, '_> {
             seen.push(attr.clone());
             let value = match (&picture, attr.as_str()) {
                 (Some(src), "src") => src.clone(),
+                (_, "style") if style.is_some() => continue,
                 // A picture in the message is drawn; its description is not shown.
-                (Some(src), "alt") if !web(src) => continue,
+                (Some(src), "alt") if !self.signature && self.draft_link.is_none() && !web(src) => continue,
+                (_, "href") if kept == "a" && self.draft_link.is_some() => {
+                    let Some(link) = self.draft_link.and_then(|accept| accept(&value)) else { continue };
+                    link
+                }
+                (_, "data-mailcraft-grid") if kept == "table" && self.draft_link.is_some() && value == "1" => value,
                 _ if attribute_kept(kept, &attr, &value) => value,
                 _ => continue,
             };
@@ -445,6 +539,36 @@ impl Quoter<'_, '_> {
         if !void {
             self.open.push(kept);
         }
+    }
+
+    /// The draft editor sees the prefix without its sheet. Carry safe declarations at their
+    /// original priority so the visible text keeps the look it had in the whole document.
+    fn draft_style(&mut self, tag: &Tag<'_>) -> Option<String> {
+        self.draft_link?;
+        let applied = tag.sheet.as_ref()?;
+        let cascade = applied.cascade(tag.attr("style").as_deref());
+        let mut declarations: Vec<_> = crate::style::declarations(&cascade).collect();
+        let mut kept = Vec::new();
+        let mut left = crate::style::MAX_STYLE;
+        // With too many declarations, keep the end of the cascade as the sheet reader does.
+        while let Some((property, value)) = declarations.pop() {
+            if risky_style(property) || risky_style(value) {
+                continue;
+            }
+            let len = property.len() + value.len() + 2;
+            if len > left || kept.len() == crate::style::MAX_DECLARATIONS {
+                break;
+            }
+            left -= len;
+            kept.push(format!("{property}:{value}"));
+        }
+        kept.reverse();
+        let style = escape(&kept.join(";"));
+        if style.is_empty() || style.len() > self.draft_style_left {
+            return None;
+        }
+        self.draft_style_left -= style.len();
+        Some(style)
     }
 
     /// A picture's address as it is carried, when it is carried at all: only one the reading pane
@@ -559,6 +683,24 @@ fn hidden(tag: &Tag<'_>) -> bool {
 /// (read the way the reading pane reads it: without line breaks, `https:` before a bare `//host`).
 fn picture_src(raw: Option<String>) -> Option<String> {
     picture_url(raw).filter(|url| is_embedded(url) || web(url))
+}
+
+/// Whether a picture's address names a file on the computer the HTML was written on: `file:`, a
+/// path on a drive (`C:\\logo.png`) or a network share (`\\\\server\\logo.png`), or an address with
+/// neither a scheme nor a host (`logo.png`, `/images/logo.png`). Read without tabs and line
+/// breaks, as [`picture_url`] reads it.
+fn names_a_file(src: &str) -> bool {
+    let url: String = src.chars().filter(|c| !matches!(c, '\t' | '\n' | '\r')).collect();
+    let url = url.trim();
+    let scheme = url.split_once(':').map(|(scheme, _)| scheme).filter(|scheme| {
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic()) && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    });
+    match scheme {
+        // (One letter is a drive.)
+        Some(scheme) => scheme.len() == 1 || scheme.eq_ignore_ascii_case("file"),
+        // (An address that names a host and leaves its scheme out is one on the web.)
+        None => !url.is_empty() && picture_url(Some(url.to_string())).is_none(),
+    }
 }
 
 fn web(url: &str) -> bool {

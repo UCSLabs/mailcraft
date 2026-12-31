@@ -29,6 +29,7 @@ internal val LANGUAGES: List<LanguageOption> = listOf(
     LanguageOption("pt-BR", "Português (Brasil)"),
     LanguageOption("pt-PT", "Português (Portugal)"),
     LanguageOption("tr", "Türkçe"),
+    LanguageOption("fi", "Suomi"),
     LanguageOption("ca", "Català"),
 )
 

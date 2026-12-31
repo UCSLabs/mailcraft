@@ -41,24 +41,13 @@ impl Others {
     }
 }
 
-/// Whether the mailbox named `raw` is in the namespace of `prefix`, or is its top. RFC 2342
-/// doesn't make a prefix end with its delimiter, so a name is in it only at a part's edge:
-/// under `shared` (or `shared/`) with `/` are `shared` and `shared/bob/x`, never `shared-notes`
-/// or `shared2/x`. A namespace with no delimiter (NIL) is flat: it has no parts to tell an edge
-/// by, only the prefix, so every name that begins with the prefix is in it. That errs on the
-/// safe side: an account's own mailbox taken for another's only loses a standard job, while
+/// Whether the mailbox named `raw` is in the namespace of `prefix`, or is its top
+/// ([`mailcraft_model::sync::in_namespace`]). A flat namespace (NIL delimiter) takes in every
+/// name that begins with its prefix. That errs on the safe side: an account's own mailbox taken for another's only loses a standard job, while
 /// another's taken for the account's own could be filled with its sent mail or emptied as its
 /// Deleted Items.
 fn within(raw: &str, prefix: &str, delimiter: Option<char>) -> bool {
-    let Some(d) = delimiter else {
-        return raw.starts_with(prefix);
-    };
-    match prefix.strip_suffix(d) {
-        // `shared/`: everything under it, and `shared` itself.
-        Some(top) => raw.starts_with(prefix) || (!top.is_empty() && raw == top),
-        // `shared`: itself, and everything under `shared/`.
-        None => raw == prefix || raw.strip_prefix(prefix).is_some_and(|rest| rest.starts_with(d)),
-    }
+    mailcraft_model::sync::in_namespace(raw, prefix, delimiter)
 }
 
 /// Whether the mailbox can be opened at all.
@@ -76,17 +65,19 @@ pub(crate) fn is_inbox(mailbox: &Mailbox) -> bool {
     mailbox.raw.eq_ignore_ascii_case("INBOX")
 }
 
-/// The flags a server marks the mailbox for a standard job with (RFC 6154), and that job.
-const JOBS: [(&str, FolderKind); 5] = [
+/// The flags a server marks the mailbox for a standard job with (RFC 6154), and that job;
+/// `\Spam` is what older servers wrote for junk before RFC 6154 named it `\Junk`.
+const JOBS: [(&str, FolderKind); 6] = [
     ("\\Sent", FolderKind::Sent),
     ("\\Drafts", FolderKind::Drafts),
     ("\\Trash", FolderKind::Deleted),
     ("\\Junk", FolderKind::Junk),
+    ("\\Spam", FolderKind::Junk),
     ("\\Archive", FolderKind::Archive),
 ];
 
 /// The kind the server says the mailbox is.
-fn kind_from_flags(mailbox: &Mailbox) -> Option<FolderKind> {
+pub(crate) fn kind_from_flags(mailbox: &Mailbox) -> Option<FolderKind> {
     JOBS.into_iter().find(|(flag, _)| mailbox.has_flag(flag)).map(|(_, kind)| kind)
 }
 
@@ -124,7 +115,7 @@ pub(crate) fn remote_name(mailbox: &Mailbox) -> String {
 }
 
 /// The mailboxes to synchronise, each with what it is for, the Inbox first. Mailboxes that
-/// can't be opened and views of other mailboxes are left out.
+/// can't be opened and views of other mailboxes are left out (but see [`plan_for`]).
 ///
 /// Every standard kind is given to one mailbox at most: the one a local folder of that kind is
 /// already `tied` to (so a folder doesn't change its job because the server grew another
@@ -134,13 +125,24 @@ pub(crate) fn plan<'a>(mailboxes: &'a [Mailbox], tied: &[(&str, FolderKind)]) ->
 }
 
 /// [`plan`], where the mailboxes of `others` are each an ordinary folder, never a standard one.
+/// A view ([`is_view`]) is left out, unless it is the account's own and an ordinary folder here
+/// follows it already (`tied`, #2854): it stays an ordinary folder.
 pub(crate) fn plan_for<'a>(mailboxes: &'a [Mailbox], tied: &[(&str, FolderKind)], others: &Others) -> Vec<(&'a Mailbox, FolderKind)> {
-    let mut plan: Vec<(&Mailbox, FolderKind)> = mailboxes.iter().filter(|m| selectable(m) && !is_view(m)).map(|m| (m, FolderKind::Custom)).collect();
+    // Looked up by name, the first tie of a name being the one: thousands of mailboxes each
+    // searching thousands of ties would be millions of comparisons (#991).
+    let mut ties: HashMap<&str, FolderKind> = HashMap::with_capacity(tied.len());
+    for (remote, kind) in tied {
+        ties.entry(*remote).or_insert(*kind);
+    }
+    let followed = |m: &Mailbox| !others.has(m) && ties.get(remote_name(m).as_str()) == Some(&FolderKind::Custom);
+    let mut plan: Vec<(&Mailbox, FolderKind)> =
+        mailboxes.iter().filter(|m| selectable(m) && (!is_view(m) || followed(m))).map(|m| (m, FolderKind::Custom)).collect();
     let mut taken: Vec<FolderKind> = vec![FolderKind::Custom, FolderKind::Outbox];
     let mut give = |guess: &dyn Fn(&Mailbox) -> Option<FolderKind>| {
         for (mailbox, kind) in &mut plan {
             if *kind == FolderKind::Custom
                 && !others.has(mailbox)
+                && !is_view(mailbox)
                 && let Some(found) = guess(mailbox)
                 && !taken.contains(&found)
             {
@@ -150,12 +152,6 @@ pub(crate) fn plan_for<'a>(mailboxes: &'a [Mailbox], tied: &[(&str, FolderKind)]
         }
     };
     give(&|m| is_inbox(m).then_some(FolderKind::Inbox));
-    // Looked up by name, the first tie of a name being the one: thousands of mailboxes each
-    // searching thousands of ties would be millions of comparisons (#991).
-    let mut ties: HashMap<&str, FolderKind> = HashMap::with_capacity(tied.len());
-    for (remote, kind) in tied {
-        ties.entry(*remote).or_insert(*kind);
-    }
     give(&|m| ties.get(remote_name(m).as_str()).copied());
     give(&kind_from_flags);
     give(&kind_from_name);

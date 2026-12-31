@@ -326,7 +326,7 @@ fn removing_the_shared_mailbox_takes_its_calendars_and_events_off_this_computer(
     assert!(app.session.mailbox.calendars.iter().all(|c| c.origin.account != shared));
     assert!(app.session.mailbox.events.values().all(|e| e.origin.account != shared));
     // And nothing more is asked for it.
-    app.session.driver.calendar.book.forget_all_checked();
+    app.session.driver.calendar.book.forget_checked(shared);
     assert!(app.session.shared_calendar_accounts().is_empty());
 }
 
@@ -336,4 +336,31 @@ fn the_log_says_which_permission_a_calendar_job_waits_for() {
     assert!(shared.contains("shared mailboxes' calendars") && !shared.contains("Connect calendar"), "{shared}");
     assert!(crate::calendar_sync::consent_wait(false).contains("Connect calendar and contacts"));
     assert!(!shared.contains('@'));
+}
+
+/// Review of #2330: a shared mailbox that names another mailbox by the time its calendar job
+/// answers is another account's calendar, though its owner's sign-in is the same: nothing of the
+/// answer is taken in, and its token isn't kept for it.
+#[test]
+fn a_shared_mailboxs_answer_after_it_names_another_mailbox_is_not_taken() {
+    let (mut app, owner, shared, answers, _, _) = window(Ok(tokens("cal-access", "ref-2")));
+    let calendar = calendar_of(&app, shared, SHARED).id;
+    app.execute("calendar.showCalendar", json!({"id": calendar})).unwrap();
+    answers.lock().unwrap().push_back(GraphResult {
+        account: shared,
+        tokens: Some(tokens("cal-access", "ref-9")),
+        calendars: Some(listing(shared)),
+        events: Some(events(shared, "", "Stand-up")),
+        ..Default::default()
+    });
+    let perm = app.session.driver.calendar.shared_perm.get(&shared).cloned();
+    assert!(tick(&mut app));
+    // Meanwhile it names another mailbox (its owner and the owner's sign-in are as they were).
+    app.session.mailbox.accounts.iter_mut().find(|a| a.id == shared).unwrap().email = "elsewhere@example.org".into();
+    app.poll_calendar();
+    assert!(!app.session.mailbox.events.values().any(|e| e.title == "Stand-up"), "nothing taken in");
+    assert!(!app.shared_calendar_tokens.contains_key(&shared));
+    assert_eq!(app.tokens.get(&owner).map(|t| t.refresh.as_str()), Some("ref-1"), "the owner's refresh token is as it was");
+    // The answer let go of says nothing of the owner's permission (CodeRabbit on #2330).
+    assert_eq!(app.session.driver.calendar.shared_perm.get(&shared).cloned(), perm, "the permission is as it was");
 }

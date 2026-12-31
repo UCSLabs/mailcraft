@@ -227,7 +227,7 @@ fn grid(html: &str) -> Vec<Vec<String>> {
 #[test]
 fn a_cell_hidden_but_in_its_place_keeps_its_column() {
     // `visibility:hidden` and the like keep the cell's room, as in a browser: C stays under B.
-    for how in ["visibility:hidden", "opacity:0", "max-height:0", "max-width:0", "visibility:collapse"] {
+    for how in ["visibility:hidden", "opacity:0", "max-height:0", "max-width:0;overflow:hidden", "visibility:collapse"] {
         let html = format!(
             "<table border=1><tr><td>A</td><td>B</td></tr><tr><td style='{how};background:#c00030;border:2px solid red'>x</td><td>C</td></tr></table>"
         );

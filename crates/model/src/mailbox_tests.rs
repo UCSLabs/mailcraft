@@ -290,6 +290,19 @@ fn a_mailbox_round_trips_as_json() {
     assert!(!back.messages.contains_key(&fresh) && back.folder(fresh).is_none());
 }
 
+/// Its pictures would be asked of a server it hasn't got (#1524).
+#[test]
+fn only_a_jmap_account_keeps_the_word_that_its_server_stores_mail_encrypted() {
+    let mut mb = Mailbox::with_local_account("Ada", "ada@example.org");
+    let account = mb.accounts[0].id;
+    for (kind, keeps) in [(AccountKind::Jmap, true), (AccountKind::Unknown, true), (AccountKind::Imap, false), (AccountKind::Local, false)] {
+        let a = mb.account_mut(account).unwrap();
+        (a.kind, a.encrypted_bodies) = (kind, true);
+        mb.repair();
+        assert_eq!(mb.account(account).unwrap().encrypted_bodies, keeps, "{kind:?}");
+    }
+}
+
 #[test]
 fn repair_fixes_a_hostile_file() {
     let json = r#"{
@@ -409,10 +422,13 @@ fn deleting_mail_the_server_has_waits_to_be_pushed() {
     assert_eq!(mb.pending, [Pending::Move { account, message: a, from: "INBOX".into(), uid: 44, synced: Some(unread(44)), to: deleted }]);
     // And then for good, before the server heard of the move: deleted where the server has it.
     assert_eq!(mb.delete_message(a), Ok(true));
-    assert_eq!(mb.pending, [Pending::Delete { account, from: "INBOX".into(), uid: 44, message_id: String::new(), seen: None }]);
+    assert_eq!(mb.pending, [Pending::Delete { account, from: "INBOX".into(), uid: 44, message_id: String::new(), seen: None, original: false }]);
     // For good straight away.
     mb.remove_message(b).unwrap();
-    assert_eq!(mb.pending.last(), Some(&Pending::Delete { account, from: "INBOX".into(), uid: 45, message_id: String::new(), seen: None }));
+    assert_eq!(
+        mb.pending.last(),
+        Some(&Pending::Delete { account, from: "INBOX".into(), uid: 45, message_id: String::new(), seen: None, original: false })
+    );
     // What a synchronisation takes out because the server no longer has it is not told back.
     mb.forget_message(c).unwrap();
     // A message that was never on the server is nobody's business.
@@ -590,8 +606,8 @@ fn repair_drops_nonsense_about_the_server() {
         mb.pending,
         [
             Pending::Move { account: 1, message: 16, from: "INBOX".into(), uid: 40, synced: None, to: 6 },
-            Pending::Delete { account: 1, from: "INBOX".into(), uid: 50, message_id: String::new(), seen: None },
-            Pending::Delete { account: 2, from: "INBOX".into(), uid: 53, message_id: String::new(), seen: None },
+            Pending::Delete { account: 1, from: "INBOX".into(), uid: 50, message_id: String::new(), seen: None, original: false },
+            Pending::Delete { account: 2, from: "INBOX".into(), uid: 53, message_id: String::new(), seen: None, original: false },
         ]
     );
     assert!(mb.repair().is_empty(), "{:?}", mb.clone().repair());
@@ -630,12 +646,14 @@ fn a_change_waiting_for_a_mailbox_numbered_anew_is_kept_when_it_can_be_found_aga
     let inbox = mb.inbox().unwrap();
     mb.folder_mut(inbox).unwrap().remote = "INBOX".into();
     let seen = MailIdentity { date: 1_700_000_000, from: "a@mail.example".into(), subject: "Hi".into(), people: vec!["b@mail.example".into()] };
-    let waiting = Pending::Delete { account, from: "INBOX".into(), uid: 0, message_id: "gone@mail.example".into(), seen: Some(seen) };
+    let waiting =
+        Pending::Delete { account, from: "INBOX".into(), uid: 0, message_id: "gone@mail.example".into(), seen: Some(seen), original: false };
     let saved = serde_json::to_value(&waiting).unwrap();
     assert_eq!(saved["delete"]["messageId"], "gone@mail.example");
     assert_eq!(serde_json::from_value::<Pending>(saved).unwrap(), waiting);
     // Without a Message-ID it could never be found again: the repair lets it go.
-    mb.pending = vec![waiting.clone(), Pending::Delete { account, from: "INBOX".into(), uid: 0, message_id: String::new(), seen: None }];
+    mb.pending =
+        vec![waiting.clone(), Pending::Delete { account, from: "INBOX".into(), uid: 0, message_id: String::new(), seen: None, original: false }];
     let fixed = mb.repair();
     assert!(fixed.iter().any(|line| line.contains("waiting for the mail server")), "{fixed:?}");
     assert_eq!(mb.pending, [waiting]);
@@ -648,7 +666,8 @@ fn a_change_waiting_for_a_copy_in_a_folder_that_is_gone_is_let_go_by_the_repair(
     mb.folder_mut(inbox).unwrap().remote = "INBOX".into();
     let seen = MailIdentity { date: 1_700_000_000, from: "a@mail.example".into(), subject: "Hi".into(), people: vec!["b@mail.example".into()] };
     // Waits for its copy in "Projects", which no folder follows (any more).
-    mb.pending = vec![Pending::Delete { account, from: "Projects".into(), uid: 0, message_id: "gone@mail.example".into(), seen: Some(seen) }];
+    mb.pending =
+        vec![Pending::Delete { account, from: "Projects".into(), uid: 0, message_id: "gone@mail.example".into(), seen: Some(seen), original: false }];
     mb.repair();
     assert!(mb.pending.is_empty(), "{:?}", mb.pending);
 }
@@ -921,8 +940,13 @@ fn a_file_from_before_the_jmap_setting_reads_and_writes_as_it_was() {
         assert_eq!(serde_json::to_string(&read).unwrap(), written);
     }
 
-    let oauth =
-        OAuth { provider: OAuthProvider::Microsoft, client_id: "app-id".into(), tenant: "organizations".into(), directory: Directory::Organisation };
+    let oauth = OAuth {
+        provider: OAuthProvider::Microsoft,
+        client_id: "app-id".into(),
+        tenant: "organizations".into(),
+        directory: Directory::Organisation,
+        ..Default::default()
+    };
     let microsoft = Account {
         id: 2,
         name: "Noor".into(),

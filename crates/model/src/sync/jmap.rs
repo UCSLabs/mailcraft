@@ -33,9 +33,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::{FolderListing, GraphProgress, MessagePage, SendDone, SendUp, ThreadOf, is_false};
-use crate::Id;
 use crate::contact_sync::{ContactOp, ContactsUploaded, FolderOwner};
 use crate::remote::{CalendarsDownload, ContactsDownload, EventsDownload};
+use crate::{Id, SenderAddress};
 
 /// Most messages of one mailbox that a run reads (the newest ones): what [`JmapMailRequest::window`]
 /// is held to, here and by the host.
@@ -64,6 +64,14 @@ pub struct JmapMailRequest {
     /// the run after one that brought no listing.
     #[serde(skip_serializing_if = "is_false")]
     pub list_folders: bool,
+    /// Read the identities the server sends from for the account, its From list (#2377): a run that
+    /// reads every mailbox.
+    #[serde(skip_serializing_if = "is_false")]
+    pub identities: bool,
+    /// The state of the identities the account's list was read at, when it has one: the run asks
+    /// what changed since (`Identity/changes`), and reads the whole list again only when something did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identities_since: Option<String>,
     /// Which mailboxes are read.
     pub scope: JmapScope,
     /// The messages each mailbox has here, so that the host asks for the whole of only those it
@@ -289,6 +297,14 @@ pub struct JmapMailResult {
     /// What became of the changes of messages sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<JmapChangeDone>,
+    /// The addresses the server sends from for the account (its identities, RFC 8621 §6), when it
+    /// listed them this run: they become the account's sender addresses (#2377).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identities: Option<Vec<SenderAddress>>,
+    /// The state that list was read at, kept with it for the next run's `Identity/changes`; `None`
+    /// when the server gave none (the next run then reads the whole list again).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identities_state: Option<String>,
     /// What became of the messages sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sent: Vec<SendDone>,
@@ -345,6 +361,10 @@ pub struct JmapMailResult {
     /// and a busy server): it is not asked again for a while. Said by the last piece.
     #[serde(skip_serializing_if = "is_false")]
     pub calendars_read: bool,
+    /// Whether the server says it stores every message encrypted to the account's owner, and so lists
+    /// little of one (#1520). `None` when it wasn't reached.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encrypted_bodies: Option<bool>,
 }
 
 impl JmapMailResult {
@@ -362,6 +382,10 @@ impl JmapMailResult {
         self.sent.extend(piece.sent);
         if piece.listing.is_some() {
             self.listing = piece.listing;
+        }
+        if piece.identities.is_some() {
+            self.identities = piece.identities;
+            self.identities_state = piece.identities_state;
         }
         self.pages.extend(piece.pages);
         self.threads.extend(piece.threads);
@@ -382,6 +406,7 @@ impl JmapMailResult {
         }
         self.calendar_events.extend(piece.calendar_events);
         self.calendars_read |= piece.calendars_read;
+        self.encrypted_bodies = piece.encrypted_bodies.or(self.encrypted_bodies);
     }
 }
 
@@ -395,6 +420,7 @@ impl std::fmt::Debug for JmapMailRequest {
             .field("bearer", &self.bearer)
             .field("window", &self.window)
             .field("list_folders", &self.list_folders)
+            .field("identities", &self.identities)
             .field("scope", &self.scope.describe())
             .field("mailboxes", &self.known.len())
             .field("known", &known)
@@ -427,6 +453,7 @@ impl std::fmt::Debug for JmapMailResult {
             .field("account", &self.account)
             .field("changes", &self.changes.len())
             .field("sent", &self.sent.len())
+            .field("identities", &self.identities.as_ref().map(Vec::len))
             .field("listed", &self.listing.as_ref().map(|listing| listing.folders.len()))
             .field("pages", &self.pages.len())
             .field("messages", &messages)

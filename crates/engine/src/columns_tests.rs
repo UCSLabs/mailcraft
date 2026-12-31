@@ -90,6 +90,29 @@ fn attachment_and_flag_sorts_reverse_and_keep_pins_on_top() {
     }
 }
 
+/// #2290: an index of v0.17.1 says nothing of a part on disk, one of the builds after it says
+/// `meetingWhenKept`, and a later one may name a kind this one doesn't have. Each opens, and the
+/// part is a file until it is read; the kinds this one writes come back.
+#[test]
+fn an_index_that_names_no_kind_of_meeting_leaves_the_paperclip() {
+    use mailcraft_model::{ContentRef, MeetingMail, Message};
+    let read = |more: Value| {
+        let mut part = json!({"name": "invite.ics", "mime": "text/calendar", "data": ""});
+        part.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let part: Attachment = serde_json::from_value(part).unwrap();
+        let m = Message { attachments: vec![Attachment { kept: Some(ContentRef { sha256: [7; 32], len: 2_000 }), ..part }], ..Default::default() };
+        (meeting_mail(&m.attachments[0]), has_files(&m))
+    };
+    for old in
+        [json!({}), json!({"meetingWhenKept": true}), json!({"keptMeeting": "moved"}), json!({"keptMeeting": true}), json!({"keptMeeting": null})]
+    {
+        assert_eq!(read(old.clone()), (None, true), "{old}");
+    }
+    for kind in [MeetingMail::Request, MeetingMail::Cancelled, MeetingMail::Accepted, MeetingMail::Declined, MeetingMail::Tentative] {
+        assert_eq!(read(json!({"keptMeeting": kind})), (Some(kind), false));
+    }
+}
+
 #[test]
 fn an_invitations_calendar_part_is_not_a_file() {
     use mailcraft_model::Message;
@@ -158,4 +181,40 @@ fn in_sent_items_from_arranges_by_who_the_mail_is_to() {
     // And headed by them too; mail to nobody yet as its row says it.
     let groups: Vec<_> = s.rows().iter().filter(|r| [abe, zed, nobody].contains(&r.id)).map(|r| r.group.clone()).collect();
     assert_eq!(groups, [Some(NO_RECIPIENTS.to_string()), Some("Abe".to_string()), Some("Zed".to_string())]);
+}
+
+#[test]
+fn arranged_by_from_a_name_is_as_the_row_shows_it() {
+    use mailcraft_model::{Address, FolderKind, Message};
+    let mut s = session();
+    let account = s.mailbox.default_account().unwrap().id;
+    let (inbox, sent) = (s.mailbox.inbox().unwrap(), s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap());
+    let from = |name: &str, email: &str| Message {
+        folder: inbox,
+        account,
+        date: NOW,
+        subject: "Hello".into(),
+        from: Address { name: name.into(), email: email.into() },
+        ..Default::default()
+    };
+    // (#454) A name of nothing that shows heads its group by its address; one with a line break
+    // in it, on one line.
+    let hidden = s.mailbox.add_message(from("\u{200b}\u{202e}\u{3164}", "billing@pay.example")).unwrap();
+    let broken = s.mailbox.add_message(from("Dana\nLevi", "dana@example.org")).unwrap();
+    // Mail to thousands names as many as a row holds.
+    let many: Vec<Address> = (0..5_000).map(|i| Address::new(format!("Person {i}"), format!("p{i}@example.org"))).collect();
+    let crowd = s.mailbox.add_message(Message { folder: sent, to: many, ..from("Avery", "avery@example.org") }).unwrap();
+    s.mailbox_changed();
+    s.run("view.sort", &json!({"by": "from", "descending": false})).unwrap();
+    let groups: Vec<_> = s.rows().iter().filter(|r| [hidden, broken].contains(&r.id)).map(|r| (r.id, r.group.clone())).collect();
+    assert!(groups.contains(&(hidden, Some("billing@pay.example".into()))), "{groups:?}");
+    assert!(groups.contains(&(broken, Some("Dana Levi".into()))), "{groups:?}");
+    let names = person(&s.mailbox, s.mailbox.message(crowd).unwrap());
+    assert!(names.starts_with("Person 0; Person 1; "), "{names}");
+    assert!(names.chars().count() <= SHOWN_NAME, "{}", names.chars().count());
+    // People who show nothing take no room, but no more than a hundred are looked at for a row.
+    let mut blank: Vec<Address> = (0..100).map(|_| Address { name: " \u{200b}".into(), email: "\u{202e}".into() }).collect();
+    blank.push(Address::new("Late Comer", "late@example.org"));
+    assert_eq!(shown_names(&blank), "");
+    assert_eq!(shown_names(blank.get(1..).unwrap()), "Late Comer");
 }

@@ -15,7 +15,7 @@ fn configured_backends(backends: Backends) -> Backends {
 }
 
 const fn adapter(device_type: DeviceType, meets_limits: bool) -> Dx12Adapter {
-    Dx12Adapter { device_type, meets_limits }
+    Dx12Adapter { device_type, meets_limits, amd: false }
 }
 
 #[test]
@@ -49,9 +49,26 @@ fn gl_when_dx12_has_no_usable_gpu() {
     // A GPU that can't create eframe's device: GL alone, so it isn't picked over the GL one.
     let weak_gpu = [adapter(DeviceType::IntegratedGpu, false), adapter(DeviceType::Cpu, true)];
     assert_eq!(choose_backends(None, &weak_gpu), Backends::GL);
+    // Unless it is AMD's, whose OpenGL driver is never loaded.
+    let weak_amd = Dx12Adapter { amd: true, ..adapter(DeviceType::IntegratedGpu, false) };
+    assert_eq!(choose_backends(None, &[weak_amd, adapter(DeviceType::Cpu, true)]), Backends::DX12);
     // Any usable GPU keeps DirectX 12 only, next to WARP or a weaker GPU.
     let mixed = [adapter(DeviceType::Cpu, true), adapter(DeviceType::IntegratedGpu, false), adapter(DeviceType::DiscreteGpu, true)];
     assert_eq!(choose_backends(None, &mixed), Backends::DX12);
+}
+
+#[test]
+fn a_fallback_never_loads_amds_opengl_driver() {
+    let gpu = adapter(DeviceType::DiscreteGpu, true);
+    let amd = Dx12Adapter { amd: true, ..gpu };
+    let both = Backends::DX12 | Backends::GL;
+    assert_eq!(choose_fallback(None, &[gpu]), both);
+    assert_eq!(choose_fallback(None, &[]), both);
+    // Also when it isn't the GPU that draws: OpenGL would load its driver all the same.
+    assert_eq!(choose_fallback(None, &[amd]), Backends::DX12);
+    assert_eq!(choose_fallback(None, &[gpu, amd]), Backends::DX12);
+    // What the owner named is all there is.
+    assert_eq!(choose_fallback(Some(Backends::GL), &[]), Backends::empty());
 }
 
 fn configured(backends: Backends, presentation: Dx12SwapchainKind) -> (Dx12SwapchainKind, Option<bool>, Backends) {
@@ -132,6 +149,57 @@ fn a_smaller_gpu_gets_a_device_within_what_it_offers() {
 #[test]
 fn a_larger_gpu_gets_what_eframe_asks_for() {
     let big = Limits { max_texture_dimension_2d: 16_384, max_inter_stage_shader_variables: 28, ..Limits::default() };
-    assert_eq!(fit_limits(&eframe_wanted(), &big), eframe_wanted());
+    // Everything eframe asks for, except the largest texture: that is the adapter's, because a
+    // surface wider than the device's `max_texture_dimension_2d` is refused (#2716).
+    let expected = Limits { max_texture_dimension_2d: 16_384, ..eframe_wanted() };
+    assert_eq!(fit_limits(&eframe_wanted(), &big), expected);
     assert_eq!(fit_limits(&eframe_wanted(), &eframe_wanted()), eframe_wanted());
+}
+
+#[test]
+fn a_5k_window_can_be_a_surface_on_a_chip_that_offers_large_textures() {
+    // A 5120-wide display at 2× scaling asks for a 10240-pixel surface, which aborted the app
+    // when the device had been created with eframe's 8192 (#2716).
+    let adapter = Limits { max_texture_dimension_2d: 32_768, ..Limits::default() };
+    let fitted = fit_limits(&eframe_wanted(), &adapter);
+    assert_eq!(fitted.max_texture_dimension_2d, 32_768);
+    assert!(10_240 <= fitted.max_texture_dimension_2d);
+    // A chip that offers less than the surface needs keeps what it offers and is refused no
+    // earlier than it was before: never more than the adapter allows.
+    let small = Limits { max_texture_dimension_2d: 4_096, ..Limits::default() };
+    assert_eq!(fit_limits(&eframe_wanted(), &small).max_texture_dimension_2d, 4_096);
+}
+
+fn flags_after(skip: bool, base: InstanceFlags) -> InstanceFlags {
+    let mut options = NativeOptions::default();
+    let WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup else {
+        panic!("default native options must create a wgpu instance");
+    };
+    create.instance_descriptor.flags = base;
+    configure_indirect_validation(&mut options, skip);
+    let WgpuSetup::CreateNew(create) = options.wgpu_options.wgpu_setup else { panic!("still a new instance") };
+    create.instance_descriptor.flags
+}
+
+#[test]
+fn only_an_intel_mac_skips_indirect_validation() {
+    // #1485: Metal's compiler gives up on the validation shaders on an older Intel GPU.
+    assert!(skips_indirect_validation(true, true));
+    assert!(!skips_indirect_validation(true, false)); // Apple silicon
+    assert!(!skips_indirect_validation(false, true)); // Windows, Linux, BSD on x86_64
+    assert!(!skips_indirect_validation(false, false));
+}
+
+#[test]
+fn skipping_clears_only_the_indirect_validation_flag() {
+    let base = InstanceFlags::debugging() | InstanceFlags::VALIDATION_INDIRECT_CALL;
+    let flags = flags_after(true, base);
+    // (With what wgpu's own variables say, where the tests run with any set.)
+    assert_eq!(flags, (base - InstanceFlags::VALIDATION_INDIRECT_CALL).with_env());
+}
+
+#[test]
+fn not_skipping_leaves_the_flags_alone() {
+    let base = InstanceFlags::debugging();
+    assert_eq!(flags_after(false, base), base);
 }

@@ -12,7 +12,9 @@
 //! The rules (spec C3):
 //!
 //! - **Where it looks**, in order, for each of calendars and contacts: the address the owner typed
-//!   and nothing else ([`Discovery::typed`]); else, for a known provider (iCloud, Fastmail:
+//!   and nothing else ([`Discovery::typed`]), except that a typed host with no path (the server's
+//!   own address, `https://cloud.example.org`) is also asked at its well-known address on that same
+//!   host when its root is not a calendar server (RFC 6764 §5: a Nextcloud's root answers 405); else, for a known provider (iCloud, Fastmail:
 //!   `mailcraft_model::provider::dav_by_domain`), the provider's own address and nothing else;
 //!   else, for the domain of the address (only the domain goes out, in the SRV and TXT names,
 //!   RFC 6764 §3–4): the SRV record of `_caldavs._tcp` / `_carddavs._tcp` and its TXT `path=`
@@ -30,15 +32,17 @@
 //!   host is outside the owner's mail domain and is nobody's (see below), the owner is asked
 //!   **before the first request to it**, and a no sends nothing at all. A host given as a number
 //!   (`192.168.1.1`, `[fd00::1]`) is never followed unless the owner typed it.
-//! - **The password** (the [`Secret`] the machine was made with) goes only in answer to a host's
-//!   own 401 offering Basic, only to a host that is the owner's: the one typed (which a bare Basic
+//! - **The password** (the [`Login`] the machine was made with) goes only in answer to a host's
+//!   own 401 offering Basic (or iCloud's asking with Apple's scheme alone,
+//!   [`status::basic_may_answer`]) or Digest, which proves the password without sending it
+//!   ([`Login::answer`]), only to a host that is the owner's: the one typed (which a bare Basic or Digest
 //!   401 is enough for, a proxy that signs everybody in first: what answers must then be a DAV
-//!   multistatus, or the search ends there with [`Failure::NotDavServer`]), the account's mail
+//!   multistatus, or the search ends there), the account's mail
 //!   server (at 443), one the domain's SRV record names, the known provider's own DAV hosts (for
 //!   that provider's accounts only), or one the owner agreed to when the machine asked
 //!   ([`Step::NeedsYes`], naming the host whole). Any other host asks first: outside the owner's
 //!   domain before the first request, inside it before the password (the domain's own name is
-//!   often a web site somebody else runs). A no sends nothing there, and it is not asked again. Digest and the rest are not offered the
+//!   often a web site somebody else runs). A no sends nothing there, and it is not asked again. Negotiate and the rest are not offered the
 //!   password; nor is any host over plain `http`.
 //! - **Never to Microsoft or Google.** A Microsoft host (`is_exchange_online`,
 //!   `is_microsoft_domain`) ends the search with [`Outcome::Microsoft`] (the Microsoft account
@@ -70,7 +74,8 @@ use mailcraft_model::{is_exchange_online, is_google_host, is_microsoft_domain, i
 
 use crate::answer::{Collections, Entry, Multistatus};
 use crate::href::{HrefError, Origin};
-use crate::http::{EndpointError, HttpExchange, HttpRequest, HttpResponse, MAX_ADDRESS, Secret, TransportError, check_endpoint};
+use crate::http::{EndpointError, HttpExchange, HttpRequest, HttpResponse, MAX_ADDRESS, TransportError, check_endpoint};
+use crate::login::{Auth, Login};
 use crate::request::{Endpoint, Kind};
 use crate::status;
 
@@ -296,21 +301,22 @@ pub enum Failure {
     NotDavServer,
     /// A secure connection could not be set up: the certificate, for example.
     SecureConnection,
-    /// An answer that cannot be read.
+    /// An answer that cannot be read, or (from a host that was sent the password) that is not a
+    /// calendar or contacts server's.
     Unreadable,
     /// A redirect to an address that is not `https://`, or no address at all.
     InsecureRedirect,
     /// The search was sent to a host given as a number (`192.168.1.1`, `[fd00::1]`), which a
     /// server's word is never taken for; only an address the owner typed may be one.
     PrivateAddress,
-    /// The server or the organisation refused (403).
+    /// The server or the organisation refused (403), or the server took no nonce of its own.
     ServerRefused,
     /// The server answered without the current user's principal.
     NoPrincipal,
     /// The principal names no calendar home (or address book home).
     NoHome,
-    /// The server offers to sign in only in ways that are not built (Digest, Kerberos), and not
-    /// with a user name and password over TLS (Basic).
+    /// The server offers to sign in only in ways that are not built (Kerberos, a Digest other than
+    /// MD5 with `qop=auth`), and not with Basic or that Digest.
     SignInNotSupported,
     /// The owner did not agree to a host.
     Declined,
@@ -455,11 +461,13 @@ struct Ask {
     authed: bool,
     /// The request is the `OPTIONS` that asks for the `DAV` header of a 401.
     options: bool,
-    /// The 401 that led to the `OPTIONS` offered Basic.
-    basic: bool,
+    /// What answers the 401 that led here, when the password can.
+    auth: Option<Auth>,
     /// The owner is asked before the request is made (a host outside the mail domain that is
     /// nobody's), not before the password goes.
     before: bool,
+    /// The request goes again because the server's nonce was too old: only once.
+    renewed: bool,
 }
 
 /// What the machine waits for.
@@ -525,7 +533,7 @@ fn well_known(kind: Kind) -> &'static str {
 
 /// The search for an account's calendar and contacts servers. See the [module](self).
 pub struct Discovery {
-    authorization: Secret,
+    login: Login,
     domain: String,
     mail_host: Option<String>,
     preset: Option<DavPreset>,
@@ -542,8 +550,12 @@ pub struct Discovery {
     /// the owner typed, behind a proxy that asks for a sign-in first): until an answer is a DAV
     /// multistatus, nothing else is believed of them.
     unproven: Vec<String>,
-    /// Origins that refused the password in the listing phase: they are sent it no more.
-    refused: Vec<String>,
+    /// Origins that have taken the password (a DAV multistatus in answer to it, or only the nonce
+    /// too old): a 401 of theirs is about that one place, not about the password.
+    took: Vec<String>,
+    /// Origins that were sent the password in the listing phase, have never taken it, and refused
+    /// it (401), or gave no DAV answer without having said what they are, with what came of it: they are sent it no more.
+    refused: Vec<(String, Failure)>,
     /// The kinds still to search for, the first being the one in hand.
     todo: VecDeque<Kind>,
     job: Option<Job>,
@@ -552,8 +564,8 @@ pub struct Discovery {
     found: Discovered,
     /// Origins that are the owner's: the typed ones, the SRV record's, the ones agreed to.
     trusted: Vec<String>,
-    /// Origins that have answered a challenge and may be sent the password.
-    signed_in: Vec<String>,
+    /// Origins that have answered a challenge and may be sent the password, and what signs in there.
+    signed_in: Vec<(String, Auth)>,
     /// Origins the owner said no to.
     declined: Vec<String>,
     /// The one origin the password was given for ([`Discovery::password_for`]), when it was: it
@@ -575,9 +587,9 @@ impl fmt::Debug for Discovery {
 
 impl Discovery {
     /// A search for the calendars (`calendars`) and contacts (`contacts`) of `email`, signing in
-    /// with `authorization` ([`Secret::basic`]) when a host that is the owner's asks. Nothing is
+    /// with `login` when a host that is the owner's asks. Nothing is
     /// sent until the host performs the first [`Step`].
-    pub fn new(email: &str, authorization: Secret, calendars: bool, contacts: bool) -> Result<Self, AddressError> {
+    pub fn new(email: &str, login: Login, calendars: bool, contacts: bool) -> Result<Self, AddressError> {
         let domain = domain_of(email).ok_or(AddressError)?;
         let mut todo = VecDeque::new();
         if calendars {
@@ -594,7 +606,7 @@ impl Discovery {
             Waiting::Idle
         };
         Ok(Self {
-            authorization,
+            login,
             preset: provider::dav_by_domain(&domain),
             domain,
             mail_host: None,
@@ -604,6 +616,7 @@ impl Discovery {
             via_loopback: false,
             listing: None,
             unproven: Vec::new(),
+            took: Vec::new(),
             refused: Vec::new(),
             todo,
             job: None,
@@ -787,7 +800,15 @@ impl Discovery {
     /// The places to ask for `kind`, in order.
     fn candidates(&self, kind: Kind) -> VecDeque<Target> {
         if let Some(Some(url)) = self.typed.get(kind_index(kind)) {
-            return VecDeque::from([Target::Probe(url.clone())]);
+            let mut queue = VecDeque::from([Target::Probe(url.clone())]);
+            // A host typed alone: its well-known address too, on the same origin (so it is the
+            // owner's as the typed address is), after the address itself.
+            if let Ok(origin) = Origin::parse(url)
+                && origin.path(url).is_ok_and(|path| path == "/")
+            {
+                queue.push_back(Target::Probe(format!("{}{}", origin.base(), well_known(kind))));
+            }
+            return queue;
         }
         if let Some(preset) = self.preset {
             let url = if kind == Kind::Calendar { preset.caldav } else { preset.carddav };
@@ -814,11 +835,17 @@ impl Discovery {
             || (secure_default && self.preset.is_some_and(|preset| preset.trusts(origin.host())))
     }
 
-    /// Whether `origin` (`scheme://host[:port]`) is the known provider's own DAV host exactly as
-    /// its preset names it, over `https` on port 443: not a look-alike, another port or `http`.
-    fn preset_names(&self, origin: &str) -> bool {
+    /// Whether `origin` (`scheme://host[:port]`) is one of the known provider's own DAV hosts, over
+    /// `https` on port 443: the ones its preset names or iCloud's numbered ones (#2689), not a
+    /// look-alike, another port or `http`.
+    fn preset_trusts(&self, origin: &str) -> bool {
         let Ok(origin) = Origin::parse(origin) else { return false };
-        origin.secure() && origin.port() == 443 && self.preset.is_some_and(|preset| preset.names(origin.host()))
+        origin.secure() && origin.port() == 443 && self.preset.is_some_and(|preset| preset.trusts(origin.host()))
+    }
+
+    /// Whether `origin` is iCloud's own DAV host and the owner agreed to it when asked.
+    fn agreed_icloud(&self, origin: &str) -> bool {
+        self.agreed.iter().any(|yes| yes == origin) && Origin::parse(origin).is_ok_and(|origin| status::is_icloud(&origin))
     }
 
     /// Why the owner is asked about `origin`.
@@ -828,8 +855,40 @@ impl Discovery {
 
     /// The proof that the password may go to `origin`, which only this machine makes: the origin
     /// has answered a challenge and been allowed ([`Self::sign_in`]), and is `https` (or loopback).
-    fn grant(&self, origin: &Origin) -> Option<Grant> {
-        (self.signed_in.contains(&origin.base()) && (origin.secure() || origin.is_loopback())).then(|| Grant { origin: origin.clone() })
+    fn grant(&self, origin: &Origin) -> Option<(Grant, Auth)> {
+        let auth = self.auth_of(&origin.base())?;
+        (origin.secure() || origin.is_loopback()).then(|| (Grant { origin: origin.clone() }, auth.clone()))
+    }
+
+    /// What signs in to `origin`, when it may be sent the password.
+    fn auth_of(&self, origin: &str) -> Option<&Auth> {
+        self.signed_in.iter().find(|(have, _)| have == origin).map(|(_, auth)| auth)
+    }
+
+    /// Whether `response`, a 401 to a request with the password, refuses only the server's own old
+    /// nonce: the origin is then signed in to with the new one.
+    fn renewed(&mut self, ask: &Ask, response: &HttpResponse) -> bool {
+        if !ask.authed || ask.renewed || response.status() != 401 {
+            return false;
+        }
+        let Some((_, auth)) = self.signed_in.iter_mut().find(|(have, _)| *have == ask.origin) else { return false };
+        let Some(new) = auth.renewed(response) else { return false };
+        *auth = new;
+        true
+    }
+
+    /// `origin` has taken the password.
+    fn has_taken(&mut self, origin: &str) {
+        if !self.took.iter().any(|have| have == origin) && self.took.len() < MAX_TRUSTED {
+            self.took.push(origin.to_owned());
+        }
+    }
+
+    /// What a 401 to a request with the password means: a server that finds the new nonce too old
+    /// as well has nothing against the password.
+    fn refusal(&self, ask: &Ask, response: &HttpResponse) -> Failure {
+        let stale = self.auth_of(&ask.origin).is_some_and(|auth| auth.too_old(response));
+        if stale { Failure::ServerRefused } else { Failure::SignInRefused }
     }
 
     /// Asks the server at `url` the question of `stage`: without the password unless its origin
@@ -869,14 +928,14 @@ impl Discovery {
         }
         if !is_within(origin.host(), &self.domain) && !self.may_sign_in(&origin) && !this_machine {
             let host = label(&origin);
-            let ask = Ask { stage, url, origin: key, authed: false, options, basic: false, before: true };
+            let ask = Ask { stage, url, origin: key, authed: false, options, auth: None, before: true, renewed: false };
             self.waiting = Waiting::Consent(Consent { host, reason: ConsentReason::Elsewhere }, ask);
             return;
         }
         let grant = if options { None } else { self.grant(&origin) };
         let authed = grant.is_some();
         let endpoint = match grant {
-            Some(grant) => Endpoint::granted(&grant, self.authorization.clone()),
+            Some((grant, auth)) => Endpoint::granted(&grant, auth),
             None => Endpoint::anonymous(origin),
         };
         let built = match (options, stage) {
@@ -888,7 +947,7 @@ impl Discovery {
         match built {
             Ok(request) => {
                 let limit = if stage == Stage::Collections { LISTING_ANSWER } else { SMALL_ANSWER };
-                let ask = Ask { stage, url, origin: key, authed, options, basic: false, before: false };
+                let ask = Ask { stage, url, origin: key, authed, options, auth: None, before: false, renewed: false };
                 self.requests = self.requests.saturating_add(1);
                 self.waiting = Waiting::Request(request.with_response_limit(limit), ask);
             }
@@ -906,29 +965,49 @@ impl Discovery {
             return;
         };
         self.via_loopback = Origin::parse(&ask.url).is_ok_and(|origin| origin.is_loopback());
+        let unproven = ask.authed && self.unproven.contains(&ask.origin);
         match result {
+            // (In the listing phase, what goes wrong is that home's alone: the others and the
+            // other kind are still asked, an unproven host not again with the password.)
+            Err(why) if unproven && self.in_listing(&ask) => {
+                let secure = why == TransportError::Certificate;
+                self.home_failed(&ask, if secure { Failure::SecureConnection } else { Failure::Unreachable })
+            }
             // The password went to a host that never said what it is, and no answer came: the
             // search is over, so that the other kind cannot send it again.
-            Err(TransportError::Certificate) if ask.authed && self.unproven.contains(&ask.origin) => {
-                self.finish(Outcome::Failed(Failure::SecureConnection))
-            }
-            Err(_) if ask.authed && self.unproven.contains(&ask.origin) => self.finish(Outcome::Failed(Failure::Unreachable)),
+            Err(TransportError::Certificate) if unproven => self.finish(Outcome::Failed(Failure::SecureConnection)),
+            Err(_) if unproven => self.finish(Outcome::Failed(Failure::Unreachable)),
             Err(TransportError::Certificate) => self.fail_candidate(Failure::SecureConnection),
             Err(_) => self.fail_candidate(Failure::Unreachable),
             Ok(response) if ask.options => self.options_answered(ask, &response),
+            Ok(response) if self.renewed(&ask, &response) => {
+                self.issue(ask.stage, ask.url, false);
+                if let Waiting::Request(_, again) = &mut self.waiting {
+                    again.renewed = true;
+                }
+            }
             // The password went to a host that never said what it is: what answers with it must be
             // a DAV multistatus, or the search is over. No redirect is followed with it, no other
             // place is asked, and nothing is sent to it again.
-            // (In the listing phase, a refusal is that home's: see below.)
-            Ok(response) if ask.authed && response.status() == 401 && self.in_listing(&ask) => self.home_refused(&ask),
-            Ok(response) if ask.authed && self.unproven.contains(&ask.origin) => match response.status() {
+            // (In the listing phase, that too is the home's alone.)
+            Ok(response) if ask.authed && response.status() == 401 && self.in_listing(&ask) => {
+                let why = self.refusal(&ask, &response);
+                // (Only the nonce was too old: the password was taken. Never of a host that has
+                // not said what it is: it is sent the password no more.)
+                if why == Failure::ServerRefused && !unproven {
+                    self.has_taken(&ask.origin);
+                }
+                self.home_failed(&ask, why);
+            }
+            Ok(response) if unproven => match response.status() {
                 207 => self.answered(&ask, &response),
-                401 => self.finish(Outcome::Failed(Failure::SignInRefused)),
-                _ => self.finish(Outcome::Failed(Failure::NotDavServer)),
+                401 => self.finish(Outcome::Failed(self.refusal(&ask, &response))),
+                403 => self.unproven_failed(&ask, Failure::ServerRefused),
+                _ => self.unproven_failed(&ask, Failure::Unreadable),
             },
             Ok(response) => match response.status() {
                 // (In the listing phase it is that home's refusal: the others are still asked.)
-                401 if ask.authed => self.finish(Outcome::Failed(Failure::SignInRefused)),
+                401 if ask.authed => self.finish(Outcome::Failed(self.refusal(&ask, &response))),
                 401 => self.challenged(ask, &response),
                 301 | 302 | 303 | 307 | 308 => self.redirected(&ask, &response),
                 207 => self.answered(&ask, &response),
@@ -954,42 +1033,61 @@ impl Discovery {
         ask.stage == Stage::Collections && self.listing.is_some()
     }
 
-    /// A home refused the password: that home fails, the others and the other kind go on, and the
-    /// origin, if it never said what it is, is sent the password no more (it had it once).
-    fn home_refused(&mut self, ask: &Ask) {
-        // (A host that has answered as DAV, and refuses one home, is still asked for the others.)
-        if self.unproven.contains(&ask.origin) {
-            self.signed_in.retain(|origin| *origin != ask.origin);
-            if !self.refused.contains(&ask.origin) && self.refused.len() < MAX_TRUSTED {
-                self.refused.push(ask.origin.clone());
+    /// A host that never said what it is had the password, and its answer is no DAV one: the
+    /// search is over, or that home fails when homes are being listed. (Never
+    /// [`Failure::NotDavServer`], which says that no password was sent.)
+    fn unproven_failed(&mut self, ask: &Ask, why: Failure) {
+        if self.in_listing(ask) { self.home_failed(ask, why) } else { self.finish(Outcome::Failed(why)) }
+    }
+
+    /// A home refused the password, or gave no DAV answer to it: that home fails, the others and
+    /// the other kind go on, and the origin, if it never took the password, is sent it no more (it
+    /// had it once: more tries could lock the account).
+    fn home_failed(&mut self, ask: &Ask, why: Failure) {
+        // (A host that has taken the password, and refuses one home, is still asked for the others.)
+        if !self.took.contains(&ask.origin) {
+            self.signed_in.retain(|(origin, _)| *origin != ask.origin);
+            if !self.refused.iter().any(|(origin, _)| *origin == ask.origin) && self.refused.len() < MAX_TRUSTED {
+                self.refused.push((ask.origin.clone(), why));
             }
         }
-        self.fail_candidate(Failure::SignInRefused);
+        self.fail_candidate(why);
+    }
+
+    /// What came of the password at `origin`, when it had it in the listing phase and is sent it no
+    /// more ([`Discovery::refused`]).
+    fn had_it(&self, origin: &str) -> Option<Failure> {
+        self.refused.iter().find(|(had, _)| had == origin).map(|(_, why)| *why)
     }
 
     /// A host answered `401` to a request without the password. That is a challenge only from a
     /// calendar or contacts server: its `DAV` header says so, or an `OPTIONS` brings it.
     fn challenged(&mut self, mut ask: Ask, response: &HttpResponse) {
-        ask.basic = status::challenges(response).iter().any(|scheme| scheme == "basic");
+        // (Whatever it asks for now, what came of the password there is what is said.)
+        if let Some(why) = self.had_it(&ask.origin) {
+            return self.fail_candidate(why);
+        }
+        ask.auth = Origin::parse(&ask.url).ok().and_then(|origin| self.login.answer(response, &origin));
         if self.says_dav(response) {
             return self.evidence_found(ask);
         }
-        // The host the owner typed: they named it, so its Basic challenge is enough for the
+        // The host the owner typed: they named it, so its challenge is enough for the
         // password to go (a proxy that signs everybody in first answers every request with a
-        // bare 401). So is the known provider's own DAV host, as its preset names it (#1832:
-        // Infomaniak's asks for the password before it says what it is). What answers must then
-        // be a DAV multistatus, or it is no calendar server.
-        if ask.basic && (self.typed_origins.contains(&ask.origin) || self.preset_names(&ask.origin)) {
+        // bare 401). So is the known provider's own DAV host (#1832:
+        // Infomaniak's asks for the password before it says what it is), and iCloud's own when
+        // the owner agreed to it (mail elsewhere, calendars at iCloud, #2689). What answers must
+        // then be a DAV multistatus, or it is no calendar server.
+        if ask.auth.is_some() && (self.typed_origins.contains(&ask.origin) || self.preset_trusts(&ask.origin) || self.agreed_icloud(&ask.origin)) {
             if !self.unproven.contains(&ask.origin) && self.unproven.len() < MAX_TRUSTED {
                 self.unproven.push(ask.origin.clone());
             }
             return self.evidence_found(ask);
         }
         // For any other host, a bare 401 is not evidence. Ask the host what it is, once, without the password.
-        let (stage, url, basic) = (ask.stage, ask.url.clone(), ask.basic);
+        let (stage, url, auth) = (ask.stage, ask.url.clone(), ask.auth);
         self.issue(stage, url, true);
         if let Waiting::Request(_, options) = &mut self.waiting {
-            options.basic = basic;
+            options.auth = auth;
         }
     }
 
@@ -1008,8 +1106,8 @@ impl Discovery {
     /// The host is a calendar or contacts server and asks for a password: it goes there when the
     /// host is the owner's, after the owner's yes when it is not.
     fn evidence_found(&mut self, ask: Ask) {
-        if !ask.basic {
-            // Digest, Negotiate and the like are not offered the password; no word at all is
+        if ask.auth.is_none() {
+            // Negotiate and the like are not offered the password; no word at all is
             // not a challenge.
             return self.fail_candidate(Failure::SignInNotSupported);
         }
@@ -1017,8 +1115,8 @@ impl Discovery {
         if self.declined.contains(&ask.origin) {
             return self.fail_candidate(Failure::Declined);
         }
-        if self.refused.contains(&ask.origin) {
-            return self.fail_candidate(Failure::SignInRefused);
+        if let Some(why) = self.had_it(&ask.origin) {
+            return self.fail_candidate(why);
         }
         if self.may_sign_in(&origin) {
             return self.sign_in(ask);
@@ -1033,10 +1131,13 @@ impl Discovery {
 
     /// The question again, with the password, to the origin that has asked for it and may have it.
     fn sign_in(&mut self, ask: Ask) {
-        if !self.signed_in.contains(&ask.origin) && self.signed_in.len() < MAX_TRUSTED {
-            self.signed_in.push(ask.origin.clone());
+        if self.auth_of(&ask.origin).is_none()
+            && self.signed_in.len() < MAX_TRUSTED
+            && let Some(auth) = ask.auth
+        {
+            self.signed_in.push((ask.origin.clone(), auth));
         }
-        if !self.signed_in.contains(&ask.origin) {
+        if self.auth_of(&ask.origin).is_none() {
             return self.fail_candidate(Failure::Unreadable);
         }
         self.issue(ask.stage, ask.url, false);
@@ -1077,13 +1178,19 @@ impl Discovery {
         let listing = match status::multistatus(response, &origin, &ask.url) {
             Ok(listing) => listing,
             // (A 207 that is no DAV multistatus is no evidence of anything; from a host that had the
-            // password unproven it ends the search.)
-            Err(_) if self.unproven.contains(&ask.origin) => return self.finish(Outcome::Failed(Failure::NotDavServer)),
-            Err(_) => return self.fail_candidate(if ask.stage == Stage::Probe { Failure::NotDavServer } else { Failure::Unreadable }),
+            // password unproven it ends the search, or fails that home.)
+            Err(_) if self.unproven.contains(&ask.origin) => return self.unproven_failed(ask, Failure::Unreadable),
+            Err(_) if ask.stage == Stage::Probe && !ask.authed => {
+                return self.fail_candidate(self.had_it(&ask.origin).unwrap_or(Failure::NotDavServer));
+            }
+            Err(_) => return self.fail_candidate(Failure::Unreadable),
         };
         let kind = self.kind();
         // (A DAV multistatus is the proof a host that was never asked what it is lacked.)
         self.unproven.retain(|origin| *origin != ask.origin);
+        if ask.authed {
+            self.has_taken(&ask.origin);
+        }
         // (Each question that is answered starts the redirects over.)
         if let Some(job) = self.job.as_mut() {
             job.chain = 0;

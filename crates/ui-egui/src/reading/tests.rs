@@ -324,21 +324,28 @@ fn check(laid: &Laid, t: &Tokens, what: &str) {
 }
 
 #[test]
-fn the_whole_corpus_lays_out_in_both_themes_at_every_width() {
+fn the_whole_corpus_lays_out_at_every_width() {
+    lay_out_the_corpus(false);
+}
+
+#[test]
+fn the_whole_corpus_lays_out_at_every_width_dark() {
+    lay_out_the_corpus(true);
+}
+
+fn lay_out_the_corpus(dark: bool) {
     let messages = corpus_messages();
-    for dark in [false, true] {
-        in_frame(dark, |ctx| {
-            let t = Tokens::get(ctx);
-            assert_eq!(t.dark, dark);
-            for (name, m) in &messages {
-                for width in [860.0, 420.0, 180.0, 1.0] {
-                    let laid = lay_out(ctx, m, width);
-                    check(&laid, &t, &format!("{name} at {width}"));
-                    assert!(laid.stats.texts > 0 && laid.size.y > 10.0, "{name} at {width}: nothing was laid out");
-                }
+    in_frame(dark, |ctx| {
+        let t = Tokens::get(ctx);
+        assert_eq!(t.dark, dark);
+        for (name, m) in &messages {
+            for width in [860.0, 420.0, 180.0, 1.0] {
+                let laid = lay_out(ctx, m, width);
+                check(&laid, &t, &format!("{name} at {width}"));
+                assert!(laid.stats.texts > 0 && laid.size.y > 10.0, "{name} at {width}: nothing was laid out");
             }
-        });
-    }
+        }
+    });
 }
 
 // ---- the corpus in a window ----
@@ -917,6 +924,30 @@ fn html_that_shows_nothing_falls_back_to_the_text() {
     assert!(Doc::of(&Message::default()).blocks.is_empty());
 }
 
+/// An HTML mail that keeps its lines with `white-space: pre-wrap` shows them as it writes them,
+/// the way the mail programs that read the property do: every newline of the text is a line of
+/// its own, and the blank lines between the entries are blank lines.
+#[test]
+fn a_pre_wrap_html_mail_keeps_its_lines() {
+    let html = "<div style=\"white-space: pre-wrap\">Nome: Ada\nCognome: Rossi\n\nEmail: a@x.example</div>";
+    in_frame(false, |ctx| {
+        let m = message(0, ("A", "a@example.org"), "x", Some(html.into()), String::new());
+        let laid = lay_out(ctx, &m, 600.0);
+        // The div is one paragraph whose galley breaks at each `\n`: four rows, not one.
+        let item = find(&laid, "Nome: Ada");
+        let ItemKind::Text(text) = &item.kind else { panic!() };
+        let galley = ctx.fonts_mut(|f| f.layout_job((*text.job).clone()));
+        assert_eq!(galley.rows.len(), 4, "every line break is a row: {:?}", galley.rows.len());
+        assert!(text_of(item).contains("Cognome: Rossi"), "the second line is in the same paragraph");
+        assert!(text_of(item).contains("Email: a@x.example"), "the last line is in the same paragraph");
+    });
+    // `pre-line` keeps the breaks and collapses the white space around them.
+    let m = message(0, ("A", "a@example.org"), "x", Some("<p style='white-space: pre-line'>a   \n b</p>".into()), String::new());
+    let doc = Doc::of(&m);
+    let joined: String = doc.blocks.first().expect("a paragraph").spans.iter().map(|s| s.text.as_str()).collect();
+    assert_eq!(joined, "a\nb");
+}
+
 #[test]
 fn a_body_is_parsed_once_and_again_when_it_changes() {
     in_frame(false, |ctx| {
@@ -947,22 +978,36 @@ fn a_body_is_parsed_once_and_again_when_it_changes() {
 }
 
 #[test]
-fn the_corpus_shows_in_the_window_in_both_themes_and_sizes() {
-    for theme in ["light", "dark"] {
-        for size in [(1280.0, 800.0), (380.0, 320.0)] {
-            let (mut app, ids) = corpus_app(false);
-            app.execute("ui.theme", json!({"value": theme})).unwrap();
-            let mut harness = window(app, size);
-            for (name, id) in &ids {
-                harness.state_mut().execute("mail.select", json!({"id": id})).unwrap();
-                harness.run_steps(3);
-                let shown =
-                    super::view::kept(&harness.ctx, *id, |laid, _| (laid.items.len(), laid.size)).unwrap_or_else(|| panic!("{name} was not shown"));
-                assert!(shown.0 > 0 && shown.1.y > 0.0, "{theme} {size:?} {name}: {shown:?}");
-            }
-            assert!(super::view::kept_count(&harness.ctx) <= 4);
-        }
+fn the_corpus_shows_in_the_window_light() {
+    show_the_corpus("light", (1280.0, 800.0));
+}
+
+#[test]
+fn the_corpus_shows_in_the_window_light_and_small() {
+    show_the_corpus("light", (380.0, 320.0));
+}
+
+#[test]
+fn the_corpus_shows_in_the_window_dark() {
+    show_the_corpus("dark", (1280.0, 800.0));
+}
+
+#[test]
+fn the_corpus_shows_in_the_window_dark_and_small() {
+    show_the_corpus("dark", (380.0, 320.0));
+}
+
+fn show_the_corpus(theme: &str, size: (f32, f32)) {
+    let (mut app, ids) = corpus_app(false);
+    app.execute("ui.theme", json!({"value": theme})).unwrap();
+    let mut harness = window(app, size);
+    for (name, id) in &ids {
+        harness.state_mut().execute("mail.select", json!({"id": id})).unwrap();
+        harness.run_steps(3);
+        let shown = super::view::kept(&harness.ctx, *id, |laid, _| (laid.items.len(), laid.size)).unwrap_or_else(|| panic!("{name} was not shown"));
+        assert!(shown.0 > 0 && shown.1.y > 0.0, "{theme} {size:?} {name}: {shown:?}");
     }
+    assert!(super::view::kept_count(&harness.ctx) <= 4);
 }
 
 #[test]
@@ -1334,8 +1379,8 @@ fn the_reading_pane_names_nothing_that_could_fetch() {
         checked += 1;
     }
     assert_eq!(
-        checked, 35,
-        "reading.rs, the attachment list tests, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), copy_html (and its tests), encrypted (and its tests), the font faces test, header tests, images (and its tests), picture_rgba tests, invitation, layout, remote, react (and its tests), scroll keys tests, select, sharing (and its tests), signature (and its tests), svg (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
+        checked, 37,
+        "reading.rs, the attachment list tests, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), copy_html (and its tests), encrypted (and its tests), the font faces test, gif, header tests, images (and its tests), picture_rgba tests, invitation, layout, remote, react (and its tests), scroll keys tests, select (and its copy tests), sharing (and its tests), signature (and its tests), svg (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
     );
 }
 
@@ -1547,38 +1592,45 @@ fn pictures_on_the_web_are_placeholders_until_the_owner_asks() {
 
 #[test]
 fn nothing_is_asked_for_without_the_owners_say_so() {
+    show_and_ask_for_nothing("light");
+}
+
+#[test]
+fn nothing_is_asked_for_without_the_owners_say_so_dark() {
+    show_and_ask_for_nothing("dark");
+}
+
+fn show_and_ask_for_nothing(theme: &str) {
     // Every message of the corpus, the hostile ones too, in the pane and in a window of its own,
-    // in both themes, scrolled: the host never hears a thing.
-    for theme in ["light", "dark"] {
-        let (mut app, ids) = corpus_app(false);
-        app.execute("ui.theme", json!({"value": theme})).unwrap();
-        let host = Host::answering(&mut app, |_| Ok(png(8, 8)));
-        let mut harness = window(app, (1100.0, 700.0));
-        for (name, id) in &ids {
-            select(&mut harness, *id);
-            harness.state_mut().execute("ui.openWindow", json!({"message": id})).unwrap();
-            harness.event(egui::Event::PointerMoved(egui::pos2(900.0, 500.0)));
-            harness.event(egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Point,
-                delta: egui::vec2(0.0, -400.0),
-                phase: egui::TouchPhase::Move,
-                modifiers: egui::Modifiers::NONE,
-                source: egui::MouseWheelSource::Unknown,
-            });
-            harness.run_steps(4);
-            harness.state_mut().execute("ui.closeWindow", json!({"all": true})).unwrap();
-            assert!(host.asked().is_empty(), "{theme} {name}: {:?}", host.asked());
-        }
-        // Commands that are about something else don't count as asking either.
-        let news = id_of(&ids, "newsletter");
-        select(&mut harness, news);
-        for (command, params) in [("mail.flag", json!({})), ("mail.reply", json!({})), ("compose.close", json!({})), ("mail.markUnread", json!({}))] {
-            harness.state_mut().execute(command, params).unwrap();
-            harness.run_steps(3);
-        }
-        assert!(host.asked().is_empty());
-        assert_eq!(harness.state().remote_pictures.flying(), 0);
+    // scrolled: the host never hears a thing.
+    let (mut app, ids) = corpus_app(false);
+    app.execute("ui.theme", json!({"value": theme})).unwrap();
+    let host = Host::answering(&mut app, |_| Ok(png(8, 8)));
+    let mut harness = window(app, (1100.0, 700.0));
+    for (name, id) in &ids {
+        select(&mut harness, *id);
+        harness.state_mut().execute("ui.openWindow", json!({"message": id})).unwrap();
+        harness.event(egui::Event::PointerMoved(egui::pos2(900.0, 500.0)));
+        harness.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -400.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        harness.run_steps(4);
+        harness.state_mut().execute("ui.closeWindow", json!({"all": true})).unwrap();
+        assert!(host.asked().is_empty(), "{theme} {name}: {:?}", host.asked());
     }
+    // Commands that are about something else don't count as asking either.
+    let news = id_of(&ids, "newsletter");
+    select(&mut harness, news);
+    for (command, params) in [("mail.flag", json!({})), ("mail.reply", json!({})), ("compose.close", json!({})), ("mail.markUnread", json!({}))] {
+        harness.state_mut().execute(command, params).unwrap();
+        harness.run_steps(3);
+    }
+    assert!(host.asked().is_empty());
+    assert_eq!(harness.state().remote_pictures.flying(), 0);
 }
 
 #[test]
@@ -3217,14 +3269,29 @@ fn places_and_text_agree_whatever_is_asked() {
                 }
                 // A copy in two parts holds what the copy in one holds.
                 let (whole, first, second) = (select::copied(&laid, a, c), select::copied(&laid, a, b), select::copied(&laid, b, c));
-                assert_eq!(squeezed(&whole), squeezed(&first) + &squeezed(&second), "{name}: {a:?} {b:?} {c:?}");
+                let (one, two) = (squeezed(&whole), squeezed(&first) + &squeezed(&second));
+                if one != two {
+                    // Cut inside a number or a Latin word turned round to be drawn (#2909), each
+                    // part is copied in its written order: the same characters, the two halves of
+                    // the cut word the other way about.
+                    let turned = laid.items.iter().any(|i| i.seg as usize == b.seg && matches!(&i.kind, ItemKind::Text(t) if t.written.is_some()));
+                    let sorted = |s: &str| {
+                        let mut chars: Vec<char> = s.chars().collect();
+                        chars.sort_unstable();
+                        chars
+                    };
+                    assert!(turned && sorted(&one) == sorted(&two), "{name}: {a:?} {b:?} {c:?}: {one:?} {two:?}");
+                }
                 assert!(whole.chars().count() >= first.chars().count().max(second.chars().count()));
                 // And it is what the parts of the things between say they are.
                 for seg in a.seg..=c.seg {
                     let part = select::part(a, c, seg, laid.len(seg));
                     assert!(part.as_ref().is_none_or(|p| p.start < p.end && p.end <= laid.len(seg)), "{name}: {part:?}");
-                    if let (Some(part), Some(text)) = (part, laid.text(seg)) {
-                        assert!(whole.contains(select::char_slice(text, part.start, part.end)), "{name}: {seg}");
+                    if let (Some(part), Some(_)) = (part, laid.text(seg)) {
+                        // (As a copy has it: a number turned round to be drawn is copied as written.)
+                        let mut alone = String::new();
+                        select::Surface::write(&laid, &mut alone, seg, part, true);
+                        assert!(whole.contains(&alone), "{name}: {seg}");
                     }
                 }
             }
@@ -3991,51 +4058,57 @@ fn ctrl_a_selects_the_text_of_the_message_when_the_keys_are_its() {
 
 #[test]
 fn every_message_of_the_corpus_is_selected_and_copied_as_it_is_laid_out() {
-    for theme in ["light", "dark"] {
-        let (mut app, ids) = corpus_app(false);
-        app.execute("ui.theme", json!({"value": theme})).unwrap();
-        let mut harness = window(app, (1100.0, 760.0));
-        for (name, id) in &ids {
-            harness.state_mut().execute("mail.select", json!({"id": id})).unwrap();
-            let mut frames = 0;
-            while super::view::kept(&harness.ctx, *id, |laid, _| laid.done) != Some(true) {
-                harness.step();
-                frames += 1;
-                assert!(frames < 400, "{name} was never laid out");
-            }
-            harness.run_steps(2);
-            let (all, origin) = whole(&harness, *id);
-            assert!(!all.is_empty(), "{name}");
-            // By the keys: all of it.
-            click_at(&mut harness, origin + egui::vec2(-14.0, 6.0));
-            select_all_key(&mut harness);
-            let copied = copy_key(&mut harness).unwrap_or_else(|| panic!("{theme} {name}: nothing was copied"));
-            assert!(copied == all, "{theme} {name}: {} characters were copied of {}", copied.len(), all.len());
-            assert_eq!(harness.state().session.sel.messages.len(), 1, "{name}");
-            // By a drag from its first line down past the foot of the window, held there while
-            // the message scrolls under it: a stretch of it from the top, more than a screenful
-            // when there is more.
-            harness.key_press(egui::Key::Escape);
-            harness.run_steps(2);
-            // (From just beside the first thing in it: text begins at the left edge, a picture
-            // that leads a message may stand in the middle of its line.)
-            let first =
-                super::view::kept(&harness.ctx, *id, |laid, _| laid.segment(0).map(|item| item.rect.min.to_vec2())).flatten().unwrap_or_default();
-            let beside = origin + first + egui::vec2(-12.0, 2.0);
-            harness.event(egui::Event::PointerMoved(beside));
+    select_and_copy_the_corpus("light");
+}
+
+#[test]
+fn every_message_of_the_corpus_is_selected_and_copied_as_it_is_laid_out_dark() {
+    select_and_copy_the_corpus("dark");
+}
+
+fn select_and_copy_the_corpus(theme: &str) {
+    let (mut app, ids) = corpus_app(false);
+    app.execute("ui.theme", json!({"value": theme})).unwrap();
+    let mut harness = window(app, (1100.0, 760.0));
+    for (name, id) in &ids {
+        harness.state_mut().execute("mail.select", json!({"id": id})).unwrap();
+        let mut frames = 0;
+        while super::view::kept(&harness.ctx, *id, |laid, _| laid.done) != Some(true) {
             harness.step();
-            harness.event(button(beside, egui::PointerButton::Primary, true, egui::Modifiers::NONE));
-            harness.step();
-            let below = egui::pos2(origin.x + 500.0, 4_000.0);
-            harness.event(egui::Event::PointerMoved(below));
-            harness.run_steps(12);
-            harness.event(button(below, egui::PointerButton::Primary, false, egui::Modifiers::NONE));
-            harness.run_steps(2);
-            let part = copy_key(&mut harness).unwrap_or_else(|| panic!("{theme} {name}: a drag copied nothing"));
-            assert!(all.starts_with(&part), "{theme} {name}: what a drag from the top copied is not the start of the message");
-            let moved = origin.y - whole(&harness, *id).1.y;
-            assert!(part.len() * 4 > all.len() || moved > 400.0, "{theme} {name}: {} of {} characters, scrolled {moved}", part.len(), all.len());
+            frames += 1;
+            assert!(frames < 400, "{name} was never laid out");
         }
+        harness.run_steps(2);
+        let (all, origin) = whole(&harness, *id);
+        assert!(!all.is_empty(), "{name}");
+        // By the keys: all of it.
+        click_at(&mut harness, origin + egui::vec2(-14.0, 6.0));
+        select_all_key(&mut harness);
+        let copied = copy_key(&mut harness).unwrap_or_else(|| panic!("{theme} {name}: nothing was copied"));
+        assert!(copied == all, "{theme} {name}: {} characters were copied of {}", copied.len(), all.len());
+        assert_eq!(harness.state().session.sel.messages.len(), 1, "{name}");
+        // By a drag from its first line down past the foot of the window, held there while
+        // the message scrolls under it: a stretch of it from the top, more than a screenful
+        // when there is more.
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(2);
+        // (From just beside the first thing in it: text begins at the left edge, a picture
+        // that leads a message may stand in the middle of its line.)
+        let first = super::view::kept(&harness.ctx, *id, |laid, _| laid.segment(0).map(|item| item.rect.min.to_vec2())).flatten().unwrap_or_default();
+        let beside = origin + first + egui::vec2(-12.0, 2.0);
+        harness.event(egui::Event::PointerMoved(beside));
+        harness.step();
+        harness.event(button(beside, egui::PointerButton::Primary, true, egui::Modifiers::NONE));
+        harness.step();
+        let below = egui::pos2(origin.x + 500.0, 4_000.0);
+        harness.event(egui::Event::PointerMoved(below));
+        harness.run_steps(12);
+        harness.event(button(below, egui::PointerButton::Primary, false, egui::Modifiers::NONE));
+        harness.run_steps(2);
+        let part = copy_key(&mut harness).unwrap_or_else(|| panic!("{theme} {name}: a drag copied nothing"));
+        assert!(all.starts_with(&part), "{theme} {name}: what a drag from the top copied is not the start of the message");
+        let moved = origin.y - whole(&harness, *id).1.y;
+        assert!(part.len() * 4 > all.len() || moved > 400.0, "{theme} {name}: {} of {} characters, scrolled {moved}", part.len(), all.len());
     }
 }
 
@@ -4356,16 +4429,23 @@ fn the_selection_commands_take_anything_and_never_panic() {
 // ---- meetings that arrive as mail ----
 
 mod bg_pictures;
+mod by_server;
 mod copy_html;
+mod found_links;
+mod gif;
 mod inline_blocks;
 mod invitation;
+mod link_codes;
 mod picture_lines;
+mod plain_http;
 mod primary;
+mod raised;
 mod remote_bar_why;
 mod remote_server;
 mod responsive;
 mod rtl;
 mod save_picture;
+mod sender_names;
 mod shown_text;
 mod spacing;
 mod web_svg;
@@ -4555,6 +4635,46 @@ fn an_inner_percentage_table_can_keep_a_centred_wrapper_at_content_width() {
             assert_eq!(icon.rect.min, egui::pos2(136.0 + index as f32 * 72.0, 20.0));
         }
     });
+}
+
+#[test]
+fn a_narrow_signature_table_makes_room_for_its_wider_nested_table() {
+    let html = "<table class='MsoNormalTable' width='32' style='width:24pt;border-collapse:collapse'>\
+                <tr><td style='padding:0'><table class='MsoNormalTable' width='342' \
+                style='width:256.5pt;border-collapse:collapse;background-color:#c9e4ff'>\
+                <tr><td style='padding:0'>Customer Support Team</td></tr></table></td></tr></table>";
+    for outer in [false, true] {
+        let html = if outer {
+            format!("<table role='presentation' cellspacing='0'><tr><td style='padding:0;background-color:#eeeeee'>{html}</td></tr></table>")
+        } else {
+            html.to_owned()
+        };
+        if outer {
+            use mailcraft_html::{Block, BlockKind, Length};
+
+            let parsed = mailcraft_html::parse(&html);
+            let [Block { kind: BlockKind::Table(wrapper), .. }] = parsed.as_slice() else {
+                panic!("expected the parser to preserve the outer table");
+            };
+            assert_eq!(wrapper.width, None);
+            let [Block { kind: BlockKind::Table(signature), .. }] = wrapper.rows[0].cells[0].blocks.as_slice() else {
+                panic!("expected the signature table inside the wrapper");
+            };
+            assert_eq!(signature.width, Some(Length::Px(32)));
+        }
+        let message = html_message(56, ("Support", "support@example.org"), "Signature", &html);
+        in_frame(false, |ctx| {
+            for (room, expected) in [(600.0, 342.0), (180.0, 180.0)] {
+                let laid = lay_out(ctx, &message, room);
+                let color = Color32::from_rgb(201, 228, 255);
+                let background = laid.items.iter().find(|i| matches!(i.kind, ItemKind::Fill { color: fill, .. } if fill == color)).unwrap();
+                assert!((background.rect.width() - expected).abs() < 1.0, "outer {outer}, room {room}: {:?}", background.rect);
+                assert!(background.rect.max.x <= room + 0.5, "{:?}", background.rect);
+                let text = find_exact(&laid, "Customer Support Team");
+                assert!(text.rect.max.x <= background.rect.max.x + 0.5);
+            }
+        });
+    }
 }
 
 /// An inner full-width header bar fills its auto-sized wrapper in either alignment.
@@ -5112,7 +5232,7 @@ fn a_reply_quotes_the_html_or_the_text_part_as_the_pane_showed_it() {
         harness.state_mut().execute("mail.select", json!({"id": ids[0]})).unwrap();
         harness.run_steps(4);
         let m = harness.state().session.mailbox.message(ids[0]).unwrap().clone();
-        let can_download = super::remote::available(harness.state());
+        let can_download = super::remote::available(harness.state(), &m);
         let from_text = Doc::of_in(&m, can_download, mailcraft_html::Env::default()).from_text;
         assert_eq!(harness.state().session.read_as(ids[0], mailcraft_engine::ReadIn::Pane).map(|r| r.1), Some(from_text), "{html}");
         for command in ["mail.reply", "mail.forward"] {
@@ -5170,4 +5290,325 @@ fn a_stand_in_writes_even_a_narrow_word() {
             }
         }
     });
+}
+
+/// Where the first link of message `id` is in the reading pane, and its address.
+fn first_link(harness: &Window, id: u64) -> (egui::Pos2, String) {
+    let (start, at, url) = super::view::kept(&harness.ctx, id, |laid, _| {
+        let item = laid.items.iter().find(|i| matches!(&i.kind, ItemKind::Text(t) if !t.links.is_empty())).unwrap();
+        let ItemKind::Text(text) = &item.kind else { panic!() };
+        let link = text.links.first().unwrap();
+        (text.job.text.clone(), link.range.start, link.url.to_string())
+    })
+    .unwrap();
+    (gap(harness, id, &start, at + 1) + egui::vec2(1.0, 0.0), url)
+}
+
+/// #2050: a window busy with mail takes a click in slow frames, and egui counts a press that
+/// lasts over 0.8 s as a drag. On a link it is a click all the same, if the pointer stayed put.
+#[test]
+fn a_slow_click_on_a_link_opens_it_and_a_slow_drag_does_not() {
+    let (app, ids) = corpus_app(false);
+    let id = id_of(&ids, "gmail reply");
+    let mut harness = window(app, (1280.0, 1400.0));
+    select(&mut harness, id);
+    let (on, url) = first_link(&harness, id);
+    let press = |harness: &mut Window, to: egui::Pos2, modifiers: egui::Modifiers| {
+        harness.event(egui::Event::PointerMoved(on));
+        harness.run_steps(2);
+        harness.event(button(on, egui::PointerButton::Primary, true, modifiers));
+        harness.step();
+        let late = harness.ctx.input(|i| i.time) + 2.0;
+        harness.input_mut().time = Some(late);
+        harness.run_steps(2);
+        harness.event(egui::Event::PointerMoved(to));
+        harness.event(button(to, egui::PointerButton::Primary, false, modifiers));
+        harness.step();
+        let asked = harness.output().platform_output.commands.clone();
+        harness.run_steps(2);
+        asked
+    };
+    let asked = press(&mut harness, on + egui::vec2(2.0, 0.0), egui::Modifiers::NONE);
+    assert!(matches!(asked.as_slice(), [egui::OutputCommand::OpenUrl(open)] if open.url == url), "{asked:?}");
+    assert_eq!(opened(&press(&mut harness, on + egui::vec2(30.0, 0.0), egui::Modifiers::NONE)), 0);
+    assert_eq!(opened(&press(&mut harness, on, egui::Modifiers::SHIFT)), 0);
+}
+
+/// #2050: in a slow frame the pointer can be off the link again before the click is seen.
+#[test]
+fn a_click_opens_the_link_it_was_on_though_the_pointer_has_moved_on() {
+    let (app, ids) = corpus_app(false);
+    let id = id_of(&ids, "gmail reply");
+    let mut harness = window(app, (1280.0, 1400.0));
+    select(&mut harness, id);
+    let (on, url) = first_link(&harness, id);
+    let off = gap(&harness, id, "Hi Priya", 3);
+    for (from, to, expected) in [(on, off, Some(url)), (off, on, None)] {
+        harness.event(egui::Event::PointerMoved(from));
+        harness.run_steps(2);
+        harness.event(button(from, egui::PointerButton::Primary, true, egui::Modifiers::NONE));
+        harness.step();
+        // (Both in one frame: the harness gives each `event` a frame of its own.)
+        let up = button(from, egui::PointerButton::Primary, false, egui::Modifiers::NONE);
+        harness.input_mut().events.extend([up, egui::Event::PointerMoved(to)]);
+        harness.step();
+        let asked = harness.output().platform_output.commands.clone();
+        let urls: Vec<_> =
+            asked.iter().filter_map(|c| if let egui::OutputCommand::OpenUrl(open) = c { Some(open.url.clone()) } else { None }).collect();
+        assert_eq!(urls, Vec::from_iter(expected));
+    }
+}
+
+/// #2050: a slow press with Shift moves the end of what is selected, though Shift came up first.
+#[test]
+fn a_slow_shift_press_on_a_link_opens_nothing_when_shift_comes_up_first() {
+    let (app, ids) = corpus_app(false);
+    let id = id_of(&ids, "gmail reply");
+    let mut harness = window(app, (1280.0, 1400.0));
+    select(&mut harness, id);
+    let (on, _) = first_link(&harness, id);
+    harness.event(egui::Event::PointerMoved(on));
+    harness.run_steps(2);
+    harness.event(button(on, egui::PointerButton::Primary, true, egui::Modifiers::SHIFT));
+    harness.step();
+    let late = harness.ctx.input(|i| i.time) + 2.0;
+    harness.input_mut().time = Some(late);
+    harness.run_steps(2);
+    harness.event(button(on, egui::PointerButton::Primary, false, egui::Modifiers::NONE));
+    harness.step();
+    assert_eq!(opened(&harness.output().platform_output.commands), 0);
+}
+
+/// #2050: a click on a link and the press of a drag elsewhere, seen in one frame: the link opens,
+/// and the drag selects from where it went down.
+#[test]
+fn a_press_in_the_frame_a_link_opens_keeps_its_place() {
+    let (app, ids) = corpus_app(false);
+    let id = id_of(&ids, "gmail reply");
+    let mut harness = window(app, (1280.0, 1400.0));
+    select(&mut harness, id);
+    let (on, _) = first_link(&harness, id);
+    let (from, to) = (gap(&harness, id, "Hi Priya", 3), gap(&harness, id, "Yes to both", 6));
+    for wait in [0.0, 2.0] {
+        harness.event(egui::Event::PointerMoved(on));
+        harness.run_steps(2);
+        harness.event(button(on, egui::PointerButton::Primary, true, egui::Modifiers::NONE));
+        harness.step();
+        if wait > 0.0 {
+            let late = harness.ctx.input(|i| i.time) + wait;
+            harness.input_mut().time = Some(late);
+            harness.run_steps(2);
+        }
+        let primary = |pos, pressed| button(pos, egui::PointerButton::Primary, pressed, egui::Modifiers::NONE);
+        harness.input_mut().events.extend([primary(on, false), egui::Event::PointerMoved(from), primary(from, true)]);
+        harness.step();
+        assert_eq!(opened(&harness.output().platform_output.commands), 1, "after {wait} s");
+        assert!(selection(&harness, Place::Pane).is_none_or(|(_, a, b)| a == b), "after {wait} s");
+        for n in 1..=5 {
+            harness.event(egui::Event::PointerMoved(from + (to - from) * (n as f32 / 5.0)));
+            harness.step();
+        }
+        harness.event(primary(to, false));
+        harness.step();
+        assert_eq!(copy_key(&mut harness).as_deref(), Some("Priya,\n\nYes to"), "after {wait} s");
+        pause(&mut harness);
+    }
+}
+
+/// #2050: a drag that ends on a link selects, also when another button went down there before it ended.
+#[test]
+fn a_drag_to_a_link_opens_nothing_when_another_button_goes_down_on_it() {
+    let (app, ids) = corpus_app(false);
+    let id = id_of(&ids, "gmail reply");
+    let mut harness = window(app, (1280.0, 1400.0));
+    select(&mut harness, id);
+    let (on, _) = first_link(&harness, id);
+    let from = gap(&harness, id, "Hi Priya", 3);
+    let mut asked = 0;
+    let none = egui::Modifiers::NONE;
+    for event in [
+        egui::Event::PointerMoved(from),
+        button(from, egui::PointerButton::Primary, true, none),
+        egui::Event::PointerMoved(on),
+        button(on, egui::PointerButton::Secondary, true, none),
+        button(on, egui::PointerButton::Primary, false, none),
+        button(on, egui::PointerButton::Secondary, false, none),
+    ] {
+        harness.event(event);
+        harness.step();
+        asked += opened(&harness.output().platform_output.commands);
+    }
+    assert_eq!(asked, 0);
+}
+
+// ---- #2163: a two-column signature ----
+
+#[test]
+fn a_two_column_signature_keeps_its_icons_beside_their_text_and_its_gap() {
+    let html = with_attached_pictures(SIGNATURE_2163);
+    let m = html_message(60, ("Jane Example", "jane@example.org"), "Signature", &html);
+    in_frame(false, |ctx| {
+        let laid = lay_out(ctx, &m, 700.0);
+        assert_eq!(laid.stats.stacked, 0, "{:?}", laid.stats);
+        let name = find(&laid, "Jane Example");
+        let pictures = shown_pictures(&laid);
+        let of_width = |w: f32| pictures.iter().filter(|p| (p.rect.width() - w).abs() < 0.5).copied().collect::<Vec<_>>();
+        // Each contact's icon has its text beside it, on the same row.
+        let icons = of_width(18.0);
+        assert_eq!(icons.len(), 2, "{icons:?}");
+        for (icon, text) in icons.iter().zip(["+1 000 000 00 00", "Example Street 12"]) {
+            let text = find(&laid, text);
+            assert!(text.rect.min.x >= icon.rect.max.x, "{:?} beside {:?}", icon.rect, text.rect);
+            assert!(text.rect.min.y < icon.rect.max.y && icon.rect.min.y < text.rect.max.y, "{:?} beside {:?}", icon.rect, text.rect);
+        }
+        // The first column's padding is the gap before the logo: its 185 pixels, then 45.
+        let logo = of_width(99.0);
+        assert_eq!(logo.len(), 1);
+        assert!((logo[0].rect.min.x - name.rect.min.x - 230.0).abs() < 0.5, "{:?}", logo[0].rect);
+        // The spacer row's 27 pixels lie between the logo and the social icons, and 11 between those.
+        let social = of_width(44.0);
+        assert_eq!(social.len(), 2, "{social:?}");
+        assert!(social.iter().all(|p| p.rect.min.y >= logo[0].rect.max.y + 27.0 - 0.5), "{social:?}");
+        assert!((social[1].rect.min.x - social[0].rect.max.x - 11.0).abs() < 0.5, "{social:?}");
+    });
+}
+
+#[test]
+fn a_fixed_icon_column_keeps_its_width_and_the_text_beside_it_gives_up_room() {
+    let words = "Wednesday afternoon session notes and the agenda for the whole week. ".repeat(12);
+    let html = format!(
+        "<table cellspacing='0' cellpadding='0'><tr><td width='30'><img src='cid:tick-16@quillon.example' width='18' height='18'></td><td>{words}</td></tr></table>"
+    );
+    let m = html_message(61, ("Jane Example", "jane@example.org"), "Notes", &html);
+    in_frame(false, |ctx| {
+        let laid = lay_out(ctx, &m, 300.0);
+        assert_eq!(laid.stats.stacked, 0, "{:?}", laid.stats);
+        let text = laid.items.iter().find(|i| text_of(i).starts_with("Wednesday")).expect("the text");
+        let icon = shown_pictures(&laid)[0];
+        assert!((text.rect.min.x - icon.rect.min.x - 30.0).abs() < 0.5, "{:?} beside {:?}", icon.rect, text.rect);
+        assert!(text.rect.max.x <= 300.5, "{:?}", text.rect);
+        let laid = lay_out(ctx, &m, 130.0);
+        assert_eq!(laid.stats.stacked, 1, "{:?}", laid.stats);
+    });
+}
+
+/// The signature with its pictures attached, as the message would have them once shown.
+fn with_attached_pictures(html: &str) -> String {
+    let mut out = String::new();
+    let mut rest = html;
+    while let Some(at) = rest.find("https://example.org/") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at..];
+        let end = after.find('"').unwrap_or(after.len());
+        out.push_str("cid:tick-16@quillon.example");
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+const SIGNATURE_2163: &str = r##"<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>
+  <td width="185" style="width:185px;vertical-align:top;padding:0 45px 0 0;">
+    <div style="font-size:18px;font-weight:600;line-height:24px;">Jane Example</div>
+    <div style="font-size:13px;line-height:22px;">Project Manager</div>
+    <table cellpadding="0" cellspacing="0" border="0" width="183" style="border-collapse:collapse;width:183px;"><tr><td style="padding:16px 0 14px 0;">
+      <table cellpadding="0" cellspacing="0" border="0" width="183" style="border-collapse:collapse;width:183px;"><tr><td style="border-top:1px solid #d40000;font-size:1px;line-height:1px;padding:0;">&nbsp;</td></tr></table>
+    </td></tr></table>
+    <table cellpadding="0" cellspacing="0" border="0" width="183" style="border-collapse:collapse;width:183px;">
+      <tr>
+        <td width="30" style="width:30px;padding:4px 0;vertical-align:middle;"><img src="https://example.org/icon-phone.png" alt="Phone" width="18" height="18" style="display:block;width:18px;height:18px;border:0;"></td>
+        <td style="padding:4px 0;vertical-align:middle;font-size:12px;line-height:16px;"><a href="tel:+10000000000">+1 000 000 00 00</a></td>
+      </tr>
+      <tr>
+        <td width="30" style="width:30px;padding:4px 0;vertical-align:middle;"><img src="https://example.org/icon-pin.png" alt="Address" width="18" height="18" style="display:block;width:18px;height:18px;border:0;"></td>
+        <td style="padding:4px 0;vertical-align:middle;font-size:12px;line-height:16px;">Example Street 12, 00000 Example City</td>
+      </tr>
+    </table>
+  </td>
+  <td width="99" style="width:99px;vertical-align:top;padding:0;">
+    <img src="https://example.org/logo.png" alt="Logo" width="99" height="99" style="display:block;width:99px;height:99px;border:0;">
+    <table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+      <tr><td colspan="3" style="padding:27px 0 0 0;font-size:1px;line-height:1px;">&nbsp;</td></tr>
+      <tr>
+        <td style="padding:0;"><img src="https://example.org/facebook.png" alt="Facebook" width="44" height="44" style="display:block;width:44px;height:44px;border:0;"></td>
+        <td width="11" style="width:11px;padding:0;font-size:1px;line-height:1px;">&nbsp;</td>
+        <td style="padding:0;"><img src="https://example.org/instagram.png" alt="Instagram" width="44" height="44" style="display:block;width:44px;height:44px;border:0;"></td>
+      </tr>
+    </table>
+  </td>
+</tr></table>"##;
+
+/// With the message being written on a light page (#2172) and High Contrast on, the original under
+/// a reply is laid out in High Contrast's light ink, as the text being typed above it is, not the
+/// ordinary light theme's.
+#[test]
+fn the_original_under_a_reply_on_the_light_page_keeps_high_contrast() {
+    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(1_791_993_600, 0), 1_791_993_600, 0), Services::default());
+    app.autosave = false;
+    app.execute("ui.theme", json!({"value": "dark"})).unwrap();
+    app.execute("ui.highContrast", json!({"on": true})).unwrap();
+    app.execute("ui.lightCompose", json!({"value": true})).unwrap();
+    let id = app.session.mailbox.messages.values().find(|m| m.subject.starts_with("Five new arrivals")).map(|m| m.id).unwrap();
+    app.execute("mail.select", json!({"id": id})).unwrap();
+    app.execute("mail.reply", json!({"id": id})).unwrap();
+    let mut harness = window(app, (1280.0, 900.0));
+    harness.run_steps(4);
+    let quote = super::view::kept_at(&harness.ctx, Place::Quote, id, |laid, _| {
+        let inks = laid.items.iter().filter_map(|item| match &item.kind {
+            ItemKind::Text(text) => Some(text.job.sections.iter().map(|s| s.format.color)),
+            _ => None,
+        });
+        inks.flatten().collect::<std::collections::HashSet<_>>()
+    })
+    .expect("the original is laid out");
+    let strong = Tokens::light().high_contrast().text;
+    assert_ne!(strong, Tokens::light().text);
+    assert!(quote.contains(&strong) && !quote.contains(&Tokens::light().text), "{quote:?}");
+}
+
+#[test]
+fn a_new_accent_reaches_the_links_already_laid_out() {
+    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(1_791_993_600, 0), 1_791_993_600, 0), Services::default());
+    app.autosave = false;
+    app.execute("ui.theme", json!({"value": "dark"})).unwrap();
+    app.execute("ui.accent", json!({"accent": "blue"})).unwrap();
+    app.execute("ui.lightCompose", json!({"value": true})).unwrap();
+    let id = app.session.mailbox.messages.values().find(|m| m.subject.starts_with("Five new arrivals")).map(|m| m.id).unwrap();
+    app.execute("mail.select", json!({"id": id})).unwrap();
+    app.execute("mail.reply", json!({"id": id})).unwrap();
+    let mut harness = window(app, (1280.0, 900.0));
+    harness.run_steps(4);
+    let inks = |ctx: &egui::Context| {
+        super::view::kept_at(ctx, Place::Quote, id, |laid, _| {
+            let inks = laid.items.iter().filter_map(|item| match &item.kind {
+                ItemKind::Text(text) => Some(text.job.sections.iter().map(|s| s.format.color)),
+                _ => None,
+            });
+            inks.flatten().collect::<std::collections::HashSet<_>>()
+        })
+        .expect("the original is laid out")
+    };
+    let blue = Tokens::light_of(&harness.ctx).accent_text;
+    assert!(inks(&harness.ctx).contains(&blue), "the original has a link in the accent");
+    harness.state_mut().execute("ui.accent", json!({"accent": "teal"})).unwrap();
+    harness.run_steps(4);
+    let teal = Tokens::light_of(&harness.ctx).accent_text;
+    assert_ne!(teal, blue);
+    let after = inks(&harness.ctx);
+    assert!(after.contains(&teal) && !after.contains(&blue), "{after:?}");
+}
+
+/// #2163: spacer rows at the foot of a column keep their room in the pane, under the cell's padding
+/// said or not.
+#[test]
+fn a_spacer_row_at_the_foot_of_a_column_keeps_its_room_in_the_pane() {
+    let foot = r#"<table><tr><td style="padding:10px 0 20px;font-size:1px;line-height:1px">&nbsp;</td></tr></table>"#;
+    for table in ["<table>", r#"<table cellpadding="0">"#] {
+        let after = |spacer: &str| {
+            let html = format!("{table}<tr><td>Example Ltd{spacer}</td><td>Phone</td></tr></table><div>After the signature</div>");
+            let m = html_message(61, ("Jane Example", "jane@example.org"), "Signature", &html);
+            in_frame(false, |ctx| find(&lay_out(ctx, &m, 700.0), "After the signature").rect.min.y)
+        };
+        assert!(after(foot) - after("") >= 29.0, "{table}");
+    }
 }

@@ -40,6 +40,18 @@ pub struct EwsServer {
     /// list that goes on from where it was would never bring them.) Not a setting.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub parents: bool,
+    /// The folder list has been read whole since a folder deleted for good is deleted on the server
+    /// wherever it lies there (#3343): until it has, as for [`Self::parents`], the next run reads the
+    /// list afresh, once. (A version before could leave such a folder on the server, unseen here,
+    /// and a list that goes on from where it was would never name it.) Not a setting.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub whole_deletes: bool,
+    /// When a read afresh for [`Self::whole_deletes`] last passed over a folder it couldn't read,
+    /// which may be the one it looks for: the list goes on from there, and is read afresh again only
+    /// a day later. (In every run, what is deleted on the server would never come as a deletion.)
+    /// Not a setting.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub whole_deletes_tried: mailcraft_time::Timestamp,
     /// A fingerprint ([`crate::sync::fingerprint`]) of the HTML and the text of the signature the
     /// server last gave and MailCraft took in (#484), 0 for none yet: the server's signature is
     /// taken in again only when its words are not these, so that what the owner changed here stays
@@ -62,6 +74,10 @@ pub struct EwsServer {
     /// only after two, so that one odd answer doesn't take it away. Not a setting.
     #[serde(skip_serializing_if = "is_zero")]
     pub archive_absent: u8,
+    /// When the server last said the mailbox has no online archive (#2683): once it has said so
+    /// twice, it is asked again only a week later, not in every run. Not a setting.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub archive_absent_at: mailcraft_time::Timestamp,
     /// The automatic setup said the mailbox's online archive is kept in Exchange Online (a hybrid
     /// setup): it would need a Microsoft sign-in, so it isn't shown, and nothing is sent there.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -80,6 +96,10 @@ pub struct EwsServer {
     /// the server has answered. Not a setting.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub archive_recheck: bool,
+    /// How often the owner asked to show the online archive: a run says it back with its answer, so
+    /// that one that started before the last time counts for nothing (#2683). Not a setting.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub archive_asked: u32,
 }
 
 fn is_zero<T: Default + PartialEq>(n: &T) -> bool {
@@ -95,13 +115,17 @@ impl std::fmt::Debug for EwsServer {
             .field("trusted", &!self.trusted.is_empty())
             .field("hierarchy", &!self.hierarchy.is_empty())
             .field("parents", &self.parents)
+            .field("whole_deletes", &self.whole_deletes)
+            .field("whole_deletes_tried", &self.whole_deletes_tried)
             .field("signature_seen", &(self.signature_seen != 0))
             .field("signature_name", &!self.signature_name.is_empty())
             .field("archive_hidden", &self.archive_hidden)
             .field("archive_absent", &self.archive_absent)
+            .field("archive_absent_at", &self.archive_absent_at)
             .field("cloud_archive", &self.cloud_archive)
             .field("cloud_recheck", &self.cloud_recheck)
             .field("archive_recheck", &self.archive_recheck)
+            .field("archive_asked", &self.archive_asked)
             .finish()
     }
 }
@@ -221,6 +245,14 @@ const GOOGLE: [&str; 7] = ["google.com", "googleapis.com", "googleusercontent.co
 pub fn is_google_host(host: &str) -> bool {
     let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
     GOOGLE.iter().any(|google| is_within(&host, google))
+}
+
+/// Whether `host` is Microsoft's ([`is_exchange_online`], every one of its clouds) or Google's
+/// ([`is_google_host`]): mail servers whose sign-in comes from their own provider, so a token
+/// from the owner's own identity provider is never sent there, and an account that signs in with
+/// one never names them (#1844 review).
+pub fn is_microsoft_or_google_host(host: &str) -> bool {
+    is_exchange_online(host.trim()) || is_google_host(host)
 }
 
 /// Whether `host` is `domain` or a name under it (`mail.example.org` is within `example.org`;

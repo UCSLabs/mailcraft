@@ -9,12 +9,13 @@ name: Package
 #   mailcraft-<ver>-windows-{x64,x86,arm64}.msi, mailcraft-<ver>-windows-{x64,x86,arm64}-portable.zip
 #   mailcraft-<ver>-macos-universal.dmg, mailcraft-cli-<ver>-macos-universal.zip
 #   mailcraft-<ver>-linux-{x86_64,aarch64}.{AppImage,AppImage.zsync,deb,rpm,tar.gz,flatpak}
-#   mailcraft-<ver>-freebsd-x86_64.tar.gz, mailcraft-web-<ver>.zip
+#   mailcraft-<ver>-freebsd-x86_64.tar.gz, mailcraft-web-<ver>.tar.gz
 #
 # Building and signing are separate jobs. A job that compiles (cargo, and every build script and
 # macro of every dependency) or runs what was compiled has no signing secret, no Azure sign-in, no
 # keychain and no `release` environment. The Windows and macOS jobs that sign (in the `release`
-# environment, for a pushed version tag) check out the scripts afresh, take the binaries a build
+# environment, on a release run only: packaging/ci/release-gate.sh is their first step after the
+# checkout) check out the scripts afresh, take the binaries a build
 # job handed on and check them against the digest that job gave (packaging/ci/handoff.sh), and
 # then sign and package them with pinned tools; they never run cargo, rustup or a built program.
 # The built programs are run in smoke-test jobs that hold no secret. `cargo xtask workflows`
@@ -33,7 +34,7 @@ on:
         required: false
         default: true
       sign:
-        description: "Sign the Windows and macOS builds, in the protected `release` environment (pushed version tags only)"
+        description: "Sign the Windows and macOS builds, in the protected `release` environment (a release run on main only)"
         type: boolean
         required: false
         default: false
@@ -126,7 +127,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
         with:
           toolchain: 1.98.1
           targets: ${{ matrix.target }}
@@ -152,7 +153,7 @@ jobs:
           name: build-windows-${{ matrix.arch }}
           path: handoff/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}
 
   # Signs and packages what windows-build made. Never runs cargo or a built program.
   windows:
@@ -167,7 +168,7 @@ jobs:
           - { arch: x86, target: i686-pc-windows-msvc }
           - { arch: arm64, target: aarch64-pc-windows-msvc }
     # Signing runs in the protected `release` environment, which holds the signing secrets and
-    # accepts version tags only; an unsigned build names no environment and gets no secrets.
+    # accepts main only; an unsigned build names no environment and gets no secrets.
     environment: ${{ inputs.sign && 'release' || '' }}
     permissions:
       contents: read
@@ -177,16 +178,17 @@ jobs:
       x86: ${{ steps.seal.outputs.x86 }}
       arm64: ${{ steps.seal.outputs.arm64 }}
     steps:
-      - name: Signing only for a pushed version tag
-        if: inputs.sign && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
-        shell: bash
-        run: |
-          echo "::error::signing was asked for on $GITHUB_REF ($GITHUB_EVENT_NAME); only a pushed version tag is signed"
-          exit 1
-      # The scripts come from the tagged commit, not from the build job.
+      # The scripts come from the commit the run builds, not from the build job.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Signing only on a release run on main, started (and re-run) by someone on the allow-list.
+      - name: Signing only on a release run
+        shell: bash
+        env:
+          SIGN: ${{ inputs.sign }}
+          KIND: ${{ github.event.inputs.kind }}
+        run: bash packaging/ci/release-gate.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-windows-${{ matrix.arch }}
@@ -263,7 +265,7 @@ jobs:
           name: release-windows-${{ matrix.arch }}
           path: dist/release/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}
 
   # The signed files for real, in a job without secrets: the CLI answering, and on x64 the
   # installer: files in place, the program listed, and nothing left after uninstalling. An ARM64
@@ -291,6 +293,52 @@ jobs:
           if (-not $cli) { throw 'no mailcraft-cli.exe in the portable zip' }
           & $cli --version
           if ($LASTEXITCODE -ne 0) { throw "mailcraft-cli --version failed ($LASTEXITCODE)" }
+      # The Start menu shortcut is a plain one to the installed program, with the AppUserModelID the
+      # desktop alerts need, after an install and after an update from the released 0.19.0 (whose
+      # shortcut was advertised: a taskbar pin made from that broke at each update, #1875). Only
+      # one entry, and none left behind by an uninstall.
+      - name: The Start menu shortcut points at the program, also after an update (#1875)
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          $new = (Get-Item dist/release/*.msi).FullName
+          $old = Join-Path $env:RUNNER_TEMP 'mailcraft-0.19.0-windows-x64.msi'
+          Invoke-WebRequest -Uri 'https://github.com/UCSLabs/mailcraft/releases/download/v0.19.0/mailcraft-0.19.0-windows-x64.msi' -OutFile $old
+          $got = (Get-FileHash -Algorithm SHA256 $old).Hash
+          if ($got -ne 'b5ab2464c50dd017a749a3b4fc7a379d6d87c54adf6e558c68b61a3fd76a2af7') { throw "0.19.0 does not match its pinned sha256 (got $got)" }
+          $log = Join-Path $env:RUNNER_TEMP 'shortcut.log'
+          function Invoke-Msi([string[]]$what) {
+            $p = Start-Process msiexec.exe -ArgumentList ($what + @('/qn', '/norestart', '/l*v', "`"$log`"")) -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Get-Content $log -Tail 60; throw "msiexec $what failed ($($p.ExitCode))" }
+          }
+          $menu = [Environment]::GetFolderPath('CommonPrograms')
+          $exe = Join-Path $env:ProgramFiles 'MailCraft\mailcraft.exe'
+          function Assert-Shortcut([string]$when) {
+            $lnk = Join-Path $menu 'MailCraft.lnk'
+            if (-not (Test-Path $lnk)) { throw "$when`: no MailCraft shortcut in the Start menu" }
+            $n = @(Get-ChildItem $menu -Recurse -Filter '*MailCraft*.lnk').Count
+            if ($n -ne 1) { throw "$when`: $n MailCraft shortcuts in the Start menu" }
+            $target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
+            if ($target -ne $exe) { throw "$when`: the shortcut points at '$target', not $exe" }
+            $item = (New-Object -ComObject Shell.Application).NameSpace($menu).ParseName('MailCraft.lnk')
+            $id = $item.ExtendedProperty('System.AppUserModel.ID')
+            if ($id -ne 'MailCraft.MailCraft') { throw "$when`: its AppUserModelID is '$id'" }
+            Write-Host "$when`: $lnk -> $target ($id)"
+          }
+          function Remove-MailCraft {
+            $entries = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'MailCraft' })
+            if ($entries.Count -ne 1) { throw "$($entries.Count) installed-programs entries named MailCraft" }
+            Invoke-Msi @('/x', $entries[0].PSChildName)
+            if (Test-Path (Join-Path $menu 'MailCraft.lnk')) { throw 'uninstall left the Start menu shortcut behind' }
+          }
+          Invoke-Msi @('/i', "`"$new`"")
+          Assert-Shortcut 'installed'
+          Remove-MailCraft
+          Invoke-Msi @('/i', "`"$old`"")
+          if (-not (Test-Path (Join-Path $menu 'MailCraft.lnk'))) { throw '0.19.0 made no shortcut: the update below would prove nothing' }
+          Invoke-Msi @('/i', "`"$new`"")
+          Assert-Shortcut 'updated from 0.19.0'
+          Remove-MailCraft
       - name: Install, check and uninstall the MSI
         if: matrix.arch == 'x64'
         shell: pwsh
@@ -308,6 +356,50 @@ jobs:
           $p = Start-Process msiexec.exe -ArgumentList @('/x', $entry.PSChildName, '/qn', '/norestart') -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "uninstall failed ($($p.ExitCode))" }
           if (Test-Path (Join-Path $dir 'mailcraft.exe')) { throw 'uninstall left mailcraft.exe behind' }
+      # The same .msi twice is a repair, not an update: the install that is replaced is a released one.
+      - name: An update keeps the folder of the install it replaces (#3337)
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          $new = (Get-Item dist/release/*.msi).FullName
+          $old = Join-Path $env:RUNNER_TEMP 'mailcraft-0.19.0-windows-x64.msi'
+          Invoke-WebRequest -Uri 'https://github.com/UCSLabs/mailcraft/releases/download/v0.19.0/mailcraft-0.19.0-windows-x64.msi' -OutFile $old
+          $got = (Get-FileHash -Algorithm SHA256 $old).Hash
+          if ($got -ne 'b5ab2464c50dd017a749a3b4fc7a379d6d87c54adf6e558c68b61a3fd76a2af7') { throw "0.19.0 does not match its pinned sha256 (got $got)" }
+          $log = Join-Path $env:RUNNER_TEMP 'folder.log'
+          function Invoke-Msi([string[]]$what) {
+            $p = Start-Process msiexec.exe -ArgumentList ($what + @('/qn', '/norestart', '/l*v', "`"$log`"")) -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Get-Content $log -Tail 60; throw "msiexec $what failed ($($p.ExitCode))" }
+          }
+          function Assert-OnlyIn([string]$dir, [string[]]$others) {
+            if (-not (Test-Path (Join-Path $dir 'mailcraft.exe'))) { throw "mailcraft.exe is not in $dir" }
+            foreach ($o in $others) { if (Test-Path (Join-Path $o 'mailcraft.exe')) { throw "mailcraft.exe is in $o" } }
+          }
+          function Remove-MailCraft {
+            $entries = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'MailCraft' })
+            if ($entries.Count -ne 1) { throw "$($entries.Count) installed-programs entries named MailCraft" }
+            Invoke-Msi @('/x', $entries[0].PSChildName)
+          }
+          # (With a space and a letter outside ASCII.)
+          $custom = Join-Path $env:RUNNER_TEMP "Mail Craft $([char]0xFC)"
+          $other = Join-Path $env:RUNNER_TEMP 'MailCraft other'
+          $default = Join-Path $env:ProgramFiles 'MailCraft'
+          # No folder given, as the program's own update and a newer .msi run by hand do.
+          Invoke-Msi @('/i', "`"$old`"", "INSTALLFOLDER=`"$custom`"")
+          Assert-OnlyIn $custom @($default)
+          Invoke-Msi @('/i', "`"$new`"")
+          Assert-OnlyIn $custom @($default)
+          Remove-MailCraft
+          # A folder given on the command line wins.
+          Invoke-Msi @('/i', "`"$old`"", "INSTALLFOLDER=`"$custom`"")
+          Invoke-Msi @('/i', "`"$new`"", "INSTALLFOLDER=`"$other`"")
+          Assert-OnlyIn $other @($custom, $default)
+          Remove-MailCraft
+          # One in the usual folder stays there.
+          Invoke-Msi @('/i', "`"$old`"")
+          Invoke-Msi @('/i', "`"$new`"")
+          Assert-OnlyIn $default @($custom, $other)
+          Remove-MailCraft
 
   # Compiles the two macOS programs for both architectures. No signing secret, no environment.
   macos-build:
@@ -319,7 +411,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
         with:
           toolchain: 1.98.1
           targets: aarch64-apple-darwin, x86_64-apple-darwin
@@ -342,27 +434,27 @@ jobs:
           name: build-macos
           path: handoff/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}
 
   # Signs, notarizes and packages what macos-build made. Never runs cargo or a built program.
   macos:
     name: macOS universal
     needs: [macos-build]
     runs-on: macos-latest
-    # As for Windows: signing secrets only in the `release` environment, for a version tag.
+    # As for Windows: signing secrets only in the `release` environment, on a release run.
     environment: ${{ inputs.sign && 'release' || '' }}
     outputs:
       digest: ${{ steps.seal.outputs.digest }}
     steps:
-      - name: Signing only for a pushed version tag
-        if: inputs.sign && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
-        run: |
-          echo "::error::signing was asked for on $GITHUB_REF ($GITHUB_EVENT_NAME); only a pushed version tag is signed"
-          exit 1
-      # The scripts come from the tagged commit, not from the build job.
+      # The scripts come from the commit the run builds, not from the build job.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Signing only on a release run
+        env:
+          SIGN: ${{ inputs.sign }}
+          KIND: ${{ github.event.inputs.kind }}
+        run: bash packaging/ci/release-gate.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-macos
@@ -402,7 +494,7 @@ jobs:
           name: release-macos
           path: dist/release/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}
       - name: Remove the signing keychain
         if: always() && inputs.sign
         run: |
@@ -480,7 +572,7 @@ jobs:
           esac
           echo "$expected  $RUNNER_TEMP/nfpm.deb" | sha256sum -c -
           sudo dpkg -i "$RUNNER_TEMP/nfpm.deb"
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
         with:
           toolchain: 1.98.1
       - name: Build and package (AppImage, deb, rpm, tar.gz)
@@ -512,7 +604,7 @@ jobs:
           name: release-linux-${{ matrix.arch }}
           path: dist/release/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}
 
   flatpak:
     name: Flatpak ${{ matrix.arch }}
@@ -560,7 +652,7 @@ jobs:
           name: release-flatpak-${{ matrix.arch }}
           path: dist/flatpak/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}
 
   freebsd:
     name: FreeBSD x86_64
@@ -580,7 +672,7 @@ jobs:
         env:
           MAILCRAFT_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
           MAILCRAFT_GOOGLE_CLIENT_SECRET: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_SECRET }}
-        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
         with:
           release: "15.1"
           envs: "MAILCRAFT_GOOGLE_CLIENT_ID MAILCRAFT_GOOGLE_CLIENT_SECRET"
@@ -613,7 +705,7 @@ jobs:
           name: release-freebsd-x86_64
           path: dist/release/*
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}
 
   web:
     name: Web (wasm)
@@ -624,14 +716,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
         with:
           toolchain: 1.98.1
           targets: wasm32-unknown-unknown
       # Pinned trunk and wasm-bindgen releases (prebuilt, checked by install-action against its
       # own checksums). wasm-bindgen must be the version in Cargo.lock: trunk runs offline below,
       # so a mismatch fails the build instead of trunk downloading one.
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: trunk@0.21.14,wasm-bindgen@0.2.129
       # wasm-opt from binaryen version_123 (the one trunk 0.21.14 asks for), pinned and checked:
@@ -646,11 +738,13 @@ jobs:
       - name: Fetch the crates
         run: cargo fetch --locked
       # Offline: trunk uses the tools installed above and downloads nothing itself.
-      - name: Build and zip the web app
+      # The build, manifest.json and the archive are reproducible (packaging/web/package.sh;
+      # the Reproducible build workflow builds them twice and compares).
+      - name: Build and pack the web app
         env:
           TRUNK_OFFLINE: "true"
         run: bash packaging/web/package.sh
-      - name: Hand the zip on by digest
+      - name: Hand the archive on by digest
         id: seal
         run: |
           digest=$(bash packaging/ci/handoff.sh seal dist/release release-web)
@@ -660,4 +754,4 @@ jobs:
           name: release-web
           path: dist/release/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}

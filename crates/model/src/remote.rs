@@ -64,7 +64,9 @@ pub struct Origin {
     /// series has it (Unix seconds; for a whole day, midnight UTC of the day), whenever it
     /// happens now. It is what a `RECURRENCE-ID` names the occurrence by. Also, for an invitation
     /// to one occurrence and the copy answering it keeps here: the instant its `RECURRENCE-ID`
-    /// names, when that is in UTC or in a zone that says when it is.
+    /// names, when that is in UTC or in a zone that says when it is (for a day of a whole-day
+    /// series, midnight UTC of the day); and the same for a changed day as a calendar server has
+    /// it (#209).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub original: Option<Timestamp>,
 }
@@ -395,13 +397,20 @@ impl RemoteContact {
         labeled(&mut self.phones, &|number: &str| line(number, MAX_LINE));
         self.addresses = std::mem::take(&mut self.addresses)
             .into_iter()
-            .map(|a| PostalAddress {
-                label: line(&a.label, MAX_LINE),
-                street: text(&a.street, MAX_LINE),
-                city: line(&a.city, MAX_LINE),
-                region: line(&a.region, MAX_LINE),
-                postal_code: line(&a.postal_code, MAX_LINE),
-                country: line(&a.country, MAX_LINE),
+            .map(|a| {
+                // A key that isn't one as it came, or without what its entry said (cut to no
+                // more than the parts it is made of may be), names no entry.
+                let known = !a.key.is_empty() && key(&a.key) == a.key && !a.read_as.is_empty() && a.read_as.len() <= 6 * (MAX_LINE * 4 + 1);
+                PostalAddress {
+                    label: line(&a.label, MAX_LINE),
+                    street: text(&a.street, MAX_LINE),
+                    city: line(&a.city, MAX_LINE),
+                    region: line(&a.region, MAX_LINE),
+                    postal_code: line(&a.postal_code, MAX_LINE),
+                    country: line(&a.country, MAX_LINE),
+                    key: if known { a.key.clone() } else { String::new() },
+                    read_as: if known { a.read_as.clone() } else { String::new() },
+                }
             })
             .filter(|a| !a.is_empty())
             .take(MAX_ENTRIES)
@@ -455,6 +464,11 @@ pub struct EventsDownload {
     /// shown as such ([`crate::Rights::FreeBusy`]).
     #[serde(skip_serializing_if = "is_false")]
     pub free_busy: bool,
+    /// The server said nothing in the calendar changed since it was last read whole (#2594): the
+    /// stretch counts as read, and nothing here is changed or removed for it. `events` and `gone`
+    /// are empty.
+    #[serde(skip_serializing_if = "is_false")]
+    pub unchanged: bool,
 }
 
 impl EventsDownload {
@@ -493,6 +507,25 @@ pub struct ContactsDownload {
     /// didn't make it ([`crate::contact_sync::ContactChange::unconfirmed`]).
     #[serde(skip_serializing_if = "is_zero_time")]
     pub read_at: Timestamp,
+    /// How many positions from the front of this book's by-id confirmation window this read
+    /// got an answer for — a row its own batch brought or a lookup it put to the server one
+    /// at a time, whatever the answer said: the engine steps the book's confirmation cursor by
+    /// this many ([`crate::contact_sync::ContactFolder::confirm_cursor`]), so the next
+    /// window's head stands behind the positions this book's confirmations settled and skips
+    /// no deletion the allowance couldn't reach (#1270 review rounds 38–39).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub confirm_walked: u32,
+    /// Where this book's confirmation cursor stood when the read began: the cursor its
+    /// request carried ([`crate::sync::BookHeld::cursor`]). The engine steps the cursor only
+    /// while it still stands there, so the same result taken in twice, or a read that began
+    /// before another read of the book moved the cursor on, steps it no further
+    /// ([`ContactsDownload::confirm_walked`]).
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub confirm_from: u64,
+    /// An Exchange server's book was read to the end of what a run reads of it: neither stopped
+    /// part way nor left out. That may still not be the whole of it ([`ContactsDownload::complete`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub through: bool,
 }
 
 impl ContactsDownload {
@@ -622,6 +655,25 @@ pub struct EventChange {
     /// within one account.
     #[serde(skip_serializing_if = "is_no_id")]
     pub copy_account: Id,
+    /// For a calendar server (#209 D6): the event as each put of it went that brought no answer.
+    /// The server may have taken one of them, which the next read of the event shows. Oldest
+    /// first, [`MAX_TRIED`] at most, and empty once a read or an answer has settled it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tried: Vec<Event>,
+    /// For a calendar server (#209 D6): it was asked to delete the event, and no answer came, so
+    /// it may have. On a change, the deletion was undone here since.
+    #[serde(skip_serializing_if = "is_false")]
+    pub asked: bool,
+}
+
+/// Most versions of an event kept in [`EventChange::tried`].
+pub const MAX_TRIED: usize = 8;
+
+impl EventChange {
+    /// Whether the server may have taken something of this already, its answer lost.
+    pub fn unsettled(&self) -> bool {
+        self.asked || !self.tried.is_empty()
+    }
 }
 
 fn is_no_id(id: &Id) -> bool {
@@ -652,6 +704,10 @@ impl EventChange {
     pub fn of_occurrence(&self) -> bool {
         self.remote.is_empty() && !self.series.is_empty() && self.kind != EventChangeKind::Create
     }
+}
+
+fn is_zero_u64(n: &u64) -> bool {
+    *n == 0
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -960,6 +1016,11 @@ pub struct EventsUpload {
     /// a shared mailbox's calendars.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rename: Option<CategoryRename>,
+    /// Reminders the owner dismissed or snoozed here (#2860), after the changes, for a server
+    /// that keeps a reminder's state with its event ([`crate::remote_reminders`]); at most
+    /// [`crate::remote_reminders::MAX_REMINDER_OPS`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reminders: Vec<crate::remote_reminders::ReminderAction>,
 }
 
 /// What a server made of one [`EventOp`].
@@ -1059,9 +1120,18 @@ pub struct EventsUploaded {
     /// The server stopped taking the sign-in part-way: a new one is needed for the rest.
     #[serde(skip_serializing_if = "is_false")]
     pub token_refused: bool,
+    /// The server is busy, or couldn't be reached: nothing more is to be asked of it now, for this
+    /// upload or another (#2353). A change that merely failed doesn't say so. (Only an upload to
+    /// Microsoft Graph says it: an Exchange server's stops by itself.)
+    #[serde(skip_serializing_if = "is_false")]
+    pub paused: bool,
     /// What the server made of the upload's rename of a category ([`EventsUpload::rename`], #851).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub renamed: Option<CategoryRenamed>,
+    /// What became of each reminder action that was tried ([`EventsUpload::reminders`], #2860), in
+    /// order; one without an answer was not tried, and waits as before.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reminders: Vec<crate::remote_reminders::ReminderOutcome>,
 }
 
 impl EventsUpload {
@@ -1172,6 +1242,13 @@ pub fn opened_id(address: &str) -> String {
 /// could name a mailbox to a server ([`crate::mailbox_address`]). `None` for every other id.
 pub fn opened_address(id: &str) -> Option<String> {
     crate::mailbox_address(id.strip_prefix(OPENED_PREFIX)?)
+}
+
+/// Whether `id` is a web address, as a calendar server (#209) names its calendars and what is in them.
+/// No other server's id is one: what has such an id is never named to Microsoft, an Exchange server or
+/// a JMAP server, whatever else is known of it.
+pub fn at_address(id: &str) -> bool {
+    id.contains("://")
 }
 
 /// The id a Microsoft 365 group (a unified group) has in Microsoft Graph, when `id` is one: a GUID

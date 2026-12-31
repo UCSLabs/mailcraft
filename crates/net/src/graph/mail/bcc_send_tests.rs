@@ -74,7 +74,10 @@ fn encrypted(to: &[&str], bcc: &[&str], sent: &[&str]) -> Box<Message> {
 }
 
 fn send(message: Box<Message>) -> GraphMailRequest {
-    GraphMailRequest { sends: vec![SendUp { message: 5, draft: None, mime: Some(message), discard: String::new() }], ..Default::default() }
+    GraphMailRequest {
+        sends: vec![SendUp { message: 5, draft: None, mime: Some(message), discard: String::new(), ..Default::default() }],
+        ..Default::default()
+    }
 }
 
 fn in_sent_items(server: &StandIn) -> usize {
@@ -202,6 +205,9 @@ fn clear_draft_with_key(server: &StandIn) -> (String, String) {
         },
     );
     let made = first.drafts.first().cloned().unwrap();
+    // (Said with the Message-ID the server gave it, without its angle brackets, #1175.)
+    let there = server.state().mailbox.messages.get(&made.id).unwrap().internet_id.clone();
+    assert_eq!(format!("<{}>", made.message_id), there);
     (made.id, made.change_key)
 }
 
@@ -567,7 +573,10 @@ fn nothing_left_to_send_still_takes_the_saved_draft_away() {
     let message = encrypted(&[], &["erin@example.org"], &["erin@example.org"]);
     let all = run(
         &server,
-        GraphMailRequest { sends: vec![SendUp { message: 5, draft: None, mime: Some(message), discard: draft.clone() }], ..Default::default() },
+        GraphMailRequest {
+            sends: vec![SendUp { message: 5, draft: None, mime: Some(message), discard: draft.clone(), ..Default::default() }],
+            ..Default::default()
+        },
     );
     assert!(matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Sent && d.draft_left.is_empty()), "{:?} {:?}", all.sent, all.errors);
     assert!(server.state().sent.is_empty(), "nothing sent again");

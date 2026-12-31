@@ -109,6 +109,9 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
         // Answered: what was refused before counts no more.
         (m.original_tries, m.original_refused, m.original_retry) = (0, 0, 0);
     }
+    // Or-ed, its files stay those of the reading before (#3139); also when the bytes it came as
+    // are all that is taken below. A draft is the owner's own.
+    m.parts_cut |= read.parts_cut && !m.draft;
     // Check again asked for the bytes it came as alone (#30): nothing else of it changes, but
     // for text read wrongly before (U+FFFD), which is taken from the same download too, as it
     // would have been had it been marked for that. (One being moved into another account, asked
@@ -197,11 +200,13 @@ pub(crate) fn refused(m: &mut Message, too_large: bool, now: Timestamp) {
 const LONGEST_WAIT: Timestamp = 4 * 60 * 60;
 
 /// Take in what a folder's delta says of messages downloaded again. `by_uid` finds a message of
-/// the folder by its UID.
-pub fn take_in(mb: &mut Mailbox, delta: &mut FolderDelta, now: Timestamp, by_uid: impl Fn(u32) -> Option<Id>) {
+/// the folder by its UID. Answers the messages taken in again whole.
+pub fn take_in(mb: &mut Mailbox, delta: &mut FolderDelta, now: Timestamp, by_uid: impl Fn(u32) -> Option<Id>) -> Vec<Id> {
+    let mut took = Vec::new();
     for read in std::mem::take(&mut delta.refetched) {
         if let Some(id) = by_uid(read.uid) {
             take_again(mb, id, read);
+            took.push(id);
         }
     }
     let too_large = std::mem::take(&mut delta.refetch_too_large);
@@ -222,4 +227,5 @@ pub fn take_in(mb: &mut Mailbox, delta: &mut FolderDelta, now: Timestamp, by_uid
             (m.refetch, m.refetched) = (false, true);
         }
     }
+    took
 }

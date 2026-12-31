@@ -37,6 +37,7 @@ mod colors_strong_tests;
 mod encrypted;
 #[cfg(test)]
 mod encrypted_tests;
+pub(crate) mod gif;
 #[cfg(test)]
 mod header_tests;
 pub(crate) mod images;
@@ -80,15 +81,16 @@ use std::sync::Arc;
 
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_html::Block;
-use mailcraft_model::{FlagStatus, Importance, Message, format_list_capped};
+use mailcraft_model::{FlagStatus, Importance, Message, shown_list_capped};
 use serde_json::json;
 
-pub(crate) use invitation::{list_marks, options as invitation_options, question as invitation_question};
-pub use remote::{Access, RemotePictures};
+pub(crate) use invitation::{options as invitation_options, question as invitation_question, row_marks};
+pub use remote::{Access, NO_HTTPS, PATIENCE_MS as PICTURE_PATIENCE_MS, RemotePictures};
 pub use select::Selections;
 pub(crate) use select::{inspect as selection_inspect, scroll_of, select_all_params};
 pub(crate) use signature::row_seal as signature_seal;
 pub(crate) use view::char_at;
+pub(crate) use view::{link_tip, on_light_page, page, wheel_zoom};
 pub(crate) use warnings::row_mark as warning_mark;
 
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
@@ -112,8 +114,19 @@ pub(crate) fn let_go(app: &mut MailApp, ctx: &egui::Context) {
 /// Most recipient names the header of the reading pane lists, and most category chips it paints.
 const SHOWN_NAMES: usize = 50;
 const SHOWN_CATEGORIES: usize = 8;
+/// The size of the control that wraps a cut-off To, Cc or Bcc line in full (#2734).
+const RECIPIENTS_TOGGLE: egui::Vec2 = egui::vec2(20.0, 18.0);
+/// A To, Cc or Bcc line longer than this many bytes is taken as cut without being measured.
+const RECIPIENTS_MEASURED: usize = 4_096;
+/// The most of a line that is wrapped whole is laid out, in bytes.
+const RECIPIENTS_OPEN_BYTES: usize = 8_192;
+/// The tallest a line that is wrapped whole is, in points, and the least; a longer one scrolls.
+const RECIPIENTS_OPEN_HEIGHT: f32 = 120.0;
+const RECIPIENTS_OPEN_LEAST: f32 = 40.0;
 /// Most of a message's Gmail labels shown in the reading pane (#1153).
 const SHOWN_LABELS: usize = 16;
+/// Most characters of a sender's name the reading pane shows, as the message list does (#454).
+const SHOWN_NAME: usize = mailcraft_engine::columns::SHOWN_NAME;
 
 /// The widest a picture in a message's body is shown, in points. Its text fills the pane, as
 /// Outlook's does, and as the body of a reply being written does above the original (#47).
@@ -133,6 +146,13 @@ pub enum Place {
     Quote,
     /// File › Signatures: a sample reply with the signature, as a recipient sees it.
     Preview,
+}
+
+impl Place {
+    /// A message that came is read here, rather than one being written shown as it will go out.
+    pub(crate) fn is_read(self) -> bool {
+        matches!(self, Place::Pane | Place::Window(_))
+    }
 }
 
 /// A message that is not in the mailbox (a message file opened without being filed, #515) in
@@ -208,22 +228,32 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     show_message(app, ui, &m, Place::Pane);
 }
 
-/// The bar over a draft in the reading pane: it hasn't been sent, and the way to open it in the
-/// composer (the command `mail.editDraft`, as a double click runs it).
-fn draft_bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>) {
-    let t = Tokens::get(ui.ctx());
-    let id = m.id;
-    let r = egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin { left: 20, right: 20, top: 6, bottom: 6 }).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            ui.label(egui::RichText::new(tl!("This message hasn't been sent.")).font(crate::theme::regular(12.0)).color(t.text));
-            if ui.button(tl!("Continue editing")).clicked() {
-                let _ = app.run("mail.editDraft", serde_json::json!({"id": id}));
-            }
-        });
-    });
-    app.hit.add("draftBar", 0, r.response.rect);
+/// Whether `m` is shown as the draft it is (#651): in the reading pane, where it isn't received
+/// mail and the thing to do with it is to go on writing it.
+fn as_draft(m: &Message, place: Place) -> bool {
+    place == Place::Pane && m.draft
+}
+
+/// Draft, before the subject of one: it hasn't been sent.
+fn draft_tag(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    let tag = egui::Frame::NONE
+        .stroke(Stroke::new(1.0, t.orange))
+        .corner_radius(4.0)
+        .inner_margin(egui::Margin { left: 7, right: 7, top: 2, bottom: 2 })
+        .show(ui, |ui| ui.add(egui::Label::new(egui::RichText::new(tl!("Draft")).font(semibold(12.0)).color(t.orange)).selectable(false)))
+        .response
+        .on_hover_text(tl!("This message hasn't been sent."));
+    app.hit.add("draftTag", 0, tag.rect);
+}
+
+fn draft_tag_width(ui: &Ui, t: &Tokens) -> f32 {
+    ui.painter().layout_no_wrap(tl!("Draft").to_string(), semibold(12.0), t.orange).size().x + 16.0
+}
+
+/// Said over a draft whose text written here was lost with its content file, and which has the text
+/// its server had ([`mailcraft_model::sync::ServerDraft::earlier`], #3255).
+pub(crate) fn earlier_draft_said() -> &'static str {
+    tl!("The text of this draft is an earlier version, from the server: what was written since was lost.")
 }
 
 /// One message in the room `ui` has: its header, its attachments, and its body, which scrolls.
@@ -248,14 +278,10 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
     let m = opened.as_ref().unwrap_or(m);
     remote::tick(app, &ctx);
     select::begin(app, ui, m, place, true);
-    let doc = view::doc_shown(&ctx, m, place, remote::available(app), view::env_of(app, ui, place));
+    let doc = view::doc_shown(&ctx, m, place, remote::available(app, m), view::env_of(app, ui, place));
     let access = if doc.remote.is_empty() { Access::Blocked } else { remote::access(app, m) };
     // Asked for: what has not come yet is sent for, while the message is on screen.
     let progress = if access == Access::Allowed { remote::want(app, &ctx, m, &doc) } else { remote::Progress::default() };
-    // A draft in the reading pane is not received mail: say so, and offer to go on writing it (#651).
-    if place == Place::Pane && m.draft {
-        draft_bar(app, ui, m);
-    }
     // One waiting in the Outbox for its Send time: when it goes, and the way to change or cancel that (#950).
     if place == Place::Pane {
         crate::send_later::queued_bar(app, ui, m);
@@ -283,6 +309,13 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
             ui.label(egui::RichText::new(said).font(crate::theme::regular(12.0)).color(t.text_dim));
         });
     }
+    if m.draft && !m.unfetched && m.server_draft.as_ref().is_some_and(|sd| sd.earlier) {
+        let t = Tokens::get(ui.ctx());
+        egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin { left: 20, right: 20, top: 6, bottom: 6 }).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(egui::RichText::new(earlier_draft_said()).font(crate::theme::regular(12.0)).color(t.orange));
+        });
+    }
     // Held in the Outbox (R3.4.2): what happened, and the owner's say-so to send it again.
     if !m.held.is_empty() {
         let t = Tokens::get(ui.ctx());
@@ -297,6 +330,16 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
                 // A draft is sent with Send, from its own bar (#1747).
                 if !m.draft && ui.button(tl!("Send Again")).clicked() {
                     let _ = app.run("mail.sendAgain", serde_json::json!({"id": id}));
+                }
+                // Held because it couldn't go as it was, before anything of it went (#1686): it
+                // can be taken back to fix the address and sent once, or cancelled.
+                if !m.draft && crate::send_later::recoverable(app, m) {
+                    if ui.button(tl!("Open Draft")).clicked() {
+                        let _ = app.run("mail.editDraft", serde_json::json!({"id": id}));
+                    }
+                    if ui.button(tl!("Cancel Send")).clicked() {
+                        let _ = app.run("mail.cancelSend", serde_json::json!({"id": id}));
+                    }
                 }
             });
         });
@@ -339,11 +382,19 @@ fn keyed_scroll(app: &mut MailApp, ui: &mut Ui, place: Place) {
 
 /// What the reading pane says of a message of which only the headers and a preview are here.
 pub(crate) fn unfetched_said(app: &MailApp, m: &Message) -> &'static str {
-    if app.fetching.fetching(m.id) {
+    if m.never_coming() {
+        // Larger than MailCraft takes (#3129): it isn't coming.
+        tl!("This message is too large to download. Read it in another mail program or on the web.")
+    } else if app.fetching.fetching(m.id) {
         tl!("Downloading the whole message…")
-    } else if app.jmap_refused.contains(&m.account) {
+    } else if app.jmap_refused.contains(&m.account)
+        || (app.shown_waits_for_sign_in(m.account) && app.session.sign_in_trouble(m.account, false).is_some())
+    {
         // Its server turned the account's sign-in down: nothing downloads until it is given again.
         tl!("The server turned down the sign-in for this account. Use Send/Receive to sign in again.")
+    } else if app.shown_waits_for_sign_in(m.account) {
+        // A password was just typed: the Send/Receive that tries it goes first (#2804).
+        tl!("Only the beginning of this message is here. The rest downloads with the next Send/Receive.")
     } else if app.session.driver.fetch.offline && !app.session.mailbox.within_window(m, app.session.now()) {
         // Older than its mail to keep offline (#143): only its headers and preview are kept here.
         tl!("Not connected: the rest of this message is on the server")
@@ -419,7 +470,7 @@ pub(crate) fn show_quote(app: &mut MailApp, ui: &mut Ui) {
     let Some(m) = quote_message(app, &ctx) else { return };
     remote::tick(app, &ctx);
     select::begin(app, ui, &m, Place::Quote, true);
-    let doc = view::doc_shown(&ctx, &m, Place::Quote, remote::available(app), view::env_of(app, ui, Place::Quote));
+    let doc = view::doc_shown(&ctx, &m, Place::Quote, remote::available(app, &m), view::env_of(app, ui, Place::Quote));
     // A quote whose original isn't known (a reopened draft, an original since deleted) has no
     // folder or sender to judge by: it never fetches anything.
     let known = app.session.compose.as_ref().and_then(|c| c.source).is_some_and(|id| app.session.mailbox.messages.contains_key(&id));
@@ -508,6 +559,7 @@ pub(crate) fn tick(app: &mut MailApp, ctx: &egui::Context) {
     remote::tick(app, ctx);
     encrypted::tick(app, ctx);
     app.forget_unopened_layouts(ctx);
+    app.session.note_names_left_out();
 }
 
 /// What the layout cache kept of the messages `gone` says are gone is let go of.
@@ -529,10 +581,78 @@ pub(crate) const ACTIONS: [(&str, &str, &str); 4] = [
     ("delete", "Delete", "mail.delete"),
 ];
 
+/// The room between Draft and the subject.
+const DRAFT_TAG_GAP: f32 = 10.0;
+
 /// Whether the date goes on a line of its own: the pane is too narrow to give the sender a
 /// useful row beside it.
 pub(crate) fn header_date_on_own_line(row: f32, date: f32) -> bool {
     row - date < 220.0
+}
+
+/// Which of the To, Cc and Bcc lines `field` is, and the hit-test name of the control at its end.
+fn recipients_line(field: select::Field) -> Option<(usize, &'static str)> {
+    match field {
+        select::Field::To => Some((0, "toToggle")),
+        select::Field::Cc => Some((1, "ccToggle")),
+        select::Field::Bcc => Some((2, "bccToggle")),
+        _ => None,
+    }
+}
+
+/// Whether a To, Cc or Bcc line is cut at `room`: one too long to measure (`measure` is not asked)
+/// is, for no pane is that wide; so is one with a line break in it, as an address may have
+/// (`measure` gives its width and its rows), which a line of one row can't show.
+fn is_cut(text: &str, measure: impl FnOnce() -> (f32, usize), room: f32) -> bool {
+    if text.len() > RECIPIENTS_MEASURED {
+        return true;
+    }
+    let (width, rows) = measure();
+    rows > 1 || width > room
+}
+
+/// How tall a line wrapped whole is in a pane `pane` points high: a sixth of it, so that To, Cc
+/// and Bcc open together still leave the message in sight.
+fn recipients_open_height(pane: f32) -> f32 {
+    if pane.is_finite() { (pane / 6.0).clamp(RECIPIENTS_OPEN_LEAST, RECIPIENTS_OPEN_HEIGHT) } else { RECIPIENTS_OPEN_LEAST }
+}
+
+/// `text` as it is, or its first `max` bytes (at a character) and an ellipsis.
+fn capped(text: &str, max: usize) -> String {
+    let start = first_bytes(text, max);
+    if start.len() == text.len() { text.to_string() } else { format!("{start}…") }
+}
+
+/// `text`, or no more than its first `max` bytes (at a character).
+fn first_bytes(text: &str, max: usize) -> &str {
+    let mut end = max.min(text.len());
+    while !text.is_char_boundary(end) {
+        end = end.saturating_sub(1);
+    }
+    text.get(..end).unwrap_or_default()
+}
+
+/// A recipients line (`said`, with `{names}` to fill) opened: no more than
+/// [`RECIPIENTS_OPEN_BYTES`] of its `names`, and `tail`; and how many characters from its start
+/// are there before the names are cut.
+fn opened(said: &str, names: &str, tail: &str) -> (String, usize) {
+    let text = crate::i18n::fmt(said, &[("names", &format!("{}{tail}", capped(names, RECIPIENTS_OPEN_BYTES)))]);
+    let before = said.split("{names}").next().unwrap_or_default();
+    (text, before.chars().count() + first_bytes(names, RECIPIENTS_OPEN_BYTES).chars().count())
+}
+
+/// The control at the end of a cut-off recipients line: an arrow that opens it or folds it.
+fn recipients_button(ui: &mut Ui, t: &Tokens, open: bool, tip: &str) -> egui::Response {
+    let (r, response) = ui.allocate_exact_size(RECIPIENTS_TOGGLE, Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    if response.hovered() {
+        ui.painter().rect_filled(r, 4.0, if response.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    }
+    icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(12.0, 12.0)), if open { "expanded" } else { "collapsed" }, t.icon, t.accent);
+    if response.has_focus() {
+        ui.painter().rect_stroke(r.shrink(1.0), egui::CornerRadius::same(4), Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Inside);
+    }
+    response.on_hover_text(tip)
 }
 
 fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictures: impl FnOnce(&mut MailApp, &mut Ui, &Tokens)) {
@@ -549,17 +669,46 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         // What checking its Digital signature found (#30).
         signature::bar(app, ui, m, place, &t);
         let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
+        let draft = as_draft(m, place);
         let mut show_subject = |ui: &mut Ui| {
-            fields.add(ui, select::Field::Subject, egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text)).wrap());
+            // A number or a Latin word in an Arabic or Hebrew subject keeps its order (#2909).
+            let (shown, written) = ui.ctx().fonts_mut(|f| crate::upright::text(f, subject, semibold(17.0)));
+            fields.add_written(
+                ui,
+                select::Field::Subject,
+                egui::Label::new(egui::RichText::new(shown).font(semibold(17.0)).color(t.text)).wrap(),
+                written,
+            );
         };
         if place == Place::Pane {
             let spacing = 4.0;
             let buttons = ACTIONS.iter().map(|(_, label, _)| crate::widgets::icon_text_width(ui, tl!(label))).sum::<f32>()
                 + if m.id == 0 { 3.0 * spacing } else { crate::widgets::icon_text_width(ui, react::label()) + 4.0 * spacing };
-            let show_actions = |ui: &mut Ui| {
+            // A draft is gone on with (the command `mail.editDraft`, as a double click runs it) or
+            // deleted: there is nobody to answer yet.
+            let (buttons, tag) = if draft {
+                let edit = crate::widgets::primary_button_width(ui, tl!("Continue editing"));
+                (edit + spacing + crate::widgets::icon_text_width(ui, tl!("Delete")), draft_tag_width(ui, &t) + DRAFT_TAG_GAP)
+            } else {
+                (buttons, 0.0)
+            };
+            let show_actions = |app: &mut MailApp, ui: &mut Ui| {
                 ui.spacing_mut().item_spacing.x = spacing;
+                if draft {
+                    let edit = crate::widgets::primary_button(ui, tl!("Continue editing"), true);
+                    if edit.has_focus() {
+                        // (Round it: on the button's own colour it wouldn't be seen.)
+                        ui.painter().rect_stroke(edit.rect.expand(1.0), 7.0, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Outside);
+                    }
+                    if edit.clicked() {
+                        let _ = app.run("mail.editDraft", json!({"id": m.id}));
+                    }
+                }
                 for (icon, label, id) in ACTIONS {
-                    if id == "mail.delete" && m.id != 0 {
+                    if draft && id != "mail.delete" {
+                        continue;
+                    }
+                    if id == "mail.delete" && m.id != 0 && !draft {
                         // Reserve the whole button before its ID scope, so a wrapped row moves it together.
                         let size = vec2(crate::widgets::icon_text_width(ui, react::label()), 24.0);
                         ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -578,18 +727,30 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
             };
             let subject_fits = subject.len() <= 512 && {
                 let subject_width = ui.painter().layout_no_wrap(subject.to_owned(), semibold(17.0), t.text).size().x;
-                ui.available_width() >= buttons + ui.spacing().item_spacing.x + subject_width
+                ui.available_width() >= tag + buttons + ui.spacing().item_spacing.x + subject_width
             };
             if subject_fits {
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                        ui.allocate_ui_with_layout(vec2(buttons, 24.0), egui::Layout::left_to_right(egui::Align::Center), show_actions);
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), &mut show_subject);
+                        let height = if draft { 26.0 } else { 24.0 };
+                        ui.allocate_ui_with_layout(vec2(buttons, height), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            show_actions(app, ui)
+                        });
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                            if draft {
+                                draft_tag(app, ui, &t);
+                                ui.add_space(DRAFT_TAG_GAP - ui.spacing().item_spacing.x);
+                            }
+                            show_subject(ui);
+                        });
                     })
                 });
             } else {
+                if draft {
+                    draft_tag(app, ui, &t);
+                }
                 show_subject(ui);
-                ui.horizontal_wrapped(show_actions);
+                ui.horizontal_wrapped(|ui| show_actions(app, ui));
             }
         } else {
             show_subject(ui);
@@ -597,16 +758,19 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         ui.add_space(4.0);
         // Who and when.
         ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
-            if m.id == 0 {
-                // (Not in the mailbox: nothing is asked of the web for its sender.)
-                crate::widgets::avatar(ui, r.center(), 17.0, &m.from);
-            } else {
-                crate::sender_images::avatar(app, ui, r.center(), 17.0, m, &m.from);
+            // (Whom a draft is from is said in words, as its To and Cc: it is always the owner.)
+            if !draft {
+                let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
+                if m.id == 0 {
+                    // (Not in the mailbox: nothing is asked of the web for its sender.)
+                    crate::widgets::avatar(ui, r.center(), 17.0, &m.from);
+                } else {
+                    crate::sender_images::avatar(app, ui, r.center(), 17.0, m, &m.from, crate::contact_pictures::Role::Sender);
+                }
             }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
-                let when = crate::dates::header_label(m.date, app.session.offset_at(m.date), app.session.prefs.twelve_hour);
+                let when = crate::dates::header_label(m.date, app.session.mail_offset_at(m.account, m.date), app.session.prefs.twelve_hour);
                 // The date at the right; the name and address get what is left, cut short when
                 // the pane is narrow rather than run under the date (#630). A pane too narrow
                 // for both puts the date on a line of its own.
@@ -618,18 +782,29 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                 let sender = |app: &mut MailApp, fields: &mut select::Fields, ui: &mut Ui| {
                     const ADDRESS_GAP: f32 = 4.0;
                     const TAG_GAP: f32 = 6.0;
-                    let room = ui.available_width();
+                    let from = tl!("From:");
+                    let from_width =
+                        if draft { ui.painter().layout_no_wrap(from.to_string(), regular(11.5), t.text_dim).size().x + ADDRESS_GAP } else { 0.0 };
+                    let from_label = |ui: &mut Ui| {
+                        if draft {
+                            ui.add(egui::Label::new(egui::RichText::new(from).font(regular(11.5)).color(t.text_dim)).selectable(false));
+                            ui.add_space(ADDRESS_GAP);
+                        }
+                    };
+                    let room = (ui.available_width() - from_width).max(0.0);
                     let external = warnings::external(app, m);
                     let tag_room = if external { warnings::external_tag_width(ui, &t) + TAG_GAP } else { 0.0 };
-                    let has_address = !m.from.name.is_empty();
+                    // The name as names are shown (#454): the address beside it, or in its place
+                    // when the name shows nothing.
+                    let named = crate::forms::kit::shown(&m.from.name, SHOWN_NAME);
+                    let has_address = !named.is_empty();
+                    // (The address whole, as long as an address can be: it is copied as it is
+                    // shown, and the label cuts it to its width.)
+                    let shown_name = if has_address { named } else { m.from.shown_name(mailcraft_model::MAX_ADDRESS) };
                     let looks_like_address = mailcraft_model::confusables::as_seen(&m.from.name, 1_000).contains('@');
-                    let name = egui::RichText::new(m.from.display().to_string()).font(semibold(13.0)).color(if looks_like_address {
-                        t.orange
-                    } else {
-                        t.text
-                    });
+                    let name = egui::RichText::new(shown_name.clone()).font(semibold(13.0)).color(if looks_like_address { t.orange } else { t.text });
                     let address_text = format!("<{}>", m.from.email);
-                    let name_width = ui.painter().layout_no_wrap(m.from.display().to_string(), semibold(13.0), t.text).size().x;
+                    let name_width = ui.painter().layout_no_wrap(shown_name, semibold(13.0), t.text).size().x;
                     let address_width = ui.painter().layout_no_wrap(address_text.clone(), regular(11.5), t.text_dim).size().x;
                     let address_on_own_line = has_address && name_width + ADDRESS_GAP + address_width + tag_room > room;
 
@@ -658,10 +833,14 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                     };
 
                     if address_on_own_line {
-                        name_label(fields, ui, room);
+                        ui.horizontal(|ui| {
+                            from_label(ui);
+                            name_label(fields, ui, room);
+                        });
                         ui.horizontal(|ui| address_and_tag(fields, ui));
                     } else {
                         ui.horizontal(|ui| {
+                            from_label(ui);
                             name_label(fields, ui, if has_address { name_width } else { room - tag_room });
                             if has_address {
                                 ui.add_space(ADDRESS_GAP);
@@ -683,24 +862,85 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                     });
                 }
                 // (`said` is the line in the interface language, with `{names}` still to fill.)
-                let mut line = |ui: &mut Ui, field: select::Field, said: &str, list: &[mailcraft_model::Address]| {
+                let mut line = |app: &mut MailApp, ui: &mut Ui, field: select::Field, said: &str, list: &[mailcraft_model::Address]| {
+                    let Some((which, hit)) = recipients_line(field) else { return };
                     if !list.is_empty() {
                         // (A sender can write thousands of names; the first ones are shown.)
-                        let (mut names, more) = format_list_capped(list, SHOWN_NAMES);
-                        if more > 0 {
-                            names.push_str(&format!("; {}", tln!(more, "and {n} more", "and {n} more")));
+                        let (mut names, more) = shown_list_capped(list, SHOWN_NAMES, SHOWN_NAME);
+                        if names.is_empty() && more == 0 {
+                            // (Nobody on it shows anything.)
+                            return;
                         }
-                        let said = crate::i18n::fmt(said, &[("names", &names)]);
-                        let text = egui::RichText::new(said).font(regular(11.5)).color(t.text_dim);
-                        fields.add(ui, field, egui::Label::new(text).truncate());
+                        let mut tail = String::new();
+                        if more > 0 {
+                            let and = tln!(more, "and {n} more", "and {n} more");
+                            tail = if names.is_empty() { and } else { format!("; {and}") };
+                            names.push_str(&tail);
+                        }
+                        let line_text = crate::i18n::fmt(said, &[("names", &names)]);
+                        let cut = is_cut(
+                            &line_text,
+                            || {
+                                let galley = ui.painter().layout_no_wrap(line_text.clone(), regular(11.5), t.text_dim);
+                                (galley.size().x, galley.rows.len())
+                            },
+                            ui.available_width(),
+                        );
+                        if !cut {
+                            let text = egui::RichText::new(line_text).font(regular(11.5)).color(t.text_dim);
+                            fields.add(ui, field, egui::Label::new(text).truncate());
+                            return;
+                        }
+                        // A line that is cut short has a control at its end that wraps it whole (#2734).
+                        let open = app.text_selection.state(place).is_some_and(|s| s.recipients_open.get(which).copied().unwrap_or(false));
+                        // (Opened, no more than a bounded amount of it is laid out.)
+                        let (shown, whole) = if open && line_text.len() > RECIPIENTS_OPEN_BYTES {
+                            let head = names.get(..names.len().saturating_sub(tail.len())).unwrap_or_default();
+                            let (text, cut) = opened(said, head, &tail);
+                            (text, Some((line_text, cut)))
+                        } else {
+                            (line_text, None)
+                        };
+                        let text = egui::RichText::new(shown).font(regular(11.5)).color(t.text_dim);
+                        let pane = ui.clip_rect().height();
+                        let room = (ui.available_width() - RECIPIENTS_TOGGLE.x - ui.spacing().item_spacing.x).max(0.0);
+                        let clicked = ui
+                            .horizontal_top(|ui| {
+                                ui.scope(|ui| {
+                                    ui.set_max_width(room);
+                                    if open {
+                                        let height = recipients_open_height(pane);
+                                        ui.set_max_height(height);
+                                        egui::ScrollArea::vertical()
+                                            .id_salt((m.id, place, which))
+                                            .max_height(height)
+                                            .auto_shrink([false, true])
+                                            .show(ui, |ui| {
+                                                fields.add_part(ui, field, egui::Label::new(text).wrap(), whole);
+                                            });
+                                    } else {
+                                        fields.add(ui, field, egui::Label::new(text).truncate());
+                                    }
+                                });
+                                let tip = if open { tl!("Show fewer recipients") } else { tl!("Show more recipients") };
+                                let button = recipients_button(ui, &t, open, tip);
+                                if place == Place::Pane {
+                                    app.hit.add(hit, m.id, button.rect);
+                                }
+                                button.clicked()
+                            })
+                            .inner;
+                        if clicked && let Some(state) = app.text_selection.state(place) {
+                            state.toggle_recipients(which);
+                        }
                     }
                 };
-                line(ui, select::Field::To, tl!("To: {names}"), &m.to);
-                line(ui, select::Field::Cc, tl!("Cc: {names}"), &m.cc);
-                line(ui, select::Field::Bcc, tl!("Bcc: {names}"), &m.bcc);
+                line(app, ui, select::Field::To, tl!("To: {names}"), &m.to);
+                line(app, ui, select::Field::Cc, tl!("Cc: {names}"), &m.cc);
+                line(app, ui, select::Field::Bcc, tl!("Bcc: {names}"), &m.bcc);
             });
         });
-        notes(app, ui, m, &t, pictures);
+        notes(app, ui, m, draft, &t, pictures);
         attachments(app, ui, m, place, &t);
     });
     select::header(app, ui, place, fields, around.response.rect);
@@ -710,7 +950,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
 
 /// Info lines under the header: the flag, importance, what was done with the message, its
 /// pictures on the web (`pictures` lays that line out), categories.
-fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures: impl FnOnce(&mut MailApp, &mut Ui, &Tokens)) {
+fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, draft: bool, t: &Tokens, pictures: impl FnOnce(&mut MailApp, &mut Ui, &Tokens)) {
     let mut lines: Vec<(&str, String)> = Vec::new();
     match m.flag {
         FlagStatus::Flagged => {
@@ -736,6 +976,10 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
     if m.forwarded {
         lines.push(("forward", tl!("You forwarded this message.").to_string()));
     }
+    // A message past what MailCraft reads of one: its list of files ends early, and says nothing (#3139).
+    if m.parts_cut {
+        lines.push(("warning", tl!("This message has more parts than MailCraft reads. Some of its files or text may be missing here.").to_string()));
+    }
     for (icon, text) in lines {
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
@@ -756,23 +1000,21 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
     // The rest of the conversation, to jump to.
     // (Worked out once per change to the mailbox, not at every frame.)
     let thread = app.session.conversation(m.id);
+    // (Of a draft, what came before it: it is no message of the conversation yet.)
+    let count = thread.len().saturating_sub(usize::from(draft));
     if thread.len() > 1 {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
             ui.spacing_mut().button_padding = vec2(10.0, 4.0);
             ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(1.0, t.border);
             ui.label(
-                egui::RichText::new(tln!(thread.len(), "{n} message in this conversation:", "{n} messages in this conversation:"))
+                egui::RichText::new(tln!(count, "{n} message in this conversation:", "{n} messages in this conversation:"))
                     .font(regular(11.5))
                     .color(t.text_dim),
             );
-            for id in thread.iter().rev().take(12) {
+            for id in thread.iter().rev().filter(|id| !draft || **id != m.id).take(12) {
                 let Some(other) = app.session.mailbox.message(*id) else { continue };
-                let label = format!(
-                    "{} · {}",
-                    other.from.display(),
-                    crate::dates::list_label(other.date, app.session.now(), app.session.offset_at(other.date), app.session.prefs.twelve_hour)
-                );
+                let label = format!("{} · {}", other.from.shown_name(SHOWN_NAME), crate::dates::mail_label(&app.session, other.account, other.date));
                 let button = ui.add_enabled(
                     *id != m.id,
                     egui::Button::new(egui::RichText::new(label).font(regular(11.5))).min_size(vec2(0.0, 22.0)).corner_radius(6),
@@ -825,9 +1067,18 @@ pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Pl
     }
     // Which of them are shown as pictures, when the owner has them so (#834).
     let sizes = attachment_pictures::looks(app, ui.ctx(), m, place, &files);
+    // A message file shown in a window of its own (#515) is not in the mailbox: its files are
+    // opened and saved from what that window holds (#3112). (A window shows a message with no
+    // number only when it shows a file; the window's commands check that again when they run.)
+    let held = match place {
+        Place::Window(w) if m.id == 0 => Some(w),
+        _ => None,
+    };
     ui.add_space(2.0);
     // The files an opened message had beside its encrypted part come first: they were not encrypted.
     let clear = if app.session.is_decrypted_view(m) { app.session.decrypted_outside(m.id).files } else { 0 };
+    // Two attached messages that read alike are numbered, as they are saved (#3112).
+    let names = crate::attached_files::message_names(app, m, &files);
     // A message can bring more files than the header has room for: past a share of the pane they
     // scroll in a part of their own, so that the last of them can be reached and the body keeps
     // the rest of the pane (#2386). A few files take only the room they need, as before.
@@ -840,8 +1091,8 @@ pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Pl
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 for ((index, a), look) in files.iter().zip(&sizes) {
                     match look {
-                        Some(size) => attachment_pictures::tile(app, ui, m, *index, a, *size, t),
-                        None => chip(app, ui, m, *index, a, t, *index < clear),
+                        Some(size) => attachment_pictures::tile(app, ui, m, held, *index, a, *size, t),
+                        None => chip(app, ui, m, held, *index, a, t, *index < clear, names.get(index).map(String::as_str)),
                     }
                 }
             });
@@ -857,16 +1108,42 @@ fn attachments_room(pane: f32) -> f32 {
 }
 
 /// An attachment as a chip: its icon, its name and its size, marked when it came beside the
-/// encrypted part of an opened Encrypted message (`clear`: it was not encrypted).
-fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &mailcraft_model::Attachment, t: &Tokens, clear: bool) {
+/// encrypted part of an opened Encrypted message (`clear`: it was not encrypted). `held` is the
+/// window that holds `m` when it is a message file shown there (#3112). `numbered` is the name an
+/// attached message is shown by among others that read alike ([`crate::attached_files::message_names`]).
+#[allow(clippy::too_many_arguments)]
+fn chip(
+    app: &mut MailApp,
+    ui: &mut Ui,
+    m: &Message,
+    held: Option<u64>,
+    index: usize,
+    a: &mailcraft_model::Attachment,
+    t: &Tokens,
+    clear: bool,
+    numbered: Option<&str>,
+) {
     // The name it is opened and saved under, not the one the sender wrote: a right-to-left
-    // override can make `fdp.exe` read as `exe.pdf`.
-    let shown = mailcraft_engine::opening::file_name(&a.name);
-    let name_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(shown.clone(), regular(12.0), t.text).size().x).min(220.0);
+    // override can make `fdp.exe` read as `exe.pdf`. An attached message goes by its subject, with
+    // a letter for its icon, as Outlook shows one (#3112), and by the name it is saved under: it
+    // is never handed to another program.
+    let message = mailcraft_engine::cmd::mail::attached::is_attached_message(a);
+    let shown = match numbered {
+        Some(name) if message => name.to_string(),
+        _ => {
+            let named = crate::attached_files::shown_name(app, m.id, index, a);
+            if message { mailcraft_engine::cmd::mail::attached::message_save_name(&named) } else { mailcraft_engine::opening::file_name(&named) }
+        }
+    };
+    // A number or a Latin word in an Arabic or Hebrew name keeps its order (#2909); what is read
+    // out and opened is the name as it is.
+    let (drawn, _) = ui.ctx().fonts_mut(|f| crate::upright::text(f, &shown, regular(12.0)));
+    let name_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(drawn.clone(), regular(12.0), t.text).size().x).min(220.0);
     let size = vec2(name_w + 44.0 + crate::ribbon::DROP_W, 38.0);
-    file_item(app, ui, m, index, &shown, size, t, |painter, main| {
-        icons::paint(painter, Rect::from_center_size(pos2(main.min.x + 17.0, main.center().y), vec2(20.0, 20.0)), "attach", t.icon, t.accent);
-        paint_clipped(painter, pos2(main.min.x + 34.0, main.min.y + 13.0), name_w + 4.0, &shown, regular(12.0), t.text);
+    file_item(app, ui, m, held, index, &shown, size, t, |painter, main| {
+        let icon = if message { "mail" } else { "attach" };
+        icons::paint(painter, Rect::from_center_size(pos2(main.min.x + 17.0, main.center().y), vec2(20.0, 20.0)), icon, t.icon, t.accent);
+        paint_clipped(painter, pos2(main.min.x + 34.0, main.min.y + 13.0), name_w + 4.0, &drawn, regular(12.0), t.text);
         painter.text(
             pos2(main.min.x + 34.0, main.min.y + 27.0),
             Align2::LEFT_CENTER,
@@ -883,12 +1160,14 @@ fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &mailcraft
 
 /// One attachment of `size` points, as a chip or as a picture (#834): `paint` draws what it shows
 /// in its main part, and at its right end a `▾` opens the menu a right-click opens (#785).
-/// `shown` is the name it is opened and saved under.
+/// `shown` is the name it is opened and saved under; `held`, the window that holds `m` when it is
+/// a message file that window shows (#3112).
 #[allow(clippy::too_many_arguments)]
 fn file_item(
     app: &mut MailApp,
     ui: &mut Ui,
     m: &Message,
+    held: Option<u64>,
     index: usize,
     shown: &str,
     size: egui::Vec2,
@@ -900,9 +1179,18 @@ fn file_item(
     let main_rect = Rect::from_min_max(r.min, pos2(drop_rect.min.x, r.max.y));
     // (Files of an opened Encrypted message are in memory only: nothing opens or saves them yet.)
     let opened = app.session.is_decrypted_view(m);
+    let held = held.filter(|_| !opened);
     let filed = m.id != 0 && !opened;
-    let resp = ui.interact(main_rect, ui.make_persistent_id(("attachment", m.id, index)), Sense::click());
-    let drop_sense = if filed { Sense::click() } else { Sense::hover() };
+    // Its files work where the message is filed, and in the window that holds a message file.
+    let live = filed || held.is_some();
+    // A filed one can be dragged out of the window too, to be let go as its file (#626).
+    // The browser build has no drag out.
+    #[cfg(not(target_arch = "wasm32"))]
+    let sense = if filed && crate::drag_out::HANDED_OVER { Sense::click_and_drag() } else { Sense::click() };
+    #[cfg(target_arch = "wasm32")]
+    let sense = Sense::click();
+    let resp = ui.interact(main_rect, ui.make_persistent_id(("attachment", m.id, index)), sense);
+    let drop_sense = if live { Sense::click() } else { Sense::hover() };
     let drop = ui.interact(drop_rect, ui.make_persistent_id(("attachmentMenu", m.id, index)), drop_sense);
     app.hit.add("attachment", attachment_key(m.id, index), main_rect);
     app.hit.add("attachmentMenu", attachment_key(m.id, index), drop_rect);
@@ -914,12 +1202,12 @@ fn file_item(
     if !selected && resp.hovered() {
         ui.painter().rect_filled(main_rect.shrink(1.0), left, t.hover);
     }
-    if filed && (drop.hovered() || drop.is_pointer_button_down_on()) {
+    if live && (drop.hovered() || drop.is_pointer_button_down_on()) {
         ui.painter().rect_filled(drop_rect.shrink(1.0), right, if drop.is_pointer_button_down_on() { t.pressed } else { t.hover });
     }
     let divider = ui.painter().round_to_pixel_center(drop_rect.min.x);
     ui.painter().line_segment([pos2(divider, r.min.y + 7.0), pos2(divider, r.max.y - 7.0)], Stroke::new(1.0, t.border));
-    crate::ribbon::drop_mark(ui, drop_rect.center(), if filed { t.icon } else { t.text_disabled });
+    crate::ribbon::drop_mark(ui, drop_rect.center(), if live { t.icon } else { t.text_disabled });
     // One the keyboard comes to is brought into sight: past the first few the list scrolls (#2386).
     for part in [&resp, &drop] {
         if part.gained_focus() {
@@ -935,9 +1223,10 @@ fn file_item(
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, shown));
     paint(&ui.painter().with_clip_rect(main_rect.intersect(ui.clip_rect())), main_rect);
     // Double-click opens it, as in Outlook; its menu opens or saves it.
-    // (A message that is not in the mailbox has no number to name it by: attachments are
-    // opened and saved once it is filed, and its `▾` is greyed and opens nothing.)
-    if !filed {
+    // (An opened Encrypted message's files are in memory only, and nothing opens or saves them
+    // yet: its `▾` is greyed and opens nothing. A message file's are opened and saved from the
+    // window that holds it, #3112.)
+    if !live {
         let why = if opened {
             tl!("Files in an Encrypted message can't be opened or saved yet")
         } else {
@@ -947,20 +1236,54 @@ fn file_item(
         drop.on_hover_text(why);
         return;
     }
-    let hint = tl!("Click to select {name}; double-click to open it");
-    let resp = resp.on_hover_text(crate::i18n::fmt(hint, &[("name", shown)]));
-    if resp.double_clicked() {
-        crate::attachment_preview::cancel_click(app);
-        let _ = app.run("mail.openAttachment", json!({"id": m.id, "index": index}));
-    } else if resp.clicked() {
-        crate::attachment_preview::queue_click(app, ui.ctx(), m.id, index);
+    if let Some(window) = held {
+        // No preview pane for a message file's files: a click selects nothing.
+        let resp = resp.on_hover_text(crate::i18n::fmt(tl!("Double-click to open {name}"), &[("name", shown)]));
+        if resp.double_clicked() {
+            app.windows.asked.push(("ui.openWindowAttachment", json!({"window": window, "index": index})));
+        }
+        resp.context_menu(|ui| held_menu(ui, app, window, index));
+    } else {
+        #[cfg(not(target_arch = "wasm32"))]
+        if resp.drag_started() {
+            egui::DragAndDrop::set_payload(ui.ctx(), crate::drag_out::AttachmentDrag::new(app, m.id, index));
+        }
+        let hint = tl!("Click to select {name}; double-click to open it");
+        let resp = resp.on_hover_text(crate::i18n::fmt(hint, &[("name", shown)]));
+        if resp.double_clicked() {
+            crate::attachment_preview::cancel_click(app);
+            let _ = app.run("mail.openAttachment", json!({"id": m.id, "index": index}));
+        } else if resp.clicked() {
+            crate::attachment_preview::queue_click(app, ui.ctx(), m.id, index);
+        }
+        resp.context_menu(|ui| attachment_menu(ui, app, m.id, index));
     }
-    resp.context_menu(|ui| attachment_menu(ui, app, m.id, index));
     // The `▾`: a click, or Enter or Space while it has the keyboard, opens the same menu.
     let label = crate::i18n::fmt(tl!("Attachment options for {name}"), &[("name", shown)]);
     drop.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let drop = drop.on_hover_text(tl!("Attachment options"));
-    egui::Popup::menu(&drop).show(|ui| attachment_menu(ui, app, m.id, index));
+    egui::Popup::menu(&drop).show(|ui| match held {
+        Some(window) => held_menu(ui, app, window, index),
+        None => attachment_menu(ui, app, m.id, index),
+    });
+}
+
+/// The menu of a file of a message file shown in window `window` (#3112), from a right-click on
+/// its chip and from its `▾`: opened or saved from what the window holds. An attached message
+/// among them opens in a window of its own, where its files have this menu in turn.
+/// (Run once the window is laid out: while it is, it is out of the list its commands look in.)
+fn held_menu(ui: &mut Ui, app: &mut MailApp, window: u64, index: usize) {
+    let entries: [(&str, &'static str, serde_json::Value); 3] = [
+        (tl_later!("Open"), "ui.openWindowAttachment", json!({"window": window, "index": index})),
+        (tl_later!("Save As…"), "ui.saveWindowAttachment", json!({"window": window, "index": index})),
+        (tl_later!("Save All Attachments…"), "ui.saveAllWindowAttachments", json!({"window": window})),
+    ];
+    for (label, command, params) in entries {
+        if ui.add(egui::Button::new(tl!(label)).min_size(vec2(190.0, 0.0))).clicked() {
+            app.windows.asked.push((command, params));
+            ui.close();
+        }
+    }
 }
 
 /// The key of attachment `index` of message `id` in the hit map (`attachment` for the chip,
@@ -979,7 +1302,16 @@ pub(super) fn attachment_menu(ui: &mut Ui, app: &mut MailApp, id: u64, index: us
         ui.close();
     }
     crate::widgets::mi(ui, app, "Open", "mail.openAttachment", json!({"id": id, "index": index}));
+    // (Only where the system has a window to pick the program in, #288.)
+    if app.services.open_file_with.is_some() {
+        crate::widgets::mi(ui, app, "Open With…", "mail.openAttachmentWith", json!({"id": id, "index": index}));
+    }
     crate::widgets::mi(ui, app, "Save As…", "mail.saveAttachment", json!({"id": id, "index": index}));
     crate::widgets::mi(ui, app, "Save All Attachments…", "mail.saveAllAttachments", json!({"id": id}));
     crate::widgets::mi(ui, app, "Remove Attachment", "mail.removeAttachment", json!({"id": id, "index": index}));
+    // An attached message's own files (#3026), from its own chip.
+    if crate::attached_files::is_attached(app, id, index) {
+        ui.separator();
+        crate::attached_files::menu(ui, app, id, index);
+    }
 }

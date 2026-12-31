@@ -10,7 +10,8 @@
 //! the only text put in them is escaped.
 
 use crate::href::{HrefError, Origin, TrustedOrigin};
-use crate::http::{EndpointError, HttpRequest, Method, Secret};
+use crate::http::{EndpointError, HttpRequest, HttpResponse, Method};
+use crate::login::Auth;
 use crate::xml::{CALDAV, CARDDAV, DAV};
 use std::fmt;
 
@@ -142,12 +143,21 @@ impl Stamp {
     }
 }
 
+/// The `time-range` of a query (RFC 4791 §9.9): it has a start, an end or both.
+fn time_range(start: Option<&Stamp>, end: Option<&Stamp>) -> Result<String, RequestError> {
+    if start.is_none() && end.is_none() || start.zip(end).is_some_and(|(start, end)| start.as_str() >= end.as_str()) {
+        return Err(RequestError::Invalid);
+    }
+    let said = |name: &str, at: Option<&Stamp>| at.map(|at| format!(" {name}=\"{}\"", at.as_str())).unwrap_or_default();
+    Ok(format!("<c:time-range{}{}/>", said("start", start), said("end", end)))
+}
+
 /// The account's DAV server as far as requests go: its origin and, when there is one, the
 /// credential. `Debug` shows only whether a credential is held.
 #[derive(Clone)]
 pub struct Endpoint {
     origin: Origin,
-    auth: Option<Secret>,
+    auth: Option<Auth>,
 }
 
 impl fmt::Debug for Endpoint {
@@ -160,21 +170,6 @@ fn valid_token(token: &str) -> bool {
     !token.is_empty() && token.len() <= MAX_TOKEN && !token.chars().any(char::is_control)
 }
 
-fn valid_entity_tag(tag: &str) -> bool {
-    if tag.len() > MAX_TOKEN {
-        return false;
-    }
-    let quoted = tag.strip_prefix("W/").unwrap_or(tag);
-    let bytes = quoted.as_bytes();
-    if bytes.len() < 2 || bytes.first() != Some(&b'"') || bytes.last() != Some(&b'"') {
-        return false;
-    }
-    let Some(opaque) = bytes.get(1..bytes.len() - 1) else {
-        return false;
-    };
-    opaque.iter().all(|b| matches!(*b, 0x21 | 0x23..=0x7e) || *b >= 0x80)
-}
-
 fn document(root: &str, body: &str) -> Vec<u8> {
     format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<{root} xmlns:d=\"{DAV}\" xmlns:c=\"{CALDAV}\" xmlns:card=\"{CARDDAV}\" xmlns:a=\"{APPLE}\" xmlns:cs=\"{CALSERVER}\">{body}</{root}>"
@@ -185,22 +180,28 @@ fn document(root: &str, body: &str) -> Vec<u8> {
 impl Endpoint {
     /// An endpoint on the account's own origin that sends `auth` with every request, or none. The
     /// type keeps a credential from being paired with an origin a server named.
-    pub fn new(origin: TrustedOrigin, auth: Option<Secret>) -> Self {
+    pub fn new(origin: TrustedOrigin, auth: Option<Auth>) -> Self {
         Self { origin: origin.origin().clone(), auth }
     }
     /// An endpoint that sends `auth` to the origin a discovery has granted it to
     /// ([`crate::discovery::Grant`], which only a discovery can make).
-    pub(crate) fn granted(grant: &crate::discovery::Grant, auth: Secret) -> Self {
+    pub(crate) fn granted(grant: &crate::discovery::Grant, auth: Auth) -> Self {
         Self { origin: grant.origin().clone(), auth: Some(auth) }
+    }
+    /// The same endpoint signing in anew after `response`, a 401 to a request it signed in, when the
+    /// password was not what was refused ([`Auth::renewed`]).
+    pub fn renewed(&self, response: &HttpResponse) -> Option<Self> {
+        let auth = self.auth.as_ref()?.renewed(response)?;
+        Some(Self { origin: self.origin.clone(), auth: Some(auth) })
+    }
+    /// Whether `response`, a 401 to a request it signed in, says nothing against the password
+    /// ([`Auth::too_old`]).
+    pub fn too_old(&self, response: &HttpResponse) -> bool {
+        self.auth.as_ref().is_some_and(|auth| auth.too_old(response))
     }
     /// An endpoint that sends no credential: a probe, or anything on an origin a server named.
     pub fn anonymous(origin: Origin) -> Self {
         Self { origin, auth: None }
-    }
-    /// The same endpoint without a credential.
-    #[must_use]
-    pub fn without_credential(&self) -> Self {
-        Self { origin: self.origin.clone(), auth: None }
     }
     /// The origin every request is held to.
     pub fn origin(&self) -> &Origin {
@@ -214,7 +215,11 @@ impl Endpoint {
     fn build(&self, method: Method, url: &str, fields: &[(&str, &str)], body: Vec<u8>) -> Result<HttpRequest, RequestError> {
         let url = self.resolve(url)?;
         let mut all: Vec<(&str, &str)> = fields.to_vec();
-        if let Some(auth) = &self.auth {
+        let auth = match &self.auth {
+            Some(auth) => Some(auth.value(method, &self.origin.path_of(&url)?)),
+            None => None,
+        };
+        if let Some(auth) = &auth {
             all.push(("Authorization", auth.expose()));
         }
         Ok(HttpRequest::new(method, &url, &all, body)?)
@@ -246,6 +251,13 @@ impl Endpoint {
         self.xml(Method::Propfind, principal, Some("0"), body)
     }
 
+    /// `PROPFIND` Depth 0 of a principal for the mail addresses its server knows it by, and whether it
+    /// is a person ([`crate::own::addresses`]).
+    pub fn propfind_own_addresses(&self, principal: &str) -> Result<HttpRequest, RequestError> {
+        let body = document("d:propfind", "<d:prop><c:calendar-user-address-set/><c:calendar-user-type/></d:prop>");
+        self.xml(Method::Propfind, principal, Some("0"), body).map(|r| r.with_response_limit(256 * 1024))
+    }
+
     /// `PROPFIND` Depth 1 of a home for its collections and what they are and allow.
     pub fn propfind_collections(&self, home: &str) -> Result<HttpRequest, RequestError> {
         let body = document(
@@ -271,17 +283,18 @@ impl Endpoint {
     }
 
     /// `calendar-query` for the events that overlap `start`..`end`, asking for `getetag` only
-    /// (RFC 4791 §7.8).
-    pub fn calendar_query(&self, collection: &str, start: &Stamp, end: &Stamp) -> Result<HttpRequest, RequestError> {
-        if start.as_str() >= end.as_str() {
-            return Err(RequestError::Invalid);
-        }
+    /// (RFC 4791 §7.8). One of the two may be left out: from the first event on, or to the last.
+    pub fn calendar_query<'s>(
+        &self,
+        collection: &str,
+        start: impl Into<Option<&'s Stamp>>,
+        end: impl Into<Option<&'s Stamp>>,
+    ) -> Result<HttpRequest, RequestError> {
+        let range = time_range(start.into(), end.into())?;
         let body = document(
             "c:calendar-query",
             &format!(
-                "<d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VEVENT\"><c:time-range start=\"{}\" end=\"{}\"/></c:comp-filter></c:comp-filter></c:filter>",
-                start.as_str(),
-                end.as_str()
+                "<d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VEVENT\">{range}</c:comp-filter></c:comp-filter></c:filter>"
             ),
         );
         self.xml(Method::Report, collection, Some("1"), body)
@@ -350,7 +363,7 @@ impl Endpoint {
     /// entity-tag `etag` (`If-Match`); a wildcard or a list is refused.
     pub fn put_change(&self, kind: Kind, collection: &str, resource: &str, etag: &str, body: &str) -> Result<HttpRequest, RequestError> {
         let url = self.inside(collection, resource)?;
-        if !valid_entity_tag(etag) {
+        if !mailcraft_model::dav_down::valid_entity_tag(etag) {
             return Err(RequestError::Invalid);
         }
         self.put(kind, &url, body, ("If-Match", etag))
@@ -360,7 +373,7 @@ impl Endpoint {
     /// entity-tag `etag` (`If-Match`); a wildcard or a list is refused.
     pub fn delete(&self, collection: &str, resource: &str, etag: &str) -> Result<HttpRequest, RequestError> {
         let url = self.inside(collection, resource)?;
-        if !valid_entity_tag(etag) {
+        if !mailcraft_model::dav_down::valid_entity_tag(etag) {
             return Err(RequestError::Invalid);
         }
         self.build(Method::Delete, &url, &[("If-Match", etag)], Vec::new())

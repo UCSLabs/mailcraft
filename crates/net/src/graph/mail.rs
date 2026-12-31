@@ -103,6 +103,12 @@ pub fn sync_folders(token: &str, request: &GraphMailRequest) -> GraphMailResult 
     sync_folders_with(&graph_base(), token, request, Gate::for_mailbox(&request.email), Retry::STANDARD)
 }
 
+/// [`sync_folders`], with `smtp` for what a personal account sends over SMTP (#2856), as
+/// [`sync_mail_routed`] has it: without it, what such an account has to send waits.
+pub fn sync_folders_routed(token: &str, smtp: Option<&SmtpRoute>, request: &GraphMailRequest) -> GraphMailResult {
+    folders_with(&graph_base(), token, &Bearer::new(token, None), smtp, request, Gate::for_mailbox(&request.email), Retry::STANDARD)
+}
+
 /// A whole run for a Microsoft account (R3.1, R3.2): the folders as [`sync_folders`] has them,
 /// then every folder's mail ([`down`]). It comes in pieces through `emit`, each to be taken in as
 /// it comes (the folders first, then a page at a time); the last has [`GraphMailResult::partial`]
@@ -115,7 +121,22 @@ pub fn sync_mail(token: &str, request: &GraphMailRequest, cancel: &AtomicBool, e
 /// (#306): once in the run, the request it refused asked again with the new one. A second
 /// refusal ends the run as [`sync_mail`]'s would.
 pub fn sync_mail_renewing(token: &str, renew: Renew<'_>, request: &GraphMailRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(GraphMailResult)) {
-    sync_mail_renewing_with(&graph_base(), token, Some(renew), request, Gate::for_mailbox(&request.email), Retry::STANDARD, cancel, emit);
+    sync_mail_routed(token, renew, None, request, cancel, emit);
+}
+
+/// [`sync_mail_renewing`], with `smtp` for what a personal account sends over SMTP (#2603,
+/// [`GraphMailRequest::send_by_smtp`]). Without it, what such an account has to send waits: it
+/// never goes through Graph. Answers whether Graph turned the renewed token down as well (#1556).
+pub fn sync_mail_routed(
+    token: &str,
+    renew: Renew<'_>,
+    smtp: Option<&SmtpRoute>,
+    request: &GraphMailRequest,
+    cancel: &AtomicBool,
+    emit: &mut dyn FnMut(GraphMailResult),
+) -> bool {
+    let gate = Gate::for_mailbox(&request.email);
+    sync_mail_renewing_with(&graph_base(), token, Some(renew), smtp, request, gate, Retry::STANDARD, cancel, emit)
 }
 
 /// [`sync_mail`] at `base`, through `gate`, asking again as `retry` says.
@@ -128,31 +149,37 @@ pub(crate) fn sync_mail_with(
     cancel: &AtomicBool,
     emit: &mut dyn FnMut(GraphMailResult),
 ) {
-    sync_mail_renewing_with(base, token, None, request, gate, retry, cancel, emit);
+    sync_mail_renewing_with(base, token, None, None, request, gate, retry, cancel, emit);
 }
 
-/// [`sync_mail_with`], renewing the token once with `renew` when there is one.
+/// [`sync_mail_with`], renewing the token once with `renew` when there is one, and sending over
+/// `smtp` what is to go that way. Answers as [`sync_mail_routed`] does.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sync_mail_renewing_with(
     base: &str,
     token: &str,
     renew: Option<Renew<'_>>,
+    smtp: Option<&SmtpRoute>,
     request: &GraphMailRequest,
     gate: Arc<Gate>,
     retry: Retry,
     cancel: &AtomicBool,
     emit: &mut dyn FnMut(GraphMailResult),
-) {
+) -> bool {
     let bearer = Bearer::new(token, renew);
     // The Inbox pass (#276): the Inbox's delta alone, before anything else of the run.
     if let Some(inbox) = &request.inbox_pass {
-        return inbox_pass(base, token, &bearer, request, inbox, gate, retry, cancel, emit);
+        inbox_pass(base, token, &bearer, request, inbox, gate, retry, cancel, emit);
+        return bearer.new_refused.get();
     }
-    let mut folders = folders_with(base, token, &bearer, request, gate.clone(), retry);
+    let mut folders = folders_with(base, token, &bearer, smtp, request, gate.clone(), retry);
     // No listing, or a server that wants to be left alone: that is the run.
     let (listed, complete) = match &folders.listing {
         Some(listing) if folders.busy_for.is_none() => (listing.folders.clone(), listing.complete),
-        _ => return emit(folders),
+        _ => {
+            emit(folders);
+            return bearer.new_refused.get();
+        }
     };
     folders.partial = true;
     emit(folders);
@@ -180,6 +207,7 @@ pub(crate) fn sync_mail_renewing_with(
     // one of them, so the run isn't whole and nothing is removed for being gone (#305).
     last.whole &= complete;
     emit(last);
+    bearer.new_refused.get()
 }
 
 /// The Inbox pass of a run (#276): the delta of `inbox` from its stored link, a page at a time
@@ -259,9 +287,18 @@ pub(crate) fn whole_run(
     pieces
 }
 
+/// [`whole_run`], sending over `smtp` what is to go that way (#2603).
+#[cfg(test)]
+pub(crate) fn whole_run_smtp(base: &str, token: &str, smtp: Option<&SmtpRoute>, request: &GraphMailRequest, gate: Arc<Gate>) -> Vec<GraphMailResult> {
+    let mut pieces = Vec::new();
+    let cancel = AtomicBool::new(false);
+    sync_mail_renewing_with(base, token, None, smtp, request, gate, Retry::STANDARD, &cancel, &mut |piece| pieces.push(piece));
+    pieces
+}
+
 /// [`sync_folders`] at `base`, through `gate`, asking again as `retry` says.
 pub(crate) fn sync_folders_with(base: &str, token: &str, request: &GraphMailRequest, gate: Arc<Gate>, retry: Retry) -> GraphMailResult {
-    folders_with(base, token, &Bearer::new(token, None), request, gate, retry)
+    folders_with(base, token, &Bearer::new(token, None), None, request, gate, retry)
 }
 
 /// Graph for a run's mail, showing the run's `bearer` (`token` is the one it began with).
@@ -277,7 +314,15 @@ fn for_mail<'a>(
 }
 
 /// [`sync_folders_with`], showing the run's `bearer`.
-fn folders_with(base: &str, token: &str, bearer: &Bearer<'_>, request: &GraphMailRequest, gate: Arc<Gate>, retry: Retry) -> GraphMailResult {
+fn folders_with(
+    base: &str,
+    token: &str,
+    bearer: &Bearer<'_>,
+    smtp: Option<&SmtpRoute>,
+    request: &GraphMailRequest,
+    gate: Arc<Gate>,
+    retry: Retry,
+) -> GraphMailResult {
     let started = Instant::now();
     let mut out = GraphMailResult { account: request.account, email: request.email.clone(), ..Default::default() };
     let priority = if request.background { Priority::Background } else { Priority::Owner };
@@ -289,7 +334,7 @@ fn folders_with(base: &str, token: &str, bearer: &Bearer<'_>, request: &GraphMai
         }
     };
     let mut marks = Marks::default();
-    let mut out = folders_in(&graph, request, &gate, out, &mut marks);
+    let mut out = folders_in(&graph, request, smtp, &gate, out, &mut marks);
     // What the folders' part of a run took (#276): sending what waits (changes, drafts, mail to
     // send) from the moment the special folders are known to the listing; the rest is Folders.
     let (total, requests) = (started.elapsed(), graph.requests_asked());
@@ -318,7 +363,14 @@ struct Marks {
 }
 
 /// The folders' part of a run, as far as it goes: `out` has the answer so far.
-fn folders_in(graph: &Graph<'_>, request: &GraphMailRequest, gate: &Arc<Gate>, mut out: GraphMailResult, marks: &mut Marks) -> GraphMailResult {
+fn folders_in(
+    graph: &Graph<'_>,
+    request: &GraphMailRequest,
+    smtp: Option<&SmtpRoute>,
+    gate: &Arc<Gate>,
+    mut out: GraphMailResult,
+    marks: &mut Marks,
+) -> GraphMailResult {
     let started = Instant::now();
     let stop = |out: &mut GraphMailResult, e: &NetError| {
         if let NetError::Busy { retry_after, .. } = e {
@@ -347,37 +399,61 @@ fn folders_in(graph: &Graph<'_>, request: &GraphMailRequest, gate: &Arc<Gate>, m
     let (drafts, sends) = (&request.drafts[..], &request.sends[..]);
     // What was changed here goes up first: the listing then shows the server after it.
     let mut made: HashMap<u64, String> = HashMap::new();
-    for change in request.changes.iter().take(MAX_FOLDER_CHANGES) {
-        // One of the server's own folders (#756) is never renamed, moved or deleted: the server
-        // would refuse it, and a shared mailbox's 403 would stop the run before the listing that
-        // marks the folder. It is refused here without asking, and put back as any refusal is.
-        if let FolderChange::Rename { id, .. } | FolderChange::Move { id, .. } | FolderChange::Delete { id, .. } = change
-            && known.own.contains(id)
-        {
-            log::info!("graph folders: a change of one of the server's own folders is refused without asking");
-            let why = "it is one of the server's own folders, which may not be renamed, moved or deleted".to_string();
-            out.changes.push(FolderChangeDone { change: change.clone(), outcome: ChangeOutcome::Refused { why } });
-            continue;
-        }
-        match make_change(graph, &known, &made, change) {
-            Ok(Some(outcome)) => {
-                if let (FolderChange::Create { folder, .. }, ChangeOutcome::Done { folder: there }) = (change, &outcome) {
-                    made.insert(*folder, there.id.clone());
+    // The server's folders these changes are about, whose names may be free once they are made (#3382).
+    let named: HashSet<&str> = request.changes.iter().filter_map(FolderChange::server_id).collect();
+    let mut left: Vec<(usize, &FolderChange)> = request.changes.iter().take(MAX_FOLDER_CHANGES).enumerate().collect();
+    let mut answers: HashMap<usize, ChangeOutcome> = HashMap::new();
+    let mut ended = None;
+    // Twice at most: what found another folder of its name there is asked again once the rest is done.
+    'changes: for last in [false, true] {
+        for (at, change) in std::mem::take(&mut left) {
+            // One of the server's own folders (#756) is never renamed, moved or deleted: the server
+            // would refuse it, and a shared mailbox's 403 would stop the run before the listing that
+            // marks the folder. It is refused here without asking, and put back as any refusal is.
+            if let FolderChange::Rename { id, .. } | FolderChange::Move { id, .. } | FolderChange::Delete { id, .. } = change
+                && known.own.contains(id)
+            {
+                log::info!("graph folders: a change of one of the server's own folders is refused without asking");
+                let why = "it is one of the server's own folders, which may not be renamed, moved or deleted".to_string();
+                answers.insert(at, ChangeOutcome::Refused { why });
+                continue;
+            }
+            match make_change(graph, &known, &made, &named, &request.folders, last, change) {
+                Ok(Some(outcome)) => {
+                    if let (FolderChange::Create { folder, .. }, ChangeOutcome::Done { folder: there }) = (change, &outcome) {
+                        made.insert(*folder, there.id.clone());
+                    }
+                    answers.insert(at, outcome);
                 }
+                // Not now (its parent isn't on the server yet, or its name is still another's): after
+                // the others, or the next run.
+                Ok(None) => left.push((at, change)),
+                Err(e) => {
+                    // The rest wait for the next run; the listing still says what the server has.
+                    log::info!("graph folders: a change got no answer; the rest wait for the next run");
+                    ended = Some(e);
+                    break 'changes;
+                }
+            }
+        }
+    }
+    // Answered in the order they were asked for, whichever went first. One whose folder has an
+    // earlier change still waiting isn't said, and is asked again with it: a refused move would put
+    // back the name of a rename that waits (#3382).
+    let mut waiting: HashSet<&str> = HashSet::new();
+    for (at, change) in request.changes.iter().enumerate() {
+        match answers.remove(&at) {
+            Some(outcome) if !change.server_id().is_some_and(|id| waiting.contains(id)) => {
                 out.changes.push(FolderChangeDone { change: change.clone(), outcome });
             }
-            // Not now (its parent isn't on the server yet): the next run.
-            Ok(None) => {}
-            Err(e) => {
-                // The rest wait for the next run; the listing still says what the server has.
-                log::info!("graph folders: a change got no answer; the rest wait for the next run");
-                let token_refused = e.is_refused_sign_in();
-                stop(&mut out, &e);
-                if token_refused || matches!(e, NetError::Busy { .. } | NetError::SharedRefused(_)) {
-                    return out;
-                }
-                break;
-            }
+            Some(_) => {}
+            None => waiting.extend(change.server_id()),
+        }
+    }
+    if let Some(e) = ended {
+        stop(&mut out, &e);
+        if e.is_refused_sign_in() || matches!(e, NetError::Busy { .. } | NetError::SharedRefused(_)) {
+            return out;
         }
     }
     // Then the changes of messages, which may go into a folder just made (R3 spec S16).
@@ -445,8 +521,25 @@ fn folders_in(graph: &Graph<'_>, request: &GraphMailRequest, gate: &Arc<Gate>, m
             return out;
         }
     }
-    // Then what waits in the Outbox (R3.4.2): never asked twice by itself.
-    if let Err(e) = send::sends(graph, sends, &mut out.sent) {
+    // Then what waits in the Outbox (R3.4.2): never asked twice by itself. A personal account's
+    // goes over SMTP, never through Graph (#2603); without a way to, it waits.
+    if request.send_by_smtp {
+        match smtp {
+            Some(route) => {
+                if let Err(e) = smtp_send::sends(graph, route, sends, &mut out.sent, &mut out.errors) {
+                    out.errors.push(format!("{}: {e}", mailcraft_i18n::said!("Couldn't send through Outlook.com's mail server")));
+                }
+            }
+            None if !sends.is_empty() => {
+                log::info!("graph sending: the mail to send goes over SMTP, and there is no way to this run; it waits");
+                out.errors.push(
+                    mailcraft_i18n::said!("Mail waits to be sent: there's no permission to send it through Outlook.com's mail server this run")
+                        .to_string(),
+                );
+            }
+            None => {}
+        }
+    } else if let Err(e) = send::sends(graph, sends, &mut out.sent) {
         log::info!("graph sending: sending stopped; the rest waits for the next run");
         if let NetError::SharedRefused(_) = e {
             stop(&mut out, &e);
@@ -902,9 +995,20 @@ fn children_of(graph: &Graph<'_>, parents: &[String], query: &str, most: usize) 
         .collect())
 }
 
-/// Make one change on the server. `None` when it can't be made yet (the folder it goes in isn't
-/// on the server). An error is what stops the run's changes (busy, no answer, no sign-in).
-fn make_change(graph: &Graph<'_>, known: &Known, made: &HashMap<u64, String>, change: &FolderChange) -> Result<Option<ChangeOutcome>, NetError> {
+/// Make one change on the server. `None` when it can't be made yet: the folder it goes in isn't
+/// on the server, or another folder there has its name, which one of the run's changes may still
+/// free (unless this is the `last` time it is asked; `named` are the folders they are about).
+/// `ours` are the server's folders this mailbox has already. An error is what stops the run's
+/// changes (busy, no answer, no sign-in).
+fn make_change(
+    graph: &Graph<'_>,
+    known: &Known,
+    made: &HashMap<u64, String>,
+    named: &HashSet<&str>,
+    ours: &[String],
+    last: bool,
+    change: &FolderChange,
+) -> Result<Option<ChangeOutcome>, NetError> {
     // The server's id of a folder it is asked about: one it wrote, and nothing else.
     let checked = |id: &str| id_of(id).ok_or_else(|| NetError::Config("a folder change names a folder the server can't have".into()));
     match change {
@@ -927,10 +1031,14 @@ fn make_change(graph: &Graph<'_>, known: &Known, made: &HashMap<u64, String>, ch
                 200 | 201 => Ok(Some(done(known, &reply, &parent)?)),
                 // There is one of that name there: an earlier try whose answer was lost, or one
                 // made elsewhere. It is that one.
-                409 => Ok(Some(match child_named(graph, known, &parent, &name)? {
-                    Some(there) => ChangeOutcome::Done { folder: there },
-                    None => refused("the server has a folder of that name there"),
-                })),
+                // (Never one this mailbox has or is deleting: that is another folder, and the mail
+                // of the new one would go into it, #3382.)
+                409 => match child_named(graph, known, &parent, &name)? {
+                    Some(there) if named.contains(there.id.as_str()) => Ok(None),
+                    Some(there) if ours.contains(&there.id) => Ok(Some(refused(NAME_TAKEN))),
+                    Some(there) => Ok(Some(ChangeOutcome::Done { folder: there })),
+                    None => Ok(Some(refused(NAME_TAKEN))),
+                },
                 404 => Ok(Some(ChangeOutcome::Gone)),
                 _ => outcome_of(graph, &reply, &body),
             }
@@ -944,12 +1052,13 @@ fn make_change(graph: &Graph<'_>, known: &Known, made: &HashMap<u64, String>, ch
             refusing(graph, &reply)?;
             match reply.status {
                 200 | 201 => Ok(Some(done_in_place(known, &reply)?)),
-                409 => Ok(Some(refused("the server has a folder of that name there"))),
+                409 if !last => Ok(None),
+                409 => Ok(Some(refused(NAME_TAKEN))),
                 404 | 410 => Ok(Some(ChangeOutcome::Gone)),
                 _ => outcome_of(graph, &reply, &body),
             }
         }
-        FolderChange::Move { folder: _, id, parent } => {
+        FolderChange::Move { id, parent, .. } => {
             let id = checked(id)?;
             let to = if parent.is_empty() { known.root.clone() } else { checked(parent)? };
             let body = json!({"destinationId": to}).to_string();
@@ -958,7 +1067,8 @@ fn make_change(graph: &Graph<'_>, known: &Known, made: &HashMap<u64, String>, ch
             refusing(graph, &reply)?;
             match reply.status {
                 200 | 201 => Ok(Some(done(known, &reply, &to)?)),
-                409 => Ok(Some(refused("the server has a folder of that name there"))),
+                409 if !last => Ok(None),
+                409 => Ok(Some(refused(NAME_TAKEN))),
                 404 | 410 => Ok(Some(ChangeOutcome::Gone)),
                 _ => outcome_of(graph, &reply, &body),
             }
@@ -1000,6 +1110,9 @@ fn refusing(graph: &Graph<'_>, reply: &Reply) -> Result<(), NetError> {
 
 /// Why a folder wasn't deleted when what the server holds in it couldn't be read first (AU3-H7).
 const CHECK_FAILED: &str = "what the server holds in it couldn't be checked first, so nothing was deleted";
+
+/// Why a folder wasn't made, renamed or moved: another has its name there.
+const NAME_TAKEN: &str = "the server has a folder of that name there";
 
 fn refused(why: &str) -> ChangeOutcome {
     ChangeOutcome::Refused { why: why.to_string() }
@@ -1089,6 +1202,8 @@ mod place;
 mod search;
 mod send;
 pub(in crate::graph) use send::{MAY_NOT_SEND, send_unfiled, send_with_receipt};
+mod smtp_send;
+pub use smtp_send::SmtpRoute;
 mod threads;
 mod up;
 
@@ -1123,6 +1238,8 @@ mod shared_tests;
 mod signed_send_tests;
 #[cfg(test)]
 mod skip_tests;
+#[cfg(test)]
+mod smtp_send_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
