@@ -23,7 +23,7 @@ msgid "\"{address}\" isn't an address mail can be sent to"
 msgstr "“{address}”不是可接收邮件的地址"
 
 #. interface, what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/senders.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
 msgid "\"{address}\" isn't an e-mail address"
 msgstr "“{address}”不是电子邮件地址"
@@ -672,18 +672,18 @@ msgstr "已选择用于签名的证书或密钥"
 msgid "A change of this mailbox's encryption left these files and folders beside it:"
 msgstr "更改此邮箱的加密时，在它旁边留下了以下文件和文件夹："
 
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
-msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
-msgstr[0] "仍在等待发送到以前的日历服务器的 {n} 个日程的更改已丢失：{titles}。"
-
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
 msgid "A change to a shared mailbox's calendar was refused: this account may not edit it. It is tried once more, and then put back."
 msgstr "共享邮箱日历的更改被拒绝：此账户可能没有编辑权限。程序会再尝试一次，然后还原更改。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "A change wasn't sent to the previous calendar server: {titles}. What you wrote is kept in a calendar on this computer."
+msgid_plural "Changes to {n} events weren't sent to the previous calendar server: {titles}. What you wrote is kept in a calendar on this computer."
+msgstr[0] "{n} 个事件的更改未发送到之前的日历服务器：{titles}。您写的内容保留在此计算机上的日历中。"
 
 #. interface
 #: crates/ui-egui/src/symbol.rs
@@ -990,6 +990,12 @@ msgstr "端口是 1 到 65535 之间的数字"
 #, fuzzy
 msgid "A preview may omit some content from the original file."
 msgstr "预览可能无法显示原始文件中的全部内容。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "A quote is opened and not closed."
+msgstr "引号未闭合。"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -1766,6 +1772,12 @@ msgid "After Send, a message waits in the Outbox for this long and shows Undo. O
 msgstr "点击发送后，邮件会在发件箱中等待这么久并显示撤销。关闭则随下一次发送/接收发出。"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "After a time from now"
+msgstr "从现在起一段时间后"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "After moving or deleting"
@@ -2039,6 +2051,18 @@ msgstr "另外"
 #, fuzzy
 msgid "Also Hotmail, Live and MSN"
 msgstr "也适用于 Hotmail、Live 和 MSN"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Always Cc"
+msgstr "始终抄送"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Always Cc takes at most {n} addresses"
+msgstr "“始终抄送”最多可填 {n} 个地址"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -3432,6 +3456,12 @@ msgid "Bring in"
 msgstr "导入"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Bring it back:"
+msgstr "何时返回："
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Bring mail from your GNOME accounts into MailCraft."
@@ -3605,8 +3635,8 @@ msgstr "日历和联系人需要您的许可：文件 › 信息 › 连接日�
 msgid "Calendars"
 msgstr "日历"
 
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
+#. interface, ribbon location
+#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Calendars and Contacts"
 msgstr "日历和联系人"
@@ -3708,6 +3738,18 @@ msgid "Call"
 msgstr "拨打"
 
 #. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Call {number}"
+msgstr "呼叫 {number}"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Came back {back}, due {due}"
+msgstr "{back} 返回，原定 {due}"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Can only be read"
@@ -3756,7 +3798,7 @@ msgid "Can't sign"
 msgstr "无法签名"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "取消"
@@ -4142,10 +4184,34 @@ msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "已更改：选择其他签名或离开此页面时会自动保存。"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_account.rs
+#, fuzzy
+msgid "Changes made here still wait to be sent to these servers ({n}): send them first, or say \"discard\": true to stop without sending them."
+msgstr "在此处所做的更改仍在等待发送到这些服务器（{n}）：请先发送，或指定 \"discard\": true 以不发送而停止。"
+
+#. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
 #, fuzzy
 msgid "Changes to calendars and contacts on a server are not sent yet in this version."
 msgstr "此版本尚不会将对服务器上日历和联系人的更改发送出去。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Changes to calendars are sent to the server. Contacts can only be read here."
+msgstr "日历的更改会发送到服务器。联系人在此处只能读取。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Changes to contacts are sent to the server. Calendars can only be read here."
+msgstr "联系人的更改会发送到服务器。日历在此处只能读取。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "Changes to the calendar \"{name}\" aren't sent to its server, so it can only be read: File › Info › Calendars and Contacts turns sending on for this account."
+msgstr "对日历“{name}”的更改不会发送到其服务器，因此只能读取：文件 › 信息 › 日历和联系人可为此帐户开启发送。"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -4398,6 +4464,12 @@ msgid "Choose a category"
 msgstr "选择一个类别"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Choose a date and time…"
+msgstr "选择日期和时间…"
+
+#. interface
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Choose a date…"
@@ -4552,6 +4624,12 @@ msgstr "清除格式"
 #, fuzzy
 msgid "Clear Recent Searches"
 msgstr "清除最近的搜索"
+
+#. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Clear calendar and contact lines"
+msgstr "清除日历和联系人的条目"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -5081,8 +5159,8 @@ msgstr "复制事件"
 msgid "Copy Items"
 msgstr "复制项目"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Copy Link"
 msgstr "复制链接"
@@ -5093,8 +5171,8 @@ msgstr "复制链接"
 msgid "Copy Link Address"
 msgstr "复制链接地址"
 
-#. interface
-#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Copy Original Link"
 msgstr "复制原始链接"
@@ -5194,6 +5272,12 @@ msgstr "无法读取 GNOME 帐户。"
 #, fuzzy
 msgid "Could not read GNOME accounts. Check access to GNOME Online Accounts and try again."
 msgstr "无法读取 GNOME 帐户。检查 GNOME 在线帐户的访问权限并重试。"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Couldn't ask the server how full the mailbox is"
+msgstr "无法询问服务器邮箱的使用情况"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -5538,6 +5622,12 @@ msgid "Current View"
 msgstr "当前视图"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Custom"
+msgstr "自定义"
+
+#. interface
 #: crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Custom Dictionary…"
@@ -5640,7 +5730,7 @@ msgid "Data on this computer"
 msgstr "这台计算机上的数据"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Date"
 msgstr "日期"
@@ -5674,6 +5764,12 @@ msgid "Date and Time"
 msgstr "日期和时间"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Date format"
+msgstr "日期格式"
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Date received"
@@ -5696,6 +5792,12 @@ msgstr "日"
 #, fuzzy
 msgid "Day by day"
 msgstr "逐日"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Days"
+msgstr "天"
 
 #. date and time
 #: crates/i18n/src/date.rs
@@ -5808,7 +5910,7 @@ msgid "Delayed until {when}"
 msgstr "延迟至{when}"
 
 #. android, command label, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Delete"
 msgstr "删除"
@@ -6262,7 +6364,7 @@ msgid "Don't Delete"
 msgstr "不要删除"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Don't Save"
 msgstr "不保存"
@@ -6587,7 +6689,7 @@ msgid "Downloading the organisation's address book…"
 msgstr "正在下载组织的通讯簿…"
 
 #. interface
-#: crates/ui-egui/src/reading.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Downloading the whole message…"
 msgstr "正在下载完整邮件…"
@@ -6605,7 +6707,7 @@ msgid "Downloading {done} of {all} · {large} large messages download when opene
 msgstr "正在下载 {done}/{all} · {large} 封大邮件将在打开时下载"
 
 #. interface, ribbon
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Draft"
 msgstr "草稿"
@@ -7061,10 +7163,16 @@ msgid "Enter Password…"
 msgstr "输入密码…"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Enter a date and a time."
 msgstr "请输入日期和时间。"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Enter a time from now."
+msgstr "请输入从现在起的时间。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -8229,7 +8337,7 @@ msgid "From {sender}"
 msgstr "发件人：{sender}"
 
 #. interface, what a command says
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "From:"
 msgstr "来自："
@@ -9069,6 +9177,12 @@ msgstr "首页"
 #, fuzzy
 msgid "Horizontal Line"
 msgstr "水平线"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Hours"
+msgstr "小时"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10319,6 +10433,12 @@ msgstr "将邮件保持在此设备的限额内"
 msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
 msgstr "关闭窗口后，MailCraft 会继续运行以收取邮件和提醒。点击时钟旁边的图标可再次显示，或从图标菜单中选择“退出”。如果没有系统托盘，关闭窗口将退出 MailCraft。"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Keep Read-Only"
+msgstr "保持只读"
+
 #. command label, interface
 #: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -10330,6 +10450,12 @@ msgstr "在服务器上保留规则"
 #, fuzzy
 msgid "Keep Style"
 msgstr "保留样式"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Keep Using Them"
+msgstr "继续使用"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -10650,6 +10776,12 @@ msgid "Later keeps this account on IMAP for now. You can switch whenever you lik
 msgstr "选择“稍后”会暂时让此账户继续使用 IMAP。您可以随时切换：在命令中搜索“Switch to Microsoft Graph”。"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Later today"
+msgstr "今天晚些时候"
+
+#. interface
 #: crates/ui-egui/src/reading/react.rs
 #, fuzzy
 msgid "Laugh"
@@ -10823,8 +10955,8 @@ msgstr "链接现有的 GNOME 邮件帐户或单独设置"
 msgid "Link with GNOME"
 msgstr "与 GNOME 链接"
 
-#. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/BodyText.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Links"
 msgstr "链接"
@@ -11026,6 +11158,12 @@ msgstr "正在查找…目前有 {folders}、{files}、{messages}"
 #, fuzzy
 msgid "Looks like a brand."
 msgstr "看起来像某个品牌。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Looks like: {example}"
+msgstr "显示效果：{example}"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -11284,6 +11422,24 @@ msgstr "邮件，或 MailCraft 关闭时打开的模块：邮件、日历、联�
 #, fuzzy
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft 现在可以像 Outlook 网页版一样，通过 Microsoft Graph 而非 IMAP 将 {account} 与 Microsoft 同步。您的文件夹、标记、类别和草稿将与 Outlook 中看到的一致，即使组织关闭了 IMAP，您仍能收到邮件。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "MailCraft can now send what you change in the calendars and contacts of {account} to {server}, so your other devices see it too. Until you say so, they can only be read here. You can change this in File › Info."
+msgstr "MailCraft 现在可以将您在 {account} 的日历和联系人中所做的更改发送到 {server}，让您的其他设备也能看到。在您同意之前，此处只能读取。您可以在 文件 › 信息 中更改此设置。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "MailCraft can now send what you change in the calendars of {account} to {server}, so your other devices see it too. Until you say so, they can only be read here. You can change this in File › Info."
+msgstr "MailCraft 现在可以将您在 {account} 的日历中所做的更改发送到 {server}，让您的其他设备也能看到。在您同意之前，此处只能读取。您可以在 文件 › 信息 中更改此设置。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "MailCraft can now send what you change in the contacts of {account} to {server}, so your other devices see it too. Until you say so, they can only be read here. You can change this in File › Info."
+msgstr "MailCraft 现在可以将您在 {account} 的联系人中所做的更改发送到 {server}，让您的其他设备也能看到。在您同意之前，此处只能读取。您可以在 文件 › 信息 中更改此设置。"
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -12408,6 +12564,12 @@ msgid "Minimize"
 msgstr "最小化"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Minutes"
+msgstr "分钟"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -13345,7 +13507,7 @@ msgid "Next message"
 msgstr "下一封邮件"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Next week"
 msgstr "下周"
@@ -14023,7 +14185,7 @@ msgid "Not Junk"
 msgstr "不是垃圾邮件"
 
 #. interface
-#: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/server_sync.rs
+#: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Not Now"
 msgstr "暂不"
@@ -14232,6 +14394,12 @@ msgstr "未保存"
 msgid "Not saved: some of the mailbox can't be read, so this copy would not be complete, and “{name}” is already there. Save it under another name"
 msgstr "未保存：邮箱有一部分无法读取，因此此副本将不完整，而“{name}”已存在。请用其他名称保存"
 
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "Not sent to the calendar server: sending your calendar changes is off"
+msgstr "未发送到日历服务器：日历更改的发送已关闭"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonPlaces.kt crates/ui-egui/src/people_view.rs
 #, fuzzy
@@ -14375,6 +14543,12 @@ msgstr "这些日期没有安排。"
 #, fuzzy
 msgid "Nothing is sent or received. Click to connect again."
 msgstr "当前未发送或接收任何内容。单击以重新连接。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Nothing is sent to the server: Change… lets your changes be sent."
+msgstr "不会向服务器发送任何内容：通过“更改…”可允许发送您的更改。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -14659,6 +14833,12 @@ msgid "On a calendar server only an appointment's title, time, location, descrip
 msgstr "在日历服务器上，目前只能从此处更改约会的标题、时间、地点、说明、提醒、类别、隐私和重复：其余内容请在服务器上更改。"
 
 #. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "On a date and time"
+msgstr "在指定日期和时间"
+
+#. interface
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "On its own page"
@@ -14771,6 +14951,12 @@ msgstr "管理员批准后请重试；届时即可登录。"
 #, fuzzy
 msgid "Once it has worked, your system's credential store keeps it for next time. It is never written to the mailbox."
 msgstr "成功后，系统凭据存储会保存它以供下次使用；它不会写入邮箱。"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Once it is full, the server takes no new mail. Delete mail you no longer need, and empty Deleted Items."
+msgstr "邮箱满后，服务器将不再接收新邮件。请删除不再需要的邮件，并清空“已删除邮件”。"
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
@@ -15026,6 +15212,12 @@ msgid "Only you can choose where categories are kept: it is never done for a scr
 msgstr "只有您可以选择类别的保存位置：脚本或代理绝不会执行此操作"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Only you can choose whether your changes are sent to a calendar or contacts server: it is never done for a script or an agent"
+msgstr "只有您可以选择是否将更改发送到日历或联系人服务器：脚本或代理绝不会执行此操作"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Only you can do this, with a click in File › Info: it is never done for a script or an agent"
@@ -15044,7 +15236,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "只有您可以在窗口中选择此账户如何签名"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "打开"
@@ -15143,8 +15335,8 @@ msgstr "打开邮箱文件"
 msgid "Open Microsoft's page"
 msgstr "打开 Microsoft 的页面"
 
-#. interface
-#: crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt crates/ui-egui/src/links.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Open Original Link"
 msgstr "打开原始链接"
@@ -15978,7 +16170,7 @@ msgid "Pick the last day"
 msgstr "选择最后一天"
 
 #. interface
-#: crates/ui-egui/src/reading/layout.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/layout.rs
 #, fuzzy
 msgid "Picture"
 msgstr "图片"
@@ -16217,6 +16409,12 @@ msgstr "偏好设置"
 msgid "Preparing attachment preview…"
 msgstr "正在准备附件预览…"
 
+#. command label
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "Prepend Text"
+msgstr "在开头插入文本"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -16274,14 +16472,14 @@ msgstr "邮件列表中的预览行数"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: appointments and contacts can be changed here too where the server allows it."
-msgstr "预览：在服务器允许的情况下，也可以在此更改约会和联系人。"
+msgid "Preview: MailCraft was started so that it only reads calendars and contacts from these servers and sends nothing to them."
+msgstr "预览版：MailCraft 以只从这些服务器读取日历和联系人、不向其发送任何内容的方式启动。"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars and contacts are read-only for now."
-msgstr "预览版：日历和联系人目前为只读。"
+msgid "Preview: keep a backup of calendars and contacts you can't lose."
+msgstr "预览版：请为不能丢失的日历和联系人保留备份。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -16505,6 +16703,12 @@ msgstr "紫色"
 #, fuzzy
 msgid "Purple category"
 msgstr "紫色类别"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Put on the Cc line of each new message, reply and forward from this account. You can take them out before sending."
+msgstr "会添加到此账户的每封新邮件、答复和转发的抄送行。发送前可以将其移除。"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -16838,8 +17042,8 @@ msgstr "恢复密钥"
 msgid "Recovery key"
 msgstr "恢复密钥"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Recurrence"
 msgstr "重复"
@@ -17280,8 +17484,8 @@ msgstr "移除此条件"
 msgid "Remove this exception"
 msgstr "移除此例外"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Remove tracking codes from links I open or copy"
 msgstr "从我打开或复制的链接中移除跟踪代码"
@@ -17674,8 +17878,8 @@ msgstr "重试"
 msgid "Retry Skipped Messages"
 msgstr "重试跳过的邮件"
 
-#. command label
-#: crates/engine/src/cmd/snooze.rs
+#. command label, interface
+#: crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Return Now"
 msgstr "立即返回"
@@ -17691,6 +17895,18 @@ msgstr "返回已暂缓的邮件"
 #, fuzzy
 msgid "Return path"
 msgstr "回复路径"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Returns"
+msgstr "返回时间"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Returns {when}"
+msgstr "{when} 返回"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -18129,6 +18345,12 @@ msgstr "将已发送邮件保存到"
 #, fuzzy
 msgid "Save Signature"
 msgstr "保存签名"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Save Without Sending"
+msgstr "不发送并保存"
 
 #. command label, interface
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
@@ -18741,6 +18963,18 @@ msgstr "将本地任务发送到 To Do"
 msgid "Send Mail"
 msgstr "发送邮件"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Send My Changes"
+msgstr "发送我的更改"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Send My Changes to the Calendar and Contacts Server"
+msgstr "将我的更改发送到日历和联系人服务器"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18774,6 +19008,12 @@ msgstr "发送此邀请？"
 #, fuzzy
 msgid "Send Update"
 msgstr "发送更新"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Send Your Changes to the Server?"
+msgstr "将您的更改发送到服务器？"
 
 #. interface
 #: crates/ui-egui/src/task_sync.rs
@@ -18816,6 +19056,18 @@ msgstr "从共享邮箱发送？"
 #, fuzzy
 msgid "Send invitations"
 msgstr "发送邀请"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Send my calendar changes"
+msgstr "发送我的日历更改"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Send my contact changes"
+msgstr "发送我的联系人更改"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs
@@ -20457,8 +20709,8 @@ msgstr "智能卡 PIN"
 msgid "Smartcard {label}"
 msgstr "智能卡 {label}"
 
-#. android, command label
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "稍后提醒"
@@ -20492,6 +20744,12 @@ msgstr "稍后提醒"
 #, fuzzy
 msgid "Snoozed"
 msgstr "已暂缓"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "Snoozed until {when}"
+msgstr "已暂停至 {when}"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -20588,6 +20846,19 @@ msgstr "此会议由其他人组织，会保留在收到邀请的日历中。"
 #, fuzzy
 msgid "Something did not go through, or did not arrive as it was sent. The steps below say what."
 msgstr "某些操作未完成，或者收到的内容与发送的不一致。下方步骤说明了具体情况。"
+
+#. interface
+#: crates/ui-egui/src/shared_in.rs
+#, fuzzy
+msgid "Something was shared, but the message you are writing couldn't be saved first: {why}"
+msgstr "有内容共享过来，但无法先保存正在撰写的邮件：{why}"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Something you deleted here wasn't deleted on the previous calendar server, and is still there: {titles}."
+msgid_plural "{n} things you deleted here weren't deleted on the previous calendar server, and are still there: {titles}."
+msgstr[0] "您在此处删除的 {n} 项内容未在之前的日历服务器上删除，仍在那里：{titles}。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -20818,6 +21089,18 @@ msgid "Stop Using Calendar and Contacts Server"
 msgstr "停止使用日历和联系人服务器"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Stop Using These Servers?"
+msgstr "停止使用这些服务器？"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Stop Without Sending"
+msgstr "不发送并停止"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop keeping this Public key"
@@ -20842,10 +21125,16 @@ msgid "Stop this GIF"
 msgstr "停止此 GIF"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs
+#: crates/ui-egui/src/ews_push_lane.rs
 #, fuzzy
 msgid "Stop this Send/Receive; what has arrived stays"
 msgstr "停止本次发送/接收；已到达的内容将保留"
+
+#. interface
+#: crates/ui-egui/src/ews_push_lane.rs
+#, fuzzy
+msgid "Stop this download"
+msgstr "停止此下载"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -21207,8 +21496,8 @@ msgstr "从您的日历移除已取消的会议，不会向任何人发送消息
 msgid "Take this key off the card"
 msgstr "从卡中移除此密钥"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
 msgstr "从链接中去掉 utm_source、fbclid、gclid 等已知代码。经由发件人或安全服务自己服务器的跟踪链接仍会把您的点击告知对方。"
@@ -21218,6 +21507,12 @@ msgstr "从链接中去掉 utm_source、fbclid、gclid 等已知代码。经由�
 #, fuzzy
 msgid "Task"
 msgstr "任务"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Task Recurrence"
+msgstr "任务重复设置"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -21850,6 +22145,12 @@ msgid "The attached message has no files"
 msgstr "附加的邮件中没有文件"
 
 #. interface
+#: crates/ui-egui/src/drag_out.rs
+#, fuzzy
+msgid "The attachment couldn't be dragged out: its file couldn't be read or written."
+msgstr "无法将附件拖出窗口：无法读取或写入其文件。"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "The attachment preview could not be opened."
@@ -21874,10 +22175,22 @@ msgid "The browser keeps no mailbox file to encrypt"
 msgstr "浏览器中没有可加密的邮箱文件"
 
 #. interface
-#: crates/ui-egui/src/opened_message.rs
+#: crates/ui-egui/src/opened_message.rs crates/ui-egui/src/shared_in.rs
 #, fuzzy
 msgid "The browser opens no files from the system"
 msgstr "浏览器无法打开系统文件"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar \"{name}\" can only be read: MailCraft was started so that nothing is sent to calendar servers."
+msgstr "日历“{name}”只能读取：MailCraft 以不向日历服务器发送任何内容的方式启动。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar \"{name}\" can only be read: calendar servers are only used in the desktop app, and not when it is started with them off."
+msgstr "日历“{name}”只能读取：日历服务器仅在桌面应用中使用，并且在关闭它们启动时不使用。"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -21902,12 +22215,6 @@ msgstr "日历\"{name}\"位于 JMAP 服务器上：此版本可以读取它，�
 #, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
 msgstr "日历“{name}”位于日历服务器上：此版本暂时无法向其发送该更改。"
-
-#. what a command says
-#: crates/engine/src/cmd/remote.rs
-#, fuzzy
-msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
-msgstr "日历\"{name}\"位于日历服务器上：此版本可以读取它，但还不能向其发送更改。"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -22063,8 +22370,13 @@ msgstr ""
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
 msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on this computer."
-msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
-msgstr[0] "日历服务器未接受“{title}”：它保留在此计算机上的日历中。"
+msgstr "日历服务器未接受“{title}”：它保留在此计算机上的日历中。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "The calendar server doesn't say which version of this appointment it has, so changing or deleting it from here could undo somebody else's change: do that on the server."
+msgstr "日历服务器没有说明它持有此约会的哪个版本，因此从这里更改或删除可能会撤销他人的更改：请在服务器上操作。"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -22076,8 +22388,13 @@ msgstr "日历服务器上的内容多于 MailCraft 所显示的内容（文本�
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
 msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
-msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
-msgstr[0] "日历服务器保留了“{title}”：它已在服务器上被更改，或无法从这里更改或删除。它会重新显示。"
+msgstr "日历服务器保留了“{title}”：它在服务器上已被更改，或无法从此处更改或删除。它已重新显示。"
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server kept its own \"{title}\": it was changed or deleted there, or can't be changed from here. Your version is in the calendar \"{calendar}\" on this computer."
+msgstr "日历服务器保留了自己的“{title}”：它在服务器上已被更改或删除，或无法从此处更改。您的版本位于此计算机上的日历“{calendar}”中。"
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -22114,6 +22431,12 @@ msgstr "{account} 的日历服务器未接受登录。MailCraft 稍后会重试�
 #, fuzzy
 msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
 msgstr "日历未更新：查询期间账户的登录已更改。下次发送/接收时将再次查询。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "The calendar {calendar} is no longer at its address on the server, so what you deleted in it wasn't deleted there: {titles}."
+msgstr "日历 {calendar} 已不在服务器上的原地址，因此您在其中删除的内容在那里并未删除：{titles}。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -22438,6 +22761,12 @@ msgid "The download was called off."
 msgstr "下载已取消。"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "The download was stopped, and what was waiting for it was called off."
+msgstr "下载已停止，等待它的操作已取消。"
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "The draft isn't open any more"
@@ -22575,6 +22904,24 @@ msgstr "文件夹已不存在：请选择其他文件夹"
 #, fuzzy
 msgid "The folder isn't there."
 msgstr "该文件夹不存在。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The format can't have control or direction characters."
+msgstr "格式不能包含控制字符或文字方向字符。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The format is longer than {n} characters."
+msgstr "格式超过 {n} 个字符。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The format needs the day (d) and the month (M)."
+msgstr "格式需要包含日 (d) 和月 (M)。"
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -22829,6 +23176,18 @@ msgid "The mailbox is encrypted on this computer. Its key is in the system's cre
 msgstr "此计算机上的邮箱已加密。其密钥保存在系统凭据存储中。"
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "The mailbox is full: {used} of {limit}"
+msgstr "邮箱已满：{used} / {limit}"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "The mailbox is nearly full: {used} of {limit}"
+msgstr "邮箱快满了：{used} / {limit}"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "The mailbox is no longer encrypted on this computer."
@@ -23049,6 +23408,12 @@ msgstr "您正在撰写的邮件有未保存的更改。"
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "您正在撰写的邮件已保存到“草稿”；链接打开了一封新邮件"
+
+#. interface
+#: crates/ui-egui/src/shared_in.rs
+#, fuzzy
+msgid "The message you were writing was saved to Drafts; what was shared is in a new one"
+msgstr "您正在撰写的邮件已保存到“草稿”；共享的内容在一封新邮件中"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -25855,6 +26220,12 @@ msgstr "此版本的 MailCraft 无法搜索地址列表"
 msgid "This was copied from another mailbox than the one open now"
 msgstr "这是从另一个邮箱复制的，而不是当前打开的邮箱"
 
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "This weekend"
+msgstr "本周末"
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -25932,7 +26303,7 @@ msgid "Tighter Spacing"
 msgstr "更紧密的间距"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Time"
 msgstr "时间"
@@ -26176,7 +26547,7 @@ msgid "Token address"
 msgstr "令牌地址"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "明天"
@@ -26235,8 +26606,8 @@ msgstr "总大小"
 msgid "Tracking"
 msgstr "追踪"
 
-#. interface
-#: crates/ui-egui/src/links.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/links.rs
 #, fuzzy
 msgid "Tracking codes removed"
 msgstr "已移除跟踪代码"
@@ -26366,6 +26737,12 @@ msgstr "这些账户中有两个或更多账户使用相同地址。仅当它们
 #, fuzzy
 msgid "Type"
 msgstr "类型"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Type a format."
+msgstr "请输入格式。"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -27055,6 +27432,12 @@ msgid "Waiting for your permission to change this account's contacts on its serv
 msgstr "正在等待您允许在其服务器上更改此帐户的联系人：文件 › 信息 › 再次询问"
 
 #. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "Waiting to be sent to the calendar server"
+msgstr "等待发送到日历服务器"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "Want to be one? Sign up in #11"
@@ -27245,6 +27628,12 @@ msgstr "关闭时打开的内容"
 #, fuzzy
 msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
 msgstr "记住的内容可能仍在系统的凭证存储中，位于名为 MailCraft 的条目里。"
+
+#. interface
+#: crates/ui-egui/src/shared_in.rs
+#, fuzzy
+msgid "What was shared couldn't be opened: {why}"
+msgstr "无法打开共享的内容：{why}"
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -27465,6 +27854,12 @@ msgstr "Windows 将证书及其私钥保存在您的证书存储中，并在 Mai
 #, fuzzy
 msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
 msgstr "关闭后，来自网络的图片不会写入此电脑的磁盘。它们只在 MailCraft 运行期间保存在内存中，窗口隐藏或清除图片时丢弃。之后图片在下次需要时重新下载，因此其服务器可能看到更多次打开。已保存的图片会保留，直到您清除它们。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
+msgstr "不勾选时，此处只能读取。目前还不能在 MailCraft 中更改与他人的会议：请在您的提供商自己的日历中更改。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -27910,6 +28305,12 @@ msgstr "您的日历：{day}"
 msgid "Your certificates and keys"
 msgstr "您的证书和密钥"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Your changes are sent to the server."
+msgstr "您的更改会发送到服务器。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -28209,6 +28610,12 @@ msgstr "您自己的姓名。"
 msgid "Your smartcard needs its PIN to open this message."
 msgstr "您的智能卡需要其 PIN 才能打开此邮件。"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "Your version of {name} is kept as a contact on this computer."
+msgstr "您的 {name} 版本作为联系人保留在此计算机上。"
+
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
@@ -28282,7 +28689,7 @@ msgid "[Draft]"
 msgstr "[草稿]"
 
 #. interface
-#: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "`account` is required"
 msgstr "必须提供 `account`"
@@ -28414,6 +28821,12 @@ msgid "a colour is written #rrggbb"
 msgstr "颜色使用 #rrggbb 格式"
 
 #. what a command says
+#: crates/engine/src/cmd/tasks.rs
+#, fuzzy
+msgid "a completed task can't repeat"
+msgstr "已完成的任务不能重复"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "a contact needs a name, a company or an e-mail address"
@@ -28486,6 +28899,12 @@ msgstr "收藏项不能放在它自己之前"
 #, fuzzy
 msgid "a file is being imported into this mailbox: wait for it to finish, then save to another place"
 msgstr "正在向此邮箱导入文件：请等待完成，然后再保存到其他位置"
+
+#. what a command says
+#: crates/engine/src/shared.rs
+#, fuzzy
+msgid "a file is larger than {mb} MB"
+msgstr "有文件超过 {mb} MB"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28769,6 +29188,12 @@ msgstr "签名图片须为 PNG、JPEG 或 GIF（许多邮件程序无法显示�
 msgid "a task needs a title"
 msgstr "任务必须有标题"
 
+#. what a command says
+#: crates/engine/src/cmd/tasks.rs
+#, fuzzy
+msgid "a task that repeats needs a due date"
+msgstr "重复的任务必须有截止日期"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
 #, fuzzy
@@ -29005,14 +29430,20 @@ msgstr "类别为 {words}"
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
-msgid "changes to contacts on a contacts server are not sent in this version"
-msgstr "此版本不发送对联系人服务器上联系人的更改"
+msgid "changes to contacts are not sent to this account's server: File › Info › Calendars and Contacts turns that on"
+msgstr "联系人的更改不会发送到此帐户的服务器：文件 › 信息 › 日历和联系人可开启发送"
 
 #. what a command says
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "choose a time within a year"
 msgstr "请选择一年以内的时间"
+
+#. interface
+#: crates/ui-egui/src/snooze.rs
+#, fuzzy
+msgid "choose a time within five years"
+msgstr "请选择五年以内的时间"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -29068,6 +29499,18 @@ msgstr "机密"
 msgid "connection problem: {reason}"
 msgstr "连接问题：{reason}"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "contacts on a contacts server can only be changed in the desktop app, and not when it is started with those servers off"
+msgstr "联系人服务器上的联系人只能在桌面应用中更改，并且在关闭这些服务器启动时不能更改"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "contacts on a contacts server can only be read: MailCraft was started so that nothing is sent to contacts servers"
+msgstr "联系人服务器上的联系人只能读取：MailCraft 以不向联系人服务器发送任何内容的方式启动"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -29109,6 +29552,12 @@ msgstr "无法在此计算机上打开供登录返回的端口"
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
 msgstr "无法连接到 {host}：{reason}"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "d, dd: day · ddd, dddd: the day's name · M, MM: month · MMM, MMMM: the month's name · yy, yyyy: year · h, hh: hour (1–12) · H, HH: hour (0–23) · mm: minutes · tt: AM or PM"
+msgstr "d, dd: 日 · ddd, dddd: 星期名称 · M, MM: 月 · MMM, MMMM: 月份名称 · yy, yyyy: 年 · h, hh: 时 (1–12) · H, HH: 时 (0–23) · mm: 分钟 · tt: 上午或下午"
 
 #. name
 #: crates/model/src/calendar.rs
@@ -29575,6 +30024,12 @@ msgstr "此图片类型无法在这里显示"
 msgid "it is a kind of picture that can't be shown here (AVIF or HEIC)"
 msgstr "此图片类型无法在这里显示（AVIF 或 HEIC）"
 
+#. what a command says
+#: crates/engine/src/shared.rs
+#, fuzzy
+msgid "it is damaged"
+msgstr "内容已损坏"
+
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
@@ -29592,6 +30047,12 @@ msgstr "图片过大，无法显示"
 #, fuzzy
 msgid "it is too long for the platform"
 msgstr "对该平台而言太长"
+
+#. what a command says
+#: crates/engine/src/shared.rs
+#, fuzzy
+msgid "it isn't something this version of MailCraft can take"
+msgstr "此版本的 MailCraft 无法接收它"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -29778,6 +30239,12 @@ msgstr "标记数量超出一次列表所能保留的范围"
 #, fuzzy
 msgid "more than {max} folders"
 msgstr "超过 {max} 个文件夹"
+
+#. what a command says
+#: crates/engine/src/shared.rs
+#, fuzzy
+msgid "more than {n} files were shared at once"
+msgstr "一次共享了超过 {n} 个文件"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30369,6 +30836,12 @@ msgid "only a part of “{subject}” is on this computer, so it can't be sent"
 msgstr "此计算机上只有“{subject}”的一部分，因此无法发送"
 
 #. what a command says
+#: crates/engine/src/cmd/tasks.rs
+#, fuzzy
+msgid "only a task on this computer can repeat, not one in Microsoft To Do"
+msgstr "只有这台计算机上的任务可以重复，Microsoft To Do 中的任务不可以"
+
+#. what a command says
 #: crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
@@ -30956,8 +31429,8 @@ msgstr "该系列没有可选择的日期"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "此步骤会更改一封打开用于写作的邮件：请先关闭它"
 
-#. what a command says
-#: crates/engine/src/cmd/send_later.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "that time has passed: choose a time in the future"
 msgstr "该时间已过：请选择未来的时间"
@@ -31357,6 +31830,12 @@ msgstr "文件为空"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "此文件超过公钥文件的大小上限（1 MB）"
+
+#. what a command says
+#: crates/engine/src/shared.rs
+#, fuzzy
+msgid "the files are larger than {mb} MB together"
+msgstr "文件总大小超过 {mb} MB"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -32613,6 +33092,12 @@ msgid "there is no search"
 msgstr "没有搜索任务"
 
 #. what a command says
+#: crates/engine/src/shared.rs
+#, fuzzy
+msgid "there is nothing in it"
+msgstr "其中没有任何内容"
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "there is nothing to take in"
@@ -32695,6 +33180,12 @@ msgstr "此账户没有“草稿”文件夹"
 #, fuzzy
 msgid "this account has no Outbox folder"
 msgstr "此账户没有“发件箱”文件夹"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_account.rs
+#, fuzzy
+msgid "this account has no calendar and contacts server"
+msgstr "此帐户没有日历和联系人服务器"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_account.rs
@@ -33328,6 +33819,12 @@ msgid "{account} · No access"
 msgstr "{account} · 无法访问"
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "{account}: calendars and contacts"
+msgstr "{account}：日历和联系人"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "{added} brought in, of {found} found."
@@ -33572,6 +34069,12 @@ msgstr "{folder} 无法从服务器读取"
 #, fuzzy
 msgid "{folder}: {done} of {total}"
 msgstr "{folder}：{total} 中的 {done}"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{free} free of {limit} on the server"
+msgstr "服务器上可用 {free}，共 {limit}"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -33970,6 +34473,12 @@ msgstr "{name} 不是 Exchange 服务器账户"
 msgid "{name} isn't an address a shared mailbox can be opened at"
 msgstr "{name} 不是可用于打开共享邮箱的地址"
 
+#. interface
+#: crates/ui-egui/src/shared_in.rs
+#, fuzzy
+msgid "{name} isn't attached: {why}"
+msgstr "未附加 {name}：{why}"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -34042,12 +34551,6 @@ msgstr "{name} 与您共享了日历。"
 msgid "{name} shared a calendar with you. It is in your calendar list."
 msgstr "{name} 与您共享了日历。该日历已出现在您的日历列表中。"
 
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "{name} stays at the top of its account's folders"
-msgstr "{name} 保持在账户文件夹的顶部"
-
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -34063,6 +34566,12 @@ msgstr "{name} 在此处删除后又在服务器上被更改，因此已恢复�
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it, and your version is kept as a contact on this computer."
+msgstr "{name} 在服务器和此处都被更改：联系人以服务器上的为准，您的版本作为联系人保留在此计算机上。"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "{name} was changed on the server as well as here: it is as the server has it."
 msgstr "{name} 在服务器和此处均被更改，现以服务器上的内容为准。"
 
@@ -34071,6 +34580,12 @@ msgstr "{name} 在服务器和此处均被更改，现以服务器上的内容�
 #, fuzzy
 msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
 msgstr "{name} 在服务器上被删除之前已在服务器上被更改：它也在 {folder} 中。"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was deleted on the server after it was changed here: your version is kept as a contact on this computer."
+msgstr "{name} 在此处更改后在服务器上被删除：您的版本作为联系人保留在此计算机上。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
@@ -34281,6 +34796,13 @@ msgid_plural "{n} categories couldn't be put back: the list of categories is ful
 msgstr[0] "有 {n} 个类别无法还原：类别列表已满。"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "{n} change is waiting to be sent."
+msgid_plural "{n} changes are waiting to be sent."
+msgstr[0] "{n} 项更改正在等待发送。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} change made here hasn't reached the server and will be lost."
@@ -34300,6 +34822,27 @@ msgstr[0] "{n} 项联系人更改尚未到达服务器：稍后将重试"
 msgid "{n} change waiting for the IMAP server won't reach it; it stays in the backup copy."
 msgid_plural "{n} changes waiting for the IMAP server won't reach it; they stay in the backup copy."
 msgstr[0] "等待发送到 IMAP 服务器的 {n} 项更改不会送达；它们会保留在备份副本中。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "{n} change waits, and is only sent once sending is on."
+msgid_plural "{n} changes wait, and are only sent once sending is on."
+msgstr[0] "{n} 项更改正在等待，开启发送后才会发送。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "{n} change you made here before is sent too."
+msgid_plural "{n} changes you made here before are sent too."
+msgstr[0] "您之前在此处所做的 {n} 项更改也会发送。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "{n} change you made here hasn't been sent to the server yet, and won't be. New and changed items stay on this computer, but something you deleted here is still on the server."
+msgid_plural "{n} changes you made here haven't been sent to the server yet, and won't be. New and changed items stay on this computer, but anything you deleted here is still on the server."
+msgstr[0] "您在此处所做的 {n} 项更改尚未发送到服务器，也不会再发送。新建和更改的项目保留在此计算机上，但您在此处删除的内容仍在服务器上。"
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -34943,6 +35486,13 @@ msgid "{n} of 9"
 msgstr "{n}/9"
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "{n} of its {times} times in the next 12 months conflicts with something on your calendar"
+msgid_plural "{n} of its {times} times in the next 12 months conflict with something on your calendar"
+msgstr[0] "未来 12 个月的 {times} 次中有 {n} 次与您日历上的事项冲突"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} of them is a meeting with people invited: moving it makes the account's server send them the invitation by mail."
@@ -35175,6 +35725,13 @@ msgstr[0] "{n} 人暂时接受"
 msgid "{n} thing in it didn't fit with the rest and was put right."
 msgid_plural "{n} things in it didn't fit with the rest and were put right."
 msgstr[0] "其中 {n} 项与其他内容不一致，已修正。"
+
+#. interface
+#: crates/ui-egui/src/shared_in.rs
+#, fuzzy
+msgid "{n} thing you shared can't be attached"
+msgid_plural "{n} things you shared can't be attached"
+msgstr[0] "您共享的 {n} 项无法附加"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs
@@ -35523,6 +36080,12 @@ msgstr "{why}：请从其他账户发送此邮件，或将其保存为草稿"
 msgid "ΔLines"
 msgstr "Δ行"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "“{letters}” isn't one of the letters below. Put other text in quotes."
+msgstr "“{letters}”不是下列字母之一。其他文字请放在引号内。"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -35621,6 +36184,27 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
+#~ msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
+#~ msgstr[0] "仍在等待发送到以前的日历服务器的 {n} 个日程的更改已丢失：{titles}。"
+
+#, fuzzy
+#~ msgid "Preview: appointments and contacts can be changed here too where the server allows it."
+#~ msgstr "预览：在服务器允许的情况下，也可以在此更改约会和联系人。"
+
+#, fuzzy
+#~ msgid "Preview: calendars and contacts are read-only for now."
+#~ msgstr "预览版：日历和联系人目前为只读。"
+
+#, fuzzy
+#~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
+#~ msgstr "日历\"{name}\"位于日历服务器上：此版本可以读取它，但还不能向其发送更改。"
+
+#, fuzzy
+#~ msgid "changes to contacts on a contacts server are not sent in this version"
+#~ msgstr "此版本不发送对联系人服务器上联系人的更改"
+
+#, fuzzy
 #~ msgid "+ action"
 #~ msgstr "+ 操作"
 
@@ -35699,6 +36283,11 @@ msgstr "−行"
 #~ msgid "Use YYYY-MM-DD"
 #~ msgstr "使用 YYYY-MM-DD"
 
+#, fuzzy
+#~ msgid "{name} stays at the top of its account's folders"
+#~ msgstr "{name} 保持在账户文件夹的顶部"
+
+#, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "这里曾保存一个加密邮箱，其加密内容仍在旁边。但它的文件不见了，或者原位置上是另一个未加密的文件。可能是云盘尚未将其同步到此处，也可能是有人替换了它。"
 
