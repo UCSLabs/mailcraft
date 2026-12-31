@@ -4,15 +4,15 @@
 //! report and the run's summary, as any other problem of the run is.
 use mailcraft_engine::Session;
 use mailcraft_model::sync::SyncResult;
-use mailcraft_model::{FolderKind, Message};
+use mailcraft_model::{FolderKind, Id, Message};
 use serde_json::json;
 
 use crate::{MailApp, MailRun, Services};
 
 const NOW: i64 = 1_800_000_000;
 
-#[test]
-fn an_imap_run_that_gives_a_snooze_up_tells_the_owner() {
+/// An account of an IMAP server with `n` snoozed messages of one subject.
+fn snoozed(n: usize) -> (MailApp, Id, Vec<Id>) {
     let mut app = MailApp::new(Session::empty(), Services::default());
     app.autosave = false;
     app.session.driver.set_auto_sync(false);
@@ -20,17 +20,34 @@ fn an_imap_run_that_gives_a_snooze_up_tells_the_owner() {
     let account = app.execute("account.add", servers).unwrap()["id"].as_u64().unwrap();
     app.session.clock.now = Some(NOW);
     let inbox = app.session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
-    let id = app.session.mailbox.add_message(Message { account, folder: inbox, subject: "Kickoff".into(), ..Default::default() }).unwrap();
-    app.session.mailbox.snooze_messages(&[id], NOW + 60, "Snoozed").unwrap();
+    let message = || Message { account, folder: inbox, subject: "Kickoff".into(), ..Default::default() };
+    let ids: Vec<Id> = (0..n).map(|_| app.session.mailbox.add_message(message()).unwrap()).collect();
+    app.session.mailbox.snooze_messages(&ids, NOW + 60, "Snoozed").unwrap();
+    (app, account, ids)
+}
+
+/// The server refused to move `id` back twice already, and now a third time, which the next
+/// piece of a run sees.
+fn refuse(app: &mut MailApp, account: Id, id: Id) {
     let snoozed = app.session.mailbox.snoozed_folder(account).unwrap();
-    // The server refused the move back twice already; the third refusal is seen by this run.
-    for _ in 0..2 {
+    for refusal in 1..=3 {
         assert_eq!(app.session.mailbox.return_snoozed(&[id], NOW + 61), vec![id]);
         app.session.mailbox.message_mut(id).unwrap().folder = snoozed;
-        app.session.mailbox.settle_snoozes();
+        if refusal < 3 {
+            app.session.mailbox.settle_snoozes();
+        }
     }
-    assert_eq!(app.session.mailbox.return_snoozed(&[id], NOW + 61), vec![id]);
-    app.session.mailbox.message_mut(id).unwrap().folder = snoozed;
+}
+
+/// How many lines say that a snooze was given up.
+fn told(app: &MailApp) -> usize {
+    app.sync_problems.iter().flat_map(|(.., lines)| lines).filter(|line| line.to_string().contains("no longer snoozed")).count()
+}
+
+#[test]
+fn an_imap_run_that_gives_a_snooze_up_tells_the_owner() {
+    let (mut app, account, ids) = snoozed(1);
+    refuse(&mut app, account, ids[0]);
 
     let (tx, rx) = std::sync::mpsc::channel();
     tx.send(SyncResult { account, ..Default::default() }).unwrap();
@@ -38,9 +55,29 @@ fn an_imap_run_that_gives_a_snooze_up_tells_the_owner() {
     app.poll_sync();
 
     assert!(app.sync_rx.is_none(), "the run is over");
-    let lines: Vec<String> = app.sync_problems.iter().flat_map(|(.., lines)| lines).map(ToString::to_string).collect();
-    assert!(lines.iter().any(|l| l.contains("no longer snoozed")), "{lines:?}");
-    assert!(app.session.mailbox.message(id).unwrap().snooze.is_none());
+    assert!(app.session.mailbox.message(ids[0]).unwrap().snooze.is_none());
     // Said once, not twice.
-    assert_eq!(lines.iter().filter(|l| l.contains("no longer snoozed")).count(), 1, "{lines:?}");
+    assert_eq!(told(&app), 1, "{:?}", app.account_problem_lines(account));
+}
+
+/// Each line is of another message, whether one run gave them up or two (#3546).
+#[test]
+fn two_snoozes_of_one_subject_given_up_are_two_lines() {
+    let (mut app, account, ids) = snoozed(3);
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.sync_rx = Some(MailRun::Imap { account, opening: app.session.openings(), rx });
+    for (id, partial) in [(ids[0], true), (ids[1], false)] {
+        refuse(&mut app, account, id);
+        tx.send(SyncResult { account, partial, ..Default::default() }).unwrap();
+        app.poll_sync();
+        assert_eq!(app.sync_rx.is_some(), partial);
+    }
+    assert_eq!(told(&app), 2, "{:?}", app.account_problem_lines(account));
+
+    refuse(&mut app, account, ids[2]);
+    let (tx, rx) = std::sync::mpsc::channel();
+    tx.send(SyncResult { account, ..Default::default() }).unwrap();
+    app.sync_rx = Some(MailRun::Imap { account, opening: app.session.openings(), rx });
+    app.poll_sync();
+    assert_eq!(told(&app), 3, "{:?}", app.account_problem_lines(account));
 }

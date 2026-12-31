@@ -7545,7 +7545,8 @@ impl MailApp {
                     let said: Vec<String> =
                         answer["said"].as_array().map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
                     if !said.is_empty() {
-                        self.note_sync_problems(account, &said, false);
+                        self.log_problems_from("mail", account, &said, None, false);
+                        self.keep_each_problem(account, &said);
                     }
                 }
                 Err(e) => {
