@@ -147,22 +147,40 @@ impl MailApp {
 
     /// Whether Stop has something to stop: a Send/Receive under way, or a run beside the first,
     /// also one that only goes up and outlives the reads ([`MailApp::syncing`] is for what the round
-    /// waits for, and does not count it). One the owner asked for that waits for the credential store
-    /// is there to stop too: it would start with the store's answer. So is one in line, as behind a
-    /// question for a password; not a turn nobody asked for, unless a listing of the public folders
-    /// waits for it (CodeRabbit on #1270). Behind a sign-in page or a message on its way through
-    /// Microsoft Graph it isn't: the first has its own Cancel, and Stop doesn't reach the second.
+    /// waits for, and does not count it), or a message being downloaded because it was opened or for
+    /// a command. One the owner asked for that waits for the credential store is there to stop too:
+    /// it would start with the store's answer. So is one in line, as behind a question for a password;
+    /// not a turn nobody asked for, unless a listing of the public folders waits for it (CodeRabbit on
+    /// #1270). Behind a sign-in page or a message on its way through Microsoft Graph it isn't: the
+    /// first has its own Cancel, and Stop doesn't reach the second.
     pub(crate) fn stoppable(&self) -> bool {
-        let asked = |account: &Id| self.session.public_folders.get(account).is_some_and(|listing| listing.asked);
-        let elsewhere = self.graph_rx.is_some() || self.signing_in.is_some() || self.approving();
+        self.a_run_to_stop() || self.fetching.for_owner() || self.stoppable_waiting()
+    }
+
+    /// What Stop's tip says: of a download alone nothing stays, as half a message is thrown away.
+    pub(crate) fn stop_tip(&self) -> &'static str {
+        if self.stoppable_run() || self.stoppable_waiting() {
+            tl!("Stop this Send/Receive; what has arrived stays")
+        } else {
+            tl!("Stop this download")
+        }
+    }
+
+    /// Whether a Send/Receive is under way, or a run beside the first.
+    pub(crate) fn stoppable_run(&self) -> bool {
         self.a_run_to_stop()
-            || !self.sync_after_secrets.is_empty()
-            || !elsewhere && self.session.driver.round.queue.iter().any(|(account, quiet)| !quiet || asked(account))
     }
 
     /// Whether a run is under way that Stop calls off, as [`Self::stoppable`] says.
     pub(crate) fn a_run_to_stop(&self) -> bool {
         self.syncing() || !self.ews_extra.is_empty()
+    }
+
+    /// Whether a run or round waits for something Stop can call off, rather than a download.
+    pub(crate) fn stoppable_waiting(&self) -> bool {
+        let asked = |account: &Id| self.session.public_folders.get(account).is_some_and(|listing| listing.asked);
+        let elsewhere = self.graph_rx.is_some() || self.signing_in.is_some() || self.approving();
+        !self.sync_after_secrets.is_empty() || !elsewhere && self.session.driver.round.queue.iter().any(|(account, quiet)| !quiet || asked(account))
     }
 
     /// Whether a run of `account` is under way beside the first.

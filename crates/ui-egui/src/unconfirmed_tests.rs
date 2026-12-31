@@ -554,6 +554,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         skip_sent_append: _,
         signature: _,
         reply_signature: _,
+        // Who gets a copy of a message sent, seen on its Cc line; no host.
+        always_cc: _,
         // Tokens go only to the provider's own fixed hosts (an own identity provider's: the ones
         // its settings name, shown and fingerprinted), and to the mail servers above.
         oauth: _,
@@ -575,6 +577,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         server_addresses: _,
         server_addresses_looked_up: _,
         sender_state: _,
+        // How full its server said it is.
+        quota: _,
         // Hosts: shown and fingerprinted below, by kind.
         jmap: _,
         // What its server said it stores, not where it is.
@@ -598,6 +602,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         // Never used: an account of a kind this version doesn't know.
         as_written: _,
         snoozed_folder: _,
+        snoozes_kept: _,
         // Bound to the server and the name by itself (`SignInWait::server`).
         sign_in_waits: _,
     } = &base;
@@ -627,7 +632,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
     let ZimbraServer { url: _, username: _, trusted: _, token: _, resume: _ } = ZimbraServer::default();
     // (`send_calendars`, `send_contacts`: a yes of the file's is forgotten, `forget_dav_yes`.)
     // (`collections`: no password goes to a collection's origin unless a home is on it,
-    // `DavServer::home_origins`; `other`: what a later version wrote, never read.)
+    // `DavServer::home_origins`; `own`: the owner's addresses by the server's word, no place;
+    // `other`: what a later version wrote, never read.)
     let DavServer {
         calendar_homes: _,
         contact_homes: _,
@@ -639,6 +645,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         collections: _,
         documents_by_etag: _,
         reader: _,
+        own: _,
         other: _,
     } = DavServer::default();
     let GoaAccount { id: _, provider: _ } = GoaAccount { id: String::new(), provider: String::new() };
