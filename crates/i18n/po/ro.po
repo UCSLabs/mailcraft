@@ -32195,12 +32195,6 @@ msgstr "grupul este restrâns"
 msgid "the group is open"
 msgstr "grupul este extins"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "grupurile unei liste aranjate după categorii nu se restrâng"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 msgid "the heading \"{group}\" is longer than 254 characters"
@@ -36786,6 +36780,10 @@ msgid "−Lines"
 msgstr "−Linii"
 
 #, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "grupurile unei liste aranjate după categorii nu se restrâng"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "Răspunsul dvs. anterior la „{title}” era încă în Mesaje de trimis. A fost scos de acolo și nu va mai pleca."
 
@@ -37494,10 +37492,3 @@ msgstr "−Linii"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Unele mesaje nu au putut fi trase în afara ferestrei: cele care nu sunt descărcate complet și toate cele de după primele 20. Salvați-le cu Salvare mesaj ca."
 
-
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "Fără bifă, aici pot fi doar citite. Întâlnirile cu alte persoane nu pot fi încă modificate în MailCraft: modificați-le în calendarul furnizorului dvs."

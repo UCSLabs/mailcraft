@@ -32200,12 +32200,6 @@ msgstr "skupina je sbalená"
 msgid "the group is open"
 msgstr "skupina je rozbalená"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "skupiny seznamu uspořádaného podle kategorie nelze sbalit"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36792,6 +36786,10 @@ msgid "−Lines"
 msgstr "−Řádky"
 
 #, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "skupiny seznamu uspořádaného podle kategorie nelze sbalit"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "Vaše dřívější odpověď na „{title}“ byla ještě v Poště k odeslání. Byla odtud odebrána a už se neodešle."
 
@@ -37430,10 +37428,3 @@ msgstr "−Řádky"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Některé zprávy nešlo vytáhnout z okna: ty, které nejsou stažené celé, a všechny za prvními 20. Ty uložte přes Uložit zprávu jako."
 
-
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "Bez zaškrtnutí je zde lze jen číst. Schůzky s dalšími lidmi zatím v MailCraftu změnit nelze: změňte je v kalendáři svého poskytovatele."

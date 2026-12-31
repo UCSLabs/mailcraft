@@ -32129,12 +32129,6 @@ msgstr "ჯგუფი აკეცილია"
 msgid "the group is open"
 msgstr "ჯგუფი გაშლილია"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "კატეგორიის მიხედვით დალაგებული სიის ჯგუფები არ იკეცება"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36554,6 +36548,10 @@ msgid "−Lines"
 msgstr "−სტრ."
 
 #, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "კატეგორიის მიხედვით დალაგებული სიის ჯგუფები არ იკეცება"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "თქვენი წინა პასუხი შეხვედრაზე „{title}“ ჯერ კიდევ გასაგზავნებში იყო. ის იქიდან ამოღებულია და აღარ გაიგზავნება."
 
@@ -37247,10 +37245,3 @@ msgstr "−სტრ."
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "ზოგიერთი შეტყობინების ფანჯრის გარეთ გადატანა ვერ მოხერხდა: ისინი, რომლებიც სრულად ჩამოტვირთული არ არის, და პირველ 20-ს მიღმა მყოფი ყველა. შეინახეთ ისინი ბრძანებით „შეტყობინების შენახვა როგორც“."
 
-
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "მონიშვნის გარეშე აქ მხოლოდ წასაკითხია. სხვა ადამიანებთან შეხვედრების შეცვლა MailCraft-ში ჯერ არ შეიძლება: შეცვალეთ ისინი თქვენი პროვაიდერის კალენდარში."

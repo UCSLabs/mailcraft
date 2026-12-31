@@ -32200,12 +32200,6 @@ msgstr "grupa jest zwinięta"
 msgid "the group is open"
 msgstr "grupa jest rozwinięta"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "grup listy ułożonej według kategorii nie można zwinąć"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36792,6 +36786,10 @@ msgid "−Lines"
 msgstr "−Wiersze"
 
 #, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "grup listy ułożonej według kategorii nie można zwinąć"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "Twoja wcześniejsza odpowiedź na „{title}” była jeszcze w Skrzynce nadawczej. Została z niej usunięta i nie zostanie już wysłana."
 
@@ -37458,10 +37456,3 @@ msgstr "−Wiersze"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Nie udało się przeciągnąć niektórych wiadomości poza okno: tych, które nie są w całości pobrane, oraz wszystkich po pierwszych 20. Zapisz je poleceniem Zapisz wiadomość jako."
 
-
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "Bez zaznaczenia można je tu tylko czytać. Spotkań z innymi osobami nie można jeszcze zmieniać w MailCraft: zmień je w kalendarzu swojego dostawcy."

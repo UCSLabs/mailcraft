@@ -31467,12 +31467,6 @@ msgstr "le groupe est réduit"
 msgid "the group is open"
 msgstr "le groupe est développé"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "les groupes d'une liste organisée par catégories ne se réduisent pas"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 msgid "the heading \"{group}\" is longer than 254 characters"
@@ -35879,6 +35873,10 @@ msgid "−Lines"
 msgstr "−Lignes"
 
 #, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "les groupes d'une liste organisée par catégories ne se réduisent pas"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "Votre réponse précédente à « {title} » était encore dans la boîte d'envoi. Elle en a été retirée et ne partira plus."
 
@@ -36718,10 +36716,3 @@ msgstr "−Lignes"
 #~ msgid "details is true or false"
 #~ msgstr "details vaut true ou false"
 
-
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "Sans coche, ils ne peuvent être que lus ici. Les réunions avec d’autres personnes ne peuvent pas encore être modifiées dans MailCraft : modifiez-les dans le calendrier de votre fournisseur."

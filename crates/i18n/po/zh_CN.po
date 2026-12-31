@@ -32047,12 +32047,6 @@ msgstr "该组已折叠"
 msgid "the group is open"
 msgstr "该组已展开"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "按类别排列的列表中的组无法折叠"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36305,6 +36299,10 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "按类别排列的列表中的组无法折叠"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "您之前对“{title}”的答复仍在发件箱中。它已被取出，不会再发送。"
 
@@ -36997,10 +36995,3 @@ msgstr "−行"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "有些邮件无法拖出窗口：尚未完整下载的邮件，以及前 20 封之后的所有邮件。请用“邮件另存为”保存这些邮件。"
 
-
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "不勾选时，此处只能读取。目前还不能在 MailCraft 中更改与他人的会议：请在您的提供商自己的日历中更改。"

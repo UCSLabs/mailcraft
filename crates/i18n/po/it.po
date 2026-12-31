@@ -32069,12 +32069,6 @@ msgstr "il gruppo è compresso"
 msgid "the group is open"
 msgstr "il gruppo è espanso"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "i gruppi di un elenco disposto per categorie non si comprimono"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 msgid "the heading \"{group}\" is longer than 254 characters"
@@ -36489,6 +36483,10 @@ msgid "−Lines"
 msgstr "−Righe"
 
 #, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "i gruppi di un elenco disposto per categorie non si comprimono"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "La risposta precedente a \"{title}\" era ancora nella Posta in uscita. È stata tolta e non partirà più."
 
@@ -37349,10 +37347,3 @@ msgstr "−Righe"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Alcuni messaggi non si sono potuti trascinare fuori dalla finestra: quelli non scaricati per intero e tutti oltre i primi 20. Salvali con Salva messaggio con nome."
 
-
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "Senza segno di spunta, qui possono solo essere letti. Le riunioni con altre persone non si possono ancora modificare in MailCraft: si modificano nel calendario del proprio provider."

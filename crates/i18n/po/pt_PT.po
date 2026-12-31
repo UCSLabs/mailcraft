@@ -32126,12 +32126,6 @@ msgstr "o grupo está recolhido"
 msgid "the group is open"
 msgstr "o grupo está aberto"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "os grupos de uma lista organizada por categoria não podem ser recolhidos"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36551,6 +36545,10 @@ msgid "−Lines"
 msgstr "−Linhas"
 
 #, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "os grupos de uma lista organizada por categoria não podem ser recolhidos"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "A sua resposta anterior a \"{title}\" ainda estava na Caixa de Saída. Foi retirada e já não será enviada."
 
@@ -36952,10 +36950,3 @@ msgstr "−Linhas"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Algumas mensagens não puderam ser arrastadas para fora da janela: as que não foram transferidas por inteiro e todas além das primeiras 20. Guarde-as com Guardar mensagem como."
 
-
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "Sem um visto, aqui só podem ser lidos. As reuniões com outras pessoas ainda não podem ser alteradas no MailCraft: altere-as no calendário do seu fornecedor."

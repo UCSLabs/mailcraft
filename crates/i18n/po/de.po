@@ -30711,12 +30711,6 @@ msgstr "die Gruppe ist zugeklappt"
 msgid "the group is open"
 msgstr "die Gruppe ist aufgeklappt"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "die Gruppen einer nach Kategorien angeordneten Liste lassen sich nicht zuklappen"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 msgid "the heading \"{group}\" is longer than 254 characters"
@@ -34977,6 +34971,10 @@ msgid "−Lines"
 msgstr "−Zeilen"
 
 #, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "die Gruppen einer nach Kategorien angeordneten Liste lassen sich nicht zuklappen"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "Ihre frühere Antwort auf „{title}“ lag noch im Postausgang. Sie wurde herausgenommen und wird nicht mehr gesendet."
 
@@ -35054,10 +35052,3 @@ msgstr "−Zeilen"
 #~ msgid "details is true or false"
 #~ msgstr "details ist true oder false"
 
-
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "Ohne Häkchen können sie hier nur gelesen werden. Besprechungen mit anderen Personen lassen sich in MailCraft noch nicht ändern: Ändern Sie sie im Kalender Ihres Anbieters."
