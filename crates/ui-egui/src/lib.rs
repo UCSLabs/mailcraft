@@ -3606,20 +3606,29 @@ impl MailApp {
             self.replace_dialog(None);
             return true;
         };
-        let here = Some(module_window::here()).filter(|window| *window != 0).map(windows::DialogOwner::Module);
-        let owner = windows::dialog_owner(self);
-        let by_owner = here.is_some() || self.by_hand && matches!(owner, Some(windows::DialogOwner::Module(_)));
-        if self.dialog.is_some() && (self.dialog_next.is_some() || by_owner && here != owner) {
-            self.windows.dialog_front = true;
-            self.status(tl!(DIALOG_OPEN));
+        if self.refuse_dialog() {
             return false;
         }
+        let here = Some(module_window::here()).filter(|window| *window != 0).map(windows::DialogOwner::Module);
         if matches!(&self.dialog, Some(dialogs::Dialog::Form(form)) if form.changed()) {
             self.dialog_next = Some(dialogs::Next { dialog: next, owner: here, asked: false });
             return true;
         }
         self.replace_dialog(Some(next));
         true
+    }
+
+    fn refuse_dialog(&mut self) -> bool {
+        let here = Some(module_window::here()).filter(|window| *window != 0).map(windows::DialogOwner::Module);
+        let owner = windows::dialog_owner(self);
+        let by_owner = here.is_some() || self.by_hand && matches!(owner, Some(windows::DialogOwner::Module(_)));
+        if self.dialog.is_some() && (self.dialog_next.is_some() || by_owner && here != owner) {
+            self.windows.dialog_front = true;
+            self.status(tl!(DIALOG_OPEN));
+            true
+        } else {
+            false
+        }
     }
 
     /// [`MailApp::set_dialog`] for a command that waits for the dialog's answer: what it answers
@@ -3749,17 +3758,27 @@ impl MailApp {
                 (_, asked) => asked,
             };
             let dialog = dialogs::open_dialog(self, name, &asked);
-            let asked = self.ask_in(dialog, name)?;
-            // Folder Properties (Task Recurrence too) asks the engine first: when the engine refuses, there is no
-            // dialog, and the command runs below so that the refusal is said as any command's is.
-            // Forward likewise: for an item of a public folder the dialog stays shut (it is only
-            // read here), and the command's own refusal is said instead of a silent nothing
-            // (#1270 review). So does the Public Folders dialog for an account that can't show
-            // any (#1270 review).
-            if self.dialog.is_some()
-                || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting" | "publicFolders" | "taskRecurrence")
-            {
-                return Ok(asked);
+            // (A Forward that cannot open its dialog must not go through ask_in(None) while an
+            // unsaved form is open: that would clear it before the command's own refusal is said.
+            // Other dialogs keep the old close-and-say path.)
+            let no_dialog = name == "forwardMeeting" && dialog.is_none();
+            let keep_form = matches!(&self.dialog, Some(dialogs::Dialog::Form(form)) if form.changed());
+            if no_dialog && self.refuse_dialog() {
+                return Err(tl!(DIALOG_OPEN).to_string());
+            }
+            if !no_dialog || !keep_form {
+                let asked = self.ask_in(dialog, name)?;
+                // Folder Properties (Task Recurrence too) asks the engine first: when the engine refuses, there is no
+                // dialog, and the command runs below so that the refusal is said as any command's is.
+                // Forward likewise: for an item of a public folder the dialog stays shut (it is only
+                // read here), and the command's own refusal is said instead of a silent nothing
+                // (#1270 review). So does the Public Folders dialog for an account that can't show
+                // any (#1270 review).
+                if self.dialog.is_some()
+                    || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting" | "publicFolders" | "taskRecurrence")
+                {
+                    return Ok(asked);
+                }
             }
         }
         // A message not fetched yet is fetched first, and then the command goes on (R3.2); one that

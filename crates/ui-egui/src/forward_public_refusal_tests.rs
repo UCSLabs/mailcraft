@@ -112,3 +112,82 @@ fn the_public_folders_dialog_refuses_a_bad_account_instead_of_defaulting() {
         other => panic!("the dialog opens under the default account, got: {}", other.is_some()),
     }
 }
+
+/// A Forward that cannot open its dialog must not replace an unsaved form with `None`: the
+/// command's refusal is said, and the owner's changes stay in the form.
+#[test]
+fn forwarding_a_public_item_leaves_an_unsaved_form_open() {
+    let mut a = app();
+    let mb = &mut a.session.mailbox;
+    let account = mb.accounts[0].id;
+    mb.account_mut(account).unwrap().kind = AccountKind::Exchange;
+    mb.calendars.push(Calendar {
+        id: 4_100,
+        name: "Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.events.insert(
+        905,
+        std::sync::Arc::new(Event {
+            id: 905,
+            calendar: 4_100,
+            title: "Summer break".into(),
+            origin: Origin { account, id: "ev-break".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    let mut w = crate::people_view::testing::window_on(mb.clone(), "view.people");
+    w.state_mut().session.driver.set_auto_sync(false);
+    w.state_mut().execute("ui.dialog", json!({"name": "contact"})).unwrap();
+    w.run_steps(3);
+    crate::people_view::testing::text(&mut w, "Ada");
+    assert!(matches!(&w.state().dialog, Some(crate::dialogs::Dialog::Form(form)) if form.changed()), "the form is changed");
+    w.state_mut().session.run("calendar.select", &json!({"items": [{"id": 905}]})).unwrap();
+    let refused = w.state_mut().run("calendar.forward", json!({"id": 905}));
+    assert!(refused.as_ref().is_err_and(|e| e.contains("public folder")), "{refused:?}");
+    assert!(
+        matches!(&w.state().dialog, Some(crate::dialogs::Dialog::Form(form)) if form.changed()),
+        "the form stays: open={}",
+        w.state().dialog.is_some()
+    );
+}
+
+/// An unchanged dialog is not an unsaved form: the old close-and-say path still applies, so the
+/// owner sees the command's refusal in a box instead of leaving the old dialog over it.
+#[test]
+fn forwarding_a_public_item_still_says_the_refusal_over_an_unchanged_dialog() {
+    let mut a = app();
+    let mb = &mut a.session.mailbox;
+    let account = mb.accounts[0].id;
+    mb.account_mut(account).unwrap().kind = AccountKind::Exchange;
+    mb.calendars.push(Calendar {
+        id: 4_100,
+        name: "Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.events.insert(
+        905,
+        std::sync::Arc::new(Event {
+            id: 905,
+            calendar: 4_100,
+            title: "Summer break".into(),
+            origin: Origin { account, id: "ev-break".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    let mut w = crate::people_view::testing::window_on(mb.clone(), "view.people");
+    w.state_mut().session.driver.set_auto_sync(false);
+    w.state_mut().execute("ui.dialog", json!({"name": "goToDate"})).unwrap();
+    w.run_steps(3);
+    assert!(matches!(w.state().dialog, Some(crate::dialogs::Dialog::GoToDate { .. })));
+    w.state_mut().by_hand = true;
+    w.state_mut().session.run("calendar.select", &json!({"items": [{"id": 905}]})).unwrap();
+    let refused = w.state_mut().run("calendar.forward", json!({"id": 905}));
+    assert!(refused.as_ref().is_err_and(|e| e.contains("public folder")), "{refused:?}");
+    w.run_steps(3);
+    assert!(matches!(w.state().dialog, Some(crate::dialogs::Dialog::Refused { .. })), "the refusal is visible: open={}", w.state().dialog.is_some());
+}

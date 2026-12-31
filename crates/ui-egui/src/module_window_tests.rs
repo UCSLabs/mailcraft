@@ -5,7 +5,7 @@
 
 use egui::{Key, Modifiers};
 use mailcraft_engine::{CalView, Module, Session};
-use mailcraft_model::Id;
+use mailcraft_model::{AccountKind, Calendar, Event, Id, Origin, PUBLIC_GROUP};
 use serde_json::{Value, json};
 
 use crate::dialogs::Dialog;
@@ -449,13 +449,18 @@ fn new_appointment_in_it_is_refused_at_the_bound() {
 
 /// Run a command as a click in the window numbered `w` does.
 fn run_in(h: &mut Harness, w: u64, command: &str) -> Result<Value, String> {
+    let answer = run_in_now(h, w, command);
+    h.run_steps(3);
+    answer
+}
+
+fn run_in_now(h: &mut Harness, w: u64, command: &str) -> Result<Value, String> {
     let ctx = h.ctx.clone();
     let app = h.state_mut();
     let mut module = super::ModuleWindow::new(app, Module::Calendar);
     std::mem::swap(app.windows.module(w).expect("the window"), &mut module);
     let answer = super::inside(app, &ctx, w, None, &mut module, |app| app.run(command, json!({})));
     std::mem::swap(app.windows.module(w).expect("the window"), &mut module);
-    h.run_steps(3);
     answer
 }
 
@@ -531,6 +536,50 @@ fn a_dialog_of_its_own_stays() {
     app.by_hand = false;
     assert!(matches!(app.dialog, Some(Dialog::GoToDate { .. })) && app.windows.dialog_front);
     assert_eq!(crate::windows::dialog_owner(app), Some(DialogOwner::Module(w)));
+}
+
+/// A Forward on a public item from another module window must not take a changed form with it.
+/// The other window's dialog comes forward and the command is refused before the engine runs.
+#[test]
+fn forwarding_a_public_item_leaves_another_windows_form_open() {
+    let mut h = window();
+    {
+        let mb = &mut h.state_mut().session.mailbox;
+        let account = mb.accounts[0].id;
+        mb.account_mut(account).unwrap().kind = AccountKind::Exchange;
+        mb.calendars.push(Calendar {
+            id: 4_100,
+            name: "Holidays".into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+            ..Default::default()
+        });
+        mb.events.insert(
+            905,
+            std::sync::Arc::new(Event {
+                id: 905,
+                calendar: 4_100,
+                title: "Summer break".into(),
+                origin: Origin { account, id: "ev-break".into(), ..Default::default() },
+                ..Default::default()
+            }),
+        );
+    }
+    let form_window = open(&mut h, "people");
+    let other = open(&mut h, "calendar");
+    typed_form(&mut h, form_window);
+    h.state_mut().windows.module(other).expect("the calendar window").sel.event = Some(905);
+    h.state_mut().windows.dialog_front = false;
+    h.state_mut().status_msg = None;
+    let refused = run_in_now(&mut h, other, "calendar.forward");
+    assert!(refused.as_ref().is_err_and(|e| e == crate::DIALOG_OPEN), "{refused:?}");
+    assert!(h.state().windows.dialog_front, "the form's window comes forward");
+    assert_eq!(h.state().status_msg.as_ref().map(|(said, _)| said.as_str()), Some(crate::DIALOG_OPEN));
+    assert!(has_typed(&h), "the changed form stays");
+    assert_eq!(crate::windows::dialog_owner(h.state()), Some(DialogOwner::Module(form_window)));
+    assert!(h.state().dialog_next.is_none());
+    h.run_steps(3);
+    assert!(has_typed(&h), "drawing the dialog does not discard the form");
 }
 
 /// One dialog waits for a form to go: another is refused, and the first still gets its answer.
