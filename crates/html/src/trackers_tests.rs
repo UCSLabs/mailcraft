@@ -117,10 +117,19 @@ fn only_one_that_can_be_seen_makes_another_read() {
     assert_eq!(reads(&format!("<img src=\"{COUNTS}\" width=1 height=1><div style=\"display:none\"><img src=\"{COUNTS}\"></div>")), 1);
 }
 
-/// Of two heights the last counts: pixels after a share are pixels.
+/// Of two sizes the last that is one counts, and a share of a height nobody said is the picture's own.
 #[test]
-fn a_height_in_pixels_said_last_is_a_pixel() {
-    assert_eq!(read(&format!("<img src=\"{COUNTS}\" width=1 style=\"height:100%;height:1px\">"), false).1.len(), 1);
+fn a_size_in_pixels_said_last_is_a_pixel() {
+    for said in [
+        "width=1 style=\"height:100%;height:1px\"",
+        "width=1 style=\"height:1px;height:-5%\"",
+        "width=1 height=1 style=\"height:100%\"",
+        "width=1 height=1 style=\"height:100%;height:auto\"",
+        "height=1 style=\"width:100%;width:1px\"",
+        "style=\"width:100%;width:0;height:0\"",
+    ] {
+        assert_eq!(read(&format!("<img src=\"https://shop.example/gap\" {said}>"), false).1.len(), 1, "{said}");
+    }
 }
 
 /// A line, a spacer, a picture for another look, and what is in the message itself.
@@ -131,6 +140,8 @@ fn what_nobody_counts_by_is_not_counted() {
         "<img src=\"https://shop.example/line.png\" width=\"100%\" height=1>",
         "<img src=\"https://shop.example/line.png\" style=\"width:100%;height:1px\">",
         "<img src=\"https://shop.example/line.png\" width=1 style=\"height:1px;height:100%\">",
+        "<img src=\"https://shop.example/line.png\" height=1 style=\"width:1px;width:100%\">",
+        "<img src=\"https://shop.example/photo.png\" style=\"height:1px;height:auto\">",
         "<img src=\"https://shop.example/gap.gif\" width=1 height=20>",
         "<img src=\"https://shop.example/phone.png\" width=300 style=\"display:none\">",
         "<img src=\"cid:pixel\" width=1 height=1>",

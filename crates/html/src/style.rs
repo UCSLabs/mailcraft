@@ -254,7 +254,8 @@ pub(crate) struct Css {
     /// that holds nothing (`blocks.rs`); nothing else is sized by them.
     pub width: Option<f32>,
     pub height: Option<f32>,
-    /// The height is a share of what the element is in, which is no number of pixels.
+    /// The width, or the height, is a share of what the element is in, which is no number of pixels.
+    pub width_shared: bool,
     pub height_shared: bool,
     /// The `width` a table or cell asks for, like its `width` attribute ([`Length`], clamped).
     pub layout_width: Option<Length>,
@@ -429,8 +430,8 @@ impl Css {
                 }
                 "height" => {
                     // (What is said last counts: a share takes the place of pixels said before it.)
-                    let shared = matches!(dimension(value), Some((_, "%")));
-                    if let (px, true) = (length_px(value), shared || length_px(value).is_some()) {
+                    let (px, shared) = (length_px(value), is_share(value));
+                    if px.is_some() || shared || value == "auto" {
                         (css.height, css.height_shared) = (px, shared);
                     }
                     height_zero = is_zero(value) == Some(true);
@@ -438,6 +439,9 @@ impl Css {
                 "width" => {
                     css.width = length_px(value).or(css.width);
                     css.layout_width = css_length(value).or(css.layout_width);
+                    if length_px(value).is_some() || is_share(value) || value == "auto" {
+                        css.width_shared = is_share(value);
+                    }
                     width_zero = is_zero(value) == Some(true);
                 }
                 "margin" => {
@@ -979,6 +983,11 @@ pub(crate) fn dimension(value: &str) -> Option<(f32, &str)> {
     let split = value.find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))).unwrap_or(value.len());
     let n = number(value.get(..split)?)?;
     Some((n, value.get(split..)?.trim()))
+}
+
+/// Whether a size is a percentage (a negative one is no size).
+fn is_share(value: &str) -> bool {
+    matches!(dimension(value), Some((n, "%")) if n >= 0.0)
 }
 
 /// What is this far to the left of its place, or above it, is not on the page.
