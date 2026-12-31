@@ -76,6 +76,7 @@ impl Core {
     pub async fn message(&self, id: u64, width: f32, dark: bool) -> Result<MessageView, CoreError> {
         let (env, width) = pane(width, dark);
         self.call(move |s| {
+            s.open_stream(id);
             let m = load(s, id)?;
             let (mut blocks, dark_design, from_text) = read(&m, &env);
             // A reply or forward of it quotes it as it is read here: at this width and in this

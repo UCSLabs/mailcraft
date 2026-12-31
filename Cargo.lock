@@ -4091,6 +4091,7 @@ dependencies = [
  "mailcraft-pst",
  "mailcraft-spell",
  "mailcraft-time",
+ "mailcraft-tnef",
  "proptest",
  "resvg 0.45.1",
  "ring",

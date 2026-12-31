@@ -562,6 +562,11 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         Place::Quote | Place::Preview => None,
     };
     if let Some(here) = here {
+        // (Its `winmail.dat` held a formatted text: drawn at once, not the plain one first.)
+        if message.body.html.is_none() && app.session.open_stream(message.id) {
+            ctx.request_discard("the formatted text of a winmail.dat");
+            ctx.request_repaint();
+        }
         app.session.read_at(message.id, here, env, entry.doc.from_text && message.body.html.is_some());
     }
     if entry.doc.blocks.is_empty() {

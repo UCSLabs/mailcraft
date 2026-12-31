@@ -27,6 +27,7 @@ mod parse;
 mod protected;
 mod signed;
 mod signing;
+pub mod tnef;
 mod transfer;
 mod words;
 mod write;

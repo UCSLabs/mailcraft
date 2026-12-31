@@ -106,6 +106,13 @@ pub fn declares_picture(a: &Attachment) -> bool {
     matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/jpg" | "image/pjpeg" | "image/gif" | "image/webp")
 }
 
+/// Whether `a` is a TNEF stream (`winmail.dat`) with nothing left in it to open: its files are the
+/// message's and its formatted text is the body. (Only the reader of a stream marks one inline,
+/// `mailcraft_mime::tnef`.) No file to list, as Outlook lists none.
+pub fn is_opened_stream(a: &Attachment) -> bool {
+    a.inline && a.content_id.is_empty() && a.mime == "application/ms-tnef"
+}
+
 /// Whether some HTML may show `a` in place: it is marked inline, has a `Content-ID` and is a
 /// picture ([`is_picture_part`]). Any other part is listed whatever the HTML says.
 pub(crate) fn may_be_shown(a: &Attachment) -> bool {

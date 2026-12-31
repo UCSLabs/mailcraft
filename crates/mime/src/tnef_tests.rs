@@ -197,3 +197,87 @@ fn an_attached_message_inside_is_not_opened() {
     let m = parse(&message(Some("t"), "application/ms-tnef", "winmail.dat", &stream));
     assert_eq!(names(&m), ["winmail.dat"]);
 }
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\nmade up";
+
+/// A stream as Outlook sends one from a rich text message: HTML that draws a logo by its content
+/// id, the logo, and a file.
+fn formatted(html: Prop) -> Vec<u8> {
+    Writer::new()
+        .message_props(&[Prop::Int32(0x3FDE, 65001), html])
+        .attachment(
+            1,
+            &[
+                Prop::Unicode(0x3707, "logo.png".into()),
+                Prop::Unicode(0x370E, "image/png".into()),
+                Prop::Unicode(0x3712, "logo.png@01DA".into()),
+                Prop::Binary(0x3701, PNG.to_vec()),
+            ],
+        )
+        .file("figures.csv", "text/csv", b"1,2")
+        .finish()
+}
+
+const HTML: &str = "<p>Gr\u{fc}\u{df}e, <b>Ada</b></p><img src=\"cid:logo.png@01DA\" width=90 height=40>";
+
+#[test]
+fn its_html_is_the_messages_and_its_pictures_are_found() {
+    let rtf = b"{\\rtf1\\ansi\\fromhtml1 {\\*\\htmltag <p>}\\htmlrtf {\\b \\htmlrtf0 Hello{\\*\\htmltag </p><img src=\"cid:logo.png@01DA\">}}";
+    let ways = [
+        (Prop::Binary(0x1013, HTML.as_bytes().to_vec()), "Gr\u{fc}\u{df}e"),
+        (Prop::Binary(0x1009, mailcraft_tnef::test_writer::uncompressed_rtf(rtf)), "Hello"),
+    ];
+    for (html, words) in ways {
+        let stream = formatted(html);
+        let m = parse(&message(Some("Plain [cid:logo.png@01DA]"), "application/ms-tnef", "winmail.dat", &stream));
+        let html = m.body.html.as_deref().unwrap();
+        assert!(html.contains(words), "{html}");
+        assert_eq!(m.body.text.trim(), "Plain [cid:logo.png@01DA]", "the message's own text stays its text");
+        assert_eq!(names(&m), ["logo.png", "figures.csv", "winmail.dat"]);
+        assert_eq!(m.attachments[0].content_id, "logo.png@01DA");
+        assert_eq!((m.attachments[2].inline, *m.attachments[2].data == stream), (true, true), "all of it is shown, and it is kept");
+    }
+}
+
+#[test]
+fn a_message_with_html_of_its_own_keeps_it() {
+    let stream = formatted(Prop::Binary(0x1013, HTML.as_bytes().to_vec()));
+    let m = message(Some("t"), "application/ms-tnef", "winmail.dat", &stream);
+    let m = String::from_utf8(m).unwrap();
+    // After the stream, where it isn't known yet as the stream is opened.
+    let m = m.replace("\r\n--b--\r\n", "\r\n--b\r\nContent-Type: text/html\r\n\r\n<p>Its own</p>\r\n--b--\r\n");
+    let m = parse(m.as_bytes());
+    assert_eq!(m.body.html.as_deref().unwrap().trim(), "<p>Its own</p>");
+    assert!(m.attachments.iter().all(|a| a.content_id.is_empty()));
+    assert!(!m.attachments[2].inline, "its formatted text isn't shown: the stream stays listed");
+}
+
+#[test]
+fn text_after_the_first_part_is_shown_below_the_streams_html() {
+    let stream = formatted(Prop::Binary(0x1013, HTML.as_bytes().to_vec()));
+    let m = String::from_utf8(message(Some("Hello"), "application/ms-tnef", "winmail.dat", &stream)).unwrap();
+    let m = m.replace("\r\n--b--\r\n", "\r\n--b\r\nContent-Type: text/plain\r\n\r\nYou get this from <the list>\r\n--b--\r\n");
+    let m = parse(m.as_bytes());
+    let html = m.body.html.unwrap();
+    assert!(html.contains("Ada") && html.contains("You get this from &lt;the list"), "{html}");
+}
+
+#[test]
+fn a_stream_with_something_left_in_it_is_never_marked_as_opened() {
+    let inner = Writer::new().file("deep.txt", "text/plain", b"deep").finish();
+    let html = || Prop::Binary(0x1013, HTML.as_bytes().to_vec());
+    let attached = Writer::new()
+        .message_props(&[html()])
+        .attachment(1, &[Prop::Int32(0x3705, 5), Prop::Object(0x3701, mailcraft_tnef::test_writer::IID_MESSAGE, inner)])
+        .finish();
+    let rich = formatted(Prop::Binary(0x1009, mailcraft_tnef::test_writer::uncompressed_rtf(b"{\\rtf1 {\\b Bold}}")));
+    for (what, stream) in [("an attached message", attached), ("rich text of its own", rich), ("no stream", b"nothing".to_vec())] {
+        let m = String::from_utf8(message(Some("t"), "application/ms-tnef", "winmail.dat", &stream)).unwrap();
+        // (A sender can't say so of it either.)
+        let m = parse(m.replace("Content-Disposition: attachment", "Content-Disposition: inline").as_bytes());
+        assert!(!m.attachments.last().unwrap().inline, "{what}");
+    }
+    let files = Writer::new().file("a.txt", "text/plain", b"a").finish();
+    let m = parse(&message(Some("t"), "application/octet-stream", "winmail.dat", &files));
+    assert!(m.attachments[1].inline && m.attachments[1].mime == "application/ms-tnef", "nothing but files, all taken out");
+}

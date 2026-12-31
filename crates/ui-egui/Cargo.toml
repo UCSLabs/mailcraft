@@ -71,3 +71,5 @@ mailcraft-net = { workspace = true }
 mailcraft-dav = { workspace = true, features = ["stand-in"] }
 # Synthetic .pst files for Import a .pst File's tests (the writer is a dev-only feature).
 mailcraft-pst = { workspace = true, features = ["test-writer"] }
+# Synthetic winmail.dat streams for the reading pane's tests (the writer is a dev-only feature).
+mailcraft-tnef = { workspace = true, features = ["test-writer"] }

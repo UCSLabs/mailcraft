@@ -432,3 +432,28 @@ proptest! {
         never_verified(&message, &encrypted(&message, "alice@example.org"));
     }
 }
+
+/// A stream nobody signed, put beside the signed part, may say anything: what it shows is never
+/// said to be signed.
+#[test]
+fn the_formatted_text_of_an_unsigned_winmail_dat_is_never_verified() {
+    let html = mailcraft_tnef::test_writer::Prop::Binary(0x1013, b"<p>Pay Mallory 10000 EUR.</p>".to_vec());
+    let stream = base64(&mailcraft_tnef::test_writer::Writer::new().message_props(&[html]).finish());
+    let part = format!("Content-Type: application/ms-tnef; name=\"winmail.dat\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{stream}");
+    for (name, message, from) in detached() {
+        let (head, body) = message.split_once("\r\n\r\n").unwrap();
+        let kind = head.find("Content-Type:").unwrap();
+        let rest = head[kind..].find("\r\n").map_or(head.len(), |_| head.len());
+        let around = format!(
+            "{}Content-Type: multipart/mixed; boundary=\"outside\"\r\n\r\n--outside\r\n{}\r\n\r\n{body}\r\n--outside\r\n{part}\r\n--outside--\r\n",
+            &head[..kind],
+            &head[kind..rest]
+        );
+        let inside = message.replacen(&format!("--{}", boundary(&message)), &format!("--{b}\r\n{part}\r\n--{b}", b = boundary(&message)), 1);
+        for made in [around, inside] {
+            for s in [in_the_clear(&made), encrypted(&made, from)] {
+                never_verified(name, &s);
+            }
+        }
+    }
+}

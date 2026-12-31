@@ -1046,14 +1046,16 @@ impl Message {
         if self.parts_sealed {
             return Some(false);
         }
-        if (self.unfetched && self.attachments_on_server) || self.attachments.iter().any(|a| !crate::shown::may_be_shown(a)) {
+        if (self.unfetched && self.attachments_on_server)
+            || self.attachments.iter().any(|a| !crate::shown::may_be_shown(a) && !crate::shown::is_opened_stream(a))
+        {
             return Some(true);
         }
         if self.attachments.is_empty() || self.html_not_here() {
             return Some(false);
         }
         let ids = crate::shown::shown_ids_within(self.body.html.as_deref().unwrap_or(""), budget)?;
-        Some(self.attachments.iter().any(|a| !crate::shown::shown_in_place(&ids, a)))
+        Some(self.attachments.iter().any(|a| !crate::shown::shown_in_place(&ids, a) && !crate::shown::is_opened_stream(a)))
     }
 
     /// The attachments the attachment list shows, with their index: everything except pictures
@@ -1067,7 +1069,8 @@ impl Message {
     /// for, is still listed, and so is a file of any other kind, whatever the body says of it.
     /// While the HTML is kept outside memory ([`Message::kept`]), an inline picture with a
     /// `Content-ID` is taken to be one it shows, until the HTML is read and says; a file that is
-    /// no picture is listed all the same.
+    /// no picture is listed all the same. A `winmail.dat` with nothing left in it to open is not
+    /// ([`crate::shown::is_opened_stream`]).
     pub fn listed_attachments(&self) -> impl Iterator<Item = (usize, &Attachment)> {
         let html_kept = self.html_not_here();
         // Read only when some part may be one it shows.
@@ -1076,6 +1079,7 @@ impl Message {
         self.attachments
             .iter()
             .enumerate()
+            .filter(|(_, a)| !crate::shown::is_opened_stream(a))
             .filter(move |(_, a)| !(crate::shown::may_be_shown(a) && (html_kept || crate::shown::shown_in_place(&ids, a))))
     }
 

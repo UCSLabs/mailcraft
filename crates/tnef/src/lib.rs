@@ -61,6 +61,8 @@ mod id {
 mod pid {
     /// PidTagBody.
     pub const BODY: u16 = 0x1000;
+    /// PidTagHtml.
+    pub const HTML: u16 = 0x1013;
     /// PidTagRtfCompressed.
     pub const RTF_COMPRESSED: u16 = 0x1009;
     /// PidTagInternetCodepage.
@@ -140,6 +142,13 @@ pub struct Tnef {
     /// The message's plain text (PidTagBody, else `attBody`, else the text of its compressed
     /// rich text), with no NUL characters; `None` when it has none. Line ends are as written.
     pub body: Option<String>,
+    /// The message's HTML (PidTagHtml, else the HTML its compressed rich text keeps,
+    /// [MS-OXRTFEX]), with no NUL characters; `None` when it has none, or one longer than
+    /// [`Limits::max_body`]. As hostile as the stream: whoever shows it reads it as any other's.
+    pub html: Option<String>,
+    /// Whether it has formatted text that isn't in [`Tnef::html`]: rich text that keeps no HTML,
+    /// or HTML that couldn't be read whole.
+    pub other_rich_text: bool,
     /// What wasn't read or turned into a file: each kind once, in the order first met.
     pub left_out: Vec<LeftOut>,
 }
@@ -386,7 +395,8 @@ pub fn read(bytes: &[u8], limits: &Limits) -> Result<Tnef, Error> {
     if cut {
         note(&mut left_out, LeftOut::Cap);
     }
-    Ok(Tnef { files, body, left_out })
+    let (html, other_rich_text) = html(&message, label, limits);
+    Ok(Tnef { files, body, html, other_rich_text, left_out })
 }
 
 /// The next attribute: `level id length data checksum`. `None` when the stream ends inside it.
@@ -510,6 +520,33 @@ fn body(message: &Props<'_>, body_attr: Option<&[u8]>, label: &str, limits: &Lim
     let cut = rtf_cut || text.len() > limits.max_body;
     let text = truncate(text, limits.max_body);
     ((!text.trim().is_empty()).then_some(text), cut)
+}
+
+/// The message's HTML: PidTagHtml, else what its compressed rich text keeps of one; and whether
+/// it has formatted text that isn't given.
+fn html(message: &Props<'_>, label: &str, limits: &Limits) -> (Option<String>, bool) {
+    let given = match message.get(pid::HTML) {
+        Some(Value::Binary(b)) if b.len() > limits.max_body => return (None, true),
+        // Its bytes are in PidTagInternetCodepage ([MS-OXCMSG] 2.2.1.58.9), whatever a `<meta>` says.
+        Some(Value::Binary(b)) => Some(match message.int(pid::INTERNET_CODEPAGE).and_then(mailcraft_pst::code_page_label) {
+            Some(label) => mailcraft_charset::decode(b, label),
+            None => mailcraft_charset::guess(b),
+        }),
+        Some(_) => message.text(pid::HTML, label),
+        None => None,
+    };
+    let clean = |t: String| t.chars().filter(|c| *c != '\0').collect::<String>();
+    if let Some(html) = given.map(clean).filter(|h| !h.trim().is_empty()) {
+        // (Decoded, it may be longer than it was.)
+        return if html.len() > limits.max_body { (None, true) } else { (Some(html), false) };
+    }
+    let Some(rtf) = message.get(pid::RTF_COMPRESSED) else { return (None, false) };
+    let Value::Binary(rtf) = rtf else { return (None, true) };
+    let kept = mailcraft_pst::decompress_rtf(rtf, limits.max_body).and_then(|rtf| mailcraft_pst::rtf_html(&rtf, limits.max_body));
+    match kept {
+        Ok(Some((html, false))) if !html.trim().is_empty() => (Some(clean(html)), false),
+        _ => (None, true),
+    }
 }
 
 /// A name without NULs and other control characters, trimmed, at most `max` characters.

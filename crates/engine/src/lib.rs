@@ -111,6 +111,8 @@ mod steps_aside_tests;
 pub mod store;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod store_before;
+#[cfg(test)]
+mod stream_tests;
 pub mod sync_driver;
 pub mod system_fonts;
 #[cfg(any(test, feature = "test-support"))]

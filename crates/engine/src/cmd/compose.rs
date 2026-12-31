@@ -908,7 +908,8 @@ fn shown_pictures(m: &Message, html: &str) -> Vec<Attachment> {
 }
 
 /// Partition a quoted original once, while opening it: only the actual parts the HTML
-/// draws belong to its pictures. Ordinary files keep their order and original metadata.
+/// draws belong to its pictures. Ordinary files keep their order and original metadata. A
+/// `winmail.dat` that is all opened stays behind: what it held goes by itself.
 /// Selecting by part index preserves the reader's priority when Content-IDs are repeated.
 fn quoted_parts(m: &Message, html: &str) -> (Vec<Attachment>, Vec<Attachment>) {
     let drawn = mailcraft_mime_model::drawn_parts(html, &m.attachments);
@@ -917,7 +918,7 @@ fn quoted_parts(m: &Message, html: &str) -> (Vec<Attachment>, Vec<Attachment>) {
     for (index, part) in m.attachments.iter().enumerate() {
         if drawn.contains(&index) {
             pictures.push(Attachment { inline: true, ..part.clone() });
-        } else {
+        } else if !mailcraft_model::shown::is_opened_stream(part) {
             files.push(part.clone());
         }
     }
@@ -1147,7 +1148,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     // A line to write on, a blank one, then the signature above the original.
     let body = if sig.is_some() { format!("\n{}", body.strip_prefix('\n').unwrap_or(&body)) } else { body };
     if mode == ComposeMode::Forward && quote.is_none() {
-        attachments = m.attachments.clone();
+        attachments = m.attachments.iter().filter(|a| !mailcraft_model::shown::is_opened_stream(a)).cloned().collect();
     }
     let account = m.account;
     let mut c = Compose {

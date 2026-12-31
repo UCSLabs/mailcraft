@@ -232,6 +232,65 @@ pub fn drawn_parts(html: &str, attachments: &[Attachment]) -> BTreeSet<usize> {
         .collect()
 }
 
+/// Whether [`open_stream`] may find something in `m`: a message with no HTML of its own and a
+/// `winmail.dat` that isn't marked as opened. Asks for none of its content.
+pub fn has_unread_stream(m: &Message) -> bool {
+    !m.draft
+        && m.original.is_none()
+        && m.body.html.is_none()
+        && m.kept.as_deref().is_none_or(|k| k.html.is_none())
+        && m.attachments.iter().any(|a| !a.inline && mime::tnef::is_stream(&a.name, &a.mime))
+}
+
+/// Show the formatted text of the `winmail.dat` of `m`, a message with its content in memory that
+/// was read in before MailCraft read that text. Its files are the ones of `m` already, and get
+/// the content ids the HTML draws them by; one that isn't there (the owner removed it, or it came
+/// before files were taken out) isn't put back, and the stream then stays listed. A signed or
+/// encrypted message is left as it was checked. Whether anything changed.
+pub fn open_stream(m: &mut Message) -> bool {
+    if !has_unread_stream(m) {
+        return false;
+    }
+    let found = m
+        .attachments
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| !a.inline && mime::tnef::is_stream(&a.name, &a.mime))
+        .find_map(|(i, a)| mime::tnef::open(&a.data).map(|opened| (i, opened)));
+    let Some((at, opened)) = found else { return false };
+    let Some(html) = opened.html else { return false };
+    let mut whole = opened.whole;
+    let mut taken = BTreeSet::from([at]);
+    for file in opened.files {
+        let same = |a: &Attachment| a.name == file.name && a.data == file.data;
+        let Some(i) = m.attachments.iter().enumerate().position(|(i, a)| !taken.contains(&i) && same(a)) else {
+            whole = false;
+            continue;
+        };
+        taken.insert(i);
+        let id = file.content_id;
+        if !id.is_empty()
+            && !m.attachments.iter().any(|a| a.content_id.eq_ignore_ascii_case(&id))
+            && let Some(a) = m.attachments.get_mut(i).filter(|a| a.content_id.is_empty())
+        {
+            a.content_id = id;
+        }
+    }
+    if let Some(a) = m.attachments.get_mut(at).filter(|_| whole) {
+        a.mime = "application/ms-tnef".into();
+        a.content_id.clear();
+        a.inline = true;
+    }
+    let (text, hidden) = mailcraft_html::text_and_hidden(&html);
+    if m.body.text.trim().is_empty() {
+        m.body.text = text;
+    }
+    m.hidden_text = hidden;
+    m.body.html = Some(html);
+    mark_drawn(m);
+    true
+}
+
 /// Mark inline the parts of `m` its HTML draws ([`drawn_parts`]), however the sender labelled
 /// them, so that they are the body's and not attachments wherever the message is listed, with its
 /// body in memory or on disk (#1970). A draft is left as it is (its parts go up as they are).

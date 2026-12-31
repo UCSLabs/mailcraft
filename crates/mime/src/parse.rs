@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use crate::{AUTH_AS, DIRECTIONALITY, MAX_AUTH_AS, is_results_aside};
+use crate::{AUTH_AS, DIRECTIONALITY, MAX_AUTH_AS, is_results_aside, tnef};
 use crate::{Attachment, FlagStatus, Importance, Message};
 
 use crate::header::{self, Headers, Params, parse_params};
@@ -27,8 +27,6 @@ const MAX_OPAQUE_BYTES: usize = 64 * 1024 * 1024;
 /// How many TNEF streams (`winmail.dat`) of one message are opened: one. One inside another
 /// (an attached message) is never opened, and nor is a second beside the first.
 const MAX_TNEF: usize = 1;
-/// The biggest TNEF stream opened: past it, it stays a file.
-const MAX_TNEF_BYTES: usize = 64 * 1024 * 1024;
 
 /// Most unmodelled header fields kept in [`Message::headers`], and their total size in bytes.
 const MAX_KEPT_HEADERS: usize = 200;
@@ -73,8 +71,10 @@ const MAX_IDS: usize = 1000;
 /// its text joins the body and its files the attachments. A TNEF stream (`winmail.dat`,
 /// `application/ms-tnef`, [MS-OXTNEF]) stays an attachment, and the files it holds are added
 /// before it; its text is the body only when the message has none of its own, as the MIME
-/// around it is to be believed before what is inside it (2.1.3.5.2). Its other contents (its
-/// rich text, an attached message, an OLE object) are not opened: they stay in the stream.
+/// around it is to be believed before what is inside it (2.1.3.5.2), and so is its HTML, or the
+/// HTML its rich text keeps. Its other contents (other rich text, an attached message, an OLE
+/// object) are not opened: they stay in the stream. A stream with nothing left in it to open is
+/// marked inline, and no other is, whatever its part says ([`Attachment::inline`]).
 pub fn parse(bytes: &[u8]) -> Message {
     parse_opening(bytes, MAX_OPAQUE_BYTES)
 }
@@ -87,6 +87,7 @@ pub(crate) fn parse_opening(bytes: &[u8], opaque_limit: usize) -> Message {
     read_headers(&headers, &mut message);
     let mut walk = Walk { opaque_limit, ..Walk::default() };
     walk.part(&headers, body, 0, Parent::None);
+    walk.take_stream();
     // The HTML is read once: its text (when there is no plain part to use) and the words it hides.
     let (html_text, hidden) = walk.html.as_deref().map(mailcraft_html::text_and_hidden).unzip();
     message.hidden_text = hidden.unwrap_or_default();
@@ -333,6 +334,11 @@ struct Walk {
     /// TNEF streams opened so far ([`MAX_TNEF`]), and the text of the first that had one.
     tnef: usize,
     tnef_text: Option<String>,
+    /// The opened stream, and which attachment it is, until the message is read to its end and it
+    /// is known whether it has HTML of its own.
+    stream: Option<(usize, tnef::Opened)>,
+    /// The message's text after its first part of text, for HTML that has only the first.
+    later_text: String,
 }
 
 impl Walk {
@@ -412,11 +418,12 @@ impl Walk {
         // stream itself, which keeps what of it isn't read here.
         // (Never a signature's part, whatever it is called: files taken out of it would be shown as
         // the message's, and nobody signed them, GHSA-fq73-px8r-vrp4.)
-        let tnef_type = matches!(mime.as_str(), "application/ms-tnef" | "application/vnd.ms-tnef")
-            || (name.eq_ignore_ascii_case("winmail.dat") && !crate::signed::is_signature_type(&mime));
+        let tnef_type = tnef::is_stream(&name, &mime);
+        // (Inline says a stream was opened and has nothing left in it: never its sender's to say.)
+        let inline = inline && !tnef_type;
         // Only a stream that reads takes the one place: a broken one before it (a version that
         // can't be read) doesn't keep a good one shut.
-        if tnef_type && self.tnef < MAX_TNEF && data.len() <= MAX_TNEF_BYTES && mailcraft_tnef::is_tnef(&data) && self.open_tnef(&data) {
+        if tnef_type && self.tnef < MAX_TNEF && self.open_tnef(&data) {
             self.tnef = self.tnef.saturating_add(1);
         }
         // S/MIME's opaque signed data (#30): the message is what it holds, read in its place after
@@ -444,6 +451,39 @@ impl Walk {
         }
     }
 
+    /// Take the HTML of the opened TNEF stream as the message's, when it has none of its own: its
+    /// files get the content ids it draws them by, and a stream that is all read then is marked
+    /// inline ([`Attachment::inline`]), which leaves it out of the files.
+    fn take_stream(&mut self) {
+        let Some((at, stream)) = self.stream.take() else { return };
+        let mut shown = !stream.rich;
+        if self.html.is_none()
+            && let Some(mut html) = stream.html
+        {
+            // A mailing list's lines, say, in a part of text of their own: the stream hasn't them.
+            if !self.later_text.is_empty() {
+                html.push_str(&mailcraft_html::from_text(&self.later_text));
+            }
+            let first = at.saturating_sub(stream.files.len());
+            for (i, file) in stream.files.into_iter().enumerate() {
+                // A `cid:` goes to the first part with its id: never in the place of the message's own.
+                if !self.attachments.iter().any(|a| a.content_id.eq_ignore_ascii_case(&file.content_id))
+                    && let Some(a) = self.attachments.get_mut(first.saturating_add(i))
+                {
+                    a.content_id = file.content_id;
+                }
+            }
+            self.html = Some(html);
+            shown = true;
+        }
+        if stream.whole
+            && shown
+            && let Some(a) = self.attachments.get_mut(at)
+        {
+            tnef::mark_opened(a);
+        }
+    }
+
     /// The files of a TNEF stream, as attachments, and its text for later. False when it can't
     /// be read at all.
     ///
@@ -451,23 +491,22 @@ impl Walk {
     /// bounded by the reader's own cap (`Limits::max_files`, of the one stream opened), so a
     /// stream's files never keep the message's own later parts from being read.
     fn open_tnef(&mut self, data: &[u8]) -> bool {
-        let Ok(found) = mailcraft_tnef::read(data, &mailcraft_tnef::Limits::default()) else { return false };
-        for file in found.files {
-            let name = file.name.unwrap_or_default();
-            let mime = match file.mime_type.as_deref().map(media::safe_media_type) {
-                Some(t) if t != "application/octet-stream" => t,
-                _ => media::media_type_for(&name).to_string(),
-            };
-            let name = if name.is_empty() { media::default_name(&mime) } else { name };
-            // No content id: only the stream's own rich text refers to one, and it isn't shown.
-            // Carried, it could clash with a part of the message's own (a `cid:` picture goes to
-            // the first attachment with its id, and the stream's files stand before what follows
-            // it), so the stream could put its file in the place of the message's picture.
-            self.attachments.push(Attachment { name, mime, content_id: String::new(), inline: false, data: Arc::new(file.data) });
+        let Some(mut found) = tnef::open(data) else { return false };
+        for file in &mut found.files {
+            // No content id yet: only the stream's own HTML refers to one, and whether that is
+            // shown is told once the whole message is read ([`Walk::take_stream`]). Carried, it
+            // could clash with a part of the message's own (a `cid:` picture goes to the first
+            // attachment with its id, and the stream's files stand before what follows it), so
+            // the stream could put its file in the place of the message's picture.
+            let id = std::mem::take(&mut file.content_id);
+            self.attachments.push(std::mem::take(file));
+            file.content_id = id;
         }
         if self.tnef_text.is_none() {
-            self.tnef_text = found.body.map(|t| charset::unix_lines(&t));
+            self.tnef_text = found.text.take();
         }
+        // (The stream itself is the next attachment.)
+        self.stream = Some((self.attachments.len(), found));
         true
     }
 
@@ -485,6 +524,10 @@ impl Walk {
                     body.push_str(if body.ends_with('\n') { "\n" } else { "\n\n" });
                 }
                 body.push_str(&text);
+                if !self.later_text.is_empty() {
+                    self.later_text.push_str("\n\n");
+                }
+                self.later_text.push_str(&text);
             }
         }
     }
