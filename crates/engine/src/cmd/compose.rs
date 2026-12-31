@@ -324,40 +324,53 @@ pub(super) fn original_lines(text: &RichText) -> std::sync::Arc<[String]> {
     lines.get(from..to).unwrap_or_default().iter().map(Paragraph::text).collect()
 }
 
-/// Where the original quoted in `text` starts, to be kept with a draft.
-fn quoted_at(text: &RichText) -> Option<Box<QuotedAt>> {
-    let at = text.paragraphs().iter().position(|p| p.original)?;
-    let first = text.paragraphs().get(at).filter(|p| p.chars() > 0)?;
-    let above = text.paragraphs().iter().take(at).filter(|p| !p.signature);
-    Some(Box::new(QuotedAt { line: above.map(lines_in).sum(), first: line_mark(first) }))
+/// Where the original quoted in the text of `c` is, to be kept with a draft: from the first line of
+/// it with something in it to the last, as lines, which is all a draft in plain text has.
+fn quoted_at(c: &Compose) -> Option<Box<QuotedAt>> {
+    let paragraphs = c.body.text().paragraphs();
+    let from = original_as_it_went_in(c).or_else(|| paragraphs.iter().position(|p| p.original)).filter(|_| c.quote.is_none())?;
+    let lines = lines_of(paragraphs);
+    let mut quoted =
+        lines.iter().enumerate().filter(|(_, (i, text))| *i >= from && !text.is_empty() && paragraphs.get(*i).is_some_and(|p| p.original));
+    let (line, (_, first)) = quoted.next()?;
+    let last = quoted.next_back().map_or(line, |(n, _)| n);
+    Some(Box::new(QuotedAt { line, first: line_mark(first), below: last.saturating_sub(line) }))
+}
+
+/// Every line of `paragraphs` but those of the signature, a manual line break ending one too: the
+/// number of its paragraph and its text, without the blanks round it.
+fn lines_of(paragraphs: &[Paragraph]) -> Vec<(usize, String)> {
+    let own = paragraphs.iter().enumerate().filter(|(_, p)| !p.signature);
+    own.flat_map(|(i, p)| p.text().split(LINE_BREAK).map(|line| (i, line.trim().to_string())).collect::<Vec<_>>()).collect()
 }
 
 /// What a line is known again by, whatever its formatting: the same in every version.
-fn line_mark(p: &Paragraph) -> u64 {
-    mailcraft_model::signature::text_hash(&RichText::from_plain(p.text().trim()))
+fn line_mark(line: &str) -> u64 {
+    mailcraft_model::signature::text_hash(&RichText::from_plain(line))
 }
 
-/// How many lines a paragraph is: one more than its manual line breaks.
-fn lines_in(p: &Paragraph) -> usize {
-    1 + p.runs.iter().map(|r| r.text.matches(LINE_BREAK).count()).sum::<usize>()
-}
-
-/// Mark the original in `text`, that of a draft opened again, where `at` says it starts; nowhere
-/// when the line there isn't the one it was (a server or a mailbox file can say anything).
+/// Mark the original in `text`, that of a draft opened again, where `at` says it is; nowhere when
+/// the line there isn't the one it was (a server or a mailbox file can say anything).
 fn mark_quoted(text: &mut RichText, at: &QuotedAt) {
-    let mut line = 0usize;
-    let found = text.paragraphs().iter().enumerate().filter(|(_, p)| !p.signature).find_map(|(i, p)| {
-        let here = line;
-        line = line.saturating_add(lines_in(p));
-        (here >= at.line).then_some((here, i, p))
-    });
-    if let Some((here, i, p)) = found
-        && here == at.line
-        && p.chars() > 0
-        && line_mark(p) == at.first
+    let lines = lines_of(text.paragraphs());
+    if let Some((from, first)) = lines.get(at.line)
+        && !first.is_empty()
+        && line_mark(first) == at.first
     {
-        text.mark_original(i);
+        let to = lines.get(at.line.saturating_add(at.below)).or(lines.last()).map_or(*from, |(i, _)| *i);
+        text.mark_original(*from..=to);
     }
+}
+
+/// The paragraph the original quoted in the text starts at, when it is still as it went in: the
+/// owner may have copied its first lines into their text, and it may quote a message with the same
+/// ones itself.
+fn original_as_it_went_in(c: &Compose) -> Option<usize> {
+    let paragraphs = c.body.text().paragraphs();
+    let marked = paragraphs.iter().any(|p| p.original);
+    let lines = c.original_lines.as_deref().filter(|lines| !lines.is_empty())?;
+    let same = |w: &[Paragraph]| w.iter().zip(lines).all(|(p, line)| p.text() == *line);
+    paragraphs.windows(lines.len()).rposition(|w| same(w) && (!marked || w.first().is_some_and(|p| p.original)))
 }
 
 /// Put `sig` in a message that has none because its account had none, where a message started
@@ -376,14 +389,9 @@ fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> 
     let opens = |line: &Paragraph| is_original_line(&line.text()) || is_rule_line(line);
     let by_from_line =
         |from_line: &str| paragraphs.windows(2).position(|w| matches!(w, [line, next] if opens(line) && next.text().trim() == from_line.trim()));
-    // The original as it went in, when it is still so: the owner may have copied its first lines
-    // into their text, and it may quote a message with the same ones itself.
-    // (Preferred to the mark's own start: the owner's line above it takes the mark on when the two are
-    // joined, and keeps it when they are cut apart again. A copy in the owner's text has no mark.)
-    let whole = c.original_lines.as_deref().filter(|lines| !lines.is_empty()).and_then(|lines| {
-        let same = |w: &[Paragraph]| w.iter().zip(lines).all(|(p, line)| p.text() == *line);
-        paragraphs.windows(lines.len()).rposition(|w| same(w) && (marked.is_none() || w.first().is_some_and(|p| p.original)))
-    });
+    // (As it went in is preferred to the mark's own start: the owner's line above it takes the mark on
+    // when the two are joined, and keeps it when they are cut apart again.)
+    let whole = original_as_it_went_in(c);
     // (While the message carries its original, as when Edit Original was undone, none is in the text.)
     let heading = whole.or(marked).or_else(|| c.original_in_text.as_deref().and_then(by_from_line)).filter(|_| c.quote.is_none());
     // A blank line above the signature, and one between it and the original: the blank line the
@@ -1213,7 +1221,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     };
     if c.original_in_text.is_some() {
         let mut text = c.body.text().clone();
-        text.mark_original(0);
+        text.mark_original(0..=usize::MAX);
         c.original_lines = Some(original_lines(&text));
         c.body = RichBody::new(text);
     }
@@ -2868,7 +2876,7 @@ fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -
     let always_cc = cc.iter().filter(|a| added(a)).cloned().collect();
     Ok(Message {
         signature,
-        quoted_at: quoted_at(c.body.text()).filter(|_| c.quote.is_none()),
+        quoted_at: quoted_at(c),
         account: account.id,
         in_reply_to: c.in_reply_to.clone(),
         references: c.references.clone(),

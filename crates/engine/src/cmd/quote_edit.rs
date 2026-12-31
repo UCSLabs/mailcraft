@@ -188,7 +188,7 @@ fn edit_quote(s: &mut Session, v: &Value) -> CmdResult {
         [rule, from, ..] if super::compose::is_rule_line(rule) => Some(from.text()),
         _ => None,
     };
-    rich.mark_original(0);
+    rich.mark_original(0..=usize::MAX);
     // A blank line between the owner's text and the original.
     let mut fragment = RichText::from_paragraphs(vec![Default::default()]);
     fragment.append(&rich).map_err(|e| fail(e.to_string()))?;

@@ -1478,12 +1478,12 @@ impl RichText {
         Ok(())
     }
 
-    /// Mark the paragraphs from the one numbered `from` on as the original quoted in the text
+    /// Mark the paragraphs with these numbers as the original quoted in the text
     /// ([`Paragraph::original`]), without the blank ones round them.
-    pub fn mark_original(&mut self, from: usize) {
+    pub fn mark_original(&mut self, which: std::ops::RangeInclusive<usize>) {
         let written = |p: &Paragraph| p.chars() > 0;
-        let Some(last) = self.paragraphs.iter().rposition(written) else { return };
-        let marked = self.paragraphs.iter_mut().take(last + 1).skip(from).skip_while(|p| !written(p));
+        let Some(last) = self.paragraphs.iter().take(which.end().saturating_add(1)).rposition(written) else { return };
+        let marked = self.paragraphs.iter_mut().take(last + 1).skip(*which.start()).skip_while(|p| !written(p));
         marked.for_each(|p| p.original = true);
     }
 

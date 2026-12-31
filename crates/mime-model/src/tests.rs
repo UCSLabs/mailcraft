@@ -275,7 +275,7 @@ fn message() -> impl Strategy<Value = Message> {
             sign_with: None,
             unsigned_at_send: false,
             signature: Some(Box::new(mailcraft_model::KeptSignature { html: "<p>not carried</p>".into(), at: 3 })),
-            quoted_at: Some(Box::new(mailcraft_model::QuotedAt { line: 2, first: 7 })),
+            quoted_at: Some(Box::new(mailcraft_model::QuotedAt { line: 2, first: 7, below: 1 })),
             encrypt: None,
             encrypt_with: None,
             blind_copies: Vec::new(),

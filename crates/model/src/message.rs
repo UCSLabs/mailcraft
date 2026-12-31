@@ -336,7 +336,7 @@ pub struct KeptSignature {
     pub at: usize,
 }
 
-/// Where the original quoted in the text of a draft starts ([`Message::quoted_at`]). A mailbox file
+/// Where the original quoted in the text of a draft is ([`Message::quoted_at`]). A mailbox file
 /// or a server can have changed the text since: it holds only while the line there is the one it was.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -345,6 +345,8 @@ pub struct QuotedAt {
     pub line: usize,
     /// A fingerprint of its first line, by which it is known again (never the words themselves).
     pub first: u64,
+    /// How many lines of it stand below that one: what the owner wrote under it isn't the original's.
+    pub below: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

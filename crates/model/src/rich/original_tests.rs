@@ -11,7 +11,7 @@ const HEADING: usize = 8;
 
 fn body() -> RichBody {
     let mut text = RichText::from_plain(TEXT);
-    text.mark_original(2);
+    text.mark_original(2..=usize::MAX);
     RichBody::new(text)
 }
 
@@ -26,11 +26,14 @@ const START: &str = "Hi|Bye||>Heading|>From: Kit|>Words|";
 fn only_the_original_is_marked_without_the_blank_lines_round_it() {
     assert_eq!(shown(&body()), START);
     let mut blank = RichText::from_plain("\n\n");
-    blank.mark_original(0);
+    blank.mark_original(0..=usize::MAX);
     assert!(blank.paragraphs().iter().all(|p| !p.original));
     let mut short = RichText::from_plain(TEXT);
-    short.mark_original(usize::MAX);
+    short.mark_original(usize::MAX..=usize::MAX);
     assert!(short.paragraphs().iter().all(|p| !p.original));
+    // Up to a line of it: what is below that isn't.
+    short.mark_original(2..=4);
+    assert_eq!(shown(&RichBody::new(short)), "Hi|Bye||>Heading|>From: Kit|Words|");
 }
 
 #[test]

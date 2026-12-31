@@ -336,3 +336,101 @@ fn a_reopened_draft_saved_without_a_signature_stays_without_one() {
     there_and_back(&mut s, a, none);
     assert_eq!(body(&s), was);
 }
+
+/// A reply with an HTML signature, changed by `edit` while it had none, then saved, closed and opened again
+/// when `reopened`: its text once its From went to the account without a signature and back.
+fn after(format: &str, reopened: bool, edit: impl Fn(&mut Session)) -> String {
+    let (mut s, a, none, m) = session(true);
+    run(&mut s, "mail.reply", json!({"id": m}));
+    run(&mut s, format, json!({}));
+    // (Without the signature, which would stand between the owner's text and the original.)
+    run(&mut s, "compose.set", json!({"account": none, "from": ""}));
+    edit(&mut s);
+    run(&mut s, "compose.set", json!({"account": a, "from": ""}));
+    if reopened {
+        let id = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+        run(&mut s, "compose.close", json!({}));
+        run(&mut s, "mail.editDraft", json!({"id": id}));
+    }
+    there_and_back(&mut s, a, none);
+    body(&s)
+}
+
+const HEADING: &str = "-----Original Message-----";
+
+fn at(s: &Session, what: &str) -> usize {
+    let text = body(s);
+    text[..text.find(what).unwrap()].chars().count()
+}
+
+/// Its text with nothing after its last word and no blank line said twice.
+fn lines(text: &str) -> Vec<&str> {
+    text.lines().map(str::trim).filter(|l| !l.is_empty()).collect()
+}
+
+/// `edit`, whether the draft was closed in between or not: the signature stands before `below`.
+fn the_same_reopened(below: Option<&str>, edit: impl Fn(&mut Session)) {
+    for format in ["compose.formatHtml", "compose.formatPlain"] {
+        let (open, reopened) = (after(format, false, &edit), after(format, true, &edit));
+        assert_eq!(lines(&reopened), lines(&open), "{format}");
+        let lines = lines(&reopened);
+        let sig = lines.iter().position(|l| *l == SIG).unwrap();
+        assert_eq!(lines.get(sig + 1).copied(), below, "{format} {lines:?}");
+    }
+}
+
+/// The owner's line that kept the original's mark isn't what is saved as its start.
+#[test]
+fn a_reopened_draft_whose_heading_was_joined_and_cut_apart() {
+    the_same_reopened(Some(HEADING), |s| {
+        run(s, "compose.type", json!({"text": "Hi"}));
+        let heading = at(s, HEADING);
+        let from = at(s, "Hi") + 2;
+        run(s, "compose.delete", json!({"from": from, "to": heading}));
+        run(s, "compose.select", json!({"from": from}));
+        run(s, "compose.type", json!({"text": "\n"}));
+    });
+}
+
+#[test]
+fn a_reopened_draft_whose_heading_was_emptied() {
+    the_same_reopened(Some("From: Kit <kit@example.org>"), |s| {
+        let heading = at(s, HEADING);
+        run(s, "compose.delete", json!({"from": heading, "to": heading + HEADING.len()}));
+    });
+}
+
+#[test]
+fn a_reopened_draft_whose_heading_has_a_manual_line_break() {
+    the_same_reopened(Some("-----Original"), |s| {
+        let gap = at(s, HEADING) + "-----Original".len();
+        run(s, "compose.delete", json!({"from": gap, "to": gap + 1}));
+        run(s, "compose.select", json!({"from": gap}));
+        run(s, "compose.type", json!({"text": "\u{2028}"}));
+    });
+}
+
+/// What the owner wrote below the original stays theirs: with the original gone, the signature
+/// goes under it.
+#[test]
+fn a_reopened_draft_with_words_below_the_original() {
+    for format in ["compose.formatHtml", "compose.formatPlain"] {
+        for reopened in [false, true] {
+            let (mut s, a, none, m) = session(true);
+            run(&mut s, "mail.reply", json!({"id": m}));
+            run(&mut s, format, json!({}));
+            let end = at(&s, "Last line") + "Last line".len();
+            run(&mut s, "compose.select", json!({"from": end}));
+            run(&mut s, "compose.type", json!({"text": "\nPS mine"}));
+            if reopened {
+                let id = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+                run(&mut s, "compose.close", json!({}));
+                run(&mut s, "mail.editDraft", json!({"id": id}));
+            }
+            let (from, to) = (at(&s, HEADING), at(&s, "PS mine"));
+            run(&mut s, "compose.delete", json!({"from": from, "to": to}));
+            there_and_back(&mut s, a, none);
+            assert_eq!(lines(&body(&s)), ["PS mine", SIG], "{format} {reopened}");
+        }
+    }
+}
