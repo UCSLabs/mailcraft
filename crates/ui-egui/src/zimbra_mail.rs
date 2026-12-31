@@ -55,6 +55,8 @@ pub struct ZimbraFetchJob {
     pub request: ZimbraFetchRequest,
     pub secret: Secret,
     pub trusted: Option<(Secret, String)>,
+    /// Where a trusted-device token the fetch's sign-in brought is put, to keep for the runs after.
+    pub trust: TrustSlot,
     pub cancel: Arc<AtomicBool>,
 }
 
@@ -86,7 +88,7 @@ pub(crate) fn trust_of(kept: &str) -> Option<(Secret, String)> {
 /// Whether a trusted-device token the sign-in of `before` brought is kept for the account as
 /// `after`: the same sign-in still, whose trusted device is kept under the same name. A server
 /// or user name changed meanwhile is not given it.
-fn trust_is_its_own(before: &mailcraft_model::Account, after: &mailcraft_model::Account) -> bool {
+pub(crate) fn trust_is_its_own(before: &mailcraft_model::Account, after: &mailcraft_model::Account) -> bool {
     mailcraft_host::job_sign_in::same_sign_in_identity(before, after)
         && mailcraft_host::secrets::secret_key("trust", before) == mailcraft_host::secrets::secret_key("trust", after)
 }
