@@ -981,6 +981,11 @@ pub struct Paragraph {
     /// swapped when the From account changes.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub signature: bool,
+    /// Part of the original that a reply or forward quotes in its text (#2872): the first one is
+    /// where the original starts, whatever the owner has copied or edited. Text that is typed or
+    /// pasted in as paragraphs of its own is never part of it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub original: bool,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -997,7 +1002,7 @@ fn is_left(a: &Align) -> bool {
 
 impl Paragraph {
     pub fn new(runs: Vec<Run>, list: ListKind) -> Paragraph {
-        let mut p = Paragraph { runs, list, level: 0, align: Align::Left, signature: false };
+        let mut p = Paragraph { runs, list, level: 0, align: Align::Left, signature: false, original: false };
         p.normalize();
         p
     }
@@ -1036,7 +1041,7 @@ impl Paragraph {
 
     /// An empty paragraph of the same kind.
     fn same_kind(&self) -> Paragraph {
-        Paragraph { runs: Vec::new(), list: self.list, level: self.level, align: self.align, signature: self.signature }
+        Paragraph { runs: Vec::new(), list: self.list, level: self.level, align: self.align, signature: self.signature, original: self.original }
     }
 
     /// Drop empty runs and join neighbours that look the same.
@@ -1080,7 +1085,7 @@ impl Paragraph {
     fn split_off(&mut self, offset: usize) -> Paragraph {
         let i = self.split_at(offset);
         let tail = if i < self.runs.len() { self.runs.split_off(i) } else { Vec::new() };
-        Paragraph { runs: tail, list: self.list, level: self.level, align: self.align, signature: self.signature }
+        Paragraph { runs: tail, ..self.same_kind() }
     }
 
     /// [`RichText::typing_style_at`], its link still in it.
@@ -1258,7 +1263,8 @@ impl RichText {
         'all: for p in paragraphs {
             let level = p.level.min(MAX_LEVEL);
             let align = if p.list == ListKind::None { p.align } else { Align::Left };
-            let mut cur = Paragraph { runs: Vec::new(), list: p.list, level, align, signature: p.signature };
+            let kind = Paragraph { runs: Vec::new(), list: p.list, level, align, signature: p.signature, original: p.original };
+            let mut cur = kind.clone();
             for run in p.runs {
                 let style = run.style.clean();
                 if let Some(table) = run.table {
@@ -1287,7 +1293,7 @@ impl RichText {
                 for (i, line) in lines(&run.text).into_iter().enumerate() {
                     if i > 0 {
                         cur.normalize();
-                        out.push(std::mem::replace(&mut cur, Paragraph { runs: Vec::new(), list: p.list, level, align, signature: p.signature }));
+                        out.push(std::mem::replace(&mut cur, kind.clone()));
                         budget = budget.saturating_sub(1);
                         if out.len() >= MAX_PARAGRAPHS || budget == 0 {
                             break 'all;
@@ -1427,7 +1433,7 @@ impl RichText {
     /// The signature put in it, as a document of its own; `None` when there is none.
     pub fn signature(&self) -> Option<RichText> {
         let (a, b) = self.signature_paragraphs()?;
-        let paragraphs = self.paragraphs.get(a..=b)?.iter().map(|p| Paragraph { signature: false, ..p.clone() }).collect();
+        let paragraphs = self.paragraphs.get(a..=b)?.iter().map(|p| Paragraph { signature: false, original: false, ..p.clone() }).collect();
         Some(RichText::from_paragraphs(paragraphs))
     }
 
@@ -1441,7 +1447,7 @@ impl RichText {
     /// Put `sig` in as the signature: in place of the one there, else as paragraphs of their own
     /// at `at` (the paragraph there is cut; an empty rest of the last paragraph is left out).
     pub fn put_signature(&mut self, sig: &RichText, at: usize) -> Result<(), ModelError> {
-        let marked: Vec<Paragraph> = sig.paragraphs.iter().map(|p| Paragraph { signature: true, ..p.clone() }).collect();
+        let marked: Vec<Paragraph> = sig.paragraphs.iter().map(|p| Paragraph { signature: true, original: false, ..p.clone() }).collect();
         let too_much = || ModelError::Invalid("the message can't hold that much text".into());
         let combined = self.storage_len().saturating_add(sig.storage_len());
         let lines = self.paragraphs.len().saturating_add(marked.len());
@@ -1470,6 +1476,15 @@ impl RichText {
         }
         self.paragraphs.splice(pi + 1..pi + 1, new);
         Ok(())
+    }
+
+    /// Mark the paragraphs from the one numbered `from` on as the original quoted in the text
+    /// ([`Paragraph::original`]), without the blank ones round them.
+    pub fn mark_original(&mut self, from: usize) {
+        let written = |p: &Paragraph| p.chars() > 0;
+        let Some(last) = self.paragraphs.iter().rposition(written) else { return };
+        let marked = self.paragraphs.iter_mut().take(last + 1).skip(from).skip_while(|p| !written(p));
+        marked.for_each(|p| p.original = true);
     }
 
     /// Take the signature out, if there is one.
@@ -1723,7 +1738,8 @@ impl RichText {
     /// item; if it isn't and that paragraph is no list item, its alignment if it isn't left, and
     /// its indent if it is indented and that paragraph is empty); the others that are left take
     /// that paragraph's alignment, as typed lines do; its last is followed by the rest of that
-    /// one, which so takes the last one's kind and alignment. The position after it.
+    /// one, which so takes the last one's kind and alignment. What goes in is never part of the
+    /// original quoted there ([`Paragraph::original`]), whatever it was cut from. The position after it.
     pub fn insert_rich(&mut self, at: usize, fragment: &RichText) -> Result<usize, ModelError> {
         let (pi, off) = self.locate(at)?;
         let added = fragment.len();
@@ -1760,10 +1776,11 @@ impl RichText {
             Some((last, middle)) => {
                 target.normalize();
                 let mut last = last.clone();
+                (target.original, last.original) = split_mark(tail.original, off > 0, !tail.is_empty());
                 last.runs.append(&mut tail.runs);
                 last.normalize();
                 let at_index = pi + 1;
-                let mut new: Vec<Paragraph> = middle.to_vec();
+                let mut new: Vec<Paragraph> = middle.iter().map(|p| Paragraph { original: false, ..p.clone() }).collect();
                 new.push(last);
                 self.paragraphs.splice(at_index..at_index, new);
             }
@@ -1772,7 +1789,8 @@ impl RichText {
     }
 
     /// Put another document's paragraphs after the last one, as paragraphs of their own: none
-    /// joins the paragraph there, and none is part of a signature. Nothing when it has none.
+    /// joins the paragraph there, and none is part of a signature (an original quoted there stays
+    /// marked as one: a paste goes through [`RichText::insert_rich`]). Nothing when it has none.
     pub fn append(&mut self, fragment: &RichText) -> Result<(), ModelError> {
         if self.storage_len().saturating_add(fragment.storage_len()).saturating_add(1) > MAX_CHARS
             || self.paragraphs.len().saturating_add(fragment.paragraphs.len()) > MAX_PARAGRAPHS
@@ -1793,7 +1811,7 @@ impl RichText {
     }
 
     /// Remove `[from, to)`; a paragraph break inside it joins the paragraphs on either side
-    /// (the first one's kind stays).
+    /// (the first one's kind stays; the mark of an original goes with its text).
     pub fn delete(&mut self, from: usize, to: usize) -> Result<(), ModelError> {
         let (from, to) = self.span(from, to)?;
         if from == to {
@@ -1816,8 +1834,10 @@ impl RichText {
             Some(p) => p.split_off(ob),
             None => return Ok(()),
         };
+        let follows = self.paragraphs.get(pb + 1).is_some_and(|p| p.original);
         if let Some(p) = self.paragraphs.get_mut(pa) {
             p.split_off(oa);
+            p.original = joined_mark((p.original, oa > 0), (tail.original, !tail.is_empty()), follows);
             p.runs.extend(tail.runs);
             p.normalize();
         }
@@ -1968,10 +1988,11 @@ impl RichText {
             }
         }
         let run_at = |i: usize| source.get(i).copied().flatten();
-        let mut kinds = self.paragraphs.iter().map(Paragraph::same_kind);
+        let mut kinds = self.paragraphs.iter().map(Paragraph::same_kind).peekable();
         let mut cur = kinds.next().unwrap_or_default();
         let mut out = Vec::with_capacity(self.paragraphs.len());
         let (mut at, mut typed) = (0, false);
+        let heading = self.paragraphs.iter().position(|p| p.original);
         for (was, now) in edits.iter().cloned().chain([(old.len()..old.len(), 0..0)]) {
             let mut last: Option<&Run> = None;
             for i in at..was.start {
@@ -1987,6 +2008,22 @@ impl RichText {
                 }
                 last = Some(run);
             }
+            // The paragraphs a break that goes joins, before what is new goes in.
+            let head = !cur.runs.is_empty();
+            let row = self.paragraphs.len().saturating_sub(kinds.len() + 1);
+            let mut joined = None;
+            for _ in was.clone().filter(|i| run_at(*i).is_none()) {
+                joined = kinds.next();
+            }
+            let tail = run_at(was.end).is_some();
+            let stays = joined.as_ref().map_or(cur.original, |p| p.original) && tail;
+            let follows = kinds.peek().is_some_and(|p| p.original);
+            // How many of the paragraphs the change is in, from the one the original starts with on.
+            let below = self.paragraphs.len().saturating_sub(kinds.len());
+            let replaced = heading.filter(|f| *f < below && (*f > row || (*f == row && !head))).map(|f| (f, below - f));
+            if let Some(end) = joined {
+                cur.original = joined_mark((cur.original, head), (end.original, tail), follows);
+            }
             if let Some(text) = new.get(now).filter(|t| !t.is_empty()) {
                 // (As [`RichText::style_at`]: of the character before it, or of its paragraph's first.)
                 let mut style = was.start.checked_sub(1).and_then(run_at).or_else(|| run_at(was.start)).map(|r| r.style.clone()).unwrap_or_default();
@@ -1997,17 +2034,32 @@ impl RichText {
                 style.link = None;
                 // (What alone is over the caps is cut to them.)
                 let text = Paragraph::new(vec![Run::new(text.iter().collect::<String>(), style)], ListKind::None);
-                for (n, line) in RichText::from_paragraphs(vec![text]).paragraphs.into_iter().enumerate() {
+                let lines = RichText::from_paragraphs(vec![text]).paragraphs;
+                let (first, last) = split_mark(cur.original, head, tail);
+                let end = lines.len().saturating_sub(1);
+                // Where the original starts in what is new, when its first line is what changed: at
+                // that line as it was, else as many lines from the end as it was before.
+                let starts = replaced.filter(|_| end > 0).map(|(f, rows)| {
+                    let same_place = lines.len().saturating_sub(rows);
+                    let was = self.paragraphs.get(f).map(Paragraph::text).filter(|t| !t.is_empty() && !(stays && rows == 1));
+                    let as_it_was = was.and_then(|was| {
+                        let same = lines.iter().enumerate().filter(|(_, line)| line.text() == was);
+                        same.map(|(i, _)| i).min_by_key(|i| i.abs_diff(same_place))
+                    });
+                    as_it_was.or_else(|| (stays || follows).then_some(same_place)).unwrap_or(usize::MAX)
+                });
+                for (n, line) in lines.into_iter().enumerate() {
                     if n > 0 {
-                        let next = Paragraph { signature: false, ..cur.same_kind() };
+                        if n == 1 {
+                            cur.original = starts.map_or(first, |s| s == 0);
+                        }
+                        let original = starts.map_or(n == end && last, |s| n >= s);
+                        let next = Paragraph { signature: false, original, ..cur.same_kind() };
                         out.push(std::mem::replace(&mut cur, next));
                     }
                     cur.runs.extend(line.runs);
                 }
                 typed = true;
-            }
-            for _ in was.clone().filter(|i| run_at(*i).is_none()) {
-                kinds.next();
             }
             at = was.end;
         }
@@ -2019,6 +2071,20 @@ impl RichText {
         }
         Ok(next)
     }
+}
+
+/// Whether the paragraph a join leaves is part of the original ([`Paragraph::original`]): `first`
+/// and `last` are the paragraphs it joins, each with whether it is and whether text of it is left.
+/// Of an original with no text left on either side, it is while more of that original `follows`.
+fn joined_mark(first: (bool, bool), last: (bool, bool), follows: bool) -> bool {
+    (last.0 && last.1) || (first.0 && (first.1 || (!last.1 && follows)))
+}
+
+/// Which side of a break put in a paragraph is part of the original, when the paragraph is one
+/// (`original`): that with its text. `head` and `tail` say whether there is text before and after
+/// the break; a line put in above the original or below it is the owner's.
+fn split_mark(original: bool, head: bool, tail: bool) -> (bool, bool) {
+    (original && (head || !tail), original && tail)
 }
 
 /// How many `\n` each prefix of `chars` holds. Index `i` is the count in `chars[..i]`.
@@ -2084,6 +2150,8 @@ pub fn numbers(paragraphs: &[Paragraph]) -> Vec<u32> {
 mod align_tests;
 #[cfg(test)]
 mod auto_link_tests;
+#[cfg(test)]
+mod original_tests;
 #[cfg(test)]
 mod picture_link_tests;
 #[cfg(test)]

@@ -196,11 +196,11 @@ pub fn cancel_send(s: &mut Session, id: Id) -> Result<(), CmdError> {
     }
     let drafts = s.mailbox.folder_of_kind(m.account, FolderKind::Drafts).ok_or_else(|| fail("this account has no Drafts folder"))?;
     // (Kept through the move: only what leaves the Outbox some other way has no more use for it.)
-    let signature = m.signature;
+    let (signature, quoted_at) = (m.signature, m.quoted_at);
     s.mailbox.move_message(id, drafts)?;
     let now = s.now();
     let m = s.mailbox.message_mut(id)?;
-    m.signature = signature;
+    (m.signature, m.quoted_at) = (signature, quoted_at);
     // No time stays on the draft (it can be given one again), and it is dated now.
     m.draft = true;
     // Written again it is an ordinary message, whose text is the emoji (#1544).

@@ -7,12 +7,12 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use mailcraft_mime_model::rich::{Img, to_html_with};
-use mailcraft_model::rich::{Paragraph, RichText};
+use mailcraft_model::rich::{LINE_BREAK, Paragraph, RichText};
 use mailcraft_model::signature::Picture;
 use mailcraft_model::sync::{DirectoryKind, DirectoryPerson, DraftKind, DraftOf, DraftState, MAX_CHECK_NAMES, MAX_RESOLVE_PEOPLE, ServerDraft};
 use mailcraft_model::{
     AccountKind, Address, Answers, Attachment, Body, FlagStatus, FolderKind, FollowUp, Id, Importance, KeptSignature, MAX_FOLLOW_UP_AHEAD, Message,
-    NOT_DOWNLOADED, NOT_DOWNLOADED_NOTE, RichBody, Signature, format_list, is_valid_email,
+    NOT_DOWNLOADED, NOT_DOWNLOADED_NOTE, QuotedAt, RichBody, Signature, format_list, is_valid_email,
 };
 use serde_json::{Value, json};
 
@@ -324,12 +324,51 @@ pub(super) fn original_lines(text: &RichText) -> std::sync::Arc<[String]> {
     lines.get(from..to).unwrap_or_default().iter().map(Paragraph::text).collect()
 }
 
+/// Where the original quoted in `text` starts, to be kept with a draft.
+fn quoted_at(text: &RichText) -> Option<Box<QuotedAt>> {
+    let at = text.paragraphs().iter().position(|p| p.original)?;
+    let first = text.paragraphs().get(at).filter(|p| p.chars() > 0)?;
+    let above = text.paragraphs().iter().take(at).filter(|p| !p.signature);
+    Some(Box::new(QuotedAt { line: above.map(lines_in).sum(), first: line_mark(first) }))
+}
+
+/// What a line is known again by, whatever its formatting: the same in every version.
+fn line_mark(p: &Paragraph) -> u64 {
+    mailcraft_model::signature::text_hash(&RichText::from_plain(p.text().trim()))
+}
+
+/// How many lines a paragraph is: one more than its manual line breaks.
+fn lines_in(p: &Paragraph) -> usize {
+    1 + p.runs.iter().map(|r| r.text.matches(LINE_BREAK).count()).sum::<usize>()
+}
+
+/// Mark the original in `text`, that of a draft opened again, where `at` says it starts; nowhere
+/// when the line there isn't the one it was (a server or a mailbox file can say anything).
+fn mark_quoted(text: &mut RichText, at: &QuotedAt) {
+    let mut line = 0usize;
+    let found = text.paragraphs().iter().enumerate().filter(|(_, p)| !p.signature).find_map(|(i, p)| {
+        let here = line;
+        line = line.saturating_add(lines_in(p));
+        (here >= at.line).then_some((here, i, p))
+    });
+    if let Some((here, i, p)) = found
+        && here == at.line
+        && p.chars() > 0
+        && line_mark(p) == at.first
+    {
+        text.mark_original(i);
+    }
+}
+
 /// Put `sig` in a message that has none because its account had none, where a message started
 /// with it has it: after the owner's text with a blank line above it, and in a reply or forward
 /// started with its original quoted in the text, above that original.
 fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> {
     let paragraphs = c.body.text().paragraphs();
+    // Where the original starts, by its mark ([`Paragraph::original`]).
+    let marked = paragraphs.iter().position(|p| p.original);
     let start_of = |i: usize| paragraphs.iter().take(i).map(|p| p.chars() + 1).sum::<usize>();
+    // (Without a mark, as in a message being written that was stored before there was one:)
     // The opening line of the original quoted in the text, told by the From line under it: one
     // the owner wrote or pasted above it is their text. Anywhere else (a new message, a reply
     // started without its original, a forward as an attachment) there is none.
@@ -339,13 +378,14 @@ fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> 
         |from_line: &str| paragraphs.windows(2).position(|w| matches!(w, [line, next] if opens(line) && next.text().trim() == from_line.trim()));
     // The original as it went in, when it is still so: the owner may have copied its first lines
     // into their text, and it may quote a message with the same ones itself.
-    let whole = c
-        .original_lines
-        .as_deref()
-        .filter(|lines| !lines.is_empty())
-        .and_then(|lines| paragraphs.windows(lines.len()).rposition(|w| w.iter().zip(lines).all(|(p, line)| p.text() == *line)));
+    // (Preferred to the mark's own start: the owner's line above it takes the mark on when the two are
+    // joined, and keeps it when they are cut apart again. A copy in the owner's text has no mark.)
+    let whole = c.original_lines.as_deref().filter(|lines| !lines.is_empty()).and_then(|lines| {
+        let same = |w: &[Paragraph]| w.iter().zip(lines).all(|(p, line)| p.text() == *line);
+        paragraphs.windows(lines.len()).rposition(|w| same(w) && (marked.is_none() || w.first().is_some_and(|p| p.original)))
+    });
     // (While the message carries its original, as when Edit Original was undone, none is in the text.)
-    let heading = whole.or_else(|| c.original_in_text.as_deref().and_then(by_from_line)).filter(|_| c.quote.is_none());
+    let heading = whole.or(marked).or_else(|| c.original_in_text.as_deref().and_then(by_from_line)).filter(|_| c.quote.is_none());
     // A blank line above the signature, and one between it and the original: the blank line the
     // original starts with is cut in two (put back when the owner took it away).
     enum Place {
@@ -1171,7 +1211,12 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         original_in_text,
         ..Default::default()
     };
-    c.original_lines = c.original_in_text.is_some().then(|| original_lines(c.body.text()));
+    if c.original_in_text.is_some() {
+        let mut text = c.body.text().clone();
+        text.mark_original(0);
+        c.original_lines = Some(original_lines(&text));
+        c.body = RichBody::new(text);
+    }
     if let Some(sig) = &sig {
         start_with(&mut c, sig, 1)?;
     }
@@ -2107,7 +2152,7 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
         },
     );
     // A draft written in HTML opens in rich text, reduced to what can be written here.
-    let (body, signature) = match rich {
+    let (mut body, signature) = match rich {
         Some(rich) => (rich, signature),
         None => {
             let text = m.body.text.as_str();
@@ -2117,6 +2162,10 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
             }
         }
     };
+    // (An original in HTML is carried below the text, not in it.)
+    if let Some(at) = m.quoted_at.as_deref().filter(|_| quote.is_none()) {
+        mark_quoted(&mut body, at);
+    }
     Ok(Compose {
         account: m.account,
         // From the sender address it was from, while the account still has it (#797).
@@ -2819,6 +2868,7 @@ fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -
     let always_cc = cc.iter().filter(|a| added(a)).cloned().collect();
     Ok(Message {
         signature,
+        quoted_at: quoted_at(c.body.text()).filter(|_| c.quote.is_none()),
         account: account.id,
         in_reply_to: c.in_reply_to.clone(),
         references: c.references.clone(),
@@ -3192,7 +3242,7 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     // has nowhere to send it, so it is filed as sent (and delivered to local accounts it names).
     let queued = account.kind.sends_mail();
     if !queued {
-        m.signature = None;
+        m.forget_writing();
     }
     // Unsigned, with Sign left to the account's setting: it goes so, though Always is turned on
     // before it goes (#2168). (One to be signed carries its key already; Sign stays the owner's.)

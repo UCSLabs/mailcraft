@@ -471,7 +471,7 @@ pub(crate) fn seal_draft(s: &Session, m: &mut Message) -> Result<(), String> {
                 m.attachments.clear();
                 m.hidden_text.clear();
                 m.kept = None;
-                m.signature = None;
+                m.forget_writing();
                 m.sealed_draft = true;
                 return Ok(());
             }

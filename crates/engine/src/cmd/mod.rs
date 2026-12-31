@@ -302,6 +302,8 @@ mod senders_tests;
 pub mod shared;
 pub mod signature;
 #[cfg(test)]
+mod signature_place_tests;
+#[cfg(test)]
 mod signature_tests;
 pub mod signing;
 #[cfg(test)]

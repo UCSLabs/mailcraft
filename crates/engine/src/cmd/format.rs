@@ -635,7 +635,7 @@ fn autolink_rich(text: RichText) -> RichText {
                 runs.extend_from_slice(stretch);
             }
         }
-        paragraphs.push(Paragraph { runs, list: p.list, level: p.level, align: p.align, signature: p.signature });
+        paragraphs.push(Paragraph { runs, list: p.list, level: p.level, align: p.align, signature: p.signature, original: p.original });
     }
     RichText::from_paragraphs(paragraphs)
 }

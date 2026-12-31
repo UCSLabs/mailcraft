@@ -1,0 +1,338 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Where a signature put back by a change of From goes in a reply or forward with its original
+//! quoted in the text (#2872). Invented people.
+
+use mailcraft_model::{FolderKind, Id, Mailbox, Message, QuotedAt};
+use serde_json::{Value, json};
+
+use crate::{Compose, Session};
+
+const SIG: &str = "Avery Quinn";
+
+fn run(s: &mut Session, id: &str, params: Value) -> Value {
+    s.run(id, &params).unwrap_or_else(|e| panic!("{id} {params}: {e}"))
+}
+
+fn marks(s: &Session) -> usize {
+    s.compose.as_ref().unwrap().body.text().paragraphs().iter().filter(|p| p.original).count()
+}
+
+fn body(s: &Session) -> String {
+    s.compose.as_ref().unwrap().body.plain()
+}
+
+/// An account with a signature (in HTML when `html`), one without, and a plain-text message in the
+/// first one's Inbox.
+fn session(html: bool) -> (Session, Id, Id, Id) {
+    let mut s = Session::at(Mailbox::with_local_account("", ""), 1_800_000_000, 0);
+    let (incoming, outgoing) = (json!({"host": "imap.example.org"}), json!({"host": "smtp.example.org", "port": 587, "security": "starttls"}));
+    let mut add = |name: &str| {
+        let account = json!({"email": format!("{name}@example.org"), "name": name, "incoming": incoming, "outgoing": outgoing});
+        run(&mut s, "account.add", account)["id"].as_u64().unwrap()
+    };
+    let (a, none) = (add("ada"), add("bo"));
+    run(&mut s, "signature.set", json!({"name": "Mine", "text": SIG}));
+    if html {
+        run(&mut s, "signature.html", json!({"name": "Mine", "html": format!("<p><b>{SIG}</b></p>")}));
+    }
+    run(&mut s, "signature.defaults", json!({"account": a, "new": "Mine", "reply": "Mine"}));
+    run(&mut s, "signature.defaults", json!({"account": none, "new": "", "reply": ""}));
+    let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
+    let m = s
+        .mailbox
+        .add_message(Message {
+            account: a,
+            folder: inbox,
+            from: mailcraft_model::Address::new("Kit", "kit@example.org"),
+            subject: "Plan".into(),
+            body: mailcraft_model::Body { text: "First line\nLast line".into(), html: None },
+            ..Default::default()
+        })
+        .unwrap();
+    (s, a, none, m)
+}
+
+/// From goes to the account without a signature, then to the one with one.
+fn there_and_back(s: &mut Session, a: Id, none: Id) {
+    run(s, "compose.set", json!({"account": none, "from": ""}));
+    run(s, "compose.set", json!({"account": a, "from": ""}));
+}
+
+/// The reply as it stands after `change` was made to its text and its From went to the account
+/// without a signature and back.
+fn put_back(change: impl Fn(&str) -> String) -> String {
+    let (mut s, a, none, m) = session(false);
+    run(&mut s, "signature.defaults", json!({"account": a, "reply": ""}));
+    run(&mut s, "mail.reply", json!({"id": m}));
+    let text = change(&body(&s));
+    run(&mut s, "compose.set", json!({"body": text}));
+    run(&mut s, "signature.defaults", json!({"account": a, "reply": "Mine"}));
+    there_and_back(&mut s, a, none);
+    body(&s)
+}
+
+const COPY: &str = "Hi\n\n-----Original Message-----\nFrom: Kit <kit@example.org>\nmy text";
+
+#[test]
+fn a_copy_of_the_heading_above_an_untouched_original() {
+    let out = put_back(|b| format!("{COPY}{b}"));
+    assert!(out.starts_with(&format!("{COPY}\n\n{SIG}\n\n-----Original")), "{out:?}");
+}
+
+#[test]
+fn a_copy_of_the_heading_above_an_original_edited_further_down() {
+    let out = put_back(|b| format!("{COPY}{}", b.replace("Last line", "")));
+    assert!(out.starts_with(&format!("{COPY}\n\n{SIG}\n\n-----Original")), "{out:?}");
+}
+
+#[test]
+fn an_original_with_its_from_line_edited() {
+    let out = put_back(|b| format!("Hi{}", b.replace("From: Kit <kit@example.org>", "From: Kit")));
+    assert!(out.starts_with(&format!("Hi\n\n{SIG}\n\n-----Original")), "{out:?}");
+}
+
+#[test]
+fn an_original_whose_heading_is_edited_or_joined_with_the_owners_words() {
+    let out = put_back(|b| format!("Hi{}", b.replace("-----Original Message-----", "Kit wrote")));
+    assert!(out.starts_with(&format!("Hi\n\n{SIG}\n\nKit wrote\nFrom: ")), "{out:?}");
+    // The owner's words now stand on the original's own line.
+    let out = put_back(|b| format!("Hi\nBye{}", b.trim_start()));
+    assert!(out.starts_with(&format!("Hi\n\n{SIG}\n\nBye-----Original")), "{out:?}");
+}
+
+/// Joined and cut apart again, the owner's line above an untouched original is not taken for it.
+#[test]
+fn a_heading_joined_and_cut_apart_again() {
+    let (mut s, a, none, m) = session(false);
+    run(&mut s, "signature.defaults", json!({"account": a, "reply": ""}));
+    run(&mut s, "mail.reply", json!({"id": m}));
+    let started = body(&s);
+    run(&mut s, "compose.type", json!({"text": "Hi"}));
+    run(&mut s, "compose.delete", json!({"from": 2, "to": 4}));
+    assert!(body(&s).starts_with("Hi-----Original"), "{:?}", body(&s));
+    run(&mut s, "compose.select", json!({"from": 2}));
+    run(&mut s, "compose.type", json!({"text": "\n"}));
+    run(&mut s, "signature.defaults", json!({"account": a, "reply": "Mine"}));
+    there_and_back(&mut s, a, none);
+    assert_eq!(body(&s), format!("Hi\n\n{SIG}{started}"));
+}
+
+/// A copy of the original pasted into another message is the owner's text there.
+#[test]
+fn a_copied_original_pasted_into_another_message_is_no_original() {
+    for format in ["compose.formatPlain", "compose.formatHtml"] {
+        let (mut s, a, none, m) = session(false);
+        run(&mut s, "mail.reply", json!({"id": m}));
+        run(&mut s, format, json!({}));
+        assert!(marks(&s) > 3);
+        let end = s.compose.as_ref().unwrap().body.text().len();
+        let copied = run(&mut s, "edit.copy", json!({"from": 0, "to": end}));
+        assert!(!copied.to_string().contains("\"original"), "{copied}");
+        run(&mut s, "compose.discard", json!({}));
+        run(&mut s, "mail.new", json!({"account": none}));
+        run(&mut s, format, json!({}));
+        run(&mut s, "edit.paste", json!({"html": copied["html"], "text": copied["text"]}));
+        assert!(body(&s).contains("-----Original Message-----") && marks(&s) == 0, "{format}");
+        run(&mut s, "compose.set", json!({"account": a, "from": ""}));
+        assert!(body(&s).trim_end().ends_with(&format!("Last line\n\n{SIG}")), "{format}: {:?}", body(&s));
+    }
+}
+
+/// Undo and redo take the marks with the text.
+#[test]
+fn undo_and_redo_keep_the_place() {
+    let (mut s, a, none, m) = session(false);
+    run(&mut s, "signature.defaults", json!({"account": a, "reply": ""}));
+    run(&mut s, "mail.reply", json!({"id": m}));
+    let (started, marked) = (body(&s), marks(&s));
+    run(&mut s, "compose.set", json!({"body": "Gone"}));
+    assert_eq!(marks(&s), 0);
+    run(&mut s, "compose.undo", json!({}));
+    assert_eq!((body(&s), marks(&s)), (started.clone(), marked));
+    run(&mut s, "compose.redo", json!({}));
+    assert_eq!((body(&s).as_str(), marks(&s)), ("Gone", 0));
+    run(&mut s, "compose.undo", json!({}));
+    let edited = started.replace("From: Kit <kit@example.org>", "From: Kit");
+    run(&mut s, "compose.set", json!({"body": edited}));
+    run(&mut s, "signature.defaults", json!({"account": a, "reply": "Mine"}));
+    there_and_back(&mut s, a, none);
+    assert_eq!(body(&s), format!("\n\n{SIG}{edited}"));
+}
+
+/// A message being written without marks (stored before there were any) has its original found by
+/// its opening line and the From line under it.
+#[test]
+fn without_a_mark_the_original_is_found_by_its_text() {
+    let (mut s, a, none, m) = session(false);
+    run(&mut s, "signature.defaults", json!({"account": a, "reply": ""}));
+    run(&mut s, "mail.reply", json!({"id": m}));
+    let started = body(&s);
+    let mut old = serde_json::to_value(s.compose.as_ref().unwrap()).unwrap();
+    old["body"] = json!(started);
+    s.compose = Some(serde_json::from_value::<Compose>(old).unwrap());
+    assert_eq!(marks(&s), 0);
+    run(&mut s, "signature.defaults", json!({"account": a, "reply": "Mine"}));
+    there_and_back(&mut s, a, none);
+    assert_eq!(body(&s), format!("\n\n{SIG}{started}"));
+}
+
+/// A reply with an HTML signature and `own` words, its original's From line edited, saved as a
+/// draft: the session, its two accounts, the draft and its text.
+fn draft(format: &str, own: &str) -> (Session, Id, Id, Id, String) {
+    let (mut s, a, none, m) = session(true);
+    run(&mut s, "mail.reply", json!({"id": m}));
+    run(&mut s, format, json!({}));
+    run(&mut s, "compose.type", json!({"text": own}));
+    let text = body(&s);
+    let at = text.find("From: Kit").unwrap() + "From: Kit".len();
+    run(&mut s, "compose.delete", json!({"from": at, "to": at + " <kit@example.org>".len()}));
+    let text = body(&s);
+    let id = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    run(&mut s, "compose.close", json!({}));
+    (s, a, none, id, text)
+}
+
+#[test]
+fn a_reopened_draft_knows_where_its_original_starts() {
+    for format in ["compose.formatHtml", "compose.formatPlain"] {
+        for own in ["", "Hi\nBye", "Hi\u{2028}there\n\nBye"] {
+            let (mut s, a, none, id, text) = draft(format, own);
+            // Through the mailbox file, and saved and opened a second time.
+            let json = serde_json::to_vec(&s.mailbox).unwrap();
+            s.mailbox = serde_json::from_slice::<Mailbox>(&json).unwrap();
+            for _ in 0..2 {
+                run(&mut s, "mail.editDraft", json!({"id": id}));
+                assert!(s.compose.as_ref().unwrap().signature.is_some() && marks(&s) > 3, "{format} {own:?}");
+                run(&mut s, "compose.saveDraft", json!({}));
+                run(&mut s, "compose.close", json!({}));
+            }
+            run(&mut s, "mail.editDraft", json!({"id": id}));
+            there_and_back(&mut s, a, none);
+            assert_eq!(body(&s).trim_end(), text.trim_end(), "{format} {own:?}");
+        }
+    }
+}
+
+/// What a mailbox file or a server says of the place is taken only while it fits the text. Else the
+/// signature goes at the end, as in a draft that says nothing.
+#[test]
+fn a_place_that_does_not_fit_the_draft_is_passed_over() {
+    let (s, a, none, id, text) = draft("compose.formatHtml", "Hi");
+    let kept = s.mailbox.message(id).unwrap().quoted_at.clone().unwrap();
+    let ends = |change: &dyn Fn(&mut Message)| {
+        let mut s = Session::at(s.mailbox.clone(), 1_800_000_000, 0);
+        change(s.mailbox.message_mut(id).unwrap());
+        run(&mut s, "mail.editDraft", json!({"id": id}));
+        assert_eq!(marks(&s), 0);
+        there_and_back(&mut s, a, none);
+        assert!(body(&s).trim_end().ends_with(&format!("Last line\n\n{SIG}")), "{:?}", body(&s));
+    };
+    ends(&|m| m.quoted_at = None);
+    for line in [0, 1, kept.line + 1, 10_000, usize::MAX] {
+        ends(&|m| m.quoted_at = Some(Box::new(QuotedAt { line, ..*kept })));
+    }
+    ends(&|m| m.quoted_at = Some(Box::new(QuotedAt { first: 0, ..*kept })));
+    // Written in elsewhere, above the original or in its opening line.
+    let html = |m: &mut Message, was: &str, now: &str| {
+        let changed = m.body.html.take().unwrap().replacen(was, now, 1);
+        m.body.html = Some(changed);
+    };
+    ends(&|m| html(m, "Hi", "Hi</p><p>and more"));
+    ends(&|m| html(m, "-----Original Message-----", "Kit wrote"));
+    // The file's value isn't one at all: the draft opens all the same.
+    let mut file = serde_json::to_value(&s.mailbox).unwrap();
+    let mut wrong = 0;
+    for bad in [json!("x"), json!(-1), json!(["x"]), json!({"line": -4, "first": "x"}), json!({"line": 1e300}), json!(null)] {
+        change_all(&mut file, "quotedAt", &bad, &mut wrong);
+        let mailbox = serde_json::from_slice::<Mailbox>(&serde_json::to_vec(&file).unwrap()).unwrap();
+        assert!(mailbox.message(id).unwrap().quoted_at.is_none(), "{bad}");
+    }
+    assert_eq!(wrong, 6);
+    assert!(text.contains(SIG));
+}
+
+/// Put `new` in place of every `key` in `v`, counting them.
+fn change_all(v: &mut Value, key: &str, new: &Value, count: &mut usize) {
+    match v {
+        Value::Object(o) => {
+            for (k, v) in o.iter_mut() {
+                if k == key {
+                    *v = new.clone();
+                    *count += 1;
+                } else {
+                    change_all(v, key, new, count);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|v| change_all(v, key, new, count)),
+        _ => {}
+    }
+}
+
+/// Only a message that can be written again says where its original starts; none that goes out does.
+#[test]
+fn the_place_stays_on_this_computer() {
+    let (mut s, a, none, m) = session(true);
+    // One without an original in its text says nothing in the mailbox file.
+    run(&mut s, "mail.new", json!({"account": a, "subject": "New", "body": "Hi"}));
+    run(&mut s, "compose.saveDraft", json!({}));
+    run(&mut s, "compose.close", json!({}));
+    assert!(!serde_json::to_string(&s.mailbox).unwrap().contains("quotedAt"));
+    // Taken back from the Outbox, it is still known.
+    run(&mut s, "sync.waitBeforeSending", json!({"seconds": 10}));
+    run(&mut s, "mail.reply", json!({"id": m}));
+    let started = body(&s);
+    let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let queued = s.mailbox.message(id).unwrap().clone();
+    assert!(queued.quoted_at.is_some());
+    let bare = Message { quoted_at: None, ..queued.clone() };
+    let wire = |m: &Message| mailcraft_mime_model::write(m, &mailcraft_mime_model::WriteOptions::default());
+    assert_eq!(wire(&queued), wire(&bare));
+    run(&mut s, "compose.undoSend", json!({}));
+    there_and_back(&mut s, a, none);
+    assert_eq!(body(&s).trim_end(), started.trim_end());
+    // Filed as sent, there is nothing left to write again.
+    let mut sent = queued;
+    sent.no_longer_draft();
+    assert!(sent.quoted_at.is_none());
+}
+
+/// An original in HTML made text of the message is marked too, with its header lines or without.
+#[test]
+fn an_original_in_html_made_text() {
+    for headers in [true, false] {
+        let (mut s, a, none, m) = session(true);
+        s.mailbox.message_mut(m).unwrap().body.html = Some("<p>First line</p><p>Last line</p>".into());
+        run(&mut s, "mail.forward", json!({"id": m}));
+        if !headers {
+            run(&mut s, "compose.removeForwardHeaders", json!({}));
+        }
+        run(&mut s, "compose.editQuote", json!({}));
+        let made = body(&s);
+        let id = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+        there_and_back(&mut s, a, none);
+        assert_eq!(body(&s), made, "{headers}");
+        run(&mut s, "compose.close", json!({"discard": true}));
+        if s.mailbox.message(id).is_some() {
+            run(&mut s, "mail.editDraft", json!({"id": id}));
+            there_and_back(&mut s, a, none);
+            assert_eq!(body(&s).trim_end(), made.trim_end(), "reopened, {headers}");
+        }
+    }
+}
+
+/// A draft saved without a signature and opened again stays without one (#2709).
+#[test]
+fn a_reopened_draft_saved_without_a_signature_stays_without_one() {
+    let (mut s, a, none, m) = session(true);
+    run(&mut s, "signature.defaults", json!({"account": a, "reply": ""}));
+    run(&mut s, "mail.reply", json!({"id": m}));
+    let id = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    run(&mut s, "compose.close", json!({}));
+    run(&mut s, "signature.defaults", json!({"account": a, "reply": "Mine"}));
+    run(&mut s, "mail.editDraft", json!({"id": id}));
+    let was = body(&s);
+    there_and_back(&mut s, a, none);
+    assert_eq!(body(&s), was);
+}

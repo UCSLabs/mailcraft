@@ -146,7 +146,7 @@ fn edit_quote(s: &mut Session, v: &Value) -> CmdResult {
     let mut looked: HashMap<String, Option<u32>> = HashMap::new();
     let mut taken: HashSet<usize> = HashSet::new();
     let mut kept_tags = 0usize;
-    let rich = match mailcraft_mime_model::rich::from_quote_with_pictures(&quote.html, &mut |img| {
+    let mut rich = match mailcraft_mime_model::rich::from_quote_with_pictures(&quote.html, &mut |img| {
         let id = match looked.get(&img.cid) {
             Some(id) => *id,
             None if looked.len() >= MAX_LOOKED => None,
@@ -188,6 +188,7 @@ fn edit_quote(s: &mut Session, v: &Value) -> CmdResult {
         [rule, from, ..] if super::compose::is_rule_line(rule) => Some(from.text()),
         _ => None,
     };
+    rich.mark_original(0);
     // A blank line between the owner's text and the original.
     let mut fragment = RichText::from_paragraphs(vec![Default::default()]);
     fragment.append(&rich).map_err(|e| fail(e.to_string()))?;

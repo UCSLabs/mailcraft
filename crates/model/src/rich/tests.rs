@@ -1078,6 +1078,7 @@ proptest! {
             level,
             align: [Align::Left, Align::Center, Align::Right][align as usize],
             signature: b,
+            original: size % 2 == 0,
         }).collect();
         let t = RichText::from_paragraphs(paragraphs);
         check(&t);
