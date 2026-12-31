@@ -302,3 +302,64 @@ fn a_trusted_device_token_a_fetch_brought_is_kept_for_its_own_sign_in() {
     a.take_zimbra_trust(id);
     assert_eq!(store.get(&key).as_deref(), Some("rolled\ndev"), "a rolled token landed under another server's name");
 }
+
+/// The trust the sign-in brought is kept with the first piece, not only when the run is over:
+/// a run whose thread ends without a last piece (closed in between, cut off) kept it all the
+/// same.
+#[test]
+fn the_trust_a_sign_in_brought_is_kept_with_the_first_piece() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.services.zimbra = Some(Box::new(|job: ZimbraJob| {
+        *job.trust.lock().unwrap() = Some((Secret::new("tok"), "dev".to_string()));
+        let (tx, rx) = mpsc::channel();
+        // One piece, then the thread is gone: no last piece ever comes.
+        tx.send(ZimbraMailResult {
+            account: job.request.account,
+            email: job.request.email.clone(),
+            url: job.request.url.clone(),
+            username: job.request.username.clone(),
+            partial: true,
+            ..Default::default()
+        })
+        .unwrap();
+        rx
+    }));
+    a.start_zimbra_mail(id, false, &json!({"password": "pw"})).unwrap();
+    a.poll_zimbra();
+    let key = MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap());
+    assert_eq!(store.get(&key).as_deref(), Some("tok\ndev"), "kept with the first piece");
+    a.poll_zimbra();
+    assert_eq!(store.get(&key).as_deref(), Some("tok\ndev"), "still there after the run stopped short");
+}
+
+/// Problems kept from earlier runs of the account — a wanted code said twice — are gone once a
+/// run of it is past the sign-in: the first piece that needs none clears them.
+#[test]
+fn a_run_past_the_sign_in_drops_the_problems_earlier_runs_kept() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.services.zimbra = Some(Box::new(wants_code()));
+    for _ in 0..2 {
+        a.start_zimbra_mail(id, false, &json!({"password": "pw"})).unwrap();
+        a.poll_zimbra();
+    }
+    assert_eq!(a.account_problem_lines(id).len(), 2);
+    // A run that signs in and brings a first piece: the stale lines are gone with it.
+    a.services.zimbra = Some(Box::new(|job: ZimbraJob| {
+        let (tx, rx) = mpsc::channel();
+        tx.send(ZimbraMailResult {
+            account: job.request.account,
+            email: job.request.email.clone(),
+            url: job.request.url.clone(),
+            username: if job.request.username.trim().is_empty() { job.request.email.clone() } else { job.request.username.clone() },
+            partial: true,
+            ..Default::default()
+        })
+        .unwrap();
+        rx
+    }));
+    a.start_zimbra_mail(id, false, &json!({"password": "pw"})).unwrap();
+    a.poll_zimbra();
+    assert!(a.account_problem_lines(id).is_empty());
+}

@@ -177,6 +177,24 @@ impl MailApp {
                 }
                 continue;
             }
+            // What the sign-in brought to be kept, as soon as it is there: a run that stops
+            // after a signed-in start still keeps it. This computer is trusted from now on —
+            // the sign-in that started the run's is, never another the account is changed to
+            // meanwhile: a token brought for one server is not kept for the next (#1540 review).
+            let its_own = self
+                .zimbra_trust
+                .as_ref()
+                .filter(|(whose, _, _)| *whose == account)
+                .is_some_and(|(_, _, before)| self.session.mailbox.account(account).is_some_and(|after| trust_is_its_own(before, after)));
+            if its_own && let Some(brought) = self.zimbra_trust.as_ref().and_then(|(_, slot, _)| slot.lock().ok().and_then(|mut t| t.take())) {
+                let kept = trust_text(&brought.0, &brought.1);
+                self.remember("trust", account, kept.as_str());
+            }
+            // Past the sign-in, as this piece is: problems kept from earlier runs of the
+            // account are gone (a "wants the code" line is not this run's any more).
+            if !piece.auth_refused && !piece.code_needed {
+                self.sync_problems.retain(|(a, ..)| *a != account);
+            }
             self.sync_refused |= piece.auth_refused;
             if !piece.pages.is_empty() {
                 self.session.driver.fetch.wake();
@@ -212,22 +230,12 @@ impl MailApp {
             if let Some((whose, _, true, quiet)) = self.sync_run.take() {
                 self.session.driver.round.queue.push_front((whose, quiet));
             }
-            // What the sign-in brought to be kept: this computer is trusted from now on — the
-            // sign-in that started the run's is, never another the account is changed to
-            // meanwhile: a token brought for one server is not kept for the next (#1540 review).
             // `before` is that sign-in's account, kept a step more: only while it is still the
             // account's may what the run says — a refusal, a code wanted — touch that sign-in's
             // secrets or open a dialog; a refusal for a server named since is nobody's.
-            let (before, brought) = match self.zimbra_trust.take().filter(|(whose, _, _)| *whose == account) {
-                Some((_, slot, before)) => (Some(before), slot.lock().ok().and_then(|mut t| t.take())),
-                None => (None, None),
-            };
+            let before = self.zimbra_trust.take().filter(|(whose, _, _)| *whose == account).map(|(_, _, before)| before);
             let its_own =
                 before.as_ref().is_some_and(|before| self.session.mailbox.account(account).is_some_and(|after| trust_is_its_own(before, after)));
-            if its_own && let Some((token, device)) = brought {
-                let kept = trust_text(&token, &device);
-                self.remember("trust", account, kept.as_str());
-            }
             if std::mem::take(&mut self.sync_refused) {
                 if its_own {
                     // Turned down: the next Send/Receive asks for it again, and no round by itself goes
