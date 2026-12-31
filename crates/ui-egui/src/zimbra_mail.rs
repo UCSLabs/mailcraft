@@ -135,7 +135,7 @@ impl MailApp {
         let trusted = if code.is_some() { None } else { self.zimbra_trusted(account) };
         let job = ZimbraJob { request, secret: secret.clone(), code, trusted, trust: trust.clone(), cancel: self.services.sync_cancel.begin() };
         let pieces = run(job);
-        (self.sync_refused, self.sync_password, self.sync_password_kept) = (false, Some(secret), false);
+        (self.sync_refused, self.sync_password, self.sync_password_kept, self.zimbra_past_sign_in) = (false, Some(secret), false, false);
         // The account as the sign-in that starts the run knows it: what it brings to keep is
         // stored only for that sign-in still (the trusted-device token goes with it, never to a
         // server or sign-in the account is changed to meanwhile).
@@ -161,7 +161,8 @@ impl MailApp {
                     self.logged_problems.end_run(account, "mail");
                     self.session.end_run_unfinished(account);
                     self.session.sync_progress.end(account, true);
-                    (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password, self.zimbra_trust) = (None, None, false, None, None);
+                    (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password, self.zimbra_trust, self.zimbra_past_sign_in) =
+                        (None, None, false, None, None, false);
                     self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
                     return;
                 }
@@ -171,7 +172,8 @@ impl MailApp {
             if opening != self.session.openings() {
                 self.services.sync_cancel.store(true, Ordering::Relaxed);
                 if last {
-                    (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password, self.zimbra_trust) = (None, None, false, None, None);
+                    (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password, self.zimbra_trust, self.zimbra_past_sign_in) =
+                        (None, None, false, None, None, false);
                     self.session.sync_status.clear();
                     return;
                 }
@@ -191,8 +193,9 @@ impl MailApp {
                 self.remember("trust", account, kept.as_str());
             }
             // Past the sign-in, as this piece is: problems kept from earlier runs of the
-            // account are gone (a "wants the code" line is not this run's any more).
-            if !piece.auth_refused && !piece.code_needed {
+            // account are gone with the first of those, once — this run's own pieces after
+            // it still add theirs.
+            if !piece.auth_refused && !piece.code_needed && !std::mem::replace(&mut self.zimbra_past_sign_in, true) {
                 self.sync_problems.retain(|(a, ..)| *a != account);
             }
             self.sync_refused |= piece.auth_refused;
@@ -233,6 +236,7 @@ impl MailApp {
             // `before` is that sign-in's account, kept a step more: only while it is still the
             // account's may what the run says — a refusal, a code wanted — touch that sign-in's
             // secrets or open a dialog; a refusal for a server named since is nobody's.
+            self.zimbra_past_sign_in = false;
             let before = self.zimbra_trust.take().filter(|(whose, _, _)| *whose == account).map(|(_, _, before)| before);
             let its_own =
                 before.as_ref().is_some_and(|before| self.session.mailbox.account(account).is_some_and(|after| trust_is_its_own(before, after)));

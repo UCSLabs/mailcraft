@@ -2790,6 +2790,9 @@ pub struct MailApp {
     ews_extra_checked: f64,
     /// A piece of the run in flight said the server refused the sign-in.
     sync_refused: bool,
+    /// The Zimbra run under way has had a piece past its sign-in: the problems earlier runs
+    /// left for the account were dropped then, once.
+    zimbra_past_sign_in: bool,
     /// The accounts whose access token a server refused during a run, renewed and tried once more
     /// in the same Send/Receive: a second refusal waits for the next one, never a third try. Each
     /// account's own: another account's renewal neither replaces nor ends it (#1844 review).
@@ -3247,6 +3250,7 @@ impl MailApp {
             ews_push_checked: 0.0,
             ews_extra_checked: 0.0,
             sync_refused: false,
+            zimbra_past_sign_in: false,
             token_retried: Default::default(),
             sync_signer: None,
             graph_signer: None,
