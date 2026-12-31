@@ -57,6 +57,10 @@ struct Step {
     mark: Option<Mark>,
     /// The font and size for new mail the message had (#2528).
     base: BaseLook,
+    /// What the next typed character was to look like once this step was made, and the caret it
+    /// was chosen at, when the step let go of (or took up) the font and size for new mail (#2528):
+    /// undo and redo back to just after it bring that choice back too.
+    chosen: Option<(Selection, Style)>,
 }
 
 /// The width a picture is shown at, as a step of undo puts it back: the picture is kept beside
@@ -180,19 +184,10 @@ impl RichBody {
     }
 
     /// The style the next typed character takes: what was chosen for it, or the style of the
-    /// character before the caret (a link doesn't grow by typing at its end), with the font and
-    /// size for new mail ([`RichBody::base`]) where it has none of its own.
+    /// character before the caret ([`RichText::typing_style_at`]), with the font and size for new
+    /// mail ([`RichBody::base`]) where it has none of its own.
     pub fn typing_style(&self) -> Style {
-        self.base.fill(self.own_typing_style())
-    }
-
-    /// [`RichBody::typing_style`] without the font and size for new mail.
-    fn own_typing_style(&self) -> Style {
-        self.pending.clone().unwrap_or_else(|| {
-            let mut style = self.text.style_at(self.selection.start());
-            style.link = None;
-            style
-        })
+        self.base.fill(self.pending.clone().unwrap_or_else(|| self.text.typing_style_at(self.selection.start())))
     }
 
     /// The font and size for new mail this message is written in (#2528), where the text has none
@@ -358,7 +353,7 @@ impl RichBody {
 
     fn push_step(&mut self, mark: Option<Mark>) {
         self.undo_pushes = self.undo_pushes.saturating_add(1);
-        self.undo.push(Step { text: self.text.clone(), selection: self.selection, mark, base: self.base.clone() });
+        self.undo.push(Step { text: self.text.clone(), selection: self.selection, mark, base: self.base.clone(), chosen: None });
         self.redo.clear();
         let mut kept: usize = self.undo.iter().map(|s| s.text.len()).sum();
         // Snapshots share a table's immutable allocation, so charge it once across the history.
@@ -817,6 +812,7 @@ impl RichBody {
             let mut style = self.typing_style();
             change.apply(&mut style);
             self.pending = Some(style);
+            let since = self.undo_pushes;
             // The message's own font or size, chosen with nothing selected, lets go of the one
             // for new mail: what is typed next is in the message's own, and so is what follows.
             match change {
@@ -825,6 +821,7 @@ impl RichBody {
                 Format::Clear => self.change_base(BaseLook::default()),
                 _ => {}
             }
+            self.keep_choice(since);
             return Ok(());
         }
         self.edit(false, |t, _| t.format(sel.start(), sel.end(), &change))?;
@@ -923,19 +920,29 @@ impl RichBody {
     /// [`RichBody::format`] puts it there; with nothing selected the message is written on in it,
     /// also one that had let go of it. None: the message's own font.
     pub fn default_font(&mut self, font: Option<Font>) -> Result<(), ModelError> {
+        let since = self.undo_pushes;
         if self.selection.is_empty() && font.is_some() {
             self.change_base(BaseLook { font: font.clone(), ..self.base.clone() });
         }
-        self.format(Format::Font(font))
+        self.format(Format::Font(font))?;
+        if self.selection.is_empty() {
+            self.keep_choice(since);
+        }
+        Ok(())
     }
 
     /// The size for new mail chosen as the size menu's Default, as [`RichBody::default_font`].
     pub fn default_size(&mut self, size: Option<u8>) -> Result<(), ModelError> {
         let size = size.map(super::clamp_size);
+        let since = self.undo_pushes;
         if self.selection.is_empty() && size.is_some() {
             self.change_base(BaseLook { size, ..self.base.clone() });
         }
-        self.format(Format::Size(size))
+        self.format(Format::Size(size))?;
+        if self.selection.is_empty() {
+            self.keep_choice(since);
+        }
+        Ok(())
     }
 
     /// Write on in `base` as the font and size for new mail (#2528), as an undo step of its own
@@ -967,6 +974,7 @@ impl RichBody {
             } else {
                 self.base = BaseLook::default();
             }
+            self.keep_choice(pushes);
         }
         self.typing = None;
         Ok(())
@@ -989,6 +997,7 @@ impl RichBody {
         let Some(step) = self.undo.pop() else { return false };
         let now = self.take_step(step, swap);
         self.redo.push(now);
+        self.choose_again();
         true
     }
 
@@ -997,7 +1006,24 @@ impl RichBody {
         let Some(step) = self.redo.pop() else { return false };
         let now = self.take_step(step, swap);
         self.undo.push(now);
+        self.choose_again();
         true
+    }
+
+    /// The last step made was one that changed the font and size for new mail (`since`: the steps
+    /// made before it): it keeps what the next typed character is to look like (#2528).
+    fn keep_choice(&mut self, since: u64) {
+        if self.undo_pushes != since
+            && let Some(step) = self.undo.last_mut()
+        {
+            step.chosen = self.pending.clone().map(|style| (self.selection, style));
+        }
+    }
+
+    /// After an undo or a redo: the message is as the step now last left it, so what that step
+    /// chose for the next typed character holds again, while the caret is where it was chosen.
+    fn choose_again(&mut self) {
+        self.pending = self.undo.last().and_then(|step| step.chosen.as_ref()).filter(|(at, _)| *at == self.selection).map(|(_, style)| style.clone());
     }
 
     /// Put `step` in place: the step that brings back what was there.
@@ -1012,6 +1038,7 @@ impl RichBody {
             selection: std::mem::replace(&mut self.selection, step.selection),
             mark,
             base: std::mem::replace(&mut self.base, step.base),
+            chosen: step.chosen,
         }
     }
 }

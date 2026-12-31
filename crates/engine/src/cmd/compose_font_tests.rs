@@ -427,6 +427,21 @@ fn a_look_taken_off_a_pasted_table_goes_back_to_the_font_for_new_mail() {
     assert!(pieces > 0);
 }
 
+/// Regression (#2528, second review): so does a table with no look of its own, pasted beside text
+/// that has one, and it stays as it was where there is no font for new mail.
+#[test]
+fn a_plain_table_pasted_beside_text_with_a_look_takes_the_font_for_new_mail_too() {
+    for (mut s, wanted) in [(with_look(), true), (session(), false)] {
+        run(&mut s, "mail.new", json!({}));
+        run(&mut s, "edit.paste", json!({"html": "<b>x</b><table><tr><td>a</td><td>b</td></tr></table>"}));
+        run(&mut s, "edit.pastedLook", json!({"keep": false}));
+        let table = compose(&s).body.text().paragraphs().iter().flat_map(|p| &p.runs).find_map(|r| r.table.clone()).unwrap();
+        let pieces: Vec<_> = table.rows().iter().flatten().flat_map(|cell| cell.lines.iter().flatten()).collect();
+        assert_eq!(pieces.len(), 2);
+        assert!(pieces.iter().all(|piece| if wanted { in_look(&piece.style) } else { piece.style.is_plain() }));
+    }
+}
+
 /// Regression (#2528 review): a look taken off a paste goes back to the font for new mail also
 /// after an earlier paste whose look was kept, and not to that one's.
 #[test]

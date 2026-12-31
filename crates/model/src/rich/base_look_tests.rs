@@ -194,3 +194,54 @@ fn clear_formatting_of_a_list_is_one_step() {
     assert!(b.undo());
     assert_eq!(b.base(), &look());
 }
+
+/// Regression (#2528, second review): Redo of the choice, and Undo of what was typed after it,
+/// bring back what the next typed character was to look like, not only the font for new mail.
+#[test]
+fn what_is_typed_after_redoing_the_choice_is_as_it_was_chosen() {
+    let changes: [fn(&mut RichBody); 4] = [
+        |b| b.format(Format::Font(None)).unwrap(),
+        |b| b.format(Format::Size(None)).unwrap(),
+        |b| b.format(Format::Clear).unwrap(),
+        |b| b.clear_formatting().unwrap(),
+    ];
+    for change in changes {
+        let mut b = body("");
+        b.type_text("a").unwrap();
+        change(&mut b);
+        let chosen = b.typing_style();
+        assert_ne!((chosen.font.clone(), chosen.size), (look().font, Some(14)));
+        assert!(b.undo());
+        assert_eq!(b.typing_style().font, look().font, "undone, it is the font for new mail again");
+        assert_eq!(b.typing_style().size, Some(14));
+        assert!(b.redo());
+        assert_eq!(b.typing_style(), chosen);
+        b.type_text("b").unwrap();
+        assert_eq!(b.text().style_at(2), chosen);
+        assert!(b.undo());
+        assert_eq!((b.plain().as_str(), b.typing_style()), ("a", chosen.clone()), "what was typed after it undone");
+        // The caret put elsewhere takes the look of the text there, as it always did.
+        b.select(0, 0).unwrap();
+        assert_eq!(b.typing_style().font, look().font);
+    }
+    // In a list, the bullet and the font together.
+    let mut b = body("a");
+    b.toggle_list(ListKind::Bullet).unwrap();
+    b.clear_formatting().unwrap();
+    assert!(b.undo() && b.redo());
+    assert!(b.typing_style().is_plain());
+}
+
+/// The Font menu's Default takes the font for new mail up again: Redo brings that back too.
+#[test]
+fn taking_the_font_for_new_mail_up_again_is_redone() {
+    let mut b = body("");
+    b.format(Format::Clear).unwrap();
+    b.type_text("a").unwrap();
+    b.default_font(look().font).unwrap();
+    assert_eq!(b.typing_style().font, look().font);
+    assert!(b.undo());
+    assert_eq!(b.typing_style().font, None);
+    assert!(b.redo());
+    assert_eq!(b.typing_style().font, look().font);
+}
