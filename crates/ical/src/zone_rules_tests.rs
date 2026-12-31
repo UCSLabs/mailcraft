@@ -73,6 +73,13 @@ fn a_weekday_in_a_week_of_days_is_when_the_clocks_change() {
     // The days in another order, and a week that not every February has whole.
     let shuffled = jerusalem("Customized Time Zone").replace("23,24,25,26,27,28,29", "29,23,28,24,27,25,26");
     assert_eq!(starts(&read(&shuffled, "Customized Time Zone", &[(3, 26), (3, 27)], Zone::UTC)), [at(2026, 3, 26, 10, 0), at(2026, 3, 27, 9, 0)]);
+    // The time of day once more, and parts that are empty.
+    let timed = jerusalem("Customized Time Zone").replace("BYDAY=FR", "BYDAY=FR;BYHOUR=2;BYMINUTE=0;BYSECOND=0;WKST=SU;UNTIL=;COUNT=");
+    assert!(read(&timed, "Customized Time Zone", &[(3, 27)], Zone::UTC).notes.is_empty());
+    let empty = "BEGIN:VTIMEZONE\r\nTZID:Customized Time Zone\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0530\r\n\
+TZOFFSETTO:+0530\r\nRRULE:\r\nRDATE:\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n";
+    let file = read(empty, "Customized Time Zone", &[(7, 15)], Zone::UTC);
+    assert_eq!((starts(&file), file.notes.len()), (vec![at(2026, 7, 15, 6, 30)], 0));
     let february = jerusalem("Customized Time Zone").replace("BYMONTH=3;", "BYMONTH=2;");
     assert_eq!(starts(&read(&february, "Customized Time Zone", &[(2, 26), (2, 27)], Zone::UTC)), [at(2026, 2, 26, 10, 0), at(2026, 2, 27, 9, 0)]);
 }
@@ -81,6 +88,10 @@ fn a_weekday_in_a_week_of_days_is_when_the_clocks_change() {
 fn a_zone_with_a_rule_that_cant_be_read_is_the_one_of_its_name() {
     let jerusalem_time = Zone::named("Asia/Jerusalem").unwrap();
     let days = [(1, 15), (7, 15)];
+    // (Longer than is read, and the end of it says that it is another rule.)
+    let every = |to: u8| (0..to).map(|n| n.to_string()).collect::<Vec<_>>().join(",");
+    let long = format!("FREQ=YEARLY;BYMONTH=3;BYDAY=-1FR;BYSECOND={0};BYMINUTE={0};BYHOUR={1};BYSECOND={0};INTERVAL=2", every(60), every(24));
+    assert!(long.len() > 512);
     for rule in [
         // How tzurl.org has the years up to 2012.
         "FREQ=YEARLY;BYYEARDAY=-275,-276,-277,-278,-279,-280,-281;BYDAY=FR",
@@ -90,6 +101,18 @@ fn a_zone_with_a_rule_that_cant_be_read_is_the_one_of_its_name() {
         "FREQ=YEARLY;BYMONTH=3,4;BYDAY=1FR",
         "FREQ=YEARLY;BYMONTH=3;BYDAY=FR;BYSETPOS=-1",
         "FREQ=MONTHLY;INTERVAL=12;BYDAY=-1FR",
+        // What can be read of these isn't all they say.
+        "FREQ=YEARLY;BYMONTH=3;BYDAY=4FR;BYMONTHDAY=23,24,25,26,27,28,29",
+        "FREQ=YEARLY;BYMONTH=3;BYDAY=-1FR;UNTIL=20221030T010000+0100",
+        "FREQ=YEARLY;BYMONTH=3;BYDAY=-1FR;COUNT=many",
+        "FREQ=YEARLY;BYMONTH=3;BYDAY=-1FR;BYHOUR=5",
+        "FREQ=YEARLY;BYMONTH=3;BYDAY=-1FR\r\nRRULE:FREQ=YEARLY;BYMONTH=4;BYDAY=1FR",
+        "FREQ=YEARLY;BYMONTH=3;BYDAY=-1FR\r\nRDATE;VALUE=PERIOD:20260327T020000/PT1H",
+        // Not every year has one: the count of them would be off.
+        "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=23,24,25,26,27,28,29;BYDAY=FR;COUNT=12",
+        "FREQ=YEARLY;BYMONTH=3;BYDAY=5FR",
+        "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29",
+        &long,
     ] {
         let define = |name: &str| jerusalem(name).replace("FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=23,24,25,26,27,28,29;BYDAY=FR", rule);
         for name in ["Asia/Jerusalem", "Israel Standard Time"] {
@@ -112,6 +135,44 @@ fn a_zone_with_a_rule_that_cant_be_read_is_the_one_of_its_name() {
     }
 }
 
+/// Under a name nobody knows, what was read of a rule still says when the clocks change.
+#[test]
+fn what_is_read_of_a_rule_is_kept() {
+    let there = Zone::named("Asia/Jerusalem").unwrap();
+    for more in ["BYSETPOS=1", "BYMONTHDAY=-1,-2,-3,-4,-5,-6,-7,-8,-9", "BYMONTHDAY=23,24,25,26,27,28,29", "BYHOUR=5"] {
+        let definition = jerusalem("Customized Time Zone").replace("BYMONTHDAY=23,24,25,26,27,28,29;BYDAY=FR", &format!("BYDAY=-1FR;{more}"));
+        let file = read(&definition, "Customized Time Zone", &[(1, 15), (7, 15)], there);
+        assert_eq!((starts(&file), file.notes.len()), (vec![at(2026, 1, 15, 12, 0), at(2026, 7, 15, 12, 0)], 1), "{more}");
+    }
+}
+
+/// An end that isn't in UTC is by the clocks before the change, and a day counts to its end.
+#[test]
+fn a_rule_holds_up_to_an_end_by_its_own_clocks() {
+    let there = Zone::named("America/Santiago").unwrap();
+    // Winter time begins on April 5 at midnight, which is 3:00 UTC.
+    for (until, hour) in [("20260405", 12), ("20260405T000000", 12), ("20260405T030000Z", 12), ("20260405T025959Z", 11), ("20260404", 11)] {
+        let ended = santiago("Customized Time Zone").replace("BYMONTH=4;", &format!("BYMONTH=4;UNTIL={until};"));
+        let file = read(&ended, "Customized Time Zone", &[(7, 15)], there);
+        assert_eq!(starts(&file), [at(2026, 7, 15, hour, 0)], "{until}");
+        assert!(!file.notes.iter().any(|note| note.contains("can't all be read")), "{until}: {:?}", file.notes);
+    }
+}
+
+/// `EST` and an offset are names too, but of zones that have no summer time.
+#[test]
+fn a_zone_that_stands_still_replaces_none_that_changes() {
+    let american = [("20070311T020000", "FREQ=YEARLY;BYMONTH=3;BYDAY=2SU;BYSETPOS=1"), ("20071104T020000", "FREQ=YEARLY;BYMONTH=11;BYDAY=1SU")];
+    let european = [("19810329T020000", "FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU;BYSETPOS=1"), ("19961027T030000", "FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU")];
+    for (name, offsets, [summer, winter], place) in
+        [("EST", ("-0500", "-0400"), american, "America/New_York"), ("GMT+0100", ("+0100", "+0200"), european, "Europe/Berlin")]
+    {
+        let file = read(&zone_text(name, offsets, summer, winter), name, &[(1, 15), (7, 15)], Zone::named(place).unwrap());
+        assert_eq!(starts(&file), [at(2026, 1, 15, 12, 0), at(2026, 7, 15, 12, 0)], "{name}");
+        assert!(!file.notes.is_empty(), "{name}");
+    }
+}
+
 #[test]
 fn a_definition_that_isnt_kept_whole_gives_way_to_the_name() {
     let berlin = Zone::named("Europe/Berlin").unwrap();
@@ -119,6 +180,12 @@ fn a_definition_that_isnt_kept_whole_gives_way_to_the_name() {
         format!(
             "BEGIN:DAYLIGHT\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nDTSTART:{year}0401T020000\r\nEND:DAYLIGHT\r\n\
 BEGIN:STANDARD\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nDTSTART:{year}1001T030000\r\nEND:STANDARD\r\n"
+        )
+    };
+    let berlin_summer = |end: &str| {
+        format!(
+            "BEGIN:DAYLIGHT\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nDTSTART:19810329T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\n{end}\
+BEGIN:STANDARD\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nDTSTART:19961027T030000\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\n"
         )
     };
     let dates = |months: &str| (1950..2030).map(|year| format!("{year}{months}T020000")).collect::<Vec<_>>().join(",");
@@ -133,13 +200,24 @@ BEGIN:STANDARD\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nDTSTART:19491001T030
             dates("1001")
         ),
         // A part without its offsets.
-        "BEGIN:DAYLIGHT\r\nDTSTART:19700329T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\n\
+        "X-LIC-LOCATION:Europe/Berlin\r\nBEGIN:DAYLIGHT\r\nDTSTART:19700329T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\n\
 BEGIN:STANDARD\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nDTSTART:19701025T030000\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\n"
             .to_string(),
+        // A part without its end, and one that something else begins in.
+        berlin_summer(""),
+        berlin_summer("BEGIN:X-NOTE\r\nEND:X-NOTE\r\nEND:DAYLIGHT\r\n"),
+        // No part that can be read, and none at all.
+        "X-LIC-LOCATION:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:19701025T030000\r\nEND:STANDARD\r\n".to_string(),
+        "X-LIC-LOCATION:Europe/Berlin\r\n".to_string(),
     ] {
-        let text = format!("BEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\n{definition}END:VTIMEZONE\r\n");
-        let file = read(&text, "Europe/Berlin", &[(1, 15), (7, 15)], berlin);
-        assert_eq!(starts(&file), [at(2026, 1, 15, 12, 0), at(2026, 7, 15, 12, 0)], "{}", &definition[..60]);
-        assert!(file.notes.is_empty(), "{:?}", file.notes);
+        for name in ["Europe/Berlin", "Customized Time Zone"] {
+            if name != "Europe/Berlin" && !definition.starts_with("X-LIC-LOCATION") {
+                continue;
+            }
+            let text = format!("BEGIN:VTIMEZONE\r\nTZID:{name}\r\n{definition}END:VTIMEZONE\r\n");
+            let file = read(&text, name, &[(1, 15), (7, 15)], berlin);
+            assert_eq!(starts(&file), [at(2026, 1, 15, 12, 0), at(2026, 7, 15, 12, 0)], "{name} {}", &definition[..30]);
+            assert!(file.notes.is_empty(), "{:?}", file.notes);
+        }
     }
 }

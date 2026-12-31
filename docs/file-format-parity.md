@@ -29,9 +29,10 @@ whole, in `.vcf` and `.ics` files, meeting invitations and subscribed calendars;
 that is for a value read as UTF-8 outside vCard 2.1, whose folds keep their white space (#2790).
 Output is always UTF-8.
 
-A `VTIMEZONE` in an `.ics` file decides the moment only when it is read whole. One with a rule or a
-part that can't be read, or with more of them than are kept (64 parts, 64 dates in each), gives way
-to the zone of that name in the IANA database (#3673).
+A `VTIMEZONE` in an `.ics` file that can't be read whole (a rule or a part that isn't understood, or
+more of them than are kept: 64 parts, 64 dates in each) gives way to the zone of the IANA database
+that its `TZID` or `X-LIC-LOCATION` names. When neither is known, what was read of it is used, and
+the import says that some times may be off (#3673).
 
 ### `.mailcraft` exports
 

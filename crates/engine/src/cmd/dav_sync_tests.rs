@@ -4,7 +4,7 @@
 //! never believed. And new events up to it (D6, at the end).
 
 use mailcraft_model::{DavChange, DavDownload, DavListing, DavProblem, DavRead, DavReadState, Id, Rights};
-use mailcraft_time::Date;
+use mailcraft_time::{Date, DateTime};
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -295,6 +295,45 @@ fn a_change_that_waits_outlasts_another_reading_of_the_same_rule() {
             assert_eq!((said["kept"].clone(), here.title.as_str()), (json!([]), "Meins"));
             assert!(up.len() == 1 && up[0].etag == etag && up[0].body.contains("SUMMARY:Meins"), "{up:?}");
             assert!(up[0].body.contains("RRULE:FREQ=MONTHLY\r\n"), "{up:?}");
+        } else {
+            assert_eq!((said["kept"].clone(), here.title.as_str(), up.len()), (json!(["Miete"]), theirs, 0));
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// The same where an earlier version read the event at another time (#3673). Moved here as well, it
+/// can't be told from an event the server moved: the change is given up, and said.
+#[test]
+fn a_change_that_waits_outlasts_another_reading_of_its_times() {
+    use mailcraft_model::Event;
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    for (theirs, moved) in [("Miete", false), ("Miete (neu)", false), ("Miete", true)] {
+        let (mut s, id, e, dir) = theirs_kept("waits-times");
+        apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &event("a", 22, "Miete"))], false, true, "t2")]);
+        let read_now = s.mailbox.event(e).unwrap().clone();
+        let later = |e: &Event, hours: i64| {
+            let at = |t: DateTime| DateTime::from_timestamp(t.to_timestamp(0) + hours * 3600, 0);
+            Event { start: at(e.start), end: at(e.end), ..e.clone() }
+        };
+        let before = later(&read_now, 1);
+        *s.mailbox.event_mut(e).unwrap() = Event { title: "Meins".into(), ..later(&before, if moved { 3 } else { 0 }) };
+        s.mailbox.event_changes.push(EventChange {
+            account: id,
+            kind: EventChangeKind::Update,
+            event: e,
+            remote: before.origin.id.clone(),
+            base: Some(Box::new(before)),
+            ..Default::default()
+        });
+        s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().reader = 0;
+        apply(&mut s, id, None, vec![read(vec![], false, true, "t3")]);
+        let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &event("a", 22, theirs))], true, true, "t4")]);
+        let (up, here) = (updates(&mut s, id), s.mailbox.event(e).unwrap().clone());
+        assert_eq!((here.start, here.end), (read_now.start, read_now.end));
+        if theirs == "Miete" && !moved {
+            assert_eq!((said["kept"].clone(), here.title.as_str()), (json!([]), "Meins"));
+            assert!(up.len() == 1 && up[0].body.contains("SUMMARY:Meins") && up[0].body.contains("DTSTART:20261122T100000Z"), "{up:?}");
         } else {
             assert_eq!((said["kept"].clone(), here.title.as_str(), up.len()), (json!(["Miete"]), theirs, 0));
         }

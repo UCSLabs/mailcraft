@@ -7,7 +7,7 @@
 //! 1. the name is one of UTC's;
 //! 2. the file defines the zone (`VTIMEZONE`): its own definition says when its times are, since
 //!    whoever wrote the file reckoned with it (but not a definition that can't be read whole, when
-//!    the next step knows the name);
+//!    its name or its `X-LIC-LOCATION` is one that is known: then that zone);
 //! 3. the name is one that is known (the IANA database, Windows' names): that zone;
 //! 4. the name mentions an offset (`(UTC-05:00) Somewhere`): that offset;
 //! 5. otherwise the time is kept as it is written, like a time without a zone.
@@ -15,8 +15,8 @@
 //! The zone an event keeps as its own ([`Event::start_zone`](mailcraft_model::Event)) is a zone of
 //! the database: the one the name says when the file's definition agrees with it at the event's
 //! time, else one that keeps the same clock as the definition around that time, else the offset
-//! the definition gives. Cases 4 and 5, and a definition that contradicts its name, are said
-//! ([`IcsFile::notes`](crate::IcsFile)).
+//! the definition gives. Cases 4 and 5, a definition that contradicts its name, and one that is used
+//! though it can't be read whole are said ([`IcsFile::notes`](crate::IcsFile)).
 //!
 //! Definitions are hostile text: offsets of more than eighteen hours are not offsets, and the
 //! zones, their parts and their dates are all capped.
@@ -34,6 +34,8 @@ use crate::values::{When, format_local};
 const MAX_ZONES: usize = 64;
 const MAX_PARTS: usize = 64;
 const MAX_DATES: usize = 64;
+/// Longest rule (`RRULE`) of one part, in bytes.
+const MAX_RULE: usize = 512;
 /// The work one parse may spend on finding the instants of times in zones the file defines, in
 /// units of one look at one part or one date of a definition. Past it, times are kept as written.
 const WORK_BUDGET: u64 = 20_000_000;
@@ -61,6 +63,15 @@ enum Yearly {
 }
 
 impl Yearly {
+    /// Whether some years don't have it: the fifth Sunday of a month, February 29.
+    fn skips_years(self) -> bool {
+        match self {
+            Yearly::Nth { nth, .. } => nth.unsigned_abs() > 4,
+            Yearly::From { month, day, .. } => day.saturating_add(6) > days_in_month(2001, month),
+            Yearly::Day { month, day } => day > days_in_month(2001, month),
+        }
+    }
+
     fn date(self, year: i32) -> Option<Date> {
         match self {
             Yearly::Day { month, day } => Date::new(year, month, day),
@@ -154,6 +165,10 @@ pub(crate) struct FileZone {
     /// Something of it isn't in `parts` as the file has it: a rule or a part that can't be read, or
     /// more of them than are kept. Its times can be off.
     unread: bool,
+    /// The file says that its clocks change every year.
+    changes: bool,
+    /// The zone to go by instead of an unread definition: the one of its name or its place.
+    instead: Option<Zone>,
 }
 
 impl FileZone {
@@ -213,22 +228,35 @@ fn utc_offset(text: &str) -> Option<i32> {
     (minutes < 60 && seconds < 60 && total <= MAX_OFFSET).then_some(sign * total)
 }
 
+/// The rule of a part, as it is read.
+struct Rule {
+    yearly: Yearly,
+    until: Option<Timestamp>,
+    count: Option<u32>,
+    /// That is all the file says of it, and [`Part::latest`] finds its beginnings in every year.
+    whole: bool,
+}
+
 /// The rule of a part: `FREQ=YEARLY;BYMONTH=3;BYDAY=2SU`, or a weekday in a week of days
 /// (`BYMONTHDAY=8,9,10,11,12,13,14;BYDAY=SU`), with the day of the month or the part's own day when
 /// no weekday is named. `None` for a rule that isn't one of these.
-fn yearly(rule: &str, start: DateTime) -> Option<(Yearly, Option<Timestamp>, Option<u32>)> {
+fn yearly(rule: &str, start: DateTime, from: i32) -> Option<Rule> {
     let (mut yearly, mut month, mut by_day, mut month_days) = (false, None, None, Vec::new());
-    let (mut until, mut count) = (None, None);
-    for part in prefix(rule, 512).split(';').take(16) {
-        let Some((key, value)) = part.split_once('=') else { continue };
-        let value = value.trim();
+    // `other_days`: it says its days in a way that isn't read here.
+    let (mut until, mut count, mut whole, mut other_days) = (None, None, true, false);
+    for part in rule.split(';') {
+        let Some((key, value)) = part.split_once('=').map(|(key, value)| (key, value.trim())).filter(|(_, value)| !value.is_empty()) else {
+            continue;
+        };
         match key.trim().to_ascii_uppercase().as_str() {
             "FREQ" => yearly = value.eq_ignore_ascii_case("YEARLY"),
             "INTERVAL" if value != "1" => return None,
+            "INTERVAL" | "WKST" => {}
             "BYMONTH" => month = Some(value.parse::<u8>().ok().filter(|m| (1..=12).contains(m))?),
             "BYMONTHDAY" => {
-                month_days =
-                    value.split(',').map(|day| day.trim().parse::<u8>().ok().filter(|d| (1..=31).contains(d))).collect::<Option<Vec<_>>>()?;
+                let days = value.split(',').map(|day| day.trim().parse::<u8>().ok().filter(|d| (1..=31).contains(d)));
+                month_days = days.collect::<Option<Vec<_>>>().unwrap_or_default();
+                other_days |= month_days.is_empty();
             }
             "BYDAY" => {
                 let split = value.len().checked_sub(2)?;
@@ -239,19 +267,39 @@ fn yearly(rule: &str, start: DateTime) -> Option<(Yearly, Option<Timestamp>, Opt
                 };
                 by_day = Some((nth, weekday));
             }
-            "UNTIL" => until = When::parse(value).map(|at| at.wall().to_timestamp(0)),
-            "COUNT" => count = value.parse::<u32>().ok(),
+            "UNTIL" => {
+                // (In UTC; by the clocks before the change where it isn't, and a day to its end.)
+                until = When::parse(value).map(|at| match at {
+                    When::Utc(at) => at.civil_seconds(),
+                    When::Local(at) => at.civil_seconds().saturating_sub(i64::from(from)),
+                    When::Date(_) => at.wall().civil_seconds().saturating_add(DAY - 1).saturating_sub(i64::from(from)),
+                });
+                whole &= until.is_some();
+            }
+            "COUNT" => {
+                count = value.parse::<u32>().ok();
+                whole &= count.is_some();
+            }
+            // The time of day, which the part's start has said.
+            "BYHOUR" => whole &= value.parse() == Ok(start.hour),
+            "BYMINUTE" => whole &= value.parse() == Ok(start.minute),
+            "BYSECOND" => whole &= value.parse() == Ok(start.second),
             // Days said in another way: of the year, of a week, the second of several.
-            "BYYEARDAY" | "BYWEEKNO" | "BYSETPOS" => return None,
-            _ => {}
+            "BYYEARDAY" | "BYWEEKNO" | "BYSETPOS" => other_days = true,
+            _ => whole = false,
         }
     }
     if !yearly {
         return None;
     }
     let month = month.unwrap_or(start.date.month);
-    let rule = match (by_day, month_days.as_slice()) {
-        (Some((Some(nth), weekday)), _) => Yearly::Nth { month, nth, weekday },
+    let yearly = match (by_day, month_days.as_slice()) {
+        // Which one of the month it is says it all, or nearly.
+        (Some((Some(nth), weekday)), days) => {
+            whole &= days.is_empty() && !other_days;
+            Yearly::Nth { month, nth, weekday }
+        }
+        _ if other_days => return None,
         // Seven days in a row have each weekday once.
         (Some((None, weekday)), days) => {
             let day = days.iter().copied().min()?;
@@ -262,7 +310,7 @@ fn yearly(rule: &str, start: DateTime) -> Option<(Yearly, Option<Timestamp>, Opt
         (None, [day]) => Yearly::Day { month, day: *day },
         (None, _) => return None,
     };
-    Some((rule, until, count))
+    Some(Rule { yearly, until, count, whole: whole && !yearly.skips_years() })
 }
 
 /// A `STANDARD` or `DAYLIGHT` part being read.
@@ -273,21 +321,18 @@ struct PartBuilder {
     to: Option<i32>,
     rule: Option<String>,
     dates: Vec<DateTime>,
-    /// It has more dates than `MAX_DATES`.
-    more_dates: bool,
+    /// Something of its rule or its dates was left out: it can't be read, or is more than is kept.
+    dropped: bool,
 }
 
 impl PartBuilder {
     /// The part, and whether that is all the file says of it.
     fn finish(self) -> Option<(Part, bool)> {
         let (start, from, to) = (self.start?, self.from?, self.to?);
-        let rule = self.rule.as_deref().map(|rule| yearly(rule, start));
-        let whole = rule != Some(None) && !self.more_dates;
-        let (yearly, until, count) = match rule.flatten() {
-            Some((rule, until, count)) => (Some(rule), until, count),
-            None => (None, None, None),
-        };
-        Some((Part { start, from, to, yearly, until, count, dates: self.dates }, whole))
+        let rule = self.rule.as_deref().and_then(|rule| yearly(rule, start, from));
+        let whole = !self.dropped && rule.as_ref().map_or(self.rule.is_none(), |rule| rule.whole);
+        let (until, count) = rule.as_ref().map_or((None, None), |rule| (rule.until, rule.count));
+        Some((Part { start, from, to, yearly: rule.map(|rule| rule.yearly), until, count, dates: self.dates }, whole))
     }
 }
 
@@ -332,7 +377,14 @@ impl FileZones {
         for raw in Lines::new(text) {
             let Some(line) = ContentLine::parse(&raw) else { continue };
             let value = prefix(line.value.trim(), MAX_TZID);
-            match (line.name.as_str(), value.to_ascii_uppercase().as_str()) {
+            let what = value.to_ascii_uppercase();
+            // A part that something else begins in, or that has no end, is lost.
+            if let (Some((_, definition, _)), Some(_)) = (&mut zone, &part)
+                && matches!((line.name.as_str(), what.as_str()), ("BEGIN", _) | ("END", "VTIMEZONE"))
+            {
+                definition.unread = true;
+            }
+            match (line.name.as_str(), what.as_str()) {
                 ("BEGIN", "VTIMEZONE") => {
                     if out.zones.len() >= MAX_ZONES {
                         break;
@@ -342,17 +394,26 @@ impl FileZones {
                 }
                 ("END", "VTIMEZONE") => {
                     part = None;
-                    if let Some((name, definition, place)) = zone.take()
+                    if let Some((name, mut definition, place)) = zone.take()
                         && !name.is_empty()
-                        && !definition.parts.is_empty()
                         && !out.zones.iter().any(|(have, _, _)| *have == name)
                     {
-                        out.zones.push((name, definition, place));
+                        definition.unread |= definition.parts.is_empty();
+                        // (Not a zone whose clocks stand still when the file says that they don't:
+                        // `EST`, `GMT+0100`.)
+                        let goes = |zone: &Zone| !definition.changes || !zone.transitions(0, i64::from(i32::MAX)).is_empty();
+                        if definition.unread {
+                            definition.instead = Zone::named(&name).or_else(|| Zone::named(&place)).filter(goes);
+                        }
+                        if !definition.parts.is_empty() || definition.instead.is_some() {
+                            out.zones.push((name, definition, place));
+                        }
                     }
                 }
                 ("BEGIN", "STANDARD" | "DAYLIGHT") if zone.is_some() => part = Some(PartBuilder::default()),
                 ("END", "STANDARD" | "DAYLIGHT") => {
                     if let (Some((_, definition, _)), Some(built)) = (&mut zone, part.take()) {
+                        definition.changes |= built.rule.is_some() && built.from != built.to;
                         match built.finish() {
                             Some((built, whole)) if definition.parts.len() < MAX_PARTS => {
                                 definition.unread |= !whole;
@@ -369,11 +430,17 @@ impl FileZones {
                         "DTSTART" => part.start = part.start.or_else(|| When::parse(&line.value).map(When::wall)),
                         "TZOFFSETFROM" => part.from = part.from.or_else(|| utc_offset(&line.value)),
                         "TZOFFSETTO" => part.to = part.to.or_else(|| utc_offset(&line.value)),
-                        "RRULE" if part.rule.is_none() => part.rule = Some(prefix(&line.value, 512).to_string()),
+                        "RRULE" if !value.is_empty() => {
+                            part.dropped |= part.rule.is_some() || line.value.len() > MAX_RULE;
+                            part.rule.get_or_insert_with(|| prefix(&line.value, MAX_RULE).to_string());
+                        }
                         "RDATE" => {
-                            let room = MAX_DATES.saturating_sub(part.dates.len());
-                            part.more_dates |= line.value.split(',').nth(room).is_some();
-                            part.dates.extend(line.value.split(',').take(room).filter_map(When::parse).map(When::wall));
+                            for date in line.value.split(',').filter(|date| !date.trim().is_empty()) {
+                                match When::parse(date) {
+                                    Some(date) if part.dates.len() < MAX_DATES => part.dates.push(date.wall()),
+                                    _ => part.dropped = true,
+                                }
+                            }
                         }
                         _ => {}
                     },
@@ -422,10 +489,10 @@ impl FileZones {
         if let Some((_, definition, place)) =
             self.zones.iter().find(|(name, _, _)| name == tzid).or_else(|| self.zones.iter().find(|(name, _, _)| name.eq_ignore_ascii_case(tzid)))
         {
-            return match known.or_else(|| Zone::named(place)) {
-                // Half a definition is worse than the zone of that name.
-                Some(zone) if definition.unread => Source::Known(zone),
-                named => Source::File(definition, named),
+            // (Half a definition is worse than the zone of that name.)
+            return match definition.instead {
+                Some(zone) => Source::Known(zone),
+                None => Source::File(definition, known.or_else(|| Zone::named(place))),
             };
         }
         match (known, Zone::offset_in_name(tzid)) {
