@@ -34,9 +34,9 @@ const MAX_HEAD: u64 = 4 << 20;
 pub const MAX_FILES_SIZE: u64 = 256 << 20;
 /// The most characters of shared text taken, the most web addresses in it made links, the most
 /// characters of one, and the most of a subject.
-const MAX_CHARS: usize = 100_000;
-const MAX_LINKS: usize = 20;
-const MAX_LINK: usize = 4_096;
+pub(crate) const MAX_CHARS: usize = 100_000;
+pub(crate) const MAX_LINKS: usize = 20;
+pub(crate) const MAX_LINK: usize = 4_096;
 const MAX_SUBJECT: usize = 500;
 /// What stands for a picture in text: a body leaves it out of text it is given.
 const PICTURE: char = '\u{fffc}';

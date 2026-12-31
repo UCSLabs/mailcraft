@@ -245,9 +245,13 @@ macos() {
   unpack_macos
   dmg="$(one 'mailcraft-[0-9]*-macos-universal.dmg')"
   macho "$mnt/MailCraft.app" "$mnt/MailCraft.app/Contents/MacOS/MailCraft" "macos/MailCraft.app"
-  # (The Share menu extension, #3374: releases before it have none.)
+  # The Share menu extension (#3374). An app that says it opens what the extension writes has it;
+  # releases before it say no such thing.
   local share="$mnt/MailCraft.app/Contents/PlugIns/MailCraftShare.appex"
-  [[ ! -d "$share" ]] || macho "$share" "$share/Contents/MacOS/MailCraftShare" "macos/MailCraftShare.appex"
+  if plutil -convert xml1 -o - "$mnt/MailCraft.app/Contents/Info.plist" | grep -q '<string>mailcraftshare</string>'; then
+    [[ -f "$share/Contents/MacOS/MailCraftShare" ]] || die "no Share menu extension in MailCraft.app"
+    macho "$share" "$share/Contents/MacOS/MailCraftShare" "macos/MailCraftShare.appex"
+  fi
   spctl -a -vv -t exec "$mnt/MailCraft.app" >"$work/g" 2>&1 || true
   say DASA-3.2.1 "macos/MailCraft.app" "accepted by Gatekeeper as notarized" has 'source=Notarized Developer ID' "$work/g"
   say DASA-3.2.1 "macos/MailCraft.app" "stapled" xcrun stapler validate -q "$mnt/MailCraft.app"

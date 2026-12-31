@@ -80,7 +80,7 @@ fn start(app: &mut MailApp, shared: Shared) {
     for file in shared.files {
         let params = json!({"compose": compose, "name": file.name, "data": base64_encode(&file.bytes)});
         if let Err(e) = app.run("compose.attach", params) {
-            why = Some(crate::i18n::fmt(tl!("{name} isn't attached: {why}"), &[("name", &file.name), ("why", &e)]));
+            why.get_or_insert_with(|| crate::i18n::fmt(tl!("{name} isn't attached: {why}"), &[("name", &file.name), ("why", &e)]));
         }
     }
     // The first that matters most: a file that isn't there, then what became of the other message.

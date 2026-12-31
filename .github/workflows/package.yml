@@ -534,7 +534,9 @@ jobs:
           # other), without the network, and of the app's version.
           share="$app/Contents/PlugIns/MailCraftShare.appex"
           archs=" $(lipo -archs "$share/Contents/MacOS/MailCraftShare") "
-          for arch in arm64 x86_64; do [[ "$archs" == *" $arch "* ]]; done
+          for arch in arm64 x86_64; do
+            [[ "$archs" == *" $arch "* ]] || { echo "::error::the Share menu extension has no $arch code, only:$archs"; exit 1; }
+          done
           codesign -d --entitlements - --xml "$share" 2>/dev/null >"$RUNNER_TEMP/share.plist"
           plutil -p "$RUNNER_TEMP/share.plist"
           [ "$(plutil -extract 'com\.apple\.security\.app-sandbox' raw "$RUNNER_TEMP/share.plist")" = true ]

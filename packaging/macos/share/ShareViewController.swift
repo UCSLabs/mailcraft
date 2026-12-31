@@ -9,13 +9,14 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// The limits of a message, as MailCraft has them (crates/engine/src/shared.rs): what is over them
-/// is left out here, and counted, so that the rest still arrives.
+/// The limits of a message, as MailCraft has them (crates/engine/src/shared.rs, whose tests compare
+/// the two): what is over them is left out here, and counted, so that the rest still arrives.
 private let mostFiles = 200
 private let largestFile: UInt64 = 64 << 20
 private let largestShare: UInt64 = 256 << 20
 private let longestText = 100_000
 private let mostLinks = 20
+private let longestLink = 4_096
 /// A copy MailCraft didn't take is removed by the next share this long after.
 private let keptFor: TimeInterval = 24 * 60 * 60
 
@@ -50,9 +51,43 @@ private final class Gathered: @unchecked Sendable {
     }
 }
 
+/// The room a message has left for files. The system brings each file on a queue of its own: it is
+/// counted before it is copied, so that what there is no room for is never written.
+private final class Room: @unchecked Sendable {
+    private let lock = NSLock()
+    private var files = 0
+    private var size: UInt64 = 0
+
+    func take(_ more: UInt64) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard files < mostFiles, more <= largestFile, size + more <= largestShare else { return false }
+        files += 1
+        size += more
+        return true
+    }
+
+    /// One that was counted couldn't be copied.
+    func giveBack(_ less: UInt64) {
+        lock.lock()
+        defer { lock.unlock() }
+        files -= 1
+        size -= less
+    }
+}
+
+/// Whether MailCraft makes a link of `address` (`is_web_address` in crates/engine/src/shared.rs):
+/// one it would drop is counted here as left out.
+private func isWebAddress(_ address: String) -> Bool {
+    let length = address.utf8.count
+    let start = address.prefix(8).lowercased()
+    return length <= longestLink && (start.hasPrefix("http://") && length > 7 || start == "https://" && length > 8)
+}
+
 @objc(ShareViewController)
 final class ShareViewController: NSViewController {
     private var started = false
+    private let room = Room()
     /// The copies of what is being shared, removed when it is over.
     private let copies = FileManager.default.temporaryDirectory.appendingPathComponent("copies-" + UUID().uuidString, isDirectory: true)
 
@@ -132,19 +167,21 @@ final class ShareViewController: NSViewController {
     }
 
     /// A copy of the file at `url` in the extension's own folder; none of a folder, or of a file
-    /// larger than a message takes.
+    /// a message has no room for.
     private func copied(_ url: URL) -> Gathered.Thing? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let files = FileManager.default
         guard let kind = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), kind.isRegularFile == true,
-              let size = kind.fileSize, UInt64(size) <= largestFile
+              let size = kind.fileSize.map(UInt64.init), room.take(size)
         else { return nil }
         let copy = copies.appendingPathComponent(UUID().uuidString)
         do {
             try files.createDirectory(at: copies, withIntermediateDirectories: true)
             try files.copyItem(at: url, to: copy)
         } catch {
+            try? files.removeItem(at: copy)
+            room.giveBack(size)
             return nil
         }
         return .file(copy, name: url.lastPathComponent)
@@ -173,6 +210,7 @@ final class ShareViewController: NSViewController {
         for thing in things {
             switch thing {
             case let .file(copy, name):
+                // (Its size once more: it may have changed while it was copied.)
                 let size = try FileManager.default.attributesOfItem(atPath: copy.path)[.size] as? UInt64 ?? 0
                 if files.count < mostFiles, size <= largestFile, total + size <= largestShare {
                     files.append(copy)
@@ -181,7 +219,8 @@ final class ShareViewController: NSViewController {
                 } else {
                     head.leftOut += 1
                 }
-            case let .link(address): if head.links.count < mostLinks { head.links.append(address) } else { head.leftOut += 1 }
+            case let .link(address):
+                if head.links.count < mostLinks, isWebAddress(address) { head.links.append(address) } else { head.leftOut += 1 }
             case let .text(text): if !texts.contains(text) { texts.append(text) }
             case .leftOut: head.leftOut += 1
             }
@@ -200,6 +239,17 @@ final class ShareViewController: NSViewController {
         guard FileManager.default.createFile(atPath: share.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
             throw CocoaError(.fileWriteUnknown)
         }
+        do {
+            try fill(share, head, files)
+        } catch {
+            // (A disk that is full, say: half a share is of no use to anybody.)
+            try? FileManager.default.removeItem(at: share)
+            throw error
+        }
+        return share
+    }
+
+    private func fill(_ share: URL, _ head: Head, _ files: [URL]) throws {
         let out = try FileHandle(forWritingTo: share)
         defer { try? out.close() }
         try out.write(contentsOf: Data("MailCraft share 1\n".utf8))
@@ -213,7 +263,6 @@ final class ShareViewController: NSViewController {
                 try out.write(contentsOf: piece)
             }
         }
-        return share
     }
 
     /// Have the MailCraft this is part of open `share`: that one, not another copy of it.
