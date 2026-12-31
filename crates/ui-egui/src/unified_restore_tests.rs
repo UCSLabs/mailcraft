@@ -73,3 +73,18 @@ fn a_setting_the_mailbox_cant_follow_starts_on_the_usual_folder() {
         assert!(next.session.view.conversations, "{unified}: the rest is read");
     }
 }
+
+/// An Inbox chosen to start on (#1699) is opened, not All Accounts.
+#[test]
+fn an_inbox_chosen_to_start_on_comes_before_all_accounts() {
+    let mut app = two_accounts();
+    app.execute("view.allAccounts", json!({})).unwrap();
+    let mut mailbox = app.session.mailbox.clone();
+    let work = mailbox.accounts.last().unwrap().id;
+    mailbox.set_start_account(Some(work)).unwrap();
+    let mut next = MailApp::new(Session::at(mailbox, NOW, 0), Services::default());
+    next.autosave = false;
+    next.apply_prefs(serde_json::from_str(&saved(&app)).unwrap());
+    assert_eq!(next.session.view.unified, None);
+    assert_eq!(next.session.mailbox.folder(next.session.view.folder).unwrap().account, work);
+}

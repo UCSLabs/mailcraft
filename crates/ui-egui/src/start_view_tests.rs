@@ -83,3 +83,25 @@ fn the_choice_is_in_file_options() {
     w.run_steps(3);
     assert!(w.state().hit.rect("optionStartView", 0).is_some_and(|r| r.is_positive()), "the row is drawn in File › Options");
 }
+
+/// The Inbox to start on (#1699) can be chosen once there are two.
+#[test]
+fn the_inbox_to_start_on_is_in_file_options() {
+    use crate::people_view::testing;
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    w.run_steps(3);
+    let drawn = |w: &egui_kittest::Harness<'_, MailApp>| w.state().hit.rect("optionStartInbox", 0).is_some_and(|r| r.is_positive());
+    assert!(!drawn(&w), "with one account there is nothing to choose");
+    let work = mailcraft_model::Account { email: "me@work.example".into(), ..Default::default() };
+    let id = w.state_mut().session.mailbox.add_account(work);
+    w.run_steps(3);
+    assert!(drawn(&w));
+    let at = w.state().hit.rect("optionStartInbox", 0).unwrap().center();
+    crate::people_view::testing::click(&mut w, at, egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+    use egui_kittest::kittest::Queryable as _;
+    w.get_by_label("me@work.example").click();
+    w.run_steps(3);
+    assert_eq!(w.state().session.mailbox.start_account().map(|a| a.id), Some(id));
+}

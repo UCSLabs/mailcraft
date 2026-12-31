@@ -315,6 +315,8 @@ mod snooze_review_tests;
 mod snooze_servers_tests;
 #[cfg(test)]
 mod snooze_tests;
+#[cfg(test)]
+mod start_account_tests;
 pub mod sync_progress;
 pub mod tasks;
 pub mod tasks_remote;

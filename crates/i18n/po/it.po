@@ -15675,7 +15675,7 @@ msgid "Optional"
 msgstr "Facoltativo"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Options"
 msgstr "Opzioni"
@@ -20981,6 +20981,18 @@ msgstr "Data di inizio"
 #, fuzzy
 msgid "Start date:"
 msgstr "Data di inizio:"
+
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Start on This Account's Inbox"
+msgstr "Inizia dalla posta in arrivo di questo account"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Start on the Inbox of"
+msgstr "Inizia dalla posta in arrivo di"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -27741,6 +27753,12 @@ msgid "Where"
 msgstr "Dove"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Where MailCraft opens when it starts. The default account stays as it is."
+msgstr "Ciò che MailCraft apre all'avvio. L'account predefinito resta lo stesso."
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Where it came from"
@@ -31462,6 +31480,12 @@ msgstr "la Posta in arrivo di questo account non è ancora stata letta"
 #, fuzzy
 msgid "the OpenPGP key is larger than a Public key is kept"
 msgstr "la chiave OpenPGP è più grande di quanto si conservi una chiave pubblica"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "the account has no Inbox to start on"
+msgstr "l'account non ha una posta in arrivo da cui iniziare"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs

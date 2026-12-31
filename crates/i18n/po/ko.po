@@ -15673,7 +15673,7 @@ msgid "Optional"
 msgstr "선택"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Options"
 msgstr "옵션"
@@ -20990,6 +20990,18 @@ msgstr "시작일"
 #, fuzzy
 msgid "Start date:"
 msgstr "시작일:"
+
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Start on This Account's Inbox"
+msgstr "이 계정의 받은 편지함에서 시작"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Start on the Inbox of"
+msgstr "시작할 때 열 받은 편지함"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -27735,6 +27747,12 @@ msgid "Where"
 msgstr "어디에"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Where MailCraft opens when it starts. The default account stays as it is."
+msgstr "MailCraft를 시작할 때 여는 곳입니다. 기본 계정은 그대로 유지됩니다."
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Where it came from"
@@ -31452,6 +31470,12 @@ msgstr "이 계정의 받은사서함을 아직 읽지 않았습니다."
 #, fuzzy
 msgid "the OpenPGP key is larger than a Public key is kept"
 msgstr "OpenPGP 키가 보관된 공개 키보다 큽니다."
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "the account has no Inbox to start on"
+msgstr "이 계정에는 시작할 받은 편지함이 없습니다"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs

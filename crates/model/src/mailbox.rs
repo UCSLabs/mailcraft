@@ -1871,6 +1871,10 @@ pub struct Mailbox {
     /// names none that is here.
     #[serde(skip_serializing_if = "crate::is_zero_id", deserialize_with = "crate::sync::lenient_or_default")]
     pub default_account_id: Id,
+    /// The account whose Inbox the owner chose for MailCraft to open on (#1699): its id, 0 until
+    /// one is chosen. Read through [`Mailbox::start_account`] and [`Mailbox::inbox`].
+    #[serde(skip_serializing_if = "crate::is_zero_id", deserialize_with = "crate::sync::lenient_or_default")]
+    pub start_account_id: Id,
     #[serde(deserialize_with = "crate::load_limit::capped_vec")]
     pub folders: Vec<Folder>,
     #[serde(deserialize_with = "crate::load_limit::capped_messages")]
@@ -2143,6 +2147,7 @@ impl Default for Mailbox {
             accounts: Vec::new(),
             account_order: Vec::new(),
             default_account_id: 0,
+            start_account_id: 0,
             folders: Vec::new(),
             messages: Messages::new(),
             contacts: BTreeMap::new(),
@@ -2458,6 +2463,27 @@ impl Mailbox {
         Ok(true)
     }
 
+    /// The account whose Inbox the owner chose to start on (#1699), while it has one: any account
+    /// the folder pane lists can be it, a shared mailbox too, and it needn't be the default one.
+    pub fn start_account(&self) -> Option<&Account> {
+        self.account(self.start_account_id).filter(|a| !a.is_archive() && self.folder_of_kind(a.id, FolderKind::Inbox).is_some())
+    }
+
+    /// Start on the Inbox of the account `id`, or with `None` on the default account's (#1699).
+    /// Whether it changed anything.
+    pub fn set_start_account(&mut self, id: Option<Id>) -> Result<bool, ModelError> {
+        if let Some(id) = id {
+            let account = self.account(id).ok_or_else(|| not_found("account", id))?;
+            if account.is_archive() || self.folder_of_kind(account.id, FolderKind::Inbox).is_none() {
+                return Err(invalid("the account has no Inbox to start on"));
+            }
+        }
+        let id = id.unwrap_or(0);
+        let changed = self.start_account_id != id;
+        self.start_account_id = id;
+        Ok(changed)
+    }
+
     /// Remove an account with its folders and messages, and the shared mailboxes opened through
     /// it and its online archive with theirs. Its server isn't told anything: what was still waiting to be pushed there
     /// is dropped.
@@ -2497,6 +2523,9 @@ impl Mailbox {
         self.account_order.retain(|a| !going.contains(a));
         if going.contains(&self.default_account_id) {
             self.default_account_id = 0;
+        }
+        if going.contains(&self.start_account_id) {
+            self.start_account_id = 0;
         }
         let gone_folders: HashSet<Id> = self.folders.iter().filter(|f| going.contains(&f.account)).map(|f| f.id).collect();
         self.folders.retain(|f| !going.contains(&f.account));
@@ -2838,9 +2867,11 @@ impl Mailbox {
         self.folders.iter().find(|f| f.account == account && f.kind == kind && f.parent.is_none()).map(|f| f.id)
     }
 
-    /// The default account's Inbox (or any folder when the mailbox has no Inbox).
+    /// The Inbox MailCraft opens on: the one the owner chose ([`Mailbox::start_account`]), else the
+    /// default account's (or any folder when the mailbox has no Inbox).
     pub fn inbox(&self) -> Option<Id> {
-        self.default_account().and_then(|a| self.folder_of_kind(a.id, FolderKind::Inbox)).or_else(|| self.folders.first().map(|f| f.id))
+        let start = self.start_account().or_else(|| self.default_account());
+        start.and_then(|a| self.folder_of_kind(a.id, FolderKind::Inbox)).or_else(|| self.folders.first().map(|f| f.id))
     }
 
     /// Top-level folders of an account (`parent` `None`) or a folder's subfolders, as the
@@ -7343,7 +7374,9 @@ impl Mailbox {
         }
         // Messages without a folder go to their account's Inbox, or the first one.
         let folder_account: BTreeMap<Id, Id> = self.folders.iter().map(|f| (f.id, f.account)).collect();
-        let fallback = self.inbox();
+        // (The default account's: the Inbox to start on may be a shared mailbox's, #1699.)
+        let own = self.default_account().and_then(|a| self.folder_of_kind(a.id, FolderKind::Inbox));
+        let fallback = own.or_else(|| self.inbox());
         let mut homeless = Vec::new();
         let mut rehoused = Vec::new();
         for (id, m) in &self.messages {
@@ -7507,12 +7540,16 @@ impl Mailbox {
     }
 
     /// A default account the file names that isn't one that can be (#775) is none: kept, its id
-    /// would make the next account added the default.
+    /// would make the next account added the default. An account to start on (#1699) likewise.
     fn repair_default_account(&mut self, fixed: &mut Vec<String>) {
         let default = self.default_account_id;
         if default != 0 && !self.accounts.iter().any(|a| a.id == default && !a.is_shared() && !a.is_archive()) {
             self.default_account_id = 0;
             fixed.push("the default account named, which isn't one, set back to the first".to_string());
+        }
+        if self.start_account_id != 0 && self.account(self.start_account_id).is_none() {
+            self.start_account_id = 0;
+            fixed.push("the account named to start on, which isn't here, set back to the default one".to_string());
         }
     }
 

@@ -15666,7 +15666,7 @@ msgid "Optional"
 msgstr "可选"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Options"
 msgstr "选项"
@@ -20979,6 +20979,18 @@ msgstr "开始日期"
 #, fuzzy
 msgid "Start date:"
 msgstr "开始日期："
+
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Start on This Account's Inbox"
+msgstr "从此帐户的收件箱开始"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Start on the Inbox of"
+msgstr "启动时打开此帐户的收件箱"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -27724,6 +27736,12 @@ msgid "Where"
 msgstr "位置"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Where MailCraft opens when it starts. The default account stays as it is."
+msgstr "MailCraft 启动时打开的位置。默认帐户保持不变。"
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Where it came from"
@@ -31440,6 +31458,12 @@ msgstr "尚未读取此账户的收件箱"
 #, fuzzy
 msgid "the OpenPGP key is larger than a Public key is kept"
 msgstr "OpenPGP 密钥超过公钥可保存的大小上限"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "the account has no Inbox to start on"
+msgstr "该帐户没有可用于启动的收件箱"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs

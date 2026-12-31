@@ -313,6 +313,8 @@ const SAFE: &[&str] = &[
     // The default account (#775): as its place in the pane, nothing leaves this computer and
     // Undo puts it back.
     "account.setDefault",
+    // The account whose Inbox MailCraft opens on (#1699): likewise.
+    "account.setStart",
     // A folder's or a favourite's place in the folder pane (#1514): the same, kept on this
     // computer alone.
     "folder.reorder",

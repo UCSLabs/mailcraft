@@ -315,6 +315,8 @@ mod shown_tests;
 #[cfg(test)]
 mod snooze_tests;
 #[cfg(test)]
+mod start_account_tests;
+#[cfg(test)]
 mod unsubscribe_tests;
 #[cfg(test)]
 mod well_known_folder_tests;

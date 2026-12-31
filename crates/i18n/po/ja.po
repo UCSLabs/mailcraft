@@ -15671,7 +15671,7 @@ msgid "Optional"
 msgstr "任意"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Options"
 msgstr "オプション"
@@ -20990,6 +20990,18 @@ msgstr "開始日"
 #, fuzzy
 msgid "Start date:"
 msgstr "開始日:"
+
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Start on This Account's Inbox"
+msgstr "このアカウントの受信トレイで開始"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Start on the Inbox of"
+msgstr "起動時に開く受信トレイ"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -27733,6 +27745,12 @@ msgid "Where"
 msgstr "場所"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Where MailCraft opens when it starts. The default account stays as it is."
+msgstr "MailCraft の起動時に開く場所です。既定のアカウントは変わりません。"
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Where it came from"
@@ -31445,6 +31463,12 @@ msgstr "このアカウントの受信トレイはまだ読み取られていま
 #, fuzzy
 msgid "the OpenPGP key is larger than a Public key is kept"
 msgstr "OpenPGP 鍵が、公開鍵として保存できるサイズを超えています"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "the account has no Inbox to start on"
+msgstr "このアカウントには開始に使える受信トレイがありません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs

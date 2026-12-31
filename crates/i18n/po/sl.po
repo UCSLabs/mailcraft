@@ -15752,7 +15752,7 @@ msgid "Optional"
 msgstr "Neobvezno"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Options"
 msgstr "Možnosti"
@@ -21092,6 +21092,18 @@ msgstr "Začetni datum"
 #, fuzzy
 msgid "Start date:"
 msgstr "Začetni datum:"
+
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Start on This Account's Inbox"
+msgstr "Začni v prejeti pošti tega računa"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Start on the Inbox of"
+msgstr "Začni v prejeti pošti računa"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -27930,6 +27942,12 @@ msgid "Where"
 msgstr "Kje"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Where MailCraft opens when it starts. The default account stays as it is."
+msgstr "Kaj MailCraft odpre ob zagonu. Privzeti račun ostane enak."
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Where it came from"
@@ -31667,6 +31685,12 @@ msgstr "mapa Prejeto tega računa še ni bila prebrana"
 #, fuzzy
 msgid "the OpenPGP key is larger than a Public key is kept"
 msgstr "ključ OpenPGP je večji, kot sme biti shranjen javni ključ"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "the account has no Inbox to start on"
+msgstr "račun nima mape Prejeto, v kateri bi začel"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs

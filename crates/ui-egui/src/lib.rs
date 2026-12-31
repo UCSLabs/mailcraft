@@ -3448,8 +3448,10 @@ impl MailApp {
         // mailbox doesn't have are simply not found).
         (v.overlay, v.overlay_front) = (saved.overlay.iter().copied().take(200).collect(), saved.overlay_front);
         // All Accounts open at quit opens again (#625), where this mailbox still has two mailboxes
-        // to put together and a folder of that kind; else the usual folder.
-        if let Some(kind) = saved.unified.filter(|k| mailcraft_engine::unified::KINDS.contains(k))
+        // to put together and a folder of that kind; else the usual folder. An Inbox chosen to
+        // start on comes first (#1699).
+        if mailbox.start_account().is_none()
+            && let Some(kind) = saved.unified.filter(|k| mailcraft_engine::unified::KINDS.contains(k))
             && mailcraft_engine::unified::offered(mailbox)
             && (self.ui.show_all_accounts || mailcraft_engine::unified::favorites(mailbox).contains(&kind))
             && let Some(anchor) = mailcraft_engine::unified::anchor(mailbox, kind)
