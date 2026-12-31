@@ -237,8 +237,9 @@ pub fn parse_birthday(text: &str) -> Option<Date> {
 
 /// The month and day of `text`, in the order `probe` shows, as a birthday without a year.
 fn parse_month_day_with(probe: &str, text: &str) -> Option<Date> {
-    // (Not with a word in it: "3 May 12" is no 12th of March.)
-    let [a, b] = <[&str; 2]>::try_from(digit_runs(text)).ok().filter(|_| text.len() <= 32 && !text.contains(char::is_alphabetic))?;
+    // (With no word and no other digits, which would be passed over: "3 May 12", "4/12/１９８５".)
+    let plain = |c: char| c.is_ascii_digit() || !c.is_alphanumeric();
+    let [a, b] = <[&str; 2]>::try_from(digit_runs(text)).ok().filter(|_| text.len() <= 32 && text.chars().all(plain))?;
     let number = |run: &str| run.parse::<u8>().ok().filter(|_| run.len() <= 2);
     let month_first = order_of(probe)?.into_iter().find(|c| *c != 'y') == Some('m');
     let (month, day) = if month_first { (a, b) } else { (b, a) };

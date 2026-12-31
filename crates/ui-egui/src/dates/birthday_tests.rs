@@ -28,7 +28,9 @@ fn a_birthday_without_a_year_is_shown_and_read_in_the_languages_order() {
         }
     }
     set_current(Lang::English);
-    for text in ["", "4", "4/", "13/12", "4/31", "4/1985", "1985/4", "004/12", "4/12/85", "April 12", "3 May 12", "12 April 05"] {
+    for text in
+        ["", "4", "4/", "13/12", "4/31", "4/1985", "1985/4", "004/12", "4/12/85", "April 12", "3 May 12", "12 April 05", "4/12/１９８５", "4/12/١٩٨٥"]
+    {
         assert_eq!(parse_birthday(text), None, "{text:?}");
     }
     assert_eq!(parse_birthday(&format!("4/12{}", " ".repeat(40))), None);
