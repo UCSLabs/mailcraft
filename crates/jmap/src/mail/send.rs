@@ -628,7 +628,7 @@ impl<H: HttpExchange> Run<'_, H> {
     /// were read at, and the answer is kept for sending. With a state kept, `Identity/changes` is asked
     /// first, and the list is read only when something changed since (or the server can't say). An `Identity/get` that fails is a line, and a run that is not whole (the list stays as it was);
     /// an answer that can't be taken is logged only, the list staying as it was and the run whole;
-    /// a stop that ends any step ends the run.
+    /// a stop that ends any step ends the run (but a server too busy for the signatures).
     pub(super) async fn identities(&self, out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<Option<Value>, Stop> {
         let client = self.connection.client();
         if !self.request.identities || !client.has_capability(CAPABILITY_SUBMISSION) || !client.account_has_capability(CAPABILITY_SUBMISSION) {
@@ -691,7 +691,7 @@ impl<H: HttpExchange> Run<'_, H> {
                 emit(self.piece(JmapMailResult { signatures: Some(Vec::new()), partial: true, ..Default::default() }));
                 Ok(())
             }
-            // (Too busy for this is no reason to leave the Outbox waiting.)
+            // (Too busy for this is no reason to leave the Outbox waiting. One still busy says so to the next request.)
             Err(Stop::Down(_) | Stop::Busy(..)) => {
                 log::info!("jmap mail: the signatures of the server's sending identities could not be read now");
                 Ok(())
