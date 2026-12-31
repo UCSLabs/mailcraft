@@ -25,22 +25,20 @@ use mailcraft_time::{Date, DateTime, Timestamp};
 use serde_json::{Value, json};
 
 use super::super::{bad, calendar_settings, fail, remote};
+use super::around::Around;
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
-/// The largest calendar part that is read, how many parts of a message are looked at, and how
-/// much is listed of what else is on.
+/// The largest calendar part that is read, and how many parts of a message are looked at.
 const MAX_ICS: usize = crate::session::MAX_CALENDAR_PART;
 const MAX_PARTS: usize = 8;
-const MAX_CONFLICTS: usize = 20;
-/// How many of the people invited are named, of each kind, and how much of the day is listed.
+/// How many of the people invited are named, of each kind.
 const MAX_PEOPLE: usize = 60;
-const MAX_DAY: usize = 40;
 /// The longest a meeting's `UID` may be: what a server keeps of one (`model::remote::MAX_KEY`).
 /// A longer one is no name to know a meeting by.
 const MAX_UID: usize = mailcraft_model::remote::MAX_KEY;
 /// The longest title, place and name kept of an invitation, and the longest description.
-const MAX_LINE: usize = 500;
-const MAX_TEXT: usize = 100_000;
+pub(super) const MAX_LINE: usize = 500;
+pub(super) const MAX_TEXT: usize = 100_000;
 /// How far ahead a series is looked at to tell whether it is over.
 const AHEAD_DAYS: i64 = 3_660;
 /// How far ahead the times of a series are looked at for what else is on then.
@@ -100,7 +98,7 @@ impl Invitation {
 }
 
 /// One line of text from a message: no control characters, at most `max` characters.
-fn one_line(text: &str, max: usize) -> String {
+pub(super) fn one_line(text: &str, max: usize) -> String {
     let flat: String = text.trim().chars().take(max).map(|c| if c.is_control() { ' ' } else { c }).collect();
     flat.trim().to_string()
 }
@@ -852,21 +850,13 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
         !event.uid.is_empty()
             && ((matches_uid(s, other, &event.uid, invitation.account) && (dav || invitation.instance.is_none())) || (dav && one_of()))
     };
-    let listed = |o: &Occurrence| {
-        let other = s.mailbox.event(o.event)?;
-        Some(
-            json!({"id": other.id, "title": other.title, "start": o.start.iso(), "end": o.end.iso(), "allDay": other.all_day, "showAs": other.show_as}),
-        )
-    };
     // What else is on then, in the calendars that are shown.
-    let (first, last) = (event.start.date, event.end.date.max(event.start.date));
-    let last = if first.days_until(last) > 31 { first.add_days(31) } else { last };
-    let around = super::occurrences(s, first.add_days(-1), last);
-    let others = || around.iter().filter(|o| !itself(o) && s.mailbox.event(o.event).is_some_and(|other| !same_uid(other)));
-    let conflicts: Vec<Value> = others().filter(|o| o.start < event.end && o.end > event.start).filter_map(listed).take(MAX_CONFLICTS).collect();
+    let around = Around::of(s, event);
+    let other = |o: &Occurrence| !itself(o) && s.mailbox.event(o.event).is_some_and(|other| !same_uid(other));
+    let conflicts = around.listed(s, |o| around.conflicts(o) && other(o));
     // What ends as it starts, or starts as it ends.
-    let touches = |o: &&Occurrence| (o.end == event.start && o.start < o.end) || (o.start == event.end && o.start < o.end);
-    let adjacent: Vec<Value> = if event.all_day { Vec::new() } else { others().filter(touches).filter_map(listed).take(MAX_CONFLICTS).collect() };
+    let touches = |o: &Occurrence| (o.end == event.start && o.start < o.end) || (o.start == event.end && o.start < o.end);
+    let adjacent = if event.all_day { Vec::new() } else { around.listed(s, |o| touches(o) && other(o)) };
     // For a series, how many of its times to come within a year something else takes (#2088).
     let series = (invitation.method == "REQUEST" && event.recurrence.is_some() && invitation.instance.is_none()).then(|| {
         // Without the days taken out of the series on the calendar. One moved to another time is an
@@ -936,16 +926,7 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
         json!({"times": times.len(), "taken": taken})
     });
     // The day it starts on, the meeting itself with it when it is there.
-    let day: Vec<Value> = around
-        .iter()
-        .filter(|o| o.start.date <= first && o.end.date >= first && (o.end > DateTime::at_midnight(first) || o.start.date == first))
-        .filter_map(|o| {
-            let mut one = listed(o)?;
-            one["self"] = json!(itself(o) || s.mailbox.event(o.event).is_some_and(same_uid));
-            Some(one)
-        })
-        .take(MAX_DAY)
-        .collect();
+    let day = around.day(s, event.start.date, |o| itself(o) || s.mailbox.event(o.event).is_some_and(same_uid));
 
     let whole = |start: DateTime, end: DateTime, all_day: bool| {
         if all_day { (start.date.iso(), end.add_minutes(-1).date.max(start.date).iso()) } else { (start.iso(), end.iso()) }

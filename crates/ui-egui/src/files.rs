@@ -701,6 +701,11 @@ fn opened_path(app: &mut MailApp, purpose: &str, path: &str, asking: Option<u64>
             crate::signatures::add_picture(app, json!({"path": path}));
             return Ok(json!({"picture": path}));
         }
+        // What a calendar file holds is shown before it is added.
+        "import" if is_calendar_file(path) => {
+            wait_to_ask(app, path.to_string());
+            Ok(json!({"pending": "calendarFile"}))
+        }
         _ => app.run("file.import", json!({"path": path})),
     };
     // (A mailbox goes into Recent, and File closes, once it is open: `MailApp::run`.)
@@ -804,11 +809,22 @@ fn is_mail_file(path: &str) -> bool {
     matches!(Format::from_extension(path), Some(Format::Eml | Format::Mbox))
 }
 
+/// Whether `path` names a calendar file (.ics), by its extension.
+fn is_calendar_file(path: &str) -> bool {
+    use mailcraft_engine::io::Format;
+    Format::from_extension(path) == Some(Format::Ics)
+}
+
 /// `path` waits its turn to be asked about ([`ask_next`]): once, and no more than
 /// [`MOST_WAITING`] at a time.
 fn wait_to_ask(app: &mut MailApp, path: String) {
-    let asking = matches!(&app.dialog, Some(crate::dialogs::Dialog::Confirm { command, params, .. })
-        if command == "file.import" && params.get("path").and_then(Value::as_str) == Some(path.as_str()));
+    let asking = match &app.dialog {
+        Some(crate::dialogs::Dialog::Confirm { command, params, .. }) => {
+            command == "file.import" && params.get("path").and_then(Value::as_str) == Some(path.as_str())
+        }
+        Some(crate::dialogs::Dialog::CalendarFile(shown)) => shown.is_of(&path),
+        _ => false,
+    };
     if !asking && app.opened_waiting.len() < MOST_WAITING && !app.opened_waiting.contains(&path) {
         app.opened_waiting.push_back(path);
     }
@@ -898,14 +914,71 @@ fn subscribe_from_link(app: &mut MailApp, link: &str) {
 
 /// The next calendar or contact file the system asked MailCraft to open, asked about once
 /// nothing else is: Import runs `file.import` with it, Cancel leaves it. The question is the
-/// window's, so only the owner answers it (an agent can't name a file to import).
+/// window's, so only the owner answers it (an agent can't name a file to import). A calendar file
+/// is shown ([`crate::calendar_file`]); one that can't be read, or holds nothing, says so and the
+/// next is asked about.
 pub(crate) fn ask_next(app: &mut MailApp) {
-    if app.dialog.is_some() {
-        return;
+    // (Bounded: each turn takes one from the queues.)
+    while app.dialog.is_none() {
+        if let Some((name, bytes)) = app.delivered_waiting.pop_front() {
+            show_calendar_file(app, &name, &name, Ok(Some(bytes)));
+            continue;
+        }
+        let Some(path) = app.opened_waiting.pop_front() else { return };
+        if is_calendar_file(&path) {
+            let read = read_up_to(&path, mailcraft_engine::cmd::calendar::MAX_CALENDAR_FILE);
+            show_calendar_file(app, &path, &file_name(&path), read);
+            continue;
+        }
+        let ask = Box::new(import_question(app, &path));
+        app.set_dialog(Some(crate::dialogs::Dialog::Confirm { command: "file.import".to_string(), params: json!({"path": path}), ask }));
     }
-    let Some(path) = app.opened_waiting.pop_front() else { return };
-    let ask = import_question(app, &path);
-    app.set_dialog(Some(crate::dialogs::Dialog::Confirm { command: "file.import".to_string(), params: json!({"path": path}), ask: Box::new(ask) }));
+}
+
+/// Shows what the calendar file `of` (its path, or its name when it came as bytes) holds, as
+/// read; one too large to look into (`None`) is asked about unseen.
+fn show_calendar_file(app: &mut MailApp, of: &str, name: &str, read: Result<Option<Vec<u8>>, String>) {
+    let shown = match read {
+        Ok(Some(bytes)) if bytes.len() > mailcraft_engine::cmd::calendar::MAX_CALENDAR_FILE => {
+            Ok((json!({"name": name, "data": encode(&bytes)}), None))
+        }
+        Ok(Some(bytes)) => crate::calendar_file::CalendarFile::read(app, of, name, encode(&bytes)).map(|d| (Value::Null, Some(d))),
+        Ok(None) => Ok((json!({"path": of}), None)),
+        Err(e) => Err(e),
+    };
+    let dialog = match shown {
+        Ok((_, Some(file))) => crate::dialogs::Dialog::CalendarFile(Box::new(file)),
+        Ok((params, None)) => {
+            let ask = Box::new(import_question(app, of));
+            crate::dialogs::Dialog::Confirm { command: "file.import".to_string(), params, ask }
+        }
+        Err(e) => return app.say_refused("file.import", &e),
+    };
+    app.set_dialog(Some(dialog));
+}
+
+/// The bytes of the file at `path`; `None` when there are more than `most` of them. Why not, as
+/// `file.import` says it.
+#[cfg(not(target_arch = "wasm32"))]
+fn read_up_to(path: &str, most: usize) -> Result<Option<Vec<u8>>, String> {
+    use std::io::Read as _;
+    let most = u64::try_from(most).unwrap_or(u64::MAX);
+    let read = || -> Result<Option<Vec<u8>>, mailcraft_engine::io::ReadError> {
+        let io = mailcraft_engine::io::ReadError::Io;
+        let file = mailcraft_engine::io::regular_file(std::path::Path::new(path))?;
+        if file.metadata().map_err(io)?.len() > most {
+            return Ok(None);
+        }
+        let mut bytes = Vec::new();
+        file.take(most.saturating_add(1)).read_to_end(&mut bytes).map_err(io)?;
+        Ok(u64::try_from(bytes.len()).is_ok_and(|n| n <= most).then_some(bytes))
+    };
+    read().map_err(|e| format!("{path}: {e}"))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn read_up_to(path: &str, _most: usize) -> Result<Option<Vec<u8>>, String> {
+    Err(format!("{path}: {}", tl!("The browser can't read files by path")))
 }
 
 /// The name of the folder mail imported now goes to (#1401): the folder in view, or, for a
@@ -924,22 +997,14 @@ fn import_target(app: &MailApp) -> String {
 
 /// Largest mail file counted for the question before an import: a larger one is not read on the
 /// window's thread just to count it, and the question says no number.
-const MOST_COUNTED: u64 = 8 << 20;
+#[cfg(not(target_arch = "wasm32"))]
+const MOST_COUNTED: usize = 8 << 20;
 
 /// How many messages the mail file at `path` holds, read as the import would read it; `None`
 /// when it can't be read (the import then says why) or is larger than [`MOST_COUNTED`].
 #[cfg(not(target_arch = "wasm32"))]
 fn messages_in_file(path: &str) -> Option<usize> {
-    use std::io::Read as _;
-    let file = mailcraft_engine::io::regular_file(std::path::Path::new(path)).ok()?;
-    if file.metadata().ok()?.len() > MOST_COUNTED {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    file.take(MOST_COUNTED.saturating_add(1)).read_to_end(&mut bytes).ok()?;
-    if u64::try_from(bytes.len()).map_or(true, |n| n > MOST_COUNTED) {
-        return None;
-    }
+    let bytes = read_up_to(path, MOST_COUNTED).ok()??;
     mailcraft_engine::io::count_messages(path, &bytes)
 }
 
@@ -1072,6 +1137,14 @@ fn delivered_one(app: &mut MailApp, d: crate::Delivered) {
             return;
         }
     };
+    if purpose == "import" && is_calendar_file(&d.name) {
+        if app.delivered_waiting.len() < MOST_WAITING {
+            app.delivered_waiting.push_back((d.name, bytes));
+        }
+        app.ui.backstage = false;
+        ask_next(app);
+        return;
+    }
     let (name, data) = (d.name, encode(&bytes));
     let r = match purpose.as_str() {
         "mailbox" => app.run("file.open", json!({"name": name, "data": data})),

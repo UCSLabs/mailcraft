@@ -210,6 +210,17 @@ fn cases(id: &str, w: &World, which: &str) -> Vec<(Value, Then)> {
         "calendar.forward" => mailed(each(json!({"to": "dana@example.org"})), "FW:"),
         "calendar.contactAttendees" | "calendar.respondEmail" => vec![(json!({"id": meeting}), composing())],
         "calendar.email" => vec![(json!({"calendar": calendar}), composing())],
+        // Told of a file, what it holds is put nowhere; and a calendar whose changes don't go up
+        // is none of those offered for it.
+        "calendar.readFile" => {
+            let data =
+                crate::cmd::base64_encode(ics("", "UID:f\r\nSUMMARY:Fair\r\nDTSTART:20261021T100000Z\r\nDTEND:20261021T110000Z\r\n").as_bytes());
+            let offers = did(move |_, said: &Value| {
+                said["new"] == 1
+                    && said["calendars"].as_array().is_some_and(|all| !all.is_empty() && all.iter().all(|c| c["id"].as_u64() != Some(calendar)))
+            });
+            vec![(json!({"name": "f.ics", "data": data}), offers)]
+        }
         "calendar.invitation" => {
             vec![(json!({"message": request}), did(move |_, said| said["event"].as_u64() == Some(meeting) && said["onServer"] == false))]
         }

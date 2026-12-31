@@ -406,6 +406,8 @@ const SAFE: &[&str] = &[
     "calendar.showCalendar",
     "calendar.setCurrent",
     "calendar.invitation",
+    // Reads what a calendar file handed over as `data` holds.
+    "calendar.readFile",
     "calendar.removeCancelled",
     "calendar.showInvitation",
     "calendar.importance",

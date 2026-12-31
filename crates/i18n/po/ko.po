@@ -254,7 +254,7 @@ msgid "(no subject)"
 msgstr "(제목 없음)"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/alerts.rs crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "(no title)"
 msgstr "(제목 없음)"
@@ -1345,7 +1345,7 @@ msgid "Actual Size"
 msgstr "실제 크기"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Add"
 msgstr "추가"
@@ -1604,6 +1604,12 @@ msgstr ""
 "즐겨찾기에\n"
 "추가"
 
+#. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "Add to Calendar"
+msgstr "캘린더에 추가"
+
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -1634,8 +1640,8 @@ msgstr "Outlook에 추가"
 msgid "Add to Safe or Blocked Senders"
 msgstr "안전한 발신자 또는 차단된 발신자에 추가"
 
-#. command label, interface
-#: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#. command label, interface, name
+#: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Add to Tasks"
 msgstr "작업에 추가"
@@ -1645,6 +1651,18 @@ msgstr "작업에 추가"
 #, fuzzy
 msgid "Add to calendar"
 msgstr "캘린더에 추가"
+
+#. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "Add {n}"
+msgstr "{n}개 추가"
+
+#. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "Add {n}, update {changed}"
+msgstr "{n}개 추가, {changed}개 업데이트"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -1930,7 +1948,7 @@ msgid "All accounts"
 msgstr "모든 계정"
 
 #. android, interface, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reminders.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "All day"
 msgstr "종일"
@@ -2038,10 +2056,40 @@ msgid "Already added"
 msgstr "이미 추가됨"
 
 #. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "Already in Tasks"
+msgstr "이미 작업에 있음"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Already in your contacts"
 msgstr "이미 연락처에 있음"
+
+#. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "Already in {calendar}"
+msgstr "이미 {calendar}에 있음"
+
+#. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "Already in {calendar}, with other details"
+msgstr "이미 {calendar}에 있음, 세부 정보가 다름"
+
+#. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "Already in {calendar}: {when}"
+msgstr "이미 {calendar}에 있음: {when}"
+
+#. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "Already there"
+msgstr "이미 있음"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -2228,6 +2276,12 @@ msgstr "비공개로 표시된 약속은 귀하가 바쁘다는 사실만 보여
 #, fuzzy
 msgid "An appointment on a calendar server can't be moved to another calendar from here yet."
 msgstr "캘린더 서버의 약속은 아직 여기서 다른 캘린더로 이동할 수 없습니다."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/from_file.rs
+#, fuzzy
+msgid "An appointment that was called off can't go into a calendar that a server keeps. Choose a calendar on this computer."
+msgstr "취소된 약속은 서버가 보관하는 캘린더에 넣을 수 없습니다. 이 컴퓨터에 있는 캘린더를 선택하세요."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -2950,7 +3004,13 @@ msgid "At the Foot of the Pane"
 msgstr "창 아래쪽"
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "At the same time as {title}, {from} – {to}"
+msgstr "{title}과(와) 같은 시간, {from} – {to}"
+
+#. interface
+#: crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "At the same time: {items}"
 msgstr "동시에: {items}"
@@ -3567,7 +3627,7 @@ msgid "By mail"
 msgstr "메일로"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "캘린더"
@@ -3801,7 +3861,7 @@ msgid "Can't sign"
 msgstr "로그인할 수 없음"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "취소"
@@ -3877,7 +3937,7 @@ msgid "Cancellations from the server of {account}:"
 msgstr "{account} 서버에서 취소:"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/calendar_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Cancelled"
 msgstr "취소됨"
@@ -4173,6 +4233,12 @@ msgstr "오프라인으로 유지하려면 이 계정의 이름, 로그인 및 �
 #, fuzzy
 msgid "Change to"
 msgstr "다음으로 변경"
+
+#. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "Changed"
+msgstr "변경됨"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -4713,7 +4779,7 @@ msgid "Clock"
 msgstr "시계"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "닫기"
@@ -6799,7 +6865,7 @@ msgid "Due tomorrow"
 msgstr "내일 마감"
 
 #. interface
-#: crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Due {when}"
 msgstr "마감 {when}"
@@ -7587,7 +7653,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "아직 여기에 연락처가 2개 미만이므로 병합할 항목이 없습니다."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/from_file.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "파일"
@@ -12610,8 +12676,8 @@ msgstr "월"
 msgid "Monthly"
 msgstr "매월"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt crates/ui-egui/src/calendar_file.rs
 #, fuzzy
 msgid "More"
 msgstr "더보기"
@@ -13796,7 +13862,7 @@ msgid "No downloaded pictures are kept on this phone."
 msgstr "다운로드한 사진이 이 휴대폰에 보관되지 않습니다."
 
 #. interface, ribbon
-#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "No due date"
 msgstr "마감일 없음"
@@ -15253,7 +15319,7 @@ msgstr ""
 "열기"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/calendar/from_file.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Open & Export"
 msgstr "열기 및 내보내기"
@@ -16788,6 +16854,12 @@ msgstr "읽음"
 #, fuzzy
 msgid "Read / unread"
 msgstr "읽음 / 읽지 않음"
+
+#. command label
+#: crates/engine/src/cmd/calendar/from_file.rs
+#, fuzzy
+msgid "Read Calendar File"
+msgstr "캘린더 파일 읽기"
 
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -19939,6 +20011,12 @@ msgid "Show a notification when a calendar or task reminder falls due, even when
 msgstr "앱이 종료된 경우에도 캘린더 또는 작업 미리 알림이 만료되면 알림을 표시합니다. 끄면 아무 것도 표시되지 않습니다. 알림 자체는 캘린더와 작업에 그대로 유지됩니다."
 
 #. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "Show all {n}"
+msgstr "{n}개 모두 표시"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Show as"
@@ -21508,7 +21586,7 @@ msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. 
 msgstr "링크에서 utm_source, fbclid, gclid 같은 알려진 코드를 제거합니다. 보낸 사람의 서버나 보안 서비스를 거치는 추적 링크는 여전히 클릭을 알려 줍니다."
 
 #. android, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Task"
 msgstr "작업"
@@ -25495,6 +25573,12 @@ msgstr "이 도메인의 서버에는 자동 설정이 없습니다. 서버 설�
 msgid "This draft is kept Encrypted."
 msgstr "이 임시 보관 메시지는 암호화된 상태로 보관됩니다."
 
+#. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "This event"
+msgstr "이 약속"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
@@ -26510,7 +26594,7 @@ msgid "To: {names}"
 msgstr "받는 사람: {names}"
 
 #. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/time/src/lib.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/time/src/lib.rs crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Today"
 msgstr "오늘"
@@ -26528,13 +26612,13 @@ msgid "Token address"
 msgstr "토큰 주소"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "내일"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs
+#: crates/engine/src/cmd/calendar/from_file.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "Too many calendar changes are waiting to be sent to the server. Let Send/Receive get them through first."
 msgstr "서버로 전송 대기 중인 캘린더 변경 사항이 너무 많습니다. 보내기/받기가 먼저 이루어지게 하세요."
@@ -27032,6 +27116,12 @@ msgid "Upcoming"
 msgstr "예정"
 
 #. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "Update"
+msgstr "업데이트"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Update Now"
@@ -27042,6 +27132,12 @@ msgstr "지금 업데이트"
 #, fuzzy
 msgid "Update Subscribed Calendars"
 msgstr "구독한 캘린더 업데이트"
+
+#. interface
+#: crates/ui-egui/src/calendar_file.rs
+#, fuzzy
+msgid "Update {n}"
+msgstr "{n}개 업데이트"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
@@ -29303,7 +29399,7 @@ msgid "and"
 msgstr "그리고"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -30440,7 +30536,7 @@ msgid "no calendar was opened by address"
 msgstr "주소로 열린 캘린더가 없습니다"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/file.rs crates/engine/src/import_pst.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/from_file.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/file.rs crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "no calendar with id {id}"
 msgstr "ID가 {id}인 캘린더가 없습니다."
@@ -33981,7 +34077,7 @@ msgid "{count} messages weren't searched in full: only their beginning is here u
 msgstr "{count} 메시지는 전체가 검색되지 않았습니다. 다운로드할 때까지 메시지의 시작 부분만 여기에 있습니다."
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "{days} (all day)"
 msgstr "{days} (하루 종일)"
@@ -34318,7 +34414,7 @@ msgid "{name} has no contacts"
 msgstr "{name} 연락처가 없습니다"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/calendar/from_file.rs crates/engine/src/io.rs
 #, fuzzy
 msgid "{name} has no events or tasks"
 msgstr "{name}에는 일정 항목이나 작업이 없습니다."
@@ -34687,7 +34783,7 @@ msgid_plural "{n} address books"
 msgstr[0] "주소록 {n}개"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "{n} appointment"
 msgid_plural "{n} appointments"
@@ -35667,7 +35763,7 @@ msgid_plural "{n} stay on this computer"
 msgstr[0] "{n}는 이 컴퓨터에 남아 있습니다."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_file.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} task"
 msgid_plural "{n} tasks"
@@ -35802,7 +35898,7 @@ msgid "{path} changed while it was read, so nothing was imported: import it agai
 msgstr "{path}이(가) 읽는 동안 변경되어 아무것도 가져오지 않았습니다. 다른 프로그램이 쓰기를 마친 후 다시 가져오세요"
 
 #. what a command says
-#: crates/engine/src/cmd/mod.rs
+#: crates/engine/src/cmd/calendar/from_file.rs crates/engine/src/cmd/mod.rs
 #, fuzzy
 msgid "{path} is larger than {mb} MB"
 msgstr "{path}은(는) {mb}MB보다 큽니다."

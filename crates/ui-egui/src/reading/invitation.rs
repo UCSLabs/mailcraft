@@ -52,7 +52,7 @@ const ROOMY: f32 = 820.0;
 const BODY_STRIP: f32 = 110.0;
 const BAR_LEAST: f32 = 56.0;
 /// How wide the look at the day is, and how many hours of it are shown at most.
-const STRIP_W: f32 = 200.0;
+pub(crate) const STRIP_W: f32 = 200.0;
 const STRIP_HOURS: i64 = 5;
 /// How much of a list of people is laid out: more than two lines never show.
 const PEOPLE_CHARS: usize = 600;
@@ -81,12 +81,12 @@ struct People {
 /// Something that is on the calendar: an occurrence of an event.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-struct Slot {
-    title: String,
-    start: String,
-    end: String,
-    all_day: bool,
-    show_as: ShowAs,
+pub(crate) struct Slot {
+    pub(crate) title: String,
+    pub(crate) start: String,
+    pub(crate) end: String,
+    pub(crate) all_day: bool,
+    pub(crate) show_as: ShowAs,
     /// It is the meeting itself.
     #[serde(rename = "self")]
     itself: bool,
@@ -174,13 +174,7 @@ impl Info {
 
     /// When the meeting is, when the message says so in a way that can be read.
     fn when(&self) -> Option<When> {
-        if self.all_day {
-            let (first, last) = (Date::parse_iso(&self.start)?, Date::parse_iso(&self.end)?);
-            let last = last.max(first);
-            return Some(When { start: DateTime::at_midnight(first), end: DateTime::at_midnight(last.add_days(1)), all_day: true });
-        }
-        let (start, end) = (time_of(&self.start)?, time_of(&self.end)?);
-        Some(When { start, end: end.max(start), all_day: false })
+        When::read(&self.start, &self.end, self.all_day)
     }
 
     /// The other time the message proposes, when it proposes one that can be read.
@@ -198,13 +192,24 @@ fn time_of(text: &str) -> Option<DateTime> {
 
 /// When a meeting is: from `start` up to `end` (for whole days, the midnight after the last).
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct When {
-    start: DateTime,
-    end: DateTime,
-    all_day: bool,
+pub(crate) struct When {
+    pub(crate) start: DateTime,
+    pub(crate) end: DateTime,
+    pub(crate) all_day: bool,
 }
 
 impl When {
+    /// The times as the engine writes them: the first and the last day of a whole-day event.
+    pub(crate) fn read(start: &str, end: &str, all_day: bool) -> Option<When> {
+        if all_day {
+            let (first, last) = (Date::parse_iso(start)?, Date::parse_iso(end)?);
+            let last = last.max(first);
+            return Some(When { start: DateTime::at_midnight(first), end: DateTime::at_midnight(last.add_days(1)), all_day: true });
+        }
+        let (start, end) = (time_of(start)?, time_of(end)?);
+        Some(When { start, end: end.max(start), all_day: false })
+    }
+
     /// `Thursday, October 15, 2026 10:00 AM – 11:00 AM`.
     fn text(&self, twelve_hour: bool) -> String {
         use crate::dates::{clock, long};
@@ -626,7 +631,7 @@ fn names(people: &[Person], count: usize) -> String {
 }
 
 /// `Dentist (10:30 AM – 11:00 AM)`, for the first few of what is on the calendar.
-fn listed(slots: &[&Slot], twelve_hour: bool) -> String {
+pub(crate) fn listed(slots: &[&Slot], twelve_hour: bool) -> String {
     let one = |slot: &&Slot| {
         let title: String = slot.title.chars().filter(|c| !c.is_control()).take(60).collect();
         let title = if title.trim().is_empty() { tl!("(no title)").to_string() } else { title };
@@ -821,15 +826,15 @@ fn proposal_buttons(app: &mut MailApp, ui: &mut Ui, t: &Tokens, message: Id, inf
     }
 }
 
-/// A look at the stretch of the day the meeting falls in: the hours, what is on, and the
-/// meeting itself.
-fn day_strip(ui: &Ui, rect: Rect, info: &Info, when: &When, t: &Tokens, twelve_hour: bool) {
+/// A look at the stretch of the day the meeting falls in: the hours, what is on (`day`), and the
+/// meeting itself, called `label`.
+pub(crate) fn day_strip(ui: &Ui, rect: Rect, day: &[Slot], label: &str, when: &When, t: &Tokens, twelve_hour: bool) {
     let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     p.rect(rect, 4.0, t.surface, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     // The day, and under it the hours from the one before the meeting.
     let head = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.min.y + 20.0));
-    let day = crate::dates::weekday_month_day_long(when.start.date);
-    paint_clipped(&p, pos2(head.min.x + 8.0, head.center().y), head.width() - 16.0, &day, semibold(11.0), t.text_dim);
+    let date = crate::dates::weekday_month_day_long(when.start.date);
+    paint_clipped(&p, pos2(head.min.x + 8.0, head.center().y), head.width() - 16.0, &date, semibold(11.0), t.text_dim);
     p.line_segment([pos2(rect.min.x, head.max.y), pos2(rect.max.x, head.max.y)], Stroke::new(1.0, t.border));
     let grid = Rect::from_min_max(pos2(rect.min.x, head.max.y), rect.max);
     let minutes = |at: DateTime| when.start.date.days_until(at.date).clamp(-1, 2) * 24 * 60 + i64::from(at.minutes_of_day());
@@ -855,8 +860,7 @@ fn day_strip(ui: &Ui, rect: Rect, info: &Info, when: &When, t: &Tokens, twelve_h
     p.line_segment([pos2(grid.min.x + HOURS_W, grid.min.y), pos2(grid.min.x + HOURS_W, grid.max.y)], Stroke::new(1.0, t.border));
     // What else is on in those hours, beside the meeting when they are at the same time.
     let lane = Rect::from_min_max(pos2(grid.min.x + HOURS_W + 2.0, grid.min.y), pos2(grid.max.x - 3.0, grid.max.y));
-    let others: Vec<(i64, i64, &Slot)> = info
-        .day
+    let others: Vec<(i64, i64, &Slot)> = day
         .iter()
         .filter(|slot| !slot.itself && !slot.all_day)
         .filter_map(|slot| Some((minutes(time_of(&slot.start)?), minutes(time_of(&slot.end)?), slot)))
@@ -899,7 +903,7 @@ fn day_strip(ui: &Ui, rect: Rect, info: &Info, when: &When, t: &Tokens, twelve_h
     let r = block(starts, ends.max(starts + 1), lane.min.x, if clash { half - 1.0 } else { lane.max.x });
     p.rect(r, 2.0, t.band_chosen, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
     if r.height() >= 13.0 {
-        paint_clipped(&p, pos2(r.min.x + 6.0, r.min.y + 7.0), r.width() - 9.0, tl!("This meeting"), semibold(10.5), t.text);
+        paint_clipped(&p, pos2(r.min.x + 6.0, r.min.y + 7.0), r.width() - 9.0, label, semibold(10.5), t.text);
     }
 }
 
@@ -1023,7 +1027,7 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place
                 });
                 if let Some(when) = &strip {
                     let (r, _) = ui.allocate_exact_size(vec2(strip_w, details.response.rect.height().clamp(112.0, 190.0)), Sense::hover());
-                    day_strip(ui, r, &info, when, &t, twelve_hour);
+                    day_strip(ui, r, &info.day, tl!("This meeting"), when, &t, twelve_hour);
                 }
             });
         });

@@ -1118,6 +1118,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.fcircle(10.0, 6.25, 1.0, a);
             pen.line_c(&[(10.0, 9.0), (10.0, 14.5)], a);
         }
+        // Something to look at first: an exclamation mark in a circle.
+        "attention" => {
+            pen.circle(10.0, 10.0, 7.5, c);
+            pen.line(&[(10.0, 6.0), (10.0, 10.5)]);
+            pen.fcircle(10.0, 13.5, 1.0, c);
+        }
         "help" => {
             pen.circle(10.0, 10.0, 7.5, c);
             pen.question(10.0, 9.75, 0.6, a);
@@ -1567,6 +1573,7 @@ pub const NAMES: &[&str] = &[
     "settings",
     "info",
     "about",
+    "attention",
     "help",
     "report",
     "reportProblem",

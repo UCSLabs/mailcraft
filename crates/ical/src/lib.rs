@@ -23,6 +23,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod lines;
+#[cfg(test)]
+mod link_tests;
 mod patch;
 mod read;
 #[cfg(test)]
@@ -51,6 +53,9 @@ pub use write::{write, write_in, write_series};
 pub struct IcsFile {
     pub events: Vec<Event>,
     pub tasks: Vec<Task>,
+    /// The web page an event names (`URL`), as it is written, by the event's place in `events`.
+    /// (The mailbox keeps none; whoever shows one reads it as an address first.)
+    pub links: Vec<(usize, String)>,
     /// `METHOD` (`REQUEST`, `REPLY`, `CANCEL`, `PUBLISH`…), upper-cased; empty when absent.
     pub method: String,
     /// What there is to tell the owner about how the text was read, in sentences: a time zone

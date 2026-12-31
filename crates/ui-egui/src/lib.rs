@@ -94,6 +94,9 @@ pub mod backstage;
 mod backstage_exit_tests;
 #[cfg(test)]
 mod calendar_clipboard_wiring_tests;
+mod calendar_file;
+#[cfg(test)]
+mod calendar_file_tests;
 mod calendar_sync;
 pub mod calendar_view;
 mod categories_on_server;
@@ -3003,6 +3006,8 @@ pub struct MailApp {
     /// Calendar and contact files the system asked MailCraft to open, each waiting to be asked
     /// about ([`files::ask_next`]).
     pub(crate) opened_waiting: std::collections::VecDeque<String>,
+    /// Calendar files that came as bytes (picked or dropped in the browser), waiting the same way.
+    pub(crate) delivered_waiting: std::collections::VecDeque<(String, Vec<u8>)>,
     /// The time zone the calendar was shown in when the window was last laid out: what the
     /// appointments that stand open were read by ([`MailApp::follow_zone`]).
     shown_zone: Option<mailcraft_time::Zone>,
@@ -3318,6 +3323,7 @@ impl MailApp {
             ctx: None,
             file_dialog: None,
             opened_waiting: Default::default(),
+            delivered_waiting: Default::default(),
             hit: Default::default(),
             reminders: Default::default(),
             sync_problems: Vec::new(),
@@ -6325,6 +6331,7 @@ impl MailApp {
                         | dialogs::Dialog::EncryptStop(_)
                         // Senders' ids and rows, and the folders listed, are the old mailbox's.
                         | dialogs::Dialog::MoveItems(_)
+                        | dialogs::Dialog::CalendarFile(_)
                         | dialogs::Dialog::Senders(_)
                         | dialogs::Dialog::Snooze(_)
                 )

@@ -8,7 +8,6 @@
 use std::path::PathBuf;
 
 use mailcraft_engine::Session;
-use serde_json::{Value, json};
 
 use crate::dialogs::Dialog;
 use crate::{MailApp, Services};
@@ -69,22 +68,15 @@ fn calendar_and_contact_files_from_the_system_are_imported_only_on_the_owners_wo
     a.open_from_system(&ics.to_string_lossy());
     a.open_from_system(&format!("file://{}", vcf.to_string_lossy().replace(' ', "%20")));
     assert_eq!(a.session.mailbox.events.len(), events, "nothing is imported before the owner says so");
-    let Some(Dialog::Confirm { command, params, ask }) = &a.dialog else { panic!("asked first") };
-    assert_eq!(command, "file.import");
-    assert_eq!(params["path"], json!(ics.to_string_lossy()));
-    assert!(ask.title == "Import Calendar File" && ask.text.contains("meeting.ics") && ask.action == "Import", "{}", ask.text);
+    assert!(matches!(&a.dialog, Some(Dialog::CalendarFile(file)) if file.is_of(&ics.to_string_lossy())), "what it holds is shown first");
     assert_eq!(a.opened_waiting.len(), 1);
-
-    // Import: what the question's button does.
-    let (command, params) = (command.clone(), crate::dialogs::answered(params, &Value::Null, None));
+    // (Add: `calendar_file_tests`.)
     a.dialog = None;
-    crate::dialogs::go_ahead(&mut a, &command, params);
-    assert_eq!(a.session.mailbox.events.len(), events + 1);
-    assert!(a.session.mailbox.events.values().any(|e| e.title == "Handed over meeting"));
 
     // The next one is asked once nothing else is; Cancel leaves it.
     super::ask_next(&mut a);
-    let Some(Dialog::Confirm { ask, .. }) = &a.dialog else { panic!("the contact file is asked about next") };
+    let Some(Dialog::Confirm { command, params, ask }) = &a.dialog else { panic!("the contact file is asked about next") };
+    assert!(command == "file.import" && params["path"].as_str().is_some_and(|path| path.ends_with("robin.vcf")), "{params}");
     assert!(ask.title == "Import Contacts" && ask.text.contains("robin.vcf"), "{}", ask.text);
     a.dialog = None;
     super::ask_next(&mut a);
@@ -97,23 +89,44 @@ fn calendar_and_contact_files_from_the_system_are_imported_only_on_the_owners_wo
 fn files_waiting_to_be_asked_about_are_bounded() {
     let mut a = app();
     for i in 0..super::MOST_WAITING + 20 {
-        a.open_from_system(&format!("/nowhere/{i}.ics"));
+        a.open_from_system(&format!("/nowhere/{i}.vcf"));
     }
     // One on screen, the rest waiting, no more than the bound.
     assert!(a.dialog.is_some());
     assert!(a.opened_waiting.len() <= super::MOST_WAITING);
 }
 
-/// A drop on the window is the owner's own act: it is imported at once, as before.
+/// A calendar file that isn't there says so and holds nothing up.
 #[test]
-fn a_calendar_file_dropped_on_the_window_is_imported_without_a_question() {
+fn a_calendar_file_that_cannot_be_read_says_so() {
+    let mut a = app();
+    a.open_from_system("/nowhere/a.ics");
+    assert!(a.dialog.is_none() && a.opened_waiting.is_empty());
+    assert!(a.status_msg.as_ref().is_some_and(|(said, _)| said.starts_with("a.ics: ")), "{:?}", a.status_msg);
+}
+
+/// One too large to look into is asked about unseen, as before.
+#[test]
+fn a_calendar_file_too_large_to_look_into_is_asked_about() {
+    let dir = scratch("large");
+    let ics = dir.join("large.ics");
+    std::fs::write(&ics, vec![b' '; mailcraft_engine::cmd::calendar::MAX_CALENDAR_FILE + 1]).unwrap();
+    let mut a = app();
+    a.open_from_system(&ics.to_string_lossy());
+    assert!(matches!(&a.dialog, Some(Dialog::Confirm { command, ask, .. }) if command == "file.import" && ask.title == "Import Calendar File"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A drop on the window shows what the file holds, as a file from the system does.
+#[test]
+fn a_calendar_file_dropped_on_the_window_is_shown_first() {
     let dir = scratch("drop");
     let ics = dir.join("dropped.ics");
     std::fs::write(&ics, ICS).unwrap();
     let mut a = app();
     let events = a.session.mailbox.events.len();
     a.open_path(&ics.to_string_lossy());
-    assert!(a.dialog.is_none());
-    assert_eq!(a.session.mailbox.events.len(), events + 1);
+    assert!(matches!(&a.dialog, Some(Dialog::CalendarFile(_))));
+    assert_eq!(a.session.mailbox.events.len(), events);
     let _ = std::fs::remove_dir_all(dir);
 }

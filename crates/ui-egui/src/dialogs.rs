@@ -199,6 +199,8 @@ pub enum Dialog {
     ImportMbox(Box<crate::import_mbox::ImportMbox>),
     /// A .pst file, before and while its mail is imported ([`crate::import_pst`]).
     ImportPst(Box<crate::import_pst::ImportPst>),
+    /// What a calendar file holds, before it is added ([`crate::calendar_file`]).
+    CalendarFile(Box<crate::calendar_file::CalendarFile>),
     /// People › Merge Duplicates (#506, [`crate::merge_contacts`]): it only collects what to
     /// merge, then runs `people.merge`.
     MergeContacts(Box<crate::merge_contacts::MergeContacts>),
@@ -412,6 +414,7 @@ impl Dialog {
             #[cfg(not(target_arch = "wasm32"))]
             Dialog::ImportMbox(_) => "importMbox",
             Dialog::ImportPst(_) => "importPst",
+            Dialog::CalendarFile(_) => "calendarFile",
             Dialog::MergeContacts(_) => "mergeContacts",
             Dialog::Senders(_) => "senders",
             Dialog::DigitalSignatures(_) => "digitalSignatures",
@@ -2495,6 +2498,7 @@ pub(crate) fn all_commands(app: &MailApp) -> Vec<(String, String, String, String
                     | "sync.applyCategories"
                     | "calendar.freeBusy"
                     | "calendar.invitation"
+                    | "calendar.readFile"
                     // The engine's raw copy and paste are handed the items themselves (and the
                     // start), which nobody types into a search box: the Calendar's own Copy, Cut
                     // and Paste, added below, are what a person searches for.
@@ -3851,6 +3855,13 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let open = window(ctx, tl!("Import Mail"), crate::import_mbox::WIDTH, |ui| done = dialog.show(ui, enter));
             // (Called off, what has just been read doesn't come in.)
             close = close || !open || done || dialog.poll(app);
+        }
+        Dialog::CalendarFile(dialog) => {
+            let mut done = false;
+            // (Not while a link or a button of it has the keyboard: Enter is that one's.)
+            let enter = !asking && crate::keys::enter_alone(ctx, layer);
+            let open = window(ctx, dialog.title(), dialog.width(ctx), |ui| done = dialog.show(app, ui, enter));
+            close |= !open || done;
         }
         Dialog::ImportPst(dialog) => {
             let mut done = false;

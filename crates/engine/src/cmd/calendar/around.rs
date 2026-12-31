@@ -1,0 +1,57 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! What else is on the calendar around an event that isn't put there yet: for an invitation
+//! (`calendar.invitation`) and for a calendar file (`calendar.readFile`).
+
+use mailcraft_model::{Event, Occurrence};
+use mailcraft_time::{Date, DateTime};
+use serde_json::{Value, json};
+
+use crate::Session;
+
+/// How much is listed of what is on at the same time, and of the day.
+const MAX_CONFLICTS: usize = 20;
+const MAX_DAY: usize = 40;
+
+/// What is on in the calendars that are shown, on the days of an event and the day before it.
+pub(super) struct Around {
+    event: (DateTime, DateTime),
+    pub(super) all: Vec<Occurrence>,
+}
+
+impl Around {
+    pub(super) fn of(s: &Session, event: &Event) -> Around {
+        let (first, last) = (event.start.date, event.end.date.max(event.start.date));
+        let last = if first.days_until(last) > 31 { first.add_days(31) } else { last };
+        Around { event: (event.start, event.end), all: super::occurrences(s, first.add_days(-1), last) }
+    }
+
+    /// The first few of those that `wanted` takes, listed.
+    pub(super) fn listed<'a>(&'a self, s: &Session, wanted: impl Fn(&Occurrence) -> bool + 'a) -> Vec<Value> {
+        self.all.iter().filter(|o| wanted(o)).filter_map(|o| listed(s, o)).take(MAX_CONFLICTS).collect()
+    }
+
+    /// Whether `o` is on at the same time as the event.
+    pub(super) fn conflicts(&self, o: &Occurrence) -> bool {
+        o.start < self.event.1 && o.end > self.event.0
+    }
+
+    /// The day `first`, with what of it is the event itself marked so.
+    pub(super) fn day(&self, s: &Session, first: Date, itself: impl Fn(&Occurrence) -> bool) -> Vec<Value> {
+        self.all
+            .iter()
+            .filter(|o| o.start.date <= first && o.end.date >= first && (o.end > DateTime::at_midnight(first) || o.start.date == first))
+            .filter_map(|o| {
+                let mut one = listed(s, o)?;
+                one["self"] = json!(itself(o));
+                Some(one)
+            })
+            .take(MAX_DAY)
+            .collect()
+    }
+}
+
+fn listed(s: &Session, o: &Occurrence) -> Option<Value> {
+    let other = s.mailbox.event(o.event)?;
+    Some(json!({"id": other.id, "title": other.title, "start": o.start.iso(), "end": o.end.iso(), "allDay": other.all_day, "showAs": other.show_as}))
+}

@@ -565,9 +565,24 @@ pub fn lands_in(mb: &mailcraft_model::Mailbox, aimed: Id) -> Lands {
     }
 }
 
+/// Where the appointments of a calendar file go, and what of it is left out.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CalendarPlace {
+    /// The calendar new appointments go into; none for one on this computer.
+    pub calendar: Option<Id>,
+    /// What is here already is left out (`calendar.readFile` tells which).
+    pub skip_known: bool,
+}
+
+/// [`import_into`] with nothing said of a calendar.
+#[cfg(test)]
+pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> Result<Value, CmdError> {
+    import_into(s, name, bytes, folder, CalendarPlace::default())
+}
+
 /// Bring a file's contents into the mailbox: messages go to `folder` (default: the folder in
 /// view, or the Inbox), events to a calendar on this computer (#1050), contacts and to-dos to their lists.
-pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> Result<Value, CmdError> {
+pub fn import_into(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>, into: CalendarPlace) -> Result<Value, CmdError> {
     let format = Format::detect(name, bytes).ok_or_else(|| failed!("{name}: not a message, calendar or contact file MailCraft reads", name))?;
     let folder = mail_aimed_at(&s.mailbox, s.view.folder, folder, matches!(format, Format::Eml | Format::Mbox))?;
     match format {
@@ -608,9 +623,18 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 }
             }
             let offset_at = crate::cmd::remote::offset_of(s);
+            if let Some(calendar) = into.calendar {
+                crate::cmd::calendar::room(s, calendar, 0)?;
+            }
+            let known = into.skip_known.then(|| crate::cmd::calendar::Known::of(s));
+            let mut left = 0usize;
             for e in file.events {
                 // What a file says is cut to size as an invitation's is.
                 let mut e = crate::cmd::calendar::tidy_imported(e, &offset_at);
+                if known.as_ref().is_some_and(|known| matches!(known.event(s, &e), crate::cmd::calendar::Here::Already(_))) {
+                    left += 1;
+                    continue;
+                }
                 // The same event again (same UID, same organizer) replaces the one already here.
                 // A file can carry any UID: one that names another organizer, or none, is a
                 // different meeting and is added beside it. One that a server keeps is not the
@@ -623,7 +647,8 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                     .filter(|(id, _)| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, &e)));
                 // What a file brings is the owner's, on this computer, until the owner moves it
                 // (#1050): never into a calendar that an account's server keeps, where it would
-                // look sent and never be, and where nothing would offer to send it.
+                // look sent and never be, and where nothing would offer to send it. Into one the
+                // owner chose it goes as a new appointment made there does, and its server is told.
                 match existing {
                     Some((id, calendar)) => {
                         e.id = id;
@@ -641,8 +666,15 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                         events.push(id);
                     }
                     None => {
-                        e.calendar = crate::cmd::calendar::own_calendar_or_new(s)?;
+                        let e = match into.calendar {
+                            Some(calendar) => crate::cmd::calendar::placed(s, e, calendar)?,
+                            None => {
+                                e.calendar = crate::cmd::calendar::own_calendar_or_new(s)?;
+                                e
+                            }
+                        };
                         let (calendar, id) = (e.calendar, s.mailbox.add_event(e)?);
+                        crate::cmd::remote::note_created(s, id)?;
                         if let Some(k) = key {
                             own_uids.entry(k).or_insert((id, calendar));
                         }
@@ -651,6 +683,10 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 }
             }
             for mut t in file.tasks {
+                if known.as_ref().is_some_and(|known| known.task(&t)) {
+                    left += 1;
+                    continue;
+                }
                 t.id = 0;
                 tasks.push(s.mailbox.add_task(t));
             }
@@ -659,11 +695,11 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 s.view.date = first.start.date;
                 s.sel.event = Some(first.id);
             }
-            log::info!("import: ics, {} events ({updated} replacing one already here), {} tasks, into this computer", events.len(), tasks.len());
+            log::info!("import: ics, {} events ({updated} replacing one already here), {} tasks, {left} here already", events.len(), tasks.len());
             // (`notes`: what was unclear about a time zone in the file, for the owner to read;
             // `messages`: which of its events aren't on all their days.)
             Ok(
-                json!({"format": "ics", "events": events.len(), "tasks": tasks.len(), "updated": updated, "method": file.method, "notes": notes, "messages": short.lines()}),
+                json!({"format": "ics", "events": events.len(), "tasks": tasks.len(), "updated": updated, "method": file.method, "notes": notes, "messages": short.lines(), "known": left}),
             )
         }
         Format::Vcf => {

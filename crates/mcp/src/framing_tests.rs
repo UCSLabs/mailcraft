@@ -246,6 +246,11 @@ fn params(f: &Fixture, id: &str) -> Value {
         "calendar.search" => json!({"query": "Hostile"}),
         "calendar.list" => json!({"from": "2026-10-14", "to": "2026-10-15"}),
         "calendar.invitation" => json!({"message": f.invitation}),
+        "calendar.readFile" => {
+            let title = marked("fileTitle");
+            let text = format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20261014T100000Z\r\nSUMMARY:{title}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+            json!({"name": "a.ics", "data": mailcraft_engine::cmd::base64_encode(text.as_bytes())})
+        }
         "people.get" => json!({"id": c}),
         "people.list" => json!({"account": "all", "query": ""}),
         "people.search" | "compose.suggest" => json!({"query": "Hostile"}),
@@ -286,6 +291,7 @@ const REACHED: &[&str] = &[
     "calendar.get",
     "calendar.list",
     "calendar.invitation",
+    "calendar.readFile",
     "calendar.proposals",
     "calendar.join",
     "calendar.search",
@@ -956,6 +962,7 @@ const WRITTEN_PARAMS: &[&str] = &[
     "contactHomes",
     "calendarHomes",
     // What an answer says back, written in the same doc as the params.
+    "link",
     "messages",
     "reasons",
     "problems",
