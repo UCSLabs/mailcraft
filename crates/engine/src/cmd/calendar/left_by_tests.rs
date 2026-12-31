@@ -26,7 +26,8 @@ fn holds(s: &mut Session, command: &str, params: &Value) -> bool {
     let Ok(done) = s.run(command, params) else { return false };
     let left = s.mailbox.event(done["id"].as_u64().unwrap()).unwrap();
     let said = said.unwrap_or_else(|e| panic!("{command} {params}: {e}"));
-    let named = |e: &Event| (e.title.clone(), e.start, e.end, e.all_day, e.recurrence.clone(), e.start_repeated, e.end_repeated);
+    let named =
+        |e: &Event| (e.title.clone(), e.start, e.end, e.all_day, e.recurrence.clone(), e.exceptions.clone(), e.start_repeated, e.end_repeated);
     // (One of a series that a change leaves as it is stays the series' own.)
     if left.recurrence.is_some() && params["scope"] == "occurrence" {
         assert_eq!(done["id"], params["id"]);
@@ -83,6 +84,29 @@ fn what_a_command_would_leave_is_what_it_leaves() {
         }
     }
     assert!(done.iter().all(|n| *n > 200), "or this tries little: {done:?}");
+}
+
+/// The day a series ends on, and those it skips, go along when it is moved.
+#[test]
+fn a_series_that_is_moved_ends_and_skips_days_as_the_command_has_it() {
+    let moves = [
+        json!({"start": "2026-10-19T14:00", "end": "2026-10-19T15:30"}),
+        json!({"start": "2026-10-23T09:00", "end": "2026-10-23T10:00"}),
+        json!({"start": "2026-10-15T09:00", "end": "2026-10-15T10:00", "startZone": "Asia/Tokyo"}),
+    ];
+    for (here, change) in ["UTC", "America/New_York"].iter().flat_map(|here| moves.iter().map(move |change| (here, change))) {
+        let mut s = session(here);
+        let id = made(&mut s, &json!({"recurrence": {"freq": "weekly", "until": "2026-12-04"}}));
+        s.run("calendar.delete", &json!({"id": id, "scope": "occurrence", "occurrence": "2026-11-06"})).unwrap();
+        let before = s.mailbox.event(id).unwrap().clone();
+        let mut params = change.clone();
+        params["id"] = json!(id);
+        assert!(holds(&mut s, "calendar.edit", &params), "{here} {change}");
+        let after = s.mailbox.event(id).unwrap();
+        let ends = |e: &Event| e.recurrence.as_ref().unwrap().until;
+        assert!(before.exceptions.len() == 1 && ends(&before).is_some(), "{before:?}");
+        assert!(ends(after) != ends(&before) && after.exceptions.len() == 1, "{here} {change}: {after:?}");
+    }
 }
 
 /// Junk is an error, not a panic, and an event that isn't there is no event.

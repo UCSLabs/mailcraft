@@ -802,9 +802,12 @@ pub fn left_by(s: &Session, id: &str, v: &Value) -> Result<Event, CmdError> {
     let before = s.mailbox.event(target(s, v)?).cloned().ok_or_else(|| fail("the event is gone"))?;
     let one = part(s, &before, v)?;
     let mut e = edited(s, &before, v, one)?;
-    if let Part::One(day) = one {
-        on_its_day(s, &before, day, &mut e);
-        (e.recurrence, e.exceptions) = (None, Vec::new());
+    match one {
+        Part::One(day) => {
+            on_its_day(s, &before, day, &mut e);
+            (e.recurrence, e.exceptions) = (None, Vec::new());
+        }
+        Part::Series => days_follow(s, &before, &mut e, v.get("recurrence").is_none()),
     }
     Ok(e)
 }
