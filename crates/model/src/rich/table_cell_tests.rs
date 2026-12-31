@@ -125,8 +125,8 @@ fn a_cell_grows_only_as_far_as_the_whole_message_may() {
     let third = MAX_CHARS / 3;
     let mut text = two(&"x".repeat(third), &"y".repeat(third));
     // Room for the first cell alone, not beside the second table.
-    assert!(text.set_table_cell(0, 0, 0, &"x".repeat(2 * third)).is_err());
-    assert!(text.set_table_cell(0, 0, 0, &"x".repeat(third + 10)).is_ok());
+    assert!(text.set_table_cell(0, 0, 0, &"x".repeat(2 * third), &BaseLook::default()).is_err());
+    assert!(text.set_table_cell(0, 0, 0, &"x".repeat(third + 10), &BaseLook::default()).is_ok());
 }
 
 #[test]

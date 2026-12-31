@@ -602,7 +602,7 @@ fn a_cell_being_typed_in_keeps_its_subscript_lowered() {
         let laid = table::TableLayout::new(ui.ctx(), table, &Tokens::light(), 400.0, false);
         laid.paint(ui.painter(), egui::Pos2::ZERO, &Tokens::light(), None);
         let rect = laid.cell_rect((0, 0)).unwrap();
-        table::edit_cell(ui, egui::Id::unique("cell"), table, (0, 0), rect, None, &Tokens::light()).unwrap();
+        table::edit_cell(ui, egui::Id::unique("cell"), (table, &Default::default()), (0, 0), rect, None, &Tokens::light()).unwrap();
     });
     frame.textures_delta.clear();
     let drawn: Vec<Vec<f32>> = frame

@@ -277,8 +277,50 @@ fn a_reopened_draft_and_a_message_sent_again_are_left_as_they_are() {
         .find(|m| m.subject == "Lisbon conference travel" && s.mailbox.folder(m.folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Sent))
         .map(|m| m.id)
         .unwrap();
+    // (In HTML: a message in plain text never starts in the font for new mail, sent again or not.)
+    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&sent).unwrap()).body.html = Some("<html><body><p>Old words</p></body></html>".into());
     run(&mut s, "mail.resend", json!({"id": sent}));
+    assert_eq!(compose(&s).format, BodyFormat::Html);
     assert!(compose(&s).body.base().is_none());
+}
+
+/// Regression (#2528, third review): what is typed in a cell of a table takes the font for new
+/// mail, in an empty cell too, and what was in the cell stays as it was.
+#[test]
+fn what_is_typed_in_a_table_cell_takes_it() {
+    let pieces = |s: &Session, cell: usize| -> Vec<(String, Style)> {
+        let table = compose(s).body.text().paragraphs().iter().flat_map(|p| &p.runs).find_map(|r| r.table.clone()).unwrap();
+        table.rows()[0][cell].lines.iter().flatten().map(|piece| (piece.text.clone(), piece.style.clone())).collect()
+    };
+    let html = "<table><tr><td></td><td>a</td><td><span style=\"font-family:Georgia;font-size:20pt\">b</span></td></tr></table>";
+    for (mut s, wanted) in [(with_look(), true), (session(), false)] {
+        run(&mut s, "mail.new", json!({}));
+        run(&mut s, "edit.paste", json!({"html": html}));
+        let text = compose(&s).body.text();
+        let at = (0..text.len()).find(|at| text.table_at(*at).is_some()).unwrap();
+        let b = pieces(&s, 2)[0].1.clone();
+        assert!(b.font.is_some() && b.size == Some(20));
+        for (cell, text) in [(0, "new"), (1, "a new"), (2, "b new")] {
+            run(&mut s, "compose.setTableCell", json!({"at": at, "row": 0, "cell": cell, "text": text}));
+        }
+        let looks = |st: &Style| if wanted { in_look(st) } else { own(st) };
+        assert!(matches!(&pieces(&s, 0)[..], [(t, st)] if t == "new" && looks(st)));
+        match &pieces(&s, 1)[..] {
+            [(old, was), (new, st)] if wanted => assert!(old == "a" && own(was) && new == " new" && in_look(st)),
+            [(t, st)] if !wanted => assert!(t == "a new" && own(st)),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(pieces(&s, 2), [("b new".to_string(), b)], "a font of its own goes on");
+    }
+    // Let go of for the message, it is let go of in its tables too.
+    let mut s = with_look();
+    run(&mut s, "mail.new", json!({}));
+    run(&mut s, "edit.paste", json!({"html": html}));
+    run(&mut s, "format.clear", json!({}));
+    let text = compose(&s).body.text();
+    let at = (0..text.len()).find(|at| text.table_at(*at).is_some()).unwrap();
+    run(&mut s, "compose.setTableCell", json!({"at": at, "row": 0, "cell": 0, "text": "new"}));
+    assert!(own(&pieces(&s, 0)[0].1));
 }
 
 #[test]

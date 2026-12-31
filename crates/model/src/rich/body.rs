@@ -701,14 +701,16 @@ impl RichBody {
         Ok(())
     }
 
-    /// Make the text of one cell of the table at `at` be `text`, and select the table. With
+    /// Make the text of one cell of the table at `at` be `text`, what is new in it in the font and
+    /// size for new mail where it has none of its own, and select the table. With
     /// `more`, part of the step the last change of that cell made, when nothing was done since.
     pub fn set_table_cell(&mut self, at: usize, row: usize, cell: usize, text: &str, more: bool) -> Result<(), ModelError> {
         let key = (at, row, cell);
         let join = more && self.redo.is_empty() && self.cell_step == Some((key, self.undo_pushes));
         let pushes = self.undo_pushes;
+        let base = self.base.clone();
         self.edit(join, |t, s| {
-            t.set_table_cell(at, row, cell, text)?;
+            t.set_table_cell(at, row, cell, text, &base)?;
             *s = Selection { anchor: at, head: at.saturating_add(1) };
             Ok(())
         })?;

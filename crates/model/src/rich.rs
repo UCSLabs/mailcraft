@@ -771,6 +771,12 @@ impl PastedTable {
     /// link, unless the link goes on after it; not its rise, unless it is inside raised text).
     /// `None` when there is no such cell, or the table would pass a cap.
     pub fn with_cell_text(&self, row: usize, cell: usize, text: &str) -> Option<Self> {
+        self.with_cell_text_in(row, cell, text, &BaseLook::default())
+    }
+
+    /// [`PastedTable::with_cell_text`] in a message written in the font and size `base` (#2528):
+    /// what is new takes them where the look it takes has none of its own. What stays is as it was.
+    pub fn with_cell_text_in(&self, row: usize, cell: usize, text: &str, base: &BaseLook) -> Option<Self> {
         if text.len() > MAX_CHARS {
             return None;
         }
@@ -818,6 +824,7 @@ impl PastedTable {
         if look.link.is_some() && !(same(after) && (before.is_none() || same(before))) {
             look.link = None;
         }
+        let look = base.fill(look);
         let inserted = new.get(start..new.len().saturating_sub(end))?;
         let styled = old.get(..start)?.iter().copied().chain(inserted.iter().map(|c| (*c, &look))).chain(old.get(kept_from..)?.iter().copied());
         let mut out: Vec<Vec<CellText>> = vec![Vec::new()];
@@ -1580,9 +1587,10 @@ impl RichText {
         None
     }
 
-    /// Make the text of one cell of the table at `at` be `text` ([`PastedTable::with_cell_text`]).
-    pub fn set_table_cell(&mut self, at: usize, row: usize, cell: usize, text: &str) -> Result<(), ModelError> {
-        self.change_table(at, "there is no table cell there, or the text is too long for it", |t| t.with_cell_text(row, cell, text))
+    /// Make the text of one cell of the table at `at` be `text`, what is new in it in `base`
+    /// ([`PastedTable::with_cell_text_in`]).
+    pub fn set_table_cell(&mut self, at: usize, row: usize, cell: usize, text: &str, base: &BaseLook) -> Result<(), ModelError> {
+        self.change_table(at, "there is no table cell there, or the text is too long for it", |t| t.with_cell_text_in(row, cell, text, base))
     }
 
     /// Put an empty row after the last one of the table at `at` ([`PastedTable::with_row_added`]).
