@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use mailcraft_model::words::{first_letter, name_order};
 use mailcraft_model::{AccountChoice, Address, Contact, Id, Labeled, Mailbox, PostalAddress};
 use mailcraft_time::Date;
 use serde_json::{Value, json};
@@ -441,8 +442,10 @@ pub fn sorted(s: &Session, query: &str) -> Vec<Id> {
 pub fn sorted_of(s: &Session, query: &str, account: AccountChoice) -> Vec<Id> {
     let mut v: Vec<&Contact> =
         s.mailbox.contacts.values().map(|c| c.as_ref()).filter(|c| account.shows(&c.origin)).filter(|c| c.matches(query)).collect();
-    // A name that begins with no letter (a number, a bracket) comes after Z, as its `#` does.
-    let key = |name: String| (!name.trim_start().starts_with(char::is_alphabetic), name.to_lowercase());
+    // A name that begins with no letter (a number, a bracket) comes after Z, as its `#` does. One
+    // with an accent is with those without, or where the window's language has its letter (#3702).
+    let lang = s.interface_language;
+    let key = |name: String| (first_letter(&name, lang).is_none(), name_order(&name, lang), name.to_lowercase());
     match s.view.people_sort {
         PeopleSort::Name => v.sort_by_cached_key(|c| (!c.favorite, key(c.file_as()), c.id)),
         // By first name: by the name as the row shows it ("Aisha Rahman", or a display name), #1702.

@@ -134,6 +134,38 @@ impl Lang {
         matches!(self, Lang::Hebrew)
     }
 
+    /// The letters its alphabet has beside the plain ones, which names are put in order by: each with
+    /// the plain letter it comes after, those after one letter in their order (Finnish å, ä and ö at
+    /// the end, after z). A letter written in more ways than one has them all, its own first
+    /// (Romanian ş is an ș). Any other letter with an accent goes with the plain one, as in search.
+    /// From Unicode's CLDR (`common/collation`), less the letters written as two (Czech ch, Hungarian
+    /// sz) and Finnish ü, which it has with y.
+    pub fn own_letters(self) -> &'static [(&'static str, char)] {
+        match self {
+            Lang::Spanish => &[("ñ", 'n')],
+            Lang::Romanian => &[("ă", 'a'), ("â", 'a'), ("î", 'i'), ("șş", 's'), ("țţ", 't')],
+            Lang::Hungarian => &[("öő", 'o'), ("üű", 'u')],
+            Lang::Polish => &[("ą", 'a'), ("ć", 'c'), ("ę", 'e'), ("ł", 'l'), ("ń", 'n'), ("ó", 'o'), ("ś", 's'), ("ź", 'z'), ("ż", 'z')],
+            Lang::Slovenian => &[("č", 'c'), ("ć", 'c'), ("đ", 'd'), ("š", 's'), ("ž", 'z')],
+            Lang::Czech => &[("č", 'c'), ("ř", 'r'), ("š", 's'), ("ž", 'z')],
+            Lang::Turkish => &[("ç", 'c'), ("ğ", 'g'), ("ö", 'o'), ("ş", 's'), ("ü", 'u')],
+            Lang::Finnish => &[("å", 'z'), ("äæ", 'z'), ("öø", 'z')],
+            Lang::English
+            | Lang::French
+            | Lang::German
+            | Lang::Italian
+            | Lang::Dutch
+            | Lang::PortugueseBrazil
+            | Lang::PortuguesePortugal
+            | Lang::ChineseSimplified
+            | Lang::Georgian
+            | Lang::Japanese
+            | Lang::Hebrew
+            | Lang::Korean
+            | Lang::Pseudo => &[],
+        }
+    }
+
     /// Its code: `en`, `fr`, `pseudo` (the settings' and the commands' value; the `.po` file's name).
     pub fn code(self) -> &'static str {
         match self {

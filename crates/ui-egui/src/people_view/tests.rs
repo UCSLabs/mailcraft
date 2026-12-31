@@ -16,14 +16,28 @@ fn day(y: i32, m: u8, d: u8) -> Date {
 
 #[test]
 fn groups_come_from_the_name_the_list_sorts_by() {
-    assert_eq!(group_of(true, "Chen, Maya"), Group::Favorites);
-    assert_eq!(group_of(false, "Chen, Maya"), Group::Letter('C'));
-    assert_eq!(group_of(false, "  okafor"), Group::Letter('O'));
-    assert_eq!(group_of(false, "élan"), Group::Letter('É'));
+    assert_eq!(group_of(true, "Chen, Maya", Lang::English), Group::Favorites);
+    assert_eq!(group_of(false, "Chen, Maya", Lang::English), Group::Letter('C'));
+    assert_eq!(group_of(false, "  okafor", Lang::English), Group::Letter('O'));
+    // An accent is no letter of its own (#3702), but in a language that has it in its alphabet.
+    for (name, lang, letter) in [
+        ("élan", Lang::English, 'E'),
+        ("e\u{301}lan", Lang::English, 'E'),
+        ("Æble", Lang::English, 'A'),
+        ("Čapek", Lang::English, 'C'),
+        ("Čapek", Lang::Czech, 'Č'),
+        ("Éva", Lang::Czech, 'E'),
+        ("Ärt", Lang::German, 'A'),
+        ("ärt", Lang::Finnish, 'Ä'),
+        ("Őze", Lang::Hungarian, 'Ö'),
+        ("Ёлка", Lang::English, 'Е'),
+    ] {
+        assert_eq!(group_of(false, name, lang), Group::Letter(letter), "{name} in {lang:?}");
+    }
     // A letter whose capital is two letters (ß → SS) still gives one.
-    assert_eq!(group_of(false, "ßtraße"), Group::Letter('S'));
+    assert_eq!(group_of(false, "ßtraße", Lang::English), Group::Letter('S'));
     for odd in ["", "   ", "42 Wallaby Way", "@home", "\u{0}", "(Acme)"] {
-        assert_eq!(group_of(false, odd), Group::Other, "{odd:?}");
+        assert_eq!(group_of(false, odd, Lang::English), Group::Other, "{odd:?}");
     }
     assert_eq!(group_label(Group::Favorites, &[]), "Favorites");
     assert_eq!(group_label(Group::Letter('C'), &[]), "C");

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::PeopleSort;
 use mailcraft_engine::cmd::people;
+use mailcraft_i18n::Lang;
 use mailcraft_model::contact_sync::{ContactField, LocalOnly};
 use mailcraft_model::{AccountChoice, Address, Contact, Id, Mailbox};
 use mailcraft_time::Date;
@@ -98,14 +99,12 @@ enum Group {
     NoCategory,
 }
 
-fn group_of(favorite: bool, file_as: &str) -> Group {
+fn group_of(favorite: bool, file_as: &str, lang: Lang) -> Group {
     if favorite {
         return Group::Favorites;
     }
-    match file_as.trim_start().chars().next() {
-        Some(c) if c.is_alphabetic() => Group::Letter(c.to_uppercase().next().unwrap_or(c)),
-        _ => Group::Other,
-    }
+    // (As `people::sorted` puts them in order.)
+    mailcraft_model::words::first_letter(file_as, lang).map_or(Group::Other, Group::Letter)
 }
 
 fn group_label(group: Group, names: &[String]) -> String {
@@ -313,18 +312,18 @@ impl std::ops::Deref for PeopleList {
 /// The layout kept between frames, with what it was made from.
 #[derive(Clone)]
 struct CachedLayout {
-    key: (u64, usize, String, PeopleSort, AccountChoice, Option<Id>),
+    key: (u64, usize, String, PeopleSort, AccountChoice, Option<Id>, Lang),
     list: Arc<PeopleList>,
 }
 
 /// The list for the account and the search in view. Sorting every contact is the slow part, so the
-/// result is kept until the mailbox, the account, the search or the arrangement changes.
+/// result is kept until the mailbox, the account, the search, the arrangement or the language changes.
 fn list_layout(app: &MailApp, ctx: &egui::Context) -> Arc<PeopleList> {
     let slot = crate::module_window::id("people_list_layout");
     let s = &app.session;
     let query = &s.view.people_search;
     let shown = people::shown_account(s);
-    let key = (s.rev(), s.mailbox.contacts.len(), query.clone(), s.view.people_sort, shown, people::shown_folder(s));
+    let key = (s.rev(), s.mailbox.contacts.len(), query.clone(), s.view.people_sort, shown, people::shown_folder(s), s.interface_language);
     if let Some(cached) = ctx.data(|d| d.get_temp::<CachedLayout>(slot)).filter(|c| c.key == key) {
         return cached.list;
     }
@@ -332,9 +331,9 @@ fn list_layout(app: &MailApp, ctx: &egui::Context) -> Arc<PeopleList> {
     let contacts = ids.iter().filter_map(|id| s.mailbox.contact(*id));
     let mut names: Vec<String> = Vec::new();
     let layout = match s.view.people_sort {
-        PeopleSort::Name => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.file_as())))),
+        PeopleSort::Name => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.file_as(), s.interface_language)))),
         // By first name, each under the first letter of its name as the row shows it (#1702).
-        PeopleSort::FirstName => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.shown_name(200))))),
+        PeopleSort::FirstName => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.shown_name(200), s.interface_language)))),
         // As Outlook lists them: a contact under each of its categories, those with none first,
         // then the categories A to Z, the contacts by name under each (the order they come in).
         PeopleSort::Categories => {

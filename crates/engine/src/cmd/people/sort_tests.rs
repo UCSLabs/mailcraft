@@ -71,3 +71,31 @@ fn an_arrangement_it_doesnt_know_is_refused() {
     assert!(s.run("people.arrange", &json!({"by": "nickname"})).is_err());
     assert_eq!(s.view.people_sort, PeopleSort::FirstName);
 }
+
+/// #3702: an accent sends no name to the end of the list, first letter or later, however the list
+/// is arranged. Of two names that differ in one alone, the plain one comes first.
+#[test]
+fn a_name_with_an_accent_is_with_its_letter() {
+    let people = [("Zoë", "Ali", ""), ("Zora", "Bell", ""), ("Élodie", "Martin", ""), ("Zoe", "Ali", ""), ("Ed", "Özdemir", ""), ("Ben", "Zane", "")];
+    let (mut s, _) = session(&people);
+    assert_eq!(names(&s), ["Ben Zane", "Ed Özdemir", "Élodie Martin", "Zoe Ali", "Zoë Ali", "Zora Bell"]);
+    for by in ["name", "categories"] {
+        s.run("people.arrange", &json!({"by": by})).unwrap();
+        assert_eq!(names(&s), ["Zoe Ali", "Zoë Ali", "Zora Bell", "Élodie Martin", "Ed Özdemir", "Ben Zane"], "{by}");
+    }
+}
+
+/// A letter the window's language has in its alphabet keeps its place there.
+#[test]
+fn a_letter_of_the_languages_own_has_its_own_place() {
+    use mailcraft_i18n::Lang;
+    let (mut s, _) =
+        session(&[("Örjan", "", ""), ("Čeněk", "", ""), ("Cyril", "", ""), ("Dana", "", ""), ("Zoe", "", ""), ("Olle", "", ""), ("Åsa", "", "")]);
+    let mut by = |lang| {
+        s.interface_language = lang;
+        names(&s)
+    };
+    assert_eq!(by(Lang::English), ["Åsa", "Čeněk", "Cyril", "Dana", "Olle", "Örjan", "Zoe"]);
+    assert_eq!(by(Lang::Czech), ["Åsa", "Cyril", "Čeněk", "Dana", "Olle", "Örjan", "Zoe"]);
+    assert_eq!(by(Lang::Finnish), ["Čeněk", "Cyril", "Dana", "Olle", "Zoe", "Åsa", "Örjan"]);
+}
