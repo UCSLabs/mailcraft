@@ -110,6 +110,40 @@ fn file_slides_in_as_it_opens_and_the_window_comes_back_as_it_closes() {
     assert_eq!(texts_in(&frame(&ctx, &mut app, 2.1, false), PANES).0, 255);
 }
 
+/// What is on File's page rises into its place; the page's ground is there from the first frame,
+/// so that no strip of the window shows over it.
+#[test]
+fn files_page_rises_on_a_ground_that_stays_put() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    frame(&ctx, &mut app, 0.0, true);
+    frame(&ctx, &mut app, 0.1, true);
+    frame(&ctx, &mut app, 0.15, true);
+    // The page's ground is right of the column, 210 wide, down to the window's foot.
+    let ground = |shapes: &[ClippedShape]| {
+        let found = shapes.iter().find_map(|c| match &c.shape {
+            egui::Shape::Rect(r) if (r.rect.min.x - 210.0).abs() < 0.01 && r.rect.width() > 900.0 && r.rect.height() > 600.0 => {
+                Some((r.rect, c.clip_rect))
+            }
+            _ => None,
+        });
+        found.expect("the page's ground")
+    };
+    let heading = |shapes: &[ClippedShape]| {
+        let found = shapes.iter().find_map(|c| match &c.shape {
+            egui::Shape::Text(t) if t.galley.text() == "About MailCraft" => Some(t.pos.y),
+            _ => None,
+        });
+        found.expect("the page's heading")
+    };
+    app.run("ui.backstage", json!({"value": true, "page": "about"})).unwrap();
+    let first = frame(&ctx, &mut app, 0.2, true);
+    let settled = frame(&ctx, &mut app, 0.2 + f64::from(motion::OPEN) + 0.01, true);
+    assert_eq!(ground(&first), ground(&settled), "the ground is in its place");
+    let rise = heading(&first) - heading(&settled);
+    assert!(rise > 5.0, "the page's heading comes from below: {rise}");
+}
+
 #[test]
 fn a_reply_rises_into_the_reading_pane() {
     let ctx = egui::Context::default();

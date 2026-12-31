@@ -25,9 +25,9 @@ pub const PAGES: &[(&str, &str, &str)] = &[
 const EXIT_FOOT: f32 = 46.0;
 
 /// `opened`: how far File has come in as it opens (0 → 1, from [`motion::toward`]): the column
-/// slides in from its side (the left; the right in Hebrew) and the page rises into its place, both
-/// fading in. Only what is
-/// painted moves; everything can be clicked where it is from the first frame.
+/// slides in from its side (the left; the right in Hebrew) and what is on the page rises into its
+/// place, both fading in. Only what is painted moves; everything can be clicked where it is from
+/// the first frame.
 pub fn show(app: &mut MailApp, ui: &mut Ui, opened: f32) {
     let t = Tokens::get(ui.ctx());
     let top = if app.integrated_titlebar { crate::chrome::MAC_TITLE_BAR } else { 0.0 };
@@ -160,12 +160,13 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, opened: f32) {
     // (From the left; in Hebrew the column is at the right and comes in from there.)
     let slide = if rtl { COLUMN_SLIDE } else { -COLUMN_SLIDE };
     motion::shift(ui, column_from, vec2(slide * coming, 0.0));
-    let page_from = motion::mark(ui);
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(t.surface).inner_margin(egui::Margin { left: 36, right: 36, top: 24, bottom: 24 }))
         .show(ui, |ui| {
             // The page chosen comes in where it is; File opened again shows its page at once.
             marks::fade_in(ui, egui::Id::unique("backstage_page"), app.ui.backstage_page.as_str());
+            // (What is on it rises, not its ground, which would leave a strip of the window bare.)
+            let page_from = motion::mark(ui);
             ui.add_space(top);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 // Never more than is on screen: egui would lay the page out wider and cut it off.
@@ -180,15 +181,15 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, opened: f32) {
                     _ => info(app, ui, &t),
                 });
             });
+            motion::shift(ui, page_from, vec2(0.0, PAGE_RISE * coming));
         });
-    motion::shift(ui, page_from, vec2(0.0, PAGE_RISE * coming));
     ui.set_opacity(opacity);
 }
 
 /// How wide File's column of pages is.
 const COLUMN_W: f32 = 210.0;
-/// How far left of its place the column starts as File opens, and how far below its place the
-/// page starts.
+/// How far left of its place the column starts as File opens, and how far below its place what is
+/// on the page starts.
 const COLUMN_SLIDE: f32 = 64.0;
 const PAGE_RISE: f32 = 18.0;
 
