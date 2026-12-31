@@ -614,29 +614,34 @@ fn a_single_line_with_no_room_for_the_date_says_it_under_the_pointer() {
     assert!(harness.query_by_label(&said).is_some(), "beside one action, no hover with {said}");
 }
 
-/// Beside a single action a short date is drawn or said under the pointer, however wide the list.
+/// Beside a single action a date of any length is drawn or said under the pointer, however wide the list.
 #[test]
-fn a_short_date_beside_one_action_is_never_lost() {
+fn a_date_beside_one_action_is_never_lost() {
     let _language = german();
-    let mut drawn = [false; 2];
-    for width in (210..=270).step_by(5) {
-        let mut harness = custom(width as f32, |app| {
-            app.execute("file.options", json!({"listDates": "custom", "listDateFormat": "d.M."})).unwrap();
+    for format in ["d.M.", "d.M.yy", "dd.MM.yy", "d.M.yyyy"] {
+        let mut drawn = [false; 2];
+        let mut harness = custom(210.0, |app| {
+            app.execute("file.options", json!({"listDates": "custom", "listDateFormat": format})).unwrap();
             app.execute("view.oneLine", json!({"value": true})).unwrap();
             app.execute("ui.rowAction", json!({"place": "upper", "action": "none"})).unwrap();
         });
         let id = harness.state_mut().session.rows()[0].id;
         let m = harness.state().session.mailbox.message(id).unwrap();
         let said = crate::dates::list_date(&harness.state().session, m.account, mailcraft_engine::list::when(m));
-        let row = harness.state().hit.rect("message", id).unwrap();
-        harness.hover_at(row.center());
-        harness.run_steps(3);
-        let seen = harness.state().hit.rect("messageTime", id).is_some();
-        drawn[usize::from(seen)] = true;
-        harness.run_steps(90);
-        assert!(seen || harness.query_by_label(&said).is_some(), "{width}: neither drawn nor said");
+        for width in (210..=290).step_by(4) {
+            harness.state_mut().ui.list_width = width as f32;
+            harness.hover_at(pos2(1.0, 1.0));
+            harness.run_steps(3);
+            let row = harness.state().hit.rect("message", id).unwrap();
+            harness.hover_at(row.center());
+            harness.run_steps(3);
+            let seen = harness.state().hit.rect("messageTime", id).is_some();
+            drawn[usize::from(seen)] = true;
+            harness.run_steps(90);
+            assert!(seen || harness.query_by_label(&said).is_some(), "{format} at {width}: neither drawn nor said");
+        }
+        assert_eq!(drawn, [true; 2], "{format}: the widths reach both");
     }
-    assert_eq!(drawn, [true; 2], "the widths reach both");
 }
 
 /// File can close or change page with the field neither left nor pressed away from: an agent,
