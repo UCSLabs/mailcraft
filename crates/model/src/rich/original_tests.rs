@@ -142,6 +142,9 @@ fn a_change_round_the_original_leaves_the_text_below_it_the_owners() {
         ("Hello\nBye\n\nHeading\nFrom: Kit\nWords\nmine\n", "Hello|Bye||>Heading|>From: Kit|>Words|mine|"),
         ("Hello\nBye\n\nHeading\nFrom: Bo\nWords\nPS mine\n", "Hello|Bye||>Heading|>From: Bo|>Words|PS mine|"),
         ("Hello\nBye\n\nHeading\nFrom: Kit\nWords\n\n", "Hello|Bye||>Heading|>From: Kit|>Words||"),
+        // Its last line is looked for below its start only, and never in half a line.
+        ("Words\nBye\n\nHeading\nFrom: Kit\nChanged\nPS edited", "Words|Bye||>Heading|>From: Kit|>Changed|PS edited"),
+        ("Hello\nBye\n\nHeading\nFrom: Kit\nChanged\nWordsmine\n", "Hello|Bye||>Heading|>From: Kit|>Changed|Wordsmine|"),
     ] {
         b.set_plain(now).unwrap();
         assert_eq!(shown(&b), marks, "{now:?}");

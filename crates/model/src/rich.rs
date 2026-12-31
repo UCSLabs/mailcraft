@@ -2060,7 +2060,9 @@ impl RichText {
                     let blanks = if tail { 0 } else { lines.iter().rev().take_while(blank).count() };
                     let counted = lines.len().saturating_sub(owners).saturating_sub(blanks);
                     let was = old.iter().rev().find(|p| p.original).map(Paragraph::text).filter(|t| !t.trim().is_empty());
-                    let same = lines.iter().enumerate().filter(|(_, line)| was.as_deref() == Some(line.text().as_str()));
+                    // (Below its start, and in whole lines.)
+                    let same = lines.iter().enumerate().take(lines.len().saturating_sub(usize::from(tail)));
+                    let same = same.filter(|(i, line)| *i >= starts.unwrap_or(0) && was.as_deref() == Some(line.text().as_str()));
                     same.map(|(i, _)| i.saturating_add(1)).min_by_key(|i| i.abs_diff(counted)).unwrap_or(counted)
                 };
                 for (n, line) in lines.into_iter().enumerate() {
