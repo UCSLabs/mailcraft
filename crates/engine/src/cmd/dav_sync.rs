@@ -1161,11 +1161,12 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
     let here = |e: &&std::sync::Arc<Event>| followed_set.contains(&e.calendar) && !in_another(&s.mailbox, e, account);
     let in_use: HashSet<Id> = s.mailbox.events.values().filter(here).map(|e| e.calendar).collect();
     let mut stays: Vec<Id> = followed.iter().copied().filter(|id| in_use.contains(id)).collect();
-    let own_elsewhere = s
-        .mailbox
-        .calendars
-        .iter()
-        .any(|c| !followed_set.contains(&c.id) && super::remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed());
+    let own_elsewhere = s.mailbox.calendars.iter().any(|c| {
+        !followed_set.contains(&c.id)
+            && super::remote::keeper(&s.mailbox, &c.origin).is_none()
+            && !c.is_subscribed()
+            && !super::public_folders::is_mirror_row(&s.mailbox, c)
+    });
     if stays.is_empty()
         && !own_elsewhere
         && let Some(first) = followed.first()

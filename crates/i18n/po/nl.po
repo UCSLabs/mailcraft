@@ -21278,6 +21278,11 @@ msgstr "Die agenda is een kopie van een agenda op het web: hij blijft waar hij i
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
+msgid "That calendar is a public folder, which is only read: it stays where it is."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "That calendar is kept by an account's server already."
 msgstr "Die agenda wordt al bewaard door de server van een account."
@@ -21766,10 +21771,15 @@ msgid "The calendar \"{name}\" can only be read: its owner hasn't let this accou
 msgstr "De agenda „{name}” kan alleen worden gelezen: de eigenaar heeft dit account niet toegestaan deze te wijzigen."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is a copy of one on the web: it can only be read here."
 msgstr "De agenda '{name}' is een kopie van een agenda op het web: hij kan hier alleen worden gelezen."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+msgid "The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -24933,11 +24943,21 @@ msgstr "Deze agenda kan alleen worden gelezen: nieuwe items kunnen er niet naart
 msgid "This calendar is a copy of one on the web. Unsubscribe from it to remove it."
 msgstr "Deze agenda is een kopie van een agenda op het web. Zeg het abonnement op om hem te verwijderen."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This calendar is a public folder, which is only read: it can't be removed from here."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "Deze agenda is nog niet verbonden met uw account. Wat elders verandert, wordt hier niet weergegeven, en wat u hier wijzigt, blijft op deze computer."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This calendar number is shared by several calendars; repair the mailbox before removing it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs

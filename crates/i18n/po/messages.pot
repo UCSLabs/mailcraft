@@ -18146,6 +18146,11 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
+msgid "That calendar is a public folder, which is only read: it stays where it is."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
 msgid "That calendar is kept by an account's server already."
 msgstr ""
 
@@ -18555,8 +18560,13 @@ msgid "The calendar \"{name}\" can only be read: its owner hasn't let this accou
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
 msgid "The calendar \"{name}\" is a copy of one on the web: it can only be read here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+msgid "The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here."
 msgstr ""
 
 #. what a command says
@@ -21205,9 +21215,19 @@ msgstr ""
 msgid "This calendar is a copy of one on the web. Unsubscribe from it to remove it."
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This calendar is a public folder, which is only read: it can't be removed from here."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This calendar number is shared by several calendars; repair the mailbox before removing it."
 msgstr ""
 
 #. interface

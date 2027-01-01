@@ -21827,6 +21827,11 @@ msgstr "该日历是网络上某个日历的副本：它保持原位。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
+msgid "That calendar is a public folder, which is only read: it stays where it is."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "That calendar is kept by an account's server already."
 msgstr "该日历已由账户服务器保存。"
@@ -22315,10 +22320,15 @@ msgid "The calendar \"{name}\" can only be read: its owner hasn't let this accou
 msgstr "日历“{name}”为只读：其所有者尚未允许此账户修改。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is a copy of one on the web: it can only be read here."
 msgstr "日历“{name}”是网络上某个日历的副本：在此只能读取。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+msgid "The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -25476,11 +25486,21 @@ msgstr "此日历为只读，无法向其中添加新项目"
 msgid "This calendar is a copy of one on the web. Unsubscribe from it to remove it."
 msgstr "该日历是网络上某个日历的副本。取消订阅即可将其删除。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This calendar is a public folder, which is only read: it can't be removed from here."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "此日历尚未连接到您的账户。其他位置的更改不会显示在此处，您在此处所做的更改也只保存在这台计算机上。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This calendar number is shared by several calendars; repair the mailbox before removing it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs

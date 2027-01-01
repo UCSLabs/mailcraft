@@ -2128,11 +2128,11 @@ impl<E: HttpExchange> Run<'_, E> {
             capped |= page.items.len() < page.listed;
             for item in page.items {
                 // (A list that said nothing of the kind: read whole to know.)
-                let maybe = item.kind == RemoteEventKind::SeriesMaster || (plain && item.start == 0);
+                let maybe = item.kind == RemoteEventKind::SeriesMaster || item.id_only;
                 // (A series listed as a single appointment now isn't read here, but it stands when
                 // it is in the stretch, and that is recorded too. One outside the stretch clears
                 // no older removal, as in the answers below (#3184 review).)
-                let stands = maybe || (item.start != 0 && wanted(&item));
+                let stands = maybe || (!item.id_only && wanted(&item));
                 if !stands {
                     continue;
                 }
@@ -2143,7 +2143,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (#1270 review round 20) — nor of one the request didn't know, which that read
                 // found by itself (#3184 review).)
                 // (Of one not known, only where the list says its kind or its days.)
-                let said = item.kind == RemoteEventKind::SeriesMaster || item.start != 0;
+                let said = item.kind == RemoteEventKind::SeriesMaster || !item.id_only;
                 if known_ids.contains(item.id.as_str()) || (said && held.contains(item.id.as_str())) {
                     answered_out.insert(item.id.clone());
                 }
@@ -2255,7 +2255,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 let whole_item = matches!(item.kind, RemoteEventKind::Single | RemoteEventKind::SeriesMaster);
                 // (One this read itself said is gone is meant too, known or not.)
                 let of_note = known_ids.contains(item.id.as_str()) || held.contains(item.id.as_str()) || said_gone.contains(&item.id);
-                if whole_item && item.start != 0 && wanted(&item) && of_note {
+                // An IdOnly row of a plain view has no time, but its presence in the view is evidence.
+                let in_view = (plain && item.id_only) || (!item.id_only && wanted(&item));
+                if whole_item && in_view && of_note {
                     answered_out.insert(item.id.clone());
                 }
                 // (A window later in the walk that names an item already walked: only a matching,

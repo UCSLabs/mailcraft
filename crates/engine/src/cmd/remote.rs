@@ -791,20 +791,133 @@ pub fn server_calendar_id(mailbox: &Mailbox) -> Option<Id> {
 /// and is in nobody's Outlook calendar, however much it looks the part beside the server's.
 /// Nothing when no server keeps a calendar here: then everything is on this computer, and
 /// nobody expects otherwise.
+fn own_row(mailbox: &Mailbox, calendar: &Calendar) -> bool {
+    keeper(mailbox, &calendar.origin).is_none() && !calendar.is_subscribed() && !super::public_folders::is_mirror_row(mailbox, calendar)
+}
+
+#[derive(Default)]
+struct CalendarRows {
+    len: usize,
+    own: usize,
+    subscribed: bool,
+    mirror: bool,
+    ordinary: HashMap<Id, usize>,
+    own_accounts: HashMap<Id, usize>,
+}
+
+impl CalendarRows {
+    fn add(&mut self, mailbox: &Mailbox, calendar: &Calendar) -> bool {
+        let mirror = super::public_folders::is_mirror_row(mailbox, calendar);
+        let own = own_row(mailbox, calendar);
+        self.len = self.len.saturating_add(1);
+        self.own = self.own.saturating_add(usize::from(own));
+        self.subscribed |= calendar.is_subscribed();
+        self.mirror |= mirror;
+        if own {
+            let count = self.own_accounts.entry(calendar.origin.account).or_default();
+            *count = count.saturating_add(1).min(2);
+        }
+        if !mirror {
+            let count = self.ordinary.entry(calendar.origin.account).or_default();
+            *count = count.saturating_add(1).min(2);
+        }
+        own
+    }
+
+    fn holds_on_mirror(&self, event: &Event) -> bool {
+        if !self.mirror {
+            return false;
+        }
+        if event.origin.account == 0 && !(event.origin.id.is_empty() && event.origin.series.is_empty()) {
+            return true;
+        }
+        match self.ordinary.get(&event.origin.account).copied().unwrap_or(0) {
+            0 => true,
+            1 => false,
+            _ => event.origin.account != 0,
+        }
+    }
+
+    fn event_only_here(&self, event: &Event) -> bool {
+        if self.len == 0 {
+            return false;
+        }
+        if self.len == 1 {
+            return self.own == 1;
+        }
+        if self.subscribed || self.holds_on_mirror(event) {
+            return false;
+        }
+        self.own_accounts.get(&event.origin.account).copied() == Some(1)
+    }
+}
+
+/// The calendar rows and their event ownership, indexed once for a whole view or move.
+pub(crate) struct HereIndex {
+    rows: HashMap<Id, CalendarRows>,
+    own_ids: Vec<Id>,
+}
+
+impl HereIndex {
+    pub(crate) fn new(mailbox: &Mailbox) -> Self {
+        let mut index = Self { rows: HashMap::new(), own_ids: Vec::new() };
+        for calendar in &mailbox.calendars {
+            let own = index.rows.entry(calendar.id).or_default().add(mailbox, calendar);
+            if own {
+                index.own_ids.push(calendar.id);
+            }
+        }
+        index
+    }
+
+    pub(crate) fn event_only_here(&self, event: &Event) -> bool {
+        self.rows.get(&event.calendar).is_some_and(|rows| rows.event_only_here(event))
+    }
+}
+
+/// Whether this event is in a calendar of the mailbox's own, where a damaged file has left
+/// several rows under one number. A subscription makes the number ambiguous; otherwise the
+/// event's account and [`super::public_folders::holds_on_mirror`] choose the row.
+pub(crate) fn event_only_here(mailbox: &Mailbox, event: &Event) -> bool {
+    let mut rows = CalendarRows::default();
+    for calendar in mailbox.calendars.iter().filter(|calendar| calendar.id == event.calendar) {
+        rows.add(mailbox, calendar);
+    }
+    rows.event_only_here(event)
+}
+
+/// The calendars of the mailbox's own that hold something while an account's server keeps a
+/// calendar too, each with how many events are in it: what is in them is on this computer only,
+/// and is in nobody's Outlook calendar, however much it looks the part beside the server's.
+/// Nothing when no server keeps a calendar here: then everything is on this computer, and
+/// nobody expects otherwise.
 pub fn only_here(mailbox: &Mailbox) -> Vec<(Id, usize)> {
     if server_calendar(mailbox).is_none() {
         return Vec::new();
     }
-    let own = mailbox.calendars.iter().filter(|calendar| keeper(mailbox, &calendar.origin).is_none() && !calendar.is_subscribed());
-    own.map(|calendar| (calendar.id, mailbox.events.values().filter(|event| event.calendar == calendar.id).count())).filter(|(_, n)| *n > 0).collect()
+    let index = HereIndex::new(mailbox);
+    let mut counts: HashMap<Id, usize> = HashMap::new();
+    for event in mailbox.events.values().filter(|event| index.event_only_here(event)) {
+        let count = counts.entry(event.calendar).or_default();
+        *count = count.saturating_add(1);
+    }
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for id in index.own_ids.iter().copied() {
+        if !seen.insert(id) {
+            continue;
+        }
+        if let Some(n) = counts.get(&id).copied().filter(|n| *n > 0) {
+            out.push((id, n));
+        }
+    }
+    out
 }
 
 /// Whether the event `id` is kept on this computer only although an account's server keeps a
 /// calendar here ([`only_here`]): a change to it goes nowhere, and whoever makes one is told.
 pub fn stays_here(mailbox: &Mailbox, id: Id) -> bool {
-    let own =
-        |calendar: Id| mailbox.calendar(calendar).is_some_and(|calendar| keeper(mailbox, &calendar.origin).is_none() && !calendar.is_subscribed());
-    server_calendar(mailbox).is_some() && mailbox.event(id).is_some_and(|event| own(event.calendar))
+    server_calendar(mailbox).is_some() && mailbox.event(id).is_some_and(|event| event_only_here(mailbox, event))
 }
 
 /// Whether the events of `calendar` are the owner's own to be reminded of (#70): those of the
@@ -814,7 +927,7 @@ pub fn stays_here(mailbox: &Mailbox, id: Id) -> bool {
 pub fn is_own_calendar(mailbox: &Mailbox, calendar: &Calendar) -> bool {
     match keeper(mailbox, &calendar.origin) {
         // (Not a copy of somebody's calendar on the web either: nothing in it is the owner's.)
-        None => !calendar.is_subscribed(),
+        None => !calendar.is_subscribed() && !super::public_folders::is_mirror_row(mailbox, calendar),
         Some(account) => {
             !account.is_shared()
                 && calendar.rights != Rights::FreeBusy
@@ -959,6 +1072,9 @@ pub(crate) fn writable_of(mailbox: &Mailbox, calendar: Id, account: Id) -> Resul
     match row_of(mailbox, calendar, account) {
         // A copy of a calendar on the web (Internet Calendars): the next look would take a change back.
         Some(c) if c.is_subscribed() => Err(failed!("The calendar \"{name}\" is a copy of one on the web: it can only be read here.", name = c.name)),
+        Some(c) if super::public_folders::is_mirror_row(mailbox, c) => {
+            Err(failed!("The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here.", name = c.name))
+        }
         // A shared mailbox's calendar, with the rights this account has on it (#70): the owner
         // of the mailbox sets them, and they are read again at every listing.
         Some(c) if !c.can_edit() && keeper(mailbox, &c.origin).is_some_and(Account::is_shared) => {
@@ -1518,10 +1634,7 @@ fn events_here(mailbox: &Mailbox) -> HashSet<(Id, &str)> {
     // (Under a number of both, an event whose account has only the mirror's row there is the
     // mirror's: another account's rows say nothing about it. One of the mailbox's own, which names
     // no account, could hold it (CodeRabbit on #3243).)
-    let is_mirror = |c: &Calendar| {
-        c.group == mailcraft_model::PUBLIC_GROUP
-            && mailbox.account(c.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
-    };
+    let is_mirror = |c: &Calendar| super::public_folders::is_mirror_row(mailbox, c);
     let (mut mirrors, mut ordinary) = (HashSet::<(Id, Id)>::new(), HashSet::<(Id, Id)>::new());
     for c in &mailbox.calendars {
         let rows = if is_mirror(c) { &mut mirrors } else { &mut ordinary };
@@ -1645,12 +1758,24 @@ pub(crate) fn own_alone(mailbox: &Mailbox) -> Option<Id> {
     own_alone_without(mailbox, |_| false)
 }
 
+/// Whether `id` names only rows of the mailbox's own, with no server, web or mirror row beside them.
+pub(crate) fn own_alone_id(mailbox: &Mailbox, id: Id) -> bool {
+    id != 0 && own_alone_without(mailbox, |calendar| calendar.id != id) == Some(id)
+}
+
 /// [`own_alone`] once the rows `going` have gone.
 pub(crate) fn own_alone_without(mailbox: &Mailbox, going: impl Fn(&Calendar) -> bool) -> Option<Id> {
-    let own = |c: &Calendar| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed();
+    let own = |c: &Calendar| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed() && !super::public_folders::is_mirror_row(mailbox, c);
     let rows = || mailbox.calendars.iter().filter(|c| !going(c));
+    let mut seen = HashSet::new();
+    let mut duplicated = HashSet::new();
+    for calendar in rows() {
+        if !seen.insert(calendar.id) {
+            duplicated.insert(calendar.id);
+        }
+    }
     let others: HashSet<Id> = rows().filter(|c| !own(c)).map(|c| c.id).collect();
-    rows().find(|c| own(c) && !others.contains(&c.id)).map(|c| c.id)
+    rows().find(|c| own(c) && !others.contains(&c.id) && !duplicated.contains(&c.id)).map(|c| c.id)
 }
 
 /// [`own_home`], and one made anyway where the table has no room for it: for what the owner
@@ -1699,7 +1824,11 @@ pub(crate) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
 /// The calendar [`keep_on_this_computer`] keeps an event in, made when there is none; `None` when
 /// there is no room for one either.
 pub(crate) fn own_home(mailbox: &mut Mailbox) -> Option<Id> {
-    let any = mailbox.calendars.iter().find(|c| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed()).map(|c| c.id);
+    let any = mailbox
+        .calendars
+        .iter()
+        .find(|c| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed() && !super::public_folders::is_mirror_row(mailbox, c))
+        .map(|c| c.id);
     match own_alone(mailbox) {
         Some(own) => Some(own),
         None if mailbox.calendars.len() < MAX_CALENDARS => Some(new_own_calendar(mailbox)),
@@ -3376,7 +3505,12 @@ fn rehome_strays(mailbox: &mut Mailbox) -> bool {
         return false;
     }
     // (One that is shown, when there is one: what was in view stays in view.)
-    let own = || mailbox.calendars.iter().filter(|c| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed());
+    let own = || {
+        mailbox
+            .calendars
+            .iter()
+            .filter(|c| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed() && !super::public_folders::is_mirror_row(mailbox, c))
+    };
     let home = match own().find(|c| c.visible).or_else(|| own().next()).map(|c| c.id) {
         Some(calendar) => calendar,
         None if mailbox.calendars.len() < MAX_CALENDARS => {
@@ -3767,11 +3901,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
             // calendar repaired into a group named "Public Folders" shares the number without
             // sharing the mirror's question — only a mirror standing on an Exchange account
             // defers the ordinary read (#1270 review round 33, the rights rule of round 20).)
-            mailbox.calendars.iter().any(|o| {
-                o.id == c.id
-                    && o.group == mailcraft_model::PUBLIC_GROUP
-                    && mailbox.account(o.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
-            })
+            mailbox.calendars.iter().any(|o| o.id == c.id && super::public_folders::is_mirror_row(mailbox, o))
         }
     });
     if exchange_account && shared_number {
@@ -3836,15 +3966,22 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
         // read that would resolve to that ordinary row is refused over the shared number
         // anyway, while a download for one of the run's other calendars used to carry such an
         // event off to its own — the ordinary row's own appointment, or the mirror's copy,
-        // indistinguishable under the shared number. Move reconciliation keeps running between
-        // unambiguous ordinary numbers, and a label standing on an account that can't have
-        // mirrors is no mirror here either (#1270 review round 27, mixed numbers round 33).)
-        exchange_account
-            && mailbox.calendars.iter().any(|c| {
-                c.id == event.calendar
-                    && c.group == mailcraft_model::PUBLIC_GROUP
-                    && mailbox.account(c.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
-            })
+        // indistinguishable under the shared number. A live mirror, a shared number, or a mirror
+        // of the event's own account claims it. Only an orphaned mirror of another account leaves
+        // the event to its ordinary read; otherwise its update would be added as a second copy.)
+        if !exchange_account {
+            return false;
+        }
+        let (mut mirror, mut ordinary, mut claimed) = (false, false, false);
+        for calendar in mailbox.calendars.iter().filter(|calendar| calendar.id == event.calendar) {
+            if super::public_folders::is_mirror_row(mailbox, calendar) {
+                mirror = true;
+                claimed |= mailbox.account(calendar.origin.account).is_some() || calendar.origin.account == event.origin.account;
+            } else {
+                ordinary = true;
+            }
+        }
+        mirror && (ordinary || claimed)
     };
     for event in mailbox
         .events
@@ -4139,15 +4276,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // the ordinary side is refused over the shared number anyway. A label on an account that
     // can't have mirrors is no mirror (#1270 review round 29, mixed numbers round 33).)
     let mirror_numbers: std::collections::HashSet<Id> = if exchange_account && !public_row {
-        mailbox
-            .calendars
-            .iter()
-            .filter(|c| {
-                c.group == mailcraft_model::PUBLIC_GROUP
-                    && mailbox.account(c.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
-            })
-            .map(|c| c.id)
-            .collect()
+        mailbox.calendars.iter().filter(|c| super::public_folders::is_mirror_row(mailbox, c)).map(|c| c.id).collect()
     } else {
         Default::default()
     };

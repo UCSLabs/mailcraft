@@ -1572,6 +1572,80 @@ fn the_zero_numbered_mirror_cleanup_keeps_a_deletion_that_only_shares_an_event_n
     assert!(mb.event_changes.iter().any(|c| c.remote == "ev-ordinary"), "the ordinary deletion waits on: {:?}", mb.event_changes);
 }
 
+/// A recovered server event must not keep an abandoned account number that another account has
+/// taken: the split has already resolved its owner, and repair files it under that owner.
+#[test]
+fn a_recovered_event_keeps_the_owner_resolved_by_the_split() {
+    const TOP: Id = 1 << 53;
+    let mut mb = Mailbox::default();
+    mb.folders.push(Folder { id: TOP, ..Default::default() });
+    mb.accounts.push(Account { id: TOP + 3, email: "b@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let mut ada = Account { id: TOP + 1, email: "a@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-a".into(), name: "A public".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: TOP + 2, email: "c@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "C work".into(),
+        origin: Origin { account: TOP + 2, id: "c-main".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "A public".into(),
+        group: PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: TOP + 1, id: "pf-a".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = mb
+        .add_event(Event { calendar: 46, origin: Origin { account: TOP + 3, id: "ev-b".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    mb.repair();
+    let bob = mb.accounts.iter().find(|a| a.email == "b@example.org").expect("Bob stands").id;
+    let recovered = mb.event(event).expect("the recovered event stands");
+    assert_eq!(recovered.origin.account, bob, "the event follows the owner resolved by the split, not the new holder of its old number");
+}
+
+/// The same recovery with the mirror not picked: the event is rehomed with its resolved owner
+/// before the stale mirror and its cache are removed.
+#[test]
+fn a_recovered_event_is_rehomed_before_a_stale_mirror_is_purged() {
+    const TOP: Id = 1 << 53;
+    let mut mb = Mailbox::default();
+    mb.folders.push(Folder { id: TOP, ..Default::default() });
+    mb.accounts.push(Account { id: TOP + 3, email: "b@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: TOP + 1, email: "a@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: TOP + 2, email: "c@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "C work".into(),
+        origin: Origin { account: TOP + 2, id: "c-main".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "A public".into(),
+        group: PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: TOP + 1, id: "pf-a".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = mb
+        .add_event(Event { calendar: 46, origin: Origin { account: TOP + 3, id: "ev-b".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+
+    let fixed = mb.repair();
+    let bob = mb.accounts.iter().find(|a| a.email == "b@example.org").expect("Bob stands").id;
+    let recovered = mb.event(event).expect("the recovered event stands");
+    assert_eq!(recovered.origin.account, bob, "the resolved owner survives the stale-removal path");
+    assert_eq!(recovered.calendar, 40, "the event is rehomed before the mirror is purged");
+    assert_eq!(recovered.origin.id, "ev-b");
+    assert!(mb.calendar(46).is_none(), "the unpicked mirror is removed");
+    assert!(mb.calendar(40).is_some(), "the ordinary destination remains");
+    assert!(fixed.iter().any(|s| s == "calendars of public folders no longer shown removed"));
+}
+
 /// Two accounts swap their damaged numbers in the repair. An item that names Bob's original number
 /// but lies in Ada's stale calendar is Bob's, not the mirror's: the purge reads numbers as
 /// repaired, and Bob's original number is Ada's new one — the item stays for the orphan recovery,
@@ -3755,4 +3829,48 @@ fn a_shown_mirrors_deletion_is_not_left_to_the_account_that_took_its_number() {
     assert!(mb.calendars.iter().any(|c| c.origin.id == "pf-holidays"), "the folder is shown");
     let left: Vec<(Id, &str)> = mb.event_changes.iter().map(|c| (c.account, c.remote.as_str())).collect();
     assert_eq!(left, [(TOP + 2, "ev-bob")]);
+}
+
+#[test]
+fn a_repaired_owner_is_not_renamed_twice_by_a_swap() {
+    const TOP: Id = 1 << 53;
+    let mut mb = Mailbox::default();
+    mb.folders.push(Folder { id: TOP, ..Default::default() });
+    mb.accounts.push(Account { id: TOP + 2, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: TOP + 1, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let mut cy = Account { id: 7, email: "cy@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    cy.opened_public.push(PublicFolder { id: "pf-mirror".into(), name: "Mirror".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(cy);
+    for (account, remote) in [(TOP + 2, "ada-work"), (TOP + 1, "bob-work")] {
+        mb.calendars.push(Calendar {
+            id: 40,
+            name: remote.into(),
+            origin: Origin { account, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Mirror".into(),
+        group: PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: 7, id: "pf-mirror".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.events.insert(
+        900,
+        std::sync::Arc::new(Event {
+            id: 900,
+            calendar: 46,
+            title: "mirror copy".into(),
+            origin: Origin { account: TOP + 1, id: "ev-bob".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    mb.repair();
+    let bob = mb.accounts.iter().find(|a| a.email == "bob@example.org").expect("Bob stands").id;
+    let bob_calendar = mb.calendars.iter().find(|c| c.origin.id == "bob-work").expect("Bob's calendar stands").id;
+    let recovered = mb.event(900).expect("the recovered event stands");
+    assert_eq!(recovered.origin.account, bob, "the owner was resolved once");
+    assert_eq!(recovered.calendar, bob_calendar, "the split must use Bob's resolved owner, not Ada's after a second rename");
 }

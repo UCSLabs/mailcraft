@@ -753,7 +753,7 @@ pub fn is_mirror(mb: &Mailbox, id: Id) -> bool {
 
 /// Whether this row of the calendars is a public folder's ([`is_mirror`]).
 pub(crate) fn is_mirror_row(mb: &Mailbox, c: &mailcraft_model::Calendar) -> bool {
-    c.group == mailcraft_model::PUBLIC_GROUP && mb.account(c.origin.account).is_some_and(|a| a.kind == AccountKind::Exchange)
+    c.group == mailcraft_model::PUBLIC_GROUP && c.origin.account != 0 && mb.account(c.origin.account).is_none_or(|a| a.kind == AccountKind::Exchange)
 }
 
 /// Whether the appointment sits on a public folder's mirror. The number alone says only that a
@@ -770,11 +770,7 @@ pub fn holds_on_mirror(mb: &Mailbox, e: &mailcraft_model::Event) -> bool {
     if e.origin.account == 0 && !(e.origin.id.is_empty() && e.origin.series.is_empty()) {
         return true;
     }
-    let ordinary = mb
-        .calendars
-        .iter()
-        .filter(|c| c.id == e.calendar && c.origin.account == e.origin.account)
-        .filter(|c| !(c.group == mailcraft_model::PUBLIC_GROUP && mb.account(c.origin.account).is_some_and(|a| a.kind == AccountKind::Exchange)));
+    let ordinary = mb.calendars.iter().filter(|c| c.id == e.calendar && c.origin.account == e.origin.account).filter(|c| !is_mirror_row(mb, c));
     match ordinary.take(2).count() {
         0 => true,
         1 => false,

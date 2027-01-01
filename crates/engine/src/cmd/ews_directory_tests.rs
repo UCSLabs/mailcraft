@@ -2002,6 +2002,29 @@ fn a_change_goes_up_though_another_accounts_mirror_is_first_under_its_number() {
     assert_eq!(s.mailbox.event_account(s.mailbox.event(event).unwrap()), account, "and its categories are its own account's");
 }
 
+/// The agent's category check uses the row that matches the event's own account, not the first
+/// row under a damaged shared calendar number.
+#[test]
+fn categories_given_uses_the_events_own_calendar_row() {
+    let mut s = Session::empty();
+    let other =
+        s.run("account.add", &json!({"email": "other@example.org", "kind": "exchange", "ews": {"url": URL}})).unwrap()["id"].as_u64().unwrap();
+    let number = 50_000;
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: number,
+        name: "Other".into(),
+        origin: mailcraft_model::Origin { account: other, id: "other-cal".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: number, name: "Local".into(), ..Default::default() });
+
+    let new = crate::cmd::calendar::categories_given(&s, "calendar.new", &json!({"calendar": number, "categories": ["Blue"]})).unwrap();
+    assert_eq!(new.0, 0, "a new local event uses the local row, not the first row's account");
+    let event = s.mailbox.add_event(mailcraft_model::Event { calendar: number, title: "Local".into(), ..Default::default() }).unwrap();
+    let edit = crate::cmd::calendar::categories_given(&s, "calendar.edit", &json!({"id": event, "categories": ["Blue"]})).unwrap();
+    assert_eq!(edit.0, 0, "an edit uses the event's own row, not the first row's account");
+}
+
 /// An own appointment and, first in the mailbox, a public mirror's copy that carries the same
 /// server name: the copy's number and the appointment's.
 fn a_mirrors_copy_and_the_appointment(s: &mut Session, account: Id) -> (Id, Id) {

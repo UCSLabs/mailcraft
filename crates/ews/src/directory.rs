@@ -747,7 +747,7 @@ fn read_listed(node: &Node) -> Option<RemoteEvent> {
         return read_calendar(node);
     }
     let (id, change_key) = item_id(node)?;
-    Some(RemoteEvent { id, change_key, ..RemoteEvent::default() })
+    Some(RemoteEvent { id, change_key, id_only: true, ..RemoteEvent::default() })
 }
 
 /// A contact as a server has it: the names, then its dictionaries — each entry keeps the label

@@ -2505,9 +2505,13 @@ fn a_stopped_retry_drops_the_removal_the_views_own_row_contradicts() {
     let moved = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2036-01-02T09:00:00Z</t:Start><t:End>2036-01-02T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
     let x_item = r#"<t:CalendarItem><t:ItemId Id="x" ChangeKey="k"/><t:Subject>x</t:Subject><t:Start>2026-10-14T11:00:00Z</t:Start><t:End>2026-10-14T12:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
     let back = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k2"/><t:Subject>s</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
-    let answers = vec![view(master), whole(&[Some(moved.to_owned())]), view(&format!("{back}{x_item}"))];
-    for known in [vec!["s".to_owned()], Vec::new()] {
-        let server = AfterAnswers401 { answers: Mutex::new(answers.clone().into_iter().collect()) };
+    let id_only = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k2"/></t:CalendarItem>"#;
+    // Both the full row and the IdOnly row of a plain read are newer evidence of existence.
+    for (plain, back, known) in
+        [(false, back, vec!["s".to_owned()]), (false, back, Vec::new()), (true, id_only, vec!["s".to_owned()]), (true, id_only, Vec::new())]
+    {
+        let answers = vec![view(master), whole(&[Some(moved.to_owned())]), view(&format!("{back}{x_item}"))];
+        let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
         let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
         let mut run = test_run(&client, &server);
         let request = mailcraft_model::sync::EwsDirectoryRequest {
@@ -2528,7 +2532,7 @@ fn a_stopped_retry_drops_the_removal_the_views_own_row_contradicts() {
             group: String::new(),
             from: 0,
             to: 2_000_000_000,
-            plain: false,
+            plain,
         }];
         let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
         assert!(matches!(stopped, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Auth)))), "the 401 stops the run");
@@ -2537,6 +2541,58 @@ fn a_stopped_retry_drops_the_removal_the_views_own_row_contradicts() {
         assert_eq!(ids, copies, "the series the view named keeps its place in the cut read: {ids:?}");
         assert_eq!(room.events, 1, "nothing left, so nothing came back to the run: {:?}", room.events);
     }
+}
+
+#[test]
+fn an_epoch_full_row_does_not_count_as_id_only_evidence() {
+    let epoch = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k2"/><t:Subject>s</t:Subject><t:Start>1970-01-01T00:00:00Z</t:Start><t:End>1970-01-01T00:00:01Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    let server = Script::new(&[view(epoch), view("")]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 2, to: 2_000_000_000, ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload::default();
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(1, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 2,
+        to: 2_000_000_000,
+        plain: true,
+    }];
+    let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(stopped, Some(Ok(()))), "the full epoch row is outside the window, not IdOnly");
+    let asked = server.asked();
+    assert_eq!(asked.len(), 2, "only the listing and the empty view are needed: {asked:?}");
+    assert!(asked.iter().all(|request| !request.contains("GetItem")), "a full epoch row must not be read as IdOnly: {asked:?}");
+    assert!(out.events[0].events.is_empty(), "the out-of-window row is not taken into the download: {:?}", out.events[0].events);
+}
+
+#[test]
+fn a_non_plain_id_only_listing_is_read_whole() {
+    let id_only = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/></t:CalendarItem>"#;
+    let full = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k2"/><t:Subject>s</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType><t:UID>uid-s</t:UID></t:CalendarItem>"#;
+    let server = Script::new(&[view(id_only), whole(&[Some(full.to_owned())]), view("")]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload::default();
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(1, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(stopped, Some(Ok(()))), "the IdOnly row is read whole");
+    assert!(server.asked().iter().any(|request| request.contains("GetItem")), "the listing must be followed by GetItem");
+    let ids = out.events[0].events.iter().map(|event| event.id.as_str()).collect::<Vec<_>>();
+    assert_eq!(ids, ["s"], "the whole event is taken into the download: {ids:?}");
 }
 
 /// The view lists `s`, which the read before said is gone, and its own read then finds no such

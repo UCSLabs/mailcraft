@@ -171,6 +171,9 @@ pub struct RemoteEvent {
     /// When it starts and ends (Unix seconds, UTC). For a whole-day event: midnight (UTC) of its
     /// first day, and of the day after its last, as the server names the days.
     pub start: Timestamp,
+    /// Whether the list returned only the item id, without a time or other fields.
+    #[serde(skip)]
+    pub id_only: bool,
     pub end: Timestamp,
     pub all_day: bool,
     /// The time zones the event was made in, as the server names them (`Pacific Standard Time`,

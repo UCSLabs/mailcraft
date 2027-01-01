@@ -7277,3 +7277,54 @@ fn what_waits_for_a_calendar_server_is_counted_beside_a_public_folder_under_its_
     assert_eq!(crate::cmd::dav_sync::waiting(&s, account, None).0, 1);
     assert!(crate::cmd::dav_sync::waiting_events(&s.mailbox).contains(&901));
 }
+
+#[test]
+fn an_orphaned_mirror_with_the_events_own_account_stays_read_only() {
+    let mut s = Session::at(mailcraft_model::Mailbox::default(), 0, 0);
+    let missing = 9_999;
+    let calendar = 9_001;
+    s.mailbox.calendars.push(Calendar {
+        id: calendar,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: missing, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar,
+            title: "Team meeting".into(),
+            origin: Origin { account: missing, id: "ev-team".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+
+    assert!(super::holds_on_mirror(&s.mailbox, s.mailbox.event(event).unwrap()));
+    assert!(crate::cmd::remote::writable_of(&s.mailbox, calendar, missing).is_err());
+    let said = s.run("calendar.forward", &json!({"id": event, "to": ["bo@example.org"], "send": true})).unwrap_err().to_string();
+    assert!(said.contains("public folder"), "{said}");
+}
+
+#[test]
+fn an_orphaned_mirror_is_never_the_local_calendar_home() {
+    let mut s = Session::at(mailcraft_model::Mailbox::default(), 0, 0);
+    let mirror = 9_001;
+    s.mailbox.calendars.push(Calendar {
+        id: mirror,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    });
+
+    s.view.in_calendar = mirror;
+    assert_eq!(crate::cmd::calendar::current_calendar(&s), 0, "the selected mirror is not a local home");
+    s.view.in_calendar = 0;
+    assert_eq!(crate::cmd::calendar::current_calendar(&s), 0, "the mirror is not the fallback either");
+    let home = crate::cmd::calendar::own_calendar_or_new(&mut s).unwrap();
+    assert_ne!(home, mirror);
+    assert!(s.mailbox.calendar(home).is_some_and(|c| c.origin.account == 0));
+}

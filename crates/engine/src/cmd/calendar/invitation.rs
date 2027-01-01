@@ -541,7 +541,7 @@ pub(crate) fn merge_answered_copies(s: &mut Session, account: Id) -> usize {
     let mut theirs: std::collections::HashMap<String, Vec<&Event>> = std::collections::HashMap::new();
     for event in s.mailbox.events.values().map(Arc::as_ref) {
         let uid = event.uid.trim();
-        if event.origin.account == account && !uid.is_empty() && only_read(s, event) && !of_dav(s, event) {
+        if event.origin.account == account && !uid.is_empty() && only_read(s, event) && !of_dav(s, event) && !holds_on_mirror(&s.mailbox, event) {
             let shown = theirs.entry(uid.to_lowercase()).or_default();
             if shown.len() < 1_000 {
                 shown.push(event);
@@ -553,7 +553,11 @@ pub(crate) fn merge_answered_copies(s: &mut Session, account: Id) -> usize {
     }
     let here = remote::offset_of(s);
     let invited = |event: &Event| {
-        remote::keeper(&s.mailbox, &event.origin).is_none()
+        let named = !(event.origin.id.is_empty() && event.origin.series.is_empty());
+        // A server-named event on a public mirror is not a local answer to clean up; an unnamed
+        // local event can still be one, even beside a damaged mirror row.
+        (!named || !holds_on_mirror(&s.mailbox, event))
+            && remote::keeper(&s.mailbox, &event.origin).is_none()
             && !remote::row_of(&s.mailbox, event.calendar, event.origin.account).is_some_and(|c| c.is_subscribed())
             && event.organizer.as_ref().is_some_and(|who| !who.email.trim().is_empty() && !is_mine(s, who))
             && event.attendees.iter().any(|who| is_mine(s, &who.address))
@@ -1045,8 +1049,9 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     });
     let removable = kind == "cancellation"
         && on_calendar.is_some_and(|on_calendar| {
-            let writable = remote::keeper(&s.mailbox, &on_calendar.origin).is_none()
-                || remote::writable_of(&s.mailbox, on_calendar.calendar, on_calendar.origin.account).is_ok();
+            let writable = !holds_on_mirror(&s.mailbox, on_calendar)
+                && (remote::keeper(&s.mailbox, &on_calendar.origin).is_none()
+                    || remote::writable_of(&s.mailbox, on_calendar.calendar, on_calendar.origin.account).is_ok());
             may_call_off(s, &invitation, on_calendar) && writable
         });
     // Whether another time may be proposed with an answer: the organizer takes proposals (what

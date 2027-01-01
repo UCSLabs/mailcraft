@@ -385,3 +385,110 @@ fn an_occurrence_named_in_another_zone_answered_before_its_calendar_showed_it_go
     let said = run(&mut s, "calendar.invitation", json!({"message": request}));
     assert_eq!((said["event"].as_u64(), said["answered"]["response"].as_str()), (nine, Some("accepted")), "{said}");
 }
+
+#[test]
+fn a_named_public_mirror_is_not_an_answered_local_copy() {
+    use mailcraft_model::{Address, Attendee, Calendar, Event, Origin, PublicFolder, PublicFolderKind, Rights};
+
+    let mut s = Session::at(crate::sample::mailbox(now(), 0), now(), 0);
+    let account = jmap_with_calendar(&mut s);
+    serve(&mut s, account, vec![theirs("V1", "uid-later", clock(15, 14, 0))]);
+    let exchange = s
+        .run("account.add", &json!({"email": "ex@example.org", "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.mailbox.account_mut(exchange).unwrap().opened_public.push(PublicFolder {
+        id: "pf-t".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let mirror = 9_001;
+    s.mailbox.calendars.insert(
+        0,
+        Calendar {
+            id: mirror,
+            name: "Team".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            origin: Origin { account: exchange, id: "pf-t".into(), ..Default::default() },
+            ..Default::default()
+        },
+    );
+    let mut copy = Event {
+        calendar: mirror,
+        title: "Design review".into(),
+        uid: "uid-later".into(),
+        start: clock(15, 14, 0),
+        end: clock(15, 15, 0),
+        organizer: Some(Address::new("Bo", "bo@example.org")),
+        attendees: vec![Attendee { address: Address::new("Ada", "ada@example.org"), ..Default::default() }],
+        ..Default::default()
+    };
+    copy.origin.id = "server-public".into();
+    let named = s.mailbox.add_event(copy.clone()).unwrap();
+    copy.origin = Origin::default();
+    let local = s.mailbox.add_event(copy).unwrap();
+
+    assert_eq!(super::merge_answered_copies(&mut s, account), 1);
+    assert!(s.mailbox.event(named).is_some(), "the named public mirror stays");
+    assert!(s.mailbox.event(local).is_none(), "a genuinely local answered copy still goes");
+}
+
+#[test]
+fn a_mirror_only_row_is_not_a_jmap_server_copy() {
+    use mailcraft_model::{Address, Attendee, Calendar, Event, Origin, PublicFolder, PublicFolderKind, Rights};
+
+    for orphaned in [false, true] {
+        let mut s = Session::at(crate::sample::mailbox(now(), 0), now(), 0);
+        let account = jmap_with_calendar(&mut s);
+        let exchange = if orphaned {
+            9_002
+        } else {
+            s.run(
+                "account.add",
+                &json!({"email": "ex@example.org", "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}}),
+            )
+            .unwrap()["id"]
+                .as_u64()
+                .unwrap()
+        };
+        if !orphaned {
+            s.mailbox.account_mut(exchange).unwrap().opened_public.push(PublicFolder {
+                id: "pf-t".into(),
+                name: "Team".into(),
+                kind: PublicFolderKind::Calendar,
+            });
+        }
+        let mirror = 9_001;
+        s.mailbox.calendars.insert(
+            0,
+            Calendar {
+                id: mirror,
+                name: "Team".into(),
+                group: mailcraft_model::PUBLIC_GROUP.into(),
+                rights: Rights::Read,
+                origin: Origin { account: exchange, id: "pf-t".into(), ..Default::default() },
+                ..Default::default()
+            },
+        );
+        let mut mirror_event = Event {
+            calendar: mirror,
+            title: "Design review".into(),
+            uid: "uid-mirror-only".into(),
+            start: clock(15, 14, 0),
+            end: clock(15, 15, 0),
+            organizer: Some(Address::new("Bo", "bo@example.org")),
+            attendees: vec![Attendee { address: Address::new("Ada", "ada@example.org"), ..Default::default() }],
+            ..Default::default()
+        };
+        mirror_event.origin = Origin { account, id: "server-public".into(), ..Default::default() };
+        let named = s.mailbox.add_event(mirror_event.clone()).unwrap();
+        mirror_event.origin = Origin::default();
+        let local = s.mailbox.add_event(mirror_event).unwrap();
+
+        assert_eq!(super::merge_answered_copies(&mut s, account), 0, "no genuine JMAP server copy exists (orphaned={orphaned})");
+        assert!(s.mailbox.event(named).is_some(), "the mirror row stays (orphaned={orphaned})");
+        assert!(s.mailbox.event(local).is_some(), "without a server copy the local answered copy stays (orphaned={orphaned})");
+    }
+}

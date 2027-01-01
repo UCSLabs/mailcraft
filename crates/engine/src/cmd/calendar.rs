@@ -344,10 +344,22 @@ pub(crate) fn served(s: &Session, calendar: Id) -> bool {
     remote::row_of(&s.mailbox, calendar, 0).is_some_and(|c| remote::keeper(&s.mailbox, &c.origin).is_some())
 }
 
-/// The first calendar that is the mailbox's own.
+/// The first calendar that is the mailbox's own, without a foreign row under its number.
 fn own_calendar(s: &Session) -> Id {
-    let own = s.mailbox.calendars.iter().find(|c| remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed());
-    own.map_or(0, |c| c.id)
+    remote::own_alone(&s.mailbox).unwrap_or(0)
+}
+
+/// Whether `id` can be the current calendar without guessing between its rows.
+fn current_row(s: &Session, id: Id) -> bool {
+    if id == 0 {
+        return false;
+    }
+    let mut rows = s.mailbox.calendars.iter().filter(|calendar| calendar.id == id);
+    let Some(first) = rows.next() else { return false };
+    if first.is_subscribed() || super::public_folders::is_mirror_row(&s.mailbox, first) {
+        return false;
+    }
+    rows.next().is_none() || remote::own_alone_id(&s.mailbox, id)
 }
 
 /// Which part of an event that repeats a command is about.
@@ -470,13 +482,13 @@ fn comment(v: &Value) -> String {
 /// the main calendar of the account's server when a download has brought one, so that the event
 /// shows wherever the account is read; otherwise the first calendar of the mailbox's own.
 pub fn current_calendar(s: &Session) -> Id {
-    // (Never a copy of a calendar on the web: nothing new goes into it.)
-    if s.mailbox.calendar(s.view.in_calendar).is_some_and(|c| !c.is_subscribed()) {
+    // (Never a copy of a calendar on the web, or a number shared with one: nothing new goes into it.)
+    if current_row(s, s.view.in_calendar) {
         return s.view.in_calendar;
     }
     match remote::server_calendar(&s.mailbox) {
-        Some(c) => c.id,
-        None => own_calendar(s),
+        Some(c) if current_row(s, c.id) => c.id,
+        _ => own_calendar(s),
     }
 }
 
@@ -719,6 +731,9 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
     }
     if e.calendar == 0 {
         e.calendar = current_calendar(s);
+        if e.calendar == 0 {
+            e.calendar = own_calendar_or_new(s)?;
+        }
     }
     // A meeting in a calendar that a server keeps is one the server sends invitations for: only
     // when that is said to be meant. Said not to be, it is kept on this computer, and the answer
@@ -964,19 +979,20 @@ pub fn mail_of(s: &Session, id: &str, v: &Value) -> Option<Mail> {
 /// event the command would refuse.
 pub(crate) fn categories_given(s: &Session, id: &str, v: &Value) -> Option<(Id, Vec<String>, Vec<String>, Id)> {
     let given = p::strings(v, "categories")?;
-    let account_of = |calendar: Id| s.mailbox.calendar(calendar).map_or(0, |c| c.origin.account);
     match id {
         "calendar.new" | "calendar.newMeeting" => {
             // The calendar it goes into, as `create` finds it: a meeting kept on this computer
             // (`send`: false) goes into one of this computer's, and one that says neither is
             // refused.
-            let e = drafted(s, v).ok()?;
-            let calendar = if e.calendar == 0 { current_calendar(s) } else { e.calendar };
-            let people = served(s, calendar) && !e.attendees.is_empty();
+            let mut e = drafted(s, v).ok()?;
+            if e.calendar == 0 {
+                e.calendar = current_calendar(s);
+            }
+            let people = served(s, e.calendar) && !e.attendees.is_empty();
             let account = match p::bool(v, "send") {
                 Some(false) if people => 0,
                 None if people => return None,
-                _ => account_of(calendar),
+                _ => s.mailbox.event_account(&e),
             };
             Some((account, given, Vec::new(), account))
         }
@@ -991,7 +1007,8 @@ pub(crate) fn categories_given(s: &Session, id: &str, v: &Value) -> Option<(Id, 
                     None => before.calendar,
                 },
             };
-            Some((account_of(calendar), given, before.categories, was))
+            let at = Event { calendar, ..before.clone() };
+            Some((s.mailbox.event_account(&at), given, before.categories, was))
         }
         _ => None,
     }
@@ -1503,14 +1520,34 @@ fn add_calendar(s: &mut Session, v: &Value) -> CmdResult {
 
 fn remove_calendar(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_id(v, "id")?;
-    let Some(calendar) = s.mailbox.calendar(id) else { return Err(failed!("no calendar with id {id}", id)) };
+    let rows: Vec<&Calendar> = s.mailbox.calendars.iter().filter(|calendar| calendar.id == id).collect();
+    let Some(calendar) = rows.first().copied() else { return Err(failed!("no calendar with id {id}", id)) };
+    if rows.len() > 1 {
+        // A number with several rows is not an instruction to delete all of them: a damaged file
+        // can put a local, a subscribed or a server-kept calendar under the same number.
+        if rows.iter().any(|c| super::public_folders::is_mirror_row(&s.mailbox, c)) {
+            return Err(fail("This calendar is a public folder, which is only read: it can't be removed from here."));
+        }
+        if let Some(subscribed) = rows.iter().find(|c| c.is_subscribed()) {
+            return Err(failed!("The calendar \"{name}\" is a copy of one on the web: it can only be read here.", name = subscribed.name));
+        }
+        if let Some(kept) = rows.iter().find(|c| super::remote::keeper(&s.mailbox, &c.origin).is_some()) {
+            super::remote::changeable(&s.mailbox, &kept.origin, "calendar")?;
+        }
+        return Err(fail("This calendar number is shared by several calendars; repair the mailbox before removing it."));
+    }
+    if super::public_folders::is_mirror_row(&s.mailbox, calendar) {
+        return Err(fail("This calendar is a public folder, which is only read: it can't be removed from here."));
+    }
     // A calendar that a server keeps would be back with the next download, its events with it.
     super::remote::changeable(&s.mailbox, &calendar.origin, "calendar")?;
     if calendar.is_subscribed() {
         return Err(fail("This calendar is a copy of one on the web. Unsubscribe from it to remove it."));
     }
     // One calendar of the mailbox's own stays, for new events to go in.
-    let own = |c: &Calendar| super::remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed();
+    let own = |c: &Calendar| {
+        super::remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed() && !super::public_folders::is_mirror_row(&s.mailbox, c)
+    };
     if !s.mailbox.calendars.iter().any(|c| c.id != id && own(c)) {
         return Err(fail("the last calendar can't be deleted"));
     }
@@ -1533,21 +1570,46 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
     // (The account is known, so its row is asked: a damaged file can leave its public folder's
     // calendar, which is only read, under the same number, CodeRabbit on #3184.)
     writable_of(s, target, account)?;
+    let subscribed: std::collections::HashSet<Id> = s.mailbox.calendars.iter().filter(|c| c.is_subscribed()).map(|c| c.id).collect();
     let own = |s: &Session, calendar: Id| {
-        s.mailbox.calendar(calendar).is_some_and(|c| remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed())
+        !subscribed.contains(&calendar)
+            && s.mailbox.calendars.iter().any(|c| {
+                c.id == calendar
+                    && remote::keeper(&s.mailbox, &c.origin).is_none()
+                    && !c.is_subscribed()
+                    && !super::public_folders::is_mirror_row(&s.mailbox, c)
+            })
     };
     let from: Vec<Id> = match p::id(v, "calendar") {
         Some(calendar) if own(s, calendar) => vec![calendar],
-        Some(calendar) if s.mailbox.calendar(calendar).is_some_and(Calendar::is_subscribed) => {
+        Some(calendar) if subscribed.contains(&calendar) => {
             return Err(fail("That calendar is a copy of one on the web: it stays where it is."));
         }
-        Some(calendar) if s.mailbox.calendar(calendar).is_some() => return Err(fail("That calendar is kept by an account's server already.")),
+        Some(calendar) if s.mailbox.calendars.iter().any(|c| c.id == calendar && super::public_folders::is_mirror_row(&s.mailbox, c)) => {
+            return Err(fail("That calendar is a public folder, which is only read: it stays where it is."));
+        }
+        Some(calendar) if s.mailbox.calendars.iter().any(|c| c.id == calendar) => {
+            return Err(fail("That calendar is kept by an account's server already."));
+        }
         Some(calendar) => return Err(failed!("no calendar with id {id}", id = calendar)),
-        None => s.mailbox.calendars.iter().filter(|c| remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed()).map(|c| c.id).collect(),
+        None => s
+            .mailbox
+            .calendars
+            .iter()
+            .filter(|c| {
+                !subscribed.contains(&c.id)
+                    && remote::keeper(&s.mailbox, &c.origin).is_none()
+                    && !c.is_subscribed()
+                    && !super::public_folders::is_mirror_row(&s.mailbox, c)
+            })
+            .map(|c| c.id)
+            .collect(),
     };
     // (A damaged file can leave a public folder's calendar under the number of one here: what is in
-    // that is the organisation's, and doesn't go up as the owner's.)
-    let here = |e: &Event| from.contains(&e.calendar) && !super::public_folders::holds_on_mirror(&s.mailbox, e);
+    // that is the organisation's, and doesn't go up as the owner's. A subscription under the same
+    // number makes the event's row ambiguous, so none of its events are offered for moving.)
+    let here_index = remote::HereIndex::new(&s.mailbox);
+    let here = |e: &Event| from.contains(&e.calendar) && here_index.event_only_here(e);
     let ids: Vec<Id> = s.mailbox.events.values().filter(|e| here(e)).map(|e| e.id).take(10_000).collect();
     let meetings = ids.iter().filter(|id| s.mailbox.event(**id).is_some_and(|e| !e.attendees.is_empty())).count();
     let send = p::bool(v, "send");
@@ -1625,25 +1687,61 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
     }
     // A calendar on this computer with nothing left in it goes away: the one the mailbox was
     // made with, under either of the names it goes by. One the owner named stays.
-    let in_use: std::collections::HashSet<Id> = s.mailbox.events.values().map(|e| e.calendar).collect();
+    let known: std::collections::HashSet<(Id, Id)> = s.mailbox.calendars.iter().map(|c| (c.id, c.origin.account)).collect();
+    let in_use: std::collections::HashSet<(Id, Id)> = s.mailbox.events.values().map(|e| (e.calendar, e.origin.account)).collect();
+    // An unnamed event has no server identity that could prove its row; an event whose account has
+    // no row under this number cannot be assigned to one either. Keep every candidate there.
+    let ambiguous: std::collections::HashSet<Id> = s
+        .mailbox
+        .events
+        .values()
+        .filter(|e| (e.origin.id.is_empty() && e.origin.series.is_empty()) || !known.contains(&(e.calendar, e.origin.account)))
+        .map(|e| e.calendar)
+        .collect();
     let default_name = |name: &str| name.trim().eq_ignore_ascii_case("Calendar") || name.trim().eq_ignore_ascii_case(remote::LOCAL_CALENDAR);
-    let calendars = s.mailbox.calendars.len();
-    s.mailbox.calendars.retain(|c| !(from.contains(&c.id) && !in_use.contains(&c.id) && default_name(&c.name)));
-    let removed = calendars - s.mailbox.calendars.len();
-    if s.mailbox.calendar(s.view.in_calendar).is_none() {
+    // Remove rows by their position, not by their shared number: a mirror, a subscription or a
+    // server-kept row beside an empty local one must stay, even when their names are the same.
+    let removable: std::collections::HashSet<usize> = s
+        .mailbox
+        .calendars
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| {
+            from.contains(&c.id)
+                && !in_use.contains(&(c.id, c.origin.account))
+                && !ambiguous.contains(&c.id)
+                && default_name(&c.name)
+                && remote::keeper(&s.mailbox, &c.origin).is_none()
+                && !c.is_subscribed()
+                && !super::public_folders::is_mirror_row(&s.mailbox, c)
+        })
+        .map(|(at, _)| at)
+        .collect();
+    // The view stores only an id: if cleanup removes a row under it, a remaining row must not
+    // silently become the owner's selection.
+    let selected_removed = s.mailbox.calendars.iter().enumerate().any(|(at, c)| removable.contains(&at) && c.id == s.view.in_calendar);
+    let removed = removable.len();
+    let mut at = 0usize;
+    s.mailbox.calendars.retain(|_| {
+        let keep = !removable.contains(&at);
+        at = at.saturating_add(1);
+        keep
+    });
+    if selected_removed || s.mailbox.calendar(s.view.in_calendar).is_none() {
         s.view.in_calendar = 0;
     }
     Ok(json!({"moved": moved, "already": already, "kept": kept, "calendar": target, "removed": removed}))
 }
 
 fn set_current(s: &mut Session, v: &Value) -> CmdResult {
-    s.view.in_calendar = match v.get("id") {
+    let id = match v.get("id") {
         None | Some(Value::Null) => 0,
         Some(_) => {
             let id = p::req_id(v, "id")?;
             s.mailbox.calendar(id).map(|c| c.id).ok_or_else(|| failed!("no calendar with id {id}", id))?
         }
     };
+    s.view.in_calendar = if current_row(s, id) { id } else { 0 };
     Ok(json!({"id": current_calendar(s)}))
 }
 

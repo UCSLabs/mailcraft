@@ -5460,6 +5460,7 @@ impl Mailbox {
         left_at_old: &HashSet<(Id, Id, String)>,
         kept_events: &HashSet<Id>,
         at_old_events: &HashSet<Id>,
+        repaired_owners: &HashMap<Id, Id>,
     ) -> Vec<String> {
         let owner_now = |account: Id| account_renamed.get(&account).copied().unwrap_or(account);
         // (The owner a cached item names: an item the renumber moved names its account as the
@@ -5467,6 +5468,8 @@ impl Mailbox {
         // to a different account after a swap — read at the wrong stage it looks like the
         // mirror's own (#1270 review).)
         let meant = |account: Id, at_old: bool| if at_old { owner_now(account) } else { account };
+        // A repaired event already names its resolved owner; do not translate it a second time.
+        let at_old_event = |id: Id| at_old_events.contains(&id) && !repaired_owners.contains_key(&id);
         let mut fixed = Vec::new();
         // (The repair runs after the account renumbering: a mirror's cached events name the
         // account by its new number, while the mirror's own queued changes were deliberately
@@ -5612,7 +5615,7 @@ impl Mailbox {
                 .events
                 .values()
                 .filter(|e| {
-                    let owner = meant(e.origin.account, at_old_events.contains(&e.id));
+                    let owner = meant(e.origin.account, at_old_event(e.id));
                     e.origin.account != 0
                         && e.origin.id.is_empty()
                         && e.origin.series.is_empty()
@@ -5635,7 +5638,7 @@ impl Mailbox {
                         // renumber left at the file's number means its account through the
                         // rename, or a swapped number reads a former holder's event as the
                         // mirror's own (#1270 review).)
-                        let owner = meant(e.origin.account, at_old_events.contains(&e.id));
+                        let owner = meant(e.origin.account, at_old_event(e.id));
                         if e.origin.account == 0 {
                             // (An appointment the server never named is the mailbox's own work
                             // sitting on a damaged reference, not a cached mirror item: it
@@ -8223,15 +8226,41 @@ impl Mailbox {
         // resolve names no account the split can trust — kept apart, it is neither evidence nor
         // a row to move: filing it onto a mirror's new number would hand it to the pick's
         // closing, and the split only stands on events it can place (#1270 review).)
-        let split_meant = |e: &crate::calendar::Event| {
-            if kept_apart_events.contains(&e.id) {
-                None
-            } else if left_at_old_events.contains(&e.id) {
-                Some(account_renamed.get(&e.origin.account).copied().unwrap_or(e.origin.account))
-            } else {
-                Some(e.origin.account)
+        struct SplitOwner<'a> {
+            kept_apart: &'a HashSet<Id>,
+            left_at_old: &'a HashSet<Id>,
+            renamed: &'a HashMap<Id, Id>,
+            // A repaired owner is final: a later split must not apply the rename again.
+            repaired: HashMap<Id, Id>,
+        }
+        impl SplitOwner<'_> {
+            fn get(&self, event: &crate::calendar::Event) -> Option<Id> {
+                if let Some(owner) = self.repaired.get(&event.id) {
+                    return Some(*owner);
+                }
+                if self.kept_apart.contains(&event.id) {
+                    None
+                } else if self.left_at_old.contains(&event.id) {
+                    Some(self.renamed.get(&event.origin.account).copied().unwrap_or(event.origin.account))
+                } else {
+                    Some(event.origin.account)
+                }
             }
-        };
+
+            fn repair(&mut self, mb: &mut Mailbox, ids: &[Id]) {
+                for id in ids {
+                    let owner = mb.events.get(id).and_then(|event| self.get(event));
+                    if let Some(owner) = owner
+                        && let Some(event) = mb.events.get_mut(id)
+                    {
+                        Arc::make_mut(event).origin.account = owner;
+                        self.repaired.insert(*id, owner);
+                    }
+                }
+            }
+        }
+        let mut split_owner =
+            SplitOwner { kept_apart: &kept_apart_events, left_at_old: &left_at_old_events, renamed: &account_renamed, repaired: HashMap::new() };
         let mut owners: HashMap<Id, Vec<Id>> = HashMap::new();
         // (The events a split can never settle onto one of the shared rows: the unresolved and
         // the mailbox's own appointments. The all-mirror branch recovers those, and indexing
@@ -8240,7 +8269,7 @@ impl Mailbox {
         let mut unsettled: HashMap<Id, Vec<Id>> = HashMap::new();
         for e in self.events.values() {
             if cal_count.get(&e.calendar).is_some_and(|n| *n > 1) {
-                let owner = split_meant(e);
+                let owner = split_owner.get(e);
                 if let Some(owner) = owner {
                     owners.entry(e.calendar).or_default().push(owner);
                 }
@@ -8314,9 +8343,10 @@ impl Mailbox {
                         // waits to send it; when nothing does, and no server has it, it is this
                         // computer's as well (CodeRabbit on #3243).)
                         let unsent = |e: &Event| e.origin.id.is_empty() && e.origin.series.is_empty() && !sent.contains(&e.id);
-                        let untold = |id: &Id| self.events.get(id).is_some_and(|e| split_meant(e).is_none() || unsent(e));
+                        let untold = |id: &Id| self.events.get(id).is_some_and(|e| split_owner.get(e).is_none() || unsent(e));
                         let (untold, told): (Vec<Id>, Vec<Id>) = homeless.into_iter().partition(untold);
                         names_gone.extend(self.file_under(&untold, fresh, true));
+                        split_owner.repair(self, &told);
                         names_gone.extend(self.file_under(&told, fresh, false));
                         rehomed += 1;
                     }
@@ -8378,7 +8408,7 @@ impl Mailbox {
                 .events
                 .values()
                 .filter(|e| {
-                    alone.get(&e.calendar).is_some_and(|mirror| match split_meant(e) {
+                    alone.get(&e.calendar).is_some_and(|mirror| match split_owner.get(e) {
                         Some(0) => e.origin.id.is_empty(),
                         // (Of the mirror's own account, one that no server has and nothing waits
                         // to send was made here too (CodeRabbit on #3243).)
@@ -8386,7 +8416,7 @@ impl Mailbox {
                         None => true,
                     })
                 })
-                .map(|e| (e.id, stays_here(e) || split_meant(e).is_none()))
+                .map(|e| (e.id, stays_here(e) || split_owner.get(e).is_none()))
                 .collect();
             // (Where the mailbox has a calendar of its own, that is the home — the same one the
             // orphan pass would have chosen; only when none stands does one get made. What no
@@ -8395,6 +8425,9 @@ impl Mailbox {
             for (homeless, own) in [(of(true), true), (of(false), false)] {
                 if homeless.is_empty() {
                     continue;
+                }
+                if !own {
+                    split_owner.repair(self, &homeless);
                 }
                 let home = if own { self.own_calendar() } else { self.default_calendar() };
                 if let Some(home) = home {
@@ -8426,7 +8459,7 @@ impl Mailbox {
         self.forget_named(names_gone);
         if !split.is_empty() {
             for e in self.events.values_mut() {
-                if let Some(owner) = split_meant(e)
+                if let Some(owner) = split_owner.get(e)
                     && let Some(new) = split.get(&(e.calendar, owner))
                 {
                     Arc::make_mut(e).calendar = *new;
@@ -8737,7 +8770,7 @@ impl Mailbox {
         // (After the picks are clamped with their accounts above, and before the orphaning below:
         // a stale public calendar's events leave with it, they are not first moved to a calendar
         // of the mailbox's own and left there (#1270 review).)
-        let cache_fixed = self.repair_public_caches(&account_renamed, &left_at_old, &kept_apart_events, &left_at_old_events);
+        let cache_fixed = self.repair_public_caches(&account_renamed, &left_at_old, &kept_apart_events, &left_at_old_events, &split_owner.repaired);
         fixed.extend(cache_fixed);
         let known: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
         if (self.calendars.is_empty() && !self.events.is_empty()) || self.events.values().any(|e| !known.contains(&e.calendar)) {
@@ -8747,11 +8780,15 @@ impl Mailbox {
             // (#3184 review).)
             let stays_here = self.stays_here();
             let orphans = || self.events.iter().filter(|(_, e)| !known.contains(&e.calendar));
-            let of = |own: bool| orphans().filter(|(_, e)| stays_here(e) == own).map(|(id, _)| *id).collect::<Vec<Id>>();
+            let of =
+                |own: bool| orphans().filter(|(_, e)| (stays_here(e) || split_owner.get(e).is_none()) == own).map(|(id, _)| *id).collect::<Vec<Id>>();
             let (own, others) = (of(true), of(false));
             for (ids, own) in [(own, true), (others, false)] {
                 if ids.is_empty() {
                     continue;
+                }
+                if !own {
+                    split_owner.repair(self, &ids);
                 }
                 let home = if own { self.own_calendar_or_new() } else { self.default_calendar_or_new() };
                 let named = self.file_under(&ids, home, own);
