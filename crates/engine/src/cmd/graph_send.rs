@@ -588,14 +588,11 @@ fn blind_copies_may_go(mb: &Mailbox, m: &mailcraft_model::Message) -> bool {
     (encrypted && !m.bcc.is_empty()) || !m.blind_sent.is_empty()
 }
 
-/// How everything a message is held with begins when it may have gone: [`MAY_HAVE_GONE`] and the
-/// others, for each kind of account.
-const PERHAPS_GONE: &str = "It may have been sent: ";
-
-/// Whether `m` is held as one that may have gone already, whole (the answer was lost) or to some of
-/// its Bcc recipients: not one a server refused, or one held before anything was handed over.
-pub(crate) fn held_as_perhaps_gone(m: &mailcraft_model::Message) -> bool {
-    !m.held.is_empty() && (m.held.starts_with(PERHAPS_GONE) || !m.blind_sent.is_empty())
+/// Whether `m` is held as one that may have gone already, whole (the answer was lost: every reason of
+/// that kind begins so) or to some of its Bcc recipients: not one a server refused, or one held
+/// before anything was handed over.
+pub fn may_have_gone(m: &mailcraft_model::Message) -> bool {
+    !m.held.is_empty() && (m.held.starts_with("It may have been sent") || !m.blind_sent.is_empty())
 }
 
 /// [`MAY_HAVE_GONE`] for a message whose Bcc recipients may have had messages of their own.

@@ -277,15 +277,15 @@ fn undo_gives_no_draft_back_of_a_message_being_sent() {
 /// Everything that says a message may have gone is known by its beginning, a refusal isn't.
 #[test]
 fn a_message_that_may_have_gone_is_known_by_what_it_is_held_with() {
-    use crate::cmd::graph_send::{MAY_HAVE_GONE, MAY_HAVE_GONE_BLIND, MAY_HAVE_GONE_JMAP, held_as_perhaps_gone};
+    use crate::cmd::graph_send::{MAY_HAVE_GONE, MAY_HAVE_GONE_BLIND, MAY_HAVE_GONE_JMAP, may_have_gone};
     let held = |why: &str| Message { held: why.into(), ..Default::default() };
     for why in [MAY_HAVE_GONE, MAY_HAVE_GONE_BLIND, MAY_HAVE_GONE_JMAP] {
-        assert!(held_as_perhaps_gone(&held(why)), "{why}");
+        assert!(may_have_gone(&held(why)), "{why}");
     }
-    assert!(!held_as_perhaps_gone(&held("")));
-    assert!(!held_as_perhaps_gone(&held("It wasn't sent: 550 mailbox unavailable. Change it, or send it again.")));
+    assert!(!may_have_gone(&held("")));
+    assert!(!may_have_gone(&held("It wasn't sent: 550 mailbox unavailable. Change it, or send it again.")));
     let some_went = Message { blind_sent: vec!["bo@example.org".into()], ..held("It wasn't sent: 550 mailbox unavailable.") };
-    assert!(held_as_perhaps_gone(&some_went));
+    assert!(may_have_gone(&some_went));
 }
 
 /// A message the server refused went nowhere: undoing its send still gives the draft back.
@@ -366,11 +366,11 @@ fn redo_deletes_a_message_that_may_have_gone_again() {
     s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
     assert!(s.mailbox.message(id).is_none());
     s.run("edit.undo", &json!({})).unwrap();
-    assert!(crate::cmd::graph_send::held_as_perhaps_gone(s.mailbox.message(id).unwrap()));
+    assert!(crate::cmd::graph_send::may_have_gone(s.mailbox.message(id).unwrap()));
     s.run("edit.redo", &json!({})).unwrap();
     assert!(s.mailbox.message(id).is_none());
     s.run("edit.undo", &json!({})).unwrap();
-    assert!(crate::cmd::graph_send::held_as_perhaps_gone(s.mailbox.message(id).unwrap()));
+    assert!(crate::cmd::graph_send::may_have_gone(s.mailbox.message(id).unwrap()));
 }
 
 /// Refused, sent again, and then the answer was lost: Undo doesn't say again that it wasn't sent.
