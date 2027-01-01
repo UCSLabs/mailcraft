@@ -78,9 +78,25 @@ pub struct State {
     /// token signs nothing in any more.
     pub trusted_revoked: bool,
     /// A server that rolls the trusted-device token on use: every sign-in that goes through is
-    /// answered with the next token and no device id (the device the sign-in went with owns it).
+    /// answered with the next token and no device id (the device the sign-in went with owns it),
+    /// and only that one stands in for a code then — the one it replaces doesn't.
     pub rolls_trust: bool,
+    /// The trusted-device token that stands in for a code now: `TRUSTED` until a rolling server
+    /// answered another, and only the newest after.
+    pub current_trust: Option<String>,
+    /// The one the newest replaced: a request that brings it — giving the device back right
+    /// after the sign-in that rolled it, say — is one the server still knows.
+    previous_trust: Option<String>,
+    /// How often the trusted-device token was rolled: the next answer gets the next name.
+    rolled: u32,
     next: u32,
+}
+
+impl State {
+    /// The trusted-device token that stands in for a code now.
+    fn current_trust(&self) -> &str {
+        self.current_trust.as_deref().unwrap_or(TRUSTED)
+    }
 }
 
 /// The stand-in server.
@@ -253,10 +269,21 @@ impl StandIn {
         let text = |path: &str| body.pointer(path).and_then(Value::as_str);
         let signed = |trusted: bool| {
             let mut answer = json!({"authToken": [{"_content": TOKEN}], "lifetime": 172_800_000});
-            let rolls = self.state.borrow().rolls_trust;
+            let next_roll = {
+                let mut state = self.state.borrow_mut();
+                if state.rolls_trust {
+                    state.rolled += 1;
+                    let token = if state.rolled == 1 { ROLLED.to_string() } else { format!("{ROLLED}-{}", state.rolled) };
+                    state.previous_trust = Some(state.current_trust().to_string());
+                    state.current_trust = Some(token.clone());
+                    Some(token)
+                } else {
+                    None
+                }
+            };
             if let Value::Object(map) = &mut answer {
-                if rolls {
-                    map.insert("trustedToken".into(), json!({"_content": ROLLED}));
+                if let Some(token) = next_roll {
+                    map.insert("trustedToken".into(), json!({"_content": token}));
                 } else if trusted {
                     map.insert("trustedToken".into(), json!({"_content": TRUSTED}));
                     map.insert("deviceId".into(), json!({"_content": DEVICE}));
@@ -279,8 +306,12 @@ impl StandIn {
         if text("/password/_content") != Some(PASSWORD) {
             return fault("account.AUTH_FAILED");
         }
-        let trusted_revoked = self.state.borrow().trusted_revoked;
-        if !two_factor || (text("/trustedToken/_content") == Some(TRUSTED) && text("/deviceId/_content") == Some(DEVICE) && !trusted_revoked) {
+        let (trusted_revoked, current) = {
+            let state = self.state.borrow();
+            (state.trusted_revoked, state.current_trust().to_string())
+        };
+        if !two_factor || (text("/trustedToken/_content") == Some(current.as_str()) && text("/deviceId/_content") == Some(DEVICE) && !trusted_revoked)
+        {
             return signed(false);
         }
         // A server that insists on the second step's own request, code in the first or not.
@@ -309,7 +340,12 @@ impl StandIn {
         }
         let element = body.pointer("/trustedToken/_content").and_then(Value::as_str);
         let cookie = request.field("Cookie").and_then(|c| c.split(';').map(str::trim).find_map(|p| p.strip_prefix("ZM_TRUST_TOKEN=")));
-        if element == Some(TRUSTED) || cookie == Some(TRUSTED) {
+        let known = {
+            let state = self.state.borrow();
+            let (current, previous) = (state.current_trust(), state.previous_trust.as_deref());
+            element == Some(current) || cookie == Some(current) || (previous.is_some() && (element == previous || cookie == previous))
+        };
+        if known {
             self.state.borrow_mut().trusted_revoked = true;
         }
         soap("RevokeTrustedDeviceResponse", json!({}))

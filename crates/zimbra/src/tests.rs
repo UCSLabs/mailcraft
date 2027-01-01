@@ -1380,6 +1380,26 @@ fn a_rolled_trusted_token_keeps_the_device_it_signed_in_with() {
     let (_, trust) = run_with(&server, &request(""), &trusted());
     assert_eq!(trust.token.as_ref().map(|token| token.expose()), Some(ROLLED));
     assert_eq!(trust.device, DEVICE);
+    // Only the newest token stands in for a code: signing in with the rolled one goes through
+    // — and rolls on — while the one it replaced is wanted a code for.
+    let rolled = Credentials { password: Secret::new(PASSWORD), trusted: Some((Secret::new(ROLLED), DEVICE.into())), ..Credentials::default() };
+    let (pieces, next) = run_with(&server, &request(""), &rolled);
+    assert!(!whole(&pieces).code_needed && !whole(&pieces).auth_refused, "the rolled token signs in");
+    assert_eq!(next.token.as_ref().map(|token| token.expose()), Some(format!("{ROLLED}-2").as_str()));
+    assert_eq!(next.device, DEVICE);
+    let (pieces, _) = run_with(&server, &request(""), &trusted());
+    assert!(whole(&pieces).code_needed, "the token the rolled one replaced stands in for a code no longer");
+    // And the current token is the one giving the trust back takes.
+    let done = block_on(revoke_trust(&server, URL, "", USER, &rolled, &AtomicBool::new(false))).unwrap();
+    assert_eq!(done, Err(crate::Error::TwoFactor), "with the token rolled on, that one knows nothing any more");
+    let current = Credentials {
+        password: Secret::new(PASSWORD),
+        trusted: Some((Secret::new(&format!("{ROLLED}-2")), DEVICE.into())),
+        ..Credentials::default()
+    };
+    let done = block_on(revoke_trust(&server, URL, "", USER, &current, &AtomicBool::new(false))).unwrap();
+    assert_eq!(done, Ok(()));
+    assert!(server.state.borrow().trusted_revoked);
 }
 
 #[test]
