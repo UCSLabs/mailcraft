@@ -235,7 +235,13 @@ impl Reader<'_> {
         match item {
             Item::Event(event) => {
                 let mut notes = Vec::new();
+                let ends = event.rule.as_deref().and_then(rrule::ends);
                 if let Some((event, changed)) = event.finish(self.offset_at, &mut notes) {
+                    // (Of two of one uid the later end, and none is the latest: neither hides the other.)
+                    if event.first_only {
+                        let day = ends.unwrap_or(Date::from_days(i64::MAX));
+                        self.file.ends.entry(event.uid.clone()).and_modify(|last| *last = day.max(*last)).or_insert(day);
+                    }
                     if let Some((series, at)) = changed {
                         if self.file.events.is_empty() {
                             self.file.first_day = Some(match at.when {

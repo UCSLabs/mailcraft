@@ -349,6 +349,7 @@ fn replace(s: &mut Session, id: Id, text: &str, etag: &str, last_modified: &str,
     capped |= file.events.len() > room;
     // (Not said again of an event that is as it was.)
     let mut short = super::repeats::Short::default();
+    let today = s.local_now().date;
     let mut keyed: Vec<(String, Event)> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     for event in file.events.into_iter().take(room) {
@@ -375,7 +376,7 @@ fn replace(s: &mut Session, id: Id, text: &str, etag: &str, last_modified: &str,
     for (key, mut event) in keyed.iter().cloned() {
         let old = have.remove(&key);
         if !old.and_then(|old| s.mailbox.event(old)).is_some_and(|old| super::repeats::known(old, &event)) {
-            short.add(&event);
+            short.add_unless_over(&event, &file.ends, today);
         }
         match old {
             Some(old) => {

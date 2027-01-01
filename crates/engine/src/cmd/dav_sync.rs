@@ -2188,6 +2188,7 @@ fn take_read(
     let mut all = read.changes.len() <= MAX_CHANGES;
     let mut named: HashSet<&str> = HashSet::new();
     let mut gave_up = false;
+    let today = s.local(now).date;
     // Resources deleted here whose deletion waits: not brought back while it does.
     let deleting: HashSet<String> = s
         .mailbox
@@ -2205,6 +2206,7 @@ fn take_read(
         // What it brings, and whether that is all of it (when not, nothing of it is removed).
         let mut fresh: Vec<(String, Event)> = Vec::new();
         let mut whole = true;
+        let mut ends = HashMap::new();
         if !change.gone {
             let raw = change.raw.as_deref().filter(|r| r.len() <= MAX_READ && change.etag.len() <= MAX_KEY);
             let Some(raw) = raw.filter(|r| whole_calendar(r)) else {
@@ -2217,6 +2219,7 @@ fn take_read(
             };
             let file = mailcraft_ical::parse(raw, offset_at);
             let events = file.events;
+            ends = file.ends;
             let parsed = events.len();
             fresh = keyed(&change.href, events);
             // (Each event the document holds came out of it: a part the reader couldn't make out is
@@ -2289,7 +2292,7 @@ fn take_read(
                         partly = true;
                     } else if let Ok(slot) = s.mailbox.event_mut(id) {
                         if !super::repeats::known(slot, &event) {
-                            took.short.add(&event);
+                            took.short.add_unless_over(&event, &ends, today);
                         }
                         *slot = event;
                         room.text = room.text.saturating_sub(old).saturating_add(size);
@@ -2297,7 +2300,7 @@ fn take_read(
                     }
                 }
                 None if room.total < MAX_ACCOUNT_RESOURCES && room.text.saturating_add(size) <= MAX_ACCOUNT_TEXT => {
-                    took.short.add(&event);
+                    took.short.add_unless_over(&event, &ends, today);
                     if let Ok(id) = s.mailbox.add_event(event) {
                         of_resource.entry(change.href.clone()).or_default().push(key.clone());
                         here.insert(key, id);

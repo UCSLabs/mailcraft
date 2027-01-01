@@ -176,6 +176,25 @@ fn what_became_of_a_change_is_said() {
     assert_eq!(a.status_msg.as_ref().map(|(s, _)| s.as_str()), Some("The contact is back."));
 }
 
+/// The engine's English about a series is kept with the mailbox and shown in the window's language,
+/// in the status bar and among the problems, also after a restart; a line it doesn't know stays.
+#[test]
+fn what_cannot_be_kept_of_a_series_is_said_in_the_window_s_language() {
+    let english = "Rent, Club: shown on the first day only. How it repeats can't be kept.";
+    let german = "Rent, Club: nur am ersten Tag angezeigt. Wie es sich wiederholt, kann nicht übernommen werden.";
+    let _language = crate::i18n::RestoreLanguage::hold();
+    crate::i18n::set_current(mailcraft_i18n::Lang::German);
+    let (mut a, id, _) = app(CONTACTS, DavProblem::None);
+    a.say_dav(id, vec![english.into(), "The contact is back.".into()]);
+    assert_eq!(a.status_msg.as_ref().map(|(s, _)| s.as_str()), Some(format!("{german} The contact is back.").as_str()));
+    let shown = |a: &MailApp| a.sync_problem_lines().iter().any(|l| l.trim() == german);
+    assert!(shown(&a), "{:?}", a.sync_problem_lines());
+    assert_eq!(a.session.mailbox.dav_said[0].lines[0], english);
+    a.dav.said_for = None;
+    a.dav_said_tick();
+    assert!(shown(&a), "{:?}", a.sync_problem_lines());
+}
+
 /// A run that ended for want of a password, or of a server, says nothing of when the contacts
 /// were last read: what puts that right is tried at once, not in a quarter of an hour.
 #[test]

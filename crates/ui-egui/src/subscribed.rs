@@ -268,7 +268,7 @@ impl MailApp {
             }
         };
         // Which of its events aren't on all their days: the engine says it once of each.
-        let messages: Vec<&str> = applied.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+        let messages: Vec<String> = crate::dav_contacts_job::messages(&applied).iter().map(|line| crate::dav_contacts_job::said_here(line)).collect();
         if !messages.is_empty() {
             self.status(messages.join(" "));
         }

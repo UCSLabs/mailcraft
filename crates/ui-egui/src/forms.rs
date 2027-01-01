@@ -3702,7 +3702,7 @@ mod event {
                 }
                 Ok(answer) => self.done(app, &answer, after),
                 Err(e) => {
-                    self.error = e;
+                    self.error = app.refusal_said(&e);
                     Verdict::Stay
                 }
             }
@@ -3723,7 +3723,7 @@ mod event {
             match app.ran.2.clone() {
                 Ok(answer) => self.done(app, &answer, waiting.after),
                 Err(e) => {
-                    self.error = e;
+                    self.error = app.refusal_said(&e);
                     Verdict::Stay
                 }
             }
@@ -4458,7 +4458,7 @@ mod contact {
                 return match app.run("people.delete", json!({"id": id})) {
                     Ok(_) => true,
                     Err(e) => {
-                        self.error = e;
+                        self.error = app.refusal_said(&e);
                         false
                     }
                 };
@@ -4474,7 +4474,7 @@ mod contact {
             match run.map(|(command, params)| app.execute(command, params)) {
                 Some(Ok(_)) => true,
                 Some(Err(e)) => {
-                    self.error = e;
+                    self.error = app.refusal_said(&e);
                     false
                 }
                 None => false,
@@ -4942,7 +4942,7 @@ mod task {
                 return match app.execute("tasks.delete", json!({"id": id})) {
                     Ok(_) => true,
                     Err(e) => {
-                        self.error = e;
+                        self.error = app.refusal_said(&e);
                         false
                     }
                 };
@@ -4959,7 +4959,7 @@ mod task {
             match done {
                 Ok(_) => true,
                 Err(e) => {
-                    self.error = e;
+                    self.error = app.refusal_said(&e);
                     false
                 }
             }
@@ -5232,7 +5232,7 @@ mod categories {
                             self.focus = true;
                         }
                     }
-                    Err(e) => self.error = e,
+                    Err(e) => self.error = app.refusal_said(&e),
                 }
             }
             error(ui, &self.error);

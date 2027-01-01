@@ -106,6 +106,13 @@ pub(crate) fn is_rule(rule: &str) -> bool {
     rule.split(';').any(|part| part.split_once('=').is_some_and(|(key, _)| key.trim().eq_ignore_ascii_case("FREQ")))
 }
 
+/// The day the `UNTIL` of `rule` names, as it is written.
+pub(crate) fn ends(rule: &str) -> Option<Date> {
+    let parts = prefix(rule, MAX_RULE).split(';').take(MAX_PARTS).filter_map(|part| part.split_once('='));
+    let until = parts.filter(|(key, _)| key.trim().eq_ignore_ascii_case("UNTIL")).last()?.1;
+    When::parse(until.trim()).map(|until| until.local(&|_| 0).date)
+}
+
 /// The day a series ends on: that of its `UNTIL`, or the day before when the occurrence of that day
 /// comes after the time `UNTIL` gives. An `UNTIL` that is only a day includes it whole.
 fn last_day(until: When, start: Option<(DateTime, bool)>, offset_at: Option<&dyn Fn(Timestamp) -> i32>) -> Date {

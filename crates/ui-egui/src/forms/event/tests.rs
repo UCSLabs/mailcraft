@@ -1115,3 +1115,26 @@ fn a_choice_is_as_wide_as_its_word() {
     assert_eq!(width("Weekly"), 78.0);
     assert!(width("a word far longer than the button was") > 150.0);
 }
+
+#[test]
+fn a_refusal_is_said_in_the_windows_language() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let mut app = crate::MailApp::new(session(), crate::Services::default());
+    app.execute("ui.language", json!({"language": "de"})).unwrap();
+    let mut form = EventForm::new(&app.session, &json!({}), false);
+    let params = json!({"title": "Tea", "start": "2026-10-14T16:00", "end": "2026-10-14T15:00"});
+    assert!(form.run(&mut app, "calendar.new", params, After::Close) == Verdict::Stay);
+    assert_eq!(form.error, crate::i18n::Lang::German.t("the end is before the start"));
+    assert_ne!(form.error, "the end is before the start");
+}
+
+/// `MailApp::run` says a refusal in the status bar first; the form that ran it says the same after.
+#[test]
+fn a_refusal_said_in_the_status_bar_is_said_in_the_form_too() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::German);
+    let mut app = MailApp::new(Session::new(mailcraft_model::Mailbox::default()), crate::Services::default());
+    let e = app.run("people.edit", json!({"id": 999, "first": "Bo"})).unwrap_err();
+    let said = app.refusal_said(&e);
+    assert!(said != e && said.contains("999"), "{said}");
+}

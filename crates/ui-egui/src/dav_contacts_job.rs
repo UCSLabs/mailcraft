@@ -34,6 +34,12 @@ pub(crate) fn messages(answer: &Value) -> Vec<String> {
     answer.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
 }
 
+/// A line of an answer's `messages` as the window says it: in its language, where the engine knows
+/// the line again.
+pub(crate) fn said_here(line: &str) -> String {
+    mailcraft_engine::cmd::repeats::said_again(line).in_lang(crate::i18n::current())
+}
+
 /// What the window remembers of the contacts' jobs; as the same names in
 /// [`crate::dav_job::DavSync`] for the calendars'.
 #[derive(Default)]
@@ -124,13 +130,13 @@ impl MailApp {
         self.dav_said_tick();
         self.show_dav_said(account, &lines);
         mailcraft_engine::cmd::dav_account::keep_said(&mut self.session, account, &lines);
-        self.status(lines.join(" "));
+        self.status(lines.iter().map(|line| said_here(line)).collect::<Vec<_>>().join(" "));
     }
 
     fn show_dav_said(&mut self, account: Id, lines: &[String]) {
         let name = self.session.mailbox.account(account).map(crate::nav::account_title).unwrap_or_default();
         let key = said_of(account);
-        self.keep_sync_problems(key, lines);
+        self.keep_said_problems(key, lines.iter().map(|line| mailcraft_engine::cmd::repeats::said_again(line)).collect());
         if let Some((_, at, ..)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == key) {
             *at = crate::i18n::fmt(tl!("{account}: calendars and contacts"), &[("account", &name)]);
         }

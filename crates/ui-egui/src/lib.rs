@@ -3978,7 +3978,7 @@ impl MailApp {
     /// What a dialog or the status bar says of `e`, the refusal of the command just run: in the
     /// window's language, as the engine gave its words.
     pub(crate) fn refusal_said(&mut self, e: &str) -> String {
-        file_names::names_only(&match self.last_error.take() {
+        file_names::names_only(&match &self.last_error {
             Some(err) if err.to_string() == *e => err.in_lang(i18n::current()),
             _ => tl!(e).to_string(),
         })
@@ -7258,7 +7258,7 @@ impl MailApp {
     }
 
     /// [`MailApp::keep_sync_problems`] for problems a host told as texts.
-    fn keep_said_problems(&mut self, account: Id, problems: Vec<mailcraft_i18n::Text>) {
+    pub(crate) fn keep_said_problems(&mut self, account: Id, problems: Vec<mailcraft_i18n::Text>) {
         if problems.is_empty() {
             return;
         }
@@ -9239,7 +9239,7 @@ fn imported(v: &Value) -> Option<String> {
         });
     }
     // (And which of the events aren't on all their days, in the engine's words.)
-    let messages: Vec<&str> = v.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+    let messages: Vec<String> = dav_contacts_job::messages(v).iter().map(|line| dav_contacts_job::said_here(line)).collect();
     let imported = i18n::fmt(tl!("Imported {what}"), &[("what", &what)]);
     Some(if messages.is_empty() { imported } else { format!("{imported}. {}", messages.join(" ")) })
 }

@@ -39,8 +39,10 @@ mod zone_budget_tests;
 mod zone_tests;
 mod zones;
 
+use std::collections::HashMap;
+
 use mailcraft_model::{Event, Task};
-use mailcraft_time::Timestamp;
+use mailcraft_time::{Date, Timestamp};
 
 pub use answer::{AnswerError, Answered, answer, answered};
 pub use patch::{Shape, TIMES, patch_event, rule_held, shape, skip_days};
@@ -60,6 +62,10 @@ pub struct IcsFile {
     /// text defines otherwise than its name says. A few at most; empty when everything was
     /// taken at its word.
     pub notes: Vec<String>,
+    /// The day the rule's `UNTIL` names, by the event's uid, of each series that is here on its first
+    /// day only ([`Event::first_only`]): the event itself no longer says when it ends. The last day
+    /// there is where the rule names none; a `COUNT` isn't worked out.
+    pub ends: HashMap<String, Date>,
     /// The day that the first event is of its series, when it is one changed day (it has a `RECURRENCE-ID`
     /// that was read): `20261109`, `20261109T100000` or `20261109T100000Z`, however the text spells it. Its
     /// uid is then `<uid>#<day as spelled>`, which a meeting's own `UID` may read like as well.
