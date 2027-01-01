@@ -3712,7 +3712,7 @@ msgstr "Kalenterit ja yhteystiedot"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars and address books you tick are read at each Send/Receive, read-only. What is ticked is kept on this computer only."
 msgstr ""
 
 #. interface
@@ -16852,14 +16852,9 @@ msgstr ""
 msgid "Public Keys"
 msgstr "Julkiset avaimet"
 
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
-msgstr ""
-
 #. interface
-#: crates/ui-egui/src/public_folders.rs
-msgid "Public address books come with a later version."
+#: crates/ui-egui/src/check_names.rs
+msgid "Public address book"
 msgstr ""
 
 #. interface
@@ -23823,6 +23818,11 @@ msgid "The online archive needs a connection to the server"
 msgstr "Verkkoarkisto tarvitsee yhteyden palvelimeen"
 
 #. interface
+#: crates/ui-egui/src/check_names.rs
+msgid "The only match found for \"{name}\" is in a public address book. Is this who you mean?"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "The organisation's address book is empty"
@@ -25491,6 +25491,11 @@ msgid "This account's sign-in never goes to these servers: they need a password 
 msgstr "Tämän tilin kirjautumistiedot eivät koskaan mene näille palvelimille: ne tarvitsevat oman salasanansa."
 
 #. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "This address book holds contacts of another account that has no room for a main contacts folder: remove an address book of that account first."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
@@ -25727,6 +25732,11 @@ msgstr "Tämän tietokoneen aika"
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "Tämän tietokoneen aika, missä se ikinä onkin"
+
+#. interface
+#: crates/ui-egui/src/people_view.rs
+msgid "This contact is in a public address book, not among your own contacts. Its addresses don't bring pictures in mail from your contacts."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -36784,3 +36794,4 @@ msgstr "−Rivit"
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
 #~ msgstr "Ilman valintamerkkiä näitä voi täällä vain lukea. Kokouksia, joissa on muita ihmisiä, ei voi vielä muuttaa MailCraftissa: muuta ne palveluntarjoajasi omassa kalenterissa."
+
