@@ -401,7 +401,8 @@ jobs:
           Assert-OnlyIn $default @($custom, $other)
           Remove-MailCraft
 
-  # Compiles the two macOS programs for both architectures. No signing secret, no environment.
+  # Compiles the two macOS programs and the Share menu extension for both architectures. No signing
+  # secret, no environment.
   macos-build:
     name: macOS universal (build)
     runs-on: macos-latest
@@ -425,7 +426,7 @@ jobs:
         run: |
           for t in aarch64-apple-darwin x86_64-apple-darwin; do
             mkdir -p "handoff/$t/release"
-            cp "target/$t/release/mailcraft" "target/$t/release/mailcraft-cli" "handoff/$t/release/"
+            cp "target/$t/release/mailcraft" "target/$t/release/mailcraft-cli" "target/$t/release/MailCraftShare" "handoff/$t/release/"
           done
           digest=$(bash packaging/ci/handoff.sh seal handoff build-macos)
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
@@ -436,7 +437,7 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}
 
-  # Signs, notarizes and packages what macos-build made. Never runs cargo or a built program.
+  # Signs, notarizes and packages what macos-build made. Never runs a compiler or a built program.
   macos:
     name: macOS universal
     needs: [macos-build]
@@ -529,6 +530,19 @@ jobs:
           plutil -p "$app/Contents/Info.plist" | grep -E "CFBundleIdentifier|CFBundleIconFile|CFBundleShortVersionString"
           lipo -info "$app/Contents/MacOS/MailCraft"
           "$app/Contents/MacOS/MailCraft" --version
+          # The Share menu extension: for both processors, in the sandbox (the system starts no
+          # other), without the network, and of the app's version.
+          share="$app/Contents/PlugIns/MailCraftShare.appex"
+          archs=" $(lipo -archs "$share/Contents/MacOS/MailCraftShare") "
+          for arch in arm64 x86_64; do
+            [[ "$archs" == *" $arch "* ]] || { echo "::error::the Share menu extension has no $arch code, only:$archs"; exit 1; }
+          done
+          codesign -d --entitlements - --xml "$share" 2>/dev/null >"$RUNNER_TEMP/share.plist"
+          plutil -p "$RUNNER_TEMP/share.plist"
+          [ "$(plutil -extract 'com\.apple\.security\.app-sandbox' raw "$RUNNER_TEMP/share.plist")" = true ]
+          if grep -q network "$RUNNER_TEMP/share.plist"; then echo "::error::the Share menu extension may use the network"; exit 1; fi
+          version() { plutil -extract CFBundleShortVersionString raw "$1/Contents/Info.plist"; }
+          [ "$(version "$app")" = "$(version "$share")" ]
           hdiutil detach "$mnt"
       - name: Run the CLI from its zip
         run: |

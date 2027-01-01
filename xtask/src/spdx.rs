@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! `cargo xtask spdx [--fix]`: every Rust and Kotlin (`.kt`, `.kts`) source file and every
+//! `cargo xtask spdx [--fix]`: every Rust, Kotlin (`.kt`, `.kts`) and Swift source file and every
 //! script (`.sh`, `.py`, `.ps1`) starts with its copyright and licence (REUSE-style SPDX lines; in
 //! a script after its `#!` line), so a file copied out of the repository still says whose it is and
-//! under what terms (Kotlin only under `apps/mailcraft-android`). `--fix` adds the lines to the
+//! under what terms (where Kotlin and Swift may be: `AGENTS.md`). `--fix` adds the lines to the
 //! files that lack them.
 
 use std::path::Path;
@@ -12,7 +12,7 @@ use std::process::Command;
 pub const HEADER: &str = "// SPDX-FileCopyrightText: MailCraft contributors\n// SPDX-License-Identifier: MIT OR Apache-2.0\n";
 
 /// The endings of the files that carry the lines, as git takes them.
-const SOURCES: [&str; 6] = ["*.rs", "*.kt", "*.kts", "*.sh", "*.py", "*.ps1"];
+const SOURCES: [&str; 7] = ["*.rs", "*.kt", "*.kts", "*.swift", "*.sh", "*.py", "*.ps1"];
 
 fn is_script(file: &str) -> bool {
     [".sh", ".py", ".ps1"].iter().any(|ext| file.ends_with(ext))
@@ -104,6 +104,14 @@ mod tests {
             _ => Some("package x\n".into()),
         };
         assert_eq!(missing(&files, read), vec!["B.kt", "build.gradle.kts"]);
+    }
+
+    #[test]
+    fn finds_swift_files_without_the_lines() {
+        assert!(SOURCES.contains(&"*.swift"));
+        let files = vec!["A.swift".to_string(), "B.swift".into()];
+        let read = |f: &str| Some(if f == "A.swift" { format!("{HEADER}import AppKit\n") } else { "import AppKit\n".into() });
+        assert_eq!(missing(&files, read), vec!["B.swift"]);
     }
 
     #[test]

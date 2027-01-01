@@ -26,6 +26,8 @@ DASA-3.2.1 macos/MailCraft.app (arm64): signed with a Developer ID
 DASA-3.2.1 macos/MailCraft.app (x86_64): signed with a Developer ID
 DASA-3.2.1 macos/MailCraft.app: accepted by Gatekeeper as notarized
 DASA-3.2.1 macos/MailCraft.app: stapled
+DASA-3.2.1 macos/MailCraftShare.appex (arm64): signed with a Developer ID
+DASA-3.2.1 macos/MailCraftShare.appex (x86_64): signed with a Developer ID
 DASA-3.2.1 macos/mailcraft-cli (arm64): signed with a Developer ID
 DASA-3.2.1 macos/mailcraft-cli (x86_64): signed with a Developer ID
 DASA-3.2.1 macos/mailcraft-cli: notarized

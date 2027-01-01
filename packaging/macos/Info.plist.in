@@ -63,8 +63,42 @@
       </array>
     </dict>
   </array>
+  <!-- What the Share menu extension (packaging/macos/share, #3374) hands the app: a file of
+       MailCraft's own kind, which starts a message with what was shared. -->
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.billsecond.mailcraft.share-file</string>
+      <key>UTTypeDescription</key>
+      <string>MailCraft Share</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>mailcraftshare</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
   <key>CFBundleDocumentTypes</key>
   <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>MailCraft Share</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>io.github.billsecond.mailcraft.share-file</string>
+      </array>
+    </dict>
     <dict>
       <key>CFBundleTypeName</key>
       <string>Mail Message</string>

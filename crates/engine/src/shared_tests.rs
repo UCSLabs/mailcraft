@@ -6,7 +6,8 @@
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
-use crate::shared::{MAX_FILES_SIZE, Shared, SharedFile, read, subject, text};
+use crate::cmd::compose::{MAX_ATTACHMENT, MAX_ATTACHMENTS};
+use crate::shared::{MAX_CHARS, MAX_FILES_SIZE, MAX_LINK, MAX_LINKS, Shared, SharedFile, read, subject, text};
 
 fn file(head: Value, bytes: &[u8]) -> Vec<u8> {
     let mut out = b"MailCraft share 1\n".to_vec();
@@ -18,6 +19,25 @@ fn file(head: Value, bytes: &[u8]) -> Vec<u8> {
 
 fn why(bytes: &[u8]) -> String {
     read(bytes).unwrap_err().to_string()
+}
+
+/// The extension in macOS's Share menu leaves out, and counts, what is over these limits: one that
+/// let more through would have all of what was shared refused.
+#[test]
+fn the_share_menu_extension_has_these_limits() {
+    let swift = include_str!("../../../packaging/macos/share/ShareViewController.swift");
+    let limit = |name: &str| {
+        let line = swift.lines().find(|l| l.starts_with(&format!("private let {name}"))).unwrap_or_else(|| panic!("no {name}"));
+        let value = line.split_once(" = ").unwrap().1.replace('_', "");
+        let (number, by) = value.split_once(" << ").unwrap_or((&value, "0"));
+        number.parse::<u64>().unwrap() << by.parse::<u32>().unwrap()
+    };
+    assert_eq!(limit("mostFiles"), MAX_ATTACHMENTS as u64);
+    assert_eq!(limit("largestFile"), MAX_ATTACHMENT as u64);
+    assert_eq!(limit("largestShare"), MAX_FILES_SIZE);
+    assert_eq!(limit("longestText"), MAX_CHARS as u64);
+    assert_eq!(limit("mostLinks"), MAX_LINKS as u64);
+    assert_eq!(limit("longestLink"), MAX_LINK as u64);
 }
 
 #[test]

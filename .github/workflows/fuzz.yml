@@ -68,7 +68,7 @@ jobs:
               pst|rtf) echo crates/pst/ ;;
               oab) echo crates/oab/ ;;
               mailbox_file) echo crates/engine/ crates/model/ ;;
-              share) echo crates/engine/src/shared.rs crates/engine/src/opening.rs ;;
+              share) echo crates/engine/src/shared.rs crates/engine/src/opening.rs crates/engine/src/cmd/compose.rs ;;
               mime) echo crates/mime/ crates/mime-model/ ;;
               openpgp|openpgp_decrypt) echo crates/openpgp/ crates/ber/ ;;
               keylock) echo crates/keylock/ ;;

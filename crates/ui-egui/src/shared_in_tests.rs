@@ -183,6 +183,53 @@ fn a_signature_that_is_open_is_left_alone() {
     assert_eq!((kept.plain().trim(), links(kept.body()).len()), ("Dr Avery Quinn, Lumen Studio, second floor", 0));
 }
 
+/// The copy the Share menu's extension made is removed once it was read; a file of the kind anywhere
+/// else, one of the same name in a folder in there, and what only looks like the folder aren't
+/// touched.
+#[cfg(target_os = "macos")]
+#[test]
+fn only_the_extensions_own_copy_is_removed() {
+    use crate::shared_in::{extensions_folder, let_go};
+    let home = tempfile::tempdir().unwrap();
+    let folder = extensions_folder(home.path());
+    std::fs::create_dir_all(folder.join("deeper")).unwrap();
+    std::fs::create_dir_all(home.path().join("Desktop")).unwrap();
+    let write = |at: std::path::PathBuf| {
+        std::fs::write(&at, "MailCraft share 1\n{}\n").unwrap();
+        at
+    };
+    let (own, other) = (write(folder.join("a.mailcraftshare")), write(folder.join("b.mailcraftshare")));
+    let desktop = write(home.path().join("Desktop/a.mailcraftshare"));
+    let deeper = write(folder.join("deeper/a.mailcraftshare"));
+    for path in [&own, &desktop, &deeper, &folder.join("../../../../../Desktop/a.mailcraftshare"), &folder.join("deeper")] {
+        let_go(&path.to_string_lossy(), home.path());
+    }
+    assert!(!own.exists());
+    for path in [other, desktop, deeper] {
+        assert!(path.exists(), "{}", path.display());
+    }
+}
+
+/// The review of #3560: the folder the copies are removed from is named by the system after the
+/// extension, whose name is written in its own `Info.plist` and here. Should the two part, nothing
+/// would be removed any more, and nothing would say so.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_extensions_folder_is_named_after_the_extension() {
+    let named = |plist: &str| {
+        let after = plist.split_once("<key>CFBundleIdentifier</key>").expect("no CFBundleIdentifier").1;
+        let name = after.split_once("<string>").and_then(|(_, rest)| rest.split_once("</string>")).expect("no name after it").0;
+        assert!(!name.trim().is_empty() && name == name.trim(), "{name:?}");
+        name.to_string()
+    };
+    let extension = named(include_str!("../../../packaging/macos/share/Info.plist.in"));
+    let app = named(include_str!("../../../packaging/macos/Info.plist.in"));
+    // (macOS runs an extension only under a name that begins with its app's.)
+    assert!(extension.strip_prefix(&format!("{app}.")).is_some_and(|rest| !rest.is_empty()), "{extension} isn't under {app}");
+    let home = Path::new("/Users/ada");
+    assert_eq!(crate::shared_in::extensions_folder(home), home.join("Library/Containers").join(extension).join("Data/tmp"));
+}
+
 /// A damaged one, a folder of that name and one that isn't there start nothing, and leave the
 /// message being written alone.
 #[test]

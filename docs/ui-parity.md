@@ -101,6 +101,10 @@ stops 10 from the row's right end and the subject 24, or before the row's marks,
   translation does; an Options row, a reminder's Join button and the all-day label make room for
   a longer translation. Hebrew is laid out from the right (`Lang::is_rtl`, `crates/ui-egui/src/rtl.rs`) in the attachment preview prompt, the title-bar buttons, the Info, Options and About pages of File (not Signatures), the shared button row of dialogs, the Reminders window, Add Reminder, Find and Replace, Symbol, Check Names, View Source, Folder Properties (its tab strip and General page), Automatic Replies, the update and settings notices and the date picker; the ribbon, the panes and the other dialogs are not mirrored yet (gap #14).
 - **Touch and pen:** whatever egui provides; nothing designed for them.
+- **Share menu (macOS):** MailCraft is in the system's Share menu (#3374), once the owner has switched
+  it on in System Settings. Files, a web page or text shared from another program start a new message
+  with the files attached and the address or the text in it; a page's title is the subject. A message
+  being written is saved to Drafts first, nobody is filled in, and nothing is sent.
 
 ## Hardware and platforms
 
