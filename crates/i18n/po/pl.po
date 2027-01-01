@@ -21015,6 +21015,12 @@ msgstr "Sortuj"
 msgid "Sort by"
 msgstr "Sortuj według"
 
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Sound for new mail"
+msgstr "Dźwięk nowej poczty"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -21585,8 +21591,8 @@ msgstr "Synchronizacja"
 msgid "System"
 msgstr "System"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "System default"
 msgstr "Domyślne systemowe"
@@ -26616,6 +26622,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Aby dodać kolejny adres Google, wróć i rozpocznij nową konfigurację konta."
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "To add one of your own, put an AIFF, WAV or CAF file of less than 30 seconds in the Sounds folder of your Library."
+msgstr "Aby dodać własny dźwięk, należy umieścić plik AIFF, WAV lub CAF krótszy niż 30 sekund w folderze Sounds w Bibliotece (Library)."
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28994,6 +29006,12 @@ msgstr "`format` to „smime” lub „openpgp”"
 #, fuzzy
 msgid "`keepOffline` is 3d, 1w, 2w, 1m, 3m, 6m, 12m, 2y, 5y, 10y or all"
 msgstr "`keepOffline` to 3d, 1w, 2w, 1m, 3m, 6m, 12m, 2y, 5y, 10y lub all"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "`mailSound` is one of the sounds `ui.alerts` lists, or empty"
+msgstr "`mailSound` to jeden z dźwięków podanych przez `ui.alerts` albo pusta wartość"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

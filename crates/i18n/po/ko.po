@@ -20949,6 +20949,12 @@ msgstr "정렬"
 msgid "Sort by"
 msgstr "정렬 기준"
 
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Sound for new mail"
+msgstr "새 메일 소리"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -21519,8 +21525,8 @@ msgstr "동기화"
 msgid "System"
 msgstr "시스템"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "System default"
 msgstr "시스템 기본값"
@@ -26498,6 +26504,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "다른 Google 주소를 추가하려면 돌아가서 새 계정 설정을 시작하세요."
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "To add one of your own, put an AIFF, WAV or CAF file of less than 30 seconds in the Sounds folder of your Library."
+msgstr "직접 만든 소리를 추가하려면 30초 미만의 AIFF, WAV 또는 CAF 파일을 라이브러리(Library)의 Sounds 폴더에 넣으세요."
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28867,6 +28879,12 @@ msgstr "`format`은 \"smime\" 또는 \"openpgp\"입니다."
 #, fuzzy
 msgid "`keepOffline` is 3d, 1w, 2w, 1m, 3m, 6m, 12m, 2y, 5y, 10y or all"
 msgstr "`keepOffline`은 3d, 1w, 2w, 1m, 3m, 6m, 12m, 2y, 5y, 10y 또는 all입니다"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "`mailSound` is one of the sounds `ui.alerts` lists, or empty"
+msgstr "`mailSound`는 `ui.alerts`가 나열하는 소리 중 하나이거나 비어 있습니다"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

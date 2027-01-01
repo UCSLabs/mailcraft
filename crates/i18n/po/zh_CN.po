@@ -20938,6 +20938,12 @@ msgstr "整理"
 msgid "Sort by"
 msgstr "排序依据"
 
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Sound for new mail"
+msgstr "新邮件声音"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -21508,8 +21514,8 @@ msgstr "同步"
 msgid "System"
 msgstr "系统"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "System default"
 msgstr "系统默认"
@@ -26487,6 +26493,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "要添加另一个 Google 地址，请返回并开始设置新账户。"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "To add one of your own, put an AIFF, WAV or CAF file of less than 30 seconds in the Sounds folder of your Library."
+msgstr "要添加自己的声音，请将短于 30 秒的 AIFF、WAV 或 CAF 文件放入资源库 (Library) 的 Sounds 文件夹。"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28855,6 +28867,12 @@ msgstr "`format` 为 \"smime\" 或 \"openpgp\""
 #, fuzzy
 msgid "`keepOffline` is 3d, 1w, 2w, 1m, 3m, 6m, 12m, 2y, 5y, 10y or all"
 msgstr "`keepOffline` 为 3d、1w、2w、1m、3m、6m、12m、2y、5y、10y 或 all"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "`mailSound` is one of the sounds `ui.alerts` lists, or empty"
+msgstr "`mailSound` 是 `ui.alerts` 列出的声音之一，或为空"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

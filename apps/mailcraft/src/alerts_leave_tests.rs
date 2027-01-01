@@ -9,7 +9,7 @@ use mailcraft_ui_egui::alerts::{AlertKind, DesktopAlert, Opens};
 use super::{Answer, Answered, Leave, RECHECK, Step, WAITING};
 
 fn alert(key: u64) -> DesktopAlert {
-    DesktopAlert { key, kind: AlertKind::Mail, title: "Ada".into(), body: "Plans".into(), opens: Opens::Reminders }
+    DesktopAlert { key, kind: AlertKind::Mail, title: "Ada".into(), body: "Plans".into(), sound: String::new(), opens: Opens::Reminders }
 }
 
 /// Review of #3050: asked at the start and refused, then turned on in System Settings before the

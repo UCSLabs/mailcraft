@@ -20950,6 +20950,12 @@ msgstr "Rendezés"
 msgid "Sort by"
 msgstr "Rendezés"
 
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Sound for new mail"
+msgstr "Új levél hangja"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -21520,8 +21526,8 @@ msgstr "Szinkronizálás"
 msgid "System"
 msgstr "Rendszer"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "System default"
 msgstr "Rendszer alapértelmezése"
@@ -26523,6 +26529,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Ha szeretne hozzáadni egy másik Google címet, menjen vissza és indítson el egy új fiók beállítást."
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "To add one of your own, put an AIFF, WAV or CAF file of less than 30 seconds in the Sounds folder of your Library."
+msgstr "Saját hang hozzáadásához egy 30 másodpercnél rövidebb AIFF-, WAV- vagy CAF-fájlt kell a Könyvtár (Library) Sounds mappájába tenni."
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28890,6 +28902,12 @@ msgstr "A `format` értéke \"smime\" vagy \"openpgp\""
 #, fuzzy
 msgid "`keepOffline` is 3d, 1w, 2w, 1m, 3m, 6m, 12m, 2y, 5y, 10y or all"
 msgstr "A `keepOffline` lehetséges értékei: 3d, 1w, 2w, 1m, 3m, 6m, 12m, 2y, 5y, 10y vagy all"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "`mailSound` is one of the sounds `ui.alerts` lists, or empty"
+msgstr "A `mailSound` a `ui.alerts` által felsorolt hangok egyike, vagy üres"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

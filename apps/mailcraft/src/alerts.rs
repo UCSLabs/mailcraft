@@ -351,6 +351,7 @@ mod freedesktop {
                 kind: AlertKind::Mail,
                 title: "A".into(),
                 body: "B".into(),
+                sound: String::new(),
                 opens: mailcraft_ui_egui::alerts::Opens::Reminders,
             };
             assert!(service.show(&alert).is_err());
@@ -478,6 +479,24 @@ mod toasts {
     }
 }
 
+/// The names of the sound files in `dirs` that macOS plays with a notification, by name, each once:
+/// at most [`MOST_SOUNDS`].
+#[cfg(any(target_os = "macos", test))]
+fn sound_files(dirs: &[std::path::PathBuf]) -> Vec<String> {
+    /// The most sounds offered, and the most names a folder is looked through for.
+    const MOST_SOUNDS: usize = 200;
+    let playable = |name: &String| {
+        let end = name.rsplit_once('.').map(|(stem, end)| (stem.is_empty(), end.to_ascii_lowercase()));
+        end.is_some_and(|(hidden, end)| !hidden && matches!(end.as_str(), "aiff" | "aif" | "wav" | "caf"))
+    };
+    let files = dirs.iter().filter_map(|dir| std::fs::read_dir(dir).ok()).flat_map(|dir| dir.flatten().take(10 * MOST_SOUNDS));
+    let files = files.filter(|f| f.path().is_file()).filter_map(|f| f.file_name().into_string().ok()).filter(playable);
+    let mut names: Vec<String> = files.collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    names.sort_by_cached_key(|n| n.to_lowercase());
+    names.truncate(MOST_SOUNDS);
+    names
+}
+
 #[cfg(target_os = "macos")]
 mod apple {
     use std::sync::{Arc, Mutex};
@@ -497,9 +516,14 @@ mod apple {
     /// them in at its next frame).
     const DROPPED: usize = WAITING * 4;
 
+    /// How long the list of sounds stands: File › Options asks for it at every frame.
+    const SOUNDS_FOR: std::time::Duration = std::time::Duration::from_secs(2);
+
     pub struct Notifications {
         in_app: bool,
         permission: Arc<Mutex<Leave>>,
+        /// The sounds found last, and when: looked for again after [`SOUNDS_FOR`].
+        sounds: Mutex<Option<(Instant, Vec<String>)>>,
         /// The keys of alerts that waited for leave and were dropped on a no, for
         /// [`AlertHost::dropped`]; at most [`DROPPED`].
         dropped: Arc<Mutex<Vec<u64>>>,
@@ -513,7 +537,7 @@ mod apple {
             // for it ends the program.
             let bundle = NSBundle::mainBundle();
             let in_app = bundle.bundleIdentifier().is_some() && bundle.bundlePath().to_string().ends_with(".app");
-            Notifications { in_app, permission: Default::default(), dropped: Default::default(), ctx }
+            Notifications { in_app, permission: Default::default(), sounds: Default::default(), dropped: Default::default(), ctx }
         }
 
         /// Ask the notification centre for leave to show alerts, play their sound and put the
@@ -554,13 +578,26 @@ mod apple {
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(&alert.title));
         content.setBody(&NSString::from_str(&alert.body));
-        content.setSound(Some(&UNNotificationSound::defaultSound()));
+        content.setSound(Some(&match alert.sound.as_str() {
+            "" => UNNotificationSound::defaultSound(),
+            name => UNNotificationSound::soundNamed(&NSString::from_str(name)),
+        }));
         let id = NSString::from_str(&format!("mailcraft-alert-{}", alert.key));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
         UNUserNotificationCenter::currentNotificationCenter().addNotificationRequest_withCompletionHandler(&request, None);
     }
 
     impl AlertHost for Notifications {
+        fn sounds(&self) -> Vec<String> {
+            let Ok(mut known) = self.sounds.lock() else { return Vec::new() };
+            if let Some((_, names)) = known.as_ref().filter(|(when, _)| when.elapsed() < SOUNDS_FOR) {
+                return names.clone();
+            }
+            let own = std::env::home_dir().map(|home| home.join("Library/Sounds"));
+            let names = super::sound_files(&own.into_iter().chain(["/System/Library/Sounds".into()]).collect::<Vec<_>>());
+            *known = Some((Instant::now(), names.clone()));
+            names
+        }
         fn show(&self, alert: &DesktopAlert) -> Result<(), String> {
             if !self.in_app {
                 return Err("not running from the app".into());
