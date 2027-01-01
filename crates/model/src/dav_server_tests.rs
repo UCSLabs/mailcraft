@@ -23,6 +23,7 @@ fn server() -> DavServer {
         }],
         documents_by_etag: true,
         reader: 1,
+        old_readings: vec!["https://dav.example.org/cal/ada/work/m.ics".into()],
         own: Default::default(),
         other: Default::default(),
     }
@@ -225,6 +226,20 @@ fn ipv6_hosts_are_one_origin_in_any_spelling() {
     assert_eq!(origin_of("http://[::1]:8080/x"), origin_of("http://[0:0:0:0:0:0:0:1]:8080/y"));
     assert_eq!(origin_of("http://[0:0:0:0:0:0:0:1]:8080/y").as_deref(), Some("http://[::1]:8080"));
     assert_eq!(origin_of("http://[::1]/").as_deref(), Some("http://[::1]"));
+}
+
+#[test]
+fn what_is_to_be_read_again_is_cut_to_what_may_wait_and_to_addresses() {
+    let most = crate::remote::MAX_EVENT_CHANGES;
+    let mut many: Vec<String> = (0..most + 9).map(|n| format!("https://dav.example.org/cal/ada/work/{n}.ics")).collect();
+    many[1] = "http://attacker.example/x.ics".into();
+    let mut dav = DavServer { old_readings: many, ..server() };
+    assert!(dav.repair());
+    assert_eq!(dav.old_readings.len(), most - 1);
+    assert!(!dav.repair());
+    let odd: DavServer = serde_json::from_str(r#"{"oldReadings":[5,"https://dav.example.org/a.ics",null]}"#).unwrap();
+    assert_eq!(odd.old_readings, ["https://dav.example.org/a.ics"]);
+    assert!(!serde_json::to_string(&DavServer::default()).unwrap().contains("oldReadings"));
 }
 
 /// A mailbox file's account with a server of this many homes and collections, some of them

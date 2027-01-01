@@ -134,6 +134,11 @@ pub struct DavServer {
     /// (`mailcraft_ical::READER`); 0 for one that didn't say. Not a setting.
     #[serde(skip_serializing_if = "crate::sync::is_zero_u32")]
     pub reader: u32,
+    /// The resources (their addresses) whose events are still as an earlier version of that reader read
+    /// them, for a change made here that waited when this one came. Each is read again once that is settled.
+    /// Not a setting.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub old_readings: Vec<String>,
     /// Which addresses the server says are the owner's ([`crate::DavOwn`]). Not a setting.
     #[serde(skip_serializing_if = "crate::DavOwn::is_none", deserialize_with = "crate::sync::lenient_or_default")]
     pub own: crate::DavOwn,
@@ -156,6 +161,7 @@ impl std::fmt::Debug for DavServer {
             .field("send_calendars", &self.send_calendars)
             .field("send_contacts", &self.send_contacts)
             .field("collections", &self.collections.len())
+            .field("old_readings", &self.old_readings.len())
             .field("own", &self.own)
             .field("other", &!self.other.is_empty())
             .finish()
@@ -303,6 +309,11 @@ impl DavServer {
             c.components.retain(|name| name.chars().count() <= Self::MAX_COMPONENT);
             changed |= c.components.len() != components;
         }
+        // (At most one for each change that may wait.)
+        let old = self.old_readings.len();
+        self.old_readings.truncate(crate::remote::MAX_EVENT_CHANGES);
+        self.old_readings.retain(|href| Self::check_home(href).is_ok());
+        changed |= self.old_readings.len() != old;
         let own = self.own.addresses.len();
         self.own.tidy();
         changed |= self.own.addresses.len() != own;

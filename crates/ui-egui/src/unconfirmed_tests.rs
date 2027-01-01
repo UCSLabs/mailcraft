@@ -631,7 +631,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
     let ZimbraServer { url: _, username: _, trusted: _, token: _, resume: _ } = ZimbraServer::default();
     // (`send_calendars`, `send_contacts`: a yes of the file's is forgotten, `forget_dav_yes`.)
     // (`collections`: no password goes to a collection's origin unless a home is on it,
-    // `DavServer::home_origins`; `own`: the owner's addresses by the server's word, no place;
+    // `DavServer::home_origins`; `old_readings`: what is read again, by a collection's read; `own`: the owner's addresses by the server's word, no place;
     // `other`: what a later version wrote, never read.)
     let DavServer {
         calendar_homes: _,
@@ -644,6 +644,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         collections: _,
         documents_by_etag: _,
         reader: _,
+        old_readings: _,
         own: _,
         other: _,
     } = DavServer::default();

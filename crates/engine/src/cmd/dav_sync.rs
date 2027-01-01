@@ -1870,6 +1870,8 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
     changed |= held_back(s, account, download);
     changed |= without_document(s, account, &server, file.as_deref(), &offset_at, &mut took);
     changed |= super::dav_answers::settle(s, account, download, &mut took);
+    // (Before the reads are taken in: one that brings the event is the reading asked for.)
+    changed |= old_readings(s, account, &mut took);
     // (Counted once: each read adds to it. What waits to be sent is looked at once, too. Not what
     // the account has from another server, Microsoft's say.)
     let calendars: HashSet<Id> =
@@ -1963,13 +1965,20 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
 /// for; and an earlier version of the reader may have made something else of them
 /// ([`mailcraft_ical::READER`]). Once for each, every event of the account loses its ETag, and is
 /// read again with its document. Whether that was now.
+///
+/// But where only the reader is newer, one with a change that waits keeps its ETag for now: the change goes
+/// up over the version it was made on, and without that, another reading of the event would pass for a
+/// change of the server's. It is read again once that is settled ([`old_readings`]).
 fn documents_by_etag(s: &mut Session, account: Id, took: &mut Took) -> bool {
     let current = |d: &&mut DavServer| d.documents_by_etag && d.reader >= mailcraft_ical::READER;
     let Some(dav) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()).filter(|d| !current(d)) else { return false };
-    dav.documents_by_etag = true;
+    let by_etag = std::mem::replace(&mut dav.documents_by_etag, true);
     dav.reader = dav.reader.max(mailcraft_ical::READER);
     let collections: Vec<String> = dav.collections.iter().filter(|c| !c.contacts).map(|c| c.href.clone()).collect();
-    let theirs = |o: &Origin| o.account == account && collections.iter().any(|c| within(c, resource_of(&o.id)));
+    let ours = |href: &str| collections.iter().any(|c| within(c, href));
+    let mut waits = if by_etag { waits_on_a_version(&s.mailbox, account) } else { HashSet::new() };
+    waits.retain(|href| ours(href));
+    let theirs = |o: &Origin| o.account == account && ours(resource_of(&o.id)) && !waits.contains(resource_of(&o.id));
     let ids: Vec<Id> = s.mailbox.events.values().filter(|e| theirs(&e.origin)).map(|e| e.id).collect();
     for id in ids {
         if let Ok(e) = s.mailbox.event_mut(id) {
@@ -1984,7 +1993,41 @@ fn documents_by_etag(s: &mut Session, account: Id, took: &mut Took) -> bool {
     let of =
         |c: &String| s.mailbox.events.values().map(|e| resource_of(&e.origin.id)).chain(waiting()).find(|href| within(c, href)).map(str::to_string);
     took.reread.extend(collections.iter().filter_map(of));
+    if let Some(dav) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()) {
+        dav.old_readings = waits.into_iter().collect();
+        dav.old_readings.sort_unstable();
+    }
     true
+}
+
+/// The resources of `account` with a change, a deletion or an answer that waits and was made on a version
+/// its server can be told.
+fn waits_on_a_version(mailbox: &Mailbox, account: Id) -> HashSet<String> {
+    let on_one = |c: &&EventChange| c.account == account && c.base.as_deref().is_some_and(|b| strong_entity_tag(&b.origin.change_key));
+    mailbox.event_changes.iter().filter(on_one).map(|c| resource_of(&c.remote).to_string()).collect()
+}
+
+/// What was left as an earlier reader read it for a change that waited ([`DavServer::old_readings`]): where
+/// none waits any more (sent, given up or taken back), what is here of it loses its ETag, and is read
+/// again. Whether there was any.
+fn old_readings(s: &mut Session, account: Id, took: &mut Took) -> bool {
+    let Some(dav) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()).filter(|d| !d.old_readings.is_empty()) else { return false };
+    let all = std::mem::take(&mut dav.old_readings);
+    let waits = waits_on_a_version(&s.mailbox, account);
+    let (left, over): (Vec<String>, Vec<String>) = all.into_iter().partition(|href| waits.contains(href));
+    if let Some(dav) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()) {
+        dav.old_readings = left;
+    }
+    let over: HashSet<String> = over.into_iter().collect();
+    let again = |e: &Event| e.origin.account == account && over.contains(resource_of(&e.origin.id));
+    let ids: Vec<Id> = s.mailbox.events.values().filter(|e| again(e)).map(|e| e.id).collect();
+    for id in ids {
+        if let Ok(e) = s.mailbox.event_mut(id) {
+            e.origin.change_key.clear();
+            took.reread.push(resource_of(&e.origin.id).to_string());
+        }
+    }
+    !over.is_empty()
 }
 
 /// What waits to go to `href`, a calendar the server no longer lists and the settings have no
