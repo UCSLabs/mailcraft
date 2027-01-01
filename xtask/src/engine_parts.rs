@@ -16,7 +16,7 @@
 //! text, not types. A method call (`s.print_pdf(…)`), a field, and what a macro writes pass unseen.
 //! A name handed on by a `pub use` counts where it is handed on, not where it is then used.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -78,7 +78,7 @@ fn without_tests(code: &str) -> String {
         from = at + "#[cfg(".len();
         let Some(close) = out.get(from..).and_then(|rest| rest.find(")]")).map(|i| from + i + 2) else { break };
         let on = out.get(from..close).unwrap_or_default();
-        if !(on.starts_with("test)") || on.starts_with("any(test,") || on.starts_with("all(test,")) {
+        if !is_for_tests(on.strip_suffix(")]").unwrap_or(on)) {
             continue;
         }
         let end = item_end(&out, close);
@@ -88,23 +88,56 @@ fn without_tests(code: &str) -> String {
     out
 }
 
+/// Whether the condition of a `#[cfg(…)]` holds in tests alone: `test`, an `all(…)` with it in any
+/// place, or an `any(…)` of it and features (`test-support`).
+fn is_for_tests(condition: &str) -> bool {
+    let condition = condition.trim();
+    let of = |kind: &str| condition.strip_prefix(kind).and_then(|rest| rest.trim_start().strip_prefix('(')).and_then(|rest| rest.strip_suffix(')'));
+    if let Some(inside) = of("all") {
+        return arguments(inside).iter().any(|a| is_for_tests(a));
+    }
+    if let Some(inside) = of("any") {
+        let all = arguments(inside);
+        return all.iter().any(|a| is_for_tests(a)) && all.iter().all(|a| is_for_tests(a) || a.starts_with("feature"));
+    }
+    condition == "test"
+}
+
+/// What stands between the commas of `text` that are in no brackets of their own.
+fn arguments(text: &str) -> Vec<&str> {
+    let mut depth = 0usize;
+    let parts = text.split(|c: char| {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        c == ',' && depth == 0
+    });
+    parts.map(str::trim).filter(|a| !a.is_empty()).collect()
+}
+
 /// Where what begins at `from` ends: after its `;` or its `{ … }`, or, for a field or an argument,
-/// at the `,` or the closing bracket after it.
+/// at the `,` or the closing bracket after it. (A `let` or a `static` ends only at its `;`: what it
+/// is set to may have several `{ … }`.)
 fn item_end(code: &str, from: usize) -> usize {
     // (A `pub` says nothing of which it is: a field has one too.)
     let after_pub = code.get(from..).unwrap_or_default().trim_start();
     let after_pub = after_pub.strip_prefix("pub").filter(|rest| rest.starts_with([' ', '(', '\n'])).map_or(after_pub, str::trim_start);
     let after_pub = after_pub.strip_prefix('(').and_then(|rest| rest.split_once(')')).map_or(after_pub, |(_, rest)| rest);
-    let is_item = after_pub.split(|c: char| !c.is_alphanumeric()).find(|w| !w.is_empty()).is_some_and(|w| {
-        matches!(w, "fn" | "async" | "impl" | "struct" | "enum" | "use" | "mod" | "const" | "static" | "type" | "trait" | "let" | "unsafe" | "extern")
-    });
+    let word = after_pub.split(|c: char| !c.is_alphanumeric()).find(|w| !w.is_empty()).unwrap_or_default();
+    let is_item = matches!(
+        word,
+        "fn" | "async" | "impl" | "struct" | "enum" | "use" | "mod" | "const" | "static" | "type" | "trait" | "let" | "unsafe" | "extern"
+    );
+    let to_semicolon = matches!(word, "let" | "static");
     let (mut depth, mut angles, mut before) = (0usize, 0usize, ' ');
     for (i, c) in code.get(from..).unwrap_or_default().char_indices() {
         let at = from + i;
         match c {
             '{' | '(' | '[' => depth += 1,
             '}' | ')' | ']' if depth == 0 => return at,
-            '}' if depth == 1 => return at + 1,
+            '}' if depth == 1 && !to_semicolon => return at + 1,
             '}' | ')' | ']' => depth -= 1,
             ';' if depth == 0 => return at + 1,
             // (`HashMap<String, u8>`: a `<` right after a name or a `::` opens what a type is given.)
@@ -205,22 +238,72 @@ fn paths(code: &str) -> Vec<Written<'_>> {
 /// The engine's modules: what each is called, and its file.
 type Modules = BTreeMap<Vec<String>, String>;
 
-/// The whole path, from the root of the crate, of `path` as written in the module `here`; `None`
-/// when it isn't the engine's.
-fn whole(modules: &Modules, here: &[String], brought_in: &HashMap<&str, Vec<String>>, path: &[&str]) -> Option<Vec<String>> {
-    let (first, rest) = path.split_first()?;
+/// The modules the `use`s of a file brought in, by the name they go by there. A name that two
+/// functions each gave a module of their own stands for both: a tie too many is seen, one too few
+/// isn't.
+#[derive(Default)]
+struct BroughtIn<'a> {
+    named: HashMap<&'a str, BTreeSet<Vec<String>>>,
+    /// Those of which all was brought in (`use crate::cmd::*`), the modules below them too.
+    globs: BTreeSet<Vec<String>>,
+}
+
+impl<'a> BroughtIn<'a> {
+    /// What the `use`s among `written` bring in. One may go by a name that another brought in,
+    /// whichever stands first, so they are read until nothing new comes of it.
+    fn of(modules: &Modules, here: &[String], written: &[Written<'a>]) -> Self {
+        let mut all = BroughtIn::default();
+        loop {
+            let mut new = false;
+            for w in written {
+                let Some(name) = w.used_as else { continue };
+                let (is_glob, path) = match w.path.split_last() {
+                    Some((&"*", of)) => (true, of),
+                    _ => (false, w.path.as_slice()),
+                };
+                for module in whole(modules, here, &all, path).into_iter().filter(|path| modules.contains_key(path)) {
+                    new |= if is_glob { all.globs.insert(module) } else { all.named.entry(name).or_default().insert(module) };
+                }
+            }
+            if !new {
+                return all;
+            }
+        }
+    }
+
+    /// The modules that `name`, the first word of a path in the module `here`, may stand for: one
+    /// named in a `use`, else one right below `here`, else one a `*` brought in.
+    fn standing_for(&self, modules: &Modules, here: &[String], name: &str) -> Vec<Vec<String>> {
+        let below = |module: &[String]| module.iter().cloned().chain([name.to_string()]).collect::<Vec<_>>();
+        if let Some(named) = self.named.get(name) {
+            return named.iter().cloned().collect();
+        }
+        let child = below(here);
+        if modules.contains_key(&child) {
+            return vec![child];
+        }
+        self.globs.iter().map(|module| below(module)).filter(|path| modules.contains_key(path)).collect()
+    }
+}
+
+/// The whole path, from the root of the crate, of `path` as written in the module `here`, or each
+/// it may be; none when it isn't the engine's.
+fn whole(modules: &Modules, here: &[String], brought_in: &BroughtIn<'_>, path: &[&str]) -> Vec<Vec<String>> {
+    let Some((first, rest)) = path.split_first() else { return Vec::new() };
     let ups = path.iter().take_while(|w| **w == "super").count();
     let (mut out, rest) = match *first {
-        "crate" => (Vec::new(), rest),
-        "self" => (here.to_vec(), rest),
-        "super" => (here.get(..here.len().saturating_sub(ups))?.to_vec(), path.get(ups..)?),
-        name => {
-            let child: Vec<String> = here.iter().cloned().chain([name.to_string()]).collect();
-            (brought_in.get(name).cloned().or_else(|| modules.contains_key(&child).then_some(child))?, rest)
+        "crate" => (vec![Vec::new()], rest),
+        "self" => (vec![here.to_vec()], rest),
+        "super" => {
+            let above = here.get(..here.len().saturating_sub(ups)).unwrap_or_default();
+            (vec![above.to_vec()], path.get(ups..).unwrap_or_default())
         }
+        name => (brought_in.standing_for(modules, here, name), rest),
     };
-    out.extend(rest.iter().map(ToString::to_string));
-    Some(out)
+    for path in &mut out {
+        path.extend(rest.iter().map(ToString::to_string));
+    }
+    out
 }
 
 /// The names the file `file`, whose text is `text`, takes from the engine's other files: each with
@@ -229,23 +312,16 @@ fn names(modules: &Modules, file: &str, text: &str) -> BTreeMap<(String, String)
     let here = module_of(file);
     let code = without_tests(&code_only(text));
     let written = paths(&code);
-    // The modules a `use` brought in, by the name they go by here.
-    let mut brought_in = HashMap::new();
-    for w in &written {
-        if let Some(name) = w.used_as
-            && let Some(path) = whole(modules, &here, &HashMap::new(), &w.path).filter(|path| modules.contains_key(path))
-        {
-            brought_in.insert(name, path);
-        }
-    }
+    let brought_in = BroughtIn::of(modules, &here, &written);
     let mut out = BTreeMap::new();
     for w in &written {
         // The longest start of the path that is a module, and the word after it. (A module named
         // whole is no tie yet: what is then taken from it is.)
-        let Some(path) = whole(modules, &here, &brought_in, &w.path).filter(|path| !modules.contains_key(path)) else { continue };
-        let Some((n, of)) = (0..path.len()).rev().find_map(|n| Some((n, modules.get(path.get(..n)?)?))) else { continue };
-        if of != file {
-            out.entry((of.clone(), path.get(..=n).unwrap_or_default().join("::"))).or_insert(w.line);
+        for path in whole(modules, &here, &brought_in, &w.path).into_iter().filter(|path| !modules.contains_key(path)) {
+            let Some((n, of)) = (0..path.len()).rev().find_map(|n| Some((n, modules.get(path.get(..n)?)?))) else { continue };
+            if of != file {
+                out.entry((of.clone(), path.get(..=n).unwrap_or_default().join("::"))).or_insert(w.line);
+            }
         }
     }
     out
