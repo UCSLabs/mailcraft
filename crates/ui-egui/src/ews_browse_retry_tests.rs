@@ -60,7 +60,14 @@ fn an_old_refused_run_fails_its_kept_browse_instead_of_requeueing() {
                 a.ews_extra.push(run);
             } else {
                 a.sync_refused = true;
-                a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+                a.sync_rx = Some(crate::MailRun::Ews {
+                    account,
+                    opening: a.session.openings(),
+                    browse: Some(4),
+                    picks: Vec::new(),
+                    caches: Vec::new(),
+                    pieces: rx,
+                });
             }
             let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
             a.session.replace_mailbox(mailbox, path);
@@ -97,7 +104,14 @@ fn an_old_last_piece_refusal_fails_the_kept_browse() {
                 a.ews_extra.push(run);
             } else {
                 a.sync_signer = signer;
-                a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+                a.sync_rx = Some(crate::MailRun::Ews {
+                    account,
+                    opening: a.session.openings(),
+                    browse: Some(4),
+                    picks: Vec::new(),
+                    caches: Vec::new(),
+                    pieces: rx,
+                });
             }
             let mut piece = last_piece(&a, account, refusal == "mail");
             if refusal != "mail" {
@@ -151,7 +165,14 @@ fn a_foreign_old_piece_cannot_refuse_the_runs_browse() {
                 a.ews_extra.push(run);
             } else {
                 a.sync_signer = signer;
-                a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+                a.sync_rx = Some(crate::MailRun::Ews {
+                    account,
+                    opening: a.session.openings(),
+                    browse: Some(4),
+                    picks: Vec::new(),
+                    caches: Vec::new(),
+                    pieces: rx,
+                });
             }
             let mut piece = last_piece(&a, account, false);
             if foreign == "mail" {
@@ -410,7 +431,14 @@ fn a_reload_after_a_stop_drops_a_deferred_browse_too() {
         if beside {
             a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx));
         } else {
-            a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            a.sync_rx = Some(crate::MailRun::Ews {
+                account,
+                opening: a.session.openings(),
+                browse: Some(4),
+                picks: Vec::new(),
+                caches: Vec::new(),
+                pieces: rx,
+            });
             a.sync_run = Some((account, None, false, false));
         }
         a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
@@ -437,7 +465,14 @@ fn a_deferred_refusal_does_not_requeue_an_active_browse() {
         if beside {
             a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx));
         } else {
-            a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            a.sync_rx = Some(crate::MailRun::Ews {
+                account,
+                opening: a.session.openings(),
+                browse: Some(4),
+                picks: Vec::new(),
+                caches: Vec::new(),
+                pieces: rx,
+            });
             a.sync_run = Some((account, None, false, false));
         }
         let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
@@ -540,7 +575,14 @@ fn an_old_active_run_cannot_touch_a_reused_listing_after_a_reload() {
                         run.stopped = stopped;
                         a.ews_extra.push(run);
                     } else {
-                        a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+                        a.sync_rx = Some(crate::MailRun::Ews {
+                            account,
+                            opening: a.session.openings(),
+                            browse: Some(4),
+                            picks: Vec::new(),
+                            caches: Vec::new(),
+                            pieces: rx,
+                        });
                         a.sync_run = Some((account, None, false, false));
                         a.sync_stopped = stopped;
                     }
@@ -1019,7 +1061,14 @@ fn a_delayed_retry_does_not_capture_a_newer_browse() {
     let (tx, rx) = std::sync::mpsc::channel();
     a.sync_password = Some("turned down".into());
     a.sync_signer = signer;
-    a.sync_rx = Some(crate::MailRun::Ews { account: first, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    a.sync_rx = Some(crate::MailRun::Ews {
+        account: first,
+        opening: a.session.openings(),
+        browse: Some(4),
+        picks: Vec::new(),
+        caches: Vec::new(),
+        pieces: rx,
+    });
     a.sync_run = Some((first, None, false, false));
     // Another question is open, so the refusal's password question waits for it to close.
     a.dialog = crate::dialogs::Dialog::open("account", &a, &serde_json::json!({}));
@@ -1053,7 +1102,14 @@ fn an_immediate_retry_does_not_capture_a_newer_browse() {
     let (tx, rx) = std::sync::mpsc::channel();
     a.sync_password = Some("turned down".into());
     a.sync_signer = signer;
-    a.sync_rx = Some(crate::MailRun::Ews { account: first, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    a.sync_rx = Some(crate::MailRun::Ews {
+        account: first,
+        opening: a.session.openings(),
+        browse: Some(4),
+        picks: Vec::new(),
+        caches: Vec::new(),
+        pieces: rx,
+    });
     a.sync_run = Some((first, None, false, false));
     a.session.public_folders.insert(first, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 9, ..Default::default() });
     tx.send(last_piece(&a, first, true)).unwrap();
@@ -1121,7 +1177,8 @@ fn a_same_file_reload_keeps_the_line_in_order() {
 fn stop_leaves_an_active_browse_beside_its_queued_duplicate() {
     let (mut a, account) = app_with_asked_browse(4);
     let (_tx, rx) = std::sync::mpsc::channel();
-    a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    a.sync_rx =
+        Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), picks: Vec::new(), caches: Vec::new(), pieces: rx });
     a.sync_run = Some((account, None, false, false));
     a.session.driver.round.queue.push_back((account, false));
     assert!(a.public_listing_reading(account));
