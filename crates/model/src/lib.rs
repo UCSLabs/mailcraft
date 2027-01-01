@@ -69,6 +69,8 @@ pub mod rich;
 mod rule;
 pub mod search;
 mod second_copies;
+#[cfg(test)]
+mod second_copies_tests;
 pub mod secret;
 pub mod send_warnings;
 pub mod sender_warnings;

@@ -12,24 +12,25 @@ use crate::{Id, Message};
 /// arrived; where both are, both do. `sent` is every Sent Items ([`crate::Mailbox::sent_folders`]).
 ///
 /// They are two copies of one message by their Message-ID and who it is from; one in Sent Items and
-/// one that isn't: any others that say the same id are as they come.
+/// one that isn't: any others that say the same id are as they come. (More than one may be in Sent
+/// Items, a message copied there or one its server was given twice: each is a second copy.)
 pub fn second_copies(sent: &HashSet<Id>, of: &[&Message], kept: impl Fn(&Message) -> bool) -> HashSet<Id> {
     let key = |m: &Message| (m.message_id.clone(), m.account, m.from.email.to_ascii_lowercase());
-    let sent: HashMap<_, &Message> =
-        of.iter().filter(|m| !m.message_id.is_empty() && !m.draft && sent.contains(&m.folder)).map(|m| (key(m), *m)).collect();
+    let mut went: HashMap<_, Vec<&Message>> = HashMap::new();
+    for m in of.iter().filter(|m| !m.message_id.is_empty() && !m.draft && sent.contains(&m.folder)) {
+        went.entry(key(m)).or_default().push(m);
+    }
     let mut out = HashSet::new();
-    if sent.is_empty() {
+    if went.is_empty() {
         return out;
     }
-    for arrived in of.iter().filter(|m| !m.draft) {
-        let Some(went) = sent.get(&key(arrived)) else { continue };
-        if went.folder == arrived.folder {
-            continue;
-        }
-        if !kept(went) {
-            out.insert(went.id);
-        } else if !kept(arrived) {
-            out.insert(arrived.id);
+    for arrived in of.iter().filter(|m| !m.draft && !sent.contains(&m.folder)) {
+        for went in went.get(&key(arrived)).into_iter().flatten() {
+            if !kept(went) {
+                out.insert(went.id);
+            } else if !kept(arrived) {
+                out.insert(arrived.id);
+            }
         }
     }
     out
