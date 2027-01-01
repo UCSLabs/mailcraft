@@ -133,6 +133,11 @@ pub const UI_CRATES: &[&str] = &["egui", "eframe", "winit", "egui_kittest", "rfd
 /// the desktop app's decision, never a library's.
 pub const APP_ONLY_CRATES: &[&str] = &["dispatch2"];
 
+/// The window, and the host services it stands on, do without the network crate (#2688): the jobs
+/// that need it run in `host-run`, for the apps. A change in `net` would build the window and its
+/// tests again, so nothing of theirs leads there, in a test's build either.
+pub const WITHOUT_NET: &[&str] = &["host", "ui-egui"];
+
 /// First layer allowed to use UI crates.
 pub const UI_MIN_LAYER: u8 = 6;
 
@@ -181,6 +186,7 @@ pub enum Violation {
     TestkitAsNormalDep { krate: String },
     UiBelowL6 { krate: String, dep: String, layer: u8 },
     AppOnly { krate: String, dep: String },
+    ReachesNet { krate: String, by: String },
 }
 
 impl std::fmt::Display for Violation {
@@ -204,8 +210,32 @@ impl std::fmt::Display for Violation {
             Violation::AppOnly { krate, dep } => {
                 write!(f, "{krate} depends on `{dep}`, which only the apps may use")
             }
+            Violation::ReachesNet { krate, by } => {
+                write!(f, "{krate} depends on mailcraft-net through {by}; a job that needs the network belongs in mailcraft-host-run")
+            }
         }
     }
+}
+
+/// The dependency of `krate` that leads to `mailcraft-net`, if one does: itself, or one of its own
+/// at any depth (their tests' dependencies aside, which aren't built for `krate`).
+fn way_to_net<'a>(crates: &'a [Crate], krate: &'a Crate) -> Option<&'a str> {
+    let of = |name: &str| crates.iter().find(|c| c.name == name);
+    krate.deps.iter().filter(|d| d.workspace && d.name != krate.name).map(|d| d.name.as_str()).find(|first| {
+        let (mut seen, mut left) = (vec![*first], vec![*first]);
+        while let Some(name) = left.pop() {
+            if short_name(name) == "net" {
+                return true;
+            }
+            for d in of(name).into_iter().flat_map(|c| &c.deps).filter(|d| d.workspace && d.kind != DepKind::Dev) {
+                if !seen.contains(&d.name.as_str()) {
+                    seen.push(&d.name);
+                    left.push(&d.name);
+                }
+            }
+        }
+        false
+    })
 }
 
 /// Check all rules. Returns violations sorted for stable output.
@@ -218,6 +248,11 @@ pub fn check(crates: &[Crate]) -> Vec<Violation> {
         };
         if class == Class::Exempt {
             continue;
+        }
+        if WITHOUT_NET.contains(&short_name(&c.name))
+            && let Some(by) = way_to_net(crates, c)
+        {
+            out.push(Violation::ReachesNet { krate: c.name.clone(), by: by.to_string() });
         }
         let layer = class.layer().unwrap_or(0);
         for d in &c.deps {
