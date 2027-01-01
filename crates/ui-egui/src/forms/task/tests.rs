@@ -173,6 +173,43 @@ fn a_new_task_repeats_as_the_dialog_says() {
     assert_eq!(f.due, "2026-10-15");
 }
 
+/// #3659: the line under Repeat says the day that a to-do every other week is saved with, for a new
+/// one and for one that is given other days.
+#[test]
+fn a_task_every_other_week_starts_on_the_day_the_line_says() {
+    use mailcraft_time::Weekday::{Sun, Tue};
+    for (weeks, first) in [("sun", "Feb 14, 2027"), ("mon", "Feb 7, 2027")] {
+        let mut s = session();
+        s.run("file.options", &json!({"weekStart": weeks})).unwrap();
+        let every_other = |f: &mut TaskForm| answer(f, |d| (d.repeat.interval, d.repeat.days) = (2, vec![Sun, Tue]));
+        let wednesday = |f: &mut TaskForm| {
+            f.due = "2027-02-03".into();
+            f.due_changed();
+        };
+        let check = |s: &Session, id: Id, f: &TaskForm| {
+            let repeat = s.mailbox.task(id).unwrap().repeat.clone().unwrap();
+            let line = f.recurrence_line().unwrap();
+            assert!(line.ends_with(&format!("from {first}")), "{weeks}: {line}");
+            assert_eq!(crate::dates::medium(repeat.first), first, "{weeks}");
+        };
+        let mut f = TaskForm::new(&s, &json!({"title": "Water", "due": "2027-01-31"}));
+        every_other(&mut f);
+        wednesday(&mut f);
+        let (command, params) = f.command();
+        let id = s.run(command, &params).unwrap()["id"].as_u64().unwrap();
+        check(&s, id, &f);
+
+        let params = json!({"title": "Compost", "due": "2027-01-31", "recurrence": {"freq": "weekly"}});
+        let id = s.run("tasks.new", &params).unwrap()["id"].as_u64().unwrap();
+        let mut f = TaskForm::edit(&s, &json!({"id": id})).unwrap();
+        every_other(&mut f);
+        wednesday(&mut f);
+        let (command, params) = f.command();
+        s.run(command, &params).unwrap();
+        check(&s, id, &f);
+    }
+}
+
 #[test]
 fn an_untouched_rule_is_not_sent() {
     let (mut s, id, mut f) = repeating(json!({"freq": "weekly", "byDay": ["fri"], "count": 5}));

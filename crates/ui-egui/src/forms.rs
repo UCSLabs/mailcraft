@@ -1325,14 +1325,14 @@ mod event {
     #[derive(Clone, Debug, Default, PartialEq)]
     pub(super) struct Weeks {
         /// The first day of the week, as the owner has it.
-        owners: Weekday,
-        /// The rule of the event as it is saved, and the day its series starts on.
-        saved: Option<(Recurrence, Date)>,
+        pub(super) owners: Weekday,
+        /// The rule of the event or the task as it is saved, and the day its series starts on.
+        pub(super) saved: Option<(Recurrence, Date)>,
     }
 
     impl Weeks {
         /// `rule`, for a series from `start`, with its weeks as they are once it is saved.
-        fn of(&self, rule: Recurrence, start: Date) -> Recurrence {
+        pub(super) fn of(&self, rule: Recurrence, start: Date) -> Recurrence {
             let saved = self.saved.as_ref().map(|(rule, first)| (rule, *first));
             Recurrence { week_start: rule.weeks_unsaid(start, saved, self.owners), ..rule }
         }
@@ -4518,7 +4518,7 @@ mod task {
     use mailcraft_time::{Date, time_short};
     use serde_json::{Map, Value, json};
 
-    use super::event::{Left, RecurrenceDialog, Repeat, rule_json};
+    use super::event::{Left, RecurrenceDialog, Repeat, Weeks, rule_json};
     use super::kit::{
         Pass, body, category_chips, changes, date_note, date_ok, date_typing, date_value, error, footer, multiline, object, row, segmented, shown,
         stamp, tall_row, time_ok,
@@ -4569,8 +4569,8 @@ mod task {
         /// The first day of the series it is one of, while that goes on; `None` when the rule
         /// starts on the due date.
         first: Option<Date>,
-        /// The rule the task has.
-        own: Option<Recurrence>,
+        /// The rule the task has, and how the weeks of another are counted.
+        weeks: Weeks,
         /// The due date the rule last went by.
         followed: Option<Date>,
         today: Date,
@@ -4590,7 +4590,8 @@ mod task {
     impl TaskForm {
         /// A new task, prefilled from `p` (`title`, `due`, `start`, `notes`, `importance`).
         pub fn new(s: &Session, p: &Value) -> TaskForm {
-            let mut f = TaskForm { day_start: s.prefs.work_start.min(23), today: s.today(), focus: true, ..Default::default() };
+            let weeks = Weeks { owners: s.prefs.week_start, saved: None };
+            let mut f = TaskForm { day_start: s.prefs.work_start.min(23), today: s.today(), focus: true, weeks, ..Default::default() };
             // What OK sends is what differs from an empty form.
             f.baseline = f.fields();
             let text = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
@@ -4624,7 +4625,7 @@ mod task {
                 was_completed: t.is_complete(),
                 repeat: t.repeat.as_ref().map(|r| Repeat::of(Some(&r.rule), r.first)).unwrap_or_default(),
                 first: t.repeat.as_ref().map(|r| r.first),
-                own: t.repeat.as_ref().map(|r| r.rule.clone()),
+                weeks: Weeks { owners: s.prefs.week_start, saved: t.repeat.as_ref().map(|r| (r.rule.clone(), r.first)) },
                 followed: t.due,
                 today: s.today(),
                 day_start: s.prefs.work_start.min(23),
@@ -4660,10 +4661,11 @@ mod task {
         /// The rule. While the series goes on it is the task's own with the end the fields say: they
         /// don't hold every pattern (a fifth Friday that is the last one, two days of a month).
         fn rule(&self) -> Option<Recurrence> {
-            let made = self.repeat.rule(self.rule_start())?;
-            Some(match (self.first, &self.own) {
-                (Some(_), Some(own)) => Recurrence { count: made.count, until: made.until, ..own.clone() },
-                _ => made,
+            let start = self.rule_start();
+            let made = self.repeat.rule(start)?;
+            Some(match (self.first, &self.weeks.saved) {
+                (Some(_), Some((own, _))) => Recurrence { count: made.count, until: made.until, ..own.clone() },
+                _ => self.weeks.of(made, start),
             })
         }
 
@@ -4801,7 +4803,7 @@ mod task {
                     m.insert("id".into(), json!(id));
                     // A due date takes the start and the reminder of a task that repeated along,
                     // unless they are said: they are what the form shows.
-                    if m.contains_key("due") && self.own.is_some() {
+                    if m.contains_key("due") && self.weeks.saved.is_some() {
                         m.extend(self.fields().into_iter().filter(|(k, v)| matches!(k.as_str(), "start" | "reminder") && !v.is_null()));
                     }
                     // The same rule with the due date starts the series again.
@@ -4854,6 +4856,7 @@ mod task {
         pub fn show(&mut self, app: &mut MailApp, ui: &mut Ui) -> bool {
             self.hold_place(&app.session);
             let mut pass = Pass::new(ui, &app.session, &mut self.focus);
+            self.weeks.owners = pass.week_start;
             let today = pass.today;
             let mailbox = &app.session.mailbox;
             let categories = mailbox.categories_of(self.category_account()).to_vec();
