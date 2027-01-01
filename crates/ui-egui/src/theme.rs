@@ -638,6 +638,14 @@ impl Tokens {
         RowLayers { selection: Some(if flagged { fill.gamma_multiply(LIST_FLAGGED_SELECTION) } else { fill }), ..layers }
     }
 
+    /// The layers of the messages beside that one: a selected row's, paler where the other's fill
+    /// could not be made strong enough to stand out from it.
+    pub fn list_beside_row_layers(&self, shaded: bool, flagged: bool) -> RowLayers {
+        let layers = self.list_row_layers(shaded, flagged, Some(true), false);
+        let fill = accent::quieter_selection(self);
+        RowLayers { selection: Some(if flagged { fill.gamma_multiply(LIST_FLAGGED_SELECTION) } else { fill }), ..layers }
+    }
+
     /// The edge of that row, over what its layers make (`under`): the selection's, fitted in High
     /// Contrast to keep 7:1 on the stronger fill as it does on the selection's own.
     pub fn list_read_row_edge(&self, under: Color32) -> Color32 {

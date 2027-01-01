@@ -291,6 +291,18 @@ pub(crate) fn stronger_selection(t: &Tokens) -> Color32 {
     bg_for(fill, &[t.accent], 3.0, t.selection)
 }
 
+/// The selection's fill for the rows beside that one ([`Tokens::list_beside_row_layers`]): the
+/// selection's own, but in a dark window with a light custom accent. There the selection is
+/// already about as light as its text allows, which leaves the stronger fill no room, so this one
+/// is eased towards the list until the two are a clear step apart.
+pub(crate) fn quieter_selection(t: &Tokens) -> Color32 {
+    if t.dark { bg_for(t.selection, &[stronger_selection(t)], BESIDE_STEP, t.surface) } else { t.selection }
+}
+
+/// The least contrast between those two fills: on a flagged row, whose tint shows through both,
+/// 1.1:1 is left of it.
+const BESIDE_STEP: f32 = 1.2;
+
 /// The ink of a custom accent, worked out from its colour against the palette it will sit on
 /// (`base`, already dark or light and high contrast or not): the accent is fitted to the sheets,
 /// the ink on it is the opposite extreme, and the washes are mixes of the sheet and the accent,

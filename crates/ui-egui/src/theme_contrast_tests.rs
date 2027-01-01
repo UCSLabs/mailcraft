@@ -335,10 +335,12 @@ fn a_list_rows_text_reads_on_whatever_is_under_it() {
                 t.list_row_layers(shaded, flagged, selected, hovered),
             )
         });
-        // The message being read, standing out from its conversation.
+        // The message being read, standing out from its conversation, and the messages beside it.
         let read = [(false, false), (false, true), (true, false), (true, true)]
             .map(|(shaded, flagged)| (format!("shaded {shaded} flagged {flagged} read"), t.list_read_row_layers(shaded, flagged)));
-        for (how, layers) in plain.chain(read) {
+        let beside = [(false, false), (false, true), (true, false), (true, true)]
+            .map(|(shaded, flagged)| (format!("shaded {shaded} flagged {flagged} beside"), t.list_beside_row_layers(shaded, flagged)));
+        for (how, layers) in plain.chain(read).chain(beside) {
             let under = layers.under();
             let inks = [
                 ("text", t.text),
@@ -358,21 +360,40 @@ fn a_list_rows_text_reads_on_whatever_is_under_it() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The message being read stands out from the rest of its conversation in every theme: its fill is
-/// a clear step from theirs, further from the list than theirs is, and its accent edge is seen on it.
+/// The message being read stands out from the rest of its conversation in every theme, and with
+/// custom accents from black to white: its fill is a clear step from theirs, further from the list
+/// than theirs is, and its accent edge is seen on it. Theirs is the selection's own with every
+/// preset, and still shows on the list where a custom accent eases it.
 #[test]
 fn the_message_being_read_stands_out_from_its_conversation() {
     let mut wrong = Vec::new();
-    for (mode, t, high) in every_theme() {
+    let mut themes = every_theme();
+    for (mode, t, _) in &themes {
+        if t.list_beside_row_layers(false, false).selection != Some(t.selection) {
+            wrong.push(format!("{mode}: the rest is not in the selection's own fill"));
+        }
+    }
+    let steps = [0, 64, 128, 192, 255];
+    for i in 0..125 {
+        let custom = Color32::from_rgb(steps[i / 25], steps[i / 5 % 5], steps[i % 5]);
+        let (name, c) = (super::hex_string(custom), Some(custom));
+        for high in [false, true] {
+            themes.push((format!("{name} light {high}"), Tokens::build_choice(false, Accent::Custom, c, high), high));
+            themes.push((format!("{name} classic light {high}"), Tokens::build_classic(Accent::Custom, c, high), high));
+            themes.push((format!("{name} dark {high}"), Tokens::build_choice(true, Accent::Custom, c, high), high));
+            themes.push((format!("{name} blue dark {high}"), Tokens::build_dark_choice(super::DarkStyle::Blue, Accent::Custom, c, high), high));
+        }
+    }
+    for (mode, t, high) in themes {
         let need = if high { STRONG } else { GRAPHIC };
         for flagged in [false, true] {
-            let (read, beside) = (t.list_read_row_layers(false, flagged).under(), t.list_row_layers(false, flagged, Some(true), false).under());
+            let (read, beside) = (t.list_read_row_layers(false, flagged).under(), t.list_beside_row_layers(false, flagged).under());
             let edge = ratio(t.list_read_row_edge(read), read);
-            if ratio(read, beside) < 1.1 || ratio(read, t.surface) <= ratio(beside, t.surface) || edge < need {
+            let eased = t.list_beside_row_layers(false, false).selection != Some(t.selection);
+            let (step, far, near) = (ratio(read, beside), ratio(read, t.surface), ratio(beside, t.surface));
+            if step < 1.1 || far <= near || (eased && near < 1.1) || edge < need {
                 wrong.push(format!(
-                    "{mode}, flagged {flagged}: {:.3} from the rest, {:.2} from the list, its edge {edge:.2}",
-                    ratio(read, beside),
-                    ratio(read, t.surface)
+                    "{mode}, flagged {flagged}: {step:.3} from the rest, {far:.2} from the list (the rest {near:.2}), its edge {edge:.2}"
                 ));
             }
         }

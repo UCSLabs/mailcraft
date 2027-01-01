@@ -1518,8 +1518,10 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // palette is (#1657).
     let layers = if reads {
         t.list_read_row_layers(shade, flag_tint)
+    } else if beside {
+        t.list_beside_row_layers(shade, flag_tint)
     } else {
-        t.list_row_layers(shade, flag_tint, selected.then_some(focus || beside), hovered)
+        t.list_row_layers(shade, flag_tint, selected.then_some(focus), hovered)
     };
     // A shaded row's band is laid under everything else, from the list's edge to the row's end.
     if let Some(band) = layers.band {
