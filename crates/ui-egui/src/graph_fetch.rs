@@ -91,10 +91,10 @@ pub struct Fetching {
     pub(crate) with: std::collections::HashMap<SignInFor, mailcraft_model::secret::Secret>,
     /// And who it signs in as ([`MailApp::signer`]), which the owner may change meanwhile (#1556).
     signers: std::collections::HashMap<SignInFor, Option<String>>,
-    /// Slot a Zimbra fetch puts a trusted-device token its sign-in brought back in, and the
-    /// account that sign-in went for — one for each fetch under way, that the other's ending
-    /// doesn't throw it away.
-    pub(crate) zimbra_slots: std::collections::HashMap<SignInFor, (Id, crate::zimbra_mail::TrustSlot, mailcraft_model::Account)>,
+    /// The slot a Zimbra account's runs and fetches put a trusted-device token a sign-in brought
+    /// back in — one shared one for the account, whatever asks — and the account as the sign-in
+    /// that got it knew it.
+    pub(crate) zimbra_slots: std::collections::HashMap<Id, (crate::zimbra_mail::TrustSlot, mailcraft_model::Account)>,
 }
 
 impl Fetching {
@@ -346,7 +346,7 @@ impl MailApp {
         };
         let cancel = Arc::new(AtomicBool::new(false));
         let with = way.secret();
-        let Some(answer) = self.hand_over(account, SignInFor::Owner, way, messages, 1, cancel.clone()) else { return false };
+        let Some(answer) = self.hand_over(account, way, messages, 1, cancel.clone()) else { return false };
         self.fetch_begins(account, SignInFor::Owner, with);
         // What these take the place of is called off: nobody waits for it now. The message open
         // in the reading pane, if it was of it, is asked for again once these are here.
@@ -370,17 +370,9 @@ impl MailApp {
         };
     }
 
-    /// Hand the host a fetch of `account`'s messages for `by`: `messages` alone, or, when there
-    /// are none, the next `most` in the background. `None` when there is nothing to fetch.
-    fn hand_over(
-        &mut self,
-        account: Id,
-        by: SignInFor,
-        way: Way,
-        messages: &[Id],
-        most: usize,
-        cancel: Arc<AtomicBool>,
-    ) -> Option<Receiver<GraphFetchResult>> {
+    /// Hand the host a fetch of `account`'s messages: `messages` alone, or, when there are none,
+    /// the next `most` in the background. `None` when there is nothing to fetch.
+    fn hand_over(&mut self, account: Id, way: Way, messages: &[Id], most: usize, cancel: Arc<AtomicBool>) -> Option<Receiver<GraphFetchResult>> {
         // Working offline, nothing is fetched: what is here is shown.
         if self.offline() {
             return None;
@@ -402,15 +394,13 @@ impl MailApp {
                 Some(fetch(EwsFetchJob { request, secret: secret.into(), cancel }))
             }
             Way::Zimbra(secret, trusted) => {
+                let trust = self.zimbra_slot(account)?;
                 let fetch = self.services.zimbra_fetch.as_ref()?;
                 let request = asked(
                     messages,
                     |m| mailcraft_engine::cmd::zimbra_mail::zimbra_fetch_request(&self.session, account, m, most).ok(),
                     |r| &mut r.ids,
                 )?;
-                let trust: crate::zimbra_mail::TrustSlot = Default::default();
-                let before = self.session.mailbox.account(account).cloned()?;
-                self.fetching.zimbra_slots.insert(by, (account, trust.clone(), before));
                 Some(fetch(crate::zimbra_mail::ZimbraFetchJob { request, secret, trusted, trust, cancel }))
             }
             Way::Imap(secret) => {
@@ -431,6 +421,7 @@ impl MailApp {
     pub fn drive_fetch(&mut self) {
         let started = mailcraft_time::Stopwatch::start();
         self.run_held();
+        self.keep_zimbra_trust();
         self.poll_fetch_now();
         self.poll_fetch_background();
         self.fetching.leaving.retain(|answer| matches!(answer.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
@@ -473,7 +464,7 @@ impl MailApp {
                 BATCH
             };
             let with = way.secret();
-            let Some(answer) = self.hand_over(account, SignInFor::Background, way, &[], most, cancel.clone()) else { continue };
+            let Some(answer) = self.hand_over(account, way, &[], most, cancel.clone()) else { continue };
             self.fetch_begins(account, SignInFor::Background, with);
             self.fetching.cancel = cancel;
             self.fetching.background = Some((account, self.session.openings(), answer));
@@ -498,7 +489,7 @@ impl MailApp {
         };
         let account = result.account;
         let messages = self.fetching.now.take().map(|(messages, ..)| messages).unwrap_or_default();
-        self.take_zimbra_trust(result.account, SignInFor::Owner);
+        self.keep_zimbra_trust();
         self.fetch_sign_in_refused(&result, SignInFor::Owner);
         // What came is taken in, and what the command that waits does next is the engine's to say.
         let answered = self.session.fetch_now_answered(&messages, opening, result);
@@ -540,7 +531,7 @@ impl MailApp {
         if opening != self.session.openings() {
             return;
         }
-        self.take_zimbra_trust(account, SignInFor::Background);
+        self.keep_zimbra_trust();
         self.fetch_sign_in_refused(&result, SignInFor::Background);
         // (Stopped by the owner, it is no server's doing: nothing to wait out.)
         let paused = self.session.sync_progress.full_paused;
@@ -611,17 +602,38 @@ impl MailApp {
         };
     }
 
-    /// A trusted-device token the Zimbra fetch for `by`'s sign-in brought — a server rolling the
-    /// token on use says only the new one — is kept for the sign-in the fetch went with. Only its
-    /// own slot goes: a fetch the account has under way for someone else keeps its own.
-    pub(crate) fn take_zimbra_trust(&mut self, account: Id, by: SignInFor) {
-        let Some((whose, slot, before)) = self.fetching.zimbra_slots.remove(&by) else { return };
-        if whose == account
-            && self.session.mailbox.account(account).is_some_and(|after| crate::zimbra_mail::trust_is_its_own(&before, after))
-            && let Ok(mut slot) = slot.lock()
-            && let Some((token, device)) = slot.take()
+    /// The slot the account's next Zimbra run or fetch puts a trusted-device token its sign-in
+    /// brings back in: the shared one while the account's sign-in is still what the slot's run
+    /// went with, else a fresh one (what a job of the old sign-in still writes lands in a slot
+    /// nobody reads). `None` when there is no such account.
+    pub(crate) fn zimbra_slot(&mut self, account: Id) -> Option<crate::zimbra_mail::TrustSlot> {
+        let after = self.session.mailbox.account(account).cloned()?;
+        if let Some((slot, before)) = self.fetching.zimbra_slots.get(&account)
+            && crate::zimbra_mail::trust_is_its_own(before, &after)
         {
-            self.remember("trust", account, crate::zimbra_mail::trust_text(&token, &device).as_str());
+            return Some(slot.clone());
+        }
+        let slot: crate::zimbra_mail::TrustSlot = Default::default();
+        self.fetching.zimbra_slots.insert(account, (slot.clone(), after));
+        Some(slot)
+    }
+
+    /// A trusted-device token a Zimbra sign-in brought — a server rolling the token on use says
+    /// only the new one — is kept for the sign-in the run or fetch went with, the moment it is
+    /// there, not when the download ends. A slot whose account is gone, or no longer the sign-in
+    /// it went with, goes with it.
+    pub(crate) fn keep_zimbra_trust(&mut self) {
+        for (account, (slot, before)) in std::mem::take(&mut self.fetching.zimbra_slots) {
+            let Some(after) = self.session.mailbox.account(account) else { continue };
+            if !crate::zimbra_mail::trust_is_its_own(&before, after) {
+                continue;
+            }
+            if let Ok(mut slot) = slot.lock()
+                && let Some((token, device)) = slot.take()
+            {
+                self.remember("trust", account, crate::zimbra_mail::trust_text(&token, &device).as_str());
+            }
+            self.fetching.zimbra_slots.insert(account, (slot, before));
         }
     }
 

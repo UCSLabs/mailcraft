@@ -130,8 +130,8 @@ impl MailApp {
         if self.unconfirmed {
             request.trusted.clear();
         }
+        let trust = self.zimbra_slot(account).unwrap_or_default();
         let Some(run) = self.services.zimbra.as_ref() else { return Err(tl!("This build can't connect to mail servers").to_string()) };
-        let trust: TrustSlot = Arc::default();
         let trusted = if code.is_some() { None } else { self.zimbra_trusted(account) };
         let job = ZimbraJob { request, secret: secret.clone(), code, trusted, trust: trust.clone(), cancel: self.services.sync_cancel.begin() };
         let pieces = run(job);

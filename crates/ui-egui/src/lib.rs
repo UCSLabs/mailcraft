@@ -4200,6 +4200,7 @@ impl MailApp {
             self.tokens.remove(&account);
             self.jmap_refused.remove(&account);
             self.zimbra_code_wanted.remove(&account);
+            self.fetching.zimbra_slots.remove(&account);
             self.ews_refused.remove(&account);
             self.ews_unreadable.remove(&account);
             self.ews_carried.remove(&account);

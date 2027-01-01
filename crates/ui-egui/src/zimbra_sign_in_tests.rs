@@ -298,38 +298,136 @@ fn a_trusted_device_token_a_fetch_brought_is_kept_for_its_own_sign_in() {
     let trust = crate::zimbra_mail::TrustSlot::default();
     *trust.lock().unwrap() = Some((Secret::new("rolled"), "dev".to_string()));
     let before = a.session.mailbox.account(id).unwrap().clone();
-    a.fetching.zimbra_slots.insert(SignInFor::Owner, (id, trust, before));
-    a.take_zimbra_trust(id, SignInFor::Owner);
+    a.fetching.zimbra_slots.insert(id, (trust, before));
+    a.keep_zimbra_trust();
     assert_eq!(store.get(&key).as_deref(), Some("rolled\ndev"));
     // A brought token is not kept under a sign-in named since.
     let trust = crate::zimbra_mail::TrustSlot::default();
     *trust.lock().unwrap() = Some((Secret::new("rolled2"), "dev".to_string()));
     let mut before = a.session.mailbox.account(id).unwrap().clone();
     before.zimbra.as_mut().unwrap().url = "https://elsewhere.example.org/".into();
-    a.fetching.zimbra_slots.insert(SignInFor::Owner, (id, trust, before));
-    a.take_zimbra_trust(id, SignInFor::Owner);
+    a.fetching.zimbra_slots.insert(id, (trust, before));
+    a.keep_zimbra_trust();
     assert_eq!(store.get(&key).as_deref(), Some("rolled\ndev"), "a rolled token landed under another server's name");
 }
 
-/// One account's fetches for the owner and in the background each keep the token their own
-/// sign-in brought: the first to end takes only its own slot.
+/// An agent's `command`, as the bridge sends it, and where its answer comes.
+fn agent(a: &mut MailApp, command: &str, params: serde_json::Value) -> (crate::control::Outcome, mpsc::Receiver<serde_json::Value>) {
+    let (request, answer) = crate::control::ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+    let request = request.from_agent(Vec::new());
+    (crate::agent_gate::screen(a, &request, &[]).unwrap(), answer)
+}
+
+/// A window with a Zimbra account whose Inbox holds `n` old messages of which only the headers
+/// and preview are here, signed in, and a fetch host that keeps every job for the test to answer.
+fn fetch_window(
+    store: &Store,
+    n: usize,
+) -> (MailApp, Id, Vec<Id>, Arc<Mutex<Vec<(crate::zimbra_mail::ZimbraFetchJob, mpsc::Sender<GraphFetchResult>)>>>) {
+    let (mut a, id) = app(store);
+    a.session.driver.set_auto_sync(false);
+    a.session.sync_progress.full_paused = true;
+    a.passwords.insert(id, "pw".into());
+    let inbox = a.session.mailbox.folder_of_kind(id, FolderKind::Inbox).unwrap();
+    let ids = (0..n)
+        .map(|k| {
+            let message = mailcraft_model::Message {
+                account: id,
+                folder: inbox,
+                subject: "Old".into(),
+                date: NOW - 400 * 86_400,
+                received: NOW - 400 * 86_400,
+                unfetched: true,
+                body: mailcraft_model::Body { text: "A preview".into(), html: None },
+                server: Some(mailcraft_model::sync::ServerMessage {
+                    id: format!("OLD{k}"),
+                    folder: "inbox".into(),
+                    size: 2_000,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            a.session.mailbox.add_message(message).unwrap()
+        })
+        .collect();
+    let jobs: Arc<Mutex<Vec<(crate::zimbra_mail::ZimbraFetchJob, mpsc::Sender<GraphFetchResult>)>>> = Default::default();
+    let kept = jobs.clone();
+    a.services.zimbra_fetch = Some(Box::new(move |job: crate::zimbra_mail::ZimbraFetchJob| {
+        let (tx, rx) = mpsc::channel();
+        kept.lock().unwrap().push((job, tx));
+        rx
+    }));
+    (a, id, ids, jobs)
+}
+
+/// Several reads by agents of one account under way at once share the account's slot: the first
+/// to end takes nothing of the other's, and a token a still-running fetch's sign-in brings after
+/// that is kept for it.
 #[test]
 fn each_fetch_keeps_the_trust_its_own_sign_in_brought() {
     let store = Store::default();
+    let (mut a, id, ids, jobs) = fetch_window(&store, 2);
+    let (first, _) = agent(&mut a, "mail.get", json!({"id": ids[0]}));
+    let (second, _) = agent(&mut a, "mail.get", json!({"id": ids[1]}));
+    assert!(matches!(first, crate::control::Outcome::Pending) && matches!(second, crate::control::Outcome::Pending));
+    let slot = {
+        let jobs = jobs.lock().unwrap();
+        let [(one, _), (two, _)] = jobs.as_slice() else { panic!("two fetches, not {}", jobs.len()) };
+        assert!(Arc::ptr_eq(&one.trust, &two.trust), "one shared slot for the account, whatever asks");
+        one.trust.clone()
+    };
+    // The first ends with nothing brought: the shared slot stays the second fetch's too.
+    let (job, tx) = jobs.lock().unwrap().remove(0);
+    let _ = tx.send(GraphFetchResult { account: job.request.account, email: job.request.email.clone(), ..Default::default() });
+    a.poll_agent_reads();
+    assert!(Arc::ptr_eq(&a.zimbra_slot(id).unwrap(), &slot), "the running fetch keeps its slot");
+    // Its sign-in brings a rolled token while it is still under way: it is kept for that sign-in.
+    *slot.lock().unwrap() = Some((Secret::new("rolled"), "dev".to_string()));
+    a.keep_zimbra_trust();
+    let key = MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap());
+    assert_eq!(store.get(&key).as_deref(), Some("rolled\ndev"));
+    assert_eq!(a.zimbra_trusted(id).map(|(t, d)| (t.as_str().to_string(), d)), Some(("rolled".to_string(), "dev".to_string())));
+}
+
+/// A token the shared slot has while its fetch is still under way is kept by the next frame —
+/// no answer needed first — and the fetch handed over after it goes with it.
+#[test]
+fn a_token_in_the_slot_is_kept_while_the_fetch_runs_and_goes_with_the_next() {
+    let store = Store::default();
+    let (mut a, id, ids, jobs) = fetch_window(&store, 2);
+    let (out, _) = agent(&mut a, "mail.get", json!({"id": ids[0]}));
+    assert!(matches!(out, crate::control::Outcome::Pending));
+    let slot = jobs.lock().unwrap()[0].0.trust.clone();
+    *slot.lock().unwrap() = Some((Secret::new("rolled"), "dev".to_string()));
+    a.drive_fetch();
+    let key = MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap());
+    assert_eq!(store.get(&key).as_deref(), Some("rolled\ndev"), "kept with the frame, not the fetch's end");
+    // The next fetch of the account goes with it.
+    let (out, _) = agent(&mut a, "mail.get", json!({"id": ids[1]}));
+    assert!(matches!(out, crate::control::Outcome::Pending));
+    let jobs = jobs.lock().unwrap();
+    let [_, (next, _)] = jobs.as_slice() else { panic!("a second fetch, not {}", jobs.len()) };
+    assert_eq!(next.trusted.as_ref().map(|(t, d)| (t.as_str().to_string(), d.clone())), Some(("rolled".to_string(), "dev".to_string())));
+}
+
+/// A slot is its sign-in's: one the account's sign-in left behind keeps nothing, and the next
+/// fetch gets a fresh one.
+#[test]
+fn a_slot_of_a_sign_in_the_account_left_keeps_nothing_and_is_replaced() {
+    let store = Store::default();
     let (mut a, id) = app(&store);
     let key = MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap());
+    let old = crate::zimbra_mail::TrustSlot::default();
+    *old.lock().unwrap() = Some((Secret::new("rolled"), "dev".to_string()));
     let before = a.session.mailbox.account(id).unwrap().clone();
-    // Both fetches under way, each with its slot: the owner's ends first, still empty.
-    a.fetching.zimbra_slots.insert(SignInFor::Owner, (id, crate::zimbra_mail::TrustSlot::default(), before.clone()));
-    let background = crate::zimbra_mail::TrustSlot::default();
-    a.fetching.zimbra_slots.insert(SignInFor::Background, (id, background.clone(), before));
-    a.take_zimbra_trust(id, SignInFor::Owner);
-    assert!(a.fetching.zimbra_slots.contains_key(&SignInFor::Background), "the other's slot stays");
-    assert!(store.get(&key).is_none());
-    // The background's sign-in had brought a rolled token: ending there keeps it.
-    *background.lock().unwrap() = Some((Secret::new("rolled"), "dev".to_string()));
-    a.take_zimbra_trust(id, SignInFor::Background);
-    assert_eq!(store.get(&key).as_deref(), Some("rolled\ndev"));
+    a.fetching.zimbra_slots.insert(id, (old.clone(), before));
+    // The account's sign-in named since: the old slot's token is nobody's.
+    a.session.mailbox.account_mut(id).unwrap().zimbra.as_mut().unwrap().url = "https://elsewhere.example.org/".into();
+    a.keep_zimbra_trust();
+    assert!(store.get(&key).is_none(), "nothing kept under a sign-in named since");
+    assert!(!a.fetching.zimbra_slots.contains_key(&id));
+    let fresh = a.zimbra_slot(id).unwrap();
+    assert!(!Arc::ptr_eq(&fresh, &old), "a fresh slot for the new sign-in");
 }
 
 /// The trust the sign-in brought is kept with the first piece, not only when the run is over:
@@ -453,3 +551,4 @@ fn a_run_keeps_the_problems_its_own_pieces_bring() {
     let lines = a.account_problem_lines(id);
     assert!(lines.iter().any(|line| line.contains("a first folder couldn't be read")), "{lines:?}");
 }
+
