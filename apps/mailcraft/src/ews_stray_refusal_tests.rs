@@ -825,8 +825,9 @@ fn a_hierarchy_root_acceptance_isolates_later_child_refusals() {
         (misbehaves.stray, misbehaves.stray_of) = (2, Some("pf-child"));
     }
     let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let known = Arc::<SignIns>::default();
     let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
-    transport.known = Arc::<SignIns>::default();
+    transport.known = known.clone();
     let asked = EwsDirectoryRequest {
         account: 1,
         email: "ada@example.org".into(),
@@ -847,7 +848,9 @@ fn a_hierarchy_root_acceptance_isolates_later_child_refusals() {
 
     let later = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
     let before = server.standin.state().requests.len();
-    let answer = transport.send(&later).unwrap();
+    let mut next_run = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+    next_run.known = known;
+    let answer = next_run.send(&later).unwrap();
     assert_eq!(answer.status(), 200, "the next account run was turned down by the child's retry state");
     assert!(server.standin.state().requests.len() > before, "the next account run never reached EWS");
 }
