@@ -730,7 +730,8 @@ pub struct Message {
     pub signature: Option<Box<KeptSignature>>,
     /// Where the original quoted in its text starts, for a draft and a message waiting to be sent
     /// (#2872): opened to be written again, a signature put in goes above that original. Read here
-    /// alone and dropped with [`Message::signature`]: written to no message, given to no server.
+    /// alone and dropped once it is sent ([`Message::forget_writing`]): written to no message, given to
+    /// no server.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub quoted_at: Option<Box<QuotedAt>>,
     /// Encrypt (#30 R16a), as the owner set it for this message: `None` while they haven't, and

@@ -328,7 +328,7 @@ pub(super) fn original_lines(text: &RichText) -> std::sync::Arc<[String]> {
 /// it with something in it to the last, as lines, which is all a draft in plain text has.
 fn quoted_at(c: &Compose) -> Option<Box<QuotedAt>> {
     let paragraphs = c.body.text().paragraphs();
-    let from = original_as_it_went_in(c).or_else(|| paragraphs.iter().position(|p| p.original)).filter(|_| c.quote.is_none())?;
+    let from = original_as_it_went_in(c).or_else(|| original_by_mark(c)).filter(|_| c.quote.is_none())?;
     let lines = lines_of(paragraphs);
     let mut quoted =
         lines.iter().enumerate().filter(|(_, (i, text))| *i >= from && !text.is_empty() && paragraphs.get(*i).is_some_and(|p| p.original));
@@ -357,7 +357,8 @@ fn mark_quoted(text: &mut RichText, at: &QuotedAt) {
         && !first.is_empty()
         && line_mark(first) == at.first
     {
-        let to = lines.get(at.line.saturating_add(at.below)).or(lines.last()).map_or(*from, |(i, _)| *i);
+        // (An end that isn't in the text says nothing of what stands there: it may be the owner's.)
+        let to = lines.get(at.line.saturating_add(at.below)).map_or(*from, |(i, _)| *i);
         text.mark_original(*from..=to);
     }
 }
@@ -373,13 +374,25 @@ fn original_as_it_went_in(c: &Compose) -> Option<usize> {
     paragraphs.windows(lines.len()).rposition(|w| same(w) && (!marked || w.first().is_some_and(|p| p.original)))
 }
 
+/// The paragraph the original quoted in the text starts at by its mark ([`Paragraph::original`]),
+/// whatever was changed in it. The owner's line above it keeps the mark once the two were joined and
+/// cut apart again, so the original's own first line is preferred, while it is still there: an
+/// original can quote a message that starts with the same line, so every such line must be.
+fn original_by_mark(c: &Compose) -> Option<usize> {
+    let marked = || c.body.text().paragraphs().iter().enumerate().filter(|(_, p)| p.original);
+    let first_line = c.original_lines.as_deref().and_then(|lines| lines.first().map(|first| (first, lines))).and_then(|(first, lines)| {
+        let at: Vec<usize> = marked().filter(|(_, p)| p.text() == *first).map(|(i, _)| i).collect();
+        at.first().copied().filter(|_| at.len() >= lines.iter().filter(|line| *line == first).count())
+    });
+    first_line.or_else(|| marked().next().map(|(i, _)| i))
+}
+
 /// Put `sig` in a message that has none because its account had none, where a message started
 /// with it has it: after the owner's text with a blank line above it, and in a reply or forward
 /// started with its original quoted in the text, above that original.
 fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> {
     let paragraphs = c.body.text().paragraphs();
-    // Where the original starts, by its mark ([`Paragraph::original`]).
-    let marked = paragraphs.iter().position(|p| p.original);
+    let marked = original_by_mark(c);
     let start_of = |i: usize| paragraphs.iter().take(i).map(|p| p.chars() + 1).sum::<usize>();
     // (Without a mark, as in a message being written that was stored before there was one:)
     // The opening line of the original quoted in the text, told by the From line under it: one
@@ -3353,6 +3366,8 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         let html = Compose { format: BodyFormat::Html, ..c.clone() };
         (m.body, m.attachments, _) = body_and_attachments(&html, &m.message_id, true);
         m.draft_plain = true;
+        // (The HTML has the signature's own marks. It has none of the original, whose place stays: the
+        // lines are the same, and it holds only where the line there is still the one it was.)
         m.signature = None;
     }
     // A reply or forward kept as a draft still knows its original, to be marked once it is sent.

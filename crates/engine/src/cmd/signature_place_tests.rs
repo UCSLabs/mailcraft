@@ -434,3 +434,67 @@ fn a_reopened_draft_with_words_below_the_original() {
         }
     }
 }
+
+/// The same with the original edited further down, which is then not the one that went in.
+#[test]
+fn a_heading_joined_and_cut_apart_above_an_edited_original() {
+    the_same_reopened(Some(HEADING), |s| {
+        run(s, "compose.type", json!({"text": "Hi"}));
+        let (from, heading) = (at(s, "Hi") + 2, at(s, HEADING));
+        run(s, "compose.delete", json!({"from": from, "to": heading}));
+        run(s, "compose.select", json!({"from": from}));
+        run(s, "compose.type", json!({"text": "\n"}));
+        let address = at(s, " <kit@example.org>");
+        run(s, "compose.delete", json!({"from": address, "to": address + " <kit@example.org>".len()}));
+    });
+}
+
+/// An original that quotes a message of its own: with its heading edited, the heading of the one
+/// further down isn't taken for its start.
+#[test]
+fn an_edited_heading_above_a_quoted_one() {
+    let (mut s, a, none, m) = session(true);
+    s.mailbox.message_mut(m).unwrap().body.text = format!("First line\n\n{HEADING}\nFrom: Cy <cy@example.org>\nLast line");
+    run(&mut s, "mail.reply", json!({"id": m}));
+    run(&mut s, "compose.set", json!({"account": none, "from": ""}));
+    let heading = at(&s, HEADING);
+    run(&mut s, "compose.delete", json!({"from": heading, "to": heading + "-----Original".len()}));
+    there_and_back(&mut s, a, none);
+    let text = body(&s);
+    let text = lines(&text);
+    assert_eq!(text[..2], [SIG, "Message-----"], "{text:?}");
+    assert!(text.contains(&HEADING), "{text:?}");
+}
+
+/// An end that isn't in the text marks nothing but the line that is known again.
+#[test]
+fn a_place_that_ends_beyond_the_text_leaves_the_owners_words_theirs() {
+    let (mut s, a, none, m) = session(true);
+    run(&mut s, "mail.reply", json!({"id": m}));
+    let end = at(&s, "Last line") + "Last line".len();
+    run(&mut s, "compose.select", json!({"from": end}));
+    run(&mut s, "compose.type", json!({"text": "\nPS mine"}));
+    let id = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    run(&mut s, "compose.close", json!({}));
+    s.mailbox.message_mut(id).unwrap().quoted_at.as_mut().unwrap().below = 1_000;
+    run(&mut s, "mail.editDraft", json!({"id": id}));
+    assert_eq!(marks(&s), 1);
+    let (from, to) = (at(&s, HEADING), at(&s, "PS mine"));
+    run(&mut s, "compose.delete", json!({"from": from, "to": to}));
+    there_and_back(&mut s, a, none);
+    assert_eq!(lines(&body(&s)), ["PS mine", SIG]);
+}
+
+/// A draft in plain text with a line drawn across is kept in HTML: its original is known again in it.
+#[test]
+fn a_plain_draft_kept_in_html_knows_its_original() {
+    the_same_reopened(Some(HEADING), |s| {
+        run(s, "compose.type", json!({"text": "Hi\n\n\nBye\n"}));
+        run(s, "compose.formatHtml", json!({}));
+        run(s, "edit.paste", json!({"html": "<p>Above</p><hr><p>Below</p>"}));
+        run(s, "compose.formatPlain", json!({}));
+        assert!(s.compose.as_ref().unwrap().body.text().has_rules());
+        let address = at(s, " <kit@example.org>");
+        run(s, "compose.delete", json!({"from": address, "to": address + " <kit@example.org>".len()}));
+    });
+}
