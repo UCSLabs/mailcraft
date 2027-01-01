@@ -157,7 +157,9 @@ pub(super) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &Touched
     if step.is_none() && held.is_none() {
         return;
     }
-    let deleted_there = |c: &Contact| !c.origin.id.is_empty() && !now.contact_changes.iter().any(|n| n.contact == c.id);
+    // (One that is here now, as the merge was undone, is there too.)
+    let deleted_there =
+        |c: &Contact| !c.origin.id.is_empty() && now.contact(c.id).is_none() && !now.contact_changes.iter().any(|n| n.contact == c.id);
     let mut hold = held.unwrap_or_default();
     if let Some(step) = step {
         hold.fields.extend(step.fields);

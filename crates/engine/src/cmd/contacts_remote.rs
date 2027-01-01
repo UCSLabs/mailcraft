@@ -329,6 +329,7 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
         let in_dav = |c: &Contact| mailbox.account(c.origin.account).is_some_and(mailcraft_model::Account::contacts_in_dav);
         if touched.contact_fields(*id).is_some() && now.contact(*id).is_none() && mailbox.contact(*id).is_some_and(in_dav) {
             keep(mailbox, *id);
+            unmerged.extend(merged);
             continue;
         }
         // In a folder that may only be read now, with nothing waiting for it (which would be
@@ -550,12 +551,17 @@ fn take_made(mailbox: &mut Mailbox, merged: &mut Merged, here: &Contact, theirs:
     let note = mailbox.contact_changes.iter().find(|c| c.contact == here.id);
     let note = note.filter(|c| c.unsure.as_deref().is_some_and(|u| u.sent.is_some()));
     if let Some((mut fields, there)) = note.map(|c| (c.stands(here, theirs).0, changed_on_both(c, here, theirs))) {
-        if !there.is_disjoint(&fields) {
+        let given_up: Vec<ContactField> = fields.intersection(&there).copied().collect();
+        if !given_up.is_empty() {
             kept_beside(mailbox, merged, here);
             fields.retain(|f| !there.contains(f));
         }
         if let Ok(c) = mailbox.contact_mut(here.id) {
             *c = ContactField::merged(here, theirs, &fields);
+        }
+        if here.merge_hold.as_deref().is_some_and(|hold| given_up.iter().any(|f| hold.fields.contains(f))) {
+            // (What the merge gave it doesn't go up: the contacts it came from stay.)
+            contacts_merge::copies_back(mailbox, here.id);
         }
     }
     settled(mailbox, here.id);

@@ -150,6 +150,37 @@ fn a_new_kept_contact_is_made_before_the_copies_go() {
     assert!(d.s.mailbox.contact_changes.is_empty());
 }
 
+/// The kept contact is new, the answer to its making is lost, and somebody changes there what the
+/// merge then changes here: the server's stands, so what was merged into it stays as it was.
+#[test]
+fn a_new_kept_contact_changed_there_before_its_answer_was_known_brings_the_copies_back() {
+    let mut d = people("merge-new-changed", &["Ben"]);
+    let kept = d.make();
+    assert_eq!(d.send(Wire::LostAnswer), [DavWriteKind::Create]);
+    merge(&mut d, "Cleo", &["Ben"]);
+    let (href, raw) = d.server.cards.iter().find(|(_, (_, raw))| raw.contains("FN:Cleo")).map(|(h, (_, raw))| (h.clone(), raw.clone())).unwrap();
+    d.server.put(&href, &raw.replace("END:VCARD", "EMAIL:cleo@example.org\r\nEND:VCARD"));
+    d.settle();
+    assert_eq!(emails(d.s.mailbox.contact(kept).unwrap()), ["cleo@example.org"]);
+    assert_eq!(d.count("Ben"), (1, 1));
+}
+
+/// Merged, undone, the kept contact deleted on the server, and done again: there is nothing to merge
+/// into any more, so the copy stays, here and there.
+#[test]
+fn a_merge_done_again_into_a_contact_deleted_meanwhile_leaves_the_copy() {
+    let mut d = people("merge-redo-gone", &["Ben"]);
+    merge(&mut d, "Ada", &["Ben"]);
+    d.undo();
+    d.server.cards.retain(|_, (_, raw)| raw.contains("uid-ben@"));
+    d.read_all();
+    assert_eq!((d.count("Ada"), d.count("Ben")), ((0, 0), (1, 1)));
+    d.s.run("edit.redo", &json!({})).unwrap();
+    assert!(d.s.mailbox.contact_changes.is_empty(), "{:?}", d.s.mailbox.contact_changes);
+    d.settle();
+    assert_eq!((d.count("Ada"), d.count("Ben")), ((0, 0), (1, 1)));
+}
+
 #[test]
 fn undo_and_redo_keep_the_deletions_waiting() {
     let mut d = people("merge-undo", &["Ben"]);
