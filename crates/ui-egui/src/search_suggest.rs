@@ -75,8 +75,13 @@ impl Suggesting {
 
     /// Whether the pointer is over the list.
     pub fn pointer_over(&self, ui: &Ui) -> bool {
+        Self::pointer_over_list(ui.ctx())
+    }
+
+    /// Whether the pointer is over the list, for whoever hasn't it at hand.
+    pub fn pointer_over_list(ctx: &egui::Context) -> bool {
         let list = egui::LayerId::new(egui::Order::Foreground, Self::list_id());
-        ui.ctx().pointer_hover_pos().and_then(|p| ui.ctx().layer_id_at(p)) == Some(list)
+        ctx.pointer_hover_pos().and_then(|p| ctx.layer_id_at(p)) == Some(list)
     }
 
     /// The keys meant for the list while it shows, taken before the box sees them; which item to

@@ -39,6 +39,12 @@ fn set_search(w: &mut Window, q: &str) {
     w.run_steps(3);
 }
 
+/// A click in the box, which is then as wide as it gets: its buttons show only then (#3733).
+fn use_the_box(w: &mut Window) {
+    click_at(w, "searchBox");
+    w.run_steps(30);
+}
+
 fn click_at(w: &mut Window, kind: &str) {
     let r = w.state().hit.rect(kind, 0).unwrap();
     testing::click(w, r.center(), PointerButton::Primary, 1);
@@ -47,6 +53,7 @@ fn click_at(w: &mut Window, kind: &str) {
 #[test]
 fn the_button_opens_and_closes_the_panel() {
     let mut w = window();
+    use_the_box(&mut w);
     click_at(&mut w, "advancedSearchButton");
     assert!(is_open(&w));
     assert!(w.state().hit.rect("advancedSearch", 0).is_some());
@@ -341,7 +348,7 @@ fn the_button_is_mails_alone() {
     let mut w = window();
     for (module, shown) in [("view.calendar", false), ("view.tasks", false), ("view.people", false), ("view.mail", true)] {
         w.state_mut().execute(module, json!({})).unwrap();
-        w.run_steps(3);
+        use_the_box(&mut w);
         assert_eq!(w.state().hit.rect("advancedSearchButton", 0).is_some(), shown, "{module}");
     }
     assert!(w.query_by_label(tl!("Advanced Search")).is_some(), "named for screen readers");

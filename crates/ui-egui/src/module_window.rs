@@ -277,7 +277,7 @@ pub(crate) fn contents(app: &mut MailApp, ui: &mut Ui, window: u64, module: &mut
                 egui::Panel::top("module-search").exact_size(SEARCH_ROW).frame(egui::Frame::NONE.fill(t.title_bar)).show(ui, |ui| {
                     let row = ui.max_rect();
                     let size = egui::vec2((row.width() - 24.0).clamp(0.0, 480.0), 28.0);
-                    crate::chrome::search_box(app, ui, egui::Rect::from_center_size(row.center(), size));
+                    crate::chrome::search_box(app, ui, egui::Rect::from_center_size(row.center(), size), true);
                 });
             }
             crate::ribbon::show_module(app, ui, window, shown, &TABS, &mut tab);

@@ -98,6 +98,8 @@ fn pill(ui: &mut Ui, app: &mut MailApp, h: f32, icon: &str, label: &str, words: 
 /// classic Outlook's, so that the list and the reading pane keep the height (#1158).
 pub const TITLE_BAR: f32 = 36.0;
 const SEARCH_BOX: f32 = 28.0;
+/// How wide the title row's search box is while nobody uses it (#3733).
+pub(crate) const SEARCH_REST: f32 = 300.0;
 const AVATAR: f32 = 26.0;
 /// The most a pill (Report a Problem, Copy Diagnostics) stands in the row.
 const PILL: f32 = 24.0;
@@ -121,8 +123,9 @@ pub const MAC_CONTENT_LEFT: f32 = MAC_LIGHTS_LEFT + 2.0 * MAC_LIGHT_PITCH + MAC_
 /// have a search of their own (#366); Escape clears it. In mail, a list under it offers what the
 /// word being typed may be (#308; `search_suggest`), and Escape closes that first; and the button
 /// at its right opens Advanced Search under it (#329), which Escape closes before it clears
-/// anything (`advanced_search::escape`).
-pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
+/// anything (`advanced_search::escape`). At rest (not `wide`, #3733) it has neither that button nor
+/// the scope, only a short hint.
+pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect, wide: bool) {
     let t = Tokens::get(ui.ctx());
     let id = search_box_id();
     let focused = ui.memory(|m| m.has_focus(id));
@@ -164,16 +167,19 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     // A dialog over the window takes the keys, Escape first.
     let free = crate::keys::takes_commands(app);
     // The scope menu is about mail folders, so People (which searches contacts) goes without it.
-    let scope_w = if mail_search { scope_width(ui, rect.width()) } else { 0.0 };
+    let scope_w = if mail_search && wide { scope_width(ui, rect.width()) } else { 0.0 };
     // Advanced Search's button, at the right of the text as in Outlook: Mail's alone.
     let in_mail = app.session.view.module == Module::Mail;
-    let advanced_w = if in_mail { 28.0 } else { 0.0 };
+    let advanced_shown = in_mail && wide;
+    let advanced_w = if advanced_shown { 28.0 } else { 0.0 };
     let edit_rect = Rect::from_min_max(pos2(rect.min.x + 28.0, rect.min.y + 1.0), pos2(rect.max.x - scope_w - advanced_w - 4.0, rect.max.y - 1.0));
     app.hit.add("searchBox", 0, rect);
     let advanced = Rect::from_center_size(pos2(rect.max.x - scope_w - advanced_w / 2.0 - 2.0, rect.center().y), vec2(24.0, 22.0));
-    if in_mail {
+    let mut held = Held::default();
+    if advanced_shown {
         let aresp = ui.interact(advanced, ui.scope_id().with("advanced_search_button"), Sense::click());
         aresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Advanced Search")));
+        held.buttons[0] = Some(aresp.id);
         let aresp = aresp.on_hover_text(tl!("Advanced Search"));
         app.hit.add("advancedSearchButton", 0, advanced);
         let open = app.advanced_search.is_some();
@@ -193,6 +199,7 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
         Module::People => tl!("Search people"),
         // Calendar and Tasks have no search of their own yet: what is typed looks in the mail.
         Module::Calendar | Module::Tasks => tl!("Search mail"),
+        Module::Mail if !wide => tl!("Search mail"),
         Module::Mail => tl!("Search mail (try from:, has:attachment, is:unread)"),
     };
     // The tabs' size in the tall box of the title row; the small one in the macOS title bar.
@@ -308,7 +315,9 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     if in_mail {
         crate::advanced_search::show(app, ui.ctx(), rect, advanced);
     }
-    if !mail_search {
+    held.rect = Some(rect);
+    if !mail_search || !wide {
+        held.store(ui.ctx());
         return;
     }
     // Scope: this folder, it and its subfolders, its mailbox, or every mailbox (#493).
@@ -317,6 +326,9 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let now = app.session.view.scope;
     let label = scopes.iter().find(|(scope, ..)| *scope == now).map_or(tl!("Current Folder"), |(_, name, _)| *name);
     let sresp = ui.interact(scope_rect, ui.scope_id().with("search_scope"), Sense::click());
+    held.buttons[1] = Some(sresp.id);
+    held.menu = Some(egui::Popup::default_response_id(&sresp));
+    held.store(ui.ctx());
     if sresp.hovered() {
         ui.painter().rect_filled(scope_rect, 4.0, t.hover);
     }
@@ -331,6 +343,8 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
             if ui.selectable_label(scope == now, name).clicked() {
                 let query = app.session.view.search.clone();
                 let _ = app.execute("view.search", json!({"query": query, "scope": code}));
+                // Chosen before a word is typed: the words come next.
+                app.search_focus |= app.search_text.is_empty();
                 ui.close();
             }
         }
@@ -364,6 +378,47 @@ pub(crate) fn scopes() -> [(Scope, &'static str, &'static str); 4] {
 /// `view.search`'s code for `scope`.
 pub(crate) fn scope_code(scope: Scope) -> &'static str {
     scopes().into_iter().find(|(s, ..)| *s == scope).map_or("folder", |(_, _, code)| code)
+}
+
+/// What keeps the title row's search box wide besides its text and the keyboard in it (#3733): its
+/// two buttons, the scope's menu, and where the box was last drawn.
+#[derive(Clone, Copy, Default)]
+struct Held {
+    buttons: [Option<egui::Id>; 2],
+    menu: Option<egui::Id>,
+    rect: Option<Rect>,
+}
+
+impl Held {
+    fn slot() -> egui::Id {
+        search_box_id().with("held")
+    }
+
+    fn store(self, ctx: &egui::Context) {
+        ctx.data_mut(|d| d.insert_temp(Self::slot(), self));
+    }
+}
+
+/// Whether the title row's search box is in use, and so as wide as it gets (#3733): it has the
+/// keyboard (or is about to), or one of its buttons has; it holds a search; its menu or Advanced
+/// Search is open; or the pointer pressed on it hasn't done its click yet.
+fn search_in_use(app: &MailApp, ctx: &egui::Context) -> bool {
+    let truth = if app.session.view.module == Module::People { &app.session.view.people_search } else { &app.session.view.search };
+    if app.search_focus || app.advanced_search.is_some() || !app.search_text.is_empty() || !truth.is_empty() {
+        return true;
+    }
+    let held = ctx.data(|d| d.get_temp::<Held>(Held::slot())).unwrap_or_default();
+    let focus = ctx.memory(|m| m.focused());
+    let pressed = || {
+        ctx.input(|i| {
+            let on_it = i.pointer.press_origin().or(i.pointer.interact_pos()).is_some_and(|at| held.rect.is_some_and(|r| r.contains(at)));
+            on_it && (i.pointer.any_down() || i.pointer.any_released())
+        })
+    };
+    focus.is_some_and(|id| id == search_box_id() || held.buttons.contains(&Some(id)))
+        || held.menu.is_some_and(|menu| egui::Popup::is_id_open(ctx, menu))
+        || pressed()
+        || crate::search_suggest::Suggesting::pointer_over_list(ctx)
 }
 
 /// The search box's own keys: the arrows, and Tab while the list under it shows. Escape is always
@@ -462,13 +517,17 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                     right_start = ui.min_rect().min.x;
                 });
             });
-            // The search box, centred, as wide as the space allows.
+            // The search box, centred: small at rest, and as wide as the space allows while it is in
+            // use (#3733). Everything beside it stays where it is.
             let room = (right_start - qat_end - SEARCH_SIDES).max(0.0);
             let w = room.min(520.0);
             app.search_box_shown = w >= SEARCH_LEAST;
             if app.search_box_shown {
                 let cx = full.center().x.clamp(qat_end + 20.0 + w / 2.0, (right_start - 20.0 - w / 2.0).max(qat_end + 20.0 + w / 2.0));
-                search_box(app, ui, Rect::from_center_size(pos2(cx, full.center().y), vec2(w, search_h)));
+                let wide = search_in_use(app, ui.ctx());
+                let grown = ui.ctx().animate_bool(search_box_id().with("wide"), wide);
+                let w = egui::lerp(w.min(SEARCH_REST)..=w, grown);
+                search_box(app, ui, Rect::from_center_size(pos2(cx, full.center().y), vec2(w, search_h)), wide);
             }
         });
 }
@@ -936,6 +995,9 @@ fn title_icon(ctx: &egui::Context) -> Option<egui::TextureHandle> {
 #[cfg(test)]
 #[path = "search_box_tests.rs"]
 mod search_box_tests;
+#[cfg(test)]
+#[path = "search_rest_tests.rs"]
+mod search_rest_tests;
 #[cfg(test)]
 #[path = "title_bar_tests.rs"]
 mod title_bar_tests;
