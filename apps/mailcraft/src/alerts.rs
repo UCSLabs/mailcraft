@@ -30,7 +30,8 @@
 //!
 //! Nothing of what an alert says is logged. No sound of our own: the system's default, which the
 //! owner controls in the system's settings (on Linux and the BSDs, the desktop's sound theme's
-//! for new mail and for an alarm, named in the alert, since some desktops play none unnamed).
+//! for new mail and for an alarm, named in the alert, since some desktops play none unnamed; on
+//! Windows the sound the owner gave new mail or a reminder there, #3467).
 
 use std::sync::mpsc::{Receiver, SyncSender};
 
@@ -369,6 +370,22 @@ mod alert_hints_tests;
 #[path = "alerts_tests.rs"]
 mod alerts_tests;
 
+/// The sound of Windows an alert of `kind` plays: the owner chooses the file for each of these in
+/// the system's sound settings (#3467).
+#[cfg(any(target_os = "windows", test))]
+fn windows_sound(kind: mailcraft_ui_egui::alerts::AlertKind) -> &'static str {
+    use mailcraft_ui_egui::alerts::AlertKind;
+    match kind {
+        AlertKind::Mail => "ms-winsoundevent:Notification.Mail",
+        AlertKind::Reminder => "ms-winsoundevent:Notification.Reminder",
+        AlertKind::Outbox => "ms-winsoundevent:Notification.Default",
+    }
+}
+
+#[cfg(test)]
+#[path = "alerts_sound_tests.rs"]
+mod sound_tests;
+
 #[cfg(target_os = "windows")]
 mod toasts {
     use std::collections::VecDeque;
@@ -422,6 +439,9 @@ mod toasts {
                 let node = xml.CreateTextNode(&HSTRING::from(text))?;
                 lines.GetAt(at)?.AppendChild(&node)?;
             }
+            let audio = xml.CreateElement(&HSTRING::from("audio"))?;
+            audio.SetAttribute(&HSTRING::from("src"), &HSTRING::from(super::windows_sound(alert.kind)))?;
+            xml.DocumentElement()?.AppendChild(&audio)?;
             let toast = ToastNotification::CreateToastNotification(&xml)?;
             let (clicks, key) = (self.clicks.clone(), alert.key);
             toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
