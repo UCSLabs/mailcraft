@@ -30876,8 +30876,9 @@ msgstr "ამ ჩანაწერზე სხვა არავინაა
 
 #. what a command says
 #: crates/engine/src/session/reader.rs
+#, fuzzy
 msgid "nobody waits for this any more; nothing was written"
-msgstr ""
+msgstr "ამას აღარავინ ელოდება; არაფერი ჩაწერილა"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs

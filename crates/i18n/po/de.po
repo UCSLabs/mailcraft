@@ -29500,8 +29500,9 @@ msgstr "niemand sonst ist zu diesem Termin eingeladen"
 
 #. what a command says
 #: crates/engine/src/session/reader.rs
+#, fuzzy
 msgid "nobody waits for this any more; nothing was written"
-msgstr ""
+msgstr "darauf wartet niemand mehr; es wurde nichts geschrieben"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs

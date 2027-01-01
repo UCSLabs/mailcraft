@@ -30800,8 +30800,9 @@ msgstr "この予定には、他に招待されている人はいません"
 
 #. what a command says
 #: crates/engine/src/session/reader.rs
+#, fuzzy
 msgid "nobody waits for this any more; nothing was written"
-msgstr ""
+msgstr "これを待っている相手がもういないため、何も書き込まれませんでした"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs

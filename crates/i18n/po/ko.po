@@ -30807,8 +30807,9 @@ msgstr "이 약속에 다른 누구도 초대되지 않았습니다"
 
 #. what a command says
 #: crates/engine/src/session/reader.rs
+#, fuzzy
 msgid "nobody waits for this any more; nothing was written"
-msgstr ""
+msgstr "더 이상 이것을 기다리는 쪽이 없어 아무것도 기록하지 않았습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs

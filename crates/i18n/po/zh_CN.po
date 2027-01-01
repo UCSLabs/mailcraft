@@ -30795,8 +30795,9 @@ msgstr "没有邀请其他人参加此约会"
 
 #. what a command says
 #: crates/engine/src/session/reader.rs
+#, fuzzy
 msgid "nobody waits for this any more; nothing was written"
-msgstr ""
+msgstr "已经没有人在等待此操作；未写入任何内容"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs

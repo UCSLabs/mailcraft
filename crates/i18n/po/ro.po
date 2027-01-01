@@ -30941,8 +30941,9 @@ msgstr "nimeni altcineva nu este invitat la această programare"
 
 #. what a command says
 #: crates/engine/src/session/reader.rs
+#, fuzzy
 msgid "nobody waits for this any more; nothing was written"
-msgstr ""
+msgstr "nimeni nu mai așteaptă acest lucru; nu s-a scris nimic"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs

@@ -30220,8 +30220,9 @@ msgstr "er is niemand anders uitgenodigd voor deze afspraak"
 
 #. what a command says
 #: crates/engine/src/session/reader.rs
+#, fuzzy
 msgid "nobody waits for this any more; nothing was written"
-msgstr ""
+msgstr "niemand wacht hier nog op; er is niets weggeschreven"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs

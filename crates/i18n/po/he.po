@@ -30876,8 +30876,9 @@ msgstr "איש נוסף אינו מוזמן לפעילות זו"
 
 #. what a command says
 #: crates/engine/src/session/reader.rs
+#, fuzzy
 msgid "nobody waits for this any more; nothing was written"
-msgstr ""
+msgstr "איש אינו ממתין לזה עוד; דבר לא נכתב"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs

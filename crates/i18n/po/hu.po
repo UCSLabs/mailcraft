@@ -30836,8 +30836,9 @@ msgstr "Senki más nem lesz meghívva erre a találkozóra."
 
 #. what a command says
 #: crates/engine/src/session/reader.rs
+#, fuzzy
 msgid "nobody waits for this any more; nothing was written"
-msgstr ""
+msgstr "erre már senki sem vár; semmi sem lett kiírva"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs

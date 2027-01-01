@@ -31019,8 +31019,9 @@ msgstr "na ta sestanek ni povabljen nihče drug"
 
 #. what a command says
 #: crates/engine/src/session/reader.rs
+#, fuzzy
 msgid "nobody waits for this any more; nothing was written"
-msgstr ""
+msgstr "na to nihče več ne čaka; nič ni bilo zapisano"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs

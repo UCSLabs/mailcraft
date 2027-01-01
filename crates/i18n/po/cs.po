@@ -30946,8 +30946,9 @@ msgstr "na tuto událost není pozván nikdo další"
 
 #. what a command says
 #: crates/engine/src/session/reader.rs
+#, fuzzy
 msgid "nobody waits for this any more; nothing was written"
-msgstr ""
+msgstr "na toto už nikdo nečeká; nic nebylo zapsáno"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs

@@ -30874,8 +30874,9 @@ msgstr "tähän tapaamiseen ei ole kutsuttu ketään muuta"
 
 #. what a command says
 #: crates/engine/src/session/reader.rs
+#, fuzzy
 msgid "nobody waits for this any more; nothing was written"
-msgstr ""
+msgstr "kukaan ei enää odota tätä; mitään ei kirjoitettu"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
