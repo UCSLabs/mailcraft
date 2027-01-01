@@ -254,6 +254,9 @@ pub(crate) struct Css {
     /// that holds nothing (`blocks.rs`); nothing else is sized by them.
     pub width: Option<f32>,
     pub height: Option<f32>,
+    /// The width, or the height, is a share of what the element is in, which is no number of pixels.
+    pub width_shared: bool,
+    pub height_shared: bool,
     /// The `width` a table or cell asks for, like its `width` attribute ([`Length`], clamped).
     pub layout_width: Option<Length>,
     /// A `max-width` other than zero, clamped the same way.
@@ -268,6 +271,10 @@ pub(crate) struct Css {
     pub on_line: bool,
     /// Whether `top` and `bottom` move the element from there, which isn't followed.
     pub moved: [bool; 2],
+    /// Whether `position` lets `left` and `top` move it, and whether each names a place far off
+    /// the page: for telling a tracking picture; nothing is moved by them.
+    pub positioned: bool,
+    pub far: [bool; 2],
     /// `display: inline-block`.
     pub inline_block: bool,
     /// `display: table`: a box as wide as what is in it on anything but a `<table>`, whose display
@@ -284,6 +291,11 @@ pub(crate) struct Css {
 }
 
 impl Css {
+    /// Whether the element says that it is far off the page itself.
+    pub fn off_page(&self) -> bool {
+        self.positioned && self.far.contains(&true)
+    }
+
     /// Read a `style` attribute. Unknown properties, unreadable values and everything past the
     /// caps are ignored; a later declaration of a property replaces an earlier one.
     pub fn parse(style: &str) -> Css {
@@ -417,12 +429,19 @@ impl Css {
                     }
                 }
                 "height" => {
-                    css.height = length_px(value).or(css.height);
+                    // (What is said last counts: a share takes the place of pixels said before it.)
+                    let (px, shared) = (length_px(value), is_share(value));
+                    if px.is_some() || shared || value == "auto" {
+                        (css.height, css.height_shared) = (px, shared);
+                    }
                     height_zero = is_zero(value) == Some(true);
                 }
                 "width" => {
-                    css.width = length_px(value).or(css.width);
-                    css.layout_width = css_length(value).or(css.layout_width);
+                    let (px, shared) = (length_px(value), is_share(value));
+                    if px.is_some() || shared || value == "auto" {
+                        (css.width, css.width_shared) = (px, shared);
+                    }
+                    css.layout_width = if value == "auto" { None } else { css_length(value).or(css.layout_width) };
                     width_zero = is_zero(value) == Some(true);
                 }
                 "margin" => {
@@ -541,7 +560,12 @@ impl Css {
                         (css.rise, css.on_line) = (rise, rise.is_none());
                     }
                 }
-                "top" => css.moved[0] = !matches!(value.trim(), "auto" | "0" | "0px"),
+                "top" => {
+                    css.moved[0] = !matches!(value.trim(), "auto" | "0" | "0px");
+                    css.far[1] = length_px(value).is_some_and(|px| px <= FAR_PX);
+                }
+                "left" => css.far[0] = length_px(value).is_some_and(|px| px <= FAR_PX),
+                "position" => css.positioned = matches!(value.trim(), "absolute" | "fixed" | "relative"),
                 "bottom" => css.moved[1] = !matches!(value.trim(), "auto" | "0" | "0px"),
                 "border-spacing" => css.spacing = tokens(value).next().and_then(spacing).or(css.spacing),
                 "mso-list" => {
@@ -960,6 +984,14 @@ pub(crate) fn dimension(value: &str) -> Option<(f32, &str)> {
     let n = number(value.get(..split)?)?;
     Some((n, value.get(split..)?.trim()))
 }
+
+/// Whether a size is a percentage (a negative one is no size).
+pub(crate) fn is_share(value: &str) -> bool {
+    matches!(dimension(value), Some((n, "%")) if n >= 0.0)
+}
+
+/// What is this far to the left of its place, or above it, is not on the page.
+const FAR_PX: f32 = -1000.0;
 
 /// A length in absolute units, in CSS pixels. Relative lengths (`em`, `%`) give nothing.
 pub(crate) fn length_px(value: &str) -> Option<f32> {
@@ -1529,6 +1561,8 @@ mod tests {
         for none in ["0", "0px", "-5px", "-1%", "0.2px", "auto", "12em", "calc(1px + 2px)", "px", "1e9px", "abc"] {
             assert_eq!(w(none), None, "{none}");
         }
+        // What is said last counts, `auto` too.
+        assert_eq!((w("600px;width:auto"), w("auto;width:600px"), w("600px;width:abc")), (None, Some(Length::Px(600)), Some(Length::Px(600))));
         let m = |v: &str| Css::parse(&format!("max-width:{v}"));
         assert_eq!(m("600px").max_width, Some(Length::Px(600)));
         assert!(!m("600px").hidden);
@@ -1559,7 +1593,8 @@ mod tests {
              content:'x'; behavior:url(x.htc); min-width:50%; z-index:9; \
              transform:scale(9); animation:spin 1s; letter-spacing:4em; text-transform:uppercase",
         );
-        assert_eq!(css, Css::default());
+        // (A place off the page only tells a tracking picture, #1559.)
+        assert_eq!(css, Css { positioned: true, far: [true, false], ..Css::default() });
     }
 
     #[test]

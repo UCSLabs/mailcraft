@@ -273,25 +273,41 @@ pub fn links(blocks: &[Block]) -> Vec<(String, String)> {
 
 /// The links of `html` in every look its style sheets give it (AU3-14): a pane of each width and
 /// theme its `@media` rules tell apart ([`mailcraft_html::media_envs`]), each link once, at most
-/// [`sender_warnings::MAX_LINKS`]. A deceptive link that only a narrow pane or a dark window shows
+/// [`sender_warnings::MAX_LINKS`], and as many more that are there only with the tracking pictures
+/// loaded. A deceptive link that only a narrow pane or a dark window shows
 /// is judged as one the default look shows. With them comes whether every look was looked at:
 /// not when the message has more than are tried.
 pub fn links_in_every_look(html: &str) -> (Vec<(String, String)>, bool) {
     let lists = mailcraft_html::media_lists(html);
-    let mut out: Vec<(String, String)> = Vec::new();
-    let mut seen: HashSet<(String, String)> = HashSet::new();
     let (envs, every) = mailcraft_html::media_envs(&lists);
+    let (mut plain, mut loaded) = (Vec::new(), Vec::new());
     for env in envs {
-        for link in links(&mailcraft_html::parse_in(html, &env).blocks) {
-            if out.len() >= sender_warnings::MAX_LINKS {
-                return (out, every);
-            }
+        let mut looks = mailcraft_html::parse_with_and_without_trackers(html, &env).into_iter().map(|blocks| links(&blocks));
+        plain.extend(looks.next());
+        loaded.extend(looks);
+    }
+    // (Each has its own room: many links of one kind leave no deceptive one of the other unjudged.)
+    let mut seen = HashSet::new();
+    let mut out = in_turn(plain, &mut seen);
+    out.extend(in_turn(loaded, &mut seen));
+    (out, every)
+}
+
+/// The links of `looks` that weren't `seen`, one of each look in turn, so that the many of one
+/// look leave none of another out; at most [`sender_warnings::MAX_LINKS`].
+fn in_turn(looks: Vec<Vec<(String, String)>>, seen: &mut HashSet<(String, String)>) -> Vec<(String, String)> {
+    let mut looks: Vec<_> = looks.into_iter().map(Vec::into_iter).collect();
+    let mut out = Vec::new();
+    while !looks.is_empty() {
+        looks.retain_mut(|links| {
+            let Some(link) = links.next().filter(|_| out.len() < sender_warnings::MAX_LINKS) else { return false };
             if seen.insert(link.clone()) {
                 out.push(link);
             }
-        }
+            true
+        });
     }
-    (out, every)
+    out
 }
 
 fn gather(blocks: &[Block], out: &mut Vec<(String, String)>, depth: usize) {

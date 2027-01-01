@@ -47,6 +47,7 @@ mod shown;
 mod style;
 mod text;
 mod tokenizer;
+mod trackers;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -56,7 +57,7 @@ pub use bg::{BgOffset, BgPicture, BgRepeat, BgSize, MAX_BG_OFFSET_PX, MAX_BG_SIZ
 pub use bidi::{MAX_LTR_RUNS, has_right_to_left, ltr_runs};
 pub use blocks::{
     InPlace, MAX_HIDDEN_TEXT, Read, parse, parse_in, parse_text, parse_text_in_place, parse_text_own, parse_text_with_tables,
-    parse_text_with_tables_in_place,
+    parse_text_with_tables_in_place, parse_with_and_without_trackers,
 };
 pub use copied::{COPIED_CELL_MARK, CopiedCells, copied_cells};
 pub use data::{MAX_DATA_PICTURE_BYTES, MAX_DATA_PICTURES, MAX_DATA_PICTURES_BYTES, Picture, looks_like_svg};
@@ -65,6 +66,7 @@ pub use found::{MAX_FOUND_LINKS, link_addresses};
 pub use grid::{Grid, Place, grid};
 pub use imgs::{ImgTag, TextImg, img_tags, text_imgs};
 pub use media::{Env, MAX_ENVS as MAX_MEDIA_ENVS, envs as media_envs, verdicts as media_verdicts};
+pub use trackers::is_tracker;
 
 /// The media lists of a message's style sheets and `<style media>` attributes, each once, in the
 /// order they are met (inside `@media` too, to its depth): what its look can change with. A

@@ -9,7 +9,9 @@
 //! pictures from" its sender or from everybody at its sender's domain (remembered in the
 //! settings), the switch in File › Options that downloads them for mail from the owner's contacts
 //! (#891), or the one that downloads them for all mail (both off unless the owner turns them on).
-//! The last four do not hold for what is in Junk E-mail (or under it). A remembered sender or
+//! The last four do not hold for what is in Junk E-mail (or under it). None of them reaches the
+//! pictures that only tell the sender that the message was opened (#1559): those come when the
+//! owner says so for that message ([`trackers_line`]). A remembered sender or
 //! domain, and a contact, holds only for a message the receiving server vouches for
 //! ([`vouched`]): a `From:` line is anybody's to write, a contact's address too.
 //!
@@ -179,6 +181,8 @@ pub struct Progress {
 pub struct RemotePictures {
     /// Messages the owner said "Download pictures" for.
     asked: VecDeque<Mark>,
+    /// Those among them the owner said to load the tracking pictures of too.
+    asked_trackers: VecDeque<Mark>,
     /// Addresses that messages on screen are waiting for. Gathered while they are laid out and
     /// taken up at the next frame: what is no longer on screen is no longer asked for. With
     /// whether it was an opened Encrypted message's (#2413).
@@ -622,7 +626,7 @@ fn plain_possible(app: &MailApp, m: &Message) -> bool {
 /// `m` is on screen and may show its pictures: note which of them are still to come, so that
 /// they are asked for, and say how they are coming along.
 pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> Progress {
-    let mut progress = Progress { total: doc.remote.len().saturating_add(doc.remote_left_out), left_out: doc.remote_left_out, ..Progress::default() };
+    let mut progress = Progress { total: doc.remote_shown.saturating_add(doc.remote_left_out), left_out: doc.remote_left_out, ..Progress::default() };
     if doc.remote.is_empty() {
         return progress;
     }
@@ -660,7 +664,10 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
     }
     let state = &mut app.remote_pictures;
     let out = state.spent(m.id).out();
-    for url in &doc.remote {
+    // What isn't shown is asked for with the others, and nothing is said of how it goes.
+    let mut unseen = Progress::default();
+    for (at, url) in doc.remote.iter().enumerate() {
+        let progress = if at < doc.remote_shown { &mut progress } else { &mut unseen };
         match pictures.remote(url, frame) {
             Some(Remote::Ready(_)) => progress.ready += 1,
             Some(Remote::Failed(_)) => {
@@ -677,7 +684,7 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
             }
         }
     }
-    if progress.waiting > 0 {
+    if progress.waiting + unseen.waiting > 0 {
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }
     progress
@@ -688,6 +695,12 @@ fn short(text: &str, max: usize) -> String {
     if text.chars().count() > max { text.chars().take(max.saturating_sub(1)).chain(['…']).collect() } else { text.to_string() }
 }
 
+/// Whether `m`'s tracking pictures are loaded with the others where it is read: the owner said so
+/// for this message (#1559). Never in the original under a reply.
+pub(super) fn loads_trackers(app: &MailApp, m: &Message, place: Place) -> bool {
+    place.is_read() && app.remote_pictures.asked_trackers.contains(&mark(m))
+}
+
 /// The strip a notice above a message is drawn in: a wash of `hue` over whatever the header is
 /// painted on, with an edge of it, in light and dark alike.
 pub(crate) fn notice(hue: Color32, t: &Tokens) -> egui::Frame {
@@ -695,12 +708,43 @@ pub(crate) fn notice(hue: Color32, t: &Tokens) -> egui::Frame {
     egui::Frame::NONE.fill(wash).stroke(Stroke::new(1.0, edge)).corner_radius(4.0).inner_margin(egui::Margin { left: 8, right: 8, top: 4, bottom: 4 })
 }
 
+/// The bar above a message whose pictures may come but for those that are there to tell the sender
+/// that it was opened: how many there are, and the way to load them all the same (#1559).
+pub fn trackers_line(app: &mut MailApp, ui: &mut Ui, m: &Message, doc: &Doc, access: Access, place: Place, t: &Tokens) {
+    if doc.trackers == 0 || access != Access::Allowed {
+        return;
+    }
+    let lead = tln!(doc.trackers, "{n} tracking picture blocked.", "{n} tracking pictures blocked.");
+    notice(t.blue, t).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 2.0);
+            let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+            icons::paint(ui.painter(), r.shrink(1.0), "shield", t.text, t.blue);
+            ui.add(egui::Label::new(egui::RichText::new(lead).font(semibold(11.5)).color(t.text)).wrap());
+            let why = tl!("Such a picture only tells the sender that you opened the message.");
+            ui.add(egui::Label::new(egui::RichText::new(why).font(regular(11.5)).color(t.text_dim)).wrap());
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            let load = ui
+                .add(egui::Link::new(egui::RichText::new(tl!("Load anyway")).font(semibold(11.5))))
+                .on_hover_text(tl!("Download these too, for this message only. Whoever sent it can then tell that you opened it."));
+            if place == Place::Pane {
+                app.hit.add("loadTrackers", m.id, load.rect);
+            }
+            // (Not for a click the control channel injected, on an opened message: its server could tell.)
+            if load.clicked() && !(app.session.decrypted_authenticated(m.id).is_some() && app.driven) {
+                let _ = app.run("ui.downloadPictures", json!({"message": m.id, "trackers": true}));
+            }
+        });
+    });
+}
+
 /// The bar above a message that has pictures on the web: that they are not shown and what the
 /// owner can do about it, how downloading them is going, or how many could not be had. One
 /// glance says which: a tinted strip the width of the header, a mark, a few words in bold, the
 /// rest after them.
 pub fn line(app: &mut MailApp, ui: &mut Ui, m: &Message, doc: &Doc, access: Access, progress: Progress, place: Place, t: &Tokens) {
-    if doc.remote.is_empty() {
+    if doc.remote_shown == 0 {
         return;
     }
     let missing = progress.failed + progress.left_out;
@@ -1042,12 +1086,15 @@ fn download(app: &mut MailApp, p: &Value) -> Result<Value, String> {
         return Err(tl!("This message was encrypted in a way that can't tell whether it was changed: its pictures are never downloaded").to_string());
     }
     let mark = mark(&m);
-    let asked = &mut app.remote_pictures.asked;
-    if !asked.contains(&mark) {
-        if asked.len() >= MAX_ASKED {
-            asked.pop_front();
+    let trackers = p.get("trackers").and_then(Value::as_bool).unwrap_or(false);
+    let RemotePictures { asked, asked_trackers, .. } = &mut app.remote_pictures;
+    for asked in [Some(asked), trackers.then_some(asked_trackers)].into_iter().flatten() {
+        if !asked.contains(&mark) {
+            if asked.len() >= MAX_ASKED {
+                asked.pop_front();
+            }
+            asked.push_back(mark);
         }
-        asked.push_back(mark);
     }
     Ok(json!({"message": m.id}))
 }
