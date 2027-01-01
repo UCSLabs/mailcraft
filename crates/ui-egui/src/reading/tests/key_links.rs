@@ -163,6 +163,19 @@ fn a_link_in_two_pieces_of_a_long_paragraph_is_one_stop() {
     assert_eq!(harness.query_all_by_role(egui::Role::Link).filter(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("word"))).count(), 1);
 }
 
+/// And it is named as a whole, though the paragraph is cut after its first word.
+#[test]
+fn a_link_cut_in_two_is_named_as_a_whole() {
+    let mut m = web_message(0, "offers@shop.example", "Offer", &[]);
+    let before = format!("{}x ", "word ".repeat(799));
+    assert_eq!(before.len(), 3_997);
+    m.body.html = Some(format!("<p>{before}<a href=\"{CLEAN}\">See the whole offer</a>, {}</p>", "word ".repeat(300)));
+    let (app, ids) = app_with(vec![m]);
+    let mut harness = window(app, (1280.0, 800.0));
+    select(&mut harness, ids[0]);
+    assert!(harness.query_by_role_and_label(egui::Role::Link, "See the whole offer").is_some());
+}
+
 /// In a message's own window Enter opens the link too.
 #[test]
 fn enter_opens_a_link_in_a_messages_own_window() {

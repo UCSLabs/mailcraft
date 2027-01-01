@@ -27,7 +27,7 @@ use super::Place;
 use super::colors::Paper;
 use super::gif;
 use super::images::{self, Picture, Pictures, Remote};
-use super::layout::{Glue, ItemKind, Laid, PIECE_CHARS, PlaceholderItem, TextItem, TextLink, cut};
+use super::layout::{Glue, Item, ItemKind, Laid, PIECE_CHARS, PlaceholderItem, TextItem, TextLink, cut};
 use super::remote::Access;
 use super::select::{self, Action};
 use crate::MailApp;
@@ -1067,7 +1067,7 @@ fn key_links(
     let count = std::cell::Cell::new(0);
     // The link the text before ends in.
     let mut open_end: Option<&Arc<str>> = None;
-    for item in &laid.items {
+    for (nth, item) in laid.items.iter().enumerate() {
         if count.get() >= MAX_KEY_LINKS {
             break;
         }
@@ -1156,7 +1156,13 @@ fn key_links(
                         marked |= is_flagged(next, flagged);
                     }
                     let part = range.clone();
-                    let name = || select::written_part(&text.job.text, text.written.as_ref(), part.clone()).into_owned();
+                    let name = || {
+                        let mut name = select::written_part(&text.job.text, text.written.as_ref(), part.clone()).into_owned();
+                        if part.end == text.chars as usize {
+                            rest_of_link(laid.items.get(nth + 1..).unwrap_or_default(), &first.url, &mut name);
+                        }
+                        name
+                    };
                     link(&first.url, &name, marked, Some((text, range)));
                 }
             }
@@ -1171,6 +1177,28 @@ fn key_links(
                 }
             }
             _ => {}
+        }
+    }
+}
+
+/// Add to `name` what `items` go on with of the link to `url` that a long paragraph was cut in.
+fn rest_of_link(items: &[Item], url: &str, name: &mut String) {
+    for item in items {
+        let ItemKind::Text(text) = &item.kind else { return };
+        let mut end = 0;
+        for link in text.links.iter().filter(|_| text.join.cont) {
+            if link.range.start != end || *link.url != *url {
+                break;
+            }
+            end = link.range.end;
+        }
+        if end == 0 || name.len() > 4 * TIP_NOTE {
+            return;
+        }
+        name.extend(text.join.glue);
+        name.push_str(&select::written_part(&text.job.text, text.written.as_ref(), 0..end));
+        if end < text.chars as usize {
+            return;
         }
     }
 }
