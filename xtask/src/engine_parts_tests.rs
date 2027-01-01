@@ -66,6 +66,9 @@ fn a_module_is_known_by_whatever_name_it_was_brought_in() {
     // With all there is beside it; not one of the same name below the file's own module.
     assert_eq!(taken("cmd/mail.rs", "use crate::cmd::*;\nfn f() { graph_up::walk() }"), ["cmd::*", "cmd::graph_up::walk"]);
     assert_eq!(taken("cmd/mod.rs", "use crate::*;\nfn f() { graph_up::walk() }"), ["*", "cmd::graph_up::walk"]);
+    // Nor does a name given in one function hide the module of that name from another.
+    let text = "fn f() { use crate::session as graph_up; graph_up::end() }\nfn g() { graph_up::walk() }";
+    assert!(taken("cmd/mod.rs", text).contains(&"cmd::graph_up::walk".to_string()));
     // One name for two modules, in two functions: each use counts for both, so none is missed.
     let text = "fn f() { use crate::cmd::graph_up as up; up::walk() }\nfn g() { use crate::session as up; up::end() }";
     assert_eq!(taken("cmd/mail.rs", text), ["cmd::graph_up::end", "cmd::graph_up::walk", "session::end", "session::walk"]);
@@ -84,6 +87,14 @@ fn what_only_tests_have_is_known_by_its_whole_condition_and_to_its_end() {
     }
     let text = "fn f() {\n    #[cfg(test)]\n    let _ = if on { 0 } else { crate::cmd::graph_up::walk() };\n    crate::session::end()\n}";
     assert_eq!(taken("cmd/mail.rs", text), ["session::end"]);
+    for item in [
+        "const N: usize = if ON { 0 } else { crate::cmd::graph_up::walk() };",
+        "#[allow(unused)]\n#[doc(alias = \"n\")]\nstatic N: usize = if ON { 0 } else { crate::cmd::graph_up::walk() };",
+        "pub(crate) const fn walk() -> usize { crate::cmd::graph_up::walk() }",
+        "pub const unsafe fn walk() -> usize { crate::cmd::graph_up::walk() }",
+    ] {
+        assert_eq!(taken("cmd/mail.rs", &format!("#[cfg(test)]\n{item}\nfn f() {{ crate::session::end(); }}")), ["session::end"], "{item}");
+    }
 }
 
 #[test]
