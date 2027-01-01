@@ -432,6 +432,8 @@ pub struct ImapWorld {
     /// adds a label and leaves the message in it; a move to `\Trash` takes the message out of
     /// every other mailbox; and a message expunged from a label is still in `\All`.
     pub gmail: bool,
+    /// Say it is Coremail's (`X-CM-EXT-1`), whose servers file what is sent through them themselves.
+    pub coremail: bool,
     /// For a server that behaves as Gmail does: the mailbox, the UID and the word Gmail's search
     /// finds it by after `category:` (`social`) of each message that is in one of Gmail's
     /// categories other than Primary. Such a server answers `UID SEARCH UID <set> UNDELETED
@@ -515,11 +517,12 @@ impl ImapWorld {
         let can_move = if self.can_move { " MOVE" } else { "" };
         let uidplus = if self.uidplus { " UIDPLUS" } else { "" };
         let gmail = if self.gmail { " X-GM-EXT-1" } else { "" };
+        let coremail = if self.coremail { " X-CM-EXT-1" } else { "" };
         let idle = if self.idle { " IDLE" } else { "" };
         let namespace = if self.namespace.is_some() { " NAMESPACE" } else { "" };
         let quota = if self.quota.is_empty() { "" } else { " QUOTA QUOTA=RES-STORAGE" };
         let no_login = if self.login_disabled { " LOGINDISABLED" } else { "" };
-        format!("IMAP4rev1 SPECIAL-USE{xoauth2}{plain}{sasl_ir}{starttls}{can_move}{uidplus}{gmail}{idle}{namespace}{quota}{no_login}")
+        format!("IMAP4rev1 SPECIAL-USE{xoauth2}{plain}{sasl_ir}{starttls}{can_move}{uidplus}{gmail}{coremail}{idle}{namespace}{quota}{no_login}")
     }
 
     pub fn mailbox(&mut self, raw: &str) -> &mut FakeMailbox {

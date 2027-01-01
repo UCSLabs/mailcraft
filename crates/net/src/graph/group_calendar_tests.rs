@@ -74,7 +74,9 @@ fn a_groups_events_come_from_the_group_and_remind_nobody() {
     let server = StandIn::start().unwrap();
     let id = server.state().add_group(TEAM, "Team", true);
     server.state().add_group_event(TEAM, "Sam: Off", NOW + 3_600);
+    let before = mailcraft_time::now();
     let download = events_in_at(&server.url(), TOKEN, &group_query(&id)).unwrap();
+    assert!((before..=mailcraft_time::now()).contains(&download.read_at), "it says when it was asked for");
     assert_eq!(download.events.iter().map(|event| (event.title.as_str(), event.reminder_minutes)).collect::<Vec<_>>(), [("Sam: Off", None)]);
     assert!(seen(&server).iter().all(|asked| asked.starts_with(&format!("GET /v1.0/groups/{id}/"))), "{:?}", seen(&server));
 }
