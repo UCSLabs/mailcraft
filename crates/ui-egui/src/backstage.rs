@@ -249,20 +249,24 @@ pub(crate) fn jmap_line(a: &mailcraft_model::Account) -> String {
     }
 }
 
-/// A Zimbra account's line: the name of its server alone, and why it isn't kept in step, which is
-/// the switch while Zimbra accounts are being tested, and then that the part that does it is not
-/// built.
+/// A Zimbra account's line: the name of its server alone, and why it isn't kept in step, which
+/// while Zimbra accounts are being tested is the switch; a certificate the system doesn't trust
+/// is named — there is no page to decide about it yet.
 pub(crate) fn zimbra_line(app: &MailApp, a: &mailcraft_model::Account) -> String {
     let host = a.zimbra.as_ref().and_then(mailcraft_model::ZimbraServer::host);
     let Some(host) = host else { return tl!("Zimbra · no usable server address").to_string() };
-    if app.session.zimbra {
-        crate::i18n::fmt(tl!("Zimbra {host} · not kept in step yet: this part is not built"), &[("host", host)])
+    let mut line = if app.session.zimbra {
+        crate::i18n::fmt(tl!("Zimbra {host}"), &[("host", host)])
     } else {
         crate::i18n::fmt(
             tl!("Zimbra {host} · not kept in step: Zimbra accounts are switched off (start MailCraft with MAILCRAFT_ZIMBRA=1 to try them)"),
             &[("host", host)],
         )
+    };
+    if app.session.zimbra && app.ews_certificate.contains_key(&a.id) {
+        line = crate::i18n::fmt(tl!("{line} · the server's certificate isn't trusted by this computer"), &[("line", &line)]);
     }
+    line
 }
 
 /// An Exchange server account's line (#252): the name of its server alone. Where it connects, as

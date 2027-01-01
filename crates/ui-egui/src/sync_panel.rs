@@ -27,6 +27,7 @@ use serde_json::json;
 
 use crate::MailApp;
 use crate::chrome::{held_outbox_counts, held_outbox_label};
+use crate::dialogs;
 use crate::i18n;
 use crate::theme::{Tokens, regular, semibold};
 
@@ -77,6 +78,9 @@ pub(crate) struct Row {
     /// Its full messages, while some are still to be fetched; and whether Stop has paused that.
     pub full: Option<FullMessages>,
     pub paused: bool,
+    /// A Zimbra run of it ended wanting the code of the owner's authenticator app: the row
+    /// offers the question as a button (a run started by itself opens no dialog).
+    pub code_wanted: bool,
 }
 
 impl Row {
@@ -191,6 +195,7 @@ pub(crate) fn timings_report(app: &MailApp) -> String {
             mailcraft_model::AccountKind::Imap => "mail server",
             mailcraft_model::AccountKind::Jmap => "JMAP",
             mailcraft_model::AccountKind::Exchange => "Exchange Web Services",
+            mailcraft_model::AccountKind::Zimbra => "Zimbra",
             _ => "other",
         };
         let t = &run.timings;
@@ -230,18 +235,42 @@ pub(crate) fn rows(app: &MailApp) -> Vec<Row> {
         .iter()
         .filter_map(|run| {
             let name = crate::nav::account_title(mb.account(run.account)?);
-            Some(Row { account: run.account, name, run: Some(run.clone()), problems: problems(run.account), full: full(run.account), paused })
+            Some(Row {
+                account: run.account,
+                name,
+                run: Some(run.clone()),
+                problems: problems(run.account),
+                full: full(run.account),
+                paused,
+                code_wanted: app.zimbra_code_wanted.contains(&run.account),
+            })
         })
         .collect();
     for (account, name, _, lines) in &app.sync_problems {
         if !rows.iter().any(|r| r.account == *account) && !lines.is_empty() {
             let name = mb.account(*account).map_or_else(|| name.clone(), crate::nav::account_title);
-            rows.push(Row { account: *account, name, run: None, problems: problems(*account), full: full(*account), paused });
+            rows.push(Row {
+                account: *account,
+                name,
+                run: None,
+                problems: problems(*account),
+                full: full(*account),
+                paused,
+                code_wanted: app.zimbra_code_wanted.contains(account),
+            });
         }
     }
     for a in &mb.accounts {
         if !rows.iter().any(|r| r.account == a.id) && (held.contains_key(&a.id) || contacts_waiting(app, a.id).is_some()) {
-            rows.push(Row { account: a.id, name: crate::nav::account_title(a), run: None, problems: problems(a.id), full: full(a.id), paused });
+            rows.push(Row {
+                account: a.id,
+                name: crate::nav::account_title(a),
+                run: None,
+                problems: problems(a.id),
+                full: full(a.id),
+                paused,
+                code_wanted: app.zimbra_code_wanted.contains(&a.id),
+            });
         }
     }
     rows
@@ -304,6 +333,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
     let stoppable = app.stoppable();
     let mut stop = false;
     let mut skip = None;
+    let mut enter_code = None;
     let mut close = false;
     let mut scrolled = false;
     let shown = egui::Area::new(layer().id).order(egui::Order::Foreground).anchor(Align2::RIGHT_BOTTOM, vec2(-12.0, -32.0)).show(ctx, |ui| {
@@ -393,6 +423,15 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
                         }
                         said += 1;
                     }
+                    if row.code_wanted {
+                        let r = ui
+                            .add(egui::Button::new(RichText::new(tl!("Enter Code…")).font(regular(12.5))).small())
+                            .on_hover_text(tl!("Put in the code this Zimbra account's authenticator app shows"));
+                        app.hit.add("syncEnterCode", row.account, r.rect);
+                        if r.clicked() {
+                            enter_code = Some(row.account);
+                        }
+                    }
                     let rect = Rect::from_min_max(pos2(ui.max_rect().min.x, top), pos2(ui.max_rect().max.x, ui.cursor().min.y));
                     app.hit.add("syncRow", row.account, rect);
                 }
@@ -450,6 +489,10 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
         && let Err(e) = app.run("ui.skipSync", json!({"account": account}))
     {
         app.status(e);
+    }
+    // The code's question opens the way a run that wants it asks it (a form open already wins).
+    if let Some(account) = enter_code {
+        app.set_dialog(dialogs::Dialog::open("zimbraCode", app, &json!({"account": account})));
     }
     // A press anywhere else closes it; on what opens it, that does (a click there toggles it).
     let openers = [app.hit.rect("syncStatus", 0), app.hit.rect("syncProblemsLink", 0)];

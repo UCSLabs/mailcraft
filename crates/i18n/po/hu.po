@@ -4859,6 +4859,12 @@ msgstr "Ez újra megnyitja a szolgáltató bejelentkezési oldalát."
 msgid "Closes this window. Nothing is kept."
 msgstr "Becsukja az ablakot, és nem marad semmi."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Code from your authenticator app for {account}"
+msgstr "Kód a hitelesítő alkalmazásból a következőhöz: {account}"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -7210,6 +7216,12 @@ msgstr "Egy napon ér véget"
 #, fuzzy
 msgid "English (United States, built-in)"
 msgstr "Angol (Egyesült Államok, beépített)"
+
+#. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Enter Code…"
+msgstr "Kód megadása…"
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -16783,6 +16795,12 @@ msgid "Purple category"
 msgstr "Lila kategória"
 
 #. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Put in the code this Zimbra account's authenticator app shows"
+msgstr "Adja meg a kódot, amelyet ennek a Zimbra-fióknak a hitelesítő alkalmazása mutat"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Put on the Cc line of each new message, reply and forward from this account. You can take them out before sending."
@@ -19329,7 +19347,7 @@ msgid "Send/Receive signs in to Microsoft; then the server can be searched."
 msgstr "A Microsoft-nak küldött/érvénytelenítő jelek; ezután a szerver átkereshető."
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Send/Receive stopped unexpectedly"
 msgstr "A küldő/fogadó váratlanul leállt"
@@ -19425,7 +19443,7 @@ msgid "Sending"
 msgstr "Küldés"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "Küldés és fogadás…"
@@ -22065,6 +22083,12 @@ msgstr "A(z) „{name}” Microsoft 365-csoportnaptár egyelőre csak olvasható
 #, fuzzy
 msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
 msgstr "Az UCS Labs név és logó a UCS Care Group Limited védjegye; lásd: TRADEMARKS.md."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The Zimbra server is asked to trust this computer, so that it doesn't ask for a code every time."
+msgstr "A Zimbra-kiszolgálót megkérjük, hogy megbízzon ebben a számítógépben, így nem kér kódot minden alkalommal."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
@@ -25367,7 +25391,7 @@ msgid "This build can't connect to Microsoft"
 msgstr "Ez a felépítés nem tud csatlakozni a Microsofthoz"
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "This build can't connect to mail servers"
 msgstr "Ez a felépítés nem tud csatlakozni a levelező szerverekhez"
@@ -28816,8 +28840,8 @@ msgstr "A Zimbra-fiókok még nem tudnak levelet küldeni: ez a rész még nem k
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · még nincs szinkronban: ez a rész még nincs elkészítve"
+msgid "Zimbra {host}"
+msgstr "Zimbra {host}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -34358,6 +34382,12 @@ msgstr "{line} nem volt olvasható az utolsó menetben: {folders}"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "{line} · the server's certificate isn't trusted by this computer"
+msgstr "{line} · a kiszolgáló tanúsítványában ez a számítógép nem bízik"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · A kiszolgáló tanúsítványát jóvá kell hagynia"
 
@@ -36548,6 +36578,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · még nincs szinkronban: ez a rész még nincs elkészítve"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

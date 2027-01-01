@@ -85,6 +85,8 @@ mod file_dialogs;
 mod file_launcher;
 #[cfg(windows)]
 mod recent_attachments;
+mod zimbra_devices;
+mod zimbra_runner;
 
 #[cfg(target_os = "linux")]
 mod gnome_accounts;
@@ -433,7 +435,7 @@ fn zimbra_switch() -> bool {
     let on = std::env::var("MAILCRAFT_ZIMBRA").is_ok_and(|value| value.trim() == "1");
     static SAID: std::sync::Once = std::sync::Once::new();
     if on {
-        SAID.call_once(|| log::info!("Zimbra account setup is enabled for testing only; Send/Receive sync is not available (MAILCRAFT_ZIMBRA=1)"));
+        SAID.call_once(|| log::info!("Zimbra accounts are enabled for testing (MAILCRAFT_ZIMBRA=1)"));
     }
     on
 }
@@ -1352,6 +1354,7 @@ fn services(
     let imap_fetch_ctx = ctx.clone();
     let (ews_ctx, ews_fetch_ctx, ews_setup_ctx, ews_resolve_ctx, ews_calendar_ctx) =
         (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
+    let (zimbra_ctx, zimbra_fetch_ctx) = (ctx.clone(), ctx.clone());
     let (jmap_ctx, jmap_fetch_ctx, jmap_push_ctx, jmap_pictures_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
     let (jmap_pictures_kept, jmap_proxies) = (kept_pictures.clone(), std::sync::Arc::new(mailcraft_jmap::pictures::Proxies::default()));
     let ews_replies_ctx = ctx.clone();
@@ -1516,6 +1519,9 @@ fn services(
             let places = download_places::Places::new();
             move |job| ews_runner::run_fetch(job, &ews_fetch_ctx, &places)
         })),
+        zimbra: Some(Box::new(move |job| zimbra_runner::run_mail(job, &zimbra_ctx))),
+        zimbra_fetch: Some(Box::new(move |job| zimbra_runner::run_fetch(job, &zimbra_fetch_ctx))),
+        zimbra_revoke: Some(Box::new(zimbra_runner::run_revoke)),
         // Its calendar alone, for the days the owner went to (#1274).
         ews_calendar: Some(Box::new(move |job| ews_runner::run_calendar(job, &ews_calendar_ctx))),
         ews_setup: Some(Box::new(move |job| ews_setup::run_setup(job, &ews_setup_ctx))),

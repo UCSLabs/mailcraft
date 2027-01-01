@@ -138,6 +138,13 @@ pub enum Dialog {
         /// Of the selection rather than the whole message.
         selection: bool,
     },
+    /// The code of a Zimbra account's second step, for its next Send/Receive. Kept nowhere.
+    ZimbraCode {
+        account: Id,
+        code: mailcraft_model::secret::Secret,
+        /// The owner clicked its eye: shown until the next click or the dialog's end.
+        shown: bool,
+    },
     /// The password for a Send/Receive. Kept in memory only.
     Password {
         account: Id,
@@ -395,6 +402,7 @@ impl Dialog {
             Dialog::DateTime { .. } => "dateTime",
             Dialog::WordCount { .. } => "wordCount",
             Dialog::Password { .. } => "password",
+            Dialog::ZimbraCode { .. } => "zimbraCode",
             Dialog::DiscardDraft { .. } => "discardDraft",
             Dialog::Confirm { .. } => "confirm",
             Dialog::Report { name, .. } => name,
@@ -557,6 +565,7 @@ impl Dialog {
                 shown: false,
                 outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
             },
+            "zimbraCode" => Dialog::ZimbraCode { account: id("account")?, code: Default::default(), shown: false },
             // Opened by name (`ui.dialog`, which an agent may run), it has nothing waiting for its
             // answer: what runs after it is only ever set by the window itself (`leaving`), or the
             // owner's click would run what an agent named, past what it may do (#442).
@@ -3375,6 +3384,36 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             close |= !open || enter;
             if close {
                 app.want_body_focus();
+            }
+        }
+        Dialog::ZimbraCode { account, code, shown } => {
+            let watch = app.secret_watch();
+            let who = app.session.mailbox.account(*account).map(|a| a.email.clone()).unwrap_or_default();
+            let mut submit = false;
+            let open = window(ctx, tl!("Sign In"), 380.0, |ui| {
+                ui.label(crate::i18n::fmt(tl!("Code from your authenticator app for {account}"), &[("account", &who)]));
+                // (The room round its text that a field has by default.)
+                let room = egui::Margin::from(ui.spacing().button_padding);
+                let resp = crate::secret_field::field(ui, code.text_mut(), shown, watch, room, |edit| edit.char_limit(16).hint_text("123456"));
+                crate::text_menu::hold(&resp);
+                ui.label(
+                    egui::RichText::new(tl!("The Zimbra server is asked to trust this computer, so that it doesn't ask for a code every time."))
+                        .color(t.text_dim)
+                        .size(11.0),
+                );
+                let ready = !code.trim().is_empty();
+                let (ok, cancel) = buttons(ui, tl!("Send/Receive"), ready);
+                submit = ok || (enter && ready);
+                close |= cancel;
+            });
+            close |= !open;
+            if submit {
+                let r = app.execute("ui.sync", json!({"account": account, "code": code.as_str().trim()}));
+                code.clear();
+                if let Err(e) = r {
+                    app.status(e);
+                }
+                close = true;
             }
         }
         Dialog::Password { account, password, shown, outgoing } => {

@@ -442,8 +442,10 @@ fn the_secret_cache_and_the_old_names_are_used_only_where_they_are_listed() {
         // of an account with its own identity provider, read where a sign-in is handed to the
         // host, `client_secret_of`; and its refresh token, given back to the provider when the
         // account is removed, `revoke_own_sign_in`; and whether the store holds the password just
-        // refused or the one from before it, `forget_wrong_password`: one look.)
-        ("lib.rs", "secret_cache.get(", 6),
+        // refused or the one from before it, `forget_wrong_password`: one look; and a removed
+        // Zimbra account's password and trusted device, taken to give the trust back at its
+        // server, `revoke_zimbra_trust`: two reads.)
+        ("lib.rs", "secret_cache.get(", 8),
         // (Whether the read brought the refresh token, the password, and an own identity
         // provider's client secret, by the account's own names, `store_may_know`.)
         ("secret_read.rs", "secret_cache.contains_key(", 3),

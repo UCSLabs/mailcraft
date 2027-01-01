@@ -4676,6 +4676,12 @@ msgstr "Seite geschlossen? Hiermit öffnen Sie die Anmeldeseite des Anbieters er
 msgid "Closes this window. Nothing is kept."
 msgstr "Schließt dieses Fenster. Nichts wird gespeichert."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Code from your authenticator app for {account}"
+msgstr "Code aus deiner Authenticator-App für {account}"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -6922,6 +6928,12 @@ msgstr "Endet an einem Tag"
 #, fuzzy
 msgid "English (United States, built-in)"
 msgstr "Englisch (Vereinigte Staaten, eingebaut)"
+
+#. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Enter Code…"
+msgstr "Code eingeben…"
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -16001,6 +16013,12 @@ msgid "Purple category"
 msgstr "Violette Kategorie"
 
 #. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Put in the code this Zimbra account's authenticator app shows"
+msgstr "Gib den Code ein, den die Authenticator-App dieses Zimbra-Kontos zeigt"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Put on the Cc line of each new message, reply and forward from this account. You can take them out before sending."
@@ -18454,7 +18472,7 @@ msgid "Send/Receive signs in to Microsoft; then the server can be searched."
 msgstr "Senden/Empfangen meldet Sie bei Microsoft an; danach kann der Server durchsucht werden."
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Send/Receive stopped unexpectedly"
 msgstr "Senden/Empfangen wurde unerwartet abgebrochen"
@@ -18547,7 +18565,7 @@ msgid "Sending"
 msgstr "Senden"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "Senden und Empfangen…"
@@ -21074,6 +21092,12 @@ msgstr "Der Kalender „{name}“ der Microsoft 365-Gruppe kann vorerst nur gele
 #, fuzzy
 msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
 msgstr "Der Name und das Logo von UCS Labs sind Marken der UCS Care Group Limited; siehe TRADEMARKS.md."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The Zimbra server is asked to trust this computer, so that it doesn't ask for a code every time."
+msgstr "Der Zimbra-Server wird gebeten, diesem Computer zu vertrauen, damit er nicht jedes Mal nach einem Code fragt."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
@@ -24234,7 +24258,7 @@ msgid "This build can't connect to Microsoft"
 msgstr "Dieser Build kann keine Verbindung zu Microsoft herstellen"
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "This build can't connect to mail servers"
 msgstr "Dieser Build kann keine Verbindung zu Mailservern herstellen"
@@ -27558,8 +27582,8 @@ msgstr "Zimbra-Konten können noch keine E-Mails senden: Dieser Teil ist noch ni
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · noch nicht abgeglichen: Dieser Teil ist noch nicht gebaut"
+msgid "Zimbra {host}"
+msgstr "Zimbra {host}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -32904,6 +32928,12 @@ msgstr "{line} · konnte beim letzten Durchlauf nicht gelesen werden: {folders}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{line} · the server's certificate isn't trusted by this computer"
+msgstr "{line} · dem Zertifikat des Servers vertraut dieser Computer nicht"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · Sie müssen dem Zertifikat des Servers zustimmen"
 
@@ -35011,6 +35041,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · noch nicht abgeglichen: Dieser Teil ist noch nicht gebaut"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

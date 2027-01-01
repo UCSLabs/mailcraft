@@ -197,6 +197,7 @@ impl MailApp {
             self.fetching.with.insert(SignInFor::Opened, with);
             self.fetching.signers.insert(SignInFor::Opened, signer);
         }
+        self.keep_zimbra_trust();
         self.fetch_sign_in_refused(result, SignInFor::Opened);
     }
 

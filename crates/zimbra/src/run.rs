@@ -30,9 +30,10 @@ use mailcraft_model::sync::{
     ZimbraMailResult, ZimbraMessagePage, ZimbraResume, zimbra_message_bytes,
 };
 
+use crate::auth::{Answer, Credentials, Trust};
 use crate::error::Error;
 use crate::http::{HttpExchange, HttpRequest, HttpResponse, Secret, TransportError};
-use crate::{auth, delta, fetch, folders, items};
+use crate::{auth, delta, fetch, folders, items, soap};
 
 /// Most pages of one folder read in a run (at [`items::PAGE`] each), most rounds of a delta, and
 /// most times the folder listing is asked for again when a change names a folder it doesn't know.
@@ -53,9 +54,9 @@ const MAX_FETCH: usize = 100;
 /// Most bytes of MIME one fetch hands back: at [`crate::http::RESPONSE_LIMIT`] a message, a
 /// hundred of them would be more than three gigabytes. What doesn't fit is fetched by the fetch
 /// that asks again for what this one left. (This is what is handed back, not all that is held
-/// meanwhile: the answer being read is held beside these, and so is the copy
-/// [`crate::fetch::answer`] makes of its text before the answer is let go, which is up to
-/// twice [`crate::http::RESPONSE_LIMIT`] more for as long as one message is taken over.)
+/// meanwhile: the answer being read is held beside these, which is up to
+/// [`crate::http::RESPONSE_LIMIT`] more for as long as one message is taken over —
+/// [`crate::fetch::answer`] moves its body out rather than copying it.)
 const MAX_FETCH_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Why a run stopped before its end.
@@ -74,6 +75,7 @@ enum Phase {
     Messages,
     Probe,
     Body,
+    Revoke,
 }
 
 struct Finished {
@@ -96,6 +98,7 @@ impl Phase {
             Self::Messages => "reading message headers",
             Self::Probe => "checking a message",
             Self::Body => "downloading message bodies",
+            Self::Revoke => "giving back the trusted device",
         }
     }
 }
@@ -119,6 +122,42 @@ impl<E: HttpExchange> Run<'_, E> {
             Ok(response) => Ok(response),
             Err(TransportError::Aborted) => Err(Stop::Cancelled),
             Err(e) => Err(phase.failed(Error::Transport(e))),
+        }
+    }
+}
+
+/// Sign in with `credentials`: the password (and a trusted-device token), and, when the server
+/// asks for a second step, the code typed for this sign-in. Answers the token and what trust the
+/// server gave.
+async fn sign_in<E: HttpExchange>(run: &Run<'_, E>, user: &str, credentials: &Credentials) -> Result<(Secret, Trust), Stop> {
+    let first = run.ask(Phase::SignIn, auth::request(&run.base, user, credentials)).await?;
+    match auth::answer(&first).map_err(|e| Phase::SignIn.failed(e))? {
+        Answer::Token(token, mut trust) => {
+            own_device(&mut trust, credentials);
+            Ok((token, trust))
+        }
+        Answer::Code(pending) => {
+            let Some(code) = credentials.code.as_ref() else { return Err(Phase::SignIn.failed(Error::TwoFactor)) };
+            let second = run.ask(Phase::SignIn, auth::second(&run.base, user, &pending, code)).await?;
+            match auth::answer(&second).map_err(|e| Phase::SignIn.failed(e))? {
+                Answer::Token(token, mut trust) => {
+                    own_device(&mut trust, credentials);
+                    Ok((token, trust))
+                }
+                Answer::Code(_) => Err(Phase::SignIn.failed(Error::TwoFactor)),
+            }
+        }
+    }
+}
+
+/// The device id a trusted token the answer brings goes with, when the answer names none: the
+/// one the sign-in went with (a server may roll the token on use and say only the new one). A
+/// token no device belongs to is not kept: without the id it can't stand in for one again.
+fn own_device(trust: &mut Trust, credentials: &Credentials) {
+    if trust.token.is_some() && trust.device.is_empty() {
+        match credentials.trusted.as_ref() {
+            Some((_, device)) if !device.trim().is_empty() => trust.device = device.clone(),
+            _ => trust.token = None,
         }
     }
 }
@@ -155,17 +194,21 @@ fn turn(kind: FolderKind) -> u8 {
     }
 }
 
-/// Read mail down from the account `request` is for, signing in with `password`, and hand the run
-/// to `emit` in pieces (`partial` on all but the last, which always comes). Setting `cancel` calls
-/// the run off before its next request.
+/// Read mail down from the account `request` is for, signing in with `credentials`, and hand the
+/// run to `emit` in pieces (`partial` on all but the last, which always comes). Setting `cancel`
+/// calls the run off before its next request. The trust the sign-in brought goes to `keep` as soon as
+/// the sign-in is done, before any piece (a trusted-device token is a secret, and goes in no
+/// piece), and is answered too.
 pub async fn sync_mail<E: HttpExchange>(
     exchange: &E,
     request: &ZimbraMailRequest,
-    password: &Secret,
+    credentials: &Credentials,
     cancel: &AtomicBool,
+    keep: &mut dyn FnMut(&Trust),
     emit: &mut dyn FnMut(ZimbraMailResult),
-) {
+) -> Trust {
     let mut last = blank(request);
+    let mut trust = Trust::default();
     // What is to go up is not sent by this run yet. Asked to, it says so before the server is
     // asked anything: read down and called whole, it would move the token past changes it left
     // unsent, and the server's state would be read back over them.
@@ -174,9 +217,10 @@ pub async fn sync_mail<E: HttpExchange>(
             "Couldn't send and receive with the Zimbra server: what was changed or written here can't be sent to a Zimbra server yet".to_string(),
         );
         emit(last);
-        return;
+        return trust;
     }
-    match run(exchange, request, password, cancel, emit).await {
+    let mut kept = Vec::new();
+    match run(exchange, request, credentials, cancel, emit, &mut trust, keep, &mut kept).await {
         Ok(done) => {
             (last.token, last.resume, last.whole) = (done.token, Some(done.resume), done.whole);
             if done.whole {
@@ -187,30 +231,43 @@ pub async fn sync_mail<E: HttpExchange>(
         Err(Stop::Cancelled) => last.stopped = true,
         Err(Stop::Failed(e, phase)) => {
             match e {
-                Error::AuthRefused | Error::TwoFactor => last.auth_refused = true,
+                Error::AuthRefused => last.auth_refused = true,
+                Error::TwoFactor => last.code_needed = true,
                 Error::Busy(seconds) => last.busy_for = Some(seconds),
                 _ => {}
             }
             last.errors.push(format!("Couldn't send and receive with the Zimbra server while {}: {e}", phase.text()));
         }
     }
+    // A stop inside the folders left half-read before hands back where each still goes on from —
+    // never with a token: the run's token is not advanced, and the cursors were made under the
+    // one it went on from, which stands.
+    if !kept.is_empty() {
+        last.resume = Some(kept);
+    }
     emit(last);
+    trust
 }
 
 /// The run itself, up to the token to go on from and where each folder's unfinished fresh read
-/// goes on from (empty when none was left unfinished).
+/// goes on from (empty when none was left unfinished). A stop inside `resume_folders` fills
+/// `kept` with what is still to read — said on the last piece with no token, as the checkpoint
+/// that keeps the progress that run made.
 async fn run<E: HttpExchange>(
     exchange: &E,
     request: &ZimbraMailRequest,
-    password: &Secret,
+    credentials: &Credentials,
     cancel: &AtomicBool,
     emit: &mut dyn FnMut(ZimbraMailResult),
+    trust: &mut Trust,
+    keep: &mut dyn FnMut(&Trust),
+    kept: &mut Vec<ZimbraResume>,
 ) -> Result<Finished, Stop> {
     let base = request.url.trim().trim_end_matches('/').to_string();
     let mut run = Run { exchange, cancel, base, token: Secret::new("") };
     let user = login(&request.username, &request.email);
-    let signed_in = run.ask(Phase::SignIn, auth::request(&run.base, &user, password)).await?;
-    run.token = auth::answer(&signed_in).map_err(|e| Phase::SignIn.failed(e))?;
+    (run.token, *trust) = sign_in(&run, &user, credentials).await?;
+    keep(trust);
     let token_ok = !request.token.is_empty() && mailcraft_model::ZimbraServer::token_ok(&request.token);
     if token_ok {
         let listing = folder_listing(&run, request, emit).await?;
@@ -218,7 +275,7 @@ async fn run<E: HttpExchange>(
             Err(Stop::Failed(Error::MustResync, _)) => {}
             done => {
                 let (since, listing, complete) = done?;
-                let resume = resume_folders(&run, request, &listing, emit).await?;
+                let resume = resume_folders(&run, request, &listing, emit, kept).await?;
                 let whole = complete && resume.is_empty();
                 return Ok(Finished { token: since, resume, whole, listing });
             }
@@ -418,9 +475,11 @@ async fn folder_tail<E: HttpExchange>(
     folder: &str,
     start: Option<(String, u64)>,
     emit: &mut dyn FnMut(ZimbraMailResult),
+    stopped_at: &mut Option<(String, u64)>,
 ) -> Result<Option<ZimbraResume>, Stop> {
     let fresh = start.is_none();
     let mut cursor = start;
+    *stopped_at = cursor.clone();
     // Every cursor this read has gone on from, the one it began at included.
     let mut seen: std::collections::HashSet<(String, u64)> = cursor.iter().cloned().collect();
     for page_number in 0..MAX_FOLDER_PAGES {
@@ -444,6 +503,7 @@ async fn folder_tail<E: HttpExchange>(
         }
         let last = !page.more;
         cursor = page.cursor;
+        *stopped_at = cursor.clone();
         let mut piece = blank(request);
         piece.pages.push(ZimbraMessagePage {
             folder: folder.to_string(),
@@ -470,26 +530,44 @@ async fn folder_tail<E: HttpExchange>(
 /// The folders whose fresh read a run before this one had to stop in the middle of (`request`'s
 /// `resume`), read to their end — or to where they stop again, which is handed back. Once one
 /// stops again, the run's cap is reached: the rest are handed on as they were, as a fresh read
-/// hands on the folders it never reached.
+/// hands on the folders it never reached. A stop part way through hands back, beside the error,
+/// what is still to read: the folders not reached yet, and the one it stopped in where its last
+/// page ended, so the run keeps that progress rather than reading it again next time (`kept`;
+/// its token still is the one the run went on from).
 async fn resume_folders<E: HttpExchange>(
     run: &Run<'_, E>,
     request: &ZimbraMailRequest,
     listing: &folders::Listing,
     emit: &mut dyn FnMut(ZimbraMailResult),
+    kept: &mut Vec<ZimbraResume>,
 ) -> Result<Vec<ZimbraResume>, Stop> {
     let mut left: Vec<ZimbraResume> = Vec::new();
-    for entry in request.resume.iter().take(MAX_LISTED_FOLDERS) {
+    let entries: Vec<_> = request.resume.iter().take(MAX_LISTED_FOLDERS).collect();
+    for (at, entry) in entries.iter().enumerate() {
         // A folder no longer in the listing is gone, and its read with it.
         if !listing.folders.iter().any(|f| f.id == entry.folder) {
             continue;
         }
         if !left.is_empty() {
-            left.push(entry.clone());
+            left.push((**entry).clone());
             continue;
         }
         let start = if entry.cursor.is_empty() { None } else { Some((entry.cursor.clone(), entry.sort)) };
-        if let Some(again) = folder_tail(run, request, &entry.folder, start, emit).await? {
-            left.push(again);
+        let mut stopped_at = None;
+        match folder_tail(run, request, &entry.folder, start.clone(), emit, &mut stopped_at).await {
+            Ok(Some(again)) => left.push(again),
+            Ok(None) => {}
+            Err(stop) => {
+                let (cursor, sort) = stopped_at.or(start).unwrap_or_default();
+                left.push(ZimbraResume { folder: entry.folder.clone(), cursor, sort });
+                left.extend(entries.get(at + 1..).unwrap_or_default().iter().map(|e| ZimbraResume {
+                    folder: e.folder.clone(),
+                    cursor: e.cursor.clone(),
+                    sort: e.sort,
+                }));
+                *kept = left;
+                return Err(stop);
+            }
         }
     }
     Ok(left)
@@ -516,7 +594,8 @@ async fn afresh<E: HttpExchange>(run: &Run<'_, E>, request: &ZimbraMailRequest, 
             left.push(ZimbraResume { folder: folder.id.clone(), ..ZimbraResume::default() });
             continue;
         }
-        if let Some(again) = folder_tail(run, request, &folder.id, None, emit).await? {
+        let mut stopped_at = None;
+        if let Some(again) = folder_tail(run, request, &folder.id, None, emit, &mut stopped_at).await? {
             left.push(again);
             capped = true;
         }
@@ -525,8 +604,15 @@ async fn afresh<E: HttpExchange>(run: &Run<'_, E>, request: &ZimbraMailRequest, 
     Ok(Finished { token, resume: left, whole, listing })
 }
 
-/// Fetch the messages `request` names whole, signing in with `password`.
-pub async fn fetch_messages<E: HttpExchange>(exchange: &E, request: &ZimbraFetchRequest, password: &Secret, cancel: &AtomicBool) -> GraphFetchResult {
+/// Fetch the messages `request` names whole, signing in with `credentials` (a code is never asked
+/// for here: a fetch that would need one says so in its errors).
+pub async fn fetch_messages<E: HttpExchange>(
+    exchange: &E,
+    request: &ZimbraFetchRequest,
+    credentials: &Credentials,
+    cancel: &AtomicBool,
+    keep: &mut dyn FnMut(&Secret, &Trust),
+) -> GraphFetchResult {
     let mut out = GraphFetchResult { account: request.account, email: request.email.clone(), ..GraphFetchResult::default() };
     let base = request.url.trim().trim_end_matches('/').to_string();
     let mut run = Run { exchange, cancel, base, token: Secret::new("") };
@@ -535,21 +621,21 @@ pub async fn fetch_messages<E: HttpExchange>(exchange: &E, request: &ZimbraFetch
             if let Error::Busy(seconds) = e {
                 out.busy_for = Some(seconds);
             }
+            // (A wanted code counts as refused here as a turned-down password does: the fetch
+            // waits for the owner's next Send/Receive either way. Neither costs the password. A
+            // refusal on a body download counts for nothing — that fetch is tried again.)
+            out.auth_refused = matches!(phase, Phase::SignIn) && matches!(e, Error::AuthRefused | Error::TwoFactor);
             out.offline = matches!(e, Error::Transport(TransportError::Unreachable | TransportError::TimedOut));
             out.errors.push(format!("Couldn't download messages from the Zimbra server while {}: {e}", phase.text()));
         }
     };
-    let signed_in = match run.ask(Phase::SignIn, auth::request(&run.base, &login(&request.username, &request.email), password)).await {
-        Ok(signed_in) => signed_in,
+    match sign_in(&run, &login(&request.username, &request.email), credentials).await {
+        Ok((token, trust)) => {
+            run.token = token;
+            keep(&run.token, &trust);
+        }
         Err(e) => {
             stop(&mut out, e);
-            return out;
-        }
-    };
-    match auth::answer(&signed_in) {
-        Ok(token) => run.token = token,
-        Err(e) => {
-            stop(&mut out, Phase::SignIn.failed(e));
             return out;
         }
     }
@@ -565,7 +651,7 @@ pub async fn fetch_messages<E: HttpExchange>(exchange: &E, request: &ZimbraFetch
             continue;
         }
         let answer = match run.ask(Phase::Body, asked).await {
-            Ok(response) => fetch::answer(&response),
+            Ok(response) => fetch::answer(response),
             Err(Stop::Failed(Error::Transport(TransportError::BodyTooLarge), _)) => {
                 out.too_large.push(id.clone());
                 out.failed.push(id.clone());
@@ -594,4 +680,27 @@ pub async fn fetch_messages<E: HttpExchange>(exchange: &E, request: &ZimbraFetch
         }
     }
     out
+}
+
+/// Give the trusted device `credentials` carries back to the server at `url`, so that it stops
+/// standing in for a code: one sign-in, then `RevokeTrustedDeviceRequest`. With no trusted token
+/// there is nothing to give back and nothing is sent. A sign-in that wants a code is the whole
+/// answer — `Err(Error::TwoFactor)`, nothing more sent.
+pub async fn revoke_trust<E: HttpExchange>(
+    exchange: &E,
+    url: &str,
+    username: &str,
+    email: &str,
+    credentials: &Credentials,
+    cancel: &AtomicBool,
+) -> Result<(), Error> {
+    let Some((trusted, _)) = credentials.trusted.as_ref() else { return Ok(()) };
+    let run = Run { exchange, cancel, base: url.trim().trim_end_matches('/').to_string(), token: Secret::new("") };
+    let stop = |stop: Stop| match stop {
+        Stop::Cancelled => Error::Transport(TransportError::Aborted),
+        Stop::Failed(e, _) => e,
+    };
+    let (token, _) = sign_in(&run, &login(username, email), credentials).await.map_err(stop)?;
+    let answered = run.ask(Phase::Revoke, auth::revoke(&run.base, &token, trusted)).await.map_err(stop)?;
+    soap::answer("RevokeTrustedDeviceRequest", &answered).map(|_| ())
 }

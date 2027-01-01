@@ -4876,6 +4876,12 @@ msgstr "Ste zaprli stran? To znova odpre prijavno stran ponudnika."
 msgid "Closes this window. Nothing is kept."
 msgstr "Zapre to okno. Nič se ne ohrani."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Code from your authenticator app for {account}"
+msgstr "Koda iz vaše aplikacije za overjanje za {account}"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -7243,6 +7249,12 @@ msgstr "Konča se na dan"
 #, fuzzy
 msgid "English (United States, built-in)"
 msgstr "angleščina (Združene države, vgrajeno)"
+
+#. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Enter Code…"
+msgstr "Vnesite kodo…"
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -16862,6 +16874,12 @@ msgid "Purple category"
 msgstr "Vijolična kategorija"
 
 #. interface
+#: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
+msgid "Put in the code this Zimbra account's authenticator app shows"
+msgstr "Vnesite kodo, ki jo aplikacija za overjanje tega računa Zimbra pokaže"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Put on the Cc line of each new message, reply and forward from this account. You can take them out before sending."
@@ -19424,7 +19442,7 @@ msgid "Send/Receive signs in to Microsoft; then the server can be searched."
 msgstr "Pošlji/prejmi se prijavi pri Microsoftu; nato je mogoče iskati po strežniku."
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Send/Receive stopped unexpectedly"
 msgstr "Pošlji/prejmi se je nepričakovano ustavil"
@@ -19520,7 +19538,7 @@ msgid "Sending"
 msgstr "Pošiljanje"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "Pošiljanje in prejemanje…"
@@ -22166,6 +22184,12 @@ msgstr "Koledar »{name}« skupine Microsoft 365 je zaenkrat samo za branje, iz 
 #, fuzzy
 msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
 msgstr "Ime in logotip UCS Labs sta blagovni znamki družbe UCS Care Group Limited; glejte TRADEMARKS.md."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The Zimbra server is asked to trust this computer, so that it doesn't ask for a code every time."
+msgstr "Strežnik Zimbra je pozvan, naj zaupa temu računalniku, da ne bo vsakič zahteval kode."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
@@ -25498,7 +25522,7 @@ msgid "This build can't connect to Microsoft"
 msgstr "Ta različica se ne more povezati z Microsoftom"
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "This build can't connect to mail servers"
 msgstr "Ta različica se ne more povezati s poštnimi strežniki"
@@ -28987,8 +29011,8 @@ msgstr "Računi Zimbra še ne morejo pošiljati pošte: ta del še ni izdelan"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · še ni sinhronizirano: ta del še ni izdelan"
+msgid "Zimbra {host}"
+msgstr "Zimbra {host}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -34549,6 +34573,12 @@ msgstr "{line} · v zadnjem zagonu ni bilo mogoče prebrati: {folders}"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "{line} · the server's certificate isn't trusted by this computer"
+msgstr "{line} · ta računalnik ne zaupa potrdilu strežnika"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · potrdilo strežnika čaka na vašo odločitev"
 
@@ -37067,6 +37097,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · še ni sinhronizirano: ta del še ni izdelan"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

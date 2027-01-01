@@ -4865,6 +4865,11 @@ msgstr "Suljitko sivun? Tämä avaa palveluntarjoajan kirjautumissivun uudelleen
 msgid "Closes this window. Nothing is kept."
 msgstr "Sulkee tämän ikkunan. Mitään ei säilytetä."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Code from your authenticator app for {account}"
+msgstr ""
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -7224,6 +7229,11 @@ msgstr "Päättyy tiettynä päivänä"
 #, fuzzy
 msgid "English (United States, built-in)"
 msgstr "Englanti (Yhdysvallat, sisäänrakennettu)"
+
+#. interface
+#: crates/ui-egui/src/sync_panel.rs
+msgid "Enter Code…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -16806,6 +16816,11 @@ msgid "Purple category"
 msgstr "Violetti luokka"
 
 #. interface
+#: crates/ui-egui/src/sync_panel.rs
+msgid "Put in the code this Zimbra account's authenticator app shows"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Put on the Cc line of each new message, reply and forward from this account. You can take them out before sending."
@@ -19360,7 +19375,7 @@ msgid "Send/Receive signs in to Microsoft; then the server can be searched."
 msgstr "Lähetä/vastaanota kirjautuu Microsoftiin; sen jälkeen palvelimelta voi hakea."
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Send/Receive stopped unexpectedly"
 msgstr "Lähetys/vastaanotto pysähtyi odottamatta"
@@ -19456,7 +19471,7 @@ msgid "Sending"
 msgstr "Lähettäminen"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "Lähetetään ja vastaanotetaan…"
@@ -22096,6 +22111,11 @@ msgstr "Microsoft 365 -ryhmän kalenteria \"{name}\" voi toistaiseksi vain lukea
 #, fuzzy
 msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
 msgstr "UCS Labs -nimi ja -logo ovat UCS Care Group Limitedin tavaramerkkejä; katso TRADEMARKS.md."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "The Zimbra server is asked to trust this computer, so that it doesn't ask for a code every time."
+msgstr ""
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
@@ -25398,7 +25418,7 @@ msgid "This build can't connect to Microsoft"
 msgstr "Tämä versio ei voi muodostaa yhteyttä Microsoftiin"
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "This build can't connect to mail servers"
 msgstr "Tämä versio ei voi muodostaa yhteyttä postipalvelimiin"
@@ -28853,9 +28873,8 @@ msgstr "Zimbra-tileiltä ei voi vielä lähettää postia: sitä osaa ei ole teh
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · ei vielä synkronoida: tätä osaa ei ole tehty"
+msgid "Zimbra {host}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -34395,6 +34414,11 @@ msgstr "{line} · ei voitu lukea edellisellä kerralla: {folders}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "{line} · the server's certificate isn't trusted by this computer"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · palvelimen varmenne odottaa päätöstäsi"
@@ -36586,6 +36610,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Rivit"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · ei vielä synkronoida: tätä osaa ei ole tehty"
 
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."

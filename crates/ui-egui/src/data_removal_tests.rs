@@ -244,6 +244,22 @@ fn removing_an_account_forgets_its_sign_in_and_cannot_be_undone_into_its_mail() 
 }
 
 #[test]
+fn removing_a_zimbra_account_forgets_its_trusted_device_too() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let id = a.session.mailbox.add_account(mailcraft_model::Account {
+        email: "ada@zimbra.example".into(),
+        kind: mailcraft_model::AccountKind::Zimbra,
+        zimbra: Some(mailcraft_model::ZimbraServer { url: "https://zimbra.example.org/".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    let key = MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap());
+    store.set(&key, "tok\ndev").unwrap();
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    assert!(store.0.lock().unwrap().is_empty(), "its trusted device went with its sign-in");
+}
+
+#[test]
 fn removing_the_only_account_forgets_its_sign_in_and_leaves_an_empty_mailbox() {
     let (host, store) = (Host::default(), Store::default());
     let mut a = app(&host, &store);
@@ -840,6 +856,91 @@ fn a_name_the_settings_noted_is_told_when_the_store_says_nothing() {
     assert!(entries.keys_left.names.contains(&name) && entries.keys_left.there.contains(&name));
 }
 
+/// The jobs `zimbra_revoke` was given.
+fn revokes(a: &mut MailApp) -> Arc<Mutex<Vec<crate::zimbra_mail::ZimbraRevokeJob>>> {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let got = calls.clone();
+    a.services.zimbra_revoke = Some(Box::new(move |job| got.lock().unwrap().push(job)));
+    calls
+}
+
+fn zimbra_account(a: &mut MailApp) -> mailcraft_model::Id {
+    a.session.mailbox.add_account(mailcraft_model::Account {
+        email: "ada@zimbra.example".into(),
+        kind: mailcraft_model::AccountKind::Zimbra,
+        zimbra: Some(mailcraft_model::ZimbraServer {
+            url: "https://zimbra.example.org/".into(),
+            username: "ada".into(),
+            trusted: "ab".repeat(32),
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+}
+
+/// A removed Zimbra account's trusted device is given back at its server, with the password and
+/// the token the system held — and forgotten here whatever the giving back brings.
+#[test]
+fn removing_a_zimbra_account_gives_its_trusted_device_back() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let calls = revokes(&mut a);
+    let id = zimbra_account(&mut a);
+    let account = a.session.mailbox.account(id).unwrap();
+    let password = MailApp::secret_key("password", account);
+    let trust = MailApp::secret_key("trust", account);
+    store.set(&password, "pw").unwrap();
+    store.set(&trust, "tok\ndev").unwrap();
+    a.secret_cache.insert(password, mailcraft_model::secret::Secret::new("pw"));
+    a.secret_cache.insert(trust, mailcraft_model::secret::Secret::new("tok\ndev"));
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    let jobs = calls.lock().unwrap();
+    let [job] = jobs.as_slice() else { panic!("one giving back, not {}", jobs.len()) };
+    assert_eq!(job.url, "https://zimbra.example.org/");
+    assert_eq!(job.email, "ada@zimbra.example");
+    assert_eq!(job.username, "ada");
+    assert_eq!(job.trusted_certificate, "ab".repeat(32));
+    assert_eq!(job.secret.as_str(), "pw");
+    assert_eq!((job.trusted.0.as_str(), job.trusted.1.as_str()), ("tok", "dev"));
+    drop(jobs);
+    assert!(store.0.lock().unwrap().is_empty(), "forgotten here all the same");
+}
+
+/// Nothing is sent to a server nobody confirmed: the trusted device is forgotten here only.
+#[test]
+fn removing_a_zimbra_account_sends_nothing_for_a_mailbox_nobody_confirmed() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let calls = revokes(&mut a);
+    let id = zimbra_account(&mut a);
+    let account = a.session.mailbox.account(id).unwrap();
+    for kind in ["password", "trust"] {
+        let key = MailApp::secret_key(kind, account);
+        store.set(&key, "pw").unwrap();
+        a.secret_cache.insert(key, mailcraft_model::secret::Secret::new("pw"));
+    }
+    a.unconfirmed = true;
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    assert!(calls.lock().unwrap().is_empty());
+    assert!(store.0.lock().unwrap().is_empty());
+}
+
+/// Nothing is sent without the trusted device to give back (and without the password nothing
+/// could sign in with anyway).
+#[test]
+fn removing_a_zimbra_account_sends_nothing_without_a_trusted_device() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let calls = revokes(&mut a);
+    let id = zimbra_account(&mut a);
+    let account = a.session.mailbox.account(id).unwrap();
+    let key = MailApp::secret_key("password", account);
+    store.set(&key, "pw").unwrap();
+    a.secret_cache.insert(key, mailcraft_model::secret::Secret::new("pw"));
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    assert!(calls.lock().unwrap().is_empty());
+}
+
 /// An account with a password and a refresh token remembered, and the password held.
 fn remembered(a: &mut MailApp, store: &Store) -> mailcraft_model::Id {
     let add = json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}});
@@ -881,4 +982,69 @@ fn an_account_or_message_named_by_a_decimal_number_is_the_one_asked_about() {
     let name = |a: &MailApp, id: serde_json::Value| crate::files::export_name(a, "file.exportMessage", &json!({"id": id}));
     assert_ne!(name(&a, json!(one)), name(&a, json!(other)));
     assert_eq!(name(&a, json!(other as f64)), name(&a, json!(other)));
+}
+
+/// A store that notes which keys were read.
+#[derive(Clone)]
+struct Read(Store, Arc<Mutex<Vec<String>>>);
+
+impl SecretStore for Read {
+    fn get(&self, key: &str) -> Option<String> {
+        self.1.lock().unwrap().push(key.to_string());
+        self.0.get(key)
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {
+        self.0.set(key, secret)
+    }
+    fn delete(&self, key: &str) {
+        self.0.delete(key);
+    }
+}
+
+/// The removal can beat the background secret read: password and trusted device are asked of
+/// the store directly, once, just before both are deleted (#1540 review).
+#[test]
+fn removing_a_zimbra_account_reads_its_sign_in_from_the_store_when_the_read_is_out() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let calls = revokes(&mut a);
+    let id = zimbra_account(&mut a);
+    let account = a.session.mailbox.account(id).unwrap();
+    store.set(&MailApp::secret_key("password", account), "pw").unwrap();
+    store.set(&MailApp::secret_key("trust", account), "tok\ndev").unwrap();
+    let (_send, receive) = std::sync::mpsc::channel();
+    a.secret_read = Some((a.session.openings(), receive));
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    let jobs = calls.lock().unwrap();
+    let [job] = jobs.as_slice() else { panic!("one giving back, not {}", jobs.len()) };
+    assert_eq!(job.secret.as_str(), "pw");
+    assert_eq!((job.trusted.0.as_str(), job.trusted.1.as_str()), ("tok", "dev"));
+    drop(jobs);
+    assert!(store.0.lock().unwrap().is_empty(), "forgotten here all the same");
+}
+
+/// In a mailbox nobody confirmed nothing is sent, and the store is never read for it.
+#[test]
+fn a_mailbox_nobody_confirmed_sends_nothing_and_never_reads_the_store() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let calls = revokes(&mut a);
+    let reads = Arc::new(Mutex::new(Vec::new()));
+    a.services.secrets = Some(Arc::new(Read(store.clone(), reads.clone())));
+    let id = zimbra_account(&mut a);
+    let account = a.session.mailbox.account(id).unwrap();
+    let password = MailApp::secret_key("password", account);
+    let trust = MailApp::secret_key("trust", account);
+    let refresh = MailApp::secret_key("refresh", account);
+    store.set(&password, "pw").unwrap();
+    store.set(&trust, "tok\ndev").unwrap();
+    a.unconfirmed = true;
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    assert!(calls.lock().unwrap().is_empty());
+    // Deleting the entries looks each key up itself; a read for the giving back would come on
+    // top of that — against `refresh`, which the giving back never reads but deleting does.
+    let read = reads.lock().unwrap();
+    let count = |key: &String| read.iter().filter(|r| *r == key).count();
+    assert_eq!(count(&password), count(&refresh), "the store was read for the giving back: {read:?}");
+    assert_eq!(count(&trust), count(&refresh), "the store was read for the giving back: {read:?}");
 }

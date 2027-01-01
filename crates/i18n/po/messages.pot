@@ -4039,6 +4039,11 @@ msgstr ""
 msgid "Closes this window. Nothing is kept."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Code from your authenticator app for {account}"
+msgstr ""
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 msgid "Collapse All Groups"
@@ -5993,6 +5998,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/spelling.rs
 msgid "English (United States, built-in)"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sync_panel.rs
+msgid "Enter Code…"
 msgstr ""
 
 #. interface
@@ -13939,6 +13949,11 @@ msgid "Purple category"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/sync_panel.rs
+msgid "Put in the code this Zimbra account's authenticator app shows"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Put on the Cc line of each new message, reply and forward from this account. You can take them out before sending."
 msgstr ""
@@ -16042,7 +16057,7 @@ msgid "Send/Receive signs in to Microsoft; then the server can be searched."
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/zimbra_mail.rs
 msgid "Send/Receive stopped unexpectedly"
 msgstr ""
 
@@ -16122,7 +16137,7 @@ msgid "Sending"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs crates/ui-egui/src/zimbra_mail.rs
 msgid "Sending and receiving…"
 msgstr ""
 
@@ -18315,6 +18330,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "The Zimbra server is asked to trust this computer, so that it doesn't ask for a code every time."
 msgstr ""
 
 #. what a command says
@@ -21069,7 +21089,7 @@ msgid "This build can't connect to Microsoft"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs crates/ui-egui/src/zimbra_mail.rs
 msgid "This build can't connect to mail servers"
 msgstr ""
 
@@ -23932,7 +23952,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
+msgid "Zimbra {host}"
 msgstr ""
 
 #. interface
@@ -28554,6 +28574,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "{line} · couldn't be read in the last run: {folders}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "{line} · the server's certificate isn't trusted by this computer"
 msgstr ""
 
 #. interface
