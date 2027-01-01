@@ -29,6 +29,9 @@ mod shown;
 #[path = "store_undo_body_tests.rs"]
 mod undo_body;
 
+#[path = "store_self_sent_tests.rs"]
+mod self_sent;
+
 #[path = "store_history_memory_tests.rs"]
 mod history_memory;
 
