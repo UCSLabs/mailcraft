@@ -176,15 +176,15 @@ pub(crate) fn real_runner() -> FetchRunner {
     Arc::new(|credential, work, cancel| {
         let (answer, renewal) = match (work, credential) {
             (Work::Imap(request), credential) => {
-                mailcraft_host::imap::with_credential(&request.account, credential, &mailcraft_net::oauth::refresh, |signed| {
+                mailcraft_host_run::imap::with_credential(&request.account, credential, &mailcraft_net::oauth::refresh, |signed| {
                     Answer::Messages(mailcraft_net::fetch_imap(&request, signed.secret(), &cancel))
                 })
             }
-            (Work::Messages(request), Credential::Token(access)) => {
-                mailcraft_host::fetch::with_access(access, |token| Answer::Messages(mailcraft_net::graph::fetch_messages(token, &request, &cancel)))
-            }
+            (Work::Messages(request), Credential::Token(access)) => mailcraft_host_run::fetch::with_access(access, |token| {
+                Answer::Messages(mailcraft_net::graph::fetch_messages(token, &request, &cancel))
+            }),
             (Work::Search(request), Credential::Token(access)) => {
-                mailcraft_host::fetch::with_access(access, |token| Answer::Search(mailcraft_net::graph::search_messages(token, &request)))
+                mailcraft_host_run::fetch::with_access(access, |token| Answer::Search(mailcraft_net::graph::search_messages(token, &request)))
             }
             // (Microsoft Graph takes no password: never one to ask it with.)
             (Work::Messages(_) | Work::Search(_), Credential::Password { .. }) => (None, Renewal::default()),

@@ -23,6 +23,8 @@ image = { workspace = true }
 # A private scratch directory for the optional local attachment renderer.
 tempfile = { workspace = true }
 mailcraft-host = { workspace = true }
+# Its jobs run over the network.
+mailcraft-host-run = { workspace = true }
 mailcraft-ui-egui = { workspace = true }
 # The bundled spelling list is parsed off the frame thread at start (`main`).
 mailcraft-spell = { workspace = true }
@@ -57,11 +59,13 @@ log = { workspace = true }
 # start's error handling is tested on it. eframe's own version; in a test's build only.
 wgpu = { version = "30", default-features = false, features = ["noop"] }
 # The Graph run's seams, which the flow tests go through with a renewal of their own.
-mailcraft-host = { workspace = true, features = ["test-support"] }
+mailcraft-host-run = { workspace = true, features = ["test-support"] }
 # The tests run the whole way of a calendar change, and of reading Outlook's Favorites, against
 # a stand-in for Microsoft Graph that takes only what the documented service takes
 # (`mailcraft_net::graph::standin`).
 mailcraft-net = { workspace = true, features = ["stand-in"] }
+# A strict in-process calendar server, read through the window (#209).
+mailcraft-dav = { workspace = true, features = ["stand-in"] }
 # The window reading a JMAP account through a host, against the JMAP client and its server in the
 # process (`mailcraft_jmap::standin`): in a test's build only.
 mailcraft-jmap = { workspace = true, features = ["stand-in"] }

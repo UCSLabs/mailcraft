@@ -68,7 +68,7 @@ pub(crate) fn default_runners() -> Runners {
 #[cfg_attr(test, allow(dead_code))]
 fn real_runners() -> Runners {
     #[cfg(not(target_arch = "wasm32"))]
-    return Runners { calendar: Arc::new(mailcraft_host::graph::graph), tasks: Arc::new(mailcraft_host::tasks::run) };
+    return Runners { calendar: Arc::new(mailcraft_host_run::graph::graph), tasks: Arc::new(mailcraft_host_run::tasks::run) };
     #[cfg(target_arch = "wasm32")]
     Runners {
         calendar: Arc::new(|req: GraphRequest| GraphResult { account: req.account.id, ..Default::default() }),

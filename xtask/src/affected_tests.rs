@@ -193,6 +193,7 @@ fn the_android_apps_own_files_run_its_job_and_no_rust_tests() {
 #[test]
 fn the_binding_and_the_host_crate_run_the_apps_job() {
     assert!(pr(&["crates/mobile/src/lib.rs"]).android_app);
+    assert!(pr(&["crates/host-run/src/lib.rs"]).android_app);
     // A global file the app is built from: the whole suite and the app.
     let p = pr(&["xtask/src/mobile.rs"]);
     assert!(p.full.is_some() && p.android_app);

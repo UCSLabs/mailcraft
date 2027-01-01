@@ -246,6 +246,19 @@ impl MailApp {
         true
     }
 
+    /// For a stand-in host (the desktop app's tests): one job for the calendar servers, as if it were due
+    /// now and nothing had failed before, with `password` as what `account`'s mail signs in with, and
+    /// its answer taken in. How long until the next is due (milliseconds).
+    #[doc(hidden)]
+    pub fn stand_in_dav_run(&mut self, account: Id, password: &str) -> f64 {
+        self.passwords.insert(account, password.into());
+        self.dav.next = 0.0;
+        self.dav.trouble.clear();
+        self.dav_tick();
+        self.dav_tick();
+        self.dav.next - now_ms()
+    }
+
     /// Once a frame: take in a job that came back, and start the next when it is due.
     pub(crate) fn dav_tick(&mut self) {
         if !self.session.dav_enabled {

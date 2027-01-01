@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use mailcraft_engine::Session;
 use mailcraft_host::sync::SendReceive;
+use mailcraft_host_run::sync::send_receive;
 use mailcraft_i18n::Lang;
 use serde_json::Value;
 
@@ -152,7 +153,7 @@ impl Core {
     /// A core over a session built by `make` on the core's own thread. For the tests, and for a
     /// host that opens a mailbox itself.
     pub fn start(platform: Arc<dyn Platform>, make: impl FnOnce() -> Session + Send + 'static) -> Result<Arc<Core>, CoreError> {
-        Core::start_with(platform, make, SendReceive::new())
+        Core::start_with(platform, make, send_receive())
     }
 
     /// A core over the mailbox kept in `dir` (the app's private, no-backup folder), restored when
@@ -162,13 +163,7 @@ impl Core {
         // (The end-to-end build's one seam: its sign-in and Graph are the stand-in's.)
         #[cfg(feature = "e2e")]
         crate::e2e::route()?;
-        Core::start_stored(
-            platform,
-            |keep| keep.map_or_else(Session::empty, |k| Session::new(k.open())),
-            SendReceive::new(),
-            Some(dir.to_string()),
-            held,
-        )
+        Core::start_stored(platform, |keep| keep.map_or_else(Session::empty, |k| Session::new(k.open())), send_receive(), Some(dir.to_string()), held)
     }
 
     /// [`Core::start`] with the Send/Receive state the caller made (the tests': runs that ask no server).

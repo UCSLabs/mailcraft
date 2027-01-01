@@ -10,8 +10,10 @@ use mailcraft_model::{Account, AccountKind, OAuth};
 use mailcraft_net::NetError;
 use mailcraft_net::oauth::Resource;
 
-use crate::tasks::{TasksJob, mail_resource, run_with};
-use crate::{Host, Platform, init};
+use mailcraft_host::tasks::TasksJob;
+use mailcraft_host::{Host, Platform, init};
+
+use crate::tasks::{mail_resource, run_with};
 
 fn job() -> TasksJob {
     TasksJob {

@@ -42,6 +42,8 @@ mod control_server;
 mod dav_find;
 #[cfg(test)]
 mod dav_find_flow;
+#[cfg(test)]
+mod dav_runs_flow;
 mod decrypting;
 #[cfg(test)]
 mod decrypting_tests;
@@ -156,9 +158,9 @@ use std::path::PathBuf;
 
 use mailcraft_engine::Session;
 #[cfg(test)]
-use mailcraft_host::calendar::check_calendar_in;
+use mailcraft_host_run::calendar::check_calendar_in;
 #[cfg(test)]
-use mailcraft_host::graph::{graph_in, graph_in_with, graph_sending_with, graph_with};
+use mailcraft_host_run::graph::{graph_in, graph_in_with, graph_sending_with, graph_with};
 use mailcraft_model::sync::Tokens;
 use mailcraft_ui_egui::{
     AdminConsentAnswer, AdminConsentRequest, CalendarCheckRequest, FreeBusyRequest, GraphRequest, MailApp, Services, SettingsUnread, SignInRequest,
@@ -1104,7 +1106,7 @@ fn signed_graph(mut request: GraphRequest) -> mailcraft_ui_egui::GraphResult {
     let mut unsigned = signing::sign_outbox(&mut request.outbox, &stopped);
     // (A run kept in step through Graph says them here too: its mail may come back in pieces.)
     unsigned.extend(request.mail.as_mut().map(|mail| signing::sign_sends(&mut mail.sends, &stopped)).unwrap_or_default());
-    let mut out = mailcraft_host::graph::graph(request);
+    let mut out = mailcraft_host_run::graph::graph(request);
     out.unsigned.extend(unsigned);
     out
 }
@@ -1113,7 +1115,7 @@ fn signed_graph(mut request: GraphRequest) -> mailcraft_ui_egui::GraphResult {
 /// it (a sign-in that doesn't cover it gets none: the answer says so, and nothing is sent), what
 /// waits told to the server, then the list read back. Nothing of a category is logged.
 fn categories_job(job: mailcraft_ui_egui::category_sync::CategoriesJob) -> mailcraft_ui_egui::category_sync::CategoriesResult {
-    let mail = mailcraft_host::tasks::mail_resource(&job.account);
+    let mail = mailcraft_host_run::tasks::mail_resource(&job.account);
     let graph = CategoriesGraph { push: &mailcraft_net::graph::push_categories, read: &mailcraft_net::graph::categories };
     categories_job_with(job, &move |oauth, refresh| mailcraft_net::oauth::refresh_graph_categories(oauth, refresh, mail), &graph)
 }
@@ -1268,9 +1270,8 @@ fn auto_replies_job(job: mailcraft_ui_egui::auto_replies::AutoRepliesJob) -> mai
     use mailcraft_net::{NetError, graph, oauth};
     let mut out = mailcraft_ui_egui::auto_replies::AutoRepliesResult { account: job.account.id, ..Default::default() };
     let renewed = match &job.change {
-        Some(_) => {
-            oauth::refresh_graph_replies(&job.oauth, &job.refresh, mailcraft_host::tasks::mail_resource(&job.account)).map(|got| (got.tokens, true))
-        }
+        Some(_) => oauth::refresh_graph_replies(&job.oauth, &job.refresh, mailcraft_host_run::tasks::mail_resource(&job.account))
+            .map(|got| (got.tokens, true)),
         None => oauth::refresh_graph(&job.oauth, &job.refresh).map(|got| (got.tokens, !got.extras_missing)),
     };
     let access = match renewed {
@@ -1495,7 +1496,7 @@ fn services(
         graph_fetch: Some(Box::new({
             let host = host.clone();
             move |job: mailcraft_ui_egui::graph_fetch::GraphFetchJob| {
-                host_job(host.as_ref(), &fetch_ctx, "message download", move || mailcraft_host::fetch::run(job))
+                host_job(host.as_ref(), &fetch_ctx, "message download", move || mailcraft_host_run::fetch::run(job))
             }
         })),
         // Messages of an IMAP account fetched whole by their UID, those its mail to keep offline
@@ -1536,7 +1537,7 @@ fn services(
         // Renewal alone; no mailbox download or second Send/Receive is started.
         graph_mail_access: Some(Box::new({
             let ctx = search_ctx.clone();
-            move |access| background(&ctx, "mail search authorization", move || mailcraft_host::fetch::with_access(access, |_| ()).1)
+            move |access| background(&ctx, "mail search authorization", move || mailcraft_host_run::fetch::with_access(access, |_| ()).1)
         })),
         // A Microsoft mailbox searched on its server, a page at a time, on the owner's click (R6.2).
         graph_search: Some(Box::new(move |job: mailcraft_ui_egui::server_search::GraphSearchJob| {
@@ -1546,7 +1547,7 @@ fn services(
         graph_tasks: Some(Box::new({
             let host = host.clone();
             move |job: mailcraft_ui_egui::task_sync::TasksJob| {
-                host_job(host.as_ref(), &tasks_ctx, "microsoft to do", move || mailcraft_host::tasks::run(job))
+                host_job(host.as_ref(), &tasks_ctx, "microsoft to do", move || mailcraft_host_run::tasks::run(job))
             }
         })),
         // The rules a Microsoft account's server keeps (#566).
@@ -1702,12 +1703,12 @@ fn services(
         free_busy: Some(Box::new({
             let host = host.clone();
             move |request: FreeBusyRequest| {
-                host_job(host.as_ref(), &busy_ctx, "free and busy times", move || mailcraft_host::calendar::free_busy(request))
+                host_job(host.as_ref(), &busy_ctx, "free and busy times", move || mailcraft_host_run::calendar::free_busy(request))
             }
         })),
         // A check of the calendar connection on the account's real server, when the owner asks.
         check_calendar: Some(Box::new(move |request: CalendarCheckRequest| {
-            host_job(host.as_ref(), &check_ctx, "calendar check", move || mailcraft_host::calendar::check_calendar(request))
+            host_job(host.as_ref(), &check_ctx, "calendar check", move || mailcraft_host_run::calendar::check_calendar(request))
         })),
         // The address an administrator approves this application at: made here, for the owner to
         // pass on in a message.

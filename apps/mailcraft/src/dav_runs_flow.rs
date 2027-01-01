@@ -15,9 +15,8 @@ use mailcraft_engine::Session;
 use mailcraft_model::dav_down::{MAX_RUN_CHANGES, MAX_RUN_RAW};
 use mailcraft_model::{DavDownload, DavProblem, Id};
 use mailcraft_net::dav::Limits;
+use mailcraft_ui_egui::{DavDone, DavJob, MailApp, Services};
 use serde_json::json;
-
-use crate::{DavDone, DavJob, MailApp, Services, now_ms};
 
 const NOW: i64 = 1_791_993_600;
 const ORIGIN: &str = "https://dav.example.org";
@@ -82,7 +81,6 @@ fn world_with(calendars: &[&str], books: &[&str], limits: Limits) -> World {
     }
     app.execute("account.davSet", homes).unwrap();
     mailcraft_engine::cmd::dav_account::answer_sending(&mut app.session, account, Some(true), Some(true)).unwrap();
-    app.passwords.insert(account, "pw".into());
     let (line, seen) = (Line { server: server.clone(), left: left.clone() }, runs.clone());
     app.services.dav = Some(Box::new(move |job: DavJob| {
         let download = mailcraft_net::dav::run(&job.ask, &|origin| job.passwords.get(origin).cloned(), &line, NOW, &limits);
@@ -97,14 +95,11 @@ fn world_with(calendars: &[&str], books: &[&str], limits: Limits) -> World {
 impl World {
     /// One run: asked for and taken in. What it brought, and how long until the next (milliseconds).
     fn run(&mut self) -> (DavDownload, f64) {
-        self.app.dav.next = 0.0;
-        self.app.dav.trouble.clear();
         let runs = self.runs.lock().unwrap().len();
-        self.app.dav_tick();
-        self.app.dav_tick();
+        let next = self.app.stand_in_dav_run(self.account, "pw");
         let seen = self.runs.lock().unwrap();
         assert_eq!(seen.len(), runs + 1, "one job");
-        (seen[runs].clone(), self.app.dav.next - now_ms())
+        (seen[runs].clone(), next)
     }
 
     /// The events of `calendar` that are here, by name.

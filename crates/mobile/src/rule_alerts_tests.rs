@@ -16,6 +16,7 @@ use mailcraft_engine::cmd::graph_mail::{apply_graph_fetch, apply_graph_mail};
 use mailcraft_host::graph::{GraphRequest, GraphResult};
 use mailcraft_host::secrets::secret_key;
 use mailcraft_host::sync::SendReceive;
+use mailcraft_host_run::sync::send_receive_with;
 use mailcraft_model::sync::{
     FolderListing, GraphFetchRequest, GraphFetchResult, GraphFetched, GraphFolder, GraphMailResult, GraphMessage, MessagePage, ServerMessage,
 };
@@ -281,7 +282,7 @@ fn a_rules_alert_for_mail_fetched_whole_is_a_notification_as_the_owner_wants_the
 /// after the first waits for `gate` to open before it ends (ten seconds at most), its mail in.
 fn rounds(gate: Arc<(Mutex<bool>, Condvar)>) -> SendReceive {
     let runs = AtomicUsize::new(0);
-    SendReceive::with_runner(move |req: GraphRequest| {
+    send_receive_with(move |req: GraphRequest| {
         let n = runs.fetch_add(1, Ordering::SeqCst);
         let piece = match n {
             0 => first_download(req.account.id),
@@ -378,7 +379,7 @@ fn a_rules_alert_during_a_round_for_mail_it_brought_comes_once_at_its_end() {
 /// (and nothing new after the last).
 fn listing(lists: Vec<Vec<String>>) -> SendReceive {
     let runs = AtomicUsize::new(0);
-    SendReceive::with_runner(move |req: GraphRequest| {
+    send_receive_with(move |req: GraphRequest| {
         let n = runs.fetch_add(1, Ordering::SeqCst);
         let piece = match n.checked_sub(1).and_then(|i| lists.get(i)) {
             None if n == 0 => first_download(req.account.id),

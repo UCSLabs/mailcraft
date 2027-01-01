@@ -58,7 +58,7 @@ pub const TREE_WIDE: &[(&str, &str)] = &[
 const MOBILE: &str = "mailcraft-mobile";
 
 /// What the Android app's job (`android-app`) is built from, besides the app itself.
-const ANDROID_APP_FROM: &[&str] = &["crates/mobile/", "crates/host/", "xtask/src/mobile", ".github/workflows/ci.yml"];
+const ANDROID_APP_FROM: &[&str] = &["crates/mobile/", "crates/host/", "crates/host-run/", "xtask/src/mobile", ".github/workflows/ci.yml"];
 
 /// A workspace package: its name, its folder relative to the root (`/`-separated), the workspace
 /// packages it depends on (every kind, for the tests) and those it builds with (normal and build,

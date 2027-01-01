@@ -10,7 +10,7 @@ use crate::signin::{
     Ending, Endpoints, FavoritesRefusal, NetError, Page, SignIns, Why, forget, hint_of, keep_refresh, page, renewed, sensible_email,
     signed_in_address, tenant_of,
 };
-use crate::{Platform, PlatformError, Redirect, SecretError, SecretStore};
+use mailcraft_host::{Platform, PlatformError, Redirect, SecretError, SecretStore};
 
 #[derive(Default)]
 struct Kept(Mutex<HashMap<String, String>>);

@@ -3,7 +3,7 @@
 //! The calendar jobs the host runs besides the Graph run ([`crate::graph`]): the check of the
 //! calendar connection (File › Info) and the free and busy times for Find a Time. What each is
 //! told and what it brings back is plain data that builds for the browser; the runs
-//! (`check_calendar`, `free_busy`) are native only. Nothing of an event is logged, and what the
+//! (`check_calendar`, `free_busy`) are `mailcraft_host_run::calendar`'s. Nothing of an event is logged, and what the
 //! check makes on the server it deletes again.
 
 use mailcraft_model::remote::{FreeBusy, FreeBusyAsk};
@@ -83,11 +83,3 @@ pub struct FreeBusyResult {
     /// Why there is no answer, for the owner to read.
     pub error: String,
 }
-
-#[cfg(not(target_arch = "wasm32"))]
-mod run;
-/// The seam the flow tests run through with an offset of their own (`test-support`).
-#[cfg(all(not(target_arch = "wasm32"), any(test, feature = "test-support")))]
-pub use run::check_calendar_in;
-#[cfg(not(target_arch = "wasm32"))]
-pub use run::{check_calendar, free_busy};

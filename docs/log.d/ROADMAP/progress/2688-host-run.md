@@ -1,0 +1,1 @@
+| 2026-12-31 | #2688: the jobs that go over the network run in a crate of their own, `mailcraft-host-run`, for the desktop app and the phones; `mailcraft-host` keeps their plain data and no longer depends on `mailcraft-net`, so a change there doesn't build the window and its tests again; nothing changes in what a job does |

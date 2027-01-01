@@ -1,0 +1,33 @@
+[package]
+name = "mailcraft-host-run"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "MailCraft host jobs run over the network: Send/Receive, message downloads, the calendar, to-dos and signing in, for the desktop app and the phones"
+
+[lints]
+workspace = true
+
+[features]
+# The seams the flow tests of the app run through (a renewal of their own): a test's build only.
+test-support = []
+
+[dependencies]
+log = { workspace = true }
+# The working hours a mailbox has set, as the engine takes them in.
+mailcraft-engine = { workspace = true }
+# What the jobs are told and what they bring back.
+mailcraft-host = { workspace = true }
+mailcraft-model = { workspace = true }
+# The requests (empty in the browser, as this crate is).
+mailcraft-net = { workspace = true }
+mailcraft-time = { workspace = true }
+
+[dev-dependencies]
+mailcraft-host = { workspace = true, features = ["test-support"] }
+mailcraft-i18n = { workspace = true }
+# The stand-in for Microsoft Graph, to show that a job sends nothing it must not.
+mailcraft-net = { workspace = true, features = ["stand-in"] }
+# A sign-in the provider refuses, as the network layer says it (#1556).
+mailcraft-proto = { workspace = true }
+serde_json = { workspace = true }

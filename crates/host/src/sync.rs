@@ -124,27 +124,6 @@ pub struct SendReceive {
     held: HashSet<Id>,
 }
 
-impl Default for SendReceive {
-    fn default() -> Self {
-        SendReceive {
-            tokens: HashMap::new(),
-            mail_covered: HashSet::new(),
-            passwords: HashMap::new(),
-            outgoing_passwords: HashMap::new(),
-            refused: HashSet::new(),
-            cancel: Arc::default(),
-            running: None,
-            opening: None,
-            runner: real_runner(),
-            imap_runner: real_imap_runner(),
-            written: Vec::new(),
-            alerted: Vec::new(),
-            own_kinds_only: false,
-            held: HashSet::new(),
-        }
-    }
-}
-
 impl std::fmt::Debug for SendReceive {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SendReceive").field("running", &self.running.as_ref().map(|r| r.account)).finish_non_exhaustive()
@@ -279,14 +258,28 @@ pub enum Taken {
 }
 
 impl SendReceive {
-    /// A new, empty state.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// A state whose runs are done as `runner` says, which asks no server (the tests').
-    pub fn with_runner(runner: impl Fn(GraphRequest) -> GraphResult + Send + Sync + 'static) -> Self {
-        SendReceive { runner: Arc::new(runner), ..Self::default() }
+    /// A new, empty state whose runs are done as `runner` (Microsoft Graph) and `imap_runner` (IMAP
+    /// and SMTP) say: over the network with `mailcraft_host_run::sync::send_receive`, or as a test says.
+    pub fn new(
+        runner: impl Fn(GraphRequest) -> GraphResult + Send + Sync + 'static,
+        imap_runner: impl Fn(ImapJob) -> ImapAnswer + Send + Sync + 'static,
+    ) -> Self {
+        SendReceive {
+            tokens: HashMap::new(),
+            mail_covered: HashSet::new(),
+            passwords: HashMap::new(),
+            outgoing_passwords: HashMap::new(),
+            refused: HashSet::new(),
+            cancel: Arc::default(),
+            running: None,
+            opening: None,
+            runner: Arc::new(runner),
+            imap_runner: Arc::new(imap_runner),
+            written: Vec::new(),
+            alerted: Vec::new(),
+            own_kinds_only: false,
+            held: HashSet::new(),
+        }
     }
 
     /// The same state, with its IMAP runs done as `runner` says (the tests').
@@ -492,10 +485,9 @@ impl SendReceive {
     }
 
     /// Take in a refresh token Microsoft rotated this session's to in the answer to a check of a
-    /// permission ([`crate::signin::permission_standing`]): it replaces the session's only while
+    /// permission (`mailcraft_host_run::signin::permission_standing`): it replaces the session's only while
     /// that is still the one the check began with, so that a sign-in made, or forgotten, meanwhile
     /// is never written over by an older answer. Nothing is written to the credential store here.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn take_renewed(&mut self, session: &Session, account: Id, renewed: &crate::signin::Renewed) {
         self.follow_opening(session);
         if let Some(kept) = self.tokens.get_mut(&account)
@@ -724,7 +716,7 @@ impl SendReceive {
     /// How a job that fetches `account`'s mail (whole messages, a search on its server) gets its
     /// Graph token (MB3.17): a token of this session that is still good at `ctx.now_s`, else the
     /// account's refresh token as a run finds it, to be renewed on the job's thread the way a run
-    /// renews it ([`crate::fetch::with_access`]); what that renewal brings comes back through
+    /// renews it (`mailcraft_host_run::fetch::with_access`); what that renewal brings comes back through
     /// [`adopt_tokens`](Self::adopt_tokens). `None` when there is nothing to sign in with, the
     /// account isn't one a round may include, it isn't a Microsoft account of its own (a shared
     /// mailbox is read with its owner's sign-in), Work Offline is on, or the mailbox is
@@ -1338,26 +1330,8 @@ fn call_off_for_owner(running: &mut Running, session: &mut Session, ctx: &Contex
 /// How an IMAP run is done, likewise.
 type ImapRunner = Arc<dyn Fn(ImapJob) -> ImapAnswer + Send + Sync>;
 
-fn real_imap_runner() -> ImapRunner {
-    #[cfg(not(target_arch = "wasm32"))]
-    return Arc::new(crate::imap::run);
-    #[cfg(target_arch = "wasm32")]
-    Arc::new(|job| ImapAnswer { account: job.request.account.id, ..Default::default() })
-}
-
 /// How a run is done: over the real network, or as a test says.
 type Runner = Arc<dyn Fn(GraphRequest) -> GraphResult + Send + Sync>;
-
-fn real_runner() -> Runner {
-    #[cfg(not(target_arch = "wasm32"))]
-    return Arc::new(crate::graph::graph);
-    #[cfg(target_arch = "wasm32")]
-    Arc::new(|request| GraphResult {
-        account: request.account.id,
-        errors: vec!["this build can't connect to Microsoft".into()],
-        ..Default::default()
-    })
-}
 
 /// Note the messages an answer taken in names in its `alerts` (`named`: a rule that waited for them
 /// marked them for an alert, [`SendReceive::take_alerted`]), up to

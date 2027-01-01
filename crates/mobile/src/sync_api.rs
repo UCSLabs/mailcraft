@@ -267,7 +267,7 @@ impl Core {
                 Ok(a.email.clone())
             })
             .await?;
-        let tokens = match self.account_sign_in(mailcraft_host::signin::hint_of(&address)).await? {
+        let tokens = match self.account_sign_in(mailcraft_host_run::signin::hint_of(&address)).await? {
             Ok((_, tokens)) => tokens,
             Err(SignInOutcome::Cancelled) => return Err(CoreError::Cancelled),
             Err(SignInOutcome::NoBrowser) => return Err(fail(lang, words("The sign-in page couldn't be opened."))),

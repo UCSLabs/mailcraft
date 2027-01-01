@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use mailcraft_engine::Session;
 use mailcraft_host::graph::{GraphRequest, GraphResult};
 use mailcraft_host::secrets::secret_key;
-use mailcraft_host::sync::SendReceive;
+use mailcraft_host_run::sync::send_receive_with;
 use mailcraft_model::sync::{FolderListing, GraphFolder, GraphMailResult, GraphMessage, MessagePage, ServerMessage, Timings};
 use mailcraft_model::{Address, FolderKind, Message};
 use serde_json::json;
@@ -106,7 +106,7 @@ fn accounts(signed: &[bool]) -> Two {
         s.prefs.sync_minutes = 0;
         s
     };
-    let core = Core::start_with(platform.clone(), make, SendReceive::with_runner(move |req| run(req))).unwrap();
+    let core = Core::start_with(platform.clone(), make, send_receive_with(move |req| run(req))).unwrap();
     let ids: Vec<(u64, String)> =
         block_on(core.call(|s| Ok(s.mailbox.accounts.iter().filter(|a| a.kind.has_server()).map(|a| (a.id, secret_key("refresh", a))).collect())))
             .unwrap();
@@ -318,7 +318,7 @@ fn the_accounts_outbox_goes_with_its_pull_and_the_others_waits() {
             s.prefs.sync_minutes = 0;
             s
         },
-        SendReceive::with_runner(move |req| watching(req)),
+        send_receive_with(move |req| watching(req)),
     )
     .unwrap();
     assert!(refresh(&core, Some(a)).unwrap().started);

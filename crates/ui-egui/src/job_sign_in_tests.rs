@@ -475,9 +475,9 @@ const KEEPERS: &[(&str, &str, &str)] = &[
     ("dav_job.rs", "take_in_dav", "no sign-in token: a calendar server's password, let go of when the settings changed"),
     ("dav_secret_read.rs", "remember_dav_password", "no sign-in token: a calendar server's password"),
     ("dav_secret_read.rs", "take_in_dav_secrets", "no sign-in token: a calendar server's password"),
+    ("host-run/signin.rs", "keep_refresh", "its callers: the phone's sign-in pages (mobile/accounts.rs)"),
+    ("host-run/signin.rs", "restore_refresh", "puts back what was kept before a sign-in that was refused"),
     ("host/signin.rs", "keep", "in place of the token the check began with alone"),
-    ("host/signin.rs", "keep_refresh", "its callers: the phone's sign-in pages (mobile/accounts.rs)"),
-    ("host/signin.rs", "restore_refresh", "puts back what was kept before a sign-in that was refused"),
     ("host/sync.rs", "adopt_refresh", PHONE),
     ("host/sync.rs", "adopt_tokens", PHONE),
     ("host/sync.rs", "adopt_tokens_covering", PHONE),
@@ -582,7 +582,7 @@ fn every_place_that_keeps_a_token_is_known() {
     let mut files = Vec::new();
     // (The phones' core and what both share keep them too.)
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    for (dir, from) in [("ui-egui", ""), ("host", "host/"), ("mobile", "mobile/")] {
+    for (dir, from) in [("ui-egui", ""), ("host", "host/"), ("host-run", "host-run/"), ("mobile", "mobile/")] {
         sources(&crates.join(dir).join("src"), from, &mut files);
     }
     let mut found: Vec<(String, String)> =

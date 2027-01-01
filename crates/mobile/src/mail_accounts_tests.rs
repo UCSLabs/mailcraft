@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mailcraft_engine::Session;
-use mailcraft_host::sync::SendReceive;
+use mailcraft_host_run::sync::{send_receive, send_receive_with};
 use mailcraft_model::provider::{Discovered, FoundServer, Via};
 use mailcraft_model::{FolderKind, KeepOffline, Mailbox, Security, Server};
 use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
@@ -98,7 +98,7 @@ fn core() -> (Arc<Core>, Arc<FakePlatform>) {
         crate::limits::settle(&mut s, None);
         s
     };
-    let core = Core::start_with(platform.clone(), make, SendReceive::with_runner(|_| panic!("Microsoft was asked"))).unwrap();
+    let core = Core::start_with(platform.clone(), make, send_receive_with(|_| panic!("Microsoft was asked"))).unwrap();
     core.sync.set_fetch_runner(crate::fetch::real_runner());
     (core, platform)
 }
@@ -722,7 +722,7 @@ fn the_status_says_which_account_needs_its_password_before_any_round() {
             s.prefs.sync_minutes = 0;
             s
         };
-        Core::start_with(platform.clone(), make, SendReceive::with_runner(|_| panic!("Microsoft was asked"))).unwrap()
+        Core::start_with(platform.clone(), make, send_receive_with(|_| panic!("Microsoft was asked"))).unwrap()
     };
     let later = start();
     assert!(block_on(later.sync_status()).unwrap().needs_sign_in.is_empty(), "the store has it");
@@ -781,7 +781,7 @@ fn a_first_download_that_is_killed_goes_on_where_it_was() {
             crate::limits::settle(&mut s, None);
             s
         };
-        Core::start_stored(platform.clone(), make, SendReceive::new(), Some(dir.to_str().unwrap().to_string()), &[]).unwrap()
+        Core::start_stored(platform.clone(), make, send_receive(), Some(dir.to_str().unwrap().to_string()), &[]).unwrap()
     };
     let count = |core: &Core| block_on(core.call(|s| Ok(s.mailbox.messages.len()))).unwrap();
     let first = open(&dirs[0]);
@@ -904,7 +904,7 @@ fn r2_the_wait_after_an_unclear_no_outlives_the_process() {
             s.prefs.sync_minutes = 0;
             s
         };
-        let later = Core::start_with(platform.clone(), make, SendReceive::with_runner(|_| panic!("Microsoft was asked"))).unwrap();
+        let later = Core::start_with(platform.clone(), make, send_receive_with(|_| panic!("Microsoft was asked"))).unwrap();
         let _ = block_on(later.background_sync(5_000));
     }
     assert_eq!(tries() - before, 0, "the password was shown again by each new process");

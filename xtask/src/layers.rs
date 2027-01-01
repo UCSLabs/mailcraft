@@ -80,8 +80,10 @@ pub const TABLE: &[(&str, Class)] = &[
     ("net", Class::Layer(3)),
     ("engine", Class::Layer(4)),
     ("mcp", Class::Layer(5)),
-    // Host services (credential store, platform entries) below the window, over engine and net.
+    // Host services (credential store, platform entries) and the jobs as plain data, below the window, over engine.
     ("host", Class::Layer(5)),
+    // Those jobs run over the network, for the desktop app and the phones: not under the window.
+    ("host-run", Class::Layer(5)),
     ("ui-egui", Class::Layer(6)),
     // The binding for the phone apps (UniFFI to Kotlin and Swift): a front end beside `ui-egui`
     // that never depends on a UI toolkit, and is not part of the browser build.
@@ -102,9 +104,17 @@ pub const TABLE: &[(&str, Class)] = &[
 /// files (`pst`), the socket transport (`net`) runs the calendar server requests that `dav`
 /// builds without any (#209), the mailbox (`model`) asks the HTML reader (`html`) which of a
 /// message's bodies the reading pane shows, the text everything else reads of it, and the Zimbra
-/// protocol crate (`zimbra`) shares the web-service transport (`ews`).
-pub const INTRA_LAYER_ORDER: &[&[&str]] =
-    &[&["proto", "net"], &["dav", "net"], &["names", "link"], &["pst", "tnef", "mime", "mime-model"], &["html", "model"], &["ews", "zimbra"]];
+/// protocol crate (`zimbra`) shares the web-service transport (`ews`). The host's jobs are run
+/// (`host-run`) from the plain data that describes them (`host`).
+pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
+    &["proto", "net"],
+    &["dav", "net"],
+    &["names", "link"],
+    &["pst", "tnef", "mime", "mime-model"],
+    &["html", "model"],
+    &["ews", "zimbra"],
+    &["host", "host-run"],
+];
 
 fn intra_layer_allowed(from: &str, to: &str) -> bool {
     let (from, to) = (short_name(from), short_name(to));

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The Graph run itself (native only).
+//! The Graph run itself.
 
 use mailcraft_model::sync::Tokens;
 
@@ -110,7 +110,7 @@ pub fn graph_in_contacts(
     let (mut out, handed) = graph_in_calendar(request, zone, renew_calendars, renew_groups);
     let Some(ask) = contacts else { return out };
     // Nothing more when the run went no further, or with somebody else's sign-in.
-    let foreign = signer.as_ref().is_some_and(|s| crate::job_sign_in::foreign_sign_in(s, out.tokens.as_ref()).is_some());
+    let foreign = signer.as_ref().is_some_and(|s| mailcraft_host::job_sign_in::foreign_sign_in(s, out.tokens.as_ref()).is_some());
     if out.consent_needed || out.sign_in_refused || out.token_refused || foreign || account.is_shared() {
         return out;
     }
@@ -204,7 +204,7 @@ fn contacts_part(
     let mut write: Option<String> = None;
     if !ask.upload.ops.is_empty() || (ask.read && shared) {
         match renew(shared) {
-            Ok(renewed) if signer.is_some_and(|s| crate::job_sign_in::foreign_sign_in(s, Some(&renewed.tokens)).is_some()) => {
+            Ok(renewed) if signer.is_some_and(|s| mailcraft_host::job_sign_in::foreign_sign_in(s, Some(&renewed.tokens)).is_some()) => {
                 log::warn!("contacts: the renewed sign-in is another account's; nothing sent or read");
                 return got;
             }
@@ -328,7 +328,7 @@ fn smtp_route(
     let mailcraft_net::oauth::SmtpTokens { token, newest } = renew_smtp(&request.oauth, &refresh);
     // A refresh token given on the way to a no is the account's newest, and kept (never somebody
     // else's).
-    let foreign = |tokens: &Tokens| request.signer.as_ref().is_some_and(|s| crate::job_sign_in::foreign_sign_in(s, Some(tokens)).is_some());
+    let foreign = |tokens: &Tokens| request.signer.as_ref().is_some_and(|s| mailcraft_host::job_sign_in::foreign_sign_in(s, Some(tokens)).is_some());
     if let Some(newest) = newest.filter(|t| !foreign(t)) {
         groups::hand_back(&mut out.tokens, Some(newest));
     }
@@ -405,11 +405,11 @@ fn opened_token(
 
 /// The answer of a run whose renewed sign-in names somebody else than [`GraphRequest::signer`]:
 /// nothing done, and only those tokens, for the caller to say whose they were and refuse them
-/// whole ([`crate::calendar_job::CalendarJobs::poll`]). `None` when the run may go on: no signer
+/// whole ([`mailcraft_host::calendar_job::CalendarJobs::poll`]). `None` when the run may go on: no signer
 /// to check, no token renewed, or the signer's own. (Logged without naming anybody.)
 fn refused_for_sign_in(request: &GraphRequest, tokens: Option<&Tokens>) -> Option<GraphResult> {
     let signer = request.signer.as_ref()?;
-    crate::job_sign_in::foreign_sign_in(signer, tokens)?;
+    mailcraft_host::job_sign_in::foreign_sign_in(signer, tokens)?;
     log::warn!("graph: the renewed sign-in is another account's; nothing sent or read");
     Some(GraphResult { account: request.account.id, tokens: tokens.cloned(), ..Default::default() })
 }
