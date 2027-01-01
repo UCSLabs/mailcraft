@@ -164,7 +164,8 @@ impl MailApp {
     }
 
     /// Whether [`MailApp::say_dav`] kept anything.
-    pub(crate) fn has_dav_said(&self) -> bool {
+    #[doc(hidden)]
+    pub fn has_dav_said(&self) -> bool {
         self.sync_problems.iter().any(|(a, ..)| is_said(*a))
     }
 

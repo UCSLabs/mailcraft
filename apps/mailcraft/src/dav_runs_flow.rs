@@ -383,7 +383,7 @@ fn a_server_that_refuses_is_left_alone_while_another_is_in_a_long_first_read() {
         mailcraft_engine::cmd::dav_account::answer_sending(&mut w.app.session, w.account, Some(true), None).unwrap();
         if dead {
             for origin in [ORIGIN, OTHER] {
-                w.app.dav_passwords.insert((w.account, origin.into()), "pw".into());
+                assert!(w.app.stand_in_dav_password(w.account, origin, Some("pw")));
             }
         }
         let (refuses, seen) = (Arc::new(AtomicBool::new(false)), w.runs.clone());
@@ -404,12 +404,11 @@ fn a_server_that_refuses_is_left_alone_while_another_is_in_a_long_first_read() {
         w.app.execute("calendar.new", json!({"title": "new", "start": "2026-12-02T10:00", "calendar": calendar})).unwrap();
         let before = w.runs.lock().unwrap().len();
         for _ in 0..12 {
-            w.app.dav.next = 0.0;
-            w.app.dav_tick();
+            w.app.stand_in_dav_frame();
         }
         let problem = if busy { DavProblem::Busy } else { DavProblem::WrongPassword };
         if dead {
-            let held = [ORIGIN, OTHER].map(|origin| w.app.dav_passwords.contains_key(&(w.account, origin.to_string())));
+            let held = [ORIGIN, OTHER].map(|origin| w.app.stand_in_dav_password(w.account, origin, None));
             assert_eq!(held, [false, true], "only the one that was refused is forgotten");
         }
         let after: Vec<DavProblem> = w.runs.lock().unwrap()[before..].iter().map(|d| d.problem).collect();
@@ -418,8 +417,7 @@ fn a_server_that_refuses_is_left_alone_while_another_is_in_a_long_first_read() {
         assert_eq!(w.here("big").len(), had + if dead { 0 } else { 10 }, "what the other brought is here");
         assert_eq!(w.app.session.mailbox.event_changes.len(), 1, "and what was made still waits");
         if busy {
-            let until = w.app.dav.trouble.get(&w.account).map_or(0.0, |(_, until)| *until);
-            assert!(until - now_ms() > 500_000.0, "as long as it said");
+            assert!(w.app.stand_in_dav_left_alone(w.account) > 500_000.0, "as long as it said");
         }
     }
 }
