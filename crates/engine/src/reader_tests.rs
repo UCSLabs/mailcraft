@@ -446,7 +446,15 @@ fn it_stops_when_nobody_waits() {
     let tmp = Temp::new("reader-stops");
     let path = saved(&tmp);
     let mut s = session(&path, false);
-    for (id, params) in [("mail.list", json!({"folder": "inbox", "query": "zymurgy"})), ("file.exportFolder", json!({}))] {
+    let message = *s.mailbox.messages.keys().next().unwrap();
+    s.run("people.new", &json!({"displayName": "Robin Vale", "email": "robin@mail.example"})).unwrap();
+    for (id, params) in [
+        ("mail.list", json!({"folder": "inbox", "query": "zymurgy"})),
+        ("file.exportFolder", json!({})),
+        ("file.exportContacts", json!({})),
+        ("file.print", json!({"what": "messages", "ids": [message]})),
+        ("file.saveAsPdf", json!({"what": "contacts"})),
+    ] {
         let gone = Arc::new(AtomicBool::new(false));
         let mut reader = s.reader(&params);
         let seen = gone.clone();

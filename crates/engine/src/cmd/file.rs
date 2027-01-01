@@ -609,9 +609,7 @@ fn export_folder(s: &mut Session, v: &Value) -> CmdResult {
     let mut unread: Vec<Id> = Vec::new();
     for m in s.mailbox.messages_in(id) {
         // (Read in the background for a script that has gone.)
-        if s.stopped() {
-            return Err(crate::CmdError::Failed(crate::session::NOBODY_WAITS.into()));
-        }
+        s.still_waited_for()?;
         match s.loaded_to_write(m.id) {
             Ok(m) => whole.push(m),
             // (Its text or a file can't be read here: it isn't in full on this computer either.)
@@ -696,6 +694,7 @@ fn export_contacts(s: &mut Session, v: &Value) -> CmdResult {
         [one] => export_name(&one.name(), "vcf"),
         _ => "contacts.vcf".to_string(),
     };
+    s.still_waited_for()?;
     let (cards, count) = (crate::cmd::people::cards(s, &contacts).into_bytes(), contacts.len());
     let r = deliver_from(s, v, &name, cards)?;
     Ok(with(r, "contacts", json!(count)))

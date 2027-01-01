@@ -219,6 +219,10 @@ impl Session {
     ///
     /// The word index is brought in step first, as for a search of the window's own, but what it
     /// lacks is left to its own thread: nothing is read here.
+    ///
+    /// What isn't copied stands at [`Session::bare`]'s, since no command of [`IN_BACKGROUND`] asks
+    /// for it: what is being written, undone or synchronised, and `mailbox_keys`, which open
+    /// another mailbox file (this one's content is read through `content_source`).
     pub fn reader(&mut self, params: &Value) -> Reader {
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -282,6 +286,11 @@ impl Session {
     /// Whether nobody waits any more for what this session is working out ([`Reader::stop_when`]).
     pub(crate) fn stopped(&self) -> bool {
         self.stop.as_ref().is_some_and(|stop| stop())
+    }
+
+    /// Asked before each step that takes long: an error once nobody waits ([`Session::stopped`]).
+    pub(crate) fn still_waited_for(&self) -> Result<(), CmdError> {
+        if self.stopped() { Err(CmdError::Failed(NOBODY_WAITS.into())) } else { Ok(()) }
     }
 }
 

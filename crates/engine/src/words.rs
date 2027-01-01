@@ -1532,6 +1532,9 @@ pub struct InStep {
     pub left: usize,
 }
 
+/// The index, held by one that asks it: `None` inside while there is none.
+pub type Held<'a> = std::sync::MutexGuard<'a, Option<Index>>;
+
 fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
@@ -1619,7 +1622,7 @@ impl Words {
     }
 
     /// The index, while nothing else changes it; `None` while its file is being read.
-    pub fn lock(&self) -> std::sync::MutexGuard<'_, Option<Index>> {
+    pub fn lock(&self) -> Held<'_> {
         lock(&self.shared.index)
     }
 

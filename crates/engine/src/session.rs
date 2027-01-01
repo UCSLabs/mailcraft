@@ -19,7 +19,6 @@ use crate::list::Row;
 use crate::{CmdError, Registry};
 
 mod reader;
-pub(crate) use reader::NOBODY_WAITS;
 #[cfg(test)]
 pub(crate) use reader::listed;
 pub use reader::{Bodies, Finished, Found, IN_BACKGROUND, ReadFrom, Reader};
@@ -2242,6 +2241,10 @@ pub enum ReadIn {
     Window(u64),
 }
 
+/// What [`Session::asked_of_index`] says: each term's slots, and the messages in view with theirs.
+#[cfg(not(target_arch = "wasm32"))]
+type AskedOfIndex<'a> = (Vec<Option<crate::words::Bits>>, Box<dyn Iterator<Item = (&'a Message, u32)> + 'a>);
+
 impl Session {
     /// Message `id` was read in `place` at the width and in the theme `env`, its text part shown
     /// instead of its HTML when `as_text` (the host says so each time it shows it, and only when
@@ -3564,19 +3567,22 @@ impl Session {
     /// words, the slots of the messages that hold it; and the messages in view that the index has as
     /// they are, each with its slot. `None` while there is no index to ask.
     ///
-    /// What must be looked at on the messages is looked at after, without the index. In a copy
-    /// made to read, on another thread, the index is asked a little at a time, so that the window
-    /// never waits long for it.
+    /// The window's own search keeps the index (`held`) and walks the messages where they are
+    /// (#2594). In a copy made to read, on another thread, the index is asked a little at a time,
+    /// so that the window never waits long for it, and the messages are looked at without it.
     #[cfg(not(target_arch = "wasm32"))]
-    fn asked_of_index(&self, query: &mailcraft_model::search::Query) -> Option<(Vec<Option<crate::words::Bits>>, Vec<(&Message, u32)>)> {
+    fn asked_of_index<'h, 'a: 'h>(
+        &'a self,
+        query: &mailcraft_model::search::Query,
+        held: &'h mut Option<crate::words::Held<'a>>,
+    ) -> Option<AskedOfIndex<'h>> {
         let terms = || (0..query.len()).map(|i| query.words_of(i));
         let in_view = crate::list::messages_in_view(self);
         if let Some(words) = &self.words {
             // (The window's own, brought in step with this very mailbox just before.)
-            let guard = words.lock();
-            let index = guard.as_ref()?;
+            let index = held.insert(words.lock()).as_ref()?;
             let sets = terms().map(|term| term.map(|(fields, w)| index.matching(w, fields))).collect();
-            return Some((sets, in_view.filter_map(|m| index.slot_of(m.id).map(|slot| (m, slot))).collect()));
+            return Some((sets, Box::new(in_view.filter_map(|m| index.slot_of(m.id).map(|slot| (m, slot))))));
         }
         // (It may have gone on since the copy was made.)
         let words = self.words_read.as_ref()?;
@@ -3588,7 +3594,7 @@ impl Session {
                 None => None,
             });
         }
-        Some((sets, words.slots_of(asked, &in_view.collect::<Vec<_>>())))
+        Some((sets, Box::new(words.slots_of(asked, &in_view.collect::<Vec<_>>()).into_iter())))
     }
 
     /// The search in view, answered from the word index for the messages in view it holds as
@@ -3614,9 +3620,11 @@ impl Session {
         }
         let mut verify: Vec<Id> = Vec::new();
         {
-            let Some((sets, in_view)) = self.asked_of_index(&query) else { return (decided, 0) };
-            // (The messages in view from the folders' own lists, counted before the search; a search
-            // of every mailbox walks the messages in place, building no list at each letter, #2594.)
+            let mut held = None;
+            let Some((sets, in_view)) = self.asked_of_index(&query, &mut held) else { return (decided, 0) };
+            // (The messages in view from the folders' own lists, counted before the search; the
+            // window's search of every mailbox walks the messages in place, building no list at
+            // each letter, #2594.)
             // What the index says of term `i` for `m`; `unread_phrase`: a phrase was taken to be there.
             let known = |m: &Message, slot, unread_phrase: &Cell<bool>, i: usize| {
                 let set = sets.get(i)?.as_ref()?;
