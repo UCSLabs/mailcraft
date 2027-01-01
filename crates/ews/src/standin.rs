@@ -943,7 +943,7 @@ pub(crate) fn response(operation: &str, messages: &str) -> String {
     ))
 }
 
-fn fault(code: &str, why: &str) -> String {
+pub(crate) fn fault(code: &str, why: &str) -> String {
     envelope(&format!(
         "<s:Fault><faultcode xmlns:a=\"{TYPES}\">a:{code}</faultcode><faultstring xml:lang=\"en-US\">{}</faultstring>\
          <detail><e:ResponseCode xmlns:e=\"{ERRORS}\">{code}</e:ResponseCode><e:Message xmlns:e=\"{ERRORS}\">{}</e:Message></detail></s:Fault>",

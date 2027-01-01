@@ -1211,7 +1211,8 @@ impl<E: HttpExchange> Run<'_, E> {
                     if let Some(before) = stepped_from.take() {
                         self.shape = before;
                     }
-                    return Err(held);
+                    // (What the server says of its messages isn't said of the folder, which it listed.)
+                    return Err(if matches!(held, Asked::Code(_)) { Asked::Bad } else { held });
                 }
                 stepped_from = None;
             } else {

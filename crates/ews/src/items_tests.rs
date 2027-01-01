@@ -370,3 +370,29 @@ fn a_folder_the_server_wont_open_is_named_with_why() {
         assert!(!all.errors.is_empty(), "{code}");
     }
 }
+
+/// The server `.0`, which lists a folder by the ids alone and answers for the messages in it with a
+/// fault of the code `.1`.
+struct RefusesMessages<'a>(&'a StandIn, &'a str);
+
+impl HttpExchange for RefusesMessages<'_> {
+    async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        if String::from_utf8_lossy(request.body()).contains("GetItem>") {
+            return Ok(HttpResponse::new(500, crate::standin::fault(self.1, "The request was refused.").into_bytes()));
+        }
+        self.0.exchange(request).await
+    }
+}
+
+/// What the server refuses of a folder's messages isn't said of the folder: it was listed.
+#[test]
+fn a_refusal_of_the_messages_isnt_the_folders() {
+    for code in ["ErrorCorruptData", "ErrorAccessDenied"] {
+        let standin = StandIn::new();
+        standin.state().zimbra_ids = true;
+        standin.state().deliver("inbox", "Kickoff", false);
+        let (all, _) = read_inbox(&standin, &RefusesMessages(&standin, code));
+        assert!(all.denied.is_empty() && all.unopened.is_empty(), "{code}: {all:?}");
+        assert!(!all.errors.is_empty() && all.pages.iter().all(|page| page.messages.is_empty()), "{code}: {all:?}");
+    }
+}
