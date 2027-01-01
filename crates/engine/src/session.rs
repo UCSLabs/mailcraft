@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use mailcraft_model::shown::{ShownIds, shown_ids};
-use mailcraft_model::{AccountChoice, Attachment, Category, ContentRef, Id, Importance, Mailbox, Message, RichBody};
+use mailcraft_model::{AccountChoice, Address, Attachment, Category, ContentRef, Id, Importance, Mailbox, Message, RichBody};
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -942,6 +942,10 @@ pub struct Compose {
     pub to: String,
     pub cc: String,
     pub bcc: String,
+    /// Those of `cc` that its account's Always Cc put there (#1996), so that a change of From
+    /// takes them away again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub always_cc: Vec<Address>,
     /// Direct Replies To: where replies go (the `Reply-To` line), as typed; empty for the sender.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub reply_to: String,
@@ -1792,6 +1796,8 @@ pub struct Session {
     pub signature_edit: Option<SignatureEdit>,
     pub prefs: Prefs,
     pub registry: Arc<Registry>,
+    /// The keys the commands have ([`Session::key_set`]).
+    key_set: crate::keys::KeySet,
     /// The mailbox file, once opened from or saved to one.
     pub path: Option<PathBuf>,
     /// The path above and its one spelling ([`crate::dav_raw::place`]), worked out once for each
@@ -1948,6 +1954,9 @@ pub struct Session {
     pub(crate) redo: Vec<Undo>,
     /// Counts every change to the steps to undo and redo ([`Session::undo_steps_moved`]).
     steps_moved: u64,
+    /// The command under way gave an answer to a meeting that no step may bring another one back beside
+    /// ([`crate::cmd::dav_answers::only_answer`]): nothing before it can be undone. Never saved.
+    pub(crate) ends_steps: bool,
     /// The steps, and the message Undo Send waits on, of the mailbox the command under way has put
     /// another in place of: they come back with it should the command fail (#3417). Never saved.
     steps_aside: Option<Box<StepsAside>>,
@@ -2138,6 +2147,9 @@ pub struct Session {
     /// D6): one changed or taken back while the request was out is settled once the answer comes. Never
     /// saved: a request out when the program ends brings no answer.
     pub dav_sent: std::collections::HashMap<Id, mailcraft_model::Event>,
+    /// When each account's calendar server was last asked which addresses are the owner's (Unix
+    /// seconds). Never saved.
+    pub dav_own_asked: std::collections::HashMap<Id, i64>,
     /// The events of [`Session::dav_sent`] that had gone before without an answer (#209 D6): a
     /// server that says they changed there may mean that earlier try. Never saved.
     pub dav_again: std::collections::HashSet<Id>,
@@ -2327,6 +2339,7 @@ impl Session {
             signature_edit: None,
             prefs: Prefs::default(),
             registry: Arc::new(crate::cmd::registry()),
+            key_set: crate::keys::KeySet::OUTLOOK,
             path: None,
             place: None,
             dirty: false,
@@ -2379,6 +2392,7 @@ impl Session {
             history: Vec::new(),
             redo: Vec::new(),
             steps_moved: 0,
+            ends_steps: false,
             steps_aside: None,
             undo_said: Vec::new(),
             rev: 0,
@@ -2438,6 +2452,7 @@ impl Session {
             dav_generation: Default::default(),
             dav_sent: Default::default(),
             dav_again: Default::default(),
+            dav_own_asked: Default::default(),
             dav_asked_from: Default::default(),
             dav_aside: Default::default(),
             read_at: HashMap::new(),
@@ -3909,11 +3924,16 @@ impl Session {
     /// writes a message out (MIME to send or export, a forward).
     pub fn loaded_message_where(&self, id: Id, pick: impl Fn(&Attachment) -> bool) -> Result<Arc<Message>, CmdError> {
         let m = self.mailbox.messages.get(&id).ok_or_else(|| failed!("no message with id {id}", id))?;
+        self.loaded_where(m, pick)
+    }
+
+    /// The same of `m`, a message of the mailbox or of a step of Undo.
+    pub(crate) fn loaded_where(&self, m: &Arc<Message>, pick: impl Fn(&Attachment) -> bool) -> Result<Arc<Message>, CmdError> {
         if !m.body_is_kept() && m.attachments.iter().all(|a| a.is_loaded() || !pick(a)) {
             return Ok(m.clone());
         }
         let mut copy = Message::clone(m);
-        loaded_into(&mut copy, |part| self.content(id, part), &pick)?;
+        loaded_into(&mut copy, |part| self.content(m.id, part), &pick)?;
         Ok(Arc::new(copy))
     }
 
@@ -5434,9 +5454,12 @@ impl Session {
             self.sel.todo_message = None;
         }
         let fallback = mb.default_account().map_or(0, |a| a.id);
-        for c in self.compose.iter_mut().chain(self.composing.iter_mut()) {
-            if mb.account(c.account).is_none() {
+        let gone = |c: &Compose| mb.account(c.account).is_none();
+        if self.compose.iter().chain(&self.composing).any(gone) {
+            let always = crate::cmd::compose::always_cc_of(self, fallback);
+            for c in self.compose.iter_mut().chain(self.composing.iter_mut()).filter(|c| gone(c)) {
                 c.account = fallback;
+                crate::cmd::compose::swap_always_cc(c, &always);
             }
         }
         // And its times are by the clock of the zone the calendar is shown in.
@@ -5723,6 +5746,7 @@ impl Session {
         self.dav_seen.clear();
         self.dav_sent.clear();
         self.dav_again.clear();
+        self.dav_own_asked.clear();
         self.dav_asked_from.clear();
         self.dav_contacts = Default::default();
         // The background fetch's waits and offline flag were the old mailbox's.
@@ -6387,10 +6411,7 @@ impl Session {
         let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return false };
         let (to, now) = (&step.mailbox, &self.mailbox);
         // A send-bearing change to an event that the mailbox hasn't got: the step brings it back.
-        let same = |a: &mailcraft_model::remote::EventChange, b: &mailcraft_model::remote::EventChange| {
-            b.send && a.account == b.account && a.kind == b.kind && a.event == b.event && a.token == b.token
-        };
-        to.event_changes.iter().any(|c| c.send && !now.event_changes.iter().any(|n| same(c, n)))
+        crate::agent::sends_events(now, to)
             // A to-do in a list shared with other people that the step changes, brings back or
             // removes.
             || crate::agent::changes_shared_tasks(now, to)
@@ -6633,6 +6654,17 @@ impl Session {
     /// Whether a command is running: one it runs itself is run inside it.
     pub(crate) fn in_command(&self) -> bool {
         self.swaps.is_some()
+    }
+
+    /// The keys the commands have now: what shows a key or acts on one asks it (#2833).
+    pub fn key_set(&self) -> crate::keys::KeySet {
+        self.key_set
+    }
+
+    /// Give the commands the keys of `set`. Nothing in MailCraft asks for another set than
+    /// Outlook's yet.
+    pub fn use_key_set(&mut self, set: crate::keys::KeySet) {
+        self.key_set = set;
     }
 
     /// Whether a command exists and is enabled now.
@@ -6914,6 +6946,7 @@ impl Session {
                 Err(failed!("{command} failed unexpectedly; nothing was changed", command = mailcraft_i18n::Arg::words(spec.label)))
             }
         };
+        let ends_steps = std::mem::take(&mut self.ends_steps);
         // The message a selection opened is marked read now that the command is done; one that
         // failed marks nothing.
         let opened = self.opened.take().filter(|_| result.is_ok());
@@ -7037,10 +7070,11 @@ impl Session {
                         drop(counts_before);
                     }
                     self.counts_through(&changes, (rev_before, messages_at_run), stood, counts_aside);
-                    if history && (wipes_history(id) || dav_changed(&before.mailbox, &self.mailbox)) {
+                    if history && (wipes_history(id) || ends_steps || dav_changed(&before.mailbox, &self.mailbox)) {
                         // The mail is gone from this computer (#177): no step brings it back,
                         // and none holds its content on disk. (Or a server's calendars and
-                        // contacts came or went, [`dav_changed`].)
+                        // contacts came or went, [`dav_changed`], or an answer to a meeting took the
+                        // place of another.)
                         self.dirty = true;
                         self.history.clear();
                         self.redo.clear();

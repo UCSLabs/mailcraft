@@ -14,7 +14,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::messages::Messages;
-use mailcraft_model::sync::{MAX_MESSAGE_CHANGES, MessageChange, MessageChangeDone, MessageOutcome, Shown, merge_categories};
+use mailcraft_model::sync::{MAX_MESSAGE_CHANGES, MessageChange, MessageChangeDone, MessageOutcome, ServerMessage, Shown, merge_categories};
 use mailcraft_model::{FlagStatus, FolderKind, Id, Mailbox, Message};
 
 use super::graph_up::{self, Refusals};
@@ -92,6 +92,17 @@ pub(super) fn wait(s: &mut Session, account: Id, done: &MessageChangeDone) -> bo
     true
 }
 
+/// Whether the change of a message of `account` waits for the read of its folders ([`wait`]).
+pub(super) fn waits(s: &Session, account: Id) -> bool {
+    s.ews_moved.get(&account).is_some_and(|moved| !moved.waiting.is_empty())
+}
+
+/// What was changed of `m` since the server had it as `server`. (Not when it was flagged or marked
+/// complete, which [`put_onto`] leaves to what then goes up of the message that came.)
+fn change_of(m: &Message, server: &ServerMessage) -> Option<MessageChange> {
+    graph_up::update_of(m, server, 0, 0)
+}
+
 /// Notes the messages the pages of `account` brought that weren't here, the `filled` among them by the
 /// first read of a folder.
 pub(super) fn note_came(s: &mut Session, account: Id, came: &mut Vec<Id>, filled: &[Id]) {
@@ -133,7 +144,7 @@ pub(super) fn gone_with_folders(s: &mut Session, account: Id, before: &Messages,
     });
     for (id, m) in went {
         moved.with_folder.push(WithFolder { message: id, key: Shown::key(&m.message_id), in_part: 0 });
-        let change = m.server.as_ref().filter(|_| !m.draft).and_then(|server| graph_up::update_of(m, server, 0, 0));
+        let change = m.server.as_ref().filter(|_| !m.draft).and_then(|server| change_of(m, server));
         let Some(change) = change else { continue };
         if moved.waiting.len() >= MAX_MESSAGE_CHANGES {
             refusals.note(graph_up::kind_of(&change), graph_up::Why::Gone, &m.subject, None);
@@ -168,7 +179,7 @@ pub(super) fn settle(s: &mut Session, account: Id, read: Read, folders: &HashSet
                 // Kept on this computer as it is (#451).
                 Some((m, _)) if m.returned > 0 && read == Read::Every => None,
                 // As it is here by now.
-                Some((m, server)) => graph_up::update_of(m, server, 0, 0),
+                Some((m, server)) => change_of(m, server),
                 // Gone here with its folder ([`gone_with_folders`]).
                 None => Some(w.change),
             };
@@ -266,7 +277,7 @@ fn let_go_of<'a>(mb: &'a Mailbox, account: Id, only: Option<&'a HashSet<String>>
     };
     mb.messages.values().map(|m| &**m).filter(goes).filter_map(move |m| {
         let server = m.server.as_ref().filter(|s| s.gone && only.is_none_or(|only| only.contains(&s.folder)))?;
-        let change = graph_up::update_of(m, server, 0, 0)?;
+        let change = change_of(m, server)?;
         Some(Waiting { change, message_id: m.message_id.clone(), subject: m.subject.clone(), in_part: 0 })
     })
 }

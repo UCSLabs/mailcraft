@@ -261,6 +261,24 @@ fn a_change_in_an_archive_is_not_lost_without_a_word() {
     }
 }
 
+/// Nor by taking the archive away: it can't be hidden while the change of a message that another program
+/// moved waits for its folders to be read, and can once it was told.
+#[test]
+fn an_archive_isnt_hidden_while_a_change_in_it_waits() {
+    let (mut s, archive, kept) = archive();
+    s.run("mail.flag", &json!({"ids": [kept]})).unwrap();
+    let messages = gone(&s, archive);
+    took(&mut s, archive, EwsMailResult { messages, partial: true, ..piece(archive) });
+    assert!(ews_mail_request(&s, archive, false).unwrap().messages.is_empty(), "the server isn't asked again");
+    let said = s.run("account.archive.hide", &json!({"account": archive})).unwrap_err().to_string();
+    assert!(said.contains("Send/Receive first, then hide it"), "{said}");
+    ask(&mut s, archive, true);
+    let old = read_on("OLD", 1, &["K9"], Vec::new());
+    let said = took(&mut s, archive, EwsMailResult { pages: vec![old], ..piece(archive) });
+    assert_eq!(errors(&said), [NO_FLAG]);
+    s.run("account.archive.hide", &json!({"account": archive})).unwrap();
+}
+
 /// An online archive, whose runs read its Inbox and the folder on screen: one that can never be read
 /// doesn't keep the change for good.
 #[test]
