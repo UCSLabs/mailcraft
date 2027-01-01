@@ -19,6 +19,8 @@ use crate::calendar_sync::testing::{Server, event, microsoft_account, serve};
 use crate::dialogs::Dialog;
 use crate::{MailApp, Services};
 
+mod passed_on;
+
 /// The address of the account the meetings are sent to.
 const OWNER: &str = "avery@mail.example";
 

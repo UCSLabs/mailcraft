@@ -469,6 +469,11 @@ pub struct EventsDownload {
     /// are empty.
     #[serde(skip_serializing_if = "is_false")]
     pub unchanged: bool,
+    /// When the host started reading it from the server (Unix seconds, this computer's clock); 0
+    /// when not said. Only a calendar read after an invitation came can say that the server hasn't
+    /// got the meeting (#3465).
+    #[serde(skip_serializing_if = "is_zero_time")]
+    pub read_at: Timestamp,
 }
 
 impl EventsDownload {
