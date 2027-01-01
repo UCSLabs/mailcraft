@@ -35043,6 +35043,14 @@ msgid "−Lines"
 msgstr "−Zeilen"
 
 #, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "ein Microsoft- oder Exchange-Konto sendet von anderen Adressen nur, wenn sein Server es erlaubt, und das fragt MailCraft noch nicht an"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "nur ein IMAP-Konto sendet von anderen Adressen"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "Ihre frühere Antwort auf „{title}“ lag noch im Postausgang. Sie wurde herausgenommen und wird nicht mehr gesendet."
 

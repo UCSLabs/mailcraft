@@ -35952,6 +35952,14 @@ msgid "−Lines"
 msgstr "−Regels"
 
 #, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "een Microsoft- of Exchange-account verzendt alleen vanaf andere adressen als de server het toestaat, en daar vraagt MailCraft nog niet om"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "alleen een IMAP-account verzendt vanaf andere adressen"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "Uw eerdere antwoord op \"{title}\" stond nog in het Postvak UIT. Het is eruit gehaald en wordt niet meer verzonden."
 
@@ -36175,13 +36183,6 @@ msgstr "−Regels"
 #, fuzzy
 #~ msgid "Use a {service} app password, not your everyday account password."
 #~ msgstr "Gebruik een app-wachtwoord van {service}, niet het gewone wachtwoord van je account."
-
-#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-#~ msgstr "een Microsoft- of Exchange-account verzendt alleen vanaf andere adressen als de server het toestaat, en daar vraagt MailCraft nog niet om"
-
-#, fuzzy
-#~ msgid "only an IMAP account sends from other addresses"
-#~ msgstr "alleen een IMAP-account verzendt vanaf andere adressen"
 
 #, fuzzy
 #~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."

@@ -36620,6 +36620,14 @@ msgid "−Lines"
 msgstr "−სტრ."
 
 #, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "Microsoft-ის ან Exchange-ის ანგარიში სხვა მისამართებიდან მხოლოდ სერვერის ნებართვით აგზავნის, რომელსაც MailCraft ჯერ არ ითხოვს"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "სხვა მისამართებიდან მხოლოდ IMAP ანგარიში აგზავნის"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "თქვენი წინა პასუხი შეხვედრაზე „{title}“ ჯერ კიდევ გასაგზავნებში იყო. ის იქიდან ამოღებულია და აღარ გაიგზავნება."
 
@@ -36852,13 +36860,6 @@ msgstr "−სტრ."
 #, fuzzy
 #~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
 #~ msgstr "თუ MailCraft ჯერ კიდევ Google-ის ტესტირების რეჟიმშია, სთხოვეთ მის დეველოპერს, ეს მისამართი Test users სიაში დაამატოს. თუ თქვენმა ორგანიზაციამ წვდომა დაბლოკა, მიმართეთ თქვენს Google Workspace-ის ადმინისტრატორს. თქვენი საფოსტო ყუთი არ შეცვლილა."
-
-#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-#~ msgstr "Microsoft-ის ან Exchange-ის ანგარიში სხვა მისამართებიდან მხოლოდ სერვერის ნებართვით აგზავნის, რომელსაც MailCraft ჯერ არ ითხოვს"
-
-#, fuzzy
-#~ msgid "only an IMAP account sends from other addresses"
-#~ msgstr "სხვა მისამართებიდან მხოლოდ IMAP ანგარიში აგზავნის"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

@@ -36852,6 +36852,14 @@ msgid "−Lines"
 msgstr "−Linii"
 
 #, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "Un cont Microsoft sau Exchange trimite de la alte adrese doar cât permite serverul său, lucru pe care MailCraft nu îl solicită încă"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "doar un cont IMAP trimite de la alte adrese"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "Răspunsul dvs. anterior la „{title}” era încă în Mesaje de trimis. A fost scos de acolo și nu va mai pleca."
 
@@ -37086,13 +37094,6 @@ msgstr "−Linii"
 #, fuzzy
 #~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
 #~ msgstr "Dacă MailCraft este încă în modul de testare Google, cereți dezvoltatorului să adauge această adresă în lista de utilizatori de test. Dacă organizația dvs. a blocat accesul, întrebați administratorul Google Workspace. Cutia poștală nu a fost modificată."
-
-#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-#~ msgstr "Un cont Microsoft sau Exchange trimite de la alte adrese doar cât permite serverul său, lucru pe care MailCraft nu îl solicită încă"
-
-#, fuzzy
-#~ msgid "only an IMAP account sends from other addresses"
-#~ msgstr "doar un cont IMAP trimite de la alte adrese"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

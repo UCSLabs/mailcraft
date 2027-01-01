@@ -36617,6 +36617,14 @@ msgid "−Lines"
 msgstr "−Linhas"
 
 #, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "uma conta Microsoft ou Exchange envia de outros endereços só como o servidor permite, o que o MailCraft ainda não pede"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "só uma conta IMAP envia de outros endereços"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "A sua resposta anterior a \"{title}\" ainda estava na Caixa de Saída. Foi retirada e já não será enviada."
 
@@ -36849,13 +36857,6 @@ msgstr "−Linhas"
 #, fuzzy
 #~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
 #~ msgstr "Se o MailCraft ainda estiver no modo de teste do Google, peça ao desenvolvedor para adicionar este endereço à lista de Test users. Se sua organização bloqueou o acesso, peça ao administrador do Google Workspace. Sua caixa não foi alterada."
-
-#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-#~ msgstr "uma conta Microsoft ou Exchange envia de outros endereços só como o servidor permite, o que o MailCraft ainda não pede"
-
-#, fuzzy
-#~ msgid "only an IMAP account sends from other addresses"
-#~ msgstr "só uma conta IMAP envia de outros endereços"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

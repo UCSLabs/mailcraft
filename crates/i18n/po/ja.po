@@ -36376,6 +36376,14 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "Microsoft または Exchange のアカウントでは、サーバーが許可する場合に限り他のアドレスから送信できますが、MailCraft はまだその許可を問い合わせていません"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "他のアドレスから送信できるのは IMAP アカウントのみです"
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "「{title}」への以前の回答はまだ送信トレイにありました。取り出したため、もう送信されません。"
 
@@ -36606,13 +36614,6 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
 #~ msgstr "MailCraft がまだ Google のテスト モードの場合は、開発者にこのアドレスをテスト ユーザー リストに追加してもらってください。組織がアクセスをブロックしている場合は、Google Workspace の管理者にお問い合わせください。メールボックスは変更されていません。"
-
-#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-#~ msgstr "Microsoft または Exchange のアカウントでは、サーバーが許可する場合に限り他のアドレスから送信できますが、MailCraft はまだその許可を問い合わせていません"
-
-#, fuzzy
-#~ msgid "only an IMAP account sends from other addresses"
-#~ msgstr "他のアドレスから送信できるのは IMAP アカウントのみです"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

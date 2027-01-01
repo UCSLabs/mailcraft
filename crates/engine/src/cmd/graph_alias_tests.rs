@@ -359,6 +359,68 @@ fn a_draft_fetched_from_an_alias_names_the_own_address_once_the_alias_is_off_the
     assert_eq!(named(&s, a, id), [Some(OWN.to_string()), Some(OWN.to_string())]);
 }
 
+/// A draft of `account` that is only listed here, which the server has as `AAkD9`: once saved here
+/// from the alias, so that the server may hold it from one; `from` is who it is from here now.
+fn listed_after_an_alias(s: &mut Session, account: Id, from: &str) -> Id {
+    let drafts = s.mailbox.folder_of_kind(account, FolderKind::Drafts).unwrap();
+    let synced = Some(DraftState { from: ALIAS.into(), ..Default::default() });
+    let listed = Message {
+        account,
+        folder: drafts,
+        draft: true,
+        unfetched: true,
+        from: Address::new("Ada", from),
+        server: Some(ServerMessage { id: "AAkD9".into(), ..Default::default() }),
+        server_draft: Some(ServerDraft { synced, aliased: true, ..Default::default() }),
+        ..Default::default()
+    };
+    s.mailbox.add_message(listed).unwrap()
+}
+
+fn aliased(s: &Session, id: Id) -> bool {
+    s.mailbox.message(id).unwrap().server_draft.as_ref().unwrap().aliased
+}
+
+/// The review of #3046: a draft saved here from an alias and changed to the account's own address
+/// somewhere else. Fetched whole, it is from no alias any more: the server said so, as a save's
+/// answer does, and the account's own address isn't named to it at every save and send after.
+#[test]
+fn a_draft_the_server_has_from_the_own_address_again_is_from_no_alias_any_more() {
+    let (mut s, a) = session();
+    let id = listed_after_an_alias(&mut s, a, ALIAS);
+    let mime = format!("From: Ada <{}>\r\nTo: kit@example.net\r\nSubject: Quote\r\n\r\nHello.", OWN.to_uppercase());
+    assert_eq!(super::graph_down::take_fetched_as(&mut s.mailbox, &mut Default::default(), a, "AAkD9", mime.as_bytes()), Some(id));
+    assert!(!aliased(&s, id));
+    assert_eq!(named(&s, a, id), [None, None]);
+}
+
+/// Fetched whole from the alias, after the alias went off the account's list: the server still has
+/// it from one, so the account's own address, which the window shows, is named when it goes.
+#[test]
+fn a_draft_fetched_again_from_an_alias_off_the_list_is_from_one_still() {
+    let (mut s, a) = session();
+    let id = listed_after_an_alias(&mut s, a, ALIAS);
+    s.run("account.setSenderAddresses", &json!({"id": a, "addresses": []})).unwrap();
+    let mime = format!("From: Ada <{ALIAS}>\r\nTo: kit@example.net\r\nSubject: Quote\r\n\r\nHello.");
+    assert_eq!(super::graph_down::take_fetched_as(&mut s.mailbox, &mut Default::default(), a, "AAkD9", mime.as_bytes()), Some(id));
+    assert!(aliased(&s, id));
+    assert_eq!(named(&s, a, id), [Some(OWN.to_string()), Some(OWN.to_string())]);
+}
+
+/// A draft whose words alone are fetched, the rest of it being its owner's and waiting to go up:
+/// who it is from here says nothing of what the server has, so it may be from an alias there still.
+#[test]
+fn a_draft_whose_words_alone_are_fetched_may_be_from_an_alias_still() {
+    let (mut s, a) = session();
+    let id = listed_after_an_alias(&mut s, a, OWN);
+    let sd = s.mailbox.message_mut(id).unwrap().server_draft.as_mut().unwrap();
+    (sd.earlier, sd.pending, sd.saves) = (true, true, 1);
+    let mime = format!("From: Ada <{OWN}>\r\nTo: kit@example.net\r\nSubject: Quote\r\n\r\nHello.");
+    assert_eq!(super::graph_down::take_fetched_as(&mut s.mailbox, &mut Default::default(), a, "AAkD9", mime.as_bytes()), Some(id));
+    assert!(aliased(&s, id));
+    assert_eq!(named(&s, a, id), [Some(OWN.to_string()), Some(OWN.to_string())]);
+}
+
 /// A draft begun in another program, from an address that is neither the account's nor on its list:
 /// the mailbox's main address, where the owner signs in with another name, or an alias MailCraft
 /// wasn't told of. The two look the same from here, so nothing is named, and it goes from the

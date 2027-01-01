@@ -12401,6 +12401,18 @@ msgstr "Microsoft 365 -sähköposti lisätään Microsoft-tilinä: kirjaudut sis
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 tai Outlook.com (sisäänrakennettu)"
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends as one of these only when this mailbox has permission to send as it."
+msgstr "Microsoft 365 lähettää jonkin näistä nimissä vain, kun tällä postilaatikolla on siihen lupa."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends from an alias only when your organisation allows sending from aliases; otherwise the message goes from the mailbox's main address."
+msgstr "Microsoft 365 lähettää aliaksesta vain, kun organisaatiosi sallii aliaksista lähettämisen; muuten viesti lähtee postilaatikon pääosoitteesta."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12538,6 +12550,12 @@ msgstr "Microsoftin sähköpostin valtuutus ei ole tilapäisesti käytettäviss�
 #, fuzzy
 msgid "Microsoft mail authorization unavailable; check your sign-in"
 msgstr "Microsoftin sähköpostin valtuutus ei ole käytettävissä; tarkista kirjautumisesi"
+
+#. interface
+#: crates/ui-egui/src/compose/from_list.rs
+#, fuzzy
+msgid "Microsoft may send this from the mailbox's main address instead, if your organisation doesn't allow sending from aliases."
+msgstr "Microsoft voi lähettää tämän sen sijaan postilaatikon pääosoitteesta, jos organisaatiosi ei salli aliaksista lähettämistä."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -28983,12 +29001,6 @@ msgstr "JMAP-tili lähettää palvelimensa luettelemista osoitteista, jotka tule
 msgid "a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"
 msgstr "JMAP-tilin palvelinta ja osoitetta ei voi muuttaa, kun sen posti on täällä: poista tili ja lisää toinen"
 
-#. what a command says
-#: crates/engine/src/cmd/senders.rs
-#, fuzzy
-msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-msgstr "Microsoft- tai Exchange-tili lähettää muista osoitteista vain palvelimensa sallimalla tavalla, eikä MailCraft vielä kysy sitä"
-
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -29190,6 +29202,12 @@ msgid "a message that isn't on the server has no flags there"
 msgstr "viestillä, joka ei ole palvelimella, ei ole siellä merkintöjä"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a personal Microsoft account (Outlook.com) doesn't send from other addresses in MailCraft yet: that hasn't been tested"
+msgstr "henkilökohtainen Microsoft-tili (Outlook.com) ei vielä lähetä muista osoitteista MailCraftissa: sitä ei ole testattu"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a personal Microsoft account (Outlook.com) has no shared mailboxes: they are Microsoft 365's"
@@ -29328,6 +29346,12 @@ msgid "a shared mailbox keeps as much mail offline as the account it is opened t
 msgstr "jaettu postilaatikko säilyttää offline-tilaa varten yhtä paljon postia kuin tili, jonka kautta se on avattu: nimeä se tili"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a shared mailbox sends from its own address only"
+msgstr "jaettu postilaatikko lähettää vain omasta osoitteestaan"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a shared mailbox stays under the account it is opened through: move that account"
@@ -29440,6 +29464,12 @@ msgstr "lisää vähintään yksi vastaanottaja"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "ikkunassa on auki salattu viesti: sen tekstiä ei näytetä agenteille, joten kuvakaappausta ei saa ennen kuin se suljetaan"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "an Exchange server account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+msgstr "Exchange-palvelimen tili lähettää muista osoitteista vain palvelimensa salliessa, eikä MailCraft vielä kysy sitä"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31067,8 +31097,8 @@ msgstr "täällä vain Exchange-palvelintilillä on online-arkisto"
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
-msgid "only an IMAP account sends from other addresses"
-msgstr "vain IMAP-tili lähettää muista osoitteista"
+msgid "only an IMAP or Microsoft account sends from other addresses"
+msgstr "vain IMAP- tai Microsoft-tili lähettää muista osoitteista"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
@@ -36586,6 +36616,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Rivit"
+
+#, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "Microsoft- tai Exchange-tili lähettää muista osoitteista vain palvelimensa sallimalla tavalla, eikä MailCraft vielä kysy sitä"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "vain IMAP-tili lähettää muista osoitteista"
 
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
