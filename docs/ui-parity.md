@@ -92,8 +92,10 @@ stops 10 from the row's right end and the subject 24, or before the row's marks,
   those of the Mac's own mail program where the two differ (Mac style, #2833): ⇧⌘D sends (⌘Enter still does), ⇧⌘A
   attaches a file while a message is being written, ⇧⌘F forwards, ⌘F searches (Find while a message
   is being written), ⇧⌘U marks as read or unread, ⇧⌘J moves to Junk, ⇧⌘N sends and receives, the
-  delete key (⌫) deletes, in Calendar, People and Tasks too, and ⌃⌘A archives. The tooltips and the
-  menu bar show the keys chosen.
+  delete key (⌫) deletes, in Calendar, People and Tasks too, and ⌃⌘A archives. The tooltips show the
+  keys chosen, their modifiers in the Mac's order (⇧⌘U, ⌃⌘A), and so does the menu bar, but for ⌃⌘A
+  and ⇧⌘A, which the window handles: a key the menu bar has is taken from every text field, so it
+  lists only those it may take. Its ⌘D deletes what is selected in the module in front.
   While the body of a message or a signature has the keyboard, Ctrl+B/I/U/K/L/E/R/Z/Y are its
   formatting keys, as in the target's message window: there Ctrl+R aligns right and Ctrl+E centres.
   Missing: keytips, Customize Keyboard, full keyboard access to every control, screen-reader

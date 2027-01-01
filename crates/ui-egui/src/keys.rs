@@ -799,6 +799,28 @@ fn module_delete(app: &MailApp, key: &str) -> Option<&'static str> {
     (key == "Delete" || app.session.registry.get(id).is_some_and(|spec| keys.has(spec, key))).then_some(id)
 }
 
+/// What [`module_delete`]'s command is run with. A typed set of more than one event is deleted as
+/// that set, never as the one series its focus might name: the occurrence scope keeps its one
+/// accurate question.
+fn delete_params(app: &MailApp, id: &str) -> serde_json::Value {
+    if id == "calendar.delete" && app.session.sel.events.len() > 1 { json!({ "scope": "occurrence" }) } else { json!({}) }
+}
+
+/// What the menu bar's item for `id` runs in another module than its own, and with what: Delete's
+/// item deletes what is selected in the module in front, where the key set in force gives that
+/// the item's key as well (⌘D in the Mac's set, #2833). A key of the menu bar is one item's, and
+/// macOS takes a press of it whether or not the item can be chosen, so the window never sees it:
+/// left to Mail's Delete, greyed there, the key would do nothing in the other modules.
+pub fn delete_in_front(app: &MailApp, id: &str) -> Option<(&'static str, serde_json::Value)> {
+    if id != "mail.delete" {
+        return None;
+    }
+    let keys = app.session.key_set();
+    let key = keys.each(app.session.registry.get(id)?).find(|k| crate::menubar::chord(k).is_some())?;
+    let run = module_delete(app, key)?;
+    Some((run, delete_params(app, run)))
+}
+
 /// The commands the key set in force gives this chord to over what the text would do with it
 /// (#2833): those on the message being written, wherever the keyboard is in it, from a field too
 /// (⇧⌘A attaches a file, and doesn't select all as ⌘A does); and any other the set adds the chord
@@ -958,9 +980,7 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
         let modifiers = if name == "Plus" { Modifiers { shift: false, ..modifiers } } else { modifiers };
         let k = combo(modifiers, name);
         if let Some(id) = module_delete(app, &k) {
-            // A typed set of more than one is deleted as that set, never as the one series its
-            // focus might name: the occurrence scope keeps its one accurate question.
-            let params = if id == "calendar.delete" && app.session.sel.events.len() > 1 { json!({ "scope": "occurrence" }) } else { json!({}) };
+            let params = delete_params(app, id);
             let _ = app.run(id, params);
             continue;
         }

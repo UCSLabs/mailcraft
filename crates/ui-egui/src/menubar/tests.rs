@@ -514,6 +514,66 @@ fn mail_commands_are_greyed_and_not_run_outside_mail() {
     assert!(enabled(&app, &cmd("mail.reply")));
 }
 
+/// A key of the menu bar is one item's, and macOS takes a press of it whether or not the item can
+/// be chosen, so the window never sees it. ⌘D is Delete's: where the key set in force gives it to
+/// the Delete of the module in front as well (the Mac's, #2833), the item deletes what is selected
+/// there, as the key does in the window, and never the message still selected in Mail. With
+/// Outlook's keys, where ⌘D does nothing there, it stays greyed.
+#[test]
+fn delete_in_the_menu_bar_is_the_module_in_fronts_where_the_set_gives_it_the_key() {
+    use mailcraft_engine::keys::KeyChoice;
+    use serde_json::json;
+    let lunch = json!({"title": "Lunch", "start": "2026-10-14T12:00", "end": "2026-10-14T13:00"});
+    type Count = fn(&MailApp) -> usize;
+    let modules: [(&str, &str, Value, &str, Count); 3] = [
+        ("view.calendar", "calendar.new", lunch, "calendar.select", |app| app.session.mailbox.events.len()),
+        ("view.people", "people.new", json!({"first": "Ada", "last": "Quill"}), "people.select", |app| app.session.mailbox.contacts.len()),
+        ("view.tasks", "tasks.new", json!({"title": "Water the plants"}), "tasks.select", |app| app.session.mailbox.tasks.len()),
+    ];
+    for (module, new, params, select, count) in modules {
+        for set in KeyChoice::ALL {
+            let (mut app, message) = sample();
+            app.session.prefs.keys = set;
+            let folder = app.session.mailbox.message(message).map(|m| m.folder);
+            let id = app.execute(new, params.clone()).unwrap()["id"].as_u64().unwrap();
+            app.execute(module, json!({})).unwrap();
+            // With nothing selected there, there is nothing to delete, whatever the keys.
+            app.session.sel.event = None;
+            app.session.sel.events.clear();
+            app.session.sel.contact = None;
+            app.session.sel.task = None;
+            let before = count(&app);
+            assert!(!enabled(&app, &cmd("mail.delete")), "{module}, {set:?}: nothing selected");
+            run(&mut app, &cmd("mail.delete"), String::new);
+            assert_eq!(count(&app), before, "{module}, {set:?}: nothing selected");
+            assert!(app.dialog.is_none(), "{module}, {set:?}: nothing selected");
+
+            app.execute(select, json!({"id": id})).unwrap();
+            let mac = set == KeyChoice::Mac;
+            assert_eq!(enabled(&app, &cmd("mail.delete")), mac, "{module}, {set:?}");
+            run(&mut app, &cmd("mail.delete"), String::new);
+            // (A contact has no Deleted Items to go to: the window asks first, as for its key.)
+            let asked = matches!(&app.dialog, Some(crate::dialogs::Dialog::Confirm { command, .. }) if command == "people.delete");
+            let gone = count(&app) + 1 == before;
+            assert_eq!(gone || asked, mac, "{module}, {set:?}");
+            assert_eq!(asked, mac && module == "view.people", "{module}, {set:?}");
+            // The other items of Mail stay greyed there, and the message in Mail is where it was.
+            assert!(!enabled(&app, &cmd("mail.reply")), "{module}, {set:?}");
+            assert_eq!(app.session.mailbox.message(message).map(|m| m.folder), folder, "{module}, {set:?}: the message in Mail");
+        }
+    }
+    // In Mail the item is Mail's own, in either set.
+    for set in KeyChoice::ALL {
+        let (mut app, message) = sample();
+        app.session.prefs.keys = set;
+        let folder = app.session.mailbox.message(message).map(|m| m.folder);
+        assert!(enabled(&app, &cmd("mail.delete")), "{set:?}");
+        assert_eq!(crate::keys::delete_in_front(&app, "mail.delete"), None, "{set:?}");
+        run(&mut app, &cmd("mail.delete"), String::new);
+        assert_ne!(app.session.mailbox.message(message).map(|m| m.folder), folder, "{set:?}");
+    }
+}
+
 /// #253 review: while File or a dialog is open the window takes no command keys, and the menu bar
 /// runs nothing but the Edit items, which the dialog's text fields need.
 #[test]

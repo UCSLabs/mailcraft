@@ -10,15 +10,21 @@
 //! labelled with the registry's own label. An item does what its key does in the window, and only
 //! when the key would: the same id (Search focuses the search box, Send/Receive is the host's),
 //! nothing of another module than the one in front, and nothing while File or a dialog is open
-//! (`crate::keys` decides all three for both). While a window of its own has the keyboard, an item
+//! (`crate::keys` decides all three for both). Delete is the one item that is another module's as
+//! well: where the key set in force gives the Delete of Calendar, People and Tasks its key (⌘D in
+//! the Mac's set), it deletes what is selected there ([`keys::delete_in_front`]), since the window
+//! never sees a key the menu bar has. While a window of its own has the keyboard, an item
 //! acts on that window or is greyed ([`for_focus`], #2937): never on the main window's selection.
 //! The Edit menu's Undo, Redo, Cut, Copy, Paste and
 //! Select All are not commands: they are the key presses a text field already understands, so
 //! they work in whatever has the focus, the message being written included.
 //!
-//! A menu item's key is a key equivalent: AppKit takes the key press before the window sees it.
-//! So a key is shown only where the item may have it: never one a text field needs for editing
-//! (⌘A, ⌘C, ⌘X, ⌘V, ⌘Z, ⌘Y) or ⌘Q, W, H and M, which the system's own items have; and never a key
+//! A menu item's key is a key equivalent: AppKit takes the key press before the window sees it,
+//! whether or not the item can be chosen now. So a key is shown only where the item may have it:
+//! never one a text field needs for editing (⌘A, ⌘C, ⌘X, ⌘V, ⌘Z, ⌘Y, with ⇧ too: the window leaves
+//! those to a text field unless the key set gives one to a command on the message being written,
+//! as the Mac's gives ⇧⌘A to Attach File, and an item that had it would take it from every other
+//! field as well) or ⌘Q, W, H and M, which the system's own items have; and never a key
 //! without ⌘ (Delete, Escape, the arrows), which a text field needs as well. Those items still
 //! work with their keys, as before: the window handles them. The keys are those of the key set in
 //! force (#2833). One that a command on a message being written shares with another command goes to
@@ -551,13 +557,17 @@ pub fn for_focus(app: &MailApp, ctx: &egui::Context, action: &Action) -> Option<
 
 /// Whether the item can be chosen now: a command when the window would run it for its key
 /// ([`keys::takes_commands`], [`keys::window_command`]: not while File or a dialog is open, not a
-/// command of another module than the one in front) and it can run. The Edit menu's items always
+/// command of another module than the one in front, but for Delete where its key is that module's
+/// too, [`keys::delete_in_front`]) and it can run. The Edit menu's items always
 /// can: the text field that has the focus decides what they do.
 pub fn enabled(app: &MailApp, action: &Action) -> bool {
     match action {
         Action::Command { id, .. } => {
             keys::takes_commands(app)
-                && keys::window_command(app, id).is_some_and(|run| app.enabled(run) && crate::windows::compose_window::acts_here(app, run))
+                && match keys::window_command(app, id) {
+                    Some(run) => app.enabled(run) && crate::windows::compose_window::acts_here(app, run),
+                    None => keys::delete_in_front(app, id).is_some_and(|(run, _)| app.enabled(run)),
+                }
         }
 
         Action::WindowCommand { window, .. } => keys::takes_commands(app) && crate::windows::is_open(app, *window),
@@ -580,8 +590,14 @@ pub fn run(app: &mut MailApp, action: &Action, clipboard_text: impl FnOnce() -> 
     }
     match action {
         Action::Command { id, params } => {
-            let Some(id) = keys::window_command(app, id) else { return };
-            let params = serde_json::from_str::<Value>(params).ok().filter(Value::is_object).unwrap_or_else(|| serde_json::json!({}));
+            let (id, params) = match keys::window_command(app, id) {
+                Some(id) => (id, serde_json::from_str::<Value>(params).ok().filter(Value::is_object).unwrap_or_else(|| serde_json::json!({}))),
+                // (Delete's, in another module: what is selected there.)
+                None => match keys::delete_in_front(app, id) {
+                    Some(there) => there,
+                    None => return,
+                },
+            };
             let _ = app.run(id, params);
         }
         Action::Compose { id, compose } => {
