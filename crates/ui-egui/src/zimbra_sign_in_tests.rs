@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex, mpsc};
 use mailcraft_engine::Session;
 use mailcraft_engine::sync_driver::SignInFor;
 use mailcraft_model::secret::Secret;
-use mailcraft_model::sync::{GraphFetchResult, ZimbraMailResult};
-use mailcraft_model::{Account, AccountKind, Id, ZimbraServer};
+use mailcraft_model::sync::{FolderListing, GraphFetchResult, GraphFolder, ZimbraMailResult};
+use mailcraft_model::{Account, AccountKind, FolderKind, Id, ZimbraServer};
 use serde_json::json;
 
 use crate::zimbra_mail::ZimbraJob;
@@ -51,6 +51,14 @@ fn app(store: &Store) -> (MailApp, Id) {
     };
     let id = a.session.mailbox.add_account(zimbra);
     (a, id)
+}
+
+/// The least listing that says the server took the sign-in.
+fn inbox_listing() -> FolderListing {
+    FolderListing {
+        folders: vec![GraphFolder { id: "2".into(), name: "Inbox".into(), kind: FolderKind::Inbox, ..Default::default() }],
+        complete: true,
+    }
 }
 
 /// A host that signs in, says this computer is to be trusted, and answers one whole last piece.
@@ -374,6 +382,7 @@ fn a_run_past_the_sign_in_drops_the_problems_earlier_runs_kept() {
             email: job.request.email.clone(),
             url: job.request.url.clone(),
             username: if job.request.username.trim().is_empty() { job.request.email.clone() } else { job.request.username.clone() },
+            listing: Some(inbox_listing()),
             partial: true,
             ..Default::default()
         })
@@ -383,6 +392,37 @@ fn a_run_past_the_sign_in_drops_the_problems_earlier_runs_kept() {
     a.start_zimbra_mail(id, false, &json!({"password": "pw"})).unwrap();
     a.poll_zimbra();
     assert!(a.account_problem_lines(id).is_empty());
+}
+
+/// A run that was called off before its sign-in went through — its only piece says `stopped`,
+/// no listing, no page — is not past the sign-in: the lines earlier runs kept stay.
+#[test]
+fn a_run_stopped_before_its_sign_in_keeps_the_problems_earlier_runs_kept() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    a.services.zimbra = Some(Box::new(wants_code()));
+    for _ in 0..2 {
+        a.start_zimbra_mail(id, false, &json!({"password": "pw"})).unwrap();
+        a.poll_zimbra();
+    }
+    assert_eq!(a.account_problem_lines(id).len(), 2);
+    a.services.zimbra = Some(Box::new(|job: ZimbraJob| {
+        let (tx, rx) = mpsc::channel();
+        tx.send(ZimbraMailResult {
+            account: job.request.account,
+            email: job.request.email.clone(),
+            url: job.request.url.clone(),
+            username: if job.request.username.trim().is_empty() { job.request.email.clone() } else { job.request.username.clone() },
+            partial: true,
+            stopped: true,
+            ..Default::default()
+        })
+        .unwrap();
+        rx
+    }));
+    a.start_zimbra_mail(id, false, &json!({"password": "pw"})).unwrap();
+    a.poll_zimbra();
+    assert_eq!(a.account_problem_lines(id).len(), 2, "a run that never signed in wipes nothing");
 }
 
 /// The earlier runs' lines go once, with the first piece past the sign-in: a problem this run's
@@ -399,6 +439,7 @@ fn a_run_keeps_the_problems_its_own_pieces_bring() {
                 email: job.request.email.clone(),
                 url: job.request.url.clone(),
                 username: if job.request.username.trim().is_empty() { job.request.email.clone() } else { job.request.username.clone() },
+                listing: Some(inbox_listing()),
                 partial: true,
                 errors,
                 ..Default::default()

@@ -192,10 +192,11 @@ impl MailApp {
                 let kept = trust_text(&brought.0, &brought.1);
                 self.remember("trust", account, kept.as_str());
             }
-            // Past the sign-in, as this piece is: problems kept from earlier runs of the
-            // account are gone with the first of those, once — this run's own pieces after
-            // it still add theirs.
-            if !piece.auth_refused && !piece.code_needed && !std::mem::replace(&mut self.zimbra_past_sign_in, true) {
+            // Past the sign-in — the server took it, as this piece's answer says: problems kept
+            // from earlier runs of the account are gone with the first of those, once — this
+            // run's own pieces after it still add theirs. A run called off before the sign-in
+            // brings no such piece, and wipes nothing.
+            if !piece.auth_refused && !piece.code_needed && piece.server_answered() && !std::mem::replace(&mut self.zimbra_past_sign_in, true) {
                 self.sync_problems.retain(|(a, ..)| *a != account);
             }
             self.sync_refused |= piece.auth_refused;
