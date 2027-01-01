@@ -22831,7 +22831,7 @@ msgid "The day of this meeting is not one the account's calendar can be asked ab
 msgstr "이 모임 날짜는 계정의 캘린더에 대해 질문할 수 있는 날짜가 아닙니다."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
 msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
@@ -30091,19 +30091,19 @@ msgid "it can't take it"
 msgstr "받아들일 수 없습니다"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "계정이나 로그인이 변경됩니다."
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "옵션, 서명 또는 규칙을 변경합니다."
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "창을 클릭하거나 입력하는 경우"
@@ -30121,7 +30121,7 @@ msgid "it could not be removed"
 msgstr "제거할 수 없었어요"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "영원히 삭제됩니다"
@@ -30205,7 +30205,7 @@ msgid "it moves mail to more than one folder"
 msgstr "메일을 둘 이상의 폴더로 이동합니다."
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "사서함 파일을 열거나 교체하거나 저장합니다."
@@ -30235,7 +30235,7 @@ msgid "it stopped unexpectedly"
 msgstr "예기치 않게 멈췄습니다"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "소유자가 쓰고 있는 메시지에서 창을 제거합니다."
@@ -30271,7 +30271,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "암호화해야 하지만 하지 않았으므로 전송하지 않았습니다"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "다른 사람에게 글을 쓰거나 웹에 접속합니다."
@@ -30464,7 +30464,7 @@ msgid "nested too deeply"
 msgstr "너무 깊이 중첩됨"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "never"
 msgstr "결코"
@@ -31058,7 +31058,7 @@ msgid "overdue"
 msgstr "기한이 지난"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "owner"
 msgstr "소유자"
@@ -31180,7 +31180,7 @@ msgid "When"
 msgstr "언제"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "safe"
 msgstr "안전하다"
@@ -35010,14 +35010,14 @@ msgid_plural "{n} contacts are deleted once the kept one is saved. Undo brings t
 msgstr[0] "{n} 보관된 연락처는 저장 후 삭제됩니다. 실행 취소하면 다시 가져옵니다."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: its contacts folder can only be read now."
 msgid_plural "{n} contacts aren't undone: their contacts folders can only be read now."
 msgstr[0] "{n} 연락처는 취소되지 않습니다. 연락처 폴더는 이제 읽을 수만 있습니다."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: too many changes are waiting to be sent to its server."
 msgid_plural "{n} contacts aren't undone: too many changes are waiting to be sent to their servers."
@@ -35129,7 +35129,7 @@ msgid_plural "{n} events in view"
 msgstr[0] "{n} 이벤트 진행 중"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} event keeps its categories as they were on its server: too many changes are waiting to be sent."
 msgid_plural "{n} events keep their categories as they were on their servers: too many changes are waiting to be sent."

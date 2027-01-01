@@ -3,6 +3,8 @@
 //! The words for what an agent may do: what needs the owner, by kind, and a command's class. Which
 //! command is which, and the gate itself, are in `agent.rs`.
 
+use serde_json::Value;
+
 /// What needs the owner, by kind. `--allow <class>` names them, but for [`Class::Leave`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Class {
@@ -84,6 +86,17 @@ impl Access {
             Access::Safe => "safe",
             Access::Owner(_) | Access::Asked(_) => "owner",
             Access::Never => "never",
+        }
+    }
+
+    /// Add `agent` (`"safe"`, `"owner"`, `"never"`) and, for `"owner"`, `needs` (the `--allow`
+    /// class) to a command's description.
+    pub(crate) fn describe(self, v: &mut Value) {
+        if let Some(o) = v.as_object_mut() {
+            o.insert("agent".into(), Value::from(self.label()));
+            if let Access::Owner(c) = self {
+                o.insert("needs".into(), Value::from(c.as_str()));
+            }
         }
     }
 }

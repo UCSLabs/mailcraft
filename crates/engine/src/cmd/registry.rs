@@ -3,6 +3,8 @@
 //! The command registry: every command there is, gathered from the files that define them.
 
 use super::*;
+use crate::agent;
+use crate::hooks::Hooks;
 use crate::{CommandSpec, Registry};
 
 /// The full registry.
@@ -74,7 +76,26 @@ pub fn registry() -> Registry {
     v.extend(contacts_move::specs());
     v.extend(sync_progress::specs());
     v.extend(search_server::specs());
-    Registry::new(v)
+    // (One no list of `agent.rs` names stays what it was made: not for agents.)
+    for spec in &mut v {
+        if let Some(access) = agent::access(spec.id) {
+            spec.access = access;
+        }
+    }
+    Registry::new(v, hooks())
+}
+
+/// What a session asks of the parts above it ([`Hooks`]).
+pub(crate) fn hooks() -> Hooks {
+    Hooks {
+        saves_first: compose::saves_first,
+        agent_refuses: agent::refuse_overstep,
+        refuses: dav_contacts_up::check,
+        done: dav_contacts_up::choose_places,
+        agent_done: agent::mark_agent_contacts,
+        after_undo: after_undo::after_undo,
+        reveal: people::reveal,
+    }
 }
 
 /// Put `specs` right after the command `id`: commands of the File menu that a file of their own

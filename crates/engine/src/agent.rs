@@ -32,7 +32,7 @@ mod delete_form_tests;
 pub use crate::permissions::{Access, Class};
 
 use crate::cmd::compose::{LEAVING, draft_gone};
-use crate::{Session, p};
+use crate::{CmdError, Session, p};
 
 const SAFE: &[&str] = &[
     // A result the servers found for the owner's search, opened (and so fetched) as any message.
@@ -817,6 +817,12 @@ pub fn access(id: &str) -> Option<Access> {
     } else {
         return None;
     })
+}
+
+/// Add `agent` (`"safe"`, `"owner"`, `"never"`) and, for `"owner"`, `needs` (the `--allow`
+/// class) to a command's description.
+pub fn agent_fields(v: &mut Value, id: &str) {
+    access(id).unwrap_or(Access::Never).describe(v);
 }
 
 /// Every id an agent may run (with the owner's yes or without): the engine's and the window's.
@@ -4534,6 +4540,15 @@ pub(crate) fn overstep(before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Op
         }
     }
     None
+}
+
+/// [`overstep`] as [`Session::run`](crate::Session::run) asks it after an agent's command `id`:
+/// the refusal when it did more than `allow`.
+pub(crate) fn refuse_overstep(id: &str, before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Result<(), CmdError> {
+    match overstep(before, after, allow) {
+        Some(c) => Err(CmdError::Failed(needs_owner(id, c, false, "do more than an agent is allowed to; nothing was changed"))),
+        None => Ok(()),
+    }
 }
 
 /// Marks the contacts an agent's command made, or gave an address the contact didn't have

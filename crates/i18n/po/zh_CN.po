@@ -22820,7 +22820,7 @@ msgid "The day of this meeting is not one the account's calendar can be asked ab
 msgstr "无法向账户日历查询此会议所在的日期。"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
 msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
@@ -30079,19 +30079,19 @@ msgid "it can't take it"
 msgstr "无法接受此项"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "它会更改账户或登录信息"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "它会更改选项、签名或规则"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "它会在窗口中点击或键入"
@@ -30109,7 +30109,7 @@ msgid "it could not be removed"
 msgstr "无法删除"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "它会永久删除"
@@ -30193,7 +30193,7 @@ msgid "it moves mail to more than one folder"
 msgstr "它会将邮件移动到多个文件夹"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "它会打开、替换或保存邮箱文件"
@@ -30223,7 +30223,7 @@ msgid "it stopped unexpectedly"
 msgstr "它意外地停止了"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "它会让窗口离开用户正在撰写的邮件"
@@ -30259,7 +30259,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "它本应加密但未加密，因此未发送"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "它会给他人发信或访问网络"
@@ -30452,7 +30452,7 @@ msgid "nested too deeply"
 msgstr "嵌套过深"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "never"
 msgstr "从不"
@@ -31046,7 +31046,7 @@ msgid "overdue"
 msgstr "逾期的"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "owner"
 msgstr "所有者"
@@ -31168,7 +31168,7 @@ msgid "When"
 msgstr "当"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "safe"
 msgstr "安全"
@@ -34998,14 +34998,14 @@ msgid_plural "{n} contacts are deleted once the kept one is saved. Undo brings t
 msgstr[0] "保存要保留的联系人后，将删除其余 {n} 个联系人。撤销可恢复它们。"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: its contacts folder can only be read now."
 msgid_plural "{n} contacts aren't undone: their contacts folders can only be read now."
 msgstr[0] "{n} 个联系人未撤消：其联系人文件夹现在只能读取。"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: too many changes are waiting to be sent to its server."
 msgid_plural "{n} contacts aren't undone: too many changes are waiting to be sent to their servers."
@@ -35117,7 +35117,7 @@ msgid_plural "{n} events in view"
 msgstr[0] "视图中的 {n} 个日程"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} event keeps its categories as they were on its server: too many changes are waiting to be sent."
 msgid_plural "{n} events keep their categories as they were on their servers: too many changes are waiting to be sent."

@@ -22903,7 +22903,7 @@ msgid "The day of this meeting is not one the account's calendar can be asked ab
 msgstr "Na den této schůzky se nelze kalendáře účtu zeptat."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
 msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
@@ -30228,19 +30228,19 @@ msgid "it can't take it"
 msgstr "nemůže to přijmout"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "mění účet nebo přihlášení"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "mění možnosti, podpisy nebo pravidla"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "kliká nebo píše v okně"
@@ -30258,7 +30258,7 @@ msgid "it could not be removed"
 msgstr "nešlo to odstranit"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "odstraňuje natrvalo"
@@ -30342,7 +30342,7 @@ msgid "it moves mail to more than one folder"
 msgstr "přesouvá poštu do více než jedné složky"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "otevírá, nahrazuje nebo ukládá soubor poštovní schránky"
@@ -30372,7 +30372,7 @@ msgid "it stopped unexpectedly"
 msgstr "nečekaně se to zastavilo"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "odvádí okno od zprávy, kterou vlastník píše"
@@ -30408,7 +30408,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "měla být zašifrována a nebyla, proto nebyla odeslána"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "píše jiným lidem nebo se obrací na web"
@@ -30603,7 +30603,7 @@ msgid "nested too deeply"
 msgstr "vnořeno příliš hluboko"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "never"
 msgstr "nikdy"
@@ -31197,7 +31197,7 @@ msgid "overdue"
 msgstr "po termínu"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "owner"
 msgstr "vlastník"
@@ -31321,7 +31321,7 @@ msgid "When"
 msgstr "Když"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "safe"
 msgstr "bezpečné"
@@ -35223,7 +35223,7 @@ msgstr[1] "{n} kontakty se odstraní, jakmile se ponechaný uloží. Zpět je vr
 msgstr[2] "{n} kontaktů se odstraní, jakmile se ponechaný uloží. Zpět je vrátí."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: its contacts folder can only be read now."
 msgid_plural "{n} contacts aren't undone: their contacts folders can only be read now."
@@ -35232,7 +35232,7 @@ msgstr[1] "{n} kontakty nejsou vráceny zpět: jejich složky kontaktů jsou nyn
 msgstr[2] "{n} kontaktů není vráceno zpět: jejich složky kontaktů jsou nyní jen pro čtení."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: too many changes are waiting to be sent to its server."
 msgid_plural "{n} contacts aren't undone: too many changes are waiting to be sent to their servers."
@@ -35376,7 +35376,7 @@ msgstr[1] "{n} zobrazené události"
 msgstr[2] "{n} zobrazených událostí"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} event keeps its categories as they were on its server: too many changes are waiting to be sent."
 msgid_plural "{n} events keep their categories as they were on their servers: too many changes are waiting to be sent."

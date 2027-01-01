@@ -323,13 +323,13 @@ pub fn commands(app: &MailApp) -> Value {
         .iter()
         .map(|c| {
             let mut v = json!({"id": c.id, "label": c.label, "location": c.location, "shortcut": keys.of(c), "params": c.params, "enabled": (c.enabled)(&app.session).is_none()});
-            mailcraft_engine::agent_fields(&mut v, c.id);
+            mailcraft_engine::agent::agent_fields(&mut v, c.id);
             v
         })
         .collect();
     all.extend(crate::UI_COMMANDS.iter().map(|(id, label, location, params)| {
         let mut v = json!({"id": id, "label": label, "location": location, "shortcut": "", "params": params, "enabled": app.enabled(id)});
-        mailcraft_engine::agent_fields(&mut v, id);
+        mailcraft_engine::agent::agent_fields(&mut v, id);
         v
     }));
     Value::Array(all)

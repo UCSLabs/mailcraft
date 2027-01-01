@@ -22274,7 +22274,7 @@ msgid "The day of this meeting is not one the account's calendar can be asked ab
 msgstr "De dag van deze vergadering is geen dag waarover de agenda van het account kan worden bevraagd."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
 msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
@@ -29504,19 +29504,19 @@ msgid "it can't take it"
 msgstr "het kan het niet aannemen"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "het wijzigt een account of een aanmelding"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "het wijzigt opties, handtekeningen of regels"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "het klikt of typt in het venster"
@@ -29534,7 +29534,7 @@ msgid "it could not be removed"
 msgstr "het kon niet worden verwijderd"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "het verwijdert definitief"
@@ -29617,7 +29617,7 @@ msgid "it moves mail to more than one folder"
 msgstr "hij verplaatst e-mail naar meer dan één map"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "het opent, vervangt of slaat het postvakbestand op"
@@ -29647,7 +29647,7 @@ msgid "it stopped unexpectedly"
 msgstr "het is onverwacht gestopt"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "het haalt het venster weg bij het bericht dat de eigenaar aan het schrijven is"
@@ -29683,7 +29683,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "het moest worden versleuteld en dat is niet gebeurd, dus het is niet verzonden"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "het schrijft naar andere mensen of benadert het web"
@@ -29877,7 +29877,7 @@ msgid "nested too deeply"
 msgstr "te diep genest"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "never"
 msgstr "nooit"
@@ -30471,7 +30471,7 @@ msgid "overdue"
 msgstr "te laat"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "owner"
 msgstr "eigenaar"
@@ -30594,7 +30594,7 @@ msgid "When"
 msgstr "Als"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "safe"
 msgstr "veilig"
@@ -34449,7 +34449,7 @@ msgstr[0] "{n} contactpersoon wordt verwijderd zodra de behouden is opgeslagen. 
 msgstr[1] "{n} contactpersonen worden verwijderd zodra de behouden is opgeslagen. Ongedaan maken haalt ze terug."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: its contacts folder can only be read now."
 msgid_plural "{n} contacts aren't undone: their contacts folders can only be read now."
@@ -34457,7 +34457,7 @@ msgstr[0] "{n} contact wordt niet ongedaan gemaakt: de contactpersonenmap kan nu
 msgstr[1] "{n} contacten worden niet ongedaan gemaakt: hun contactpersonenmappen kunnen nu alleen worden gelezen."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: too many changes are waiting to be sent to its server."
 msgid_plural "{n} contacts aren't undone: too many changes are waiting to be sent to their servers."
@@ -34585,7 +34585,7 @@ msgstr[0] "{n} gebeurtenis in beeld"
 msgstr[1] "{n} gebeurtenissen in beeld"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} event keeps its categories as they were on its server: too many changes are waiting to be sent."
 msgid_plural "{n} events keep their categories as they were on their servers: too many changes are waiting to be sent."

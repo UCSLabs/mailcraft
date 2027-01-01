@@ -18,6 +18,7 @@ mod account_zone_tests;
 mod after_removal_read_tests;
 #[cfg(test)]
 mod after_removal_tests;
+mod after_undo;
 #[cfg(test)]
 mod agent_leaves_compose_tests;
 #[cfg(test)]
@@ -260,7 +261,7 @@ mod react_tests;
 mod read_receipt_tests;
 #[cfg(test)]
 mod refused_delete_tests;
-mod registry;
+pub(crate) mod registry;
 #[cfg(test)]
 mod relay_without_sign_in_tests;
 pub mod remote;

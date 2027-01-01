@@ -18955,7 +18955,7 @@ msgid "The day of this meeting is not one the account's calendar can be asked ab
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
 msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
 msgstr[0] ""
@@ -25022,17 +25022,17 @@ msgid "it can't take it"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 msgid "it changes an account or a sign-in"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 msgid "it changes options, signatures or rules"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 msgid "it clicks or types in the window"
 msgstr ""
 
@@ -25047,7 +25047,7 @@ msgid "it could not be removed"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 msgid "it deletes for good"
 msgstr ""
 
@@ -25117,7 +25117,7 @@ msgid "it moves mail to more than one folder"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 msgid "it opens, replaces or saves the mailbox file"
 msgstr ""
 
@@ -25142,7 +25142,7 @@ msgid "it stopped unexpectedly"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 msgid "it takes the window off the message the owner is writing"
 msgstr ""
 
@@ -25172,7 +25172,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 msgid "it writes to other people or reaches out to the web"
 msgstr ""
 
@@ -25334,7 +25334,7 @@ msgid "nested too deeply"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 msgid "never"
 msgstr ""
 
@@ -25829,7 +25829,7 @@ msgid "overdue"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 msgid "owner"
 msgstr ""
 
@@ -25932,7 +25932,7 @@ msgid "When"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 msgid "safe"
 msgstr ""
 
@@ -29168,14 +29168,14 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 msgid "{n} contact isn't undone: its contacts folder can only be read now."
 msgid_plural "{n} contacts aren't undone: their contacts folders can only be read now."
 msgstr[0] ""
 msgstr[1] ""
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 msgid "{n} contact isn't undone: too many changes are waiting to be sent to its server."
 msgid_plural "{n} contacts aren't undone: too many changes are waiting to be sent to their servers."
 msgstr[0] ""
@@ -29287,7 +29287,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 msgid "{n} event keeps its categories as they were on its server: too many changes are waiting to be sent."
 msgid_plural "{n} events keep their categories as they were on their servers: too many changes are waiting to be sent."
 msgstr[0] ""

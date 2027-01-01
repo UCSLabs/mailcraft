@@ -22866,7 +22866,7 @@ msgid "The day of this meeting is not one the account's calendar can be asked ab
 msgstr "O dia desta reunião não é um sobre o qual o calendário da conta possa ser consultado."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
 msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
@@ -30156,19 +30156,19 @@ msgid "it can't take it"
 msgstr "não pode aceitá-lo"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "ele altera uma conta ou uma entrada"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "ele altera opções, assinaturas ou regras"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "ele clica ou digita na janela"
@@ -30186,7 +30186,7 @@ msgid "it could not be removed"
 msgstr "não pôde ser removido"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "exclui de vez"
@@ -30270,7 +30270,7 @@ msgid "it moves mail to more than one folder"
 msgstr "ele move email para mais de uma pasta"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "ele abre, substitui ou salva o arquivo da caixa"
@@ -30300,7 +30300,7 @@ msgid "it stopped unexpectedly"
 msgstr "parou inesperadamente"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "ele tira a janela da mensagem que o dono está escrevendo"
@@ -30336,7 +30336,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "ela devia ser criptografada e não foi, então não foi enviada"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "ele escreve para outras pessoas ou acessa a web"
@@ -30530,7 +30530,7 @@ msgid "nested too deeply"
 msgstr "aninhado fundo demais"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "never"
 msgstr "nunca"
@@ -31124,7 +31124,7 @@ msgid "overdue"
 msgstr "atrasado"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "owner"
 msgstr "proprietário"
@@ -31247,7 +31247,7 @@ msgid "When"
 msgstr "Quando"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "safe"
 msgstr "seguro"
@@ -35113,7 +35113,7 @@ msgstr[0] "{n} contato é excluído quando o mantido é salvo. Desfazer o traz d
 msgstr[1] "{n} contatos são excluídos quando o mantido é salvo. Desfazer os traz de volta."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: its contacts folder can only be read now."
 msgid_plural "{n} contacts aren't undone: their contacts folders can only be read now."
@@ -35121,7 +35121,7 @@ msgstr[0] "{n} contato não foi desfeito: a pasta de contatos dele agora só pod
 msgstr[1] "{n} contatos não foram desfeitos: as pastas de contatos deles agora só podem ser lidas."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: too many changes are waiting to be sent to its server."
 msgid_plural "{n} contacts aren't undone: too many changes are waiting to be sent to their servers."
@@ -35249,7 +35249,7 @@ msgstr[0] "{n} evento na exibição"
 msgstr[1] "{n} eventos na exibição"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} event keeps its categories as they were on its server: too many changes are waiting to be sent."
 msgid_plural "{n} events keep their categories as they were on their servers: too many changes are waiting to be sent."

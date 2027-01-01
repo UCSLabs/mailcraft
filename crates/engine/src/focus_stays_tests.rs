@@ -526,7 +526,7 @@ fn a_command_that_fails_leaves_the_list_as_it_was() {
         s.rows();
         Err(CmdError::Failed("no".into()))
     });
-    s.registry = std::sync::Arc::new(Registry::new(vec![fails]));
+    s.registry = std::sync::Arc::new(Registry::new(vec![fails], crate::cmd::registry::hooks()));
     assert!(s.run("test.fails", &json!({})).is_err());
     assert_eq!(s.sel.messages, [listed[0], listed[1]]);
     assert_eq!(ids(&mut s), listed);

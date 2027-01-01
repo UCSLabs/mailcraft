@@ -3876,7 +3876,7 @@ fn a_panicking_command_is_contained() {
     let mut s = session();
     let mut specs = s.registry.all().to_vec();
     specs.push(CommandSpec::new("test.boom", "Boom", "Test", boom));
-    s.registry = std::sync::Arc::new(Registry::new(specs));
+    s.registry = std::sync::Arc::new(Registry::new(specs, crate::cmd::registry::hooks()));
     let before = s.mailbox.clone();
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));

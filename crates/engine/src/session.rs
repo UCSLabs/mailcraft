@@ -1991,7 +1991,7 @@ pub struct Session {
     /// another in place of: they come back with it should the command fail (#3417). Never saved.
     steps_aside: Option<Box<StepsAside>>,
     /// What the last undo or redo couldn't do there (a delete for good, a message sent).
-    undo_said: Vec<String>,
+    pub(crate) undo_said: Vec<String>,
     rev: u64,
     /// The calendar selection as [`Session::normalize_calendar_selection`] last left it, and the
     /// revision of the mailbox it was put right against: while neither has changed since, there
@@ -6012,63 +6012,6 @@ impl Session {
 
     /// Go to the mailbox of `u`. A Microsoft account's mail stays in step with its server: what
     /// the server last said is kept, so the next run sends the reverse ([`crate::undo`]).
-    /// The events whose categories the step undone (or redone) changed and whose servers were
-    /// to be told of it are told again, the other way (#661): mail and to-dos need nothing of the
-    /// kind, as what differs from the server's copy goes by itself, but an event's change goes
-    /// only when it is noted. One changed since (by its server, say) is left alone. One whose
-    /// change went has a change that waited before the step dropped: it went with it, and the
-    /// server has what the step left, which the change noted again starts from. One whose change
-    /// is still waiting, or on its way with its answer to come or lost, may be on its server as
-    /// the step left it or not, so it is told either way, and the name the step gave isn't
-    /// deleted there while the event there may have it: a change of it that waited before the
-    /// step, which the undo puts back, sends the categories again, and without one a change is
-    /// noted again. (That sends the server what it has when the step's change never went, and
-    /// the answer to the step's change is taken in against it; should the server refuse the
-    /// step's change, the event keeps the categories put back here.) Only the categories go, which
-    /// writes to nobody, and only to a calendar that may be changed by what its server last said
-    /// (the calendars put back are as they were). A change is this event's by its id here and its
-    /// server's id for it both: another account's server may use the same id.
-    fn tell_events_again(&mut self, now: &Mailbox, touched: &crate::undo::Touched) {
-        use mailcraft_model::remote::{EventChange, EventChangeKind};
-        let offset_at = offset_of(self);
-        let mut no_room = 0u64;
-        let waiting =
-            |c: &EventChange, id: Id, remote: &str| c.kind == EventChangeKind::Update && c.event == id && !c.remote.is_empty() && c.remote == remote;
-        for (id, left) in touched.event_categories() {
-            let (Some(was), Some(is)) = (now.events.get(id), self.mailbox.events.get(id).cloned()) else { continue };
-            if was.categories != *left
-                || is.categories == was.categories
-                || !touched.told_event(*id)
-                || crate::cmd::remote::writable(now, was.calendar).is_err()
-            {
-                continue;
-            }
-            if now.event_changes.iter().any(|c| waiting(c, *id, &was.origin.id))
-                && let Some(put_back) = self.mailbox.event_changes.iter_mut().find(|c| waiting(c, *id, &is.origin.id))
-            {
-                if let Some(base) = put_back.base.as_deref_mut() {
-                    base.categories.clone_from(&was.categories);
-                }
-                continue;
-            }
-            self.mailbox.event_changes.retain(|c| !waiting(c, *id, &is.origin.id));
-            let mut there = (*is).clone();
-            there.categories.clone_from(&was.categories);
-            if crate::cmd::remote::note_changed(&mut self.mailbox, &there, &offset_at).is_err() {
-                no_room = no_room.saturating_add(1);
-            }
-        }
-        if no_room > 0 {
-            let lang = self.interface_language;
-            let line = lang.tn(
-                no_room,
-                "{n} event keeps its categories as they were on its server: too many changes are waiting to be sent.",
-                "{n} events keep their categories as they were on their servers: too many changes are waiting to be sent.",
-            );
-            self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &no_room.to_string())]));
-        }
-    }
-
     fn swap(&mut self, u: Undo) -> Undo {
         let now = std::mem::take(&mut self.mailbox);
         let (back, said) = crate::undo::keep_in_step(u.mailbox, &u.touched, &now, self.interface_language);
@@ -6109,39 +6052,7 @@ impl Session {
             .filter(|(at, _)| *at == counted)
             .and_then(|(_, mut counts)| Arc::make_mut(&mut counts).apply(&changes).then_some((after, counts)));
         self.undo_said = said;
-        self.tell_events_again(&now, &u.touched);
-        let gone = crate::cmd::dav_sync::after_undo(&mut self.mailbox, &now);
-        if gone > 0 {
-            let line = self.interface_language.tn(
-                gone as u64,
-                "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone.",
-                "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone.",
-            );
-            self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &gone.to_string())]));
-        }
-        // (A read that is out was asked before this: what it brings is taken in, and asked again.)
-        for (token, _) in self.dav_asked_from.values_mut().flat_map(|from| from.values_mut()) {
-            token.push('\n');
-        }
-        // The contacts it puts back go to their servers as such (#1917): undone after a change
-        // went up, the server is told the opposite.
-        let (no_room, read_only) = crate::cmd::contacts_remote::after_undo(&mut self.mailbox, &now, &u.touched);
-        if no_room > 0 {
-            let line = self.interface_language.tn(
-                no_room as u64,
-                "{n} contact isn't undone: too many changes are waiting to be sent to its server.",
-                "{n} contacts aren't undone: too many changes are waiting to be sent to their servers.",
-            );
-            self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &no_room.to_string())]));
-        }
-        if read_only > 0 {
-            let line = self.interface_language.tn(
-                read_only as u64,
-                "{n} contact isn't undone: its contacts folder can only be read now.",
-                "{n} contacts aren't undone: their contacts folders can only be read now.",
-            );
-            self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &read_only.to_string())]));
-        }
+        (self.registry.hooks.after_undo)(self, &now, &u.touched);
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();
         self.ews_run_cut.clear();
@@ -6196,7 +6107,7 @@ impl Session {
         // The contact selected again is shown in People's list (#631): a New Contact that moved
         // the list to this computer, undone, has it back on the account it showed.
         if let Some(contact) = self.sel.contact {
-            crate::cmd::people::reveal(self, contact);
+            (self.registry.hooks.reveal)(self, contact);
         }
         self.normalize();
         // Undo and Redo put a selection back and open nothing. A message waiting for File ›
@@ -6756,7 +6667,8 @@ impl Session {
         }
         // A message being written isn't let go of with what isn't saved of it (#442): it goes to
         // Drafts first, in a step of its own, and a save that fails stops here.
-        for unsaved in crate::cmd::compose::saves_first(self, id, params) {
+        let hooks = reg.hooks;
+        for unsaved in (hooks.saves_first)(self, id, params) {
             // (Nobody chose to keep it: one only the background saves had put in Drafts still is.)
             let was = std::mem::replace(&mut self.saving, Saving::Unasked);
             let saved = self.run("compose.saveDraft", &serde_json::json!({"compose": unsaved}));
@@ -6902,21 +6814,19 @@ impl Session {
             (Ok(_), Some(_)) if changes_owners_message(compose.as_ref(), self.compose.as_ref()) => Err(CmdError::Failed(format!(
                 "`{id}` would change the message the owner is writing, which is theirs until they close it; nothing was changed. Ask the owner to make the change, or to close the message first"
             ))),
-            (Ok(_), Some(allow)) if let Some(c) = crate::agent::overstep(&before.mailbox, &self.mailbox, allow) => {
-                Err(CmdError::Failed(crate::agent::needs_owner(id, c, false, "do more than an agent is allowed to; nothing was changed")))
-            }
+            (Ok(_), Some(allow)) if let Err(refused) = (hooks.agent_refuses)(id, &before.mailbox, &self.mailbox, allow) => Err(refused),
             // A change to a contact on a contacts server that couldn't be sent is not made (#209).
-            (Ok(_), _) if history && let Err(refused) = crate::cmd::dav_contacts_up::check(self, &before.mailbox) => Err(refused),
+            (Ok(_), _) if history && let Err(refused) = (hooks.refuses)(self, &before.mailbox) => Err(refused),
             (r, _) => r,
         };
         if result.is_ok() {
-            crate::cmd::dav_contacts_up::choose_places(self);
+            (hooks.done)(self);
         }
         // What an agent made of the contacts, or gave them an address of, isn't trusted for
         // pictures until the owner edits it (#891). Whatever the command, not only those that
         // change the mailbox: `file.open` with `data` doesn't, and brings the agent's own contacts.
         if result.is_ok() && self.agent.is_some() {
-            crate::agent::mark_agent_contacts(&before.mailbox, &mut self.mailbox);
+            (hooks.agent_done)(&before.mailbox, &mut self.mailbox);
         }
         self.settle_steps_aside(steps_outer, result.is_ok());
         match &result {

@@ -47,6 +47,7 @@ mod digital_signature;
 #[cfg(test)]
 mod digital_signature_tests;
 pub mod gmail;
+mod hooks;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod import_mbox;
 pub mod import_pst;
@@ -222,6 +223,9 @@ pub struct CommandSpec {
     /// It acts on a message being written (#286): it takes an optional `compose` id naming which
     /// one ([`Session::run`]), and an agent names it whenever more than one is open.
     pub writing: bool,
+    /// What it is to an agent: [`agent::access`]'s word for it, which [`cmd::registry`] puts here.
+    /// Until then it is not for agents at all.
+    pub(crate) access: permissions::Access,
     pub run: fn(&mut Session, &Value) -> CmdResult,
 }
 
@@ -242,6 +246,7 @@ impl CommandSpec {
             enabled: always,
             selection: false,
             writing: false,
+            access: permissions::Access::Never,
             run,
         }
     }
@@ -291,15 +296,17 @@ impl CommandSpec {
 pub struct Registry {
     specs: Vec<CommandSpec>,
     by_id: HashMap<&'static str, usize>,
+    /// What the session asks of the parts above it as a command runs.
+    pub(crate) hooks: hooks::Hooks,
 }
 
 impl Registry {
-    pub fn new(specs: Vec<CommandSpec>) -> Self {
+    pub(crate) fn new(specs: Vec<CommandSpec>, hooks: hooks::Hooks) -> Self {
         let mut by_id = HashMap::new();
         for (i, s) in specs.iter().enumerate() {
             by_id.insert(s.id, i);
         }
-        Registry { specs, by_id }
+        Registry { specs, by_id, hooks }
     }
     pub fn get(&self, id: &str) -> Option<&CommandSpec> {
         self.by_id.get(id).and_then(|i| self.specs.get(*i))
@@ -315,7 +322,7 @@ impl Registry {
                 .iter()
                 .map(|s| {
                     let mut v = serde_json::json!({"id": s.id, "label": s.label, "location": s.location, "shortcut": keys.of(s), "params": s.params, "mutates": s.mutates});
-                    agent_fields(&mut v, s.id);
+                    s.access.describe(&mut v);
                     v
                 })
                 .collect(),
@@ -324,18 +331,6 @@ impl Registry {
     /// The command `key` is bound to in `keys`, if any.
     pub fn by_shortcut(&self, key: &str, keys: keys::KeySet) -> Option<&CommandSpec> {
         self.specs.iter().find(|s| keys.has(s, key))
-    }
-}
-
-/// Add `agent` (`"safe"`, `"owner"`, `"never"`) and, for `"owner"`, `needs` (the `--allow`
-/// class) to a command's description.
-pub fn agent_fields(v: &mut Value, id: &str) {
-    let a = agent::access(id).unwrap_or(permissions::Access::Never);
-    if let Some(o) = v.as_object_mut() {
-        o.insert("agent".into(), Value::from(a.label()));
-        if let permissions::Access::Owner(c) = a {
-            o.insert("needs".into(), Value::from(c.as_str()));
-        }
     }
 }
 

@@ -22831,7 +22831,7 @@ msgid "The day of this meeting is not one the account's calendar can be asked ab
 msgstr "この会議の日付は、アカウントの予定表に問い合わせできる日付ではありません。"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
 msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
@@ -30084,19 +30084,19 @@ msgid "it can't take it"
 msgstr "受け付けられません"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "アカウントまたはサインインを変更します"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "オプション、署名、ルールを変更します"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "ウィンドウ内でクリックまたは入力します"
@@ -30114,7 +30114,7 @@ msgid "it could not be removed"
 msgstr "削除できませんでした"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "完全に削除します"
@@ -30198,7 +30198,7 @@ msgid "it moves mail to more than one folder"
 msgstr "メールを複数のフォルダーに移動します"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "メールボックス ファイルを開く、置き換える、または保存します"
@@ -30228,7 +30228,7 @@ msgid "it stopped unexpectedly"
 msgstr "予期せず停止しました"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "所有者が作成中のメッセージからウィンドウを外します"
@@ -30264,7 +30264,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "暗号化される予定でしたができなかったため、送信されませんでした"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "他の人にメッセージを送る、または Web に接続します"
@@ -30457,7 +30457,7 @@ msgid "nested too deeply"
 msgstr "階層が深すぎます"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "never"
 msgstr "なし"
@@ -31051,7 +31051,7 @@ msgid "overdue"
 msgstr "期限超過"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "owner"
 msgstr "所有者"
@@ -31173,7 +31173,7 @@ msgid "When"
 msgstr "次の場合"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "safe"
 msgstr "安全"
@@ -35003,14 +35003,14 @@ msgid_plural "{n} contacts are deleted once the kept one is saved. Undo brings t
 msgstr[0] "保持した連絡先を保存すると、連絡先 {n} 件が削除されます。元に戻すと復元されます。"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: its contacts folder can only be read now."
 msgid_plural "{n} contacts aren't undone: their contacts folders can only be read now."
 msgstr[0] "連絡先 {n} 件を元に戻せませんでした。連絡先フォルダーが読み取り専用になっています。"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: too many changes are waiting to be sent to its server."
 msgid_plural "{n} contacts aren't undone: too many changes are waiting to be sent to their servers."
@@ -35122,7 +35122,7 @@ msgid_plural "{n} events in view"
 msgstr[0] "表示中のイベント {n} 件"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} event keeps its categories as they were on its server: too many changes are waiting to be sent."
 msgid_plural "{n} events keep their categories as they were on their servers: too many changes are waiting to be sent."

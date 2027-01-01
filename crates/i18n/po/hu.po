@@ -22835,7 +22835,7 @@ msgid "The day of this meeting is not one the account's calendar can be asked ab
 msgstr "A fiók naptárától nem kérhetők le az értekezlet napjának adatai."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
 msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
@@ -30119,19 +30119,19 @@ msgid "it can't take it"
 msgstr "Nem bírja ki."
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "fiókot vagy bejelentkezést módosít"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "a lehetőségek, aláírások vagy szabályok megváltoztatása"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "kattint vagy beírja az ablakba"
@@ -30149,7 +30149,7 @@ msgid "it could not be removed"
 msgstr "nem lehetett eltávolítani"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "jóra töröl"
@@ -30233,7 +30233,7 @@ msgid "it moves mail to more than one folder"
 msgstr "több mappába is áthelyezi a leveleket"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "megnyitja, helyettesíti vagy elmenti a postafiók fájlt"
@@ -30263,7 +30263,7 @@ msgid "it stopped unexpectedly"
 msgstr "váratlanul megállt."
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "leveszi az ablakot az üzenetről, amit a tulajdonos ír."
@@ -30299,7 +30299,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "titkosítani kellett volna, de nem lett, ezért nem lett elküldve"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "ír másoknak, vagy kinyúl a webre"
@@ -30493,7 +30493,7 @@ msgid "nested too deeply"
 msgstr "túl mélyen beágyazva"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "never"
 msgstr "Soha"
@@ -31087,7 +31087,7 @@ msgid "overdue"
 msgstr "lejárt"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "owner"
 msgstr "tulajdonos"
@@ -31210,7 +31210,7 @@ msgid "When"
 msgstr "Ha"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "safe"
 msgstr "biztonságos"
@@ -35076,7 +35076,7 @@ msgstr[0] "A megtartott névjegy mentésekor {n} névjegy törlődik. A Visszavo
 msgstr[1] "A megtartott névjegy mentésekor {n} névjegy törlődik. A Visszavonás visszaállítja őket."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: its contacts folder can only be read now."
 msgid_plural "{n} contacts aren't undone: their contacts folders can only be read now."
@@ -35084,7 +35084,7 @@ msgstr[0] "{n} névjegy nem lesz visszavonva: a névjegymappája most csak olvas
 msgstr[1] "{n} névjegy nem lesz visszavonva: a névjegymappáik most csak olvashatók."
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: too many changes are waiting to be sent to its server."
 msgid_plural "{n} contacts aren't undone: too many changes are waiting to be sent to their servers."
@@ -35212,7 +35212,7 @@ msgstr[0] "{n} esemény a nézetben"
 msgstr[1] "{n} esemény a nézetben"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} event keeps its categories as they were on its server: too many changes are waiting to be sent."
 msgid_plural "{n} events keep their categories as they were on their servers: too many changes are waiting to be sent."

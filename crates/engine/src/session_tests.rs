@@ -41,7 +41,7 @@ fn putting_one_message_in_place_many_times_keeps_one_swap_and_a_failure_still_go
     let mut s = Session::at(crate::sample::mailbox(now, 0), now, 0);
     let mut specs = crate::cmd::registry().all().to_vec();
     specs.push(CommandSpec::new("test.swapMany", "Swap Many", "Test", swap_many));
-    s.registry = Arc::new(Registry::new(specs));
+    s.registry = Arc::new(Registry::new(specs, crate::cmd::registry::hooks()));
     let mut ids = s.mailbox.messages.keys().copied();
     let (id, other) = (ids.next().unwrap(), ids.next().unwrap());
     let last = format!("pass {}", PASSES - 1);

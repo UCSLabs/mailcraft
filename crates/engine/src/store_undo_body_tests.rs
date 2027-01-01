@@ -143,7 +143,7 @@ fn a_body_brought_in_after_a_change_survives_undo_and_redo(kind: AccountKind, na
     let was = mb.message(old).unwrap().clone();
     let mut specs = crate::cmd::registry().all().to_vec();
     specs.push(crate::CommandSpec::new("test.flagThenLoad", "Flag Then Load", "Test", flag_then_load));
-    s.registry = Arc::new(crate::Registry::new(specs));
+    s.registry = Arc::new(crate::Registry::new(specs, crate::cmd::registry::hooks()));
     s.run("test.flagThenLoad", &json!({"id": old})).unwrap();
     assert!(!s.mailbox.message(old).unwrap().body_is_kept());
 
@@ -206,7 +206,7 @@ fn undo_of_a_body_really_changed_puts_back_the_text_on_disk_and_redo_the_new_one
     let was = mb.message(old).unwrap().clone();
     let mut specs = crate::cmd::registry().all().to_vec();
     specs.push(crate::CommandSpec::new("test.rewrite", "Rewrite", "Test", rewrite));
-    s.registry = Arc::new(crate::Registry::new(specs));
+    s.registry = Arc::new(crate::Registry::new(specs, crate::cmd::registry::hooks()));
     s.run("test.rewrite", &json!({"id": old})).unwrap();
     assert_eq!(text_of(&s, old), "Rewritten.");
 

@@ -83,7 +83,7 @@ fn opened_and_changed(path: &Path, mb: &Mailbox) -> (Session, Vec<Id>, Vec<Id>, 
     let mut s = session_without_bodies(path);
     let mut specs = crate::cmd::registry().all().to_vec();
     specs.push(crate::CommandSpec::new("test.rewrite", "Rewrite", "Test", rewrite));
-    s.registry = Arc::new(crate::Registry::new(specs));
+    s.registry = Arc::new(crate::Registry::new(specs, crate::cmd::registry::hooks()));
     let kept: Vec<Id> = newest_first(mb).into_iter().filter(|id| s.mailbox.message(*id).unwrap().body_is_kept()).collect();
     assert!(kept.len() > 40, "{}", kept.len());
     let largest = kept.iter().map(|id| whole_size(mb.message(*id).unwrap())).max().unwrap();

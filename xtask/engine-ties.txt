@@ -50,26 +50,14 @@ cmd/signature.rs cmd::account::added_by_newer
 
 import_pst.rs cmd::graph_switch::backups_of
 
-lib.rs agent::access
 lib.rs digital_signature::background::SignatureChecked
 lib.rs digital_signature::background::SignatureJob
 
 print.rs cmd::ews_mail::too_large_said
 print.rs cmd::view::calendar_range
 
-session.rs agent::mark_agent_contacts
-session.rs agent::needs_owner
-session.rs agent::overstep
 session.rs cmd::account::sign_in_identity
-session.rs cmd::compose::saves_first
-session.rs cmd::contacts_remote::after_undo
-session.rs cmd::dav_contacts_up::check
-session.rs cmd::dav_contacts_up::choose_places
-session.rs cmd::dav_sync::after_undo
 session.rs cmd::format::spelling_stop
-session.rs cmd::people::reveal
-session.rs cmd::remote::note_changed
-session.rs cmd::remote::writable
 session.rs cmd::sync_progress::SyncProgress
 session.rs cmd::todo::shows_message
 session.rs decrypt::Decryptions

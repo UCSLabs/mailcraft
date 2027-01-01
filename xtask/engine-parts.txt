@@ -15,6 +15,7 @@ base:
   date_format.rs
   dav_raw.rs
   gmail.rs
+  hooks.rs
   io.rs
   keys.rs
   lib.rs
@@ -42,6 +43,7 @@ base:
   words.rs
 
 pim: base
+  cmd/after_undo.rs
   cmd/calendar.rs
   cmd/calendar_extra.rs
   cmd/calendar_opened.rs

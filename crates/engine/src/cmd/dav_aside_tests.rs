@@ -294,7 +294,7 @@ fn what_an_inner_command_let_go_of_stays_when_the_outer_one_fails() {
     let mut d = desk("inside");
     let mut specs = crate::cmd::registry().all().to_vec();
     specs.push(CommandSpec::new("test.removesInside", "Removes Inside", "Test", removes_inside));
-    d.s.registry = Arc::new(Registry::new(specs));
+    d.s.registry = Arc::new(Registry::new(specs, crate::cmd::registry::hooks()));
     let id = d.event(WORK);
     d.retitle(id, "First");
     let generation = d.s.dav_generation.clone();
