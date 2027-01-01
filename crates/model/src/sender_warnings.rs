@@ -32,8 +32,8 @@ use crate::{Account, FolderKind, Message, provider};
 const MAX_NAME_CHARS: usize = 1_000;
 /// The most characters of a name or link text that a warning carries.
 const MAX_DETAIL_CHARS: usize = 200;
-/// The most links of a message looked at (twice as many where tracking pictures make others of them),
-/// and the most link warnings it gets.
+/// The most links of a message gathered of a kind, those there always and those there only with its
+/// tracking pictures: [`link_mismatches`] looks at twice as many.
 pub const MAX_LINKS: usize = 1_000;
 const MAX_LINK_WARNINGS: usize = 20;
 /// The longest link text read as a web address.

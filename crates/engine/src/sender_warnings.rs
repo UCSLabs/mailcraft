@@ -280,23 +280,34 @@ pub fn links(blocks: &[Block]) -> Vec<(String, String)> {
 pub fn links_in_every_look(html: &str) -> (Vec<(String, String)>, bool) {
     let lists = mailcraft_html::media_lists(html);
     let (envs, every) = mailcraft_html::media_envs(&lists);
-    // (Each has its own room: many links of one kind leave no deceptive one of the other unjudged.)
-    let (mut out, mut loaded) = (Vec::new(), Vec::new());
-    let (mut seen, mut seen_loaded) = (HashSet::new(), HashSet::new());
-    let take = |links: Vec<(String, String)>, out: &mut Vec<(String, String)>, seen: &mut HashSet<(String, String)>| {
-        for link in links {
-            if out.len() < sender_warnings::MAX_LINKS && seen.insert(link.clone()) {
-                out.push(link);
-            }
-        }
-    };
+    let (mut plain, mut loaded) = (Vec::new(), Vec::new());
     for env in envs {
         let mut looks = mailcraft_html::parse_with_and_without_trackers(html, &env).into_iter().map(|blocks| links(&blocks));
-        take(looks.next().unwrap_or_default(), &mut out, &mut seen);
-        looks.for_each(|links| take(links, &mut loaded, &mut seen_loaded));
+        plain.extend(looks.next());
+        loaded.extend(looks);
     }
-    out.extend(loaded.into_iter().filter(|link| !seen.contains(link)));
+    // (Each has its own room: many links of one kind leave no deceptive one of the other unjudged.)
+    let mut seen = HashSet::new();
+    let mut out = in_turn(plain, &mut seen);
+    out.extend(in_turn(loaded, &mut seen));
     (out, every)
+}
+
+/// The links of `looks` that weren't `seen`, one of each look in turn, so that the many of one
+/// look leave none of another out; at most [`sender_warnings::MAX_LINKS`].
+fn in_turn(looks: Vec<Vec<(String, String)>>, seen: &mut HashSet<(String, String)>) -> Vec<(String, String)> {
+    let mut looks: Vec<_> = looks.into_iter().map(Vec::into_iter).collect();
+    let mut out = Vec::new();
+    while !looks.is_empty() {
+        looks.retain_mut(|links| {
+            let Some(link) = links.next().filter(|_| out.len() < sender_warnings::MAX_LINKS) else { return false };
+            if seen.insert(link.clone()) {
+                out.push(link);
+            }
+            true
+        });
+    }
+    out
 }
 
 fn gather(blocks: &[Block], out: &mut Vec<(String, String)>, depth: usize) {

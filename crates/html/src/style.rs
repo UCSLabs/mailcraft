@@ -441,7 +441,7 @@ impl Css {
                     if px.is_some() || shared || value == "auto" {
                         (css.width, css.width_shared) = (px, shared);
                     }
-                    css.layout_width = css_length(value).or(css.layout_width);
+                    css.layout_width = if value == "auto" { None } else { css_length(value).or(css.layout_width) };
                     width_zero = is_zero(value) == Some(true);
                 }
                 "margin" => {
@@ -1561,6 +1561,8 @@ mod tests {
         for none in ["0", "0px", "-5px", "-1%", "0.2px", "auto", "12em", "calc(1px + 2px)", "px", "1e9px", "abc"] {
             assert_eq!(w(none), None, "{none}");
         }
+        // What is said last counts, `auto` too.
+        assert_eq!((w("600px;width:auto"), w("auto;width:600px"), w("600px;width:abc")), (None, Some(Length::Px(600)), Some(Length::Px(600))));
         let m = |v: &str| Css::parse(&format!("max-width:{v}"));
         assert_eq!(m("600px").max_width, Some(Length::Px(600)));
         assert!(!m("600px").hidden);

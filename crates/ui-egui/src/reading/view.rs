@@ -55,8 +55,9 @@ pub struct Doc {
     /// Pictures that are not part of the message: they are placeholders unless the owner asks
     /// for them (and then only those in `remote`).
     pub remote_pictures: usize,
-    /// The addresses of the pictures on the web that may be asked for: each once, in reading
-    /// order, as the message wrote them, [`super::remote::MAX_PER_MESSAGE`] at most.
+    /// The addresses of the pictures on the web that may be asked for: each once, as the message
+    /// wrote them, [`super::remote::MAX_PER_MESSAGE`] at most; those shown ([`Doc::remote_shown`])
+    /// first, in reading order, then the tracking pictures the owner said to load.
     pub remote: Vec<Arc<str>>,
     /// How many of those, the first, are pictures that are shown: the others are tracking
     /// pictures of a pixel or two, or hidden, that the owner said to load.
@@ -131,7 +132,10 @@ impl Doc {
         };
         let mut doc = Doc { lists, responsive, sender_dark, from_text, ..Doc::from_blocks(blocks) };
         if env.trackers() {
-            for url in &trackers {
+            // (One with a size of its own is shown now, and counted with the pictures.)
+            let src = |picture: &Block| if let BlockKind::Image { src, .. } = &picture.kind { Some(src.trim().to_string()) } else { None };
+            let counted: HashSet<String> = mailcraft_html::images(&doc.blocks).into_iter().filter_map(src).collect();
+            for url in trackers.iter().filter(|url| !counted.contains(url.trim())) {
                 doc.may_ask_for(url);
             }
         } else {
@@ -141,10 +145,16 @@ impl Doc {
         doc
     }
 
-    /// One more address to ask for that is not shown, unless it is there already or there are too many.
+    /// One more address to ask for that is not shown, unless it is there already; counted as left
+    /// out when there are too many.
     fn may_ask_for(&mut self, url: &str) {
-        if self.remote.len() < super::remote::MAX_PER_MESSAGE && !self.remote.iter().any(|known| **known == *url) {
+        if self.remote.iter().any(|known| **known == *url) {
+            return;
+        }
+        if self.remote.len() < super::remote::MAX_PER_MESSAGE {
             self.remote.push(Arc::from(url));
+        } else {
+            self.remote_left_out = self.remote_left_out.saturating_add(1);
         }
     }
 

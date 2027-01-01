@@ -432,3 +432,19 @@ fn many_links_hide_no_deceptive_one_round_a_tracking_picture() {
     let found = mailcraft_model::sender_warnings::link_mismatches(links.iter().map(|(text, href)| (text.as_str(), href.as_str())));
     assert_eq!(found.len(), 1, "{}", links.len());
 }
+
+/// Nor do the many links of one look leave a deceptive one that only another look has unjudged.
+#[test]
+fn many_links_of_one_look_hide_no_deceptive_one_of_another() {
+    let max = mailcraft_model::sender_warnings::MAX_LINKS;
+    let links: String = (0..max).map(|i| format!("<a href=\"https://shop.example/{i}\">P{i}</a> ")).collect();
+    for shown in ["www.bank.example", "<img src=\"https://a.emltrk.com/x?d=1\" width=400 height=80 alt=\"www.bank.example\">"] {
+        let html = format!(
+            "<style>.n{{display:none}}@media(max-width:600px){{.n{{display:block}}.w{{display:none}}}}</style>\
+             <div class=w>{links}</div><div class=n><a href=\"https://evil.example/login\">{shown}</a></div>"
+        );
+        let (links, _) = crate::sender_warnings::links_in_every_look(&html);
+        let found = mailcraft_model::sender_warnings::link_mismatches(links.iter().map(|(text, href)| (text.as_str(), href.as_str())));
+        assert_eq!(found.len(), 1, "{shown}");
+    }
+}

@@ -60,6 +60,16 @@ fn trackers_stay_out_until_the_owner_loads_them() {
     assert!(!quoted.contains("emltrk") && !quoted.contains("open?id"), "{quoted}");
 }
 
+/// With no room left for them, those the owner loads are spoken of as pictures left out, each once.
+#[test]
+fn those_past_the_room_of_a_message_are_counted_as_left_out() {
+    let many = super::web_pictures("shop.example", crate::reading::remote::MAX_PER_MESSAGE);
+    let m = newsletter(&many.iter().map(String::as_str).collect::<Vec<_>>());
+    let doc = |load: bool| super::super::view::Doc::of_in(&m, true, mailcraft_html::Env::default().with_trackers(load));
+    assert_eq!((doc(false).trackers, doc(false).remote_left_out), (2, 0));
+    assert_eq!((doc(true).trackers, doc(true).remote_left_out, doc(true).remote.len()), (0, 2, many.len()));
+}
+
 /// A pixel that couldn't be had is nothing to point at, and an address that is a picture elsewhere
 /// in the message isn't blocked.
 #[test]
