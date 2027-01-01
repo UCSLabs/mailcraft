@@ -7547,9 +7547,9 @@ impl Mailbox {
             self.default_account_id = 0;
             fixed.push("the default account named, which isn't one, set back to the first".to_string());
         }
-        if self.start_account_id != 0 && self.account(self.start_account_id).is_none() {
+        if self.start_account_id != 0 && self.account(self.start_account_id).is_none_or(Account::is_archive) {
             self.start_account_id = 0;
-            fixed.push("the account named to start on, which isn't here, set back to the default one".to_string());
+            fixed.push("the account named to start on, which isn't one, set back to the default one".to_string());
         }
     }
 

@@ -49,6 +49,8 @@ fn one_that_isnt_there_or_has_no_inbox_is_refused_or_passed_over() {
     mb.folders.push(Folder { id: 900, account: archive, kind: FolderKind::Inbox, ..Default::default() });
     assert_eq!(start(&mb), a);
     assert!(mb.set_start_account(Some(archive)).is_err());
+    mb.repair();
+    assert_eq!(mb.start_account_id, 0);
 }
 
 /// Mail of a damaged file that has neither folder nor account goes to the owner's own Inbox, not
