@@ -1398,7 +1398,11 @@ fn a_meeting_whose_description_holds_a_teams_link_is_joined_by_it() {
     assert_eq!(unclear.unwrap_err(), why);
     // One that isn't read whole says that, and not that it has several.
     let (_, long) = made(block(teams) + &"filler ".repeat(40_000));
-    assert_eq!(long.unwrap_err(), "This meeting's description is too long to be read in full, so no link to join by is taken from it.");
+    let unread = "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it.";
+    assert_eq!(long.unwrap_err(), unread);
+    // A short one with more addresses than are looked at says the same (#3038 review).
+    let (_, many) = made(format!("{teams}\r\n").repeat(201));
+    assert_eq!(many.unwrap_err(), unread);
     let (id, twice) = made(block(teams) + &block(teams));
     assert_eq!(twice.unwrap(), json!({"id": id, "url": teams, "provider": "teams"}));
     // Today's block, which has a short and a long address for the one meeting (#3038 review).
