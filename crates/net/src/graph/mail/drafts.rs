@@ -13,8 +13,8 @@
 //!   whose answer was lost is looked for again before anything else is done; not found, it waits
 //!   for the next run. A make is never asked twice in a run.
 //! - **Changed in place** (`PATCH /me/messages/{id}`) in the fields that differ from what the
-//!   server last had: subject, body, To, Cc, Bcc, Reply-To, importance, and whether it asks for a
-//!   read or a delivery receipt.
+//!   server last had: subject, who it is from (`from`, #2576), body, To, Cc, Bcc, Reply-To,
+//!   importance, and whether it asks for a read or a delivery receipt.
 //! - **Its attachments** brought in step with those here: the server's are listed, those it
 //!   should keep are matched by what was put there before (or, for those that came from
 //!   elsewhere, a copy of a forwarded message's, by name, type **and content**: a name alone
@@ -567,14 +567,13 @@ fn made(graph: &Graph<'_>, asked: Result<Reply, NetError>, sent: &str, with_fiel
 }
 
 fn recipients(list: &[Address]) -> Value {
+    Value::Array(list.iter().filter(|a| !a.email.trim().is_empty()).take(MAX_RECIPIENTS).map(recipient).collect())
+}
+
+/// One address as Graph writes a recipient or a sender, without control characters.
+pub(super) fn recipient(a: &Address) -> Value {
     let clean = |text: &str| text.chars().filter(|c| !c.is_control()).take(320).collect::<String>();
-    Value::Array(
-        list.iter()
-            .filter(|a| !a.email.trim().is_empty())
-            .take(MAX_RECIPIENTS)
-            .map(|a| json!({"emailAddress": {"address": clean(a.email.trim()), "name": clean(a.name.trim())}}))
-            .collect(),
-    )
+    json!({"emailAddress": {"address": clean(a.email.trim()), "name": clean(a.name.trim())}})
 }
 
 /// What a draft made by itself answers, as the two extended properties that become its
@@ -622,6 +621,11 @@ fn fields(d: &DraftUp) -> Map<String, Value> {
     let mut out = Map::new();
     if let Some(subject) = &d.subject {
         out.insert("subject".into(), json!(subject.chars().filter(|c| !c.is_control()).collect::<String>()));
+    }
+    // Which of the account's addresses it is from (#2576): one of the mailbox's aliases, or its own
+    // address again. Microsoft sends from an alias only when the organisation lets it.
+    if let Some(from) = d.from.as_ref().filter(|a| !a.email.trim().is_empty()) {
+        out.insert("from".into(), recipient(from));
     }
     if let Some(body) = &d.body {
         out.insert("body".into(), json!({"contentType": if body.html { "html" } else { "text" }, "content": body.content}));

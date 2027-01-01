@@ -1042,18 +1042,30 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
     let words_alone = mb.message(here).is_some_and(check_again::wants_words);
     // Whole, not only the bytes it came as: a draft as the server has it now, what a change made
     // here is worked out from.
-    if take_mime(mb, here, account, mime, true)?
-        && let Ok(m) = mb.message_mut(here)
-        && m.draft
-    {
+    if take_mime(mb, here, account, mime, true)? {
+        // (From an alias there: known also once the alias is off the account's list, #2576.)
+        let from = mb.message(here).map(|m| m.from.email.trim().to_string()).unwrap_or_default();
+        let (alias, own) = mb
+            .account(account)
+            .map_or((false, false), |a| (a.sender_address(&from).is_some(), !from.is_empty() && from.eq_ignore_ascii_case(a.email.trim())));
+        let Some(m) = mb.message_mut(here).ok().filter(|m| m.draft) else { return Some(here) };
         let state = mailcraft_model::sync::DraftState::of(m);
         let sd = m.server_draft.get_or_insert_with(Default::default);
+        sd.aliased |= alias;
         if words_alone {
             // (The words are the server's, the rest its owner's.)
             if let Some(synced) = sd.synced.as_mut() {
                 synced.body = state.body;
             }
         } else if !sd.pending {
+            // All of it as the server has it, and nothing of the owner's waits to go up: from the
+            // account's own address there, it is from no alias any more, as when a save's answer
+            // says so ([`super::graph_drafts::draft_done`]). From any other address it stays what
+            // it was: an alias taken off the account's list since is an alias still, and isn't
+            // told from the mailbox's main address in an account that signs in by another name.
+            if own {
+                sd.aliased = false;
+            }
             sd.synced = Some(state);
         }
     }

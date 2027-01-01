@@ -87,12 +87,12 @@ fn the_list_is_kept_checked_and_answered() {
 }
 
 #[test]
-fn a_microsoft_account_takes_none() {
+fn a_microsoft_account_takes_its_aliases() {
     let mut s = Session::empty();
     let id = s.run("account.add", &json!({"email": "ada@contoso.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
-    let why = s.run("account.setSenderAddresses", &json!({"id": id, "addresses": [{"email": "sales@contoso.example"}]})).unwrap_err().to_string();
-    assert!(why.contains("Microsoft"), "{why}");
-    assert_eq!(s.run("account.senderAddresses", &json!({"id": id})).unwrap()["takes"], false);
+    // (#2576: the mailbox's aliases. More in `graph_alias_tests`.)
+    s.run("account.setSenderAddresses", &json!({"id": id, "addresses": [{"email": "sales@contoso.example"}]})).unwrap();
+    assert_eq!(s.run("account.senderAddresses", &json!({"id": id})).unwrap()["takes"], true);
     s.run("account.setSenderAddresses", &json!({"id": id, "addresses": []})).unwrap();
 }
 
@@ -350,8 +350,13 @@ fn a_send_as_address_is_never_the_owners_own_and_an_alias_is() {
 /// list itself, never for "is this the owner's own" (that is `own_addresses` / `is_own`, aliases
 /// only). A new one fails here: if it asks whose an address is, use `own_addresses` / `is_own`
 /// and add it to `a_send_as_address_is_never_the_owners_own_and_an_alias_is`; else count it here.
-const SENDER_ADDRESS_READERS: [(&str, usize); 8] = [
+const SENDER_ADDRESS_READERS: [(&str, usize); 11] = [
     ("crates/engine/src/cmd/compose.rs", 4),
+    // Who a Microsoft account's draft or send names as From (#2576): either kind. (And whether its
+    // server's copy may be from one, as it is fetched, saved or queued: either kind too.)
+    ("crates/engine/src/cmd/graph_down.rs", 1),
+    ("crates/engine/src/cmd/graph_drafts.rs", 3),
+    ("crates/engine/src/cmd/graph_send.rs", 1),
     ("crates/engine/src/cmd/senders.rs", 2),
     ("crates/engine/src/cmd/signature.rs", 2),
     // (That one is only sent as says that it isn't the owner's, whatever a calendar server says.)
@@ -360,7 +365,8 @@ const SENDER_ADDRESS_READERS: [(&str, usize); 8] = [
     ("crates/model/src/senders.rs", 12),
     ("crates/net/src/send.rs", 1),
     ("crates/ui-egui/src/account_setup/senders.rs", 1),
-    ("crates/ui-egui/src/compose/from_list.rs", 2),
+    // (The third reads which kind the From chosen is, for the note under it, #2576.)
+    ("crates/ui-egui/src/compose/from_list.rs", 3),
 ];
 
 /// `.sender_addresses` (the list or the method) and `.sender_address(` in `text`.
@@ -507,4 +513,26 @@ fn mail_the_owner_wrote_to_his_shared_mailbox_is_answered_to_it() {
     // To the account's own address: to its sender, the owner, as ever.
     let m = message_in(&mut s, id, FolderKind::Inbox, OWN, &[OWN], &[]);
     assert_eq!(respond(&mut s, "mail.reply", m).1, OWN);
+}
+
+/// benandez on #3046: a personal Microsoft account (Outlook.com) takes no sender addresses yet,
+/// with a reason: whether its server keeps or rewrites an alias hasn't been tried (#2174). A list
+/// in its file is kept, never used. A work or school account takes them.
+#[test]
+fn a_personal_microsoft_account_takes_no_sender_addresses_yet() {
+    use mailcraft_model::{Directory, OAuth, OAuthProvider, SenderAddress};
+    let mut s = Session::empty();
+    let id = s.run("account.add", &json!({"email": "ada@outlook.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let a = s.mailbox.account_mut(id).unwrap();
+    a.oauth = Some(OAuth { provider: OAuthProvider::Microsoft, directory: Directory::Personal, ..Default::default() });
+    a.sender_addresses = vec![SenderAddress { email: "sales@outlook.example".into(), ..Default::default() }];
+    let a = s.mailbox.account(id).unwrap();
+    assert!(!a.takes_sender_addresses());
+    assert_eq!((a.sender_addresses().count(), a.sender_addresses.len()), (0, 1), "kept, never used");
+    let listed = json!({"id": id, "addresses": [{"email": "sales@outlook.example"}]});
+    let said = s.run("account.setSenderAddresses", &listed).unwrap_err().to_string();
+    assert!(said.contains("personal Microsoft account") && said.contains("hasn't been tested"), "{said}");
+    assert_eq!(s.run("account.senderAddresses", &json!({"id": id})).unwrap()["takes"], false);
+    s.mailbox.account_mut(id).unwrap().oauth.as_mut().unwrap().directory = Directory::Organisation;
+    assert!(s.run("account.setSenderAddresses", &listed).is_ok(), "a work or school account takes them");
 }

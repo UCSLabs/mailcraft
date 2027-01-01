@@ -12397,6 +12397,18 @@ msgstr "Email do Microsoft 365 é adicionado como conta Microsoft: você entra n
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 ou Outlook.com (integrado)"
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends as one of these only when this mailbox has permission to send as it."
+msgstr "O Microsoft 365 envia como um destes endereços só quando esta caixa de correio tem permissão para enviar como ele."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends from an alias only when your organisation allows sending from aliases; otherwise the message goes from the mailbox's main address."
+msgstr "O Microsoft 365 envia de um alias só quando sua organização permite enviar de aliases; caso contrário, a mensagem sai do endereço principal da caixa de correio."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12534,6 +12546,12 @@ msgstr "Autorização de e-mail da Microsoft temporariamente indisponível"
 #, fuzzy
 msgid "Microsoft mail authorization unavailable; check your sign-in"
 msgstr "Autorização de e-mail da Microsoft indisponível; verifique seu login"
+
+#. interface
+#: crates/ui-egui/src/compose/from_list.rs
+#, fuzzy
+msgid "Microsoft may send this from the mailbox's main address instead, if your organisation doesn't allow sending from aliases."
+msgstr "Se sua organização não permitir enviar de aliases, a Microsoft poderá enviar esta mensagem do endereço principal da caixa de correio."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -28982,12 +29000,6 @@ msgstr "uma conta JMAP envia dos endereços que seu servidor lista, que chegam c
 msgid "a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"
 msgstr "o servidor e o endereço de uma conta JMAP não podem ser alterados depois que o email está aqui: remova e adicione a outra"
 
-#. what a command says
-#: crates/engine/src/cmd/senders.rs
-#, fuzzy
-msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-msgstr "uma conta Microsoft ou Exchange envia de outros endereços só como o servidor permite, o que o MailCraft ainda não pede"
-
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -29189,6 +29201,12 @@ msgid "a message that isn't on the server has no flags there"
 msgstr "uma mensagem que não está no servidor não tem sinalizadores lá"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a personal Microsoft account (Outlook.com) doesn't send from other addresses in MailCraft yet: that hasn't been tested"
+msgstr "uma conta pessoal da Microsoft (Outlook.com) ainda não envia de outros endereços no MailCraft: isso ainda não foi testado"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a personal Microsoft account (Outlook.com) has no shared mailboxes: they are Microsoft 365's"
@@ -29327,6 +29345,12 @@ msgid "a shared mailbox keeps as much mail offline as the account it is opened t
 msgstr "uma caixa compartilhada guarda tanto email offline quanto a conta pela qual é aberta: nomeie essa conta"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a shared mailbox sends from its own address only"
+msgstr "uma caixa de correio compartilhada envia só do próprio endereço"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a shared mailbox stays under the account it is opened through: move that account"
@@ -29439,6 +29463,12 @@ msgstr "adicione pelo menos um destinatário"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "uma mensagem criptografada está aberta na janela: o texto dela não é mostrado aos agentes, então não há captura de tela até ela ser fechada"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "an Exchange server account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+msgstr "uma conta de servidor Exchange envia de outros endereços só como o servidor permite, o que o MailCraft ainda não pede"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31066,8 +31096,8 @@ msgstr "aqui só uma conta de servidor Exchange tem arquivo online"
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
-msgid "only an IMAP account sends from other addresses"
-msgstr "só uma conta IMAP envia de outros endereços"
+msgid "only an IMAP or Microsoft account sends from other addresses"
+msgstr "só uma conta IMAP ou Microsoft envia de outros endereços"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
@@ -36585,6 +36615,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "uma conta Microsoft ou Exchange envia de outros endereços só como o servidor permite, o que o MailCraft ainda não pede"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "só uma conta IMAP envia de outros endereços"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

@@ -12374,6 +12374,18 @@ msgstr "Microsoft 365 のメールは Microsoft アカウントとして追加�
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 または Outlook.com (組み込み)"
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends as one of these only when this mailbox has permission to send as it."
+msgstr "Microsoft 365 がこれらのいずれかとして送信するのは、このメールボックスにそのアドレスとして送信する権限がある場合のみです。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends from an alias only when your organisation allows sending from aliases; otherwise the message goes from the mailbox's main address."
+msgstr "Microsoft 365 がエイリアスから送信するのは、組織がエイリアスからの送信を許可している場合のみです。許可されていない場合、メッセージはメールボックスのメイン アドレスから送信されます。"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12511,6 +12523,12 @@ msgstr "Microsoft のメール認可は一時的に利用できません"
 #, fuzzy
 msgid "Microsoft mail authorization unavailable; check your sign-in"
 msgstr "Microsoft のメール認可を利用できません。サインインを確認してください"
+
+#. interface
+#: crates/ui-egui/src/compose/from_list.rs
+#, fuzzy
+msgid "Microsoft may send this from the mailbox's main address instead, if your organisation doesn't allow sending from aliases."
+msgstr "組織がエイリアスからの送信を許可していない場合、Microsoft はこのメッセージをメールボックスのメイン アドレスから送信することがあります。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -28915,12 +28933,6 @@ msgstr "JMAP アカウントはサーバーが示すアドレスから送信し�
 msgid "a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"
 msgstr "JMAP アカウントのサーバーとアドレスは、メールが取り込まれた後は変更できません。削除してから、もう一方を追加してください"
 
-#. what a command says
-#: crates/engine/src/cmd/senders.rs
-#, fuzzy
-msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-msgstr "Microsoft または Exchange のアカウントでは、サーバーが許可する場合に限り他のアドレスから送信できますが、MailCraft はまだその許可を問い合わせていません"
-
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -29122,6 +29134,12 @@ msgid "a message that isn't on the server has no flags there"
 msgstr "サーバー上にないメッセージには、サーバー側のフラグがありません"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a personal Microsoft account (Outlook.com) doesn't send from other addresses in MailCraft yet: that hasn't been tested"
+msgstr "個人用 Microsoft アカウント (Outlook.com) は、MailCraft ではまだ他のアドレスから送信できません。まだテストされていません"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a personal Microsoft account (Outlook.com) has no shared mailboxes: they are Microsoft 365's"
@@ -29260,6 +29278,12 @@ msgid "a shared mailbox keeps as much mail offline as the account it is opened t
 msgstr "共有メールボックスは、それを開いているアカウントと同じ量のメールをオフラインで保持します。そのアカウントを指定してください"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a shared mailbox sends from its own address only"
+msgstr "共有メールボックスは自身のアドレスからのみ送信します"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a shared mailbox stays under the account it is opened through: move that account"
@@ -29372,6 +29396,12 @@ msgstr "受信者を 1 人以上追加してください"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "暗号化されたメッセージがウィンドウで開かれています。その本文はエージェントには表示されないため、閉じるまでスクリーンショットは使えません"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "an Exchange server account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+msgstr "Exchange サーバーのアカウントでは、サーバーが許可する場合に限り他のアドレスから送信できますが、MailCraft はまだその許可を問い合わせていません"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -30993,8 +31023,8 @@ msgstr "ここでオンライン アーカイブがあるのは Exchange サー�
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
-msgid "only an IMAP account sends from other addresses"
-msgstr "他のアドレスから送信できるのは IMAP アカウントのみです"
+msgid "only an IMAP or Microsoft account sends from other addresses"
+msgstr "他のアドレスから送信できるのは IMAP または Microsoft アカウントのみです"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
@@ -36344,6 +36374,14 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "Microsoft または Exchange のアカウントでは、サーバーが許可する場合に限り他のアドレスから送信できますが、MailCraft はまだその許可を問い合わせていません"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "他のアドレスから送信できるのは IMAP アカウントのみです"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
