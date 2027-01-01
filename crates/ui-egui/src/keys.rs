@@ -747,7 +747,13 @@ pub(crate) fn file_is_open(app: &MailApp) -> bool {
 /// Whether the window takes command keys now: not while File (backstage), a dialog or an agent's
 /// question is open (#503), or MailCraft's data is being removed (#1876). The menu bar asks the same, so its items are greyed then.
 pub fn takes_commands(app: &MailApp) -> bool {
-    !file_is_open(app) && app.dialog.is_none() && app.asking.is_empty() && app.data_removal.is_none()
+    !file_is_open(app) && takes_commands_beside_file(app)
+}
+
+/// [`takes_commands`] for a Calendar or People window of its own, asked from outside it (the menu
+/// bar is): File covers the main window alone ([`file_is_open`]), so it is left out.
+pub(crate) fn takes_commands_beside_file(app: &MailApp) -> bool {
+    app.dialog.is_none() && app.asking.is_empty() && app.data_removal.is_none()
 }
 
 /// What the window runs for a command asked for by a key or from the menu bar: nothing when the
@@ -819,6 +825,23 @@ pub fn delete_in_front(app: &MailApp, id: &str) -> Option<(&'static str, serde_j
     let key = keys.each(app.session.registry.get(id)?).find(|k| crate::menubar::chord(k).is_some())?;
     let run = module_delete(app, key)?;
     Some((run, delete_params(app, run)))
+}
+
+/// Whether the menu bar's Delete has something to delete in the window being laid out: a Calendar
+/// or People window of its own keeps the answer for the menu bar, which asks from outside it
+/// ([`crate::module_window::deletes`]).
+pub(crate) fn menu_deletes(app: &MailApp) -> bool {
+    delete_in_front(app, "mail.delete").is_some_and(|(run, _)| app.enabled(run))
+}
+
+/// The menu bar's Delete, done in the window being laid out as its key is there
+/// ([`global_shortcuts`]): not while a dialog is open, and only what [`delete_in_front`] deletes.
+pub(crate) fn delete_from_menu(app: &mut MailApp) {
+    if takes_commands(app)
+        && let Some((run, params)) = delete_in_front(app, "mail.delete")
+    {
+        let _ = app.run(run, params);
+    }
 }
 
 /// The commands the key set in force gives this chord to over what the text would do with it

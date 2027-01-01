@@ -4,11 +4,13 @@
 //! with its own place and selection. (The windows are inside the main one here, as in a browser.)
 
 use egui::{Key, Modifiers};
+use mailcraft_engine::keys::KeyChoice;
 use mailcraft_engine::{CalView, Module, Session};
 use mailcraft_model::Id;
 use serde_json::{Value, json};
 
 use crate::dialogs::Dialog;
+use crate::menubar::{self, Action};
 use crate::windows::{DialogOwner, MAX_WINDOWS};
 use crate::{MailApp, Services};
 
@@ -773,4 +775,163 @@ fn a_modules_panes_stand_clear_of_the_windows_edges() {
         let side = rect(&h, id, "sidePane", 0).expect("the pane at the left");
         assert_eq!((side.left(), side.bottom()), (panes.left(), panes.bottom()), "{module}");
     }
+}
+
+/// What the menu bar makes of Delete while the window `w` has the keyboard, as it asks before a
+/// frame (the windows are the system's there: each says whether it has the keyboard).
+fn menu_delete(h: &Harness, w: u64) -> Option<Action> {
+    let ctx = egui::Context::default();
+    ctx.set_embed_viewports(false);
+    let mut input = egui::RawInput::default();
+    input.viewports.entry(egui::ViewportId::ROOT).or_default().focused = Some(false);
+    input.viewports.entry(crate::windows::viewport_of(w)).or_default().focused = Some(true);
+    let mut action = None;
+    let _ = ctx.run_logic(&input, |ctx| action = menubar::for_focus(h.state(), ctx, &Action::Command { id: "mail.delete", params: "{}" }));
+    action
+}
+
+/// Choose it, and let the window be laid out.
+fn choose(h: &mut Harness, action: &Action) {
+    menubar::run(h.state_mut(), action, String::new);
+    h.run_steps(3);
+}
+
+/// The main window in Calendar with an appointment of its own selected, a Calendar window beside
+/// it, and a second appointment with where it is in that window. Neither repeats, so a delete
+/// asks nothing.
+fn two_appointments(set: KeyChoice) -> (Harness, u64, Id, (Id, egui::Pos2)) {
+    let mut h = window();
+    h.state_mut().session.prefs.keys = set;
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    let new = |h: &mut Harness, title: &str, hour: u8| {
+        let (start, end) = (format!("2026-10-14T{hour:02}:00"), format!("2026-10-14T{:02}:00", hour + 1));
+        run(h, "calendar.new", json!({"title": title, "start": start, "end": end}))["id"].as_u64().expect("an appointment")
+    };
+    let (mains, windows) = (new(&mut h, "Lunch", 12), new(&mut h, "Dentist", 14));
+    run(&mut h, "view.calendar", json!({}));
+    run(&mut h, "calendar.select", json!({"id": mains}));
+    let w = open(&mut h, "calendar");
+    let at = rect(&h, w, "event", windows).expect("the appointment is drawn in the window").left_top() + egui::vec2(5.0, 5.0);
+    (h, w, mains, (windows, at))
+}
+
+/// A key the menu bar has never reaches a window, so with the Mac's keys ⌘D is the menu bar's
+/// alone (#2833): chosen while a Calendar window of its own has the keyboard, Delete deletes what
+/// is selected in that window, and neither the appointment selected in the main window's calendar
+/// nor the message selected in Mail. With Outlook's keys, where ⌘D does nothing in Calendar, it is
+/// greyed there.
+#[test]
+fn the_menu_bars_delete_deletes_what_is_selected_in_the_window() {
+    for set in KeyChoice::ALL {
+        let (mut h, w, mains, (windows, at)) = two_appointments(set);
+        let mail = h.state().session.sel.messages.clone();
+        let folders = |h: &Harness| mail.iter().map(|id| h.state().session.mailbox.message(*id).map(|m| m.folder)).collect::<Vec<_>>();
+        let (events, mail_in) = (h.state().session.mailbox.events.len(), folders(&h));
+        let action = menu_delete(&h, w).expect("Delete is the window's");
+        assert_eq!(action, Action::ModuleDelete { window: w }, "{set:?}");
+        // Nothing is selected in the window yet: nothing to delete, whatever the main window has.
+        assert!(!menubar::enabled(h.state(), &action), "{set:?}: nothing selected");
+        choose(&mut h, &action);
+        assert_eq!(h.state().session.mailbox.events.len(), events, "{set:?}: nothing selected");
+
+        click(&mut h, at);
+        assert_eq!(says(&mut h, w)["event"], windows, "{set:?}");
+        let mac = set == KeyChoice::Mac;
+        assert_eq!(menubar::enabled(h.state(), &action), mac, "{set:?}");
+        choose(&mut h, &action);
+        let mailbox = &h.state().session.mailbox;
+        assert_eq!(mailbox.events.contains_key(&windows), !mac, "{set:?}: the window's appointment");
+        assert!(mailbox.events.contains_key(&mains), "{set:?}: the main window's appointment went");
+        assert_eq!((h.state().session.view.module, h.state().session.sel.event), (Module::Calendar, Some(mains)), "{set:?}");
+        assert_eq!(folders(&h), mail_in, "{set:?}: the message in Mail");
+        assert!(h.state().dialog.is_none(), "{set:?}");
+        // With it gone there is nothing selected there, and the item is greyed again.
+        assert!(!mac || !menubar::enabled(h.state(), &action), "{set:?}: after the delete");
+    }
+}
+
+/// A contact has no Deleted Items to go to, so its Delete asks first: from the menu bar too, and
+/// the question is the window's, about the contact selected in it.
+#[test]
+fn the_menu_bars_delete_asks_about_the_contact_of_the_window() {
+    let mut h = window();
+    h.state_mut().session.prefs.keys = KeyChoice::Mac;
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    run(&mut h, "view.people", json!({}));
+    let ids: Vec<Id> = h.state().session.mailbox.contacts.keys().copied().collect();
+    let main = *ids.iter().find(|id| rect(&h, 0, "contact", **id).is_some()).expect("contacts are listed");
+    run(&mut h, "people.select", json!({"id": main}));
+    assert_eq!(h.state().session.sel.contact, Some(main));
+    let w = open(&mut h, "people");
+    let (other, at) = ids.into_iter().filter(|id| *id != main).find_map(|id| rect(&h, w, "contact", id).map(|r| (id, r.center()))).unwrap();
+    click(&mut h, at);
+    assert_eq!(says(&mut h, w)["contact"], other);
+    let action = menu_delete(&h, w).expect("Delete is the window's");
+    assert_eq!(action, Action::ModuleDelete { window: w });
+    assert!(menubar::enabled(h.state(), &action));
+    choose(&mut h, &action);
+    assert!(matches!(&h.state().dialog, Some(Dialog::Confirm { command, .. }) if command == "people.delete"), "no question");
+    assert_eq!(crate::windows::dialog_owner(h.state()), Some(DialogOwner::Module(w)));
+    assert!(h.state().session.mailbox.contacts.contains_key(&other), "it went before the yes");
+    // While it asks, the item is greyed: a second ⌘D does nothing.
+    assert!(!menubar::enabled(h.state(), &action));
+    let yes = [0, w].into_iter().find_map(|scope| rect(&h, scope, "questionAction", 0)).expect("the question's yes");
+    click(&mut h, yes.center());
+    assert!(h.state().dialog.is_none());
+    let contacts = &h.state().session.mailbox.contacts;
+    assert!(!contacts.contains_key(&other) && contacts.contains_key(&main), "the yes took the wrong contact");
+    assert_eq!(h.state().session.sel.contact, Some(main));
+}
+
+/// The choice is for what was selected when it was made. If that has changed by the time the
+/// window is laid out, nothing is deleted, and the choice isn't kept for later either.
+#[test]
+fn the_menu_bars_delete_never_takes_what_was_selected_afterwards() {
+    let (mut h, w, mains, (windows, at)) = two_appointments(KeyChoice::Mac);
+    click(&mut h, at);
+    let action = menu_delete(&h, w).expect("Delete is the window's");
+    assert!(menubar::enabled(h.state(), &action));
+    let events = h.state().session.mailbox.events.len();
+    menubar::run(h.state_mut(), &action, String::new);
+    h.state_mut().windows.module(w).expect("the window").sel.event = Some(mains);
+    h.run_steps(3);
+    assert_eq!(h.state().session.mailbox.events.len(), events, "another appointment was deleted");
+    // Selected again, it stays: the choice is gone.
+    h.state_mut().windows.module(w).expect("the window").sel.event = Some(windows);
+    h.run_steps(3);
+    assert_eq!(h.state().session.mailbox.events.len(), events, "the choice waited");
+    // A window that has closed takes its choice with it.
+    run(&mut h, "ui.closeWindow", json!({"window": w}));
+    assert!(!menubar::enabled(h.state(), &action));
+    choose(&mut h, &action);
+    assert_eq!(h.state().session.mailbox.events.len(), events);
+}
+
+/// File covers the main window alone, so the window's Delete stays with it open; a dialog is over
+/// everything, and nothing is deleted under it.
+#[test]
+fn the_menu_bars_delete_goes_by_the_window_under_file_and_waits_for_a_dialog() {
+    let (mut h, w, _, (windows, at)) = two_appointments(KeyChoice::Mac);
+    click(&mut h, at);
+    let action = menu_delete(&h, w).expect("Delete is the window's");
+    h.state_mut().ui.backstage = true;
+    h.run_steps(2);
+    assert!(!crate::keys::takes_commands(h.state()), "File is open");
+    assert!(menubar::enabled(h.state(), &action), "File greyed the window's Delete");
+    // (Go to Date, from the main window.)
+    h.state_mut().ui.backstage = false;
+    run(&mut h, "ui.dialog", json!({"name": "goToDate"}));
+    assert!(h.state().dialog.is_some(), "no dialog");
+    assert!(!menubar::enabled(h.state(), &action));
+    // One chosen just before the dialog came up is let go of, not done under it.
+    let selected = h.state().windows.module_shown(w).expect("the window").sel.clone();
+    h.state_mut().windows.module(w).expect("the window").delete_asked = Some(selected);
+    h.run_steps(3);
+    assert!(h.state().session.mailbox.events.contains_key(&windows), "deleted under a dialog");
+    h.state_mut().dialog = None;
+    h.run_steps(3);
+    assert!(h.state().session.mailbox.events.contains_key(&windows), "the choice waited for the dialog to close");
+    assert!(menubar::enabled(h.state(), &action));
+    choose(&mut h, &action);
+    assert!(!h.state().session.mailbox.events.contains_key(&windows));
 }

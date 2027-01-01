@@ -95,7 +95,8 @@ stops 10 from the row's right end and the subject 24, or before the row's marks,
   delete key (⌫) deletes, in Calendar, People and Tasks too, and ⌃⌘A archives. The tooltips show the
   keys chosen, their modifiers in the Mac's order (⇧⌘U, ⌃⌘A), and so does the menu bar, but for ⌃⌘A
   and ⇧⌘A, which the window handles: a key the menu bar has is taken from every text field, so it
-  lists only those it may take. Its ⌘D deletes what is selected in the module in front.
+  lists only those it may take. Its ⌘D deletes what is selected in the module in front, or in a
+  Calendar or People window of its own while that has the keyboard.
   While the body of a message or a signature has the keyboard, Ctrl+B/I/U/K/L/E/R/Z/Y are its
   formatting keys, as in the target's message window: there Ctrl+R aligns right and Ctrl+E centres.
   Missing: keytips, Customize Keyboard, full keyboard access to every control, screen-reader

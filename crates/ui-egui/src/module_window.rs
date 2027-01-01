@@ -100,6 +100,11 @@ pub(crate) struct ModuleWindow {
     /// What the status bar last said of something done in this window, and when: it is said here
     /// too, since the main window may be minimized or on another monitor.
     said: Option<(String, f64)>,
+    /// Whether the menu bar's Delete had something to delete here when the window was last laid
+    /// out ([`deletes`]).
+    deletes: bool,
+    /// The menu bar's Delete was chosen for this window, with this selected in it ([`ask_delete`]).
+    delete_asked: Option<Selection>,
 }
 
 impl ModuleWindow {
@@ -122,6 +127,8 @@ impl ModuleWindow {
             opening: app.session.openings(),
             rev: app.session.rev(),
             said: None,
+            deletes: false,
+            delete_asked: None,
         }
     }
 
@@ -245,6 +252,24 @@ pub(crate) fn open(app: &mut MailApp, answer: &Value) -> Result<Value, String> {
     Ok(json!({"module": module, "window": window}))
 }
 
+/// Whether the menu bar's Delete can be chosen for the window numbered `window` (#2833): what is
+/// selected in it is something the key set in force gives Delete's key to, and can be deleted. The
+/// menu bar asks between frames, when the window's selection isn't in the session's place, so this
+/// is the answer of the window's last frame; the window looks again when it deletes ([`contents`]).
+pub(crate) fn deletes(app: &MailApp, window: u64) -> bool {
+    app.windows.module_shown(window).is_some_and(|module| module.deletes)
+}
+
+/// The menu bar's Delete, chosen for the window numbered `window`: the window does it when it is
+/// next laid out, as it does its key, and only while what is selected in it is what is selected
+/// now. A key the menu bar has never reaches the window (`crate::menubar`), so this is how ⌘D
+/// deletes here with the Mac's keys.
+pub(crate) fn ask_delete(app: &mut MailApp, window: u64) {
+    if let Some(module) = app.windows.module(window) {
+        module.delete_asked = Some(module.sel.clone());
+    }
+}
+
 /// What is in the window numbered `window`: its ribbon, and under it the module. `keys`: the
 /// window has the keyboard. `embedded`: it is inside the main window.
 pub(crate) fn contents(app: &mut MailApp, ui: &mut Ui, window: u64, module: &mut ModuleWindow, keys: bool, embedded: bool) {
@@ -266,8 +291,15 @@ pub(crate) fn contents(app: &mut MailApp, ui: &mut Ui, window: u64, module: &mut
     let scope = app.hit.scope(window);
     let layer = embedded.then(|| ui.layer_id());
     let (whole, status) = (ui.max_rect(), app.status_msg.clone());
+    // (Taken whatever comes of it: a choice is never kept for another frame.)
+    let delete_asked = module.delete_asked.take();
+    let mut deletes = false;
     inside(app, &ctx, window, layer, module, |app| {
         app.hit.add("moduleWindow", 0, whole);
+        // The menu bar's Delete (#2833), on what was selected when it was chosen and on nothing else.
+        if delete_asked.is_some_and(|was| was == app.session.sel) {
+            crate::keys::delete_from_menu(app);
+        }
         if keys {
             crate::calendar_view::after_search(app, &ctx);
             crate::keys::global_shortcuts(app, &ctx);
@@ -299,8 +331,9 @@ pub(crate) fn contents(app: &mut MailApp, ui: &mut Ui, window: u64, module: &mut
                 });
             });
         }
+        deletes = crate::keys::menu_deletes(app);
     });
-    module.tab = tab;
+    (module.tab, module.deletes) = (tab, deletes);
     if app.status_msg != status {
         module.said = app.status_msg.clone();
     }
