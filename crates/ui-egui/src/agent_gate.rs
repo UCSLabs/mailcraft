@@ -11,10 +11,11 @@
 //! record with the windows as they were): what changed meanwhile makes it do nothing.
 
 use std::collections::{HashSet, VecDeque};
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{SendError, Sender};
 
 use egui::vec2;
 use mailcraft_engine::agent::{self, Class, Unanswered, Verdict};
+use mailcraft_engine::cmd::compose::SENDING;
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -45,7 +46,7 @@ pub struct Asking {
     /// What it would do, after "An agent wants to".
     pub what: String,
     allow: Vec<Class>,
-    reply: Sender<Value>,
+    reply: Reply,
     deadline: f64,
     /// The mailbox it is about (`Session::openings`): its ids are that mailbox's (#503).
     opening: u64,
@@ -69,6 +70,40 @@ impl Asking {
     /// The agent's answer.
     pub(crate) fn answer(&self, v: Value) {
         let _ = self.reply.send(v);
+    }
+}
+
+/// The way back to the agent that asked. The message a question would send may be sent while it is
+/// up, from the message's own window say. The agent is then told so however the question ends, and
+/// not that nothing was done, which it would take for a reason to send the message again (#3628).
+struct Reply {
+    to: Sender<Value>,
+    /// The message being written that the question would send.
+    message: Option<u64>,
+    /// It has been sent since, and not by this question's yes. Taken back out of the Outbox, it is
+    /// for whoever did that to send, and this stays.
+    sent: bool,
+}
+
+impl Reply {
+    fn send(&self, answer: Value) -> Result<(), SendError<Value>> {
+        let told =
+            if self.sent && answer.get("ok").and_then(Value::as_bool) != Some(true) { json!({"ok": false, "error": SENT_MEANWHILE}) } else { answer };
+        self.to.send(told)
+    }
+}
+
+/// What the agent is told of a message that was sent while its question was up.
+const SENT_MEANWHILE: &str = "this command did nothing, since the message was already sent, or put in the Outbox to be sent, while the owner was being asked (they can send it from its own window): don't send it again";
+
+/// `id` ran, whoever asked for it. When it sent one of the messages that were being written
+/// (`before`), the questions that would send that message know it from here on ([`Reply`]).
+pub(crate) fn ran(app: &mut MailApp, id: &str, before: &[u64]) {
+    if !SENDING.contains(&id) {
+        return;
+    }
+    for a in &mut app.asking {
+        a.reply.sent |= a.reply.message.is_some_and(|m| before.contains(&m) && app.session.composing_by_id(m).is_none());
     }
 }
 
@@ -206,6 +241,7 @@ fn queue(
     let also = agent::also(&app.session, id, &params, class);
     let (taken, items) = undo_takes(app, id);
     let steps = app.session.undo_steps_moved();
+    let message = if SENDING.contains(&id) { app.session.compose_named(&params).map(|c| c.id) } else { None };
     let recipients = if id == "compose.send" { crate::send_warnings::snapshot(app, &params) } else { Value::Null };
     app.asking.push_back(Asking {
         id: id.to_string(),
@@ -219,7 +255,7 @@ fn queue(
         items,
         what,
         allow: allow.to_vec(),
-        reply: req.reply.clone(),
+        reply: Reply { to: req.reply.clone(), message, sent: false },
         deadline: crate::now_ms() + WAIT_MS,
         opening: app.session.openings(),
         warnings,

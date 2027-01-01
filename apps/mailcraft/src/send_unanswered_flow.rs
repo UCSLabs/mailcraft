@@ -10,7 +10,7 @@ use std::time::Duration;
 use mailcraft_engine::{Session, sample};
 use mailcraft_mcp::tools::{Policy, call_tool};
 use mailcraft_model::FolderKind;
-use mailcraft_ui_egui::{MailApp, Services, agent_gate};
+use mailcraft_ui_egui::{MailApp, Services, agent_gate, control};
 use serde_json::json;
 
 use crate::control_server::{Waits, serve_waiting};
@@ -58,4 +58,17 @@ fn a_message_the_owner_said_no_to_is_closed_and_not_kept() {
     let (kinds, said) = sent_by_an_agent(|app| agent_gate::answer(app, false));
     assert_eq!(kinds, [], "{said}");
     assert!(said.contains("the owner said no") && !said.contains("Drafts"), "{said}");
+}
+
+/// The owner sends it from its own window while they are asked, and the question runs out (#3628).
+#[test]
+fn a_message_the_owner_sent_meanwhile_goes_once_and_isnt_put_in_drafts() {
+    let (kinds, said) = sent_by_an_agent(|app| {
+        if !control::inspect(app, &egui::Context::default())["agentQuestion"].is_null() {
+            app.run("compose.send", json!({})).unwrap();
+            agent_gate::expire(app, f64::INFINITY);
+        }
+    });
+    assert!(matches!(kinds.as_slice(), [FolderKind::Outbox | FolderKind::Sent]), "{kinds:?}: {said}");
+    assert!(said.contains("don't send it again") && !said.contains("Drafts"), "{said}");
 }

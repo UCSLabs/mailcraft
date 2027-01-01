@@ -929,7 +929,7 @@ fn answer(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 {
 /// How the message a send names would be Encrypted and Digitally signed, as one number keyed by
 /// `keys`; 0 for any other command.
 fn encryption(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 {
-    if !matches!(id, "compose.send" | "compose.sendLater") {
+    if !crate::cmd::compose::SENDING.contains(&id) {
         return 0;
     }
     let mut out = keys.build_hasher();

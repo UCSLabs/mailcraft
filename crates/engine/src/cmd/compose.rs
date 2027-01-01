@@ -145,6 +145,9 @@ pub const LEAVING: [&str; 1] = ["compose.close"];
 /// written with it (#470): each is saved to Drafts first, or the owner asked, as for [`LEAVING`].
 pub const REPLACING: [&str; 2] = ["file.new", "file.open"];
 
+/// The commands that send the message being written.
+pub const SENDING: [&str; 2] = ["compose.send", "compose.sendLater"];
+
 /// The commands that open another message beside the one being written (#286). Run by the
 /// owner, the one put aside is saved to Drafts first when it has something that isn't there
 /// ([`saves_first`]).
