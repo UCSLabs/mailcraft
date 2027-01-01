@@ -31,10 +31,13 @@ fn carried(mailbox: &Mailbox, id: Id, hold: &MergeHold) -> bool {
 
 /// Puts `contact` (the kept one as the merge leaves it) in place of what it was and takes `others`
 /// away, and notes what their servers are to be told.
-pub(super) fn join(mailbox: &mut Mailbox, contact: Contact, others: &[Id]) -> Result<(), CmdError> {
+pub(super) fn join(mailbox: &mut Mailbox, mut contact: Contact, others: &[Id]) -> Result<(), CmdError> {
     let keep = contact.id;
     let server = server_copy(mailbox, keep);
-    *mailbox.contact_mut(keep)? = contact;
+    // (An edit of the owner's: what it adds to a list isn't taken for part of a change on its way.)
+    let was = mailbox.contact_mut(keep)?;
+    mailcraft_model::contact_sync::count_edits(was, &mut contact);
+    *was = contact;
     note_contact(mailbox, keep, server)?;
     // What the kept contact has still to say to its server, whatever of it this merge changed: the
     // others may be the only ones there that say it.

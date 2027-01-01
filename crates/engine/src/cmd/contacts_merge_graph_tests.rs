@@ -14,6 +14,12 @@ fn merge(r: &mut Rig, keep: &str, others: &[&str]) {
     run(&mut r.s, "people.merge", json!({"keep": kept, "others": others}));
 }
 
+/// The contacts as they read: without how often the owner changed their lists, which an undo or a
+/// refusal counts on.
+fn as_read(mailbox: &mailcraft_model::Mailbox) -> Vec<mailcraft_model::Contact> {
+    mailbox.contacts.values().map(|c| mailcraft_model::Contact { list_edits: [0; 3], ..mailcraft_model::Contact::clone(c) }).collect()
+}
+
 #[test]
 fn every_server_deletes_its_copy_only_once_the_kept_one_has_the_merge() {
     let mut r = Rig::new();
@@ -35,13 +41,13 @@ fn every_server_deletes_its_copy_only_once_the_kept_one_has_the_merge() {
 #[test]
 fn a_refusal_brings_every_copy_back_where_it_was() {
     let mut r = Rig::new();
-    let before = r.s.mailbox.contacts.clone();
+    let before = as_read(&r.s.mailbox);
     merge(&mut r, "Bo", &["Cy", "Fay"]);
     let ops = r.upload(r.ada).ops;
     let answer = r.answer(r.ada, &ops[0], ContactResult::Refused, "c-bo");
     assert_eq!(answer["messages"].as_array().map(Vec::len), Some(2), "{answer}");
     assert!(answer["messages"][1].as_str().unwrap().contains("back beside it"), "{answer}");
-    assert_eq!(r.s.mailbox.contacts, before);
+    assert_eq!(as_read(&r.s.mailbox), before);
     assert!(r.s.mailbox.contact_changes.is_empty());
 }
 
@@ -62,6 +68,18 @@ fn an_answer_to_an_earlier_change_lets_nothing_go() {
     merge(&mut r, "Bo", &["Cy"]);
     r.answer(r.ada, &ops[0], ContactResult::Refused, "c-bo");
     assert_eq!(r.due(r.ada).iter().filter(|(k, _)| *k == DELETE).count(), 0);
+}
+
+#[test]
+fn addresses_merged_in_while_the_owners_own_were_on_their_way_still_go_up() {
+    let mut r = Rig::new();
+    let bo = r.called("Bo");
+    run(&mut r.s, "people.edit", json!({"id": bo, "email": "bo.new@example.org"}));
+    let ops = r.upload(r.ada).ops;
+    merge(&mut r, "Bo", &["Cy"]);
+    r.answer(r.ada, &ops[0], ContactResult::Done, "c-bo");
+    assert_eq!(r.due(r.ada), [(CHANGE, "c-bo".to_string())], "the server hasn't Cy's address yet");
+    assert!(r.upload(r.ada).ops[0].values.emails.len() > ops[0].values.emails.len());
 }
 
 #[test]
