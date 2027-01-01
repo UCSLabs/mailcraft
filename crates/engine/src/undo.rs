@@ -729,9 +729,10 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     let deleted_again = |m: &Message| touched.redo && touched.changed_messages.contains(&m.id);
     let as_doubtful = |before: &Message, m: &Message| before.held == m.held && before.blind_sent == m.blind_sent;
     let in_doubt = |m: &Message| {
+        let in_outbox = || now.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox);
+        // (Also where an undone move took it: a step further back must not say that it wasn't sent.)
         crate::cmd::graph_send::may_have_gone(m)
-            && now.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox)
-            && out.messages.get(&m.id).map_or(!deleted_again(m), |before| !as_doubtful(before, m))
+            && out.messages.get(&m.id).map_or_else(|| in_outbox() && !deleted_again(m), |before| !as_doubtful(before, m))
     };
     let stay: Vec<Arc<Message>> = now.messages.values().filter(|m| m.sending || in_doubt(m)).cloned().collect();
     // The draft it was sent from doesn't come back beside it either: that would go a second time.
@@ -753,9 +754,10 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
             (m.categories, m.forwarded, m.keywords) = (before.categories.clone(), before.forwarded, before.keywords.clone());
             (m.follow_up, m.pinned) = (before.follow_up, before.pinned);
             // (So does a move of it by the owner, from Deleted Items say, with what is known of it now.
-            // Drafts is no place for it: it would be sent from there with nothing said.)
-            let elsewhere = |f: &Folder| !matches!(f.kind, FolderKind::Outbox | FolderKind::Drafts);
-            if !m.sending && !before.draft && out.folder(before.folder).is_some_and(elsewhere) {
+            // Drafts is no place for it: it would be sent from there with nothing said. Nor is a
+            // folder of another account: it is this one's that may have sent it.)
+            let fits = |f: &Folder| f.kind != FolderKind::Drafts && f.account == m.account;
+            if !m.sending && !before.draft && before.account == m.account && out.folder(before.folder).is_some_and(fits) {
                 m.folder = before.folder;
             }
         }

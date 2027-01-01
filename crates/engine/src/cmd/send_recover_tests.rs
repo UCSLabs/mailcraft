@@ -254,7 +254,9 @@ fn undo_leaves_a_message_that_may_have_gone_whichever_server_it_was_for() {
         let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
         s.mailbox.message_mut(id).unwrap().set_held(crate::cmd::graph_send::MAY_HAVE_GONE.into(), false);
         for command in ["edit.undo", "edit.redo"] {
+            let steps = s.undo_steps_moved();
             s.run(command, &json!({})).unwrap();
+            assert_ne!(s.undo_steps_moved(), steps, "{command}, {kind}: a step was taken");
             assert_eq!(left_to_send(&s, a), (vec![id], vec![]), "{command}, {kind}");
             assert!(!s.mailbox.message(id).unwrap().held.is_empty(), "{command}, {kind}");
         }
@@ -276,11 +278,40 @@ fn a_move_back_to_the_outbox_is_undone_with_the_doubt_kept() {
     s.run("mail.sendAgain", &json!({"id": id})).unwrap();
     apply(&mut s, SyncResult { account: a, unsure: vec![id], ..Default::default() });
     let doubt = s.mailbox.message(id).unwrap().held.clone();
-    for (command, folder) in [("edit.undo", outbox), ("edit.undo", deleted), ("edit.redo", outbox), ("edit.redo", outbox)] {
+    // (The send again, the move, the deletion; and the three once more.)
+    let undone = [outbox, deleted, outbox].map(|folder| ("edit.undo", folder));
+    let redone = [deleted, outbox, outbox].map(|folder| ("edit.redo", folder));
+    for (command, folder) in undone.into_iter().chain(redone) {
+        let steps = s.undo_steps_moved();
         s.run(command, &json!({})).unwrap();
+        assert_ne!(s.undo_steps_moved(), steps, "{command}: a step was taken");
         let m = s.mailbox.message(id).unwrap();
         assert_eq!((m.folder, &m.held, m.held_unsent, m.draft), (folder, &doubt, false, false), "{command}");
         assert!(to_send(&s, a).is_empty(), "{command}");
+    }
+}
+
+/// One that came into the Outbox from another account's folder stays with the account that may have
+/// sent it: never one account's message in another's folder.
+#[test]
+fn a_message_that_may_have_gone_doesnt_go_back_to_another_account() {
+    let (mut s, a) = imap();
+    let other =
+        s.run("account.add", &json!({"email": "bo@example.org", "incoming": {"host": "imap.bo.example"}, "outgoing": {"host": "smtp.bo.example"}}));
+    let other = other.unwrap()["id"].as_u64().unwrap();
+    let id = queued(&mut s, a);
+    apply(&mut s, SyncResult { account: a, refused_unsent: vec![(id, "the server said no".into())], ..Default::default() });
+    let outbox = s.mailbox.message(id).unwrap().folder;
+    let inbox = s.mailbox.folder_of_kind(other, FolderKind::Inbox).unwrap();
+    s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
+    assert_eq!(s.mailbox.message(id).unwrap().account, other);
+    s.run("mail.move", &json!({"id": id, "folder": outbox})).unwrap();
+    s.mailbox.message_mut(id).unwrap().set_held(crate::cmd::graph_send::MAY_HAVE_GONE.into(), false);
+    for command in ["edit.undo", "edit.undo", "edit.redo", "edit.redo"] {
+        s.run(command, &json!({})).unwrap();
+        let m = s.mailbox.message(id).unwrap();
+        assert_eq!(s.mailbox.folder(m.folder).unwrap().account, m.account, "{command}");
+        assert!(crate::cmd::graph_send::may_have_gone(m), "{command}");
     }
 }
 
