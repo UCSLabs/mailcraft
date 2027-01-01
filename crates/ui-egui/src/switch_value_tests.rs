@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A `ui.*` switch is turned over only when no `value` is given: a `null` is refused (#3071).
+//! (`ui.backstage` and `ui.privateTitles` still take one for no `value`.)
 
 use mailcraft_engine::Session;
 use mailcraft_model::Mailbox;
