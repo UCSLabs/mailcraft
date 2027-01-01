@@ -290,17 +290,38 @@ fn a_trusted_device_token_a_fetch_brought_is_kept_for_its_own_sign_in() {
     let trust = crate::zimbra_mail::TrustSlot::default();
     *trust.lock().unwrap() = Some((Secret::new("rolled"), "dev".to_string()));
     let before = a.session.mailbox.account(id).unwrap().clone();
-    a.fetching.zimbra_slots.push((id, trust, before));
-    a.take_zimbra_trust(id);
+    a.fetching.zimbra_slots.insert(SignInFor::Owner, (id, trust, before));
+    a.take_zimbra_trust(id, SignInFor::Owner);
     assert_eq!(store.get(&key).as_deref(), Some("rolled\ndev"));
     // A brought token is not kept under a sign-in named since.
     let trust = crate::zimbra_mail::TrustSlot::default();
     *trust.lock().unwrap() = Some((Secret::new("rolled2"), "dev".to_string()));
     let mut before = a.session.mailbox.account(id).unwrap().clone();
     before.zimbra.as_mut().unwrap().url = "https://elsewhere.example.org/".into();
-    a.fetching.zimbra_slots.push((id, trust, before));
-    a.take_zimbra_trust(id);
+    a.fetching.zimbra_slots.insert(SignInFor::Owner, (id, trust, before));
+    a.take_zimbra_trust(id, SignInFor::Owner);
     assert_eq!(store.get(&key).as_deref(), Some("rolled\ndev"), "a rolled token landed under another server's name");
+}
+
+/// One account's fetches for the owner and in the background each keep the token their own
+/// sign-in brought: the first to end takes only its own slot.
+#[test]
+fn each_fetch_keeps_the_trust_its_own_sign_in_brought() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    let key = MailApp::secret_key("trust", a.session.mailbox.account(id).unwrap());
+    let before = a.session.mailbox.account(id).unwrap().clone();
+    // Both fetches under way, each with its slot: the owner's ends first, still empty.
+    a.fetching.zimbra_slots.insert(SignInFor::Owner, (id, crate::zimbra_mail::TrustSlot::default(), before.clone()));
+    let background = crate::zimbra_mail::TrustSlot::default();
+    a.fetching.zimbra_slots.insert(SignInFor::Background, (id, background.clone(), before));
+    a.take_zimbra_trust(id, SignInFor::Owner);
+    assert!(a.fetching.zimbra_slots.contains_key(&SignInFor::Background), "the other's slot stays");
+    assert!(store.get(&key).is_none());
+    // The background's sign-in had brought a rolled token: ending there keeps it.
+    *background.lock().unwrap() = Some((Secret::new("rolled"), "dev".to_string()));
+    a.take_zimbra_trust(id, SignInFor::Background);
+    assert_eq!(store.get(&key).as_deref(), Some("rolled\ndev"));
 }
 
 /// The trust the sign-in brought is kept with the first piece, not only when the run is over:

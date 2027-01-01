@@ -157,7 +157,7 @@ pub(crate) fn wait(app: &mut MailApp, reply: &Sender<Value>, id: &str, params: &
     let cancel = Arc::new(AtomicBool::new(false));
     let (with, signed_in_as) = (way.secret(), app.session.signs_in_as(account));
     let signer = app.signer(app.ews_credential_account(account));
-    let Some(answer) = app.hand_over(account, way, &[message], 1, cancel.clone()) else {
+    let Some(answer) = app.hand_over(account, SignInFor::Opened, way, &[message], 1, cancel.clone()) else {
         return Some(without(app, id, params, allow, message, NOT_ASKED));
     };
     app.fetching.agents.push(AgentRead {
@@ -197,6 +197,7 @@ impl MailApp {
             self.fetching.with.insert(SignInFor::Opened, with);
             self.fetching.signers.insert(SignInFor::Opened, signer);
         }
+        self.take_zimbra_trust(result.account, SignInFor::Opened);
         self.fetch_sign_in_refused(result, SignInFor::Opened);
     }
 
