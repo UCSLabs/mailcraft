@@ -153,6 +153,13 @@ pub enum Dialog {
         shown: bool,
         /// The outgoing (SMTP) server's own password, not the account's (#1089).
         outgoing: bool,
+        /// The public-folder browse this Send/Receive password question belongs to. A dialog
+        /// opened by name has no such browse and must not stop one.
+        browse: Option<u64>,
+        /// Whether the Send/Receive was started by itself rather than by the owner.
+        quiet: bool,
+        /// Whether this is the retry of a refused browse, not a newer request.
+        refused: bool,
     },
     /// A message being written has unsaved changes and something wants to close it or put
     /// another in its place (#442).
@@ -467,6 +474,17 @@ impl Dialog {
         }
     }
 
+    /// A password question of a Send/Receive, tied to the listing that run would carry.
+    pub(crate) fn password_for_sync(app: &MailApp, account: Id, outgoing: bool, quiet: bool, refused: bool) -> Dialog {
+        let browse = app.session.public_folders.get(&account).filter(|listing| listing.asked).map(|listing| listing.browse_token);
+        Self::password_for_sync_with_browse(account, outgoing, browse, quiet, refused)
+    }
+
+    /// A password question with the browse its run carried, or none when its provenance is unknown.
+    pub(crate) fn password_for_sync_with_browse(account: Id, outgoing: bool, browse: Option<u64>, quiet: bool, refused: bool) -> Dialog {
+        Dialog::Password { account, password: Default::default(), shown: false, outgoing, browse, quiet, refused }
+    }
+
     /// The dialog called `name`, set up from the app's state and `params`; `None` when it can't
     /// open now (nothing selected to edit, an unknown name).
     pub fn open(name: &str, app: &MailApp, params: &Value) -> Option<Dialog> {
@@ -577,6 +595,9 @@ impl Dialog {
                 password: Default::default(),
                 shown: false,
                 outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
+                browse: None,
+                quiet: false,
+                refused: false,
             },
             // Opened by name (`ui.dialog`, which an agent may run), it has nothing waiting for its
             // answer: what runs after it is only ever set by the window itself (`leaving`), or the
@@ -594,7 +615,8 @@ impl Dialog {
             "testers" => Dialog::About(AboutTab::Testers),
             // An item that repeats is asked about before it opens: just this one, or the series?
             "editEvent" if opening_question(app, params).is_some() => {
-                Dialog::Confirm { command: "calendar.edit".to_string(), params: json!({}), ask: Box::new(opening_question(app, params)?) }
+                let id = params.get("id").and_then(Value::as_u64).or(app.session.sel.event)?;
+                Dialog::Confirm { command: "calendar.edit".to_string(), params: json!({"id": id}), ask: Box::new(opening_question(app, params)?) }
             }
             other => Dialog::Form(Form::open(other, app, params)?),
         })
@@ -901,10 +923,10 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             Some(held_to_shown(app, id, f.id, ask))
         }
         // Changes that still wait for the servers the owner stops using.
-        "account.davOff" => crate::dav_settings::stop_question(app, mb.account(params.get("id").and_then(Value::as_u64)?)?),
+        "account.davOff" => crate::dav_settings::stop_question(app, mb.account(mailcraft_engine::p::id(params, "id")?)?),
         // (The placeholder of an empty mailbox isn't removed, and the command says so.)
         "account.remove" => {
-            let a = mb.account(params.get("id").and_then(Value::as_u64)?).filter(|a| mb.placeholder() != Some(a.id))?;
+            let a = mb.account(mailcraft_engine::p::id(params, "id")?).filter(|a| mb.placeholder() != Some(a.id))?;
             // A local mailbox has no address: it is called as File › Info calls it.
             let who = if a.email.is_empty() { tl!("Local mailbox").to_string() } else { a.email.clone() };
             let text = crate::i18n::fmt(
@@ -962,6 +984,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
                     )
                 ),
             };
+            let text = [Some(text), crate::dav_answers::under_way(mb, a.id)].into_iter().flatten().collect::<Vec<_>>().join(" ");
             question(tl!("Remove Account"), text, tl!("Remove"))
         }
         // A subscribed calendar and its events go from this computer; nothing is sent (#209).
@@ -991,7 +1014,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         }
         // A shared mailbox is closed here only; what waits to go to it is named first (#70).
         "account.removeSharedMailbox" => {
-            let a = mb.account(params.get("id").and_then(Value::as_u64)?).filter(|a| a.is_shared())?;
+            let a = mb.account(mailcraft_engine::p::id(params, "id")?).filter(|a| a.is_shared())?;
             let waiting = app.waiting_to_go(a.id);
             let text = crate::i18n::fmt(
                 tl!("{address} and the mail kept for it on this device will be removed. The shared mailbox on the server is not touched."),
@@ -1235,7 +1258,7 @@ fn pinned(mb: &mailcraft_model::Mailbox, ids: &[Id], said: &str) -> Value {
 
 /// The message list's rows as the window shows them, or, when they are of another list, as they
 /// would be built now (a search within its budget, `list::rows`).
-fn list_rows(s: &mailcraft_engine::Session) -> std::sync::Arc<Vec<mailcraft_engine::list::Row>> {
+pub(crate) fn list_rows(s: &mailcraft_engine::Session) -> std::sync::Arc<Vec<mailcraft_engine::list::Row>> {
     s.rows_in_view().unwrap_or_else(|| std::sync::Arc::new(mailcraft_engine::list::rows(s)))
 }
 
@@ -1281,11 +1304,19 @@ pub(crate) fn pin_targets(app: &MailApp, id: &str, mut params: Value) -> Value {
         // The message the question was about, not whatever is selected when the owner says yes
         // (#1207); `null` reads as the selection there too.
         // (Never a collapsed group's row, which stands for no message, #929.)
-        "ui.unsubscribe" if params.get("message").is_none_or(Value::is_null) => app.session.reading().map(|m| ("message", json!(m))),
+        "ui.unsubscribe" | "ui.downloadPicturesUnencrypted" if params.get("message").is_none_or(Value::is_null) => {
+            app.session.reading().map(|m| ("message", json!(m)))
+        }
         // The message whose file the question was about, not whatever is selected when the owner
         // says yes.
         "mail.openAttachment" | "mail.openAttachmentWith" | crate::attachment_open::OPEN_PICTURE if !named("id") && !named("ids") => {
             app.session.reading().map(|m| ("id", json!(m)))
+        }
+        // The meeting the question was about: the yes writes to its people, not to another's.
+        "calendar.respond" | "calendar.private" | "calendar.importance" | "calendar.responseOptions" | "calendar.teamsMeeting"
+            if !named("id") && !named("message") =>
+        {
+            sel.event.map(|e| ("id", json!(e)))
         }
         "ui.unsubscribeMany" if params.get("ids").is_none_or(Value::is_null) => Some(("ids", json!(app.session.selected_alone_now()))),
         _ => counted_set,
@@ -1433,7 +1464,7 @@ pub(crate) fn go_ahead(app: &mut MailApp, command: &str, mut params: Value) -> O
         let mb = &app.session.mailbox;
         let folders = counted.as_ref().and_then(Value::as_array);
         let stays = |i: usize, id: &Value| {
-            let m = id.as_u64().and_then(|id| mb.message(id));
+            let m = mailcraft_engine::p::whole(id).and_then(|id| mb.message(id));
             m.is_some_and(|m| folders.is_none_or(|f| f.get(i).and_then(Value::as_u64) == Some(m.folder)))
         };
         *ids = ids.iter().enumerate().filter(|(i, id)| stays(*i, id)).map(|(_, id)| id.clone()).collect();
@@ -1565,6 +1596,11 @@ fn unreadable_items() -> String {
 /// can't be read: the caller refuses the command rather than asking about appointments it can't
 /// hold the owner's yes to.
 pub(crate) fn bind_calendar(app: &MailApp, id: &str, params: &Value, ask: &mut Question) -> Result<(), String> {
+    // An answer: the meeting on a calendar server that the question describes, or that there is none (#209).
+    if id == "calendar.respond" {
+        ask.calendar = mailcraft_engine::agent::bind::Shown::new_for_answer(&app.session, params);
+        return Ok(());
+    }
     let set = names_a_set(app, id, params);
     if set && set_items(app, id, params).is_none() {
         return Err(unreadable_items());
@@ -2173,16 +2209,27 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
     if makes {
         // A new meeting in a calendar an account's server keeps: the server sends the invitations.
         let Some(Mail::Invitation(n)) = mail_of(&app.session, id, params).filter(|_| has("title") && !has("send")) else { return None };
-        let text = format!(
-            "{} {}",
-            invited_line(n),
-            tl!("Send the invitation to them? The account's server sends it by mail as soon as the meeting is saved.")
-        );
         let keep = tl!("Don't Send, Keep on This Computer");
         if refused {
             let text = format!("{} {}.", invited_line(n), tl!("This calendar can only be read: new items can't go to it"));
             return Some(Question::new(tl!("New Meeting"), text, keep, json!({"send": false})));
         }
+        // (A calendar server's calendar takes no meeting from here, sent or not: keeping it on this
+        // computer is the one way on.)
+        let into = params.get("calendar").and_then(Value::as_u64).unwrap_or_else(|| mailcraft_engine::cmd::calendar::current_calendar(&app.session));
+        if mb.calendar(into).is_some_and(|c| app.session.sends_calendar_changes(c.origin.account))
+            && mailcraft_engine::cmd::remote::dav_addable(mb, into)
+        {
+            let why = tl!(
+                "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
+            );
+            return Some(Question::new(tl!("New Meeting"), format!("{} {why}", invited_line(n)), keep, json!({"send": false})));
+        }
+        let text = format!(
+            "{} {}",
+            invited_line(n),
+            tl!("Send the invitation to them? The account's server sends it by mail as soon as the meeting is saved.")
+        );
         return Some(Question::new(tl!("Send This Invitation?"), text, tl!("Send"), json!({"send": true})).or(keep, json!({"send": false})));
     }
     // A batch of calendar items is asked about as the set it names, never as the one in focus:
@@ -2201,6 +2248,20 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
     // nothing about an occurrence left selected (by a reminder that was opened, #1152).
     let named = if opening { Some(params.get("event").and_then(Value::as_u64)?) } else { mailcraft_engine::p::id_strict(params, "id").ok()? };
     let e = mb.event(named.or(app.session.sel.event)?)?;
+    // Somebody else's meeting on a calendar server (#209): that server tells the organizer, whatever
+    // is answered, so there is one question, and no to it is no answer. (What the command refuses
+    // it refuses in words, and nothing is asked.)
+    if id == "calendar.respond" && mailcraft_engine::cmd::dav_answers::is_theirs(&app.session, e) {
+        let series = mailcraft_engine::cmd::dav_answers::repeats(&app.session, e);
+        let day = series && params.get("scope").and_then(Value::as_str) == Some("occurrence");
+        let out = mailcraft_engine::cmd::dav_answers::is_out(&app.session, e);
+        if has("send") || day || out || !mailcraft_engine::cmd::dav_answers::takes(&app.session, e) {
+            return None;
+        }
+        let who = e.organizer.as_ref().map(|who| who.display().trim().chars().take(80).collect::<String>()).unwrap_or_default();
+        let days = mailcraft_engine::cmd::dav_answers::changed_days(&app.session.mailbox, e);
+        return Some(server_tells_question(params, &who, series, days));
+    }
     // 1. Just this one, or the entire series? Asked of the occurrence that is selected (the
     // grid selects the one it acts on); nothing is asked about what is the same for both.
     // (An occurrence is named by the day it starts on here, whatever zone its series repeats in.)
@@ -2304,9 +2365,35 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
     }
 }
 
+/// The question before an answer to a meeting on a calendar server (#209), which tells the organizer
+/// (`who`) by itself: for the series, when it is one, but for the days of it that were changed on their
+/// own (`days`: there are some), which keep the answer they have. It names the answer that is given.
+pub(crate) fn server_tells_question(params: &Value, who: &str, series: bool, days: bool) -> Question {
+    let who = if who.is_empty() { tl!("Somebody else") } else { who };
+    let lead = crate::i18n::fmt(tl!("{name} organizes this meeting; you are invited to it."), &[("name", who)]);
+    let mut text = format!("{lead} {}", tl!("Your answer is saved on the calendar server, and the server tells the organizer."));
+    if series {
+        let whole = if days {
+            tl!("It is for the series, but not for the days of it that were changed on their own: they are answered separately.")
+        } else {
+            tl!("It is for the entire series.")
+        };
+        text = format!("{text} {whole}");
+    }
+    use mailcraft_model::Response;
+    let (title, action) = match params.get("response").and_then(Value::as_str).and_then(Response::parse) {
+        Some(Response::Accepted) => (tl!("Accept this meeting?"), tl!("Accept")),
+        Some(Response::Tentative) => (tl!("Accept this meeting tentatively?"), tl!("Tentative")),
+        Some(Response::Declined) => (tl!("Decline this meeting?"), tl!("Decline")),
+        _ => (tl!("Send a Response?"), tl!("Send the Response Now")),
+    };
+    Question::new(title, text, action, json!({"send": true}))
+}
+
 /// Whether the command would change what is in a calendar that can only be read here (a calendar
 /// server's, #209, say): it is refused, whatever the owner would answer. Opening an item changes
-/// nothing, and the answer to an invitation in a message goes by mail.
+/// nothing, and an answer is asked about where it goes: by mail for an invitation in a message,
+/// through the calendar server for its meeting ([`calendar_question`]).
 fn only_read(app: &MailApp, id: &str, params: &Value) -> bool {
     use mailcraft_engine::cmd::calendar::{about_one, current_calendar, may_alter, only_read};
     use mailcraft_engine::p;
@@ -2333,7 +2420,14 @@ fn only_read(app: &MailApp, id: &str, params: &Value) -> bool {
         (_, Ok(into)) => into.filter(|_| makes || id == "calendar.paste"),
     };
     // (A calendar server's series can't be changed from here, but deleted: which is meant is asked, #209 D6.)
-    let refused = |e: &mailcraft_model::Event| may_alter(s, e).is_err() && (id != "calendar.delete" || only_read(s, e.calendar));
+    // (And a meeting of somebody else's there can be answered.)
+    let theirs = |e: &mailcraft_model::Event| id == "calendar.respond" && mailcraft_engine::cmd::dav_answers::is_theirs(s, e);
+    // (Nor is a meeting there deleted: no way of doing that is offered.)
+    let meeting = |e: &mailcraft_model::Event| {
+        (e.origin.guest || !e.attendees.is_empty()) && mailcraft_engine::cmd::remote::dav_addable(&s.mailbox, e.calendar)
+    };
+    let refused =
+        |e: &mailcraft_model::Event| may_alter(s, e).is_err() && !theirs(e) && (id != "calendar.delete" || only_read(s, e.calendar) || meeting(e));
     into.is_some_and(|calendar| only_read(s, calendar)) || events.into_iter().any(refused)
 }
 
@@ -2400,7 +2494,11 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "calendar.new" if !has("title") => Some("event"),
         "calendar.newMeeting" | "people.meeting" if !has("title") => Some("meeting"),
         // (Which of a series is meant says nothing of what to change: the form is still to come.)
-        "calendar.edit" if empty || params.as_object().is_some_and(|m| m.keys().all(|key| matches!(key.as_str(), "scope" | "occurrence"))) => {
+        "calendar.edit"
+            if empty
+                || (has("scope") || has("occurrence") || params.get("id").is_none())
+                    && params.as_object().is_some_and(|m| m.keys().all(|key| matches!(key.as_str(), "id" | "scope" | "occurrence"))) =>
+        {
             Some("editEvent")
         }
         // What writes to other people asks who and what in a dialog of its own, and sends from
@@ -3327,7 +3425,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 app.want_body_focus();
             }
         }
-        Dialog::Password { account, password, shown, outgoing } => {
+        Dialog::Password { account, password, shown, outgoing, quiet, .. } => {
             let watch = app.secret_watch();
             let who = app.session.mailbox.account(*account).map(|a| a.email.clone()).unwrap_or_default();
             // (A JMAP server may take a bearer token instead.)
@@ -3378,13 +3476,14 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             });
             close |= !open;
             if submit {
-                let params = if password.is_empty() {
+                let mut params = if password.is_empty() {
                     json!({"account": account})
                 } else if *outgoing {
                     json!({"account": account, "smtpPassword": password.as_str()})
                 } else {
                     json!({"account": account, "password": password.as_str()})
                 };
+                params["quiet"] = json!(*quiet);
                 let r = app.execute("ui.sync", params);
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();

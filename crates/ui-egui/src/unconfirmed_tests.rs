@@ -961,3 +961,16 @@ fn another_mailbox_closes_the_public_folders_dialog() {
     a.drop_secrets_if_replaced();
     assert!(a.dialog.is_none(), "a mailbox that takes the place closes it");
 }
+
+#[test]
+fn the_confirm_servers_instruction_uses_the_bars_translated_label() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::Dutch);
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    a.execute("ui.dialog", json!({"name": "about"})).unwrap();
+    let button = tl!("Confirm servers");
+    let error = a.ask_to_confirm_servers().unwrap_err();
+    assert!(error.contains(button), "the instruction does not use the translated button {button:?}: {error}");
+    assert!(!error.contains("Confirm servers"), "the instruction still contains the English button label: {error}");
+}

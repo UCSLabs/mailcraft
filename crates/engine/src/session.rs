@@ -1058,6 +1058,11 @@ pub struct Compose {
     /// (Don't Save) takes that copy out of Drafts again. A draft opened from Drafts never is.
     #[serde(skip)]
     pub autosaved: bool,
+    /// Begun with something written in it through the control channel (`mail.new` with a subject
+    /// and a body), and by whom, until it is saved ([`Session::note_begun`], #3298): whatever
+    /// closes it keeps it as it keeps one with changes, unless an agent closes one an agent began.
+    #[serde(skip)]
+    pub begun: Option<crate::composing::BegunBy>,
     /// Which message being written this is, among those open at once (#286): given when it opens
     /// ([`Session::open_compose`]), never read from a file.
     #[serde(skip)]
@@ -1970,6 +1975,9 @@ pub struct Session {
     /// post-run guard can refuse (an account removal, `cmd::account`) puts them aside here too,
     /// by the same rule.
     pub(crate) public_aside: Option<std::collections::HashMap<Id, crate::cmd::public_folders::Listing>>,
+    /// The opening and accounts whose public-folder listings survived the last replacement.
+    /// A deferred browse may act only for one of those accounts in that opening.
+    pub kept_listing_reload: Option<(u64, HashSet<Id>)>,
     /// What the sync driver remembered of the mailbox a swap of this run took, or before this run
     /// removed an account: it goes back with that mailbox should the run fail, as the listings do. The host's jobs under way are that
     /// mailbox's still, and what they signed in with is what their answers are held against
@@ -1992,6 +2000,9 @@ pub struct Session {
     pub(crate) redo: Vec<Undo>,
     /// Counts every change to the steps to undo and redo ([`Session::undo_steps_moved`]).
     steps_moved: u64,
+    /// The command under way gave an answer to a meeting that no step may bring another one back beside
+    /// ([`crate::cmd::dav_answers::only_answer`]): nothing before it can be undone. Never saved.
+    pub(crate) ends_steps: bool,
     /// The steps, and the message Undo Send waits on, of the mailbox the command under way has put
     /// another in place of: they come back with it should the command fail (#3417). Never saved.
     steps_aside: Option<Box<StepsAside>>,
@@ -2393,6 +2404,7 @@ impl Session {
             graph_unfetchable: Default::default(),
             kept_for_now: Default::default(),
             openings: 0,
+            kept_listing_reload: None,
             restored: 0,
             saved_whole: Default::default(),
             graph_said: std::collections::HashMap::new(),
@@ -2431,6 +2443,7 @@ impl Session {
             history: Vec::new(),
             redo: Vec::new(),
             steps_moved: 0,
+            ends_steps: false,
             steps_aside: None,
             undo_said: Vec::new(),
             rev: 0,
@@ -3962,11 +3975,16 @@ impl Session {
     /// writes a message out (MIME to send or export, a forward).
     pub fn loaded_message_where(&self, id: Id, pick: impl Fn(&Attachment) -> bool) -> Result<Arc<Message>, CmdError> {
         let m = self.mailbox.messages.get(&id).ok_or_else(|| failed!("no message with id {id}", id))?;
+        self.loaded_where(m, pick)
+    }
+
+    /// The same of `m`, a message of the mailbox or of a step of Undo.
+    pub(crate) fn loaded_where(&self, m: &Arc<Message>, pick: impl Fn(&Attachment) -> bool) -> Result<Arc<Message>, CmdError> {
         if !m.body_is_kept() && m.attachments.iter().all(|a| a.is_loaded() || !pick(a)) {
             return Ok(m.clone());
         }
         let mut copy = Message::clone(m);
-        loaded_into(&mut copy, |part| self.content(id, part), &pick)?;
+        loaded_into(&mut copy, |part| self.content(m.id, part), &pick)?;
         Ok(Arc::new(copy))
     }
 
@@ -5845,6 +5863,10 @@ impl Session {
             }
         }
         self.openings = self.openings.wrapping_add(1);
+        self.kept_listing_reload = same_path.then(|| {
+            let accounts: HashSet<Id> = self.public_folders.keys().copied().collect();
+            (self.openings, accounts)
+        });
         // (What the sync driver remembered is the old mailbox's: its accounts' ids may name
         // others. A same-file reload keeps the turn of an account whose identity stands and
         // whose pending listing survived: the browse that `asked` waits for would otherwise sit
@@ -6615,10 +6637,7 @@ impl Session {
         let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return false };
         let (to, now) = (&step.mailbox, &self.mailbox);
         // A send-bearing change to an event that the mailbox hasn't got: the step brings it back.
-        let same = |a: &mailcraft_model::remote::EventChange, b: &mailcraft_model::remote::EventChange| {
-            b.send && a.account == b.account && a.kind == b.kind && a.event == b.event && a.token == b.token
-        };
-        to.event_changes.iter().any(|c| c.send && !now.event_changes.iter().any(|n| same(c, n)))
+        crate::agent::sends_events(now, to)
             // A to-do in a list shared with other people that the step changes, brings back or
             // removes.
             || crate::agent::changes_shared_tasks(now, to)
@@ -7112,6 +7131,7 @@ impl Session {
         // (A public folder a refused step closed stays shown: a run on its way still brings its
         // calendar (#3184 review).)
         let closes = self.public_closes.clone();
+        let kept_listing_marker = self.kept_listing_reload.clone();
         // (The Send/Receive line goes back with the mailbox when a swap is refused: the line a
         // swap cleared is no help to a browse that hadn't started, and the listing coming back
         // with the mailbox would wait for a turn that isn't there any more (#1270 review
@@ -7174,6 +7194,7 @@ impl Session {
                 Err(failed!("{command} failed unexpectedly; nothing was changed", command = mailcraft_i18n::Arg::words(spec.label)))
             }
         };
+        let ends_steps = std::mem::take(&mut self.ends_steps);
         // The message a selection opened is marked read now that the command is done; one that
         // failed marks nothing.
         let opened = self.opened.take().filter(|_| result.is_ok());
@@ -7301,10 +7322,11 @@ impl Session {
                         drop(counts_before);
                     }
                     self.counts_through(&changes, (rev_before, messages_at_run), stood, counts_aside);
-                    if history && (wipes_history(id) || dav_changed(&before.mailbox, &self.mailbox)) {
+                    if history && (wipes_history(id) || ends_steps || dav_changed(&before.mailbox, &self.mailbox)) {
                         // The mail is gone from this computer (#177): no step brings it back,
                         // and none holds its content on disk. (Or a server's calendars and
-                        // contacts came or went, [`dav_changed`].)
+                        // contacts came or went, [`dav_changed`], or an answer to a meeting took the
+                        // place of another.)
                         self.dirty = true;
                         self.history.clear();
                         self.redo.clear();
@@ -7381,6 +7403,7 @@ impl Session {
                 // to the mailbox that stands stays keyed to it (#1270 review).)
                 self.openings = openings;
                 self.public_closes = closes;
+                self.kept_listing_reload = kept_listing_marker;
                 // (And so does all else the sync driver remembered of it.)
                 if let Some(driver) = self.driver_aside.take() {
                     self.driver = *driver;
@@ -7533,7 +7556,7 @@ fn changes_owners_message(before: Option<&Compose>, now: Option<&Compose>) -> bo
         return false;
     }
     let mut saved = before.clone();
-    (saved.dirty, saved.draft, saved.autosaved) = (now.dirty, now.draft, now.autosaved);
+    (saved.dirty, saved.draft, saved.autosaved, saved.begun) = (now.dirty, now.draft, now.autosaved, now.begun);
     // (What a save kept of it, and of a copy a server had, is the save's, not the owner's edit.)
     (saved.draft_sealed, saved.clear_copy_deleted) = (now.draft_sealed, now.clear_copy_deleted);
     (saved.names_left_out, saved.earlier_draft) = (now.names_left_out, now.earlier_draft);

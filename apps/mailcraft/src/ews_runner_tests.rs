@@ -73,6 +73,16 @@ fn a_run_without_a_certificate_problem_is_left_as_it_was_and_a_piece_under_way_i
     assert!(fetched.errors[0].contains("not one this computer trusts"));
 }
 
+/// A download that the server answered 401 because no sign-in could be had (it offers none MailCraft
+/// has, say) is no password turned down.
+#[test]
+fn a_download_whose_sign_in_could_not_be_had_refuses_no_password() {
+    let refused = GraphFetchResult { auth_refused: true, ..Default::default() };
+    assert!(settled_fetch(refused.clone(), None, None, None).auth_refused);
+    let told = settled_fetch(refused, None, None, Some(AuthProblem::NtlmFailed));
+    assert!(!told.auth_refused && told.errors.len() == 1);
+}
+
 /// A read of the calendar alone (#1274) has the certificate question and the words for a sign-in
 /// that could not be had, as a run's last piece has them.
 #[test]
@@ -256,6 +266,59 @@ fn a_lookup_is_sent_the_password_only_when_its_own_address_asks_for_it() {
         let service: &[bool] = if service_asks == "Basic" { &[false, true, true] } else { &[false] };
         assert_eq!(of(false), service, "{service_asks}, {says}: the service is asked once how to sign in");
     }
+}
+
+#[test]
+fn optional_refusals_do_not_turn_down_the_required_hierarchy_request() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tell, heard) = std::sync::mpsc::channel::<(bool, bool)>();
+    std::thread::spawn(move || {
+        let mut accepted = 0;
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") && matches!(stream.read(&mut byte), Ok(1)) {
+                head.push(byte[0]);
+            }
+            let head = String::from_utf8_lossy(&head).into_owned();
+            let autodiscover = head.contains("/autodiscover/");
+            let signed = head.to_lowercase().contains("authorization: basic");
+            let status = if !signed {
+                "401 Unauthorized"
+            } else if autodiscover && accepted == 0 {
+                accepted += 1;
+                "200 OK"
+            } else if autodiscover {
+                "401 Unauthorized"
+            } else {
+                "200 OK"
+            };
+            let challenge = if signed { "" } else { "WWW-Authenticate: Basic\r\n" };
+            let answer = format!("HTTP/1.1 {status}\r\n{challenge}Content-Length: 0\r\nConnection: close\r\n\r\n");
+            if tell.send((autodiscover, signed)).is_err() {
+                return;
+            }
+            let _ = stream.write_all(answer.as_bytes());
+        }
+    });
+    let transport = Transport::new("");
+    let basic = ("Authorization", "Basic ZGF2aWQ6b25jZS1vbmx5");
+    let to = |path: &str| HttpRequest::new(mailcraft_ews::Method::Post, &format!("http://127.0.0.1:{port}{path}"), &[basic], Vec::new()).unwrap();
+    let lookup = to("/autodiscover/autodiscover.svc").optional();
+    assert_eq!(transport.send(&lookup).unwrap().status(), 200);
+    assert_eq!(transport.send(&lookup).unwrap().status(), 401);
+    assert_eq!(transport.send(&to("/EWS/Exchange.asmx")).unwrap().status(), 200);
+    let asked: Vec<(bool, bool)> = heard.try_iter().collect();
+    assert!(asked.iter().any(|(autodiscover, signed)| !autodiscover && *signed), "the required hierarchy request must reach EWS: {asked:?}");
+    assert_eq!(
+        asked.iter().filter(|(autodiscover, signed)| *autodiscover && *signed).count(),
+        2,
+        "the optional request must not use the shared retry: {asked:?}"
+    );
 }
 
 /// The NTLM sign-in a public folder request couldn't have, after the run's sign-in was taken, is

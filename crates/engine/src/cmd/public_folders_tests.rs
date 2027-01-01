@@ -4346,6 +4346,28 @@ fn a_refused_file_open_leaves_the_public_listing_standing() {
     assert!(s.mailbox.events.values().any(|e| e.id == event), "and the appointment stands too");
 }
 
+/// A refused replacement restores both the opening and the kept-listing marker. The discarded
+/// replacement must not leave a marker that a later deferred browse could mistake for its own.
+#[test]
+fn a_refused_file_open_restores_the_kept_listing_marker() {
+    use mailcraft_model::Contact;
+    let (mut s, _) = session();
+    s.path = Some("mailbox.mailcraft".into());
+    let same = s.mailbox.clone();
+    let path = s.path.clone();
+    s.replace_mailbox(same, path);
+    let kept = s.kept_listing_reload.clone();
+    assert!(kept.is_some());
+    let contact = s.mailbox.add_contact(Contact::default());
+    let mut without = s.mailbox.clone();
+    let _ = without.remove_contact(contact);
+    let data = mailcraft_charset::base64::STANDARD.encode(crate::io::write_mailbox(&without).unwrap());
+    s.owner_changing = vec![contact];
+    s.agent = Some(crate::agent::Class::ALL.to_vec());
+    assert!(s.run("file.open", &json!({"name": "older.mailcraft", "data": data})).is_err());
+    assert_eq!(s.kept_listing_reload, kept, "the discarded replacement's marker survived");
+}
+
 /// `file.open` with `data` clears the file the mailbox saves back to, and a refusal brings the
 /// mailbox back — path and all: the owner's later edits must still reach the file the mailbox
 /// was opened from, not start a fresh unsaved one (#1270 review round 22).

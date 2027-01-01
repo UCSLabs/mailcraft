@@ -85,6 +85,46 @@ pub(crate) fn says_what_went_up(piece: &EwsMailResult) -> bool {
         && piece.cleared.is_empty())
 }
 
+/// Whether an old piece carries this run's own refusal, with the engine's identity checks.
+pub(crate) fn old_piece_refusal(
+    mb: &mailcraft_model::Mailbox,
+    account: Id,
+    piece: &EwsMailResult,
+    signer_matches: bool,
+    browse: Option<u64>,
+) -> bool {
+    if !signer_matches || piece.check().is_err() || piece.account != account {
+        return false;
+    }
+    let directory_matches = piece.directory.as_deref().is_none_or(|directory| {
+        if directory.check().is_err() || directory.account != account {
+            return false;
+        }
+        if directory.public_browse_token != 0 && browse != Some(directory.public_browse_token) {
+            return false;
+        }
+        let Some(a) = mb.account(account) else { return false };
+        let other = |whose: Id, email: &str| whose != account || (!email.is_empty() && !a.email.trim().eq_ignore_ascii_case(email.trim()));
+        if other(directory.account, &directory.email) {
+            return false;
+        }
+        let mut parts = directory
+            .calendars
+            .iter()
+            .map(|list| (list.account, list.email.as_str()))
+            .chain(directory.events.iter().map(|download| (download.account, download.email.as_str())))
+            .chain(directory.uploaded.iter().map(|uploaded| (uploaded.account, uploaded.email.as_str())))
+            .chain(directory.contacts.iter().map(|list| (list.account, list.email.as_str())))
+            .chain(directory.contacts_uploaded.iter().map(|uploaded| (uploaded.account, uploaded.email.as_str())));
+        !parts.any(|(whose, email)| other(whose, email))
+            && mailcraft_engine::cmd::ews_mail::run_is_for(mb, account, &directory.email, &directory.url, &directory.username)
+            && mailcraft_engine::cmd::ews_directory::read_as_now(mb, account, directory)
+    });
+    directory_matches
+        && mailcraft_engine::cmd::ews_mail::run_is_for(mb, account, &piece.email, &piece.url, &piece.username)
+        && (piece.auth_refused || piece.directory.as_deref().is_some_and(|directory| directory.auth_refused))
+}
+
 /// What the host is asked to fetch ([`crate::Services::ews_fetch`]).
 pub struct EwsFetchJob {
     pub request: EwsFetchRequest,
@@ -149,9 +189,12 @@ impl MailApp {
         if self.dialog.is_some() {
             return false;
         }
-        let Some(account) = self.ews_ask_again.take().filter(|account| self.ews_turned_down(*account)) else { return false };
-        let dialog = dialogs::Dialog::open("password", self, &json!({"account": account}));
-        self.set_dialog(dialog);
+        let Some((account, browse)) = self.ews_ask_again.take() else { return false };
+        if !self.ews_turned_down(account) {
+            return false;
+        }
+        let dialog = dialogs::Dialog::password_for_sync_with_browse(account, false, browse, false, true);
+        self.set_dialog(Some(dialog));
         self.dialog.is_some()
     }
 
@@ -293,7 +336,7 @@ impl MailApp {
         (self.signer(self.ews_credential_account(account)), secret.to_string())
     }
 
-    /// The server of `account` turned down `used`, what a look-up went with: its password is
+    /// The server of `account` turned down `used`, what a look-up or a download went with: its password is
     /// forgotten as [`Self::ews_password_refused`] says, unless the owner has given another
     /// meanwhile, which is kept, or changed how the account signs in (#1556).
     pub(crate) fn ews_password_refused_with(&mut self, account: Id, used: &SignedInWith) {
@@ -313,7 +356,8 @@ impl MailApp {
         }
         // (An online archive signs in as its owner, #1818: the password asked for is the owner's.)
         let holder = self.ews_credential_account(account);
-        if let Some(typed) = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty()) {
+        let typed_password = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty());
+        if let Some(typed) = typed_password {
             self.passwords.insert(holder, typed.into());
             // The password dialog that a read of an online archive asks with is its owner's, and
             // runs the owner's Send/Receive: the archives it holds are read again with it (the
@@ -329,11 +373,17 @@ impl MailApp {
         // (An account its server turned down stays so until a password is typed for it: the
         // dialog says why it asks, and the status bar keeps Sign In Again if it is closed.)
         let Some(secret) = self.ews_secret(account) else {
-            let dialog = dialogs::Dialog::open("password", self, &json!({"account": holder}));
-            return self.ask_in(dialog, "password");
+            let partial = p.get("light").and_then(Value::as_bool) == Some(true) || p.get("inboxPass").and_then(Value::as_bool) == Some(true);
+            // Only a whole run of the account itself carries its public-folder browse.
+            let browse = (holder == account && !partial)
+                .then(|| self.session.public_folders.get(&account).filter(|listing| listing.asked).map(|listing| listing.browse_token))
+                .flatten();
+            let refused = browse.is_some_and(|token| self.ews_refused.refused_browse(&holder, token));
+            let dialog = dialogs::Dialog::password_for_sync_with_browse(holder, false, browse, quiet, refused);
+            return self.ask_in(Some(dialog), "password");
         };
-        // The owner asked: a password turned down before is tried again.
-        if !quiet {
+        // The owner asked, or typed a replacement: a password turned down before is tried again.
+        if !quiet || typed_password.is_some() {
             self.jmap_refused.remove(&account);
             self.ews_refused.remove(&account);
             // (An archive's sign-in is its owner's, and so is a password turned down for it, #1818;
@@ -561,41 +611,57 @@ impl MailApp {
                 }
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => {
+                    let kept = self.run_browse_kept(account, opening);
+                    let current = opening == self.session.openings();
                     log::warn!("ews mail: the run stopped without its last piece (its thread ended early)");
                     // (A light look at the folder on screen is quiet when it fails too: the log has it.)
-                    let quiet_look = self.folder_look_running(account);
-                    self.session.end_run_unfinished(account);
-                    if let Some(token) = browse {
+                    let quiet_look = current && self.folder_look_running(account);
+                    if current {
+                        self.session.end_run_unfinished(account);
+                    }
+                    if kept && let Some(token) = browse {
                         mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
                     }
                     // (One that only went up read nothing, #3486.)
-                    if !self.ews_run_marks.0 {
+                    if current && !self.ews_run_marks.0 {
                         self.archive_run_ended(account, false, &[]);
                     }
                     // (As at a run's end, before [`Self::folder_look_ended`]: what called a light
                     // look off goes at the next look.)
-                    self.note_pushed(account);
-                    let then = self.folder_look_ended(account);
+                    if current {
+                        self.note_pushed(account);
+                    }
+                    let then = if current { self.folder_look_ended(account) } else { None };
                     self.sync_rx = None;
                     // A piece said the password was turned down before it stopped (#1556): it goes
                     // as at a run's end, and the account is marked, so the next try asks again.
-                    if std::mem::take(&mut self.sync_refused) {
+                    let refused = std::mem::take(&mut self.sync_refused);
+                    if refused {
                         // (The refusal goes with the run, and what it settled with it: a reload has no
                         // other word that the browse isn't to be asked again with that password,
                         // CodeRabbit on #1270.)
                         self.ews_browse_settled = None;
-                        if self.runs_sign_in(self.ews_credential_account(account)) {
-                            let used = self.sync_password.clone();
-                            self.ews_password_refused(account, used.as_deref());
+                    }
+                    if current && refused && self.runs_sign_in(self.ews_credential_account(account)) {
+                        let used = self.sync_password.clone();
+                        let counts = self.ews_password_refused(account, used.as_deref());
+                        let holder = self.ews_credential_account(account);
+                        if counts
+                            && holder == account
+                            && let Some(token) = browse
+                        {
+                            self.ews_refused.insert_browse(holder, token);
                         }
                     }
                     self.sync_sign_in_over();
-                    if quiet_look {
-                        self.folder_look_quiet_end();
-                    } else {
-                        self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
+                    if current {
+                        if quiet_look {
+                            self.folder_look_quiet_end();
+                        } else {
+                            self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
+                        }
+                        self.start_after_folder_look(then);
                     }
-                    self.start_after_folder_look(then);
                     return;
                 }
             };
@@ -609,15 +675,23 @@ impl MailApp {
             // run is called off, and what comes of it until its end is thrown away.
             if opening != self.session.openings() {
                 self.services.sync_cancel.store(true, Ordering::Relaxed);
+                let kept = self.run_browse_kept(account, opening);
+                if kept {
+                    let signer_matches = self.runs_sign_in(self.ews_credential_account(account));
+                    self.sync_refused |= old_piece_refusal(&self.session.mailbox, account, &piece, signer_matches, browse);
+                }
                 if last {
                     // (A same-file reload keeps a pending public-folder browse but invalidates the
                     // run that was reading it: the listing still stands, so the account goes back
                     // first in line and a fresh run asks the browse again, instead of the browse
                     // waiting for a whole later round (#1270 review round 28). Results of the
                     // previous opening stay refused here.)
-                    let retry_browse = !self.sync_stopped && self.carried_browse_waits(account, browse);
-                    // (A run the owner stopped fails its browse, as its end would have: nothing asks it again.)
-                    if self.sync_stopped
+                    let stopped = self.sync_stopped || self.sync_refused;
+                    let retry_browse = kept && !stopped && self.carried_browse_waits(account, browse);
+                    // (A run the owner stopped or the server refused fails its browse, as its end
+                    // would have: nothing asks it again with the refused password.)
+                    if kept
+                        && stopped
                         && let Some(token) = browse
                     {
                         mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
@@ -626,8 +700,7 @@ impl MailApp {
                     // on as the owner's.)
                     let quiet = self.sync_run.as_ref().is_none_or(|(_, _, _, quiet)| *quiet);
                     (self.sync_rx, self.sync_run, self.sync_refused) = (None, None, false);
-                    // (Another mailbox: nothing of the folder look is about it any more.)
-                    let _ = self.folder_look_ended(account);
+                    // The replacement owns its folder look; an old run never ends it.
                     self.sync_sign_in_over();
                     self.session.sync_status.clear();
                     if retry_browse {
@@ -706,7 +779,7 @@ impl MailApp {
                     // what the piece settled is remembered until the run's end, which decides
                     // whether the program called the run off to start it again.)
                     if browsed && !still_waits {
-                        self.ews_browse_settled = run_browse.map(|token| (account, token));
+                        self.ews_browse_settled = run_browse.map(|token| (account, token, opening));
                     }
                     self.folder_look_taken(saw);
                     self.ews_calendar_run_read(stretch, &picks, &caches, &said);
@@ -763,10 +836,11 @@ impl MailApp {
             // verdict is in only now: the browse the run failed was never the owner's to ask
             // twice, and the restarted run asks it again. One that was answered stays answered,
             // and so does a newer one.)
-            let settled = self.ews_browse_settled.take().filter(|(whose, _)| *whose == account).map(|(_, token)| token);
+            let settled = self.ews_browse_settled.take().filter(|(whose, _, _)| *whose == account).map(|(_, token, _)| token);
+            let retry_browse = carried.or(settled);
             if !self.sync_refused
                 && matches!(self.sync_run, Some((_, _, true, _)))
-                && let Some(token) = carried.or(settled)
+                && let Some(token) = retry_browse
             {
                 mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
             }
@@ -799,11 +873,15 @@ impl MailApp {
                     // password is its owner's, #1818. Not when another was typed meanwhile.)
                     let holder = self.ews_credential_account(account);
                     let asked = asked && counts;
+                    let retry_browse = if holder == account { retry_browse } else { None };
+                    if counts && let Some(token) = retry_browse {
+                        self.ews_refused.insert_browse(holder, token);
+                    }
                     if asked && self.dialog.is_none() {
-                        let dialog = dialogs::Dialog::open("password", self, &json!({"account": holder}));
-                        self.set_dialog(dialog);
+                        let dialog = dialogs::Dialog::password_for_sync_with_browse(holder, false, retry_browse, false, true);
+                        self.set_dialog(Some(dialog));
                     } else if asked {
-                        self.ews_ask_again = Some(holder);
+                        self.ews_ask_again = Some((holder, retry_browse));
                     }
                 }
             } else if untrusted {

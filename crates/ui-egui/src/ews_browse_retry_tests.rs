@@ -20,14 +20,17 @@ fn running_browse(browse: bool, asked: bool) -> (MailApp, std::sync::mpsc::Sende
         a.session.public_folders.insert(9, mailcraft_engine::cmd::public_folders::Listing { asked: true, ..Default::default() });
     }
     let (tx, rx) = std::sync::mpsc::channel();
+    a.session.path = Some("mailbox.mailcraft".into());
     a.sync_rx = Some(crate::MailRun::Ews {
         account: 9,
-        opening: a.session.openings() + 1,
+        opening: a.session.openings(),
         browse: browse.then_some(0),
         picks: Vec::new(),
         caches: Vec::new(),
         pieces: rx,
     });
+    let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+    a.session.replace_mailbox(mailbox, path);
     (a, tx)
 }
 
@@ -41,6 +44,165 @@ fn a_same_file_reload_sends_the_asked_browse_back_into_the_round() {
     a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(a.sync_rx.is_none(), "the superseded run is dropped");
     assert_eq!(a.session.driver.round.round(), vec![9], "the account with the kept browse goes back first in line");
+}
+
+/// A refused run displaced by a same-file reload fails its kept browse instead of putting the
+/// account back in line to ask with the refused password, for the first run and one beside it.
+#[test]
+fn an_old_refused_run_fails_its_kept_browse_instead_of_requeueing() {
+    for mode in ["piece", "disconnect"] {
+        for beside in [false, true] {
+            let (mut a, account) = app_with_asked_browse(4);
+            let (tx, rx) = std::sync::mpsc::channel();
+            if beside {
+                let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
+                run.refused = true;
+                a.ews_extra.push(run);
+            } else {
+                a.sync_refused = true;
+                a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            }
+            let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+            a.session.replace_mailbox(mailbox, path);
+            if mode == "piece" {
+                tx.send(mailcraft_model::sync::EwsMailResult::default()).unwrap();
+            } else {
+                drop(tx);
+            }
+            if beside {
+                a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            } else {
+                a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            }
+            let listing = a.session.public_folders.get(&account).expect("the kept listing stands");
+            assert!(!listing.asked && listing.failed, "mode {mode}, beside {beside}: the refused browse failed: {listing:?}");
+            assert!(a.session.driver.round.round().is_empty(), "mode {mode}, beside {beside}: no retry with the refused password");
+            assert!(a.session.sync_status.is_empty(), "mode {mode}, beside {beside}: the old run changed the replacement's status");
+        }
+    }
+}
+
+/// A refusal in the last piece of an old run counts too: the piece is not taken into the
+/// replacement, but its verdict still settles the kept browse instead of being lost.
+#[test]
+fn an_old_last_piece_refusal_fails_the_kept_browse() {
+    for beside in [false, true] {
+        for refusal in ["mail", "directory", "directory-token"] {
+            let (mut a, account) = app_with_asked_browse(4);
+            let signer = a.signer(a.ews_credential_account(account));
+            let (tx, rx) = std::sync::mpsc::channel();
+            if beside {
+                let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
+                run.signer = signer.clone();
+                a.ews_extra.push(run);
+            } else {
+                a.sync_signer = signer;
+                a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            }
+            let mut piece = last_piece(&a, account, refusal == "mail");
+            if refusal != "mail" {
+                let account_ref = a.session.mailbox.account(account).unwrap();
+                piece.directory = Some(Box::new(mailcraft_model::sync::EwsDirectoryResult {
+                    account,
+                    email: account_ref.email.clone(),
+                    url: account_ref.ews.as_ref().map(|server| server.url.clone()).unwrap_or_default(),
+                    username: account_ref.ews.as_ref().map(|server| server.username.clone()).unwrap_or_default(),
+                    auth_refused: true,
+                    public_browse_token: if refusal == "directory-token" { 4 } else { 0 },
+                    ..Default::default()
+                }));
+            }
+            let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+            a.session.replace_mailbox(mailbox, path);
+            tx.send(piece).unwrap();
+            if beside {
+                a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            } else {
+                a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            }
+            let listing = a.session.public_folders.get(&account).expect("the kept listing stands");
+            assert!(!listing.asked && listing.failed, "beside {beside}, refusal {refusal}: the piece's refusal failed the browse: {listing:?}");
+            assert!(a.session.driver.round.round().is_empty(), "beside {beside}: no retry with the refused password");
+        }
+    }
+}
+
+/// A piece naming another account is not a refusal of this run's sign-in, even with the same
+/// address and endpoint; its directory piece has to name the run's account too.
+#[test]
+fn a_foreign_old_piece_cannot_refuse_the_runs_browse() {
+    for beside in [false, true] {
+        for foreign in [
+            "mail",
+            "directory-account",
+            "directory-email",
+            "directory-url",
+            "directory-username",
+            "directory-token",
+            "directory-token-outer",
+            "directory-part",
+        ] {
+            let (mut a, account) = app_with_asked_browse(4);
+            let signer = a.signer(a.ews_credential_account(account));
+            let (tx, rx) = std::sync::mpsc::channel();
+            if beside {
+                let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
+                run.signer = signer.clone();
+                a.ews_extra.push(run);
+            } else {
+                a.sync_signer = signer;
+                a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            }
+            let mut piece = last_piece(&a, account, false);
+            if foreign == "mail" {
+                piece.account = account.wrapping_add(1);
+                piece.auth_refused = true;
+            } else {
+                let mut directory = mailcraft_model::sync::EwsDirectoryResult { auth_refused: true, ..Default::default() };
+                if foreign == "directory-account" {
+                    directory.account = account.wrapping_add(1);
+                } else if foreign == "directory-email" {
+                    directory.email = "someone@else.example".into();
+                } else if foreign == "directory-url" {
+                    directory.url = "https://else.example/EWS/Exchange.asmx".into();
+                } else if foreign == "directory-username" {
+                    directory.username = "someone@else.example".into();
+                } else if foreign == "directory-token" {
+                    directory.public_browse_token = 9;
+                } else if foreign == "directory-token-outer" {
+                    piece.auth_refused = true;
+                    directory.auth_refused = false;
+                    directory.public_browse_token = 9;
+                } else if foreign == "directory-part" {
+                    directory.events.push(mailcraft_model::remote::EventsDownload {
+                        account: account.wrapping_add(1),
+                        email: "someone@else.example".into(),
+                        from: 0,
+                        to: 1,
+                        complete: true,
+                        ..Default::default()
+                    });
+                }
+                if foreign != "directory-account" {
+                    directory.account = account;
+                }
+                piece.directory = Some(Box::new(directory));
+            }
+            let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+            a.session.replace_mailbox(mailbox, path);
+            tx.send(piece).unwrap();
+            if beside {
+                a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            } else {
+                a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            }
+            let listing = a.session.public_folders.get(&account).expect("the kept listing stands");
+            assert!(
+                listing.asked && !listing.failed,
+                "beside {beside}, foreign {foreign}: another account's refusal changed this browse: {listing:?}"
+            );
+        }
+    }
 }
 
 /// Siblings: a run of an account with nothing asked — and a run that never browsed — are simply
@@ -122,11 +284,14 @@ fn a_reload_displacing_a_beside_run_sends_its_asked_browse_back() {
     for (carried, listing_token, goes_back) in [(Some(0), 0, true), (Some(3), 7, false), (None, 0, false)] {
         let mut a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
         a.autosave = false;
+        a.session.path = Some("mailbox.mailcraft".into());
         a.session
             .public_folders
             .insert(9, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: listing_token, ..Default::default() });
         let (tx, rx) = std::sync::mpsc::channel();
-        a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(9, a.session.openings() + 1, carried, rx));
+        a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(9, a.session.openings(), carried, rx));
+        let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+        a.session.replace_mailbox(mailbox, path);
         tx.send(mailcraft_model::sync::EwsMailResult::default()).unwrap();
         a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
         assert_eq!(
@@ -197,6 +362,278 @@ fn a_same_file_reload_through_the_window_keeps_the_browse_in_line() {
     a.drop_secrets_if_replaced();
     assert!(a.session.driver.round.round().is_empty(), "another file's mailbox has no browse waiting: {:?}", a.session.driver.round.round());
     drop(tx);
+}
+
+/// A password question waiting behind a changed form also names the browse it belongs to. A
+/// same-file reload drops the question, but must put that browse back in line rather than leave the
+/// listing pending without a run to carry it.
+#[test]
+fn a_same_file_reload_keeps_a_deferred_sync_password_browse_in_line() {
+    let (mut a, account) = app_with_asked_browse(4);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, false);
+    a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
+    let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+    a.session.replace_mailbox(mailbox, path);
+    a.drop_secrets_if_replaced();
+    assert!(a.dialog_next.is_none(), "the old mailbox's question is dropped");
+    assert_eq!(a.session.driver.round.round(), vec![account], "the deferred browse goes back in line");
+    let listing = &a.session.public_folders[&account];
+    assert!(listing.asked && !listing.failed && listing.browse_token == 4, "the kept listing still waits for its browse: {listing:?}");
+}
+
+/// A refused sign-in is different: requeueing would try the password the server turned down again.
+/// The deferred question's browse fails instead, and the owner can ask for it again.
+#[test]
+fn a_same_file_reload_fails_a_deferred_browse_after_a_refused_sign_in() {
+    let (mut a, account) = app_with_asked_browse(4);
+    a.ews_refused.insert(account);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, true);
+    a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
+    let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+    a.session.replace_mailbox(mailbox, path);
+    a.drop_secrets_if_replaced();
+    assert!(a.dialog_next.is_none(), "the old mailbox's question is dropped");
+    assert!(a.session.driver.round.round().is_empty(), "a refused sign-in is not queued again");
+    let listing = &a.session.public_folders[&account];
+    assert!(!listing.asked && listing.failed && listing.browse_token == 4, "the refused browse failed: {listing:?}");
+}
+
+/// Stop also stands when the browse is named by a deferred password question. A reload must not
+/// put that stopped browse back in line after the run's own Stop handling has failed it.
+#[test]
+fn a_reload_after_a_stop_drops_a_deferred_browse_too() {
+    for beside in [false, true] {
+        let (mut a, account) = app_with_asked_browse(4);
+        let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, false);
+        a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
+        let (_tx, rx) = std::sync::mpsc::channel();
+        if beside {
+            a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx));
+        } else {
+            a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            a.sync_run = Some((account, None, false, false));
+        }
+        a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+        assert!(a.sync_stopped, "beside {beside}: the run was stopped");
+        let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+        a.session.replace_mailbox(mailbox, path);
+        a.drop_secrets_if_replaced();
+        assert!(a.session.driver.round.round().is_empty(), "beside {beside}: a stopped deferred browse was queued again");
+        let listing = &a.session.public_folders[&account];
+        assert!(!listing.asked && listing.failed, "beside {beside}: the stopped browse failed: {listing:?}");
+    }
+}
+
+/// A deferred refusal settles the listing after an active run has already offered its browse back.
+/// The later failure must also remove that queued entry; otherwise Stop's verdict is undone.
+#[test]
+fn a_deferred_refusal_does_not_requeue_an_active_browse() {
+    for beside in [false, true] {
+        let (mut a, account) = app_with_asked_browse(4);
+        a.ews_refused.insert(account);
+        let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, true);
+        a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
+        let (_tx, rx) = std::sync::mpsc::channel();
+        if beside {
+            a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx));
+        } else {
+            a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            a.sync_run = Some((account, None, false, false));
+        }
+        let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+        a.session.replace_mailbox(mailbox, path);
+        a.drop_secrets_if_replaced();
+        assert!(a.session.driver.round.round().is_empty(), "beside {beside}: a refused browse was queued again");
+        let listing = &a.session.public_folders[&account];
+        assert!(!listing.asked && listing.failed, "beside {beside}: the refused browse failed: {listing:?}");
+    }
+}
+
+/// A refusal of browse 4 is not a refusal of a newer browse 9. A normal password question for the
+/// newer listing must survive the reload and go back in line.
+#[test]
+fn a_newer_deferred_browse_survives_an_older_refusal() {
+    let (mut a, account) = app_with_asked_browse(9);
+    a.ews_refused.insert_browse(account, 4);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(9), false, false);
+    a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
+    let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+    a.session.replace_mailbox(mailbox, path);
+    a.drop_secrets_if_replaced();
+    assert_eq!(a.session.driver.round.round(), vec![account], "the newer browse was not queued");
+    let listing = &a.session.public_folders[&account];
+    assert!(listing.asked && !listing.failed && listing.browse_token == 9, "the older refusal failed the newer browse: {listing:?}");
+}
+
+/// The token-bearing refusal state also covers a manually opened Sign In Again dialog, which did
+/// not originate in the run-end retry constructor.
+#[test]
+fn a_token_refusal_fails_a_manual_retry_dialog() {
+    let (mut a, account) = app_with_asked_browse(4);
+    a.ews_refused.insert_browse(account, 4);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, false);
+    a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
+    let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+    a.session.replace_mailbox(mailbox, path);
+    a.drop_secrets_if_replaced();
+    assert!(a.session.driver.round.round().is_empty(), "the refused manual retry was queued");
+    let listing = &a.session.public_folders[&account];
+    assert!(!listing.asked && listing.failed, "the refused manual retry did not fail: {listing:?}");
+}
+
+/// A password question belonging to a background run stays quiet when its browse is put back.
+#[test]
+fn a_reload_keeps_a_quiet_deferred_browse_quiet() {
+    let (mut a, account) = app_with_asked_browse(4);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), true, false);
+    a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
+    let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+    a.session.replace_mailbox(mailbox, path);
+    a.drop_secrets_if_replaced();
+    assert_eq!(a.session.driver.round.round(), vec![account], "the quiet browse was not queued");
+    assert_eq!(a.session.driver.round.queue.front(), Some(&(account, true)), "the quiet flag was lost");
+}
+
+/// A visible password question belongs to the old mailbox too. It is dropped on replacement; only
+/// a kept same-file listing gets its browse back, never a reused listing in another file.
+#[test]
+fn a_reload_drops_a_visible_password_dialog() {
+    for same_file in [false, true] {
+        let (mut a, account) = app_with_asked_browse(4);
+        let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, false);
+        a.dialog = Some(dialog);
+        let (mailbox, path) = if same_file {
+            (a.session.mailbox.clone(), a.session.path.clone())
+        } else {
+            (Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0).mailbox, None)
+        };
+        a.session.replace_mailbox(mailbox, path);
+        if !same_file {
+            a.session
+                .public_folders
+                .insert(account, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 4, ..Default::default() });
+        }
+        a.drop_secrets_if_replaced();
+        assert!(a.dialog.is_none(), "same file {same_file}: the old password dialog survived");
+        let expected = if same_file { vec![account] } else { Vec::new() };
+        assert_eq!(a.session.driver.round.round(), expected, "same file {same_file}: wrong browse recovery");
+        if !same_file {
+            let listing = &a.session.public_folders[&account];
+            assert!(listing.asked && !listing.failed, "the other file's listing was changed: {listing:?}");
+        }
+    }
+}
+
+/// An old active run belongs to the mailbox it was started in. Even if the replacement reuses its
+/// account id and browse number, it must neither queue nor fail the replacement's listing.
+#[test]
+fn an_old_active_run_cannot_touch_a_reused_listing_after_a_reload() {
+    let mut observed = Vec::new();
+    for mode in ["cleanup", "piece", "disconnect"] {
+        for same_path in [false, true] {
+            for beside in [false, true] {
+                for stopped in [false, true] {
+                    let (mut a, account) = app_with_asked_browse(4);
+                    let (_tx, rx) = std::sync::mpsc::channel();
+                    if beside {
+                        let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
+                        run.stopped = stopped;
+                        a.ews_extra.push(run);
+                    } else {
+                        a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+                        a.sync_run = Some((account, None, false, false));
+                        a.sync_stopped = stopped;
+                    }
+                    let (mailbox, path) = if same_path {
+                        let mut other = a.session.mailbox.clone();
+                        other.accounts[0].email = "changed@example.org".into();
+                        (other, a.session.path.clone())
+                    } else {
+                        (Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0).mailbox, None)
+                    };
+                    a.session.replace_mailbox(mailbox, path);
+                    a.session
+                        .public_folders
+                        .insert(account, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 4, ..Default::default() });
+                    if mode == "cleanup" {
+                        a.drop_secrets_if_replaced();
+                    } else {
+                        if mode == "piece" {
+                            _tx.send(mailcraft_model::sync::EwsMailResult::default()).unwrap();
+                        } else {
+                            drop(_tx);
+                        }
+                        if beside {
+                            a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+                        } else {
+                            a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+                        }
+                    }
+                    let listing = &a.session.public_folders[&account];
+                    observed.push((mode, same_path, beside, stopped, a.session.driver.round.round(), listing.asked, listing.failed));
+                }
+            }
+        }
+    }
+    for (mode, same_path, beside, stopped, round, asked, failed) in observed {
+        assert!(
+            round.is_empty() && asked && !failed,
+            "mode {mode}, same path {same_path}, beside {beside}, stopped {stopped}: round {round:?}, listing asked {asked}, failed {failed}"
+        );
+    }
+}
+
+/// Another file can reuse an account id and even a browse number. An old refused question must not
+/// fail that file's own listing; only a listing kept by a same-file reload belongs to the question.
+#[test]
+fn a_different_file_reload_does_not_fail_a_reused_deferred_browse() {
+    let (mut a, account) = app_with_asked_browse(4);
+    a.ews_refused.insert(account);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, true);
+    a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
+    let other = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0).mailbox;
+    a.session.replace_mailbox(other, None);
+    a.session.public_folders.insert(account, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 4, ..Default::default() });
+    a.drop_secrets_if_replaced();
+    let listing = &a.session.public_folders[&account];
+    assert!(listing.asked && !listing.failed, "the new file's listing was failed by the old question: {listing:?}");
+    assert!(a.session.driver.round.round().is_empty(), "the old question gives the new file no run");
+}
+
+/// The same path with a changed account is not a kept-listing reload either: account and server
+/// identity, not just the path, decides whether the old question may touch the new listing.
+#[test]
+fn a_same_path_with_changed_account_does_not_fail_a_reused_deferred_browse() {
+    let (mut a, account) = app_with_asked_browse(4);
+    a.ews_refused.insert(account);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, true);
+    a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
+    let mut other = a.session.mailbox.clone();
+    other.accounts[0].email = "other@example.org".into();
+    let path = a.session.path.clone();
+    a.session.replace_mailbox(other, path);
+    a.session.public_folders.insert(account, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 4, ..Default::default() });
+    a.drop_secrets_if_replaced();
+    let listing = &a.session.public_folders[&account];
+    assert!(listing.asked && !listing.failed, "the changed account's new listing was failed: {listing:?}");
+    assert!(a.session.driver.round.round().is_empty(), "the old question gives the changed account no run");
+}
+
+/// A reload may change one account while another keeps its identity and listing. The deferred
+/// question of the unchanged account still belongs to its kept browse and goes back in line.
+#[test]
+fn a_reload_with_one_changed_account_keeps_an_unchanged_deferred_browse() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    let account = both[0];
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, false);
+    a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
+    let mut other = a.session.mailbox.clone();
+    other.accounts[1].email = "changed@example.org".into();
+    let path = a.session.path.clone();
+    a.session.replace_mailbox(other, path);
+    a.drop_secrets_if_replaced();
+    assert_eq!(a.session.driver.round.round(), vec![account], "the unchanged account's browse was left out");
+    assert!(a.session.public_folders[&account].asked, "the unchanged listing remains asked");
 }
 
 /// A Send/Receive the owner asked for, of the account or of all, that still waits for the credential
@@ -489,9 +926,13 @@ fn stop_is_offered_for_a_turn_in_line_behind_a_question() {
         });
         assert!(!a.enabled("ui.cancelSync") && a.enabled("ui.cancelSignIn"), "browse {browse}");
         a.signing_in = None;
+        // (The first account's password is being asked for.)
+        assert!(matches!(a.dialog, Some(crate::dialogs::Dialog::Password { account, .. }) if account == both[0]), "browse {browse}");
         a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
         assert!(a.session.driver.round.queue.is_empty() && !a.enabled("ui.cancelSync"), "browse {browse}: nothing is left to stop");
-        assert_eq!(a.session.public_folders.get(&both[1]).map(|listing| (listing.asked, listing.failed)), browse.then_some((false, true)));
+        for account in both {
+            assert_eq!(a.session.public_folders.get(&account).map(|listing| (listing.asked, listing.failed)), browse.then_some((false, true)));
+        }
         assert!(!a.sync_stopped && a.session.sync_status.is_empty(), "browse {browse}: no run was told to stop");
         a.dialog = None;
         a.auto_sync();
@@ -505,6 +946,139 @@ fn stop_is_offered_for_a_turn_in_line_behind_a_question() {
         a.session.driver.round.queue.push_back((both[1], true));
         assert_eq!(a.enabled("ui.cancelSync"), browse, "a turn nobody asked for");
     }
+}
+
+/// Stop also reaches a sync password question waiting behind a changed form: its listing is the one
+/// this question was opened for, even though it is not the dialog on screen.
+#[test]
+fn stop_fails_the_listing_behind_a_deferred_sync_password_question() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    let dialog = crate::dialogs::Dialog::password_for_sync(&a, both[0], false, false, false);
+    assert!(matches!(&dialog, crate::dialogs::Dialog::Password { browse: Some(4), .. }));
+    a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
+    a.session.driver.round.queue.push_back((both[1], false));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let listing = &a.session.public_folders[&both[0]];
+    assert!(!listing.asked && listing.failed, "the deferred question's browse was left pending: {listing:?}");
+}
+
+/// A sync password question on its own is enough to stop: without another turn in line, Stop still
+/// fails the listing the question was opened for (#1270 review).
+#[test]
+fn stop_fails_the_listing_behind_a_standalone_sync_password_question() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    a.services.secrets = Some(std::sync::Arc::new(Kept::default()));
+    assert_eq!(a.start_sync(&serde_json::json!({"account": both[0]})).unwrap()["pending"], "secrets");
+    crate::secret_read_tests::settle(&mut a);
+    assert!(a.sync_rx.is_none() && a.session.driver.round.queue.is_empty(), "no other run or turn to stop");
+    assert!(matches!(&a.dialog, Some(crate::dialogs::Dialog::Password { account, browse: Some(4), .. }) if *account == both[0]));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let listing = &a.session.public_folders[&both[0]];
+    assert!(!listing.asked && listing.failed, "the standalone question's browse was left pending: {listing:?}");
+    assert!(a.session.public_folders[&both[1]].asked, "another account's listing is not this question's");
+}
+
+/// A Stop that only drops waiting work must not erase the per-run bookkeeping of a Graph run
+/// without a piece stream (#3543).
+#[test]
+fn stop_without_a_run_keeps_run_had_for_a_graph_run_without_pieces() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    let account = both[0];
+    a.graph_rx = Some((account, false, false, a.session.openings(), std::sync::mpsc::channel().1));
+    a.sync_after_secrets.push(serde_json::json!({}));
+    a.session.driver.round.run_had.insert(account, std::iter::once("message@example.org".to_string()).collect());
+    assert!(!a.stoppable_run() && a.stoppable(), "only waiting work is stoppable");
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    assert!(a.session.driver.round.run_had.contains_key(&account), "a run that was not stopped lost its bookkeeping");
+}
+
+/// A password dialog opened by name is not evidence of somebody's Send/Receive. Stop of another
+/// account's turn must not fail this account's listing.
+#[test]
+fn a_named_password_dialog_does_not_stop_another_listing() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    a.session.driver.round.queue.push_back((both[1], false));
+    a.execute("ui.dialog", serde_json::json!({"name": "password", "account": both[0]})).unwrap();
+    assert!(matches!(&a.dialog, Some(crate::dialogs::Dialog::Password { browse: None, .. })));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let first = &a.session.public_folders[&both[0]];
+    assert!(first.asked && !first.failed, "an unrelated named dialog stopped the listing: {first:?}");
+    let second = &a.session.public_folders[&both[1]];
+    assert!(!second.asked && second.failed, "the queued turn still stops: {second:?}");
+}
+
+/// A retry after a refusal keeps the provenance of the run that was refused. A newer listing asked
+/// for meanwhile belongs to a later run, not to this password question, and Stop of another account
+/// must not fail it (#1270 review).
+#[test]
+fn a_delayed_retry_does_not_capture_a_newer_browse() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    let [first, second] = both;
+    a.passwords.insert(first, "turned down".into());
+    let signer = a.signer(a.ews_credential_account(first));
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.sync_password = Some("turned down".into());
+    a.sync_signer = signer;
+    a.sync_rx = Some(crate::MailRun::Ews { account: first, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    a.sync_run = Some((first, None, false, false));
+    // Another question is open, so the refusal's password question waits for it to close.
+    a.dialog = crate::dialogs::Dialog::open("account", &a, &serde_json::json!({}));
+    assert!(a.dialog.is_some());
+    tx.send(last_piece(&a, first, true)).unwrap();
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+    assert!(a.sync_rx.is_none() && a.ews_ask_again == Some((first, Some(4))), "the retry is waiting for the open question");
+    // Ask for a different browse before the delayed question is allowed to open.
+    a.session.run("publicFolders.list", &serde_json::json!({"account": first})).unwrap();
+    let newer = a.session.public_folders[&first].browse_token;
+    assert_ne!(newer, 4, "the new ask has its own number");
+    a.dialog = None;
+    assert!(a.ask_ews_again(), "the delayed password question opens");
+    assert!(matches!(&a.dialog, Some(crate::dialogs::Dialog::Password { account, browse: Some(4), .. }) if *account == first));
+    a.session.driver.round.queue.push_back((second, false));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let listing = &a.session.public_folders[&first];
+    assert!(listing.asked && !listing.failed, "Stop of another account failed the newer browse: {listing:?}");
+    let other = &a.session.public_folders[&second];
+    assert!(!other.asked && other.failed, "the queued turn of the other account still stops: {other:?}");
+}
+
+/// The immediate retry of a refusal has the same provenance rule: a listing asked for while that
+/// run was under way belongs to the next run, not to this password question.
+#[test]
+fn an_immediate_retry_does_not_capture_a_newer_browse() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    let [first, second] = both;
+    a.passwords.insert(first, "turned down".into());
+    let signer = a.signer(a.ews_credential_account(first));
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.sync_password = Some("turned down".into());
+    a.sync_signer = signer;
+    a.sync_rx = Some(crate::MailRun::Ews { account: first, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    a.sync_run = Some((first, None, false, false));
+    a.session.public_folders.insert(first, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 9, ..Default::default() });
+    tx.send(last_piece(&a, first, true)).unwrap();
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+    assert!(a.sync_rx.is_none(), "the refused run is over");
+    assert!(matches!(&a.dialog, Some(crate::dialogs::Dialog::Password { account, browse: Some(4), .. }) if *account == first));
+    a.session.driver.round.queue.push_back((second, false));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let listing = &a.session.public_folders[&first];
+    assert!(listing.asked && !listing.failed, "Stop of another account failed the newer browse: {listing:?}");
+    let other = &a.session.public_folders[&second];
+    assert!(!other.asked && other.failed, "the queued turn of the other account still stops: {other:?}");
+}
+
+/// A newer browse of the same account is not the older question's to stop.
+#[test]
+fn a_stale_sync_password_question_does_not_stop_a_newer_browse() {
+    let (mut a, both, _started) = two_that_need_the_store();
+    let dialog = crate::dialogs::Dialog::password_for_sync(&a, both[0], false, false, false);
+    a.session.public_folders.insert(both[0], mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 9, ..Default::default() });
+    a.dialog = Some(dialog);
+    a.session.driver.round.queue.push_back((both[1], false));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let listing = &a.session.public_folders[&both[0]];
+    assert!(listing.asked && !listing.failed, "the older question stopped a newer browse: {listing:?}");
 }
 
 /// A quiet run reads the listing while the owner's Send/Receive of the account waits for the store: a
@@ -541,6 +1115,20 @@ fn a_same_file_reload_keeps_the_line_in_order() {
     a.session.replace_mailbox(mailbox, path);
     a.drop_secrets_if_replaced();
     assert_eq!(a.session.driver.round.round(), vec![first, second], "the line is A, then B");
+}
+
+#[test]
+fn stop_leaves_an_active_browse_beside_its_queued_duplicate() {
+    let (mut a, account) = app_with_asked_browse(4);
+    let (_tx, rx) = std::sync::mpsc::channel();
+    a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    a.sync_run = Some((account, None, false, false));
+    a.session.driver.round.queue.push_back((account, false));
+    assert!(a.public_listing_reading(account));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let listing = &a.session.public_folders[&account];
+    assert!(listing.asked && !listing.failed, "Stop failed the active browse because of its queued duplicate: {listing:?}");
+    assert!(a.session.driver.round.queue.is_empty(), "the queued duplicate is still dropped");
 }
 
 /// What the dialog's "reading" means: the browse the listing waits for now. A run that still
@@ -692,11 +1280,14 @@ fn a_reload_displacing_a_run_puts_it_back_as_it_was_asked_for() {
 
         let mut a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
         a.autosave = false;
+        a.session.path = Some("mailbox.mailcraft".into());
         a.session.public_folders.insert(9, mailcraft_engine::cmd::public_folders::Listing { asked: true, ..Default::default() });
         let (tx, rx) = std::sync::mpsc::channel();
-        let mut run = crate::ews_push_lane::ExtraRun::for_test(9, a.session.openings() + 1, Some(0), rx);
+        let mut run = crate::ews_push_lane::ExtraRun::for_test(9, a.session.openings(), Some(0), rx);
         run.quiet = quiet;
         a.ews_extra.push(run);
+        let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+        a.session.replace_mailbox(mailbox, path);
         tx.send(mailcraft_model::sync::EwsMailResult::default()).unwrap();
         a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
         assert_eq!(a.session.driver.round.queue.front(), Some(&(9, quiet)), "beside run, quiet {quiet}");
@@ -833,7 +1424,7 @@ fn a_stop_stands_though_changes_are_waiting() {
 /// (#1270 review).
 #[test]
 fn a_reload_asks_the_failed_browse_of_a_called_off_run_again() {
-    for beside in [false, true] {
+    for (disconnect, beside) in [(false, false), (false, true), (true, false), (true, true)] {
         let (mut a, account) = app_with_asked_browse(4);
         let (tx, rx) = std::sync::mpsc::channel();
         if beside {
@@ -859,15 +1450,40 @@ fn a_reload_asks_the_failed_browse_of_a_called_off_run_again() {
             a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
         }
         let listing = a.session.public_folders.get(&account).expect("the listing stands");
-        assert!(listing.failed && !listing.asked, "beside {beside}: the piece failed it: {listing:?}");
+        assert!(listing.failed && !listing.asked, "disconnect {disconnect}, beside {beside}: the piece failed it: {listing:?}");
+        if disconnect {
+            drop(tx);
+            if beside {
+                a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            } else {
+                a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            }
+        }
         let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
         a.session.replace_mailbox(mailbox, path);
         a.drop_secrets_if_replaced();
         let listing = a.session.public_folders.get(&account).expect("the listing is kept");
-        assert!(listing.asked && !listing.failed, "beside {beside}: asked again by the reload: {listing:?}");
-        assert_ne!(listing.browse_token, 4, "beside {beside}: under a number of its own");
-        assert_eq!(a.session.driver.round.round(), vec![account], "beside {beside}: the account is first in line");
+        assert!(listing.asked && !listing.failed, "disconnect {disconnect}, beside {beside}: asked again by the reload: {listing:?}");
+        assert_ne!(listing.browse_token, 4, "disconnect {disconnect}, beside {beside}: under a number of its own");
+        assert_eq!(a.session.driver.round.round(), vec![account], "disconnect {disconnect}, beside {beside}: the account is first in line");
+    }
+}
+
+/// A called-off run goes back after a disconnect even when there is no browse left to recover;
+/// a successful settled browse does not suppress that run recovery either.
+#[test]
+fn a_disconnected_called_off_run_goes_back_without_browse_recovery() {
+    for settled in [None, Some(4)] {
+        let (mut a, account) = app_with_asked_browse(4);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), None, rx);
+        run.called_off = true;
+        run.settled_browse = settled;
+        run.quiet = true;
+        a.ews_extra.push(run);
         drop(tx);
+        a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        assert_eq!(a.session.driver.round.queue.front(), Some(&(account, true)), "settled {settled:?}");
     }
 }
 
