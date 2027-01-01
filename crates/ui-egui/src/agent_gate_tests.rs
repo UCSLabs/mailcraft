@@ -61,8 +61,11 @@ fn told_it_was_sent(rx: &Receiver<Value>) -> bool {
     let said = rx.try_recv().expect("an answer");
     assert_eq!(said["ok"], false, "{said}");
     let error = said["error"].as_str().unwrap();
-    assert_ne!(error.contains("don't send it again"), error.contains("nothing was done"), "{error}");
-    error.contains("don't send it again")
+    let sent = error.contains("don't send it again");
+    assert_ne!(sent, error.contains("nothing was done"), "{error}");
+    // (A `reason` would say that nobody knows, or that it was not carried out, #3298.)
+    assert!(!sent || said["reason"].is_null(), "{said}");
+    sent
 }
 
 fn sent(a: &MailApp) -> usize {
@@ -74,11 +77,12 @@ fn sent(a: &MailApp) -> usize {
 /// question ends, the agent isn't told that nothing was done.
 #[test]
 fn an_agent_is_told_that_its_message_was_sent_while_the_owner_was_asked() {
-    let ends: [(&str, fn(&mut MailApp)); 4] = [
+    let ends: [(&str, fn(&mut MailApp)); 5] = [
         ("yes", |a| answer(a, true)),
         ("no", |a| answer(a, false)),
         ("nobody answers", |a| expire(a, crate::now_ms() + WAIT_MS + 1.0)),
         ("another mailbox", forget),
+        ("MailCraft closes", MailApp::answer_before_leaving),
     ];
     for command in ["compose.send", "compose.sendLater"] {
         for own in ["compose.send", "compose.sendLater"] {
@@ -121,6 +125,19 @@ fn a_second_agent_is_told_that_the_first_one_sent_the_message() {
     answer(&mut a, true);
     assert!(told_it_was_sent(&second));
     assert_eq!(sent(&a), 1);
+}
+
+/// Taken back out of the Outbox meanwhile, the message is somebody's to correct and send: told that
+/// nothing was done, the agent would send one beside it.
+#[test]
+fn a_message_taken_back_out_of_the_outbox_isnt_the_agents_to_send_again() {
+    let (mut a, message) = writing();
+    let rx = asked(&mut a, "compose.send", json!({"compose": message}));
+    let queued = a.run("compose.sendLater", json!({"compose": message, "at": NOW + 86_400})).unwrap()["id"].clone();
+    a.run("mail.cancelSend", json!({"id": queued})).unwrap();
+    assert_eq!(sent(&a), 0);
+    answer(&mut a, false);
+    assert!(told_it_was_sent(&rx));
 }
 
 /// Nothing is said of a message that wasn't sent: another one was, the owner's Send was refused, the
