@@ -272,7 +272,7 @@ pub fn waiting_to_go_looked(s: &crate::Session, account: Id) -> usize {
 }
 
 /// How many messages in `account`'s Outbox go with its next run.
-pub(crate) fn outbox_goes(s: &crate::Session, account: Id) -> usize {
+pub fn outbox_goes(s: &crate::Session, account: Id) -> usize {
     if s.shared_send_waits(account) { 0 } else { outbox(s, account).count() }
 }
 

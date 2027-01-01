@@ -172,12 +172,9 @@ impl MailApp {
         self.note_said_problems(account, vec![said], true);
     }
 
-    /// A Send/Receive of the JMAP account `account`; `p` may carry the password the owner has
-    /// just typed. Asks for it the first time, unless the host holds the credential.
-    pub(crate) fn start_jmap_mail(&mut self, account: Id, quiet: bool, p: &Value) -> Result<Value, String> {
-        if let Some(typed) = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty()) {
-            self.passwords.insert(account, typed.into());
-        }
+    /// A Send/Receive of the JMAP account `account`. Asks for its password the first time, unless
+    /// the host holds the credential.
+    pub(crate) fn start_jmap_mail(&mut self, account: Id, quiet: bool) -> Result<Value, String> {
         // The owner asked: a credential turned down before is tried again.
         if !quiet {
             self.jmap_refused.remove(&account);
@@ -238,7 +235,7 @@ impl MailApp {
         let Some(account) = self.jmap_send_asks.iter().next().copied() else { return false };
         self.jmap_send_asks.remove(&account);
         let waits = mailcraft_engine::cmd::graph_send::waiting(&self.session, account) > 0;
-        waits && !self.can_send_jmap_quietly(account) && self.start_sync(&json!({"account": account})).is_ok()
+        waits && !self.can_send_jmap_quietly(account) && self.start_sync(&json!({"account": account, "orWait": true})).is_ok()
     }
 
     /// Take in what the JMAP run under way has brought so far, a few pieces a frame (each one

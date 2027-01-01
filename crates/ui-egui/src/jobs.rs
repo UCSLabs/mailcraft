@@ -156,7 +156,9 @@ impl MailApp {
         self.graph_signer = None;
         self.put_so_far(Default::default());
         self.imap_one_at_a_time.clear();
+        self.imap_alone.clear();
         self.imap_renewed.clear();
+        self.graph_signed_in.clear();
         self.graph_problems.clear();
         self.session.driver.round.queue.clear();
         self.session.driver.round.inbox_queue.clear();

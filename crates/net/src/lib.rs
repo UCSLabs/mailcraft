@@ -294,6 +294,17 @@ mod native {
             }
         }
 
+        /// Whether the server itself said no, as it greeted us or to the sign-in: not when it
+        /// couldn't be reached, nor when the connection broke, also while the sign-in was under way.
+        pub(crate) fn is_servers_no(&self) -> bool {
+            use mailcraft_proto::ProtoError as P;
+            match self {
+                NetError::Proto(P::Rejected(_) | P::Auth(_)) => true,
+                NetError::Proto(P::NotSignedIn(why) | P::SignInBusy(why)) => why.server_answer().is_some(),
+                _ => false,
+            }
+        }
+
         /// Whether the mail server refused a token because it doesn't cover mail
         /// ([`mailcraft_proto::ProtoError::is_scope_missing`]): a renewed token won't either, so
         /// it isn't renewed for it; the owner signs in again (#1844 review).

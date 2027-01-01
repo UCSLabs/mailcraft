@@ -261,6 +261,17 @@ impl SyncProgress {
         }
     }
 
+    /// The account is put in line, for the first time or again: it waits its turn, and goes on from
+    /// what its part of the run has come to. One that isn't in the run under way joins it.
+    pub fn wait(&mut self, account: Id) {
+        if let Some(row) = self.accounts.iter_mut().find(|r| r.account == account) {
+            (row.state, row.phase, row.folder) = (RunState::Waiting, None, String::new());
+            (row.done, row.total, row.folder_number, row.folders) = (0, 0, 0, 0);
+        } else if self.running() {
+            self.accounts.push(AccountRun { account, ..Default::default() });
+        }
+    }
+
     /// Leave an account that is still waiting its turn out of the run: it won't be started (it
     /// needs the owner, or couldn't start). Whether it was waiting.
     pub fn leave_out(&mut self, account: Id) -> bool {

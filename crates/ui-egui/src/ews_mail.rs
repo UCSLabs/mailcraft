@@ -301,9 +301,8 @@ impl MailApp {
         }
     }
 
-    /// A Send/Receive of the Exchange server account `account`; `p` may carry the password the owner
-    /// has just typed, `inboxPass` asks for the Inbox alone and `light` for the Inbox and the
-    /// folder on screen ([`crate::ews_folder_look`]: quiet, with no row in Send/Receive Progress and
+    /// A Send/Receive of the Exchange server account `account`; in `p`, `inboxPass` asks for the
+    /// Inbox alone and `light` for the Inbox and the folder on screen ([`crate::ews_folder_look`]: quiet, with no row in Send/Receive Progress and
     /// nothing in the status line). Asks for the password the first time.
     pub(crate) fn start_ews_mail(&mut self, account: Id, quiet: bool, p: &Value) -> Result<Value, String> {
         // What was done to it is going up beside another run: never two runs for one account at once.
@@ -312,14 +311,6 @@ impl MailApp {
         }
         // (An online archive signs in as its owner, #1818: the password asked for is the owner's.)
         let holder = self.ews_credential_account(account);
-        if let Some(typed) = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty()) {
-            self.passwords.insert(holder, typed.into());
-            // The password dialog that a read of an online archive asks with is its owner's, and
-            // runs the owner's Send/Receive: the archives it holds are read again with it (the
-            // folder on screen once this run is through), not only after another Refresh (#2156
-            // review).
-            self.read_archives_again(holder);
-        }
         // An online archive whose read failed is read again only when the owner asks, never by a
         // round by itself (#1834 review).
         if quiet && self.archive_failed.contains(&account) {
@@ -772,7 +763,7 @@ impl MailApp {
 
     /// A password was typed for `owner`: each online archive it holds whose read failed, or that
     /// was read already, is read again ([`Self::read_archive`]) rather than wait for a Refresh.
-    fn read_archives_again(&mut self, owner: Id) {
+    pub(crate) fn read_archives_again(&mut self, owner: Id) {
         let held: Vec<Id> = self
             .session
             .mailbox

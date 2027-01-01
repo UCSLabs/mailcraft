@@ -259,6 +259,7 @@ fn a_connection_too_many_waits_and_is_no_wrong_password() {
         account: second,
         errors: vec![said.clone()],
         auth_refused: Some(false),
+        answered_no: true,
         sign_in_unclear: Some(SignInNo { said: said.clone(), ask: true }),
         ..Default::default()
     });
@@ -591,4 +592,286 @@ fn a_run_stopped_while_its_marks_are_written_stays_stopped() {
         let outbox = a.session.mailbox.folder_of_kind(sends, FolderKind::Outbox).unwrap();
         assert_eq!(a.session.mailbox.message(message).map(|m| (m.folder, m.held.is_empty())), Some((outbox, true)));
     }
+}
+
+/// The password box can open while other accounts are still being read: the password is kept, and
+/// the account goes with it, at once or in its turn.
+#[test]
+fn a_password_typed_while_others_are_read_is_kept_and_the_account_goes_with_it() {
+    let (mut a, host) = app();
+    let ids: Vec<Id> = ["ada", "bo", "cy"].iter().map(|name| account(&mut a, name, &format!("imap.{name}.example"))).collect();
+    a.passwords.remove(&ids[1]);
+    round(&mut a);
+    host.say(over(ids[0]));
+    frames(&mut a);
+    assert!(a.dialog.is_some() && beside(&a) == [ids[2]], "asked in its turn, the third still being read");
+    a.dialog = None;
+    a.execute("ui.sync", json!({"account": ids[1], "password": "typed"})).unwrap();
+    frames(&mut a);
+    assert_eq!(host.accounts(), [ids[0], ids[2], ids[1]]);
+    assert_eq!(&*host.asked.lock().unwrap()[2].password, "typed");
+}
+
+#[test]
+fn an_account_whose_password_was_typed_waits_in_line_for_a_run_in_the_first_place() {
+    let (mut a, host) = app();
+    let first = account(&mut a, "ada", "imap.ada.example");
+    round(&mut a);
+    let second = account(&mut a, "bo", "imap.bo.example");
+    a.passwords.remove(&second);
+    // (A Send/Receive alone is told that one is running, as before.)
+    assert!(a.execute("ui.sync", json!({"account": second})).is_err());
+    // In line already, as an account of a round that started by itself.
+    a.session.driver.round.queue.push_back((second, true));
+    a.execute("ui.sync", json!({"account": second, "password": "typed"})).unwrap();
+    assert_eq!(a.session.driver.round.queue, [(second, false)], "the owner's now, and the account alone is in the line");
+    frames(&mut a);
+    assert_eq!(host.accounts(), [first, second]);
+    assert_eq!(&*host.asked.lock().unwrap()[1].password, "typed");
+}
+
+/// What waits in line is the account, not what was typed for it: one removed meanwhile never goes,
+/// and one whose server was changed is asked for its password again.
+#[test]
+fn an_account_changed_or_removed_while_it_waits_is_not_started_with_what_it_had() {
+    for removed in [false, true] {
+        let (mut a, host) = app();
+        let first = account(&mut a, "ada", "imap.example.org");
+        let second = account(&mut a, "bo", "imap.example.org");
+        a.session.mailbox.account_mut(second).unwrap().username = "ada@example.org".into();
+        a.execute("ui.sync", json!({"account": first})).unwrap();
+        a.execute("ui.sync", json!({"account": second, "password": "typed"})).unwrap();
+        assert!(a.session.driver.round.is_queued(second), "removed: {removed}");
+        if removed {
+            a.execute("account.remove", json!({"id": second})).unwrap();
+        } else {
+            a.execute("account.edit", json!({"id": second, "incoming": {"host": "imap.elsewhere.example"}})).unwrap();
+        }
+        host.say(over(first));
+        frames(&mut a);
+        assert_eq!(host.accounts(), [first], "removed: {removed}");
+        assert_eq!(a.dialog.is_some(), !removed, "asked for the new server's");
+    }
+}
+
+#[test]
+fn stop_stops_an_account_that_waits_after_its_password_was_typed() {
+    let (mut a, host) = app();
+    let first = account(&mut a, "ada", "imap.example.org");
+    round(&mut a);
+    let second = account(&mut a, "bo", "imap.example.org");
+    a.session.mailbox.account_mut(second).unwrap().username = "ada@example.org".into();
+    a.execute("ui.sync", json!({"account": second, "password": "typed"})).unwrap();
+    a.execute("ui.cancelSync", json!({})).unwrap();
+    host.say(SyncResult { stopped: true, ..over(first) });
+    frames(&mut a);
+    assert_eq!(host.accounts(), [first]);
+    assert!(!a.syncing());
+}
+
+type GraphJobs = Arc<Mutex<Vec<(Id, mpsc::Sender<crate::GraphResult>)>>>;
+
+/// A Microsoft account kept in step through Graph, a mailbox shared with it, and what their host
+/// was asked for.
+fn microsoft(a: &mut MailApp) -> (Id, Id, GraphJobs) {
+    let owner = a.execute("account.add", json!({"email": "noor@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    a.tokens.insert(owner, tokens("noor@example.org", "own", 3_600));
+    let shared = a.execute("account.addSharedMailbox", json!({"account": owner, "address": "support@example.org"})).unwrap()["id"].as_u64().unwrap();
+    let jobs = GraphJobs::default();
+    let kept = jobs.clone();
+    a.services.graph = Some(Box::new(move |request: crate::GraphRequest| {
+        let (tx, rx) = mpsc::channel();
+        kept.lock().unwrap().push((request.account.id, tx));
+        rx
+    }));
+    (owner, shared, jobs)
+}
+
+fn asked_for(jobs: &GraphJobs) -> Vec<Id> {
+    jobs.lock().unwrap().iter().map(|(account, _)| *account).collect()
+}
+
+/// The owner signed in with Microsoft for the calendar and contacts.
+fn connects(a: &mut MailApp, host: &Host, owner: Id) {
+    let oauth = a.session.mailbox.account(owner).unwrap().oauth.clone().unwrap_or_default();
+    a.begin_sign_in(owner, oauth, "noor@example.org", String::new(), false, true).unwrap();
+    let (_, answer) = host.sign_ins.lock().unwrap().pop().unwrap();
+    answer.send(Ok(tokens("noor@example.org", "connected", 3_600))).unwrap();
+    a.poll_sign_in();
+}
+
+/// What the owner allowed, or added, starts a run that nobody would ask for again: it goes in the
+/// first place while others are still read beside it, and is not turned away as one too many.
+#[test]
+fn what_the_owner_allowed_or_added_goes_while_others_are_read() {
+    type Act = fn(&mut MailApp, &Host, Id, Id);
+    let acts: [(&str, bool, Act); 4] = [
+        ("a shared mailbox added", true, |a, _, _, shared| a.begin_shared_check(shared).unwrap()),
+        ("shared mailboxes allowed", true, |a, _, owner, shared| assert_eq!(a.shared_sync_allowed(owner, Some(shared)), None)),
+        ("sending allowed", false, |a, _, owner, _| {
+            a.smtp_send_waits.insert(owner);
+            assert_eq!(a.smtp_send_answered(owner, true), None);
+        }),
+        ("calendar connected", false, |a, host, owner, _| connects(a, host, owner)),
+    ];
+    for (what, of_shared, act) in acts {
+        for first_free in [true, false] {
+            let (mut a, host) = app();
+            let (first, second) = (account(&mut a, "ada", "imap.ada.example"), account(&mut a, "bo", "imap.bo.example"));
+            round(&mut a);
+            let (owner, shared, jobs) = microsoft(&mut a);
+            if first_free {
+                host.say(over(first));
+                a.poll_sync();
+            }
+            assert_eq!((beside(&a), a.sync_rx.is_none()), (vec![second], first_free));
+            act(&mut a, &host, owner, shared);
+            if !first_free {
+                assert!(asked_for(&jobs).is_empty(), "{what}");
+                host.say(over(first));
+                frames(&mut a);
+                a.shared_check_tick();
+            }
+            let expected = if of_shared { shared } else { owner };
+            assert_eq!(asked_for(&jobs), [expected], "{what}, the first place free: {first_free}");
+            assert!(a.session.mailbox.account(shared).is_some(), "{what}");
+            // (Turned down now, its run sends nobody to Microsoft's page again.)
+            assert_eq!(a.graph_after_sign_in == Some(owner), what == "calendar connected", "{what}");
+            // (So does the first, called off for a mailbox being added.)
+            assert!(beside(&a).contains(&second), "{what}: the other goes on");
+        }
+    }
+}
+
+/// A run beside the others waits for its marks to be written: the mailbox being added waits for that
+/// moment too, and is not taken off again.
+#[test]
+fn a_shared_mailbox_added_while_marks_are_written_waits_for_them() {
+    let (mut a, host) = app();
+    let (first, second) = (account(&mut a, "ada", "imap.ada.example"), account(&mut a, "bo", "imap.bo.example"));
+    let (_, shared, jobs) = microsoft(&mut a);
+    a.services.saver = Some(Box::new(Saver::default()));
+    a.session.path = Some(std::path::PathBuf::from("kept.mailcraft"));
+    a.autosave = true;
+    a.execute("mail.new", json!({"account": second, "to": "zoe@example.org", "subject": "Re: Plan"})).unwrap();
+    a.execute("compose.send", json!({})).unwrap();
+    a.execute("ui.sync", json!({"account": first})).unwrap();
+    a.session.driver.round.queue.push_back((second, false));
+    a.auto_sync();
+    host.say(over(first));
+    a.poll_sync();
+    assert!(a.send_gate.is_some() && a.sync_rx.is_none());
+    a.begin_shared_check(shared).unwrap();
+    assert!(a.session.mailbox.account(shared).is_some() && asked_for(&jobs).is_empty());
+    let failed = a.collect_saves();
+    a.send_gate_tick(failed.as_deref());
+    a.shared_check_tick();
+    assert_eq!(asked_for(&jobs), [shared]);
+}
+
+/// Send pressed in a JMAP account whose password isn't at hand: it is asked for while others are
+/// read too, for it is asked once.
+#[test]
+fn a_jmap_accounts_password_is_asked_for_while_others_are_read() {
+    let (mut a, host) = app();
+    let first = account(&mut a, "ada", "imap.ada.example");
+    account(&mut a, "bo", "imap.bo.example");
+    round(&mut a);
+    host.say(over(first));
+    a.poll_sync();
+    a.services.jmap = Some(Box::new(|_| mpsc::channel().1));
+    let jmap = json!({"email": "di@example.org", "kind": "jmap", "jmap": {"session": "https://jmap.example.org/jmap/session"}});
+    let jmap = a.execute("account.add", jmap).unwrap()["id"].as_u64().unwrap();
+    a.execute("mail.new", json!({"account": jmap, "to": "zoe@example.org", "subject": "Re: Plan"})).unwrap();
+    a.execute("compose.send", json!({})).unwrap();
+    a.jmap_send_asks.insert(jmap);
+    assert!(a.ask_for_jmap_send());
+    assert!(a.dialog.is_some());
+}
+
+/// The run couldn't reach its server: no answer of the server's.
+fn out_of_reach(host: &Host, account: Id) {
+    host.say(piece(account, SyncStage::Connecting));
+    let errors = vec!["Couldn't check for new mail: can't find imap.example.org".to_string()];
+    host.say(SyncResult { account, errors, auth_refused: Some(false), ..Default::default() });
+}
+
+/// A laptop that wakes without its network: nobody's server said that it takes one account at a
+/// time, so they go side by side again once it is back.
+#[test]
+fn a_network_that_is_away_doesnt_make_a_servers_accounts_go_one_after_another() {
+    let (mut a, host) = app();
+    let ids: Vec<Id> = ["ada", "bo", "cy"].iter().map(|name| account(&mut a, name, "imap.example.org")).collect();
+    round(&mut a);
+    assert_eq!(host.accounts(), ids);
+    let mut answered = 0;
+    while answered < host.accounts().len() {
+        out_of_reach(&host, host.accounts()[answered]);
+        answered += 1;
+        frames(&mut a);
+        assert!(answered <= 2 * ids.len(), "each is tried once more, alone, and no more: {:?}", host.accounts());
+    }
+    assert!(!a.syncing() && a.session.driver.round.queue.is_empty());
+    for id in &ids {
+        assert_eq!(a.account_problem_lines(*id).len(), 1, "told of each, once");
+    }
+    let before = host.accounts().len();
+    round(&mut a);
+    assert_eq!(host.accounts()[before..], ids, "together again");
+}
+
+/// An account put back in line waits its turn, and Send/Receive Progress says so: Skip leaves it
+/// out, and Stop stops it.
+#[test]
+fn an_account_put_back_in_line_can_be_skipped_and_stopped() {
+    use mailcraft_engine::cmd::sync_progress::RunState;
+    for skip in [false, true] {
+        let (mut a, host) = app();
+        let (first, second) = (account(&mut a, "ada", "imap.example.org"), account(&mut a, "bo", "imap.example.org"));
+        round(&mut a);
+        host.say(reading(first));
+        host.say(piece(second, SyncStage::Connecting));
+        host.say(SyncResult { account: second, errors: vec!["The server closed the connection".into()], ..Default::default() });
+        frames(&mut a);
+        let state = |a: &MailApp| a.session.sync_progress.accounts.iter().find(|r| r.account == second).map(|r| r.state);
+        assert_eq!(state(&a), Some(RunState::Waiting), "skip: {skip}");
+        if skip {
+            a.execute("ui.skipSync", json!({"account": second})).unwrap();
+            host.say(over(first));
+        } else {
+            a.execute("ui.cancelSync", json!({})).unwrap();
+            host.say(SyncResult { stopped: true, ..over(first) });
+        }
+        frames(&mut a);
+        assert_eq!(state(&a), Some(if skip { RunState::Skipped } else { RunState::Stopped }));
+        assert_eq!(host.accounts(), [first, second], "skip: {skip}");
+    }
+}
+
+/// With as many whole runs as may go, a message in yet another account waits for one of them to
+/// end, and nothing is made ready for it at every look meanwhile.
+#[test]
+fn a_message_that_has_to_wait_for_a_run_to_end_isnt_made_ready_again_and_again() {
+    let (mut a, host) = app();
+    let ids: Vec<Id> = ["ada", "bo", "cy"].iter().map(|name| account(&mut a, name, &format!("imap.{name}.example"))).collect();
+    round(&mut a);
+    let fourth = account(&mut a, "di", "imap.di.example");
+    // (Its password is where the system remembers it: a run made ready takes it from there.)
+    let password = a.passwords.remove(&fourth).unwrap();
+    let key = MailApp::secret_key("password", a.session.mailbox.account(fourth).unwrap());
+    a.ui.remember_sign_in = true;
+    a.secret_cache.insert(key, password);
+    a.execute("mail.new", json!({"account": fourth, "to": "zoe@example.org", "subject": "Re: Plan"})).unwrap();
+    a.execute("compose.send", json!({})).unwrap();
+    for _ in 0..3 {
+        a.ews_push_checked = 0.0;
+        a.auto_sync();
+        assert!(!a.passwords.contains_key(&fourth), "nothing is made ready");
+    }
+    host.say(over(ids[1]));
+    a.poll_sync();
+    a.ews_push_checked = 0.0;
+    a.auto_sync();
+    assert_eq!(host.accounts(), [ids[0], ids[1], ids[2], fourth]);
+    assert_eq!(host.asked.lock().unwrap()[3].outbox.len(), 1);
 }

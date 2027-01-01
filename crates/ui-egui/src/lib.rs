@@ -2659,6 +2659,8 @@ pub struct MailApp {
     /// The account whose Graph mail run follows a sign-in for it that just went through: when
     /// that run is refused too, the owner is told rather than sent to Microsoft's page again (#124).
     graph_after_sign_in: Option<Id>,
+    /// The accounts in line for such a run.
+    graph_signed_in: std::collections::HashSet<Id>,
     /// Messages of Microsoft accounts being fetched whole ([`graph_fetch`]).
     pub(crate) fetching: graph_fetch::Fetching,
     /// Pages of a search on the server being asked for ([`server_search`]).
@@ -2846,6 +2848,9 @@ pub struct MailApp {
     /// The server, and the user name there, that each IMAP account's last run went with: what it is
     /// at while it is under way, whatever the account has been changed to since.
     imap_went_to: std::collections::HashMap<Id, (Option<String>, String)>,
+    /// The accounts whose run came to nothing while another was at its server, which answered
+    /// nothing: each goes again with no other there.
+    imap_alone: std::collections::HashSet<Id>,
     /// The accounts in line whose access token was renewed, or tried, while others were read.
     imap_renewed: std::collections::HashSet<Id>,
     /// JMAP accounts whose server turned their credential down this session: no round that starts
@@ -3198,6 +3203,7 @@ impl MailApp {
             graph_pieces_taken: 0,
             graph_answered: false,
             graph_after_sign_in: None,
+            graph_signed_in: Default::default(),
             fetching: Default::default(),
             server_searching: Default::default(),
             calendar: Default::default(),
@@ -3271,6 +3277,7 @@ impl MailApp {
             sync_door: Default::default(),
             imap_one_at_a_time: Default::default(),
             imap_went_to: Default::default(),
+            imap_alone: Default::default(),
             imap_renewed: Default::default(),
             jmap_refused: Default::default(),
             ews_refused: Default::default(),
@@ -5927,6 +5934,10 @@ impl MailApp {
     /// Start a Send/Receive for an account (default: the first one with a server). Asks for the
     /// password the first time, or has the owner sign in on the provider's page; the answer is
     /// kept in memory until the app closes, and by the operating system when that is wanted.
+    ///
+    /// A run that can't start now (one is under way, say) is refused, and who asked is told so. One
+    /// that nobody would ask for again waits in line instead: the account's whose password was just
+    /// typed, and with `orWait` one that goes on with what the owner did (a page allowed it).
     fn start_sync(&mut self, p: &Value) -> Result<Value, String> {
         self.drop_secrets_if_replaced();
         // A mailbox from a file: the owner confirms where it connects to first.
@@ -5943,6 +5954,13 @@ impl MailApp {
         if self.offline() {
             return Err(crate::send_receive::said());
         }
+        // The account it is for; of a round of them all, the first.
+        let target = p.get("account").and_then(Value::as_u64).or_else(|| self.server_accounts().first().copied());
+        // (What was typed stays with the account alone, not with a run that waits.)
+        let typed = target.is_some_and(|account| self.keep_typed(account, p)).then(|| without_typed(p));
+        let p = typed.as_ref().unwrap_or(p);
+        let flag = |key: &str| p.get(key).and_then(Value::as_bool) == Some(true);
+        let waits = target.filter(|_| flag("orWait"));
         // A short Graph authorization may be in flight. Report the actual job,
         // rather than describing it as a calendar update. Unrelated mail runs
         // can still proceed; an all-account round waits for the sign-in.
@@ -5951,22 +5969,25 @@ impl MailApp {
                 .and_then(Value::as_u64)
                 .is_none_or(|target| self.session.mailbox.owner_of(target).map_or(target, |owner| owner.id) == renewing)
         }) {
-            return Err(tl!("Renewing the sign-in…").to_string());
+            return self.or_in_line(waits, p, tl!("Renewing the sign-in…").to_string());
         }
         // The Inbox checked by itself gives way to a run (#276), and so does the folder on screen
         // read by itself: the run starts the moment that read has stopped (#2367 review).
         self.give_up_inbox_check();
         if let Some(gave_way) = self.folder_look_gives_way(p) {
-            return gave_way;
+            return gave_way.or_else(|why| self.or_in_line(waits, p, why));
         }
         // (The next account of the round takes its turn while others are still read beside the first
         // place, which is free again, [`MailApp::auto_sync`]; and so does the mail of one whose
-        // Outbox went through Microsoft Graph first.)
-        let in_turn = p.get("account").is_some_and(Value::is_u64)
-            && ["inTurn", "afterGraph"].iter().any(|key| p.get(*key).and_then(Value::as_bool) == Some(true));
+        // Outbox went through Microsoft Graph first, and a run that would wait in line for it.)
+        let in_turn = p.get("account").is_some_and(Value::is_u64) && (waits.is_some() || flag("inTurn") || flag("afterGraph"));
         // (A run that only goes up and waits for its marks to be written holds the one send gate.)
-        if self.run_under_way() || (self.ews_extra_syncing() && !in_turn) || self.send_gate.is_some() {
-            return Err(tl!("Send/Receive is already running").to_string());
+        if self.run_under_way()
+            || (self.ews_extra_syncing() && !in_turn)
+            || self.send_gate.is_some()
+            || waits.is_some_and(|account| self.ews_extra_for(account))
+        {
+            return self.or_in_line(waits, p, tl!("Send/Receive is already running").to_string());
         }
         let cant_connect = || {
             tl!("This build can't connect to mail servers (a browser can't open mail connections). Use the desktop app, or bring mail in with File › Import.")
@@ -5975,7 +5996,7 @@ impl MailApp {
         if !self.services.can_sync() {
             return Err(cant_connect());
         }
-        let quiet = p.get("quiet").and_then(Value::as_bool).unwrap_or(false);
+        let quiet = flag("quiet");
         // Send/Receive the owner asked for is the time to ask the store again (it may have been
         // locked, or refused): the run goes on when it has answered ([`secret_read`]).
         if !quiet && self.hold_for_secrets(p) {
@@ -5983,9 +6004,8 @@ impl MailApp {
         }
         // Never two jobs for one account at once: the calendar's job (a short one, but the
         // wide stretch every quarter of an hour is not) finishes first.
-        let target = p.get("account").and_then(Value::as_u64).or_else(|| self.server_accounts().first().copied());
         if target.is_some_and(|account| self.calendar_job_for(account)) {
-            return Err(tl!("The calendar is being updated already.").to_string());
+            return self.or_in_line(waits, p, tl!("The calendar is being updated already.").to_string());
         }
         // A run starts, the owner's or one by itself: full messages paused by Stop go on.
         self.resume_fetch();
@@ -6035,30 +6055,22 @@ impl MailApp {
         }
         // Nor has one kept in step over JMAP, where the host runs JMAP (M6).
         if self.services.jmap.is_some() && self.session.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap) {
-            return self.start_jmap_mail(account, quiet, p);
+            return self.start_jmap_mail(account, quiet);
         }
         if self.services.sync.is_none() {
             return Err(cant_connect());
         }
         // An account kept in step through Microsoft Graph has no IMAP leg at all (R3).
         if self.session.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Microsoft) {
-            let after_sign_in = p.get("afterSignIn").and_then(Value::as_bool).unwrap_or(false);
+            let after_sign_in = self.graph_signed_in.remove(&account) || flag("afterSignIn");
             let started = self.start_graph_mail(account, quiet);
             self.graph_after_sign_in = (after_sign_in && started.as_ref().is_ok_and(|v| v.get("started").is_some())).then_some(account);
             return started;
         }
-        // What the owner typed is the account's from here on.
-        if let Some(own) = self.session.mailbox.account(account).filter(|a| a.signs_in_with_password()).map(|a| a.outgoing_own_sign_in) {
-            for (typed, outgoing) in [("password", false), ("smtpPassword", true)] {
-                if let Some(pw) = p.get(typed).and_then(Value::as_str).filter(|_| own || !outgoing) {
-                    self.type_password(account, outgoing, pw.into());
-                }
-            }
-        }
         // What was done to it is going up beside another run, or an account with the same user name
         // at the same server is being read: it goes when that is over (#1119).
         if self.ews_extra_for(account) || !self.imap_may_go(account) {
-            self.session.driver.round.put_back(account, quiet);
+            self.put_in_line(account, quiet);
             return Ok(json!({"pending": "turn", "account": account}));
         }
         let mut request = self.session.run_request(account, by).map_err(|e| e.to_string())?;
@@ -6084,8 +6096,7 @@ impl MailApp {
             // (the answer says what it sent, and this runs again for the mail itself). The
             // calendar and contacts are not part of it: they come in a job of their own after
             // the round ([`calendar_sync`]), so that they never hold up the mail (#276).
-            let after_graph = p.get("afterGraph").and_then(Value::as_bool).unwrap_or(false);
-            if !after_graph && self.graph_sends_first(account, &oauth, &address, !refresh.is_empty()) && !request.outbox.is_empty() {
+            if !flag("afterGraph") && self.graph_sends_first(account, &oauth, &address, !refresh.is_empty()) && !request.outbox.is_empty() {
                 let access = self.graph_access_for(account, false);
                 let ask = GraphRequest {
                     account: request.account.clone(),
@@ -6160,6 +6171,54 @@ impl MailApp {
         self.sync_rx = Some(MailRun::Imap { account, opening, rx });
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account}))
+    }
+
+    /// The passwords typed for a Send/Receive of `account` (in `p`, [`Self::start_sync`]'s) are the
+    /// account's from here on, whether its run starts now or waits. Whether there was one.
+    fn keep_typed(&mut self, account: Id, p: &Value) -> bool {
+        // (An online archive signs in as its owner, #1818: the password asked for is the owner's.)
+        let holder = self.ews_credential_account(account);
+        let Some(signs_in) = self.session.mailbox.account(holder).filter(|a| a.signs_in_with_password()) else { return false };
+        // (A script may say that a mail server's is empty; an Exchange or JMAP server's is then asked for.)
+        use mailcraft_model::AccountKind::{Exchange, Jmap};
+        let (own, may_be_empty) = (signs_in.outgoing_own_sign_in, !matches!(signs_in.kind, Exchange | Jmap));
+        let mut kept = false;
+        for (typed, outgoing) in [("password", false), ("smtpPassword", true)] {
+            if let Some(pw) = p.get(typed).and_then(Value::as_str).filter(|pw| (may_be_empty || !pw.is_empty()) && (own || !outgoing)) {
+                self.type_password(holder, outgoing, pw.into());
+                kept = true;
+            }
+        }
+        if kept {
+            // The password dialog that a read of an online archive asks with is its owner's, and
+            // runs the owner's Send/Receive: the archives it holds are read again with it (the
+            // folder on screen once this run is through), not only after another Refresh (#2156
+            // review).
+            self.read_archives_again(holder);
+        }
+        kept
+    }
+
+    /// A Send/Receive asked for with `p` can't start now, for `why`: the account that `waits` is put
+    /// in line, and anyone else is told.
+    fn or_in_line(&mut self, waits: Option<Id>, p: &Value, why: String) -> Result<Value, String> {
+        let Some(account) = waits else { return Err(why) };
+        let flag = |key: &str| p.get(key).and_then(Value::as_bool) == Some(true);
+        if flag("afterSignIn") {
+            self.graph_signed_in.insert(account);
+        }
+        self.put_in_line(account, flag("quiet"));
+        Ok(json!({"pending": "turn", "account": account}))
+    }
+
+    /// Put `account` first in line, as the owner's own when this or what it was in line for already
+    /// is. The line has the account alone: its run goes with what the account is by then.
+    pub(crate) fn put_in_line(&mut self, account: Id, quiet: bool) {
+        let line = &mut self.session.driver.round.queue;
+        let quiet = quiet && line.iter().all(|(whose, quiet)| *whose != account || *quiet);
+        line.retain(|(whose, _)| *whose != account);
+        line.push_front((account, quiet));
+        self.session.sync_progress.wait(account);
     }
 
     /// A Send/Receive of an account kept in step through Microsoft Graph (R3): one Graph job
@@ -6878,9 +6937,10 @@ impl MailApp {
             mb.message(*id).and_then(|m| mb.folder(m.folder)).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Outbox)
         };
         if self.send_gate.is_some() && !skip.iter().any(outbox) {
-            self.session.driver.round.put_back(account, quiet);
+            self.put_in_line(account, quiet);
             return;
         }
+        // (Never in line: what Graph said of the messages (`skip`) is this run's alone.)
         match self.start_sync(&json!({"account": account, "quiet": quiet, "afterGraph": true, "skip": skip})) {
             Err(e) => {
                 self.session.sync_progress.end(account, false);
@@ -7062,7 +7122,7 @@ impl MailApp {
                     let busy = for_favorites && (self.sync_rx.is_some() || self.graph_rx.is_some());
                     if busy {
                         self.session.sync_status.clear();
-                    } else if let Err(e) = self.start_sync(&json!({"account": account, "afterSignIn": true})) {
+                    } else if let Err(e) = self.start_sync(&json!({"account": account, "afterSignIn": true, "orWait": true})) {
                         self.session.sync_status.clear();
                         self.status(e);
                     }
@@ -7093,18 +7153,17 @@ impl MailApp {
             Ok(tokens) => {
                 self.remember("refresh", account, &tokens.refresh);
                 self.tokens.insert(account, tokens);
-                // Others are read meanwhile: it goes beside them, or in its turn (#1119).
-                if self.sync_would_wait() {
-                    self.session.driver.round.put_back(account, !asked_for);
-                    self.session.sync_status = tl!("Sending and receiving…").to_string();
-                    return;
-                }
                 // (A renewal nobody asked for goes on as quietly as it began: no page opens for
                 // the run after it, #1844 review.)
-                if let Err(e) = self.start_sync(&json!({"account": account, "quiet": !asked_for})) {
-                    self.token_retried.remove(&account);
-                    self.session.sync_status.clear();
-                    self.status(e);
+                match self.start_sync(&json!({"account": account, "quiet": !asked_for, "orWait": true})) {
+                    // Others are read meanwhile (#1119).
+                    Ok(answer) if answer["pending"] == "turn" => self.session.sync_status = tl!("Sending and receiving…").to_string(),
+                    Ok(_) => {}
+                    Err(e) => {
+                        self.token_retried.remove(&account);
+                        self.session.sync_status.clear();
+                        self.status(e);
+                    }
                 }
             }
             Err(e) => {
@@ -7337,6 +7396,7 @@ impl MailApp {
         let renewing = self.signing_in.as_ref().map(|s| s.account);
         let beside: Vec<Id> = self.ews_extra.iter().map(|run| run.account).collect();
         self.token_retried.retain(|a| Some(*a) == running || Some(*a) == renewing || beside.contains(a));
+        self.graph_signed_in.clear();
     }
 
     /// Skip: leave an account that waits its turn out of the run under way.
@@ -7353,6 +7413,7 @@ impl MailApp {
         }
         // (A run called off after a renewal that was to go on doesn't now: the next one may renew.)
         self.token_retried.remove(&account);
+        self.graph_signed_in.remove(&account);
         self.session.sync_progress.skip(account);
         Ok(json!({"skipped": account}))
     }
@@ -8830,6 +8891,18 @@ fn owner_input(ctx: &egui::Context) -> bool {
 /// MailCraft's own words, and not too long.
 fn problem_line(said: &mailcraft_i18n::Text) -> String {
     said.in_lang(i18n::current()).chars().take(MAX_PROBLEM).collect()
+}
+
+/// What a Send/Receive was asked for with, without the passwords that came with it: whoever typed
+/// them has answered, so the run waits in line when it can't start ([`MailApp::start_sync`]).
+fn without_typed(p: &Value) -> Value {
+    let mut p = p.clone();
+    if let Some(asked) = p.as_object_mut() {
+        asked.remove("password");
+        asked.remove("smtpPassword");
+        asked.insert("orWait".into(), Value::Bool(true));
+    }
+    p
 }
 
 /// A problem not too long to keep: each value said as it is (a server's reason, a folder's name)

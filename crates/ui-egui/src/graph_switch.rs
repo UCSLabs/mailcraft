@@ -366,7 +366,7 @@ impl MailApp {
         if said.get("switched").and_then(Value::as_bool) != Some(true) {
             // Something waits for the IMAP server: a Send/Receive first, and the switch after it.
             if !self.graph_switch_busy() {
-                self.start_sync(&json!({"account": account}))?;
+                self.start_sync(&json!({"account": account, "orWait": true}))?;
             }
             self.status(fmt(
                 tl!("Sending what is waiting for the server first; then {account} switches to Microsoft Graph."),
@@ -377,7 +377,7 @@ impl MailApp {
         let backup = said.get("backup").and_then(Value::as_str).unwrap_or_default().to_string();
         let left = said.get("leftBehind").and_then(Value::as_u64).unwrap_or(0);
         // The account's first run through Graph: its folders, then its mail, afresh.
-        let started = self.start_sync(&json!({"account": account}));
+        let started = self.start_sync(&json!({"account": account, "orWait": true}));
         self.status(fmt(
             tl!(
                 "{account} now uses Microsoft Graph, and its mail is downloading again. A copy of your mailbox from before the switch is in {backup}."

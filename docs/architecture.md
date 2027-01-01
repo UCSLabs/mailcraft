@@ -271,8 +271,8 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   IMAP runs sign in to one server with one user name. A run beside the first asks nobody anything:
   an account that needs a password or a page waits for its own turn, and the next in line goes. A
   server that lets an IMAP account in nowhere while another's run is there isn't taken at its word:
-  the account goes again when it is alone there, and that server's accounts go one after another
-  until MailCraft is closed. A Microsoft Graph or JMAP run only ever takes the first place, and no
+  the account goes again when it is alone there, and where the server itself said no (not one that
+  wasn't reached), its accounts go one after another until MailCraft is closed. A Microsoft Graph or JMAP run only ever takes the first place, and no
   account of the round is started beside it.
 - **Microsoft Graph beside the mail protocols.** For an account that signs in with Microsoft, the
   host first asks Graph to send the Outbox and, every quarter of an hour, for the calendar and

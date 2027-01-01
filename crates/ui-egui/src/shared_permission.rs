@@ -142,20 +142,11 @@ impl MailApp {
     /// except for a mailbox being added, whose first read is waited for in the dialog (the same
     /// way as when it is added). Says why when it couldn't start.
     fn start_shared_run(&mut self, run: Id) -> Option<String> {
-        let busy = self.sync_rx.is_some() || self.graph_rx.is_some();
-        if self.shared_checking.contains(&run) && (busy || self.signing_in.is_some()) {
+        if self.shared_checking.contains(&run) && self.shared_check_waits(run) {
             self.shared_check_next = Some(run);
             return None;
         }
-        if busy {
-            // (In line, as an account waiting its turn is: it starts when the other has ended.)
-            let queue = &mut self.session.driver.round.queue;
-            if !queue.iter().any(|(account, _)| *account == run) {
-                queue.push_back((run, false));
-            }
-            return None;
-        }
-        self.start_sync(&json!({"account": run})).err()
+        self.start_sync(&json!({"account": run, "orWait": true})).err()
     }
 
     /// The page came back without the shared mailboxes' and calendars' permissions: the account

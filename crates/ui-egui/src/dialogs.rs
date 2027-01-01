@@ -3428,8 +3428,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             });
             close |= !open;
             if submit {
+                // (The box goes: its run waits in line while another is under way.)
                 let params = if password.is_empty() {
-                    json!({"account": account})
+                    json!({"account": account, "orWait": true})
                 } else if *outgoing {
                     json!({"account": account, "smtpPassword": password.as_str()})
                 } else {

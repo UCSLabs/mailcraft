@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mailcraft_engine::cmd::ews_mail::apply_ews_mail;
-use mailcraft_engine::sync_driver::{SignInFor, Waiting};
+use mailcraft_engine::sync_driver::{SignInFor, Waiting, outbox_goes};
 use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, SyncPhase, SyncResult};
 use mailcraft_model::{AccountKind, Id};
 use serde_json::json;
@@ -380,6 +380,11 @@ impl MailApp {
     /// waits to go, when [`MailApp::imap_beside`] says it can go now. As the round's own run
     /// ([`MailApp::start_sync`]), but that nothing is asked.
     fn start_imap_beside(&mut self, account: Id, quiet: bool, push: bool) -> ExtraStart {
+        // (A run for a message to send is a whole one. Looked at before its request is made, which
+        // would be made again at every look until one of those under way ends.)
+        if push && self.whole_beside() >= MOST_FULL && outbox_goes(&self.session, account) > 0 && self.session.may_sign_in(account, SignInFor::Send) {
+            return ExtraStart::GateShut;
+        }
         let by = if quiet { self.session.quiet_run(account) } else { Some(SignInFor::Owner) };
         let Some(by) = by else { return ExtraStart::Failed };
         if let Some(first) = self.session.send_hold_unanswered(account) {

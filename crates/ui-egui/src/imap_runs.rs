@@ -11,8 +11,9 @@
 //!   same mailbox.
 //! - Two accounts of one server may. A server that then lets one of them in nowhere (some take only
 //!   so many connections from an address) is not taken at its word: nothing is told of the account
-//!   or its password, it goes once the others at that server are over, and that server's accounts
-//!   go one after another for as long as MailCraft is open.
+//!   or its password, and it goes once the others at that server are over. Where the server itself
+//!   said no, its accounts go one after another for as long as MailCraft is open; a server that
+//!   wasn't reached, or a connection that broke, says nothing of how many it takes.
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 
@@ -61,6 +62,8 @@ pub(crate) struct Door {
     let_in: bool,
     /// It let the run in nowhere while another account's was there: the run goes again by itself.
     pub(crate) not_now: bool,
+    /// That was the server's own no.
+    answered_no: bool,
 }
 
 /// What a few pieces taken in together say of the run.
@@ -189,7 +192,13 @@ impl MailApp {
     /// user name another has there, nor at a server whose accounts go one after another.
     pub(crate) fn imap_may_go(&self, account: Id) -> bool {
         let Some(host) = self.imap_host(account) else { return true };
-        if self.imap_one_at_a_time.contains(&host) && self.imap_company(account, Some(&host)) {
+        let one_at_a_time = self.imap_one_at_a_time.contains(&host) || self.imap_alone.contains(&account);
+        if one_at_a_time && self.imap_company(account, Some(&host)) {
+            return false;
+        }
+        // (Nor beside one that is to be there alone.)
+        let alone = |other: Id| other != account && self.imap_alone.contains(&other) && self.imap_run_host(other).as_ref() == Some(&host);
+        if self.imap_running().any(alone) {
             return false;
         }
         let Some(login) = self.session.mailbox.account(account).map(|a| a.login().to_lowercase()) else { return true };
@@ -315,7 +324,7 @@ impl MailApp {
             so_far.door.let_in |= piece.signed_in;
             if so_far.door.asked && !so_far.door.let_in && turned_away(piece) && (so_far.door.company || self.imap_company(account, host.as_deref()))
             {
-                so_far.door.not_now = true;
+                (so_far.door.not_now, so_far.door.answered_no) = (true, piece.answered_no);
                 leave_unsaid(piece);
             }
         }
@@ -418,6 +427,7 @@ impl MailApp {
         // #1844 review. A run called off to go on at once keeps it: the run that goes on is
         // the same Send/Receive, and a second refusal there waits for the next one.)
         let retried = if called_off { self.token_retried.contains(&account) } else { self.token_retried.remove(&account) };
+        self.imap_alone.remove(&account);
         let mut totals = std::mem::take(&mut so_far.totals);
         // The owner asked for this one, and is asked in turn.
         if !quiet && self.session.password_question(account).is_some() {
@@ -473,7 +483,7 @@ impl MailApp {
         self.say_sign_in_troubles(account);
         if so_far.door.not_now {
             if !stopped {
-                return self.imap_goes_later(account, quiet);
+                return self.imap_goes_later(account, quiet, so_far.door.answered_no);
             }
             // (The owner stopped it: that is what is told of it.)
             totals.stopped = true;
@@ -493,7 +503,7 @@ impl MailApp {
                 if self.kept_refresh(account).is_some() && self.session.mailbox.account(account).is_some_and(|a| a.oauth.is_some()) {
                     self.imap_renewed.remove(&account);
                     self.token_retried.insert(account);
-                    self.session.driver.round.put_back(account, quiet);
+                    self.put_in_line(account, quiet);
                 }
             } else {
                 self.retry_refused_token(account, quiet);
@@ -501,16 +511,21 @@ impl MailApp {
         }
     }
 
-    /// The server let `account`'s run in nowhere while another account's was there: its accounts go
-    /// one after another from now on, and this one is last in line.
-    fn imap_goes_later(&mut self, account: Id, quiet: bool) {
-        if let Some(host) = self.imap_run_host(account) {
+    /// `account`'s run got in nowhere at its server while another account's was there: this one is
+    /// last in line, to go alone. When the server itself said no (`answered_no`), its accounts go
+    /// one after another from now on.
+    fn imap_goes_later(&mut self, account: Id, quiet: bool, answered_no: bool) {
+        self.imap_alone.insert(account);
+        if answered_no && let Some(host) = self.imap_run_host(account) {
+            log::info!("send/receive: a server let one account in nowhere while another was there; its accounts go one after another");
             self.imap_one_at_a_time.insert(host);
+        } else {
+            log::info!("send/receive: one account of a server got in nowhere while another was there; it goes again alone");
         }
-        log::info!("send/receive: a server let one account in nowhere while another was there; its accounts go one after another");
         if !self.session.driver.round.is_queued(account) {
             self.session.driver.round.queue.push_back((account, quiet));
         }
+        self.session.sync_progress.wait(account);
     }
 }
 

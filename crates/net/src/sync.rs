@@ -1303,6 +1303,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         }
         Err(e) => {
             run.settle_outgoing_no();
+            run.out.answered_no = e.is_servers_no();
             run.failed(said!("Couldn't check for new mail"), &e);
             // The copies that were to be kept there are not.
             run.out.unfiled.extend(lost);

@@ -348,15 +348,15 @@ impl MailApp {
     /// which loses nothing: this one starts once that has stopped, and that one goes on after.
     pub(crate) fn begin_shared_check(&mut self, shared: Id) -> Result<(), String> {
         self.shared_checking.insert(shared);
-        if self.shared_check_waits() {
+        if self.shared_check_waits(shared) {
             self.call_off_for_shared_check();
         }
         // (A sign-in left waiting in the browser is called off at once.)
-        if self.shared_check_waits() {
+        if self.shared_check_waits(shared) {
             self.shared_check_next = Some(shared);
             return Ok(());
         }
-        match self.start_sync(&json!({"account": shared})) {
+        match self.start_sync(&json!({"account": shared, "orWait": true})) {
             Ok(_) => Ok(()),
             Err(e) => {
                 self.drop_shared_check(shared);
@@ -365,9 +365,12 @@ impl MailApp {
         }
     }
 
-    /// Whether the first run of a shared mailbox being added has to wait for another to end.
-    fn shared_check_waits(&self) -> bool {
-        self.sync_rx.is_some() || self.graph_rx.is_some() || self.signing_in.is_some()
+    /// Whether the first run of `shared`, a shared mailbox being added, has to wait: for another in
+    /// the first place to end, a run's marks to be written, or its owner's calendar job. (Not in
+    /// line, where nothing starts while the dialog that waits for it is open. Accounts read beside
+    /// the first place don't hold it up, #1119.)
+    pub(crate) fn shared_check_waits(&self, shared: Id) -> bool {
+        self.run_under_way() || self.signing_in.is_some() || self.send_gate.is_some() || self.calendar_job_for(shared)
     }
 
     /// Call off the run under way, at its next safe place, and put its account first in line
@@ -420,14 +423,14 @@ impl MailApp {
             self.shared_check_next = None;
             return;
         }
-        if self.shared_check_waits() {
+        if self.shared_check_waits(shared) {
             if !self.services.sync_cancel.load(std::sync::atomic::Ordering::Relaxed) {
                 self.call_off_for_shared_check();
             }
             return;
         }
         self.shared_check_next = None;
-        if let Err(e) = self.start_sync(&json!({"account": shared})) {
+        if let Err(e) = self.start_sync(&json!({"account": shared, "orWait": true})) {
             self.finish_shared_check(shared, Err(e));
         }
     }

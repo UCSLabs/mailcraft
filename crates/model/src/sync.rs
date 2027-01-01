@@ -1217,6 +1217,10 @@ pub struct SyncResult {
     /// The incoming server let the run in.
     #[serde(skip_serializing_if = "is_false")]
     pub signed_in: bool,
+    /// The incoming server itself said no to the run, as it greeted it or to its sign-in: not one
+    /// that couldn't be reached, nor a connection that broke (#1119).
+    #[serde(skip_serializing_if = "is_false")]
+    pub answered_no: bool,
     /// Folders the server lists and wouldn't open.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub not_opened: Vec<String>,
@@ -1357,6 +1361,7 @@ impl SyncResult {
             sign_in_unclear: _,
             smtp_sign_in_unclear: _,
             signed_in: _,
+            answered_no: _,
             not_opened: _,
             said: _,
             partial: _,
@@ -1377,6 +1382,7 @@ impl SyncResult {
         self.smtp_signed_in = self.smtp_signed_in.or(later.smtp_signed_in);
         self.sign_in_unclear = later.sign_in_unclear.or(self.sign_in_unclear.take());
         self.signed_in |= later.signed_in;
+        self.answered_no |= later.answered_no;
         self.not_opened.extend(later.not_opened);
         self.not_read.extend(later.not_read);
         self.smtp_sign_in_unclear = later.smtp_sign_in_unclear.or(self.smtp_sign_in_unclear.take());
