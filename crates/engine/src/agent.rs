@@ -25,6 +25,8 @@ use serde_json::{Value, json};
 mod agent_signing_tests;
 pub mod bind;
 #[cfg(test)]
+mod category_gate_tests;
+#[cfg(test)]
 mod contact_move_tests;
 #[cfg(test)]
 mod delete_form_tests;
