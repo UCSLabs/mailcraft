@@ -193,7 +193,8 @@ impl MailApp {
                 if let Some(secret) = secret.filter(|_| !stale) {
                     // Noted, as one written here is, so that Remove all data finds it whichever
                     // mailbox is open then (AU3-18).
-                    // (Forgotten since: gone, or kept by the store and then noted alone.)
+                    // (Forgotten since: gone, or kept by the store and then noted alone. Written
+                    // here since, the read's answer is older: it is in cache and noted already.)
                     let overtaken = forgotten.get(&key);
                     if matches!(overtaken, None | Some(crate::Overtaken::Stayed)) {
                         self.index_secret_key(key.clone());

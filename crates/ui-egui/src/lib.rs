@@ -1154,6 +1154,8 @@ pub(crate) enum Overtaken {
     Stayed,
     /// Gone, or given up by the owner: it stays so, whatever a later removal can't do.
     Gone,
+    /// Written here since: what the read found is older.
+    Written,
 }
 
 /// Deleting entries from the credential store, whose state is asked once for all of them (#3186).
@@ -5269,6 +5271,9 @@ impl MailApp {
         match store.set(&key, secret) {
             Ok(()) => {
                 self.secret_cache.insert(key.clone(), secret.into());
+                if self.secret_read.is_some() {
+                    self.read_forgotten.insert(key.clone(), Overtaken::Written);
+                }
                 self.index_secret_key(key);
             }
             Err(_) => {
@@ -5277,6 +5282,9 @@ impl MailApp {
                 log::warn!("couldn't keep a sign-in in the operating system's credential store");
                 store.delete(&key);
                 self.secret_cache.remove(&key);
+                if self.secret_read.is_some() {
+                    self.read_forgotten.insert(key.clone(), Overtaken::Written);
+                }
                 // The sign-in is still good for this session: kept in memory, as it is when the
                 // owner doesn't let MailCraft remember it, so Send/Receive goes on by itself
                 // (#2328). The new refresh token, not the one the store had: that may be spent.

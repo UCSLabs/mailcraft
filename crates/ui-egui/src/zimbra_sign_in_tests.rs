@@ -552,3 +552,33 @@ fn a_run_keeps_the_problems_its_own_pieces_bring() {
     assert!(lines.iter().any(|line| line.contains("a first folder couldn't be read")), "{lines:?}");
 }
 
+/// A trust the run brought while the store was being read is newer than what the read answers:
+/// the read's older answer replaces neither the cache nor the store (#1540 review).
+#[test]
+fn a_trust_written_while_the_store_is_read_is_not_replaced_by_the_reads_older_answer() {
+    let store = Store::default();
+    let (mut a, id) = app(&store);
+    let account = a.session.mailbox.account(id).unwrap();
+    let trust_key = MailApp::secret_key("trust", account);
+    let password_key = MailApp::secret_key("password", account);
+    let (send, receive) = mpsc::channel();
+    send.send(crate::secret_read::SecretRead {
+        answers: vec![(trust_key.clone(), Some("T0\ndevice-a".to_string())), (password_key.clone(), Some("p0".to_string()))],
+        moved: Vec::new(),
+        migrated: false,
+        trouble: None,
+    })
+    .unwrap();
+    a.secret_read = Some((a.session.openings(), receive));
+    let slot = a.zimbra_slot(id).unwrap();
+    *slot.lock().unwrap() = Some((Secret::new("T1"), "device-a".to_string()));
+    a.keep_zimbra_trust();
+    a.poll_secret_read();
+    assert_eq!(
+        a.zimbra_trusted(id).map(|(token, device)| (token.as_str().to_string(), device)),
+        Some(("T1".to_string(), "device-a".to_string())),
+        "the newer trust stays"
+    );
+    assert_eq!(store.get(&trust_key).as_deref(), Some("T1\ndevice-a"));
+    assert_eq!(a.secret_cache.get(&password_key).map(|s| s.as_str()), Some("p0"), "another key's answer still lands");
+}
