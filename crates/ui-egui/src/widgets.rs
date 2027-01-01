@@ -580,9 +580,9 @@ pub(crate) fn overlay_scroll_style(ui: &mut Ui, t: &Tokens) {
 /// The pill's rect and each option's response, in order.
 pub(crate) fn segmented(ui: &mut Ui, id: egui::Id, options: &[&str], chosen: usize, h: f32, size: f32) -> (Rect, Vec<Response>) {
     let t = Tokens::get(ui.ctx());
-    let pad = 2.0;
-    let widths: Vec<f32> = options.iter().map(|o| text_w_font(ui, o, &semibold(size)) + 16.0).collect();
-    let (outer, _) = ui.allocate_exact_size(vec2(widths.iter().sum::<f32>() + 2.0 * pad, h), Sense::hover());
+    let pad = SEGMENT_PAD;
+    let widths = segment_widths(ui, options, size);
+    let (outer, _) = ui.allocate_exact_size(vec2(segmented_width(ui, options, size), h), Sense::hover());
     let radius = f32::from(t.control_radius);
     ui.painter().rect_filled(outer, radius, t.pill_quiet);
     let mut x = outer.min.x + pad;
@@ -606,12 +606,26 @@ pub(crate) fn segmented(ui: &mut Ui, id: egui::Id, options: &[&str], chosen: usi
     (outer, out)
 }
 
+/// How wide [`segmented`] draws `options`.
+pub(crate) fn segmented_width(ui: &Ui, options: &[&str], size: f32) -> f32 {
+    segment_widths(ui, options, size).iter().sum::<f32>() + 2.0 * SEGMENT_PAD
+}
+
+fn segment_widths(ui: &Ui, options: &[&str], size: f32) -> Vec<f32> {
+    options.iter().map(|o| text_w_font(ui, o, &semibold(size)) + 16.0).collect()
+}
+
+const SEGMENT_PAD: f32 = 2.0;
+
+/// How large [`switch`] is.
+pub(crate) const SWITCH: egui::Vec2 = vec2(36.0, 20.0);
+
 /// An on/off switch of the card look, 36 by 20: a knob on the right on the accent when `on`, on the
 /// left on a quiet track when not. `label` names it for a screen reader. The caller runs the
 /// command on a click.
 pub(crate) fn switch(ui: &mut Ui, on: bool, label: &str) -> Response {
     let t = Tokens::get(ui.ctx());
-    let (r, resp) = ui.allocate_exact_size(vec2(36.0, 20.0), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(SWITCH, Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
     let (fill, edge) = if on { (t.accent, t.accent) } else { (t.pill_quiet, t.input_border) };
     let fill = if resp.hovered() && !on { t.hover } else { fill };
@@ -625,7 +639,7 @@ pub(crate) fn switch(ui: &mut Ui, on: bool, label: &str) -> Response {
 }
 
 /// How wide `text` is in `font`.
-fn text_w_font(ui: &Ui, text: &str, font: &egui::FontId) -> f32 {
+pub(crate) fn text_w_font(ui: &Ui, text: &str, font: &egui::FontId) -> f32 {
     ui.ctx().fonts_mut(|f| f.layout_no_wrap(text.to_string(), font.clone(), Color32::WHITE).size().x)
 }
 
@@ -710,7 +724,7 @@ pub(crate) fn quiet_button(ui: &mut Ui, label: &str, enabled: bool) -> Response 
 
 /// A field with a [`quiet_button`] beside it: as high as that is.
 pub(crate) fn beside_button<'t>(ui: &Ui, edit: egui::TextEdit<'t>) -> egui::TextEdit<'t> {
-    if Tokens::get(ui.ctx()).cards { edit.min_size(vec2(0.0, 30.0)).vertical_align(egui::Align::Center) } else { edit }
+    if Tokens::get(ui.ctx()).cards { edit.min_size(vec2(0.0, 30.0)).align(egui::Align2::LEFT_CENTER) } else { edit }
 }
 
 /// [`quiet_button`] for a line of a list or of small text: 24 high in the card look.

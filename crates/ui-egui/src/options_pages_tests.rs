@@ -162,3 +162,85 @@ fn removing_tracking_codes_is_a_switch_beside_the_others() {
         assert_eq!(w.state().ui.remove_tracking_codes, !was, "{theme}");
     }
 }
+
+/// The text `text` as drawn: where, and its galley.
+fn drawn(w: &Window, text: &str) -> (egui::Rect, std::sync::Arc<egui::Galley>) {
+    fn find(shape: &egui::Shape, text: &str) -> Option<(egui::Rect, std::sync::Arc<egui::Galley>)> {
+        match shape {
+            egui::Shape::Text(t) if t.galley.text() == text => Some((t.galley.rect.translate(t.pos.to_vec2()), t.galley.clone())),
+            egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| find(s, text)),
+            _ => None,
+        }
+    }
+    w.output().shapes.iter().find_map(|c| find(&c.shape, text)).unwrap_or_else(|| panic!("no “{text}”"))
+}
+
+fn themes(w: &Window) -> Vec<egui::Rect> {
+    (0..crate::theme::Appearance::ALL.len() as u64).map(|n| w.state().hit.rect("optionTheme", n).expect("a theme")).collect()
+}
+
+/// Appearance's settings say what they do over the width their control leaves, and the controls
+/// end where the row does.
+#[test]
+fn the_controls_of_appearance_stand_at_the_rows_end() {
+    let mut w = options("appearance");
+    w.set_size(egui::vec2(1280.0, 1300.0));
+    w.run_steps(3);
+    let end = themes(&w).last().unwrap().max.x;
+    let control = |role, name: &str| w.get_by_role_and_label(role, name).rect();
+    for (what, at) in [
+        ("greys", w.state().hit.rect("optionDarkStyle", 0).unwrap().max.x),
+        ("accent", w.state().hit.rect("optionAccent", crate::theme::Accent::ALL.len() as u64 - 1).unwrap().max.x),
+        ("contrast", control(Role::CheckBox, "High contrast").max.x),
+        ("reading pane", control(Role::RadioButton, "Off").max.x + 2.0),
+        ("writing", control(Role::CheckBox, "Write messages on a light background in the dark theme").max.x),
+    ] {
+        assert!((at - end).abs() < 1.5, "{what}: {at}, the row's end {end}");
+    }
+    for said in [
+        "Stronger text and edges, in the light or the dark theme.",
+        "Messages keep the colours their senders chose, on a white page, while the rest of the window stays dark.",
+    ] {
+        assert_eq!(drawn(&w, said).1.rows.len(), 1, "{said}");
+    }
+}
+
+/// The themes stand in one row under what they are where there is room for it, and wrap in a
+/// narrower window, inside the page either way and clear of its scroll bar.
+#[test]
+fn the_themes_stand_in_one_row_and_wrap_in_a_narrow_window() {
+    let mut w = options("appearance");
+    let tiles = themes(&w);
+    let said = drawn(&w, "System follows your computer's light or dark setting.").0;
+    assert!(tiles.iter().all(|r| r.min.y == tiles[0].min.y && r.min.y >= said.max.y), "{said:?}, {tiles:?}");
+    w.set_size(egui::vec2(820.0, 900.0));
+    w.run_steps(4);
+    let tiles = themes(&w);
+    assert!(tiles[3].min.y >= tiles[0].max.y && tiles[2].min.y == tiles[0].min.y, "three in a line: {tiles:?}");
+    let bar = w.output().shapes.iter().find_map(|c| match &c.shape {
+        egui::Shape::Rect(r) if (r.rect.width() - 7.0).abs() < 0.1 && r.rect.height() > 100.0 && r.rect.min.x > tiles[0].max.x => Some(r.rect),
+        _ => None,
+    });
+    let bar = bar.expect("the page's scroll bar");
+    assert!(tiles.iter().all(|r| r.max.x < bar.min.x), "{bar:?}: {tiles:?}");
+    let switch = w.get_by_role_and_label(Role::CheckBox, "High contrast").rect();
+    assert!(switch.max.x < bar.min.x, "{bar:?}: {switch:?}");
+}
+
+/// A theme's name is whole in every language: no word of it broken, and inside its tile.
+#[test]
+fn the_themes_names_are_whole_in_every_language() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let mut w = options("appearance");
+    for lang in mailcraft_i18n::Lang::ALL {
+        w.state_mut().execute("ui.language", json!({"language": lang.code()})).unwrap();
+        w.run_steps(3);
+        for (a, tile) in crate::theme::Appearance::ALL.iter().zip(themes(&w)) {
+            let name = crate::i18n::t(a.label());
+            let (at, galley) = drawn(&w, name);
+            assert!(tile.contains_rect(at), "{} {name}: {at:?} in {tile:?}", lang.code());
+            let words = name.split_whitespace().count();
+            assert!(!name.contains(' ') || galley.rows.len() <= words, "{} {name}: {} lines", lang.code(), galley.rows.len());
+        }
+    }
+}

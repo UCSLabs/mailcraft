@@ -157,8 +157,10 @@ fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let section = if app.ui.backstage_page == "options" { options_page(app) } else { "" };
     let salt = if t.cards { ("backstage_page", app.ui.backstage_page.clone(), section) } else { ("backstage_page", String::new(), "") };
     egui::ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]).show(ui, |ui| {
-        // Never more than is on screen: egui would lay the page out wider and cut it off.
-        ui.set_max_width(ui.available_width().min(760.0));
+        // Never more than is on screen: egui would lay the page out wider and cut it off. (In the
+        // card look the scroll bar stays in view: it has room of its own beside the page.)
+        let bar = if t.cards { ui.spacing().scroll.bar_width + 8.0 } else { 0.0 };
+        ui.set_max_width((ui.available_width() - bar).min(760.0));
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
         // Hebrew: every line starts at the right edge.
         crate::rtl::body(ui, |ui| match app.ui.backstage_page.as_str() {
@@ -1977,12 +1979,15 @@ fn start_view_option(app: &mut MailApp, ui: &mut Ui) {
 /// Options › Appearance: the theme, the accent, the dark theme's greys, high contrast, the
 /// interface's size, where the reading pane is, and messages on a light page in the dark.
 fn appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    setting(ui, t, tl!("Theme"), tl!("System follows your computer's light or dark setting."), |ui| theme_tiles(app, ui, t));
-    setting(ui, t, tl!("Accent color"), "", |ui| accent_circles(app, ui, t));
+    setting_over(ui, t, tl!("Theme"), tl!("System follows your computer's light or dark setting."), |ui| theme_tiles(app, ui, t));
+    let circles = accent_circle_widths(ui);
+    let size = vec2(circles.iter().sum::<f32>() + SETTING_GAP * circles.len().saturating_sub(1) as f32, ACCENT_CIRCLE_H);
+    setting(ui, t, tl!("Accent color"), "", size, |ui| accent_circles(app, ui, t));
     // The greys of the dark theme (#1384): neutral, or tinted blue as before #1242.
-    setting(ui, t, tl!("Dark theme greys"), tl!("How the dark theme is drawn."), |ui| {
-        let styles = crate::theme::DarkStyle::ALL;
-        let labels: Vec<&str> = styles.iter().map(|s| tl!(s.label())).collect();
+    let styles = crate::theme::DarkStyle::ALL;
+    let labels: Vec<&str> = styles.iter().map(|s| tl!(s.label())).collect();
+    let size = vec2(crate::widgets::segmented_width(ui, &labels, 13.0), 32.0);
+    setting(ui, t, tl!("Dark theme greys"), tl!("How the dark theme is drawn."), size, |ui| {
         let chosen = styles.iter().position(|s| *s == app.ui.dark_style).unwrap_or(0);
         let (r, picked) = crate::widgets::segmented(ui, ui.scope_id().with("opt_dark_style"), &labels, chosen, 32.0, 13.0);
         app.hit.add("optionDarkStyle", 0, r);
@@ -1992,12 +1997,13 @@ fn appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         }
     });
-    setting(ui, t, tl!("High contrast"), tl!("Stronger text and edges, in the light or the dark theme."), |ui| {
+    setting(ui, t, tl!("High contrast"), tl!("Stronger text and edges, in the light or the dark theme."), crate::widgets::SWITCH, |ui| {
         if crate::widgets::switch(ui, app.ui.high_contrast, tl!("High contrast")).clicked() {
             let _ = app.run("ui.highContrast", json!({"on": !app.ui.high_contrast}));
         }
     });
-    setting(ui, t, tl!("Interface size"), tl!("Scales the ribbon, panes and dialogs."), |ui| {
+    let size = vec2(ui.spacing().combo_width, ui.spacing().interact_size.y);
+    setting(ui, t, tl!("Interface size"), tl!("Scales the ribbon, panes and dialogs."), size, |ui| {
         let cur = app.ui.interface_size.percent();
         egui::ComboBox::from_id_salt("opt_size").selected_text(format!("{cur}%")).show_ui(ui, |ui| {
             for p in crate::theme::InterfaceSize::PRESETS {
@@ -2007,13 +2013,14 @@ fn appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
     });
-    setting(ui, t, tl!("Reading pane"), "", |ui| {
-        let panes = [
-            (mailcraft_engine::Pane::Right, "right", tl!("Right")),
-            (mailcraft_engine::Pane::Bottom, "bottom", tl!("Bottom")),
-            (mailcraft_engine::Pane::Off, "off", tl!("Off")),
-        ];
-        let labels: Vec<&str> = panes.iter().map(|(.., label)| *label).collect();
+    let panes = [
+        (mailcraft_engine::Pane::Right, "right", tl!("Right")),
+        (mailcraft_engine::Pane::Bottom, "bottom", tl!("Bottom")),
+        (mailcraft_engine::Pane::Off, "off", tl!("Off")),
+    ];
+    let labels: Vec<&str> = panes.iter().map(|(.., label)| *label).collect();
+    let size = vec2(crate::widgets::segmented_width(ui, &labels, 13.0), 32.0);
+    setting(ui, t, tl!("Reading pane"), "", size, |ui| {
         let now = app.session.view.reading_pane;
         let chosen = panes.iter().position(|(p, ..)| *p == now).unwrap_or(0);
         let (_, picked) = crate::widgets::segmented(ui, ui.scope_id().with("opt_reading_pane"), &labels, chosen, 32.0, 13.0);
@@ -2028,6 +2035,7 @@ fn appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         t,
         tl!("Messages in the dark theme"),
         tl!("Messages keep the colours their senders chose, on a white page, while the rest of the window stays dark."),
+        crate::widgets::SWITCH,
         |ui| {
             if crate::widgets::switch(ui, app.ui.light_messages, tl!("Show messages on a light background in the dark theme")).clicked() {
                 let _ = app.run("ui.lightMessages", json!({"value": !app.ui.light_messages}));
@@ -2042,6 +2050,7 @@ fn appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         tl!(
             "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
         ),
+        crate::widgets::SWITCH,
         |ui| {
             if crate::widgets::switch(ui, app.ui.light_compose, tl!("Write messages on a light background in the dark theme")).clicked() {
                 let _ = app.run("ui.lightCompose", json!({"value": !app.ui.light_compose}));
@@ -2113,36 +2122,102 @@ fn interface_size_option(app: &mut MailApp, ui: &mut Ui) {
     });
 }
 
-/// A setting of the card look's Options: its name and what it does in a column of their own, its
-/// control beside them, and a faint line under it.
-fn setting(ui: &mut Ui, t: &Tokens, label: &str, detail: &str, add: impl FnOnce(&mut Ui)) {
-    let top = ui.cursor().min.y;
-    let left = ui.max_rect().min.x;
+/// A setting of the card look's Appearance page over a faint line: its name and what it does over
+/// the width its control leaves, and the control, `size` large, at the row's end. Where that would
+/// leave the text too little room, the control is under it.
+fn setting(ui: &mut Ui, t: &Tokens, label: &str, detail: &str, size: egui::Vec2, add: impl FnOnce(&mut Ui)) {
     let width = ui.available_width();
-    ui.add_space(14.0);
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing = vec2(12.0, 8.0);
-        ui.vertical(|ui| {
-            ui.set_width(SETTING_LABEL_W.min(width * 0.4));
-            ui.spacing_mut().item_spacing = vec2(0.0, 3.0);
-            ui.label(egui::RichText::new(label).font(semibold(14.0)).color(t.text));
-            if !detail.is_empty() {
-                ui.label(egui::RichText::new(detail).font(regular(12.5)).color(t.text_dim));
-            }
-        });
-        ui.add_space(20.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(12.0, 8.0);
-            add(ui);
-        });
-    });
-    ui.add_space(14.0);
-    let bottom = ui.cursor().min.y.max(top);
-    ui.painter().hline(left..=left + width, bottom - 0.5, Stroke::new(1.0, t.border_faint));
+    let text_w = width - size.x - SETTING_AIR;
+    if text_w < SETTING_TEXT_MIN {
+        setting_over(ui, t, label, detail, add);
+        return;
+    }
+    ui.add_space(SETTING_AIR);
+    let (name, said) = setting_texts(ui, t, label, detail, text_w);
+    let text_h = name.size().y + said.as_ref().map_or(0.0, |g| g.size().y + SETTING_LINE_GAP);
+    let (r, _) = ui.allocate_exact_size(vec2(width, text_h.max(size.y)), Sense::hover());
+    let (start, end) = if crate::rtl::is_rtl() { (r.max.x - text_w, r.min.x) } else { (r.min.x, r.max.x - size.x) };
+    let place = Rect::from_min_size(pos2(start, r.center().y - text_h / 2.0), vec2(text_w, text_h));
+    let mut text = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(crate::rtl::column_layout()));
+    show_setting_texts(&mut text, name, said);
+    let place = Rect::from_min_size(pos2(end, r.center().y - size.y / 2.0), size);
+    let mut control = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(crate::rtl::leading_layout(egui::Align::Center)));
+    control.spacing_mut().item_spacing.x = SETTING_GAP;
+    add(&mut control);
+    setting_end(ui, t, width);
 }
 
-/// The width of a setting's column of its name and what it does.
-const SETTING_LABEL_W: f32 = 220.0;
+/// As [`setting`], with what it is chosen from under its name and what it does, in lines that wrap.
+fn setting_over(ui: &mut Ui, t: &Tokens, label: &str, detail: &str, add: impl FnOnce(&mut Ui)) {
+    let width = ui.available_width();
+    ui.add_space(SETTING_AIR);
+    let (name, said) = setting_texts(ui, t, label, detail, width);
+    ui.scope(|ui| show_setting_texts(ui, name, said));
+    ui.add_space(2.0);
+    crate::rtl::line_wrapped(ui, |ui| {
+        ui.spacing_mut().item_spacing = vec2(SETTING_GAP, SETTING_GAP);
+        add(ui);
+    });
+    setting_end(ui, t, width);
+}
+
+/// A setting's name and, when there is anything to say, what it does, wrapped to `width`.
+fn setting_texts(ui: &Ui, t: &Tokens, label: &str, detail: &str, width: f32) -> (Arc<egui::Galley>, Option<Arc<egui::Galley>>) {
+    let lay = |text: &str, font, color| ui.painter().layout(text.to_string(), font, color, width);
+    (lay(label, semibold(14.0), t.text), (!detail.is_empty()).then(|| lay(detail, regular(12.5), t.text_dim)))
+}
+
+fn show_setting_texts(ui: &mut Ui, name: Arc<egui::Galley>, said: Option<Arc<egui::Galley>>) {
+    ui.spacing_mut().item_spacing.y = SETTING_LINE_GAP;
+    ui.label(name);
+    if let Some(said) = said {
+        ui.label(said);
+    }
+}
+
+/// The air under a setting and its faint line.
+fn setting_end(ui: &mut Ui, t: &Tokens, width: f32) {
+    let left = ui.max_rect().min.x;
+    ui.add_space(SETTING_AIR);
+    ui.painter().hline(left..=left + width, ui.cursor().min.y - 0.5, Stroke::new(1.0, t.border_faint));
+}
+
+/// The air around a setting, between its name and what it does and between what it is chosen from,
+/// and the least width its text has beside its control.
+const SETTING_AIR: f32 = 14.0;
+const SETTING_LINE_GAP: f32 = 3.0;
+const SETTING_GAP: f32 = 8.0;
+const SETTING_TEXT_MIN: f32 = 180.0;
+
+/// A theme's tile: the most and the least it is wide (but for a longer word in its name), the height of its picture, and the room its name leaves for the mark and the edges.
+const THEME_TILE_W: f32 = 128.0;
+const THEME_TILE_MIN: f32 = 112.0;
+const THEME_PICTURE_H: f32 = 64.0;
+const THEME_NAME_INSET: f32 = 44.0;
+
+/// How wide the themes' tiles are: all in one row where there is room, else as many in a line as
+/// fit, one with a longer word in its name as wide as that word needs.
+fn theme_tile_widths(ui: &Ui) -> Vec<f32> {
+    let needs: Vec<f32> = crate::theme::Appearance::ALL
+        .iter()
+        .map(|a| {
+            let words = tl!(a.label()).split_whitespace();
+            words.map(|w| crate::widgets::text_w_font(ui, w, &semibold(12.5))).fold(0.0, f32::max).ceil() + THEME_NAME_INSET
+        })
+        .collect();
+    let room = ui.available_width() + SETTING_GAP;
+    let share = |room: f32, tiles: usize| (room / tiles.max(1) as f32 - SETTING_GAP).floor();
+    let even = share(room, needs.len());
+    let wide: Vec<f32> = needs.iter().copied().filter(|w| *w > even).collect();
+    let rest = share(room - wide.iter().map(|w| w + SETTING_GAP).sum::<f32>(), needs.len() - wide.len());
+    let row: Vec<f32> = needs.iter().map(|w| w.max(rest.min(THEME_TILE_W))).collect();
+    if rest >= THEME_TILE_MIN && row.iter().map(|w| w + SETTING_GAP).sum::<f32>() <= room {
+        return row;
+    }
+    let in_a_line = (room / (THEME_TILE_MIN + SETTING_GAP)) as usize;
+    let each = share(room, in_a_line).min(THEME_TILE_W);
+    needs.iter().map(|w| w.max(each)).collect()
+}
 
 /// The themes as tiles, each with a small picture of the window in it and its name under a round
 /// mark, the one in use framed in the accent.
@@ -2153,9 +2228,17 @@ fn theme_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let blue = crate::theme::Accent::Blue;
     let modern_light = Tokens::build_modern_light(blue, None, false);
     let modern_dark = Tokens::build_modern_dark(crate::theme::DarkStyle::Neutral, blue, None, false);
-    for (n, a) in Appearance::ALL.into_iter().enumerate() {
+    let widths = theme_tile_widths(ui);
+    // As high as the longest name needs, in the weight of the one in use.
+    let lay = |ui: &Ui, a: Appearance, on: bool, width: f32| {
+        let font = if on { semibold(12.5) } else { regular(12.5) };
+        ui.painter().layout(tl!(a.label()).to_string(), font, t.text, width - THEME_NAME_INSET)
+    };
+    let names_h = Appearance::ALL.iter().zip(&widths).map(|(a, w)| lay(ui, *a, true, *w).size().y).fold(0.0, f32::max);
+    let height = (THEME_PICTURE_H + 15.0 + names_h + 3.0).max(112.0);
+    for (n, (a, width)) in Appearance::ALL.into_iter().zip(widths).enumerate() {
         let on = a == app.ui.theme;
-        let (r, resp) = ui.allocate_exact_size(vec2(128.0, 112.0), Sense::click());
+        let (r, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
         app.hit.add("optionTheme", n as u64, r);
         let name = tl!(a.label());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name));
@@ -2164,7 +2247,7 @@ fn theme_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let edge = if on { Stroke::new(2.0, t.accent) } else { Stroke::new(1.0, t.border) };
         ui.painter().rect(r, radius, fill, edge, egui::StrokeKind::Inside);
         // The picture: the window's grey, the module bar, a pane with a line in the accent.
-        let pic = Rect::from_min_size(r.min + vec2(7.0, 7.0), vec2(r.width() - 14.0, 64.0));
+        let pic = Rect::from_min_size(r.min + vec2(7.0, 7.0), vec2(r.width() - 14.0, THEME_PICTURE_H));
         let p = ui.painter();
         let mini = |p: &egui::Painter, pic: Rect, window: egui::Color32, side: egui::Color32, pane: egui::Color32, line: egui::Color32| {
             p.rect(pic, 6.0, window, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
@@ -2194,11 +2277,8 @@ fn theme_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             Appearance::ModernLight => mini(p, pic, modern_light.canvas, modern_light.nav, modern_light.surface, modern_light.border),
             Appearance::ModernDark => mini(p, pic, modern_dark.canvas, modern_dark.nav, modern_dark.surface, modern_dark.border),
         }
-        // The round mark and the name, on two lines when it is long.
-        let font = if on { semibold(12.5) } else { regular(12.5) };
-        let mut job = egui::text::LayoutJob::simple(name.to_string(), font, t.text, r.max.x - pic.min.x - 30.0);
-        job.wrap.max_rows = 2;
-        let said = p.layout_job(job);
+        // The round mark and the name, whole, on as many lines as it needs.
+        let said = lay(ui, a, on, width);
         let first_line = said.rows.first().map_or(16.0, |row| row.height());
         let mark = pos2(pic.min.x + 9.0, pic.max.y + 8.0 + first_line / 2.0);
         if on {
@@ -2258,6 +2338,17 @@ fn accent_swatches(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
 }
 
+const ACCENT_CIRCLE_H: f32 = 62.0;
+
+/// How wide an accent's circle with its name under it is.
+fn accent_circle_w(ui: &Ui, name: &str) -> f32 {
+    crate::widgets::text_w_font(ui, name, &semibold(12.0)).max(48.0) + 8.0
+}
+
+fn accent_circle_widths(ui: &Ui) -> Vec<f32> {
+    crate::theme::Accent::ALL.into_iter().map(|a| accent_circle_w(ui, accent_name(a))).collect()
+}
+
 /// The accents as round swatches with their names under them, the one in use ringed with a tick
 /// on it; the last, the owner's own colour, opens a picker under it ([`custom_accent_picker`]).
 fn accent_circles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
@@ -2269,8 +2360,7 @@ fn accent_circles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let is_custom = a == crate::theme::Accent::Custom;
         let disc_color = if is_custom { app.ui.custom_accent_color() } else { ink.accent };
         let tick_color = if is_custom { crate::theme::black_or_white_on(disc_color) } else { ink.on_accent };
-        let name_w = ui.fonts_mut(|f| f.layout_no_wrap(name.to_string(), regular(12.0), t.text).size().x);
-        let (r, resp) = ui.allocate_exact_size(vec2(name_w.max(48.0) + 8.0, 62.0), Sense::click());
+        let (r, resp) = ui.allocate_exact_size(vec2(accent_circle_w(ui, name), ACCENT_CIRCLE_H), Sense::click());
         app.hit.add("optionAccent", i as u64, r);
         let on = a == cur;
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name));
