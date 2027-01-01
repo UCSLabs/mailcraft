@@ -2211,7 +2211,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     if date_unsaid
         && ui
             .input(|i| i.pointer.hover_pos())
-            .is_some_and(|at| (left..delete_rect.min.x).contains(&at.x) && !cut_mark.is_some_and(|mark| mark.contains(at)))
+            .is_some_and(|at| (left..date_end.max(delete_rect.min.x)).contains(&at.x) && !cut_mark.is_some_and(|mark| mark.contains(at)))
     {
         let _ = (*resp).clone().on_hover_text(&date);
     }
