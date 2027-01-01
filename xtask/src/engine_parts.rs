@@ -158,12 +158,17 @@ fn item_end(code: &str, from: usize) -> usize {
     let has_body = matches!(words.next(), Some("fn" | "unsafe" | "async" | "extern"));
     let to_semicolon = matches!(word, "let" | "static") || word == "const" && !has_body;
     let (mut depth, mut angles, mut before) = (0usize, 0usize, ' ');
+    // (`[u8; 4]` may be written `IntoIter<u8, { 1 + 3 }>`: a `{ … }` of a type is no body.)
+    let mut of_a_type = false;
     for (i, c) in code.get(from..).unwrap_or_default().char_indices() {
         let at = from + i;
         match c {
-            '{' | '(' | '[' => depth += 1,
+            '{' | '(' | '[' => {
+                of_a_type = if depth == 0 { angles > 0 } else { of_a_type };
+                depth += 1;
+            }
             '}' | ')' | ']' if depth == 0 => return at,
-            '}' if depth == 1 && !to_semicolon => return at + 1,
+            '}' if depth == 1 && !to_semicolon && !of_a_type => return at + 1,
             '}' | ')' | ']' => depth -= 1,
             ';' if depth == 0 => return at + 1,
             // (`HashMap<String, u8>`: a `<` right after a name or a `::` opens what a type is given.)
@@ -184,6 +189,11 @@ fn tokens(code: &str) -> Vec<(usize, &str)> {
     for (n, line) in code.lines().enumerate() {
         let mut rest = line.trim_start();
         while let Some(c) = rest.chars().next() {
+            // (`r#name` is `name`.)
+            if let Some(raw) = rest.strip_prefix("r#").filter(|raw| raw.starts_with(ident)) {
+                rest = raw;
+                continue;
+            }
             let len = if ident(c) {
                 rest.find(|c| !ident(c)).unwrap_or(rest.len())
             } else if rest.starts_with("::") {
@@ -199,11 +209,13 @@ fn tokens(code: &str) -> Vec<(usize, &str)> {
     out
 }
 
-/// A path as written, its line, and, in a `use`, the name it goes by in the file from there on.
+/// A path as written, its line, and, in a `use`, the name it goes by in the file from there on, and
+/// whether others have it from there too (`pub use`).
 struct Written<'a> {
     line: usize,
     path: Vec<&'a str>,
     used_as: Option<&'a str>,
+    passed_on: bool,
 }
 
 /// The branches of the `use` tree at `i`, with `before` standing in front of it; `i` ends up behind it.
@@ -220,7 +232,7 @@ fn use_tree<'a>(tokens: &[(usize, &'a str)], i: &mut usize, before: &[&'a str], 
                 }
                 let used_as = if token == "as" { Some(at(*i + 1).1) } else { path.last().copied() };
                 *i += if token == "as" { 2 } else { 0 };
-                return out.push(Written { line, path, used_as });
+                return out.push(Written { line, path, used_as, passed_on: false });
             }
             "{" => {
                 *i += 1;
@@ -248,14 +260,18 @@ fn paths(code: &str) -> Vec<Written<'_>> {
         i += 1;
         // (`impl Trait + use<'_>` brings nothing in.)
         if token == "use" && at(i) != "<" {
+            let from = out.len();
+            // (`pub use`, `pub(crate) use`.)
+            let passed_on = i >= 2 && matches!(at(i - 2), "pub" | ")");
             use_tree(&tokens, &mut i, &[], &mut out);
+            out.iter_mut().skip(from).for_each(|w| w.passed_on = passed_on);
         } else if is_word(i - 1) && at(i) == "::" && (i < 2 || at(i - 2) != "::") {
             let mut path = vec![token];
             while at(i) == "::" && is_word(i + 1) {
                 path.push(at(i + 1));
                 i += 2;
             }
-            out.push(Written { line, path, used_as: None });
+            out.push(Written { line, path, used_as: None, passed_on: false });
         }
     }
     out
@@ -338,11 +354,16 @@ fn names(modules: &Modules, file: &str, text: &str) -> BTreeMap<(String, String)
     let mut out = BTreeMap::new();
     for w in &written {
         // The longest start of the path that is a module, and the word after it. (A module named
-        // whole is no tie yet: what is then taken from it is.)
-        for path in whole(modules, &here, &brought_in, &w.path).into_iter().filter(|path| !modules.contains_key(path)) {
-            let Some((n, of)) = (0..path.len()).rev().find_map(|n| Some((n, modules.get(path.get(..n)?)?))) else { continue };
+        // whole is no tie yet: what is then taken from it is. One passed on to others is: they
+        // take from it by this file's name.)
+        for path in whole(modules, &here, &brought_in, &w.path) {
+            let end = if w.passed_on { path.len() + 1 } else { path.len() };
+            if !w.passed_on && modules.contains_key(&path) {
+                continue;
+            }
+            let Some((n, of)) = (0..end).rev().find_map(|n| Some((n, modules.get(path.get(..n)?)?))) else { continue };
             if of != file {
-                out.entry((of.clone(), path.get(..=n).unwrap_or_default().join("::"))).or_insert(w.line);
+                out.entry((of.clone(), path.get(..=n).unwrap_or(&path).join("::"))).or_insert(w.line);
             }
         }
     }
