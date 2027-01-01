@@ -138,6 +138,8 @@ struct Outcome {
     blocked: Vec<String>,
     /// The folders (their server ids) the account may not read.
     denied: Vec<String>,
+    /// The folders (their server ids) the server wouldn't open for a reason of the folder's own.
+    unopened: Vec<String>,
 }
 
 impl Outcome {
@@ -908,6 +910,7 @@ async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailReques
         auth_refused: out.auth_refused,
         blocked: out.blocked,
         denied: out.denied,
+        unopened: out.unopened,
         threads,
         signature,
         ..base(request)
@@ -1089,8 +1092,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(why) => {
                     out.incomplete = true;
                     out.line("Some folders couldn't be read from the server");
-                    if matches!(why, Asked::Code(ResponseCode::AccessDenied)) && out.denied.len() < MAX_FOLDERS {
-                        out.denied.push(folder.clone());
+                    // (A code of the server's trouble, or of the request's, isn't the folder's.)
+                    let refused = match why {
+                        Asked::Code(ResponseCode::AccessDenied) => Some(&mut out.denied),
+                        Asked::Code(ResponseCode::Other(_)) => Some(&mut out.unopened),
+                        _ => None,
+                    };
+                    if let Some(refused) = refused.filter(|ids| ids.len() < MAX_FOLDERS) {
+                        refused.push(folder.clone());
                     }
                     failed_in_a_row = failed_in_a_row.saturating_add(1);
                     if failed_in_a_row >= MAX_IN_A_ROW {

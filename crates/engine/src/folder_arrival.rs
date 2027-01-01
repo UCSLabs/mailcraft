@@ -55,9 +55,11 @@ pub(crate) struct FolderNews {
 }
 
 /// The ids of those of `folders` whose server gave a count of 0, not none: asked of a listing as it
-/// came, for one held to its sizes no longer tells the two apart.
+/// came, for one held to its sizes no longer tells the two apart. Of a folder listed more than once
+/// the last count goes, as it does for the folder itself.
 pub(crate) fn said_empty<'a>(folders: impl IntoIterator<Item = &'a GraphFolder>) -> Vec<String> {
-    folders.into_iter().filter(|f| f.counted && f.total == 0).map(|f| f.id.clone()).collect()
+    let last: HashMap<&str, bool> = folders.into_iter().filter(|f| f.counted || f.total > 0).map(|f| (f.id.as_str(), f.total == 0)).collect();
+    last.into_iter().filter(|(_, none)| *none).map(|(id, _)| id.to_owned()).collect()
 }
 
 impl FolderNews {
@@ -110,9 +112,11 @@ impl FolderNews {
     pub(crate) fn take_ews(&mut self, result: &EwsMailResult) {
         let account = result.account;
         self.listed(account, result.folders.iter().flat_map(|f| &f.changed));
-        for id in &result.denied {
-            if let Some(heard) = self.of(account, id) {
-                heard.refused = Some(true);
+        for (ids, no_right) in [(&result.denied, true), (&result.unopened, false)] {
+            for id in ids {
+                if let Some(heard) = self.of(account, id) {
+                    heard.refused = Some(no_right);
+                }
             }
         }
         self.progress(account, result.progress.as_ref(), !result.partial);

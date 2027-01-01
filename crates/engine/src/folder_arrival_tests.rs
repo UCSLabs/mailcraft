@@ -172,6 +172,29 @@ fn an_exchange_folder_says_how_many_wait_and_that_it_may_not_be_read() {
     take(&mut s, EwsMailResult { denied: vec!["pay".into()], partial: false, ..base() });
     assert_eq!(s.folder_arrival(pay), Refused { no_right: true });
     assert_eq!(s.folder_arrival(plans), NotYet { on_server: 3478 });
+
+    // One it won't open for another reason is no longer one that is only not downloaded.
+    take(&mut s, EwsMailResult { unopened: vec!["plans".into()], partial: false, ..base() });
+    assert_eq!(s.folder_arrival(plans), Refused { no_right: false });
+}
+
+/// A listing may name a folder more than once: its last count goes.
+#[test]
+fn the_last_count_of_a_folder_listed_twice_goes() {
+    use FolderArrival::*;
+    for (counts, wanted) in [(vec![0, 5], Waiting { on_server: 5 }), (vec![5, 0], Settled), (vec![0, 5, 0], Settled)] {
+        let (mut s, _) = session();
+        let added = s.run("account.add", &json!({"kind": "exchange", "email": ME, "ews": {"url": URL}}));
+        let account = added.unwrap()["id"].as_u64().unwrap();
+        s.sync_progress.begin(&[account]);
+        let changed = counts.iter().map(|n| plans(*n)).collect();
+        let folders = Some(EwsFolderDeltas { changed, afresh: true, ..Default::default() });
+        let result =
+            EwsMailResult { account, email: ME.into(), url: URL.into(), partial: true, folders, hierarchy: "h1".into(), ..Default::default() };
+        s.run("sync.applyEws", &json!({"result": result})).unwrap();
+        let id = s.mailbox.folder_by_server(account, "plans").unwrap();
+        assert_eq!(s.folder_arrival(id), wanted, "{counts:?}");
+    }
 }
 
 /// A Custom folder "plans" as a server lists it by id.

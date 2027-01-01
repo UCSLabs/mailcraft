@@ -9,7 +9,7 @@ use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, EwsScope};
 
-use crate::standin::{AUTHORIZATION, StandIn, block_on, response};
+use crate::standin::{AUTHORIZATION, StandIn, block_on, error_message, response};
 use crate::standin_mail::ok_message;
 use crate::*;
 
@@ -336,4 +336,31 @@ fn a_folder_that_always_says_0_is_not_read_for_ever() {
     };
     stopped(read_inbox(&standin, &server), (2, 1));
     stopped(read_inbox(&standin, &StartsOver(&server)), (5_000, 5_000));
+}
+
+/// The server `.0`, which answers every read of a folder's messages with the code `.1`.
+struct Refuses<'a>(&'a StandIn, &'a str);
+
+impl HttpExchange for Refuses<'_> {
+    async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        if String::from_utf8_lossy(request.body()).contains("SyncFolderItems") {
+            let answer = response("SyncFolderItems", &error_message("SyncFolderItems", self.1));
+            return Ok(HttpResponse::new(200, answer.into_bytes()));
+        }
+        self.0.exchange(request).await
+    }
+}
+
+/// A folder the server won't open is named: whether for want of a right or for another reason of the
+/// folder's own. One it can't read for now isn't.
+#[test]
+fn a_folder_the_server_wont_open_is_named_with_why() {
+    for (code, denied, unopened) in
+        [("ErrorAccessDenied", 1, 0), ("ErrorFolderCorrupt", 0, 1), ("ErrorInternalServerError", 0, 0), ("ErrorTimeoutExpired", 0, 0)]
+    {
+        let standin = StandIn::new();
+        let (all, _) = read_inbox(&standin, &Refuses(&standin, code));
+        assert_eq!((all.denied.len(), all.unopened.len()), (denied, unopened), "{code}: {all:?}");
+        assert!(!all.errors.is_empty(), "{code}");
+    }
 }

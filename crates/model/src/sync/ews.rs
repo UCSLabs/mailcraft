@@ -793,6 +793,10 @@ pub struct EwsMailResult {
     /// The folders (server ids) the account may not read (`ErrorAccessDenied`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub denied: Vec<String>,
+    /// The folders (server ids) the server wouldn't open for a reason of the folder's own, other
+    /// than a right that lacks (`ErrorFolderCorrupt`, say).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unopened: Vec<String>,
     /// Problems worth telling the owner; empty when all went well.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<String>,
@@ -911,7 +915,7 @@ impl EwsMailResult {
         {
             return Err(TOO_MANY);
         }
-        for ids in [&self.blocked, &self.denied] {
+        for ids in [&self.blocked, &self.denied, &self.unopened] {
             if ids.len() > MAX_LISTED_FOLDERS || !ids.iter().all(|id| id_ok(id)) {
                 return Err(ODD_ID);
             }
@@ -1037,6 +1041,8 @@ impl EwsMailResult {
         self.reread_folders |= piece.reread_folders;
         self.pages.extend(piece.pages);
         self.blocked.extend(piece.blocked);
+        self.denied.extend(piece.denied);
+        self.unopened.extend(piece.unopened);
         self.threads.extend(piece.threads);
         if piece.signature.is_some() {
             self.signature = piece.signature;
@@ -1134,6 +1140,7 @@ impl std::fmt::Debug for EwsMailResult {
             .field("pages", &self.pages.len())
             .field("blocked", &self.blocked.len())
             .field("denied", &self.denied.len())
+            .field("unopened", &self.unopened.len())
             .field("messages", &messages)
             .field("errors", &self.errors.len())
             .field("busy_for", &self.busy_for)
