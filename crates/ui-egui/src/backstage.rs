@@ -1151,6 +1151,41 @@ fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     ui.ctx().data_mut(|data| data.insert_temp(draft_id, draft));
 }
 
+/// Which account's Inbox MailCraft opens on (#1699), whichever new mail is written from: with two
+/// Inboxes at least.
+fn start_inbox_row(app: &mut MailApp, ui: &mut Ui) {
+    let mb = &app.session.mailbox;
+    let has_inbox = |id| mb.folder_of_kind(id, mailcraft_model::FolderKind::Inbox).is_some();
+    let accounts: Vec<(Option<mailcraft_model::Id>, String)> =
+        mb.account_rows().into_iter().filter(|row| has_inbox(row.id)).map(|row| (Some(row.id), row.address_or_name().to_string())).collect();
+    if accounts.len() < 2 {
+        return;
+    }
+    let cur = mb.start_account().map(|a| a.id);
+    let choices: Vec<(Option<mailcraft_model::Id>, String)> = std::iter::once((None, tl!("Default account").to_string())).chain(accounts).collect();
+    let shown = choices.iter().find(|(id, _)| *id == cur).map(|(_, name)| name.clone()).unwrap_or_default();
+    let label = tl!("Start on the Inbox of");
+    let mut rect = egui::Rect::NOTHING;
+    row(ui, label, |ui| {
+        let combo = egui::ComboBox::from_id_salt("opt_start_inbox").width(220.0).truncate().selected_text(shown.clone()).show_ui(ui, |ui| {
+            for (id, name) in choices {
+                if ui.selectable_label(id == cur, name).clicked() {
+                    let _ = app.run("account.setStart", json!({"id": id}));
+                }
+            }
+        });
+        // (Its name for a screen reader, as in `choice_row`.)
+        combo.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label);
+            info.current_text_value = Some(shown.clone());
+            info
+        });
+        rect = combo.response.rect;
+        combo.response.on_hover_text(tl!("Where MailCraft opens when it starts. The default account stays as it is."));
+    });
+    app.hit.add("optionStartInbox", 0, rect);
+}
+
 fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     heading(ui, tl!("Options"), t);
     section(ui, tl!("General"), t);
@@ -1189,6 +1224,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     };
     let hover = tl!("Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks.");
     choice_row(app, ui, tl!("When MailCraft starts, show"), hover, pick, |s| (s.label(), s.code()));
+    start_inbox_row(app, ui);
     row(ui, tl!("Clock"), |ui| {
         let (chosen, twelve) = (app.session.prefs.clock_chosen, app.session.prefs.twelve_hour);
         let now = (chosen == Some(true)).then_some(twelve);
