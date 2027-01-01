@@ -119,6 +119,20 @@ fn mailbox_of(c: &Calendar) -> (Id, Option<String>) {
     (c.origin.account, mailcraft_model::remote::opened_address(&c.origin.id).map(|address| address.to_ascii_lowercase()))
 }
 
+/// The calendar under `number` that something of `account` is moved into: that account's own, where a
+/// damaged file left several there, else another one that isn't a public folder's. Such a one is only
+/// read, and is meant where there is nothing else (CodeRabbit on #3243).
+fn destination(mailbox: &mailcraft_model::Mailbox, number: Id, account: Id) -> Option<&Calendar> {
+    let ordinary = |c: &&Calendar| !crate::cmd::public_folders::is_mirror_row(mailbox, c);
+    let of = |account: Id| remote::row_of(mailbox, number, account);
+    of(account)
+        .filter(|c| c.origin.account == account)
+        .filter(ordinary)
+        .or_else(|| of(0).filter(ordinary))
+        .or_else(|| mailbox.calendars.iter().filter(|c| c.id == number).find(ordinary))
+        .or_else(|| of(account))
+}
+
 /// Whether an event that an account's server keeps (`before`) may go into the calendar `e`
 /// names: an appointment, into another calendar of the same account, or (#70) of a shared
 /// mailbox's or of one opened by address, which the owner may edit. The server has no way of
@@ -127,7 +141,7 @@ fn mailbox_of(c: &Calendar) -> (Id, Option<String>) {
 /// and break its replies); what would not arrive whole, or would write to other people on the
 /// way, stays where it is and is told why.
 pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Result<Id, CmdError> {
-    let target = remote::row_of(&s.mailbox, e.calendar, e.origin.account).ok_or_else(|| fail("the calendar is gone"))?;
+    let target = destination(&s.mailbox, e.calendar, e.origin.account).ok_or_else(|| fail("the calendar is gone"))?;
     if remote::keeper(&s.mailbox, &target.origin).is_none() {
         return Err(failed!(
             "This event is kept by the server of {who}. It can be moved to another calendar of that account, not out of it: taking it out would delete it there.",
