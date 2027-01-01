@@ -798,6 +798,14 @@ fn the_message_being_read_stands_out_in_its_open_conversation() {
     w.state_mut().execute("mail.select", json!({"id": newer, "copy": 1, "extend": true})).unwrap();
     let (read, beside, _) = look(&mut w);
     assert_eq!((read, beside), (vec![], vec![]));
+    // The whole conversation picked with a message outside it: the reading pane says how many are
+    // selected and shows none, so none stands out.
+    let other = w.state_mut().session.rows().iter().find(|r| r.under.is_none() && r.id != newer).map(|r| r.id).unwrap();
+    w.state_mut().execute("mail.select", json!({"id": other})).unwrap();
+    w.state_mut().execute("mail.select", json!({"id": newer, "extend": true})).unwrap();
+    let (read, beside, shown) = look(&mut w);
+    assert_eq!((read, beside), (vec![], vec![]));
+    assert!([(other, false), (newer, false), (newer, true), (older, true)].iter().all(|r| shown.contains(r)), "{shown:?}");
 }
 
 #[test]

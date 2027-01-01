@@ -5233,9 +5233,10 @@ impl Session {
             true => HashSet::new(),
             false => self.acting_on_in(rows).into_iter().collect(),
         };
-        // (Of a conversation's own rows only: with none open there is none to find.)
+        // (With more than one picked the reading pane says how many, and shows none of them. Of a
+        // conversation's own rows only: with none open there is none to find.)
         let reading = match self.sel.focus() {
-            Some(id) if taken.contains(&id) => {
+            Some(id) if self.sel.messages.len() == 1 && taken.contains(&id) => {
                 rows.iter().filter(|r| r.id == id).find_map(|r| r.under.filter(|head| whole.contains(head)).map(|head| (head, id)))
             }
             _ => None,

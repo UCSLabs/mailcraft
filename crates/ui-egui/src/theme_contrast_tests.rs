@@ -363,15 +363,16 @@ fn a_list_rows_text_reads_on_whatever_is_under_it() {
 #[test]
 fn the_message_being_read_stands_out_from_its_conversation() {
     let mut wrong = Vec::new();
-    for (mode, t, _) in every_theme() {
+    for (mode, t, high) in every_theme() {
+        let need = if high { STRONG } else { GRAPHIC };
         for flagged in [false, true] {
             let (read, beside) = (t.list_read_row_layers(false, flagged).under(), t.list_row_layers(false, flagged, Some(true), false).under());
-            if ratio(read, beside) < 1.1 || ratio(read, t.surface) <= ratio(beside, t.surface) || ratio(t.selection_edge, read) < GRAPHIC {
+            let edge = ratio(t.list_read_row_edge(read), read);
+            if ratio(read, beside) < 1.1 || ratio(read, t.surface) <= ratio(beside, t.surface) || edge < need {
                 wrong.push(format!(
-                    "{mode}, flagged {flagged}: {:.3} from the rest, {:.2} from the list, its edge {:.2}",
+                    "{mode}, flagged {flagged}: {:.3} from the rest, {:.2} from the list, its edge {edge:.2}",
                     ratio(read, beside),
-                    ratio(read, t.surface),
-                    ratio(t.selection_edge, read)
+                    ratio(read, t.surface)
                 ));
             }
         }

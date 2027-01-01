@@ -1543,10 +1543,10 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         p.rect_filled(card, corner, fill);
         // (The messages beside the one being read have the fill alone; in High Contrast, where it is
         // faint, a quiet edge with it.)
-        let edge = match (reads || (focus && !beside), beside && !t.high_contrast) {
-            (true, _) => Some(t.selection_edge),
-            (false, true) => None,
-            (false, false) => Some(t.selection_edge_unfocused),
+        let edge = match (reads, beside) {
+            (true, _) => Some(t.list_read_row_edge(layers.under())),
+            (_, true) => t.high_contrast.then_some(t.selection_edge_unfocused),
+            _ => Some(if focus { t.selection_edge } else { t.selection_edge_unfocused }),
         };
         if reads {
             app.hit.add("messageReading", row.id, card);

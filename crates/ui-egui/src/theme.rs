@@ -638,6 +638,12 @@ impl Tokens {
         RowLayers { selection: Some(if flagged { fill.gamma_multiply(LIST_FLAGGED_SELECTION) } else { fill }), ..layers }
     }
 
+    /// The edge of that row, over what its layers make (`under`): the selection's, fitted in High
+    /// Contrast to keep 7:1 on the stronger fill as it does on the selection's own.
+    pub fn list_read_row_edge(&self, under: Color32) -> Color32 {
+        if self.high_contrast { self.text_ink_on(self.selection_edge, under) } else { self.selection_edge }
+    }
+
     /// The strength with which a mailbox colour tints an event block over `surface`.
     pub fn data_soft(&self, hovered: bool) -> f32 {
         if hovered { self.data_soft + 0.08 } else { self.data_soft }
