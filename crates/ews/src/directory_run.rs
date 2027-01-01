@@ -664,6 +664,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     to,
                     complete: true,
                     unchanged: true,
+                    read_at: request.read_at,
                     ..Default::default()
                 });
                 // (Read for the stretch it was read for: a day on, it is read again. With where it
@@ -677,6 +678,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 Ok(mut download) => {
                     download.account = request.account;
                     download.email = request.email.clone();
+                    download.read_at = request.read_at;
                     if let Some((state, _)) = synced.filter(|_| download.complete) {
                         out.calendar_states.push(mailcraft_model::sync::EwsCalendarState { calendar: remote_id.clone(), state, from, to });
                     }
