@@ -628,3 +628,75 @@ fn a_vcard4_reorder_leaves_only_one_highest_rank() {
     assert!(!out.contains("PREF=1:b@example.org"), "{out}");
     assert!(out.contains("EMAIL;PREF=1:\r\n"), "an empty line is not an address to rewrite: {out}");
 }
+
+#[test]
+fn reordering_an_older_card_keeps_quoted_types_on_the_old_primary() {
+    for types in ["PREF,\"home\"", "\"home\",PREF", "\"home\",\"PREF\""] {
+        let raw = format!(
+            "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Quinn Example\r\nEMAIL;TYPE=work:a@example.org\r\nEMAIL;TYPE={types}:b@example.org\r\nEND:VCARD\r\n"
+        );
+        assert_eq!(of(&raw).emails[0].value, "b@example.org");
+        let (out, _, _) = edit(&raw, |c| c.emails.swap(0, 1));
+        assert_eq!(of(&out).primary_email(), Some("a@example.org"), "{out}");
+        assert_eq!(of(&out).emails[1].label, "home", "{out}");
+        assert!(out.contains("EMAIL;TYPE=home:b@example.org"), "{out}");
+    }
+}
+
+#[test]
+fn reordering_a_card_removes_a_quoted_rank_one_from_the_old_primary() {
+    let raw = concat!(
+        "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\n",
+        "EMAIL;TYPE=work:a@example.org\r\n",
+        "EMAIL;PREF=\"1\":b@example.org\r\n",
+        "END:VCARD\r\n",
+    );
+    assert_eq!(of(raw).primary_email(), Some("b@example.org"));
+    let (out, _, _) = edit(raw, |c| c.emails.swap(0, 1));
+    assert_eq!(of(&out).primary_email(), Some("a@example.org"), "{out}");
+    assert!(out.contains("PREF=1:a@example.org"), "{out}");
+    assert!(!out.contains("PREF=\"1\""), "{out}");
+}
+
+#[test]
+fn editing_a_shown_email_keeps_the_preferred_row_beyond_the_fiftieth() {
+    let mut raw = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\n".to_string();
+    for index in 1..=50 {
+        raw.push_str(&format!("EMAIL;TYPE=work:person{index}@example.org\r\n"));
+    }
+    raw.push_str("EMAIL;PREF=1:preferred@example.org\r\nEND:VCARD\r\n");
+    assert_eq!(of(&raw).primary_email(), Some("preferred@example.org"));
+    assert_eq!(of(&raw).emails.len(), 50);
+    let (out, _, _) = edit(&raw, |c| c.emails[1].label = "home".into());
+    assert_eq!(of(&out).primary_email(), Some("preferred@example.org"), "{out}");
+    assert!(out.contains("EMAIL;TYPE=home:person1@example.org"), "{out}");
+    assert!(out.contains("EMAIL;TYPE=work:person50@example.org"), "{out}");
+    assert_eq!(out.matches("preferred@example.org").count(), 1, "{out}");
+}
+
+#[test]
+fn reordering_a_preferred_email_beyond_the_fiftieth_keeps_unshown_rows() {
+    let mut raw = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\n".to_string();
+    for index in 1..=50 {
+        raw.push_str(&format!("EMAIL;TYPE=work:person{index}@example.org\r\n"));
+    }
+    raw.push_str("EMAIL;PREF=1:preferred@example.org\r\nEND:VCARD\r\n");
+    let (out, _, _) = edit(&raw, |c| c.emails.swap(0, 1));
+    assert_eq!(of(&out).primary_email(), Some("person1@example.org"), "{out}");
+    assert!(out.contains("EMAIL;TYPE=work:person50@example.org"), "{out}");
+    assert_eq!(out.matches("preferred@example.org").count(), 1, "{out}");
+}
+
+#[test]
+fn adding_a_primary_email_at_the_line_limit_still_writes_the_card() {
+    let mut raw = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\n".to_string();
+    raw.push_str(&"X-KEEP:x\r\n".repeat(MAX_LINES - 6));
+    raw.push_str("EMAIL;TYPE=work:a@example.org\r\nEMAIL;PREF=1:b@example.org\r\nEND:VCARD\r\n");
+    assert_eq!(raw.matches("\r\n").count(), MAX_LINES);
+    let mut to = of(&raw);
+    to.emails.insert(0, Labeled::new("work", "new@example.org"));
+    let fields = ContactField::changed(&of(&raw), &to);
+    let out = edit_card(&raw, &to, &fields).expect("a locally added email line should not exhaust the input limit");
+    assert_eq!(of(&out).primary_email(), Some("new@example.org"), "{out}");
+    assert_eq!(out.matches("X-KEEP:x").count(), MAX_LINES - 6);
+}

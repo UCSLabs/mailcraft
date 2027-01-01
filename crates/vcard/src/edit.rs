@@ -19,7 +19,7 @@ use mailcraft_model::{Contact, Labeled, PostalAddress};
 
 use crate::card::{ServerCard, read_card};
 use crate::lines::{ContentLine, Lines, fold};
-use crate::read::{birthday, decoded, email_value};
+use crate::read::{MAX_ITEMS, birthday, decoded, email_preference, email_value};
 use crate::text::{component, escape, multi, single, split, unescape};
 use crate::write::{labeled, one_card, phone_type, place_type};
 
@@ -28,6 +28,9 @@ const MAX_CARD: usize = 1 << 20;
 /// Most content lines of a card that is changed: a line is looked at several times, on the window's
 /// thread.
 const MAX_LINES: usize = 10_000;
+/// Room for lines this editor itself can add to an accepted card: at most 50 entries in each of
+/// four lists, their labels, and the scalar fields. This applies only to a read of our own output.
+const MAX_EDIT_EXTRA_LINES: usize = 500;
 
 /// What is said of the other line of its group, and nothing by itself: its label, and the country
 /// whose way an address is written in.
@@ -192,8 +195,10 @@ pub fn edit_card(raw: &str, to: &Contact, fields: &BTreeSet<ContactField>) -> Re
     if has(ContactField::Emails) && tidy(&after).emails.first() != expected.emails.first() && !expected.emails.is_empty() {
         // A retained PREF can put a later row first. Give the requested first row the
         // highest rank and remove that rank from other addresses.
-        let mut written = Doc::read(&out)?;
-        written.prefer_first_email();
+        let mut written = Doc::read_after_edit(&out)?;
+        if let Some(first) = expected.emails.first() {
+            written.prefer_first_email(first);
+        }
         out = written.write(true);
         after = person(&out)?;
     }
@@ -498,7 +503,7 @@ impl Head {
                     return Some(param);
                 }
                 let value = param.split_once('=').map(|(_, value)| value).unwrap_or_default();
-                let types: Vec<&str> = value.trim_matches('"').split(',').map(str::trim).filter(|kind| !kind.is_empty()).collect();
+                let types: Vec<&str> = value.split(',').map(|kind| kind.trim().trim_matches('"').trim()).filter(|kind| !kind.is_empty()).collect();
                 let kept: Vec<&str> = types.iter().copied().filter(|kind| !kind.eq_ignore_ascii_case("PREF")).collect();
                 if kept.len() == types.len() {
                     Some(param)
@@ -514,7 +519,12 @@ impl Head {
     /// Remove a rank-1 preference from another email, leaving its other ranks alone.
     fn drop_first_preference_rank(&mut self) {
         self.params.retain(|param| {
-            Head::key(param).as_deref() != Some("PREF") || param.split_once('=').and_then(|(_, value)| value.trim().parse::<u8>().ok()) != Some(1)
+            Head::key(param).as_deref() != Some("PREF")
+                || param.split_once('=').and_then(|(_, value)| {
+                    let value = value.trim();
+                    let value = value.strip_prefix('"').and_then(|inside| inside.strip_suffix('"')).unwrap_or(value);
+                    value.parse::<u8>().ok()
+                }) != Some(1)
         });
     }
 
@@ -566,11 +576,20 @@ struct Doc {
 
 impl Doc {
     fn read(raw: &str) -> Result<Doc, CannotEdit> {
+        Self::read_limited(raw, MAX_LINES)
+    }
+
+    /// Read only what this editor just wrote, including bounded lines it added to a full card.
+    fn read_after_edit(raw: &str) -> Result<Doc, CannotEdit> {
+        Self::read_limited(raw, MAX_LINES + MAX_EDIT_EXTRA_LINES)
+    }
+
+    fn read_limited(raw: &str, max_lines: usize) -> Result<Doc, CannotEdit> {
         let text = raw.strip_prefix('\u{feff}').unwrap_or(raw);
         let mut lines = Lines::new(text);
         let (mut rows, mut at) = (Vec::new(), 0usize);
         while let Some(logical) = lines.next_line(false) {
-            if rows.len() >= MAX_LINES {
+            if rows.len() >= max_lines {
                 return Err(CannotEdit);
             }
             let end = text.len().saturating_sub(lines.left());
@@ -758,11 +777,54 @@ impl Doc {
         self.rows.iter().enumerate().any(|(i, r)| i != at && !r.raw.is_empty() && r.group() == group && !OF_A_GROUP.contains(&r.text_name()))
     }
 
-    /// A list of the card: the first `shown` lines that give an entry are its entries here, the
-    /// rest of the property's lines stay as they are. Each entry wanted keeps the line it was read
-    /// from ([`matched`]), or gets one of its own. The others go, with their group's own labels.
+    /// A list of the card: the first `shown` entries as read are its entries here, and the rest
+    /// stay as they are. Each entry wanted keeps the line it was read from ([`matched`]), or gets
+    /// one of its own. The others go, with their group's own labels.
     fn list(&mut self, property: &str, shown: usize, want: Vec<Item>) {
         let mut slots = self.items(property);
+        if property == "EMAIL" && shown > 0 {
+            // The reader promotes the lowest-ranked address among its first MAX_ITEMS. If it
+            // falls beyond the model's displayed limit, include its line in the edit and place
+            // the unseen lines after all shown ones. Their contents stay unchanged.
+            if let Some((index, _)) = slots
+                .iter()
+                .take(MAX_ITEMS)
+                .enumerate()
+                .filter_map(|(index, (at, _))| self.rows.get(*at)?.line.as_ref().and_then(email_preference).map(|rank| (index, rank)))
+                .min_by_key(|&(_, rank)| rank)
+                && index >= shown
+            {
+                let mut displayed = slots.clone();
+                let preferred = displayed.remove(index);
+                displayed.truncate(shown.saturating_sub(1));
+                displayed.insert(0, preferred);
+                let from = matched(&displayed.iter().map(|(_, item)| item).collect::<Vec<_>>(), &want);
+                if want.len() == displayed.len() && from.iter().all(|k| k.is_some_and(|k| k < displayed.len())) {
+                    let selected: HashSet<usize> = displayed.iter().map(|(at, _)| *at).collect();
+                    let mut lines: Vec<String> = want
+                        .iter()
+                        .zip(&from)
+                        .filter_map(|(item, k)| {
+                            let (at, old) = displayed.get((*k)?)?;
+                            Some(self.changed(*at, property, old, item))
+                        })
+                        .collect();
+                    lines.extend(
+                        slots
+                            .iter()
+                            .take(MAX_ITEMS)
+                            .filter(|(at, _)| !selected.contains(at))
+                            .filter_map(|(at, _)| self.rows.get(*at).map(|row| row.raw.clone())),
+                    );
+                    for ((at, _), line) in slots.iter().take(MAX_ITEMS).zip(lines) {
+                        if let Some(row) = self.rows.get_mut(*at) {
+                            row.raw = line;
+                        }
+                    }
+                    return;
+                }
+            }
+        }
         slots.truncate(shown);
         let from = matched(&slots.iter().map(|(_, item)| item).collect::<Vec<_>>(), &want);
         let used: HashSet<usize> = from.iter().flatten().copied().collect();
@@ -792,8 +854,9 @@ impl Doc {
         }
     }
 
-    fn prefer_first_email(&mut self) {
-        let first = self.rows.iter().position(|row| row.is("EMAIL") && row.line.as_ref().is_some_and(|line| !email_value(line).is_empty()));
+    fn prefer_first_email(&mut self, wanted: &Labeled) {
+        let target = Item::Labeled(wanted.clone());
+        let first = self.items("EMAIL").into_iter().find(|(_, item)| item == &target).map(|(at, _)| at);
         let Some(first) = first else { return };
         for (at, row) in
             self.rows.iter_mut().enumerate().filter(|(_, row)| row.is("EMAIL") && row.line.as_ref().is_some_and(|line| !email_value(line).is_empty()))

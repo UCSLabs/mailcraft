@@ -13,7 +13,7 @@ use crate::text::{base64_bytes, component, multi, quoted_printable, single, spli
 /// Most cards read from one text.
 pub(crate) const MAX_CARDS: usize = 100_000;
 /// Most e-mail addresses, phone numbers, postal addresses or web sites kept per card.
-const MAX_ITEMS: usize = 100;
+pub(crate) const MAX_ITEMS: usize = 100;
 const MAX_CATEGORIES: usize = 500;
 /// Most group labels (`item1.X-ABLabel`) kept per card.
 const MAX_LABELS: usize = 400;
@@ -175,11 +175,7 @@ impl Card {
                 let value = email_value(line);
                 if !value.is_empty() {
                     let types = line.types();
-                    let preference = line
-                        .param("PREF")
-                        .and_then(|value| value.parse::<u8>().ok())
-                        .filter(|rank| (1..=100).contains(rank))
-                        .or_else(|| types.iter().any(|kind| kind == "PREF").then_some(1));
+                    let preference = email_preference(line);
                     self.emails.push((line.group.clone(), Labeled::new(place_label(&types), value), preference));
                 }
             }
@@ -285,6 +281,14 @@ impl Card {
         (contact.keys, contact.picture) = (keys, picture);
         (!empty).then_some((order, contact))
     }
+}
+
+/// The rank that puts this email first, in the same order the card reader uses.
+pub(crate) fn email_preference(line: &ContentLine) -> Option<u8> {
+    line.param("PREF")
+        .and_then(|value| value.parse::<u8>().ok())
+        .filter(|rank| (1..=100).contains(rank))
+        .or_else(|| line.types().iter().any(|kind| kind == "PREF").then_some(1))
 }
 
 /// The value with its `ENCODING` (quoted-printable or base64) and `CHARSET` undone; still escaped.
