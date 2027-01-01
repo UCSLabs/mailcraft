@@ -294,11 +294,13 @@ fn owner_acts(ctx: &egui::Context) -> bool {
 
 /// The command `req` runs in the background, with its params, as the session `s` is now; `None`
 /// for what the window's own thread does.
-fn background(s: &Session, req: &ControlRequest) -> Option<(&'static str, Value)> {
+pub(crate) fn background(s: &Session, req: &ControlRequest) -> Option<(&'static str, Value)> {
     let run = matches!(req.method.as_str(), "engine.execute" | "command");
     let id = if run { req.params.get("command").or_else(|| req.params.get("id")).and_then(Value::as_str)? } else { &req.method };
     let id = IN_BACKGROUND.iter().find(|x| **x == id)?;
     let params = if run { req.params.get("params").cloned().filter(|v| !v.is_null()).unwrap_or(json!({})) } else { req.params.clone() };
+    // (As `MailApp::execute` takes them: whoever checks an id reads the one that is read by.)
+    let params = mailcraft_engine::p::plain_numbers(params);
     s.reads_in_background(id, &params).then_some((*id, params))
 }
 

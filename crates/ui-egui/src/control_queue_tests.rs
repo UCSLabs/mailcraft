@@ -349,6 +349,10 @@ fn a_very_long_message_is_read_apart_and_a_short_one_at_once() {
     assert!(far.try_recv().is_err());
     assert_eq!(w.answer(&search)["ok"], true);
     assert_eq!(w.answer(&far)["result"]["id"], long);
+    // (An id written `12.0` is the message 12 here too.)
+    let (req, _reply) = ControlRequest::new("mail.get", json!({"id": long as f64}));
+    let (_, params) = crate::control_queue::background(&w.app.session, &req).unwrap();
+    assert_eq!(params["id"].as_u64(), Some(long));
     let far = w.ask(new_client(), "mail.get", json!({"id": long}));
     w.frame();
     w.app.session.run("mail.deletePermanently", &json!({"id": long})).unwrap();
