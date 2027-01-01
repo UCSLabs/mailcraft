@@ -149,3 +149,43 @@ fn pieces_taken_in_together_are_pieces_taken_in_one_by_one() {
     assert!(mine.iter().filter(|m| m.uid != 3).all(|m| !m.refetch && m.refetched));
     assert_eq!(mine.len(), 3);
 }
+
+/// A folder looked at twice in one run, where a mark was taken off between the two looks: taken in
+/// together or one after the other, the message loses it (#1119).
+#[test]
+fn a_mark_taken_off_between_two_looks_is_off_either_way() {
+    use mailcraft_model::Message;
+    use mailcraft_model::sync::{FolderDelta, MessageKeywords, RemoteFlags};
+
+    let mut s = Session::at(sample::mailbox(now(), 0), now(), 0);
+    let added = s.run("account.add", &json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap();
+    let a = added["id"].as_u64().unwrap();
+    let inbox = || FolderDelta { remote: "INBOX".into(), kind: FolderKind::Inbox, uid_validity: 7, uid_seen: 2, ..Default::default() };
+    let mail = |uid: u32| Message { uid, date: 100, message_id: format!("<{uid}@example.org>"), ..Default::default() };
+    let first = SyncResult { account: a, folders: vec![FolderDelta { new: vec![mail(1), mail(2)], ..inbox() }], ..Default::default() };
+    cmd::account::apply_sync(&mut s, first).unwrap();
+    // The first look finds both forwarded elsewhere, the second only the other one.
+    let look = |forwarded: &[u32], partial: bool| SyncResult {
+        account: a,
+        folders: vec![FolderDelta {
+            flags: [1, 2].map(|uid| RemoteFlags { uid, ..Default::default() }).to_vec(),
+            keywords: Some(forwarded.iter().map(|uid| MessageKeywords { uid: *uid, words: vec!["$Forwarded".into()], cut: false }).collect()),
+            ..inbox()
+        }],
+        partial,
+        ..Default::default()
+    };
+    let pieces = vec![look(&[1, 2], true), look(&[2], false)];
+    let mut one_by_one = Session::at(s.mailbox.clone(), now(), 0);
+    let mut run = cmd::account::SyncTotals::default();
+    for piece in pieces.clone() {
+        cmd::account::apply_sync_part(&mut one_by_one, &mut run, piece).unwrap();
+    }
+    let mut together = Session::at(s.mailbox.clone(), now(), 0);
+    cmd::account::apply_sync_parts(&mut together, &mut cmd::account::SyncTotals::default(), pieces).unwrap();
+    for s in [&one_by_one, &together] {
+        let forwarded = |uid: u32| s.mailbox.messages.values().find(|m| m.account == a && m.uid == uid).map(|m| m.forwarded);
+        assert_eq!((forwarded(1), forwarded(2)), (Some(false), Some(true)));
+    }
+    assert!(together.mailbox == one_by_one.mailbox);
+}
