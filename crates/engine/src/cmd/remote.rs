@@ -848,6 +848,11 @@ impl CalendarRows {
         if self.subscribed || self.holds_on_mirror(event) {
             return false;
         }
+        // An unnamed local event cannot name one of several local rows; the guards above have
+        // already excluded the server-owned copies, and this computer's event stays eligible.
+        if event.origin.account == 0 && event.origin.id.is_empty() && event.origin.series.is_empty() {
+            return true;
+        }
         self.own_accounts.get(&event.origin.account).copied() == Some(1)
     }
 }

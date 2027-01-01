@@ -4493,6 +4493,57 @@ fn mirror_under(s: &mut Session, cal: Id, first: bool) -> (Id, Id) {
     (ex, theirs)
 }
 
+fn same_account_mirror_under(s: &mut Session, cal: Id, account: Id) -> Id {
+    use mailcraft_model::{Calendar, Event, Origin, PublicFolder, PublicFolderKind};
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: cal,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-h".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox
+        .add_event(Event {
+            calendar: cal,
+            title: "Holiday".into(),
+            start: mailcraft_time::DateTime::from_timestamp(1_795_000_000, 0),
+            end: mailcraft_time::DateTime::from_timestamp(1_795_003_600, 0),
+            origin: Origin { account, id: "pf-ev".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap()
+}
+
+#[test]
+fn dav_removal_preserves_a_public_mirror_event_with_the_same_account_and_number() {
+    for complete_listing in [false, true] {
+        let (mut s, id) = session();
+        apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &event("a", 2, "A"))], true, true, "")]);
+        let cal = s.mailbox.calendars.iter().find(|c| c.origin.id == COLLECTION).unwrap().id;
+        let dav_event = s.mailbox.events.values().find(|e| e.title == "A").unwrap().id;
+        s.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+        let public_event = same_account_mirror_under(&mut s, cal, id);
+        if complete_listing {
+            let empty = DavListing { complete: true, ..Default::default() };
+            apply(&mut s, id, Some(empty), vec![]);
+        } else {
+            s.run("account.davOff", &json!({"id": id})).unwrap();
+        }
+        assert!(s.mailbox.event(public_event).is_some(), "complete_listing={complete_listing}: the public event was removed");
+        assert!(s.mailbox.event(dav_event).is_none(), "complete_listing={complete_listing}: the DAV event stayed");
+        assert!(
+            s.mailbox.calendars.iter().any(|c| c.id == cal && c.group == mailcraft_model::PUBLIC_GROUP),
+            "complete_listing={complete_listing}: the selected public mirror was removed"
+        );
+    }
+}
+
 /// The mirror's appointment is judged by the mirror's own read-only row, never by the server's, so
 /// it can't be changed here and nothing of it goes to that server; the server's own is judged by
 /// the server's row, and its change goes up, whichever row comes first (#1270 review).

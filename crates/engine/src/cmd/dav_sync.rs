@@ -1133,7 +1133,12 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
         .mailbox
         .events
         .values()
-        .filter(|e| followed_set.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty())
+        .filter(|e| {
+            followed_set.contains(&e.calendar)
+                && e.origin.account == account
+                && !e.origin.id.is_empty()
+                && hrefs.iter().any(|home| within(home, resource_of(&e.origin.id)))
+        })
         .map(|e| e.id)
         .collect();
     for id in &events {
@@ -2015,7 +2020,9 @@ fn take_listing(
                 .mailbox
                 .events
                 .values()
-                .filter(|e| ids.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty())
+                .filter(|e| {
+                    ids.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty() && within(&href, resource_of(&e.origin.id))
+                })
                 .map(|e| e.id)
                 .collect();
             // (A calendar with something in it that waits to be sent, made here and not sent yet
