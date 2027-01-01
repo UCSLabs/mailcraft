@@ -362,7 +362,11 @@ impl List {
 
     /// Have `replace` of the starting list not come back. (What the owner put in for it stays.)
     fn forget(&mut self, replace: &str) {
-        if !replaceable(replace) || self.removed.len() >= MAX_ENTRIES || self.removed.iter().any(|r| same(r, replace)) {
+        if !replaceable(replace) || self.removed.iter().any(|r| same(r, replace)) {
+            return;
+        }
+        // (Full of texts this version's list doesn't have: what it has is still taken out of it.)
+        if self.removed.len() >= MAX_ENTRIES && !STARTER.iter().any(|(r, _)| same(r, replace)) {
             return;
         }
         let place = self.place(&key(replace), replace);
@@ -533,7 +537,8 @@ fn joins(c: char) -> bool {
 /// Whether the text goes on after `ender`, just typed, with `next`, which stands there already: then
 /// the word before it is part of an address or a name, as one that is typed on ([`Run`]).
 pub fn runs_on(ender: char, next: char) -> bool {
-    goes_on(ender) && joins(next)
+    // (A quote may close the first part of an e-mail address: `"teh"@example.org`.)
+    (goes_on(ender) && joins(next)) || (ender == '"' && next == '@')
 }
 
 /// `text`, put in at the keyboard in one go, as the pieces that keys would have made of it: each
@@ -591,8 +596,8 @@ pub struct Run {
     to: usize,
     /// What stands before this was decided on: a replacement, and the text before it.
     settled: usize,
-    /// The replacement just made goes if the text goes on without a space.
-    provisional: bool,
+    /// The replacement just made, at this character, goes if the text [`runs_on`] after it.
+    provisional: Option<char>,
 }
 
 impl Run {
@@ -600,8 +605,8 @@ impl Run {
     pub fn typed(run: Option<Run>, at: usize, chars: usize) -> Run {
         let to = at.saturating_add(chars);
         match run.filter(|r| r.to == at) {
-            Some(run) => Run { to, provisional: false, ..run },
-            None => Run { from: at, to, settled: at, provisional: false },
+            Some(run) => Run { to, provisional: None, ..run },
+            None => Run { from: at, to, settled: at, provisional: None },
         }
     }
 
@@ -610,7 +615,7 @@ impl Run {
         let to = at.checked_sub(1).filter(|to| self.to == at && *to >= self.from)?;
         // (Into the replacement: the owner changes it, and what comes of it is typed again.)
         let settled = if to < self.settled { self.from } else { self.settled };
-        Some(Run { from: self.from, to, settled, provisional: false })
+        Some(Run { from: self.from, to, settled, provisional: None })
     }
 
     /// Where the caret was after it.
@@ -626,17 +631,17 @@ impl Run {
     /// The word before `ender`, just typed, was replaced: what went in ends at `end`, and the
     /// caret is at `caret`.
     pub fn replaced(self, end: usize, caret: usize, ender: char) -> Run {
-        Run { from: self.from.min(end), to: caret, settled: end, provisional: goes_on(ender) }
+        Run { from: self.from.min(end), to: caret, settled: end, provisional: Some(ender) }
     }
 
     /// Whether typing `next` now shows that the word just replaced was none.
     pub fn takes_back(self, next: char) -> bool {
-        self.provisional && joins(next)
+        self.provisional.is_some_and(|ender| runs_on(ender, next))
     }
 
     /// The replacement was taken back, and the caret is at `caret` again.
     pub fn back(self, caret: usize) -> Run {
-        Run { from: self.from.min(caret), to: caret, settled: caret, provisional: false }
+        Run { from: self.from.min(caret), to: caret, settled: caret, provisional: None }
     }
 }
 

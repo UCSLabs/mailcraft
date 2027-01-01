@@ -214,7 +214,11 @@ fn mail_with_no_room_for_the_bytes_it_came_as_is_said() {
 
 #[test]
 fn the_browser_reads_no_file_it_could_not_hold() {
-    use crate::files::{MOST_IMPORTED_IN_A_PAGE, unread_import};
+    use crate::files::{MOST_IMPORTED_IN_A_PAGE, unread_auto_correct, unread_import};
     assert!(unread_import(MOST_IMPORTED_IN_A_PAGE).is_none());
+    // An autocorrect list has a cap of its own, far lower.
+    let most = mailcraft_model::auto_correct::MAX_FILE as u64;
+    assert!(unread_auto_correct(most).is_none());
+    assert!(matches!(unread_auto_correct(most + 1), Some(crate::Unread::Failed(why)) if why.contains("4 MB")));
     assert!(matches!(unread_import(MOST_IMPORTED_IN_A_PAGE + 1), Some(crate::Unread::Failed(why)) if why.contains("256 MB")));
 }

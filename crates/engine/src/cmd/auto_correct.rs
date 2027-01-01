@@ -8,7 +8,7 @@
 use mailcraft_model::auto_correct::{List, MAX_ENTRIES, MAX_FILE, MAX_REPLACE, MAX_WITH, Refused, Set};
 use serde_json::{Value, json};
 
-use super::{deliver, fail, source};
+use super::{deliver, fail, source_within};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// The name an exported list is given.
@@ -84,7 +84,7 @@ fn import(s: &mut Session, v: &Value) -> CmdResult {
     if p::str(v, "data").is_some_and(|d| d.len() > (MAX_FILE.saturating_mul(4) / 3).saturating_add(1024)) {
         return Err(too_large());
     }
-    let (_, bytes) = source(v)?;
+    let (_, bytes) = source_within(v, MAX_FILE as u64)?;
     if bytes.len() > MAX_FILE {
         return Err(too_large());
     }

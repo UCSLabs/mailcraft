@@ -407,6 +407,8 @@ fn services(inbox: Inbox, ctx: egui::Context) -> Services {
                     mailcraft_ui_egui::files::reads_of_pick(&sizes)
                 } else if picked_for == "import" {
                     files.iter().map(|f| mailcraft_ui_egui::files::unread_import(f.inner().size() as u64)).collect()
+                } else if picked_for == "autoCorrect" {
+                    files.iter().map(|f| mailcraft_ui_egui::files::unread_auto_correct(f.inner().size() as u64)).collect()
                 } else {
                     vec![None; files.len()]
                 };

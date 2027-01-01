@@ -104,6 +104,18 @@ fn a_file_from_another_computer_leaves_the_starting_list_as_it_is() {
     assert!(here.get("teh").unwrap().starter && !here.get("jsut").unwrap().starter);
 }
 
+/// What another version removed fills no room that taking out of this one's list needs.
+#[test]
+fn a_removal_stays_however_many_unknown_ones_there_are() {
+    let lines: Vec<String> = (0..MAX_ENTRIES + 5).map(|n| format!(r#"{{"replace": "a{n}"}}"#)).collect();
+    let mut l: List = serde_json::from_str(&format!("[{}]", lines.join(","))).unwrap();
+    assert!(l.remove("teh"));
+    let text = serde_json::to_string(&l).unwrap();
+    assert!(!text.contains(&format!("\"a{MAX_ENTRIES}\"")), "bounded all the same");
+    let back: List = serde_json::from_str(&text).unwrap();
+    assert!(back.get("teh").is_none() && back.get("adn").is_some());
+}
+
 #[test]
 fn what_another_run_did_is_joined() {
     let mut l = List::default();
@@ -337,6 +349,8 @@ fn a_run_of_typing() {
     assert_eq!(done.open(10), 1);
     assert!(done.takes_back('c') && done.takes_back('/') && !done.takes_back(' ') && !done.takes_back('.'));
     assert!(!run.replaced(9, 10, ',').takes_back('c'));
+    let quoted = run.replaced(9, 10, '"');
+    assert!(quoted.takes_back('@') && !quoted.takes_back('c') && !quoted.takes_back(' '));
     assert_eq!(done.erased(10).unwrap().open(9), 0, "the replacement isn't replaced");
     assert_eq!(done.erased(10).unwrap().erased(9).unwrap().open(8), 3, "a change to it is");
 }

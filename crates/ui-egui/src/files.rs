@@ -457,6 +457,14 @@ pub fn unread_import(size: u64) -> Option<crate::Unread> {
     (size > MOST_IMPORTED_IN_A_PAGE).then(|| crate::Unread::Failed(crate::i18n::fmt(why, &[("mb", &mb)])))
 }
 
+/// Why a picked file of `size` bytes isn't read as an autocorrect list, if it isn't: decided
+/// before any of it is, as [`unread_import`].
+pub fn unread_auto_correct(size: u64) -> Option<crate::Unread> {
+    let most = mailcraft_model::auto_correct::MAX_FILE as u64;
+    let why = tl!("the file is larger than an autocorrect list can be ({mb} MB)");
+    (size > most).then(|| crate::Unread::Failed(crate::i18n::fmt(why, &[("mb", &(most >> 20).to_string())])))
+}
+
 /// What of an imported file of mail didn't come in, though it isn't here (`file.import`'s answer
 /// `v`), and what to do about it; and how many signatures can't be checked.
 pub(crate) fn left_out(v: &Value) -> Option<String> {

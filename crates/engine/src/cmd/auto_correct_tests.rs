@@ -279,6 +279,21 @@ fn an_entry_that_gives_way_to_one_that_is_there_is_a_change() {
     assert_eq!(run(&mut s, "autoCorrect.set", set), json!({"done": "unchanged", "entries": 1}));
 }
 
+/// A large file at a path is refused by its size, before any of it is read.
+#[test]
+fn a_file_that_is_too_large_is_refused_by_its_size() {
+    let dir = std::env::temp_dir().join(format!("mc-auto-correct-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("list.txt");
+    std::fs::File::create(&path).unwrap().set_len(MAX_FILE as u64 + 1).unwrap();
+    assert!(matches!(crate::io::read_regular_file(&path, MAX_FILE as u64), Err(crate::io::ReadError::TooLarge)));
+    let said = session().run("autoCorrect.import", &json!({"path": path.to_str().unwrap()})).unwrap_err().to_string();
+    assert!(said.contains("4 MB"), "{said}");
+    std::fs::write(&path, "adn\tand\n").unwrap();
+    assert_eq!(run(&mut session(), "autoCorrect.import", json!({"path": path.to_str().unwrap()}))["added"], 1);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn a_file_without_an_entry_is_refused_and_one_for_a_full_list_is_not() {
     let mut s = session();
