@@ -19,7 +19,7 @@ mailcraft-cli mcp --sample --files ~/agent-files --allow send   # what the owner
 `--file` is for one client only: it takes the lock the window takes on the mailbox file (the one
 beside it, `<mailbox>.lock`), so a file already open in MailCraft or in another MCP server is
 refused at once, and the lock is let go of when the server ends. For several MCP clients at once,
-start one app with `--control` and have each client run `mcp --connect`.
+start one app with `--control 7991` and have each client run `mcp --connect`.
 
 The environment can say the same as the options, for a MailCraft started from its shortcut:
 `MAILCRAFT_CONTROL_PORT=7991` for `--control 7991`, and `MAILCRAFT_CONTROL_AGENTS_ONLY=1` for
