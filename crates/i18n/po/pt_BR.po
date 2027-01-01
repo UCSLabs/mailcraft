@@ -212,7 +212,7 @@ msgstr "'{subject}' pode ter sido enviada: veja em Itens Enviados. Está na Caix
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "'{subject}' fica na pasta Adiados: o servidor não a moveu de volta, então já não está adiada."
+msgstr "'{subject}' fica na pasta Adiado: o servidor não a moveu de volta, então já não está adiada."
 
 #. what a command says
 #: crates/engine/src/undo.rs

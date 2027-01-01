@@ -212,7 +212,7 @@ msgstr "„{subject}“ შესაძლოა გაიგზავნა: �
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "„{subject}“ გადადებულების საქაღალდეში რჩება: სერვერმა ის უკან არ გადაიტანა, ამიტომ ის აღარ არის გადადებული."
+msgstr "„{subject}“ საქაღალდეში „გადადებულია“ რჩება: სერვერმა ის უკან არ გადაიტანა, ამიტომ ის აღარ არის გადადებული."
 
 #. what a command says
 #: crates/engine/src/undo.rs

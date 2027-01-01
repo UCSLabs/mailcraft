@@ -189,7 +189,7 @@ msgstr "'{subject}' a peut-être été envoyé : vérifiez dans Éléments env
 #. what a command says
 #: crates/engine/src/cmd/snooze.rs
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "'{subject}' reste dans le dossier « En attente » : le serveur ne l'a pas replacé dans son dossier d'origine, il n'est donc plus en attente."
+msgstr "'{subject}' reste dans le dossier « Reporté » : le serveur ne l'a pas replacé dans son dossier d'origine, il n'est donc plus en attente."
 
 #. what a command says
 #: crates/engine/src/undo.rs

@@ -211,7 +211,7 @@ msgstr "ייתכן שההודעה '{subject}' נשלחה: יש לבדוק ב'פ�
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "ההודעה '{subject}' נשארת בתיקיית 'מושהות': השרת לא העביר אותה בחזרה, לכן היא אינה מושהית עוד."
+msgstr "ההודעה '{subject}' נשארת בתיקיית 'נדחה': השרת לא העביר אותה בחזרה, לכן היא אינה מושהית עוד."
 
 #. what a command says
 #: crates/engine/src/undo.rs

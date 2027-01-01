@@ -208,7 +208,7 @@ msgstr "„{subject}“ wurde möglicherweise gesendet: Sehen Sie in „Gesendet
 #. what a command says
 #: crates/engine/src/cmd/snooze.rs
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "'{subject}' bleibt im Ordner für zurückgestellte Nachrichten: Der Server hat das Zurückverschieben abgelehnt, daher ist die Nachricht nicht mehr zurückgestellt."
+msgstr "'{subject}' bleibt im Ordner „Zurückgestellt“: Der Server hat das Zurückverschieben abgelehnt, daher ist die Nachricht nicht mehr zurückgestellt."
 
 #. what a command says
 #: crates/engine/src/undo.rs

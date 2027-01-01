@@ -212,7 +212,7 @@ msgstr "«{subject}» potrebbe essere già stato inviato: controllare in Posta i
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "«{subject}» resta nella cartella Posticipata: il server non ha voluto riportarlo indietro, quindi non è più posticipato."
+msgstr "«{subject}» resta nella cartella Posticipato: il server non ha voluto riportarlo indietro, quindi non è più posticipato."
 
 #. what a command says
 #: crates/engine/src/undo.rs

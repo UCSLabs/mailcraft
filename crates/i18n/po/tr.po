@@ -215,7 +215,7 @@ msgstr "'{subject}' gönderilmiş olabilir: Gönderilen Öğeler klasörüne bak
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "'{subject}' Ertelenenler klasöründe kalıyor: sunucu iletiyi geri taşımadı, bu nedenle artık ertelenmiş değil."
+msgstr "'{subject}' Ertelendi klasöründe kalıyor: sunucu iletiyi geri taşımadı, bu nedenle artık ertelenmiş değil."
 
 #. what a command says
 #: crates/engine/src/undo.rs

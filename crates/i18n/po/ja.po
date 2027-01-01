@@ -214,7 +214,7 @@ msgstr "「{subject}」は送信されている可能性があります。送信
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "「{subject}」は再通知フォルダーに残ります。サーバーが元に戻せなかったため、再通知は解除されました。"
+msgstr "「{subject}」は「再通知中」フォルダーに残ります。サーバーが元に戻せなかったため、再通知は解除されました。"
 
 #. what a command says
 #: crates/engine/src/undo.rs

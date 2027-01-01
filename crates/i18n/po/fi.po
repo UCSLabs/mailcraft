@@ -215,7 +215,7 @@ msgstr "Viesti ”{subject}” on ehkä lähetetty: katso Lähetetyt-kansiosta. 
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "Viesti ”{subject}” jää Torkutetut-kansioon: palvelin ei siirtänyt sitä takaisin, joten se ei ole enää torkutettu."
+msgstr "Viesti ”{subject}” jää Torkutettu-kansioon: palvelin ei siirtänyt sitä takaisin, joten se ei ole enää torkutettu."
 
 #. what a command says
 #: crates/engine/src/undo.rs

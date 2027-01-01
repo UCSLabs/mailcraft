@@ -212,7 +212,7 @@ msgstr "Wiadomość „{subject}” mogła zostać wysłana: sprawdź folder Ele
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "Wiadomość „{subject}” pozostaje w folderze Odłożone: serwer nie chciał jej przenieść z powrotem, więc nie jest już odłożona."
+msgstr "Wiadomość „{subject}” pozostaje w folderze Odłożono: serwer nie chciał jej przenieść z powrotem, więc nie jest już odłożona."
 
 #. what a command says
 #: crates/engine/src/undo.rs

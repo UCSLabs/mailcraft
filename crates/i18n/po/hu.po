@@ -215,7 +215,7 @@ msgstr "Lehet, hogy a(z) „{subject}” üzenet már elment. Ellenőrizze az El
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "'{subject}' marad a Snoozed mappában: a szerver nem mozgatja vissza, így már nem is szundikált."
+msgstr "'{subject}' marad a Szundikáltak mappában: a szerver nem mozgatja vissza, így már nem is szundikált."
 
 #. what a command says
 #: crates/engine/src/undo.rs

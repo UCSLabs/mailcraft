@@ -212,7 +212,7 @@ msgstr "‚{subject}‘ mohla být odeslána: podívejte se do Odeslané pošty.
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "‚{subject}‘ zůstává ve složce Odložené: server ji odmítl přesunout zpět, takže už není odložená."
+msgstr "‚{subject}‘ zůstává ve složce Odloženo: server ji odmítl přesunout zpět, takže už není odložená."
 
 #. what a command says
 #: crates/engine/src/undo.rs
