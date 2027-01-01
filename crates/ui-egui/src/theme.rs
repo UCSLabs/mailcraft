@@ -31,7 +31,7 @@ pub const APP_INK: Color32 = Color32::from_rgb(0x08, 0x62, 0x88);
 /// and `ModernDark` are the card look (#2220): panes as cards on the window's grey, the modules
 /// named down its left edge, the tabs in the title bar, set in Figtree (`theme/modern.rs`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(from = "String", into = "String")]
+#[serde(from = "serde_json::Value", into = "String")]
 pub enum Appearance {
     Light,
     ClassicLight,
@@ -98,10 +98,11 @@ impl Appearance {
     }
 }
 
-/// An unknown saved value reads as the default rather than discarding the whole `ui.json`.
-impl From<String> for Appearance {
-    fn from(s: String) -> Self {
-        Appearance::from_code(&s).unwrap_or_default()
+/// An unknown saved value, or one that isn't text, reads as the default rather than discarding the
+/// whole `ui.json`.
+impl From<serde_json::Value> for Appearance {
+    fn from(v: serde_json::Value) -> Self {
+        v.as_str().and_then(Appearance::from_code).unwrap_or_default()
     }
 }
 
