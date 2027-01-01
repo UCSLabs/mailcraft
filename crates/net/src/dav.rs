@@ -8,13 +8,14 @@
 //!
 //! The rules, each held where a request is made ([`Run::call`]):
 //!
-//! - **The password is per origin and goes only in answer to that origin's own `Basic` challenge.**
+//! - **The password is per origin and goes only in answer to that origin's own challenge.**
 //!   Every request starts without a credential. A 401 that offers `Basic` (or is iCloud's own
-//!   without it, [`status::basic_may_answer`]) is answered, once, with
+//!   without it, [`status::basic_may_answer`]) or `Digest` ([`Login::answer`]) is answered, once, with
 //!   the password the owner's settings hold for *that origin* (the caller's closure is asked for it
 //!   by origin, and only when a challenge came); a 401 to the credential is "wrong password" and
-//!   stops the run (no other host is tried: lockouts). After a challenge the same origin gets the
-//!   credential up front for the rest of the run. An origin that is not one of the account's homes
+//!   stops the run (no other host is tried: lockouts), but one that says that Digest's nonce is too
+//!   old is answered with the new one, once for a request, and is the server's error after that.
+//!   After a challenge the same origin gets the credential up front for the rest of the run. An origin that is not one of the account's homes
 //!   is never asked, so never given anything.
 //! - **TLS, and the pinned certificate.** An `https://` address (a plain `http://` one only to this
 //!   machine, for tests), with the one certificate the owner trusted when there is one
@@ -44,20 +45,27 @@
 //!   are the only things that ever remove an event here. No time range is asked for, so nothing
 //!   depends on how the server or this program places a recurrence or a floating time.
 //!
+//! A server may name only so many members at once and end the listing with a 507 for the collection
+//! ([`Run::in_parts`]). The rest is then had by a first `sync-collection`, page by page (RFC 6578
+//! §3.6), which names every member as a listing does; or, of a calendar on a server without it,
+//! stretch of time by stretch of time (RFC 4791 §7.8), which is never proof that an event is gone.
+//! What still can't be had is said ([`DavProblem::CutShort`]).
+//!
 //! Each run is told what is here already ([`DavAskCollection::known`]), so one that stopped short
 //! (on its limits, its changes or a document that couldn't be had) goes on where it stopped: every
 //! run takes in at least one document or ends for a reason it says.
 //!
 //! Nothing of an address, a name, a user name or a password is logged.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use mailcraft_dav::answer::{Collections, Entry, Multistatus};
 use mailcraft_dav::href::{Origin, TrustedOrigin};
-use mailcraft_dav::http::{HttpExchange, HttpRequest, HttpResponse, Secret, TransportError};
-use mailcraft_dav::request::{Endpoint, Kind, MAX_MULTIGET, MAX_PAGE, RequestError};
+use mailcraft_dav::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
+use mailcraft_dav::login::Login;
+use mailcraft_dav::request::{Endpoint, Kind, MAX_MULTIGET, MAX_PAGE, RequestError, Stamp};
 use mailcraft_dav::status::{self, Verdict};
 use mailcraft_model::dav_down::{MAX_READ, MAX_RESOURCES, MAX_RUN_CHANGES, MAX_RUN_RAW};
 use mailcraft_model::{
@@ -74,6 +82,8 @@ pub const MAX_REDIRECTS: usize = 5;
 
 #[path = "dav_cards.rs"]
 mod cards;
+#[path = "dav_own.rs"]
+mod own;
 
 /// What one run may spend.
 #[derive(Clone, Debug)]
@@ -283,6 +293,8 @@ struct Run<'a> {
     unsure: bool,
     /// A collection stopped at a limit of its own: there is more of it to read.
     more: bool,
+    /// The server named only part of a collection, and the rest couldn't be had.
+    cut_short: bool,
 }
 
 /// Read what `ask` says through `x`. The passwords are asked for by origin, and only when that
@@ -308,6 +320,7 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         changes: 0,
         raw: 0,
         more: false,
+        cut_short: false,
         signed_in: Vec::new(),
         refused: Vec::new(),
         skipped: 0,
@@ -353,6 +366,8 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         out.problem = DavProblem::ServerErrors;
     } else if run.more {
         out.problem = DavProblem::Limits;
+    } else if run.cut_short {
+        out.problem = DavProblem::CutShort;
     }
     out.wait = run.wait;
     out.signed_in = run.signed_in;
@@ -365,6 +380,16 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
 /// (408), an event locked just now (423) or a request that came too early (425): it goes again.
 fn refuses(code: u16) -> bool {
     (400..500).contains(&code) && !matches!(code, 408 | 423 | 425)
+}
+
+/// Random bytes for Digest's client nonce. (Zeros if the system had none to give: no connection is
+/// made without them either.)
+pub(crate) fn random() -> [u8; 16] {
+    let mut bytes = [0; 16];
+    if ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes).is_err() {
+        bytes = [0; 16];
+    }
+    bytes
 }
 
 impl Run<'_> {
@@ -494,7 +519,8 @@ impl Run<'_> {
             match self.call(site, href, &build) {
                 Ok(response) => {
                     answer.outcome = match status::classify(&response, self.now) {
-                        Verdict::Done | Verdict::Gone => DavGone::Deleted,
+                        Verdict::Done => DavGone::Deleted,
+                        Verdict::Gone => DavGone::Missing,
                         Verdict::PreconditionFailed => DavGone::Changed,
                         Verdict::Forbidden | Verdict::PreconditionRequired => DavGone::Refused,
                         Verdict::Other(code) if refuses(code) => DavGone::Refused,
@@ -575,6 +601,7 @@ impl Run<'_> {
         self.put_creates(ask, out);
         self.deletes(ask, out);
         self.updates(ask, out);
+        self.answers(ask, out);
         // The calendars of the homes, when they are to be listed.
         let mut found: Vec<Found> = Vec::new();
         let mut stopped = None;
@@ -645,7 +672,22 @@ impl Run<'_> {
         } else {
             ask.collections.iter().take(DavServer::MAX_COLLECTIONS).map(|c| (c.clone(), None)).collect()
         };
-        for (collection, listed) in &targets {
+        let ended = self.read_all(&targets, out);
+        // (After the calendars, so that a server that stumbles over it has been read; and before the
+        // questions about answers, which end an origin that fails at them. This one leaves no mark.)
+        if ended.is_ok() && ask.own_addresses {
+            out.own_addresses = self.ask_own_addresses(homes, &ask.email);
+        }
+        // (Also after a run that brought as much as it may: the next listing is an hour away.)
+        if ask.scheduling && self.kind == Kind::Calendar && matches!(ended, Ok(()) | Err(Fail::Stop(DavProblem::Limits))) {
+            self.ask_scheduling(&ask.email, out);
+        }
+        ended
+    }
+
+    /// Reads each collection in its turn, until the run has brought as much as it may.
+    fn read_all(&mut self, targets: &[(DavAskCollection, Option<&Found>)], out: &mut DavDownload) -> Result<(), Fail> {
+        for (collection, listed) in targets {
             self.room()?;
             let mut read = DavRead { href: collection.href.clone(), ..Default::default() };
             let ended = self.read_collection(collection, *listed, &mut read);
@@ -693,7 +735,7 @@ impl Run<'_> {
     ) -> Result<HttpResponse, Fail> {
         let mut target = url.to_string();
         let mut redirects = 0;
-        let mut retried = false;
+        let (mut retried, mut renewed) = (false, false);
         (self.redirected, self.unsure) = (false, false);
         loop {
             if self.requests >= self.limits.requests || self.started.elapsed() >= self.limits.patience {
@@ -738,14 +780,25 @@ impl Run<'_> {
             };
             match status::classify(&response, self.now) {
                 Verdict::Unauthorized => {
+                    if sent_credential
+                        && !renewed
+                        && let Some(held) = self.sites.get_mut(site)
+                        && let Some(authed) = held.authed.as_ref().and_then(|authed| authed.renewed(&response))
+                    {
+                        held.authed = Some(authed);
+                        renewed = true;
+                        continue;
+                    }
+                    // (It has nothing against the password, so that isn't said to be wrong: the window
+                    // would forget it.)
+                    if sent_credential && self.sites.get(site).and_then(|held| held.authed.as_ref()).is_some_and(|authed| authed.too_old(&response)) {
+                        return Err(Fail::Stop(DavProblem::ServerErrors));
+                    }
                     if sent_credential {
                         self.refused.extend(self.sites.get(site).map(|held| held.key.clone()).filter(|key| !self.refused.contains(key)));
                         return Err(Fail::Stop(DavProblem::WrongPassword));
                     }
-                    if !self.sites.get(site).is_some_and(|held| status::basic_may_answer(&response, &held.origin)) {
-                        return Err(Fail::Stop(DavProblem::UnsupportedSignIn));
-                    }
-                    self.answer_challenge(site)?;
+                    self.answer_challenge(site, &response)?;
                 }
                 Verdict::Redirect(status) => {
                     redirects += 1;
@@ -757,7 +810,8 @@ impl Run<'_> {
                     let Some(held) = self.sites.get(site) else { return Err(Fail::Skip) };
                     let next = response.header("location").and_then(|location| held.origin.resolve(&target, location).ok());
                     match next {
-                        Some(next) if redirects <= MAX_REDIRECTS => target = next,
+                        // (Another request, for which the nonce may be too old again.)
+                        Some(next) if redirects <= MAX_REDIRECTS => (target, renewed) = (next, false),
                         // Another origin, an address that is none, or too many: nothing goes there.
                         _ => return Err(self.sent_elsewhere(&request)),
                     }
@@ -787,15 +841,19 @@ impl Run<'_> {
         if self.kind == Kind::Calendar && !request.is_repeatable() { Fail::Skip } else { Fail::Stop(DavProblem::Redirected) }
     }
 
-    /// The origin challenged with `Basic`: the credential for it, asked for now and for this origin
-    /// alone.
-    fn answer_challenge(&mut self, site: usize) -> Result<(), Fail> {
+    /// The origin challenged with `response`: the credential for it, asked for now and for this
+    /// origin alone, when the challenge is one it can answer.
+    fn answer_challenge(&mut self, site: usize, response: &HttpResponse) -> Result<(), Fail> {
         let Some(held) = self.sites.get(site) else { return Err(Fail::Skip) };
+        // (Asked first whether any password could: it isn't taken out for nothing.)
+        if !Login::can_answer(response, &held.origin) {
+            return Err(Fail::Stop(DavProblem::UnsupportedSignIn));
+        }
         let Some(password) = (self.passwords)(&held.key) else { return Err(Fail::Stop(DavProblem::NeedsPassword)) };
-        let Ok(secret) = Secret::basic(&self.user, &password) else {
+        let Ok(login) = Login::new(&self.user, &password, random()) else {
             return Err(Fail::Stop(DavProblem::WrongPassword));
         };
-        let authed = Endpoint::new(held.trusted.clone(), Some(secret));
+        let authed = Endpoint::new(held.trusted.clone(), login.answer(response, &held.origin));
         if let Some(held) = self.sites.get_mut(site) {
             held.authed = Some(authed);
             held.challenged = true;
@@ -911,7 +969,7 @@ impl Run<'_> {
                 }
             }
         }
-        self.full(site, coll, &known, if sync { token } else { None }, out)?;
+        self.full(site, coll, &known, sync, if sync { token } else { None }, out)?;
         if out.complete {
             out.ctag = ctag.unwrap_or_default();
         }
@@ -933,13 +991,14 @@ impl Run<'_> {
     /// Every member of a collection (`PROPFIND`, Depth 1), and then each one that is new or
     /// changed. `out.members` is set only from a listing that is whole; `out.complete` (and the
     /// token, `token`, taken before the listing) only when every member that can be held was
-    /// fetched.
+    /// fetched. `sync`: the server may do `sync-collection`.
     fn full(
         &mut self,
         site: usize,
         coll: &DavAskCollection,
         known: &HashMap<&str, &str>,
-        token: Option<String>,
+        sync: bool,
+        mut token: Option<String>,
         out: &mut DavRead,
     ) -> Result<(), Fail> {
         out.complete = false;
@@ -993,6 +1052,12 @@ impl Run<'_> {
             }
             members.push((entry.href.clone(), usable(entry.etag.as_deref())));
         }
+        if ms.truncated && !ms.capped {
+            let parts = self.in_parts(site, coll, sync, members, known, out)?;
+            (whole, all, token) = (parts.whole, parts.all, parts.token);
+            members = parts.members.into_iter().collect();
+            self.cut_short |= !all;
+        }
         if whole {
             out.members = Some(members.iter().map(|(h, _)| h.clone()).collect());
         }
@@ -1004,6 +1069,157 @@ impl Run<'_> {
             out.sync_token = token.unwrap_or_default();
         }
         Ok(())
+    }
+
+    /// The members of a collection whose listing the server cut short after `first`, had another
+    /// way: from the start by `sync-collection`, or a calendar's by stretches of time. At worst what
+    /// came, which is not `all`.
+    fn in_parts(
+        &mut self,
+        site: usize,
+        coll: &DavAskCollection,
+        sync: bool,
+        first: Vec<(String, String)>,
+        known: &HashMap<&str, &str>,
+        out: &mut DavRead,
+    ) -> Result<Parts, Fail> {
+        if sync
+            && let Some(parts) = self.by_first_sync(site, coll)?
+            // (A server that names less this way than in its listing is not taken at its word.)
+            && first.iter().all(|(href, _)| parts.members.contains_key(href))
+        {
+            return Ok(parts);
+        }
+        let mut parts = Parts { members: first.into_iter().collect(), ..Default::default() };
+        if self.kind != Kind::Calendar {
+            return Ok(parts);
+        }
+        parts.all = self.by_stretches(site, coll, &mut parts.members)?;
+        if parts.all {
+            // (What is here and wasn't named may be gone, be no event, or be on a day that wasn't asked
+            // for: it is asked for by name. One the server doesn't answer for leaves the read unfinished.)
+            let mut missing: Vec<&str> = known.keys().copied().filter(|href| !parts.members.contains_key(*href)).collect();
+            missing.sort_unstable();
+            parts.all = missing.len() <= MAX_MULTIGET * MAX_STRETCHES;
+            for batch in missing.chunks(MAX_MULTIGET).take(MAX_STRETCHES) {
+                let kind = self.kind;
+                let response = match self.call(site, &coll.href, &|ep, url| ep.multiget(kind, url, batch)) {
+                    Err(Fail::Skip | Fail::TooLarge) => {
+                        parts.all = false;
+                        continue;
+                    }
+                    other => other?,
+                };
+                let Some(ms) = self.multistatus(site, &response, &coll.href).ok().filter(|_| !self.redirected) else {
+                    parts.all = false;
+                    continue;
+                };
+                let (mut gone, mut answered) = (Vec::new(), HashSet::new());
+                for entry in ms.entries.into_iter().filter(|e| batch.contains(&e.href.as_str())) {
+                    if entry.is_gone() {
+                        answered.insert(entry.href.clone());
+                        gone.push(entry.href);
+                    } else if (200..300).contains(&entry.status) {
+                        answered.insert(entry.href.clone());
+                        parts.members.insert(entry.href, usable(entry.etag.as_deref()));
+                    }
+                }
+                parts.all &= answered.len() == batch.len();
+                self.push_gone(out, gone)?;
+            }
+        }
+        Ok(parts)
+    }
+
+    /// Every member of a collection by a first `sync-collection` (RFC 6578 §3.4), from the token
+    /// that comes with each answer that is cut short on to the next (§3.6). `None` when the server
+    /// won't, or can't to the end.
+    fn by_first_sync(&mut self, site: usize, coll: &DavAskCollection) -> Result<Option<Parts>, Fail> {
+        let mut parts = Parts { whole: true, all: true, ..Default::default() };
+        for _ in 0..self.limits.pages.max(1) {
+            let asked = parts.token.clone();
+            let response = match self.call(site, &coll.href, &|ep, url| ep.sync_collection(url, asked.as_deref(), Some(MAX_PAGE))) {
+                Err(Fail::TooLarge) => return Ok(None),
+                other => other?,
+            };
+            if self.redirected {
+                return Ok(None);
+            }
+            let Some(ms) = self.multistatus(site, &response, &coll.href).ok().filter(|ms| !ms.capped) else { return Ok(None) };
+            self.skip(ms.skipped);
+            parts.whole &= ms.skipped == 0;
+            for entry in ms.entries.iter().filter(|e| !e.is_base) {
+                if !self.inside(site, &coll.href, &entry.href) {
+                    self.skip(1);
+                    parts.whole = false;
+                } else if entry.is_gone() {
+                    // (Gone since an earlier page named it.)
+                    parts.members.remove(&entry.href);
+                } else if !(200..300).contains(&entry.status) {
+                    (parts.whole, parts.all) = (false, false);
+                } else if parts.members.len() < MAX_RESOURCES || parts.members.contains_key(&entry.href) {
+                    parts.members.insert(entry.href.clone(), usable(entry.etag.as_deref()));
+                } else {
+                    (parts.whole, parts.all) = (false, false);
+                    return Ok(Some(parts));
+                }
+            }
+            match ms.sync_token {
+                Some(next) if Some(&next) != parts.token.as_ref() => parts.token = Some(next),
+                // (Nothing to go on from.)
+                _ if ms.truncated => return Ok(None),
+                _ => {}
+            }
+            if !ms.truncated {
+                return Ok(Some(parts));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The events of a calendar by `calendar-query`, into `members`: a stretch of time the server cuts
+    /// short is asked for again in two halves. Whether every one came whole.
+    fn by_stretches(&mut self, site: usize, coll: &DavAskCollection, members: &mut BTreeMap<String, String>) -> Result<bool, Fail> {
+        const DAY: i64 = 86_400;
+        // 1900 to 2200, with the years around now by themselves: most of a calendar is there.
+        let (first, last) = (-2_208_988_800, 7_258_118_400);
+        let near = |years: i64| self.now.saturating_add(years * 366 * DAY).clamp(first + DAY, last - DAY);
+        // (And all before and all after it: the outermost ones have no start, or no end.)
+        let (earliest, latest) = (-62_135_596_800, 253_402_300_799);
+        let mut left = vec![(last, latest), (earliest, first), (near(2), last), (first, near(-2)), (near(-2), near(2))];
+        let mut all = true;
+        for _ in 0..MAX_STRETCHES {
+            let Some((from, to)) = left.pop() else { return Ok(all) };
+            let (start, end) = (stamp(from).filter(|_| from > earliest), stamp(to).filter(|_| to < latest));
+            let response = match self.call(site, &coll.href, &|ep, url| ep.calendar_query(url, start.as_ref(), end.as_ref())) {
+                Err(Fail::TooLarge) => return Ok(false),
+                other => other?,
+            };
+            if self.redirected {
+                return Ok(false);
+            }
+            let Ok(ms) = self.multistatus(site, &response, &coll.href) else { return Ok(false) };
+            self.skip(ms.skipped);
+            all &= !ms.capped;
+            for entry in ms.entries.iter().filter(|e| !e.is_base && !e.is_gone()) {
+                if !self.inside(site, &coll.href, &entry.href) {
+                    self.skip(1);
+                } else if !(200..300).contains(&entry.status) {
+                    all = false;
+                } else if members.len() < MAX_RESOURCES || members.contains_key(&entry.href) {
+                    members.insert(entry.href.clone(), usable(entry.etag.as_deref()));
+                } else {
+                    return Ok(false);
+                }
+            }
+            if ms.truncated && to.saturating_sub(from) > DAY {
+                let half = from.saturating_add(to.saturating_sub(from) / 2);
+                left.extend([(half, to), (from, half)]);
+            } else if ms.truncated {
+                all = false;
+            }
+        }
+        Ok(all && left.is_empty())
     }
 
     /// Reads a collection's changes by `sync-collection` (RFC 6578) from its token, page by page.
@@ -1240,6 +1456,29 @@ fn usable(etag: Option<&str>) -> String {
     etag.map(str::trim).filter(|e| !e.is_empty()).unwrap_or_default().to_string()
 }
 
+/// An instant as a time range is written (RFC 4791 §9.9).
+fn stamp(at: i64) -> Option<Stamp> {
+    let at = mailcraft_time::DateTime::from_timestamp(at, 0);
+    let text = format!("{:04}{:02}{:02}T{:02}{:02}{:02}Z", at.date.year, at.date.month, at.date.day, at.hour, at.minute, at.second);
+    Stamp::parse(&text).ok()
+}
+
+/// Most stretches of time one calendar is asked for in a run ([`Run::by_stretches`]).
+const MAX_STRETCHES: usize = 100;
+
+/// The members of a collection that the server doesn't list in one answer ([`Run::in_parts`]).
+#[derive(Default)]
+struct Parts {
+    /// Each one's address and ETag.
+    members: BTreeMap<String, String>,
+    /// What isn't among them is gone.
+    whole: bool,
+    /// None is known to be missing.
+    all: bool,
+    /// Where the collection's changes go on from.
+    token: Option<String>,
+}
+
 struct Listed {
     found: Vec<Found>,
     /// Every child of the home was understood, and none was left out.
@@ -1268,12 +1507,16 @@ fn found_of(entry: &Entry) -> Found {
             // (A server that says nothing of the owner's rights is taken as read-only.)
             read_only: entry.read_only.unwrap_or(true),
             components: if entry.is_addressbook { versions_of(&entry.address_data) } else { entry.components.clone().unwrap_or_default() },
+            schedules: None,
         },
         ctag: entry.ctag.clone(),
         token: entry.sync_token.clone(),
         sync: (!entry.reports.is_empty()).then(|| entry.supports_sync()),
     }
 }
+
+#[path = "dav_answers.rs"]
+mod answers;
 
 #[cfg(test)]
 #[path = "dav_tests.rs"]

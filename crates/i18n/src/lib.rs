@@ -41,7 +41,11 @@ mod czech_tests;
 #[cfg(test)]
 mod estonian_tests;
 #[cfg(test)]
+mod finnish_tests;
+#[cfg(test)]
 mod japanese_tests;
+#[cfg(test)]
+mod korean_tests;
 #[cfg(test)]
 mod polish_tests;
 #[cfg(test)]
@@ -97,7 +101,9 @@ pub enum Lang {
     PortugueseBrazil,
     /// European Portuguese, as spoken in Portugal (`pt_PT`).
     PortuguesePortugal,
+    Korean,
     Turkish,
+    Finnish,
     Estonian,
     /// Accented look-alikes of the English text, for finding text that skips translation. Set by
     /// command only; never offered.
@@ -106,7 +112,7 @@ pub enum Lang {
 
 impl Lang {
     /// Every language there is a name for (whether or not it has a catalogue yet).
-    pub const ALL: [Lang; 20] = [
+    pub const ALL: [Lang; 22] = [
         Lang::English,
         Lang::French,
         Lang::German,
@@ -124,7 +130,9 @@ impl Lang {
         Lang::Hebrew,
         Lang::PortugueseBrazil,
         Lang::PortuguesePortugal,
+        Lang::Korean,
         Lang::Turkish,
+        Lang::Finnish,
         Lang::Estonian,
         Lang::Pseudo,
     ];
@@ -154,7 +162,9 @@ impl Lang {
             Lang::Hebrew => "he",
             Lang::PortugueseBrazil => "pt_BR",
             Lang::PortuguesePortugal => "pt_PT",
+            Lang::Korean => "ko",
             Lang::Turkish => "tr",
+            Lang::Finnish => "fi",
             Lang::Estonian => ESTONIAN_CODE,
             Lang::Pseudo => "pseudo",
         }
@@ -198,6 +208,7 @@ impl Lang {
             "sl" => Some(Lang::Slovenian),
             "cs" => Some(Lang::Czech),
             "ka" => Some(Lang::Georgian),
+            "ko" => Some(Lang::Korean),
             "ja" => Some(Lang::Japanese),
             "he" | "iw" => Some(Lang::Hebrew),
             // `pt` alone, or with a region other than Portugal's, is Brazilian Portuguese: the
@@ -208,6 +219,7 @@ impl Lang {
                 Lang::PortugueseBrazil
             }),
             "tr" => Some(Lang::Turkish),
+            "fi" => Some(Lang::Finnish),
             "et" => Some(Lang::Estonian),
             _ => None,
         }
@@ -233,7 +245,9 @@ impl Lang {
             Lang::Hebrew => "עברית",
             Lang::PortugueseBrazil => "Português do Brasil",
             Lang::PortuguesePortugal => "Português europeu",
+            Lang::Korean => "한국어",
             Lang::Turkish => "Türkçe",
+            Lang::Finnish => "Suomi",
             Lang::Estonian => ESTONIAN_NAME,
             Lang::Pseudo => "Pseudo",
         }
@@ -259,7 +273,9 @@ impl Lang {
                 | Lang::Hebrew
                 | Lang::PortugueseBrazil
                 | Lang::PortuguesePortugal
+                | Lang::Korean
                 | Lang::Turkish
+                | Lang::Finnish
                 | Lang::Estonian
         )
     }
@@ -281,7 +297,7 @@ impl Lang {
     /// A catalogue can be used for the interface when its glyphs are available on the target.
     /// The browser has no system CJK or Hebrew fallback font yet.
     fn supported_on(self, browser: bool) -> bool {
-        self.has_catalogue() && !(browser && matches!(self, Lang::ChineseSimplified | Lang::Japanese | Lang::Hebrew))
+        self.has_catalogue() && !(browser && matches!(self, Lang::ChineseSimplified | Lang::Japanese | Lang::Hebrew | Lang::Korean))
     }
 
     fn supported(self) -> bool {
@@ -569,7 +585,11 @@ mod tests {
         }
         expected.push("Português do Brasil (pré-visualização)");
         expected.push("Português europeu (pré-visualização)");
+        if !cfg!(target_arch = "wasm32") {
+            expected.push("한국어 (미리 보기)");
+        }
         expected.push("Türkçe (önizleme)");
+        expected.push("Suomi (esikatselu)");
         expected.push("Eesti (eelvaade)");
         assert_eq!(names, expected);
         assert_eq!(Lang::from_pref("auto", Some("de_AT.UTF-8")), Lang::German);
@@ -597,8 +617,16 @@ mod tests {
         assert_eq!(Lang::from_pref("pt_BR", None), Lang::PortugueseBrazil);
         assert_eq!(Lang::from_pref("auto", Some("pt_PT.UTF-8")), Lang::PortuguesePortugal);
         assert_eq!(Lang::from_pref("pt-PT", None), Lang::PortuguesePortugal);
+        assert_eq!(Lang::from_code("ko-KR"), Some(Lang::Korean));
+        let expected_ko = if cfg!(target_arch = "wasm32") { Lang::English } else { Lang::Korean };
+        assert_eq!(Lang::from_pref("auto", Some("ko_KR.UTF-8")), expected_ko);
+        assert_eq!(Lang::from_pref("ko", None), expected_ko);
+        assert!(Lang::Korean.supported_on(false));
+        assert!(!Lang::Korean.supported_on(true));
         assert_eq!(Lang::from_pref("auto", Some("tr_TR.UTF-8")), Lang::Turkish);
         assert_eq!(Lang::from_pref("tr", None), Lang::Turkish);
+        assert_eq!(Lang::from_pref("auto", Some("fi_FI.UTF-8")), Lang::Finnish);
+        assert_eq!(Lang::from_pref("fi", None), Lang::Finnish);
         assert_eq!(Lang::from_pref("auto", Some("et_EE.UTF-8")), Lang::Estonian);
         assert_eq!(Lang::from_pref("et", None), Lang::Estonian);
     }

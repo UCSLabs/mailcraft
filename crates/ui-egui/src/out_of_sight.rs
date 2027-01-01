@@ -75,6 +75,14 @@ pub fn window_out_of_sight(ctx: &egui::Context, hidden: bool) -> bool {
     hidden || ctx.input(|i| i.raw.viewports.get(&egui::ViewportId::ROOT).is_some_and(|v| v.minimized == Some(true) || v.occluded == Some(true)))
 }
 
+/// Whether the main window is in front, with the keyboard, as the toolkit said last. For the logic,
+/// which runs without a pass while the window is out of sight: egui's own `focused` is then still
+/// the last pass's, so a window minimised while it was in front would seem to be there for good
+/// (#3456).
+pub fn window_in_front(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.raw.focused)
+}
+
 /// What is at work with what would be let go of, if anything: then nothing goes yet.
 fn busy(app: &MailApp) -> Option<&'static str> {
     let at_work = [
@@ -82,7 +90,7 @@ fn busy(app: &MailApp) -> Option<&'static str> {
         (app.syncing(), "Send/Receive"),
         (app.fetching.busy(), "a download of messages"),
         (app.save_progress.is_some(), "a save"),
-        (app.session.importing_pst(), "an import"),
+        (app.session.importing(), "an import"),
         (app.send_gate.is_some(), "a sending"),
     ];
     at_work.into_iter().find(|(busy, _)| *busy).map(|(_, what)| what)
@@ -171,4 +179,5 @@ pub(crate) fn tick_at(app: &mut MailApp, ctx: &egui::Context, now: f64, wait: f6
 fn let_go_of_caches(app: &mut MailApp, ctx: &egui::Context) {
     crate::reading::let_go(app, ctx);
     app.sender_images.let_go_of_pictures();
+    app.contact_pictures.let_go_of_pictures();
 }

@@ -224,6 +224,33 @@ fn nothing_is_looked_at_while_working_offline() {
     assert_eq!(asked.lock().unwrap().len(), 1);
 }
 
+/// A repeating event that can't be kept is said when it comes, from the web or from an opened file,
+/// and not at the next look.
+#[test]
+fn an_event_that_is_not_on_all_its_days_is_told_of_once() {
+    let (mut app, _, answers) = window(None, false);
+    let file = FILE.replace("END:VEVENT", "RRULE:FREQ=MONTHLY;BYMONTHDAY=14,28\r\nEND:VEVENT");
+    let line = "Home match: shown on some of its days only. How it repeats can't be kept.";
+    let said = |app: &MailApp| app.status_msg.clone().map(|(text, _)| text).unwrap_or_default();
+    subscribe(&mut app);
+    for (n, told) in [(0, line), (1, "")] {
+        app.status_msg = None;
+        app.session.clock.now = Some(NOW + n * 3_600);
+        answers.lock().unwrap().push_back(SubscriptionOutcome::Changed { text: file.clone(), etag: String::new(), last_modified: String::new() });
+        app.subscribed.reset_clock();
+        looks(&mut app);
+        assert_eq!(said(&app), told, "look {n}");
+    }
+    let path = std::env::temp_dir().join(format!("mailcraft-some-days-{}.ics", std::process::id()));
+    std::fs::write(&path, &file).unwrap();
+    app.run("file.import", json!({"path": path.to_string_lossy()})).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(said(&app), format!("Imported 1 event. {line}"));
+    // Each line is a sentence of its own.
+    let v = json!({"events": 2, "messages": ["One.", "Two."]});
+    assert_eq!(crate::feedback("file.import", &v).as_deref(), Some("Imported 2 events. One. Two."));
+}
+
 #[test]
 fn a_look_that_fails_keeps_the_events_and_the_owner_is_told_once() {
     let (mut app, _, answers) = window(None, false);
@@ -354,4 +381,13 @@ fn a_new_item_picked_in_a_subscribed_calendars_block_goes_where_the_ribbons_new_
     // An own calendar's block is kept as it was.
     let kept = crate::calendar_view::aimed(&app, json!({"title": "Dentist", "calendar": own}));
     assert_eq!(kept["calendar"], json!(own));
+}
+
+/// A calendar named `12.0` is the one a script means by 12: its removal is asked about too.
+#[test]
+fn a_calendar_named_by_a_decimal_number_is_asked_about_before_it_goes() {
+    let (mut app, _, _) = window(None, false);
+    let id = subscribe(&mut app);
+    assert_eq!(app.run("calendar.unsubscribe", json!({"id": id as f64})).unwrap()["pending"], "confirm");
+    assert!(app.session.mailbox.calendar(id).is_some());
 }

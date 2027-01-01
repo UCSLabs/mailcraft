@@ -23,5 +23,6 @@
     <locale android:name="pt-BR" />
     <locale android:name="pt-PT" />
     <locale android:name="tr" />
+    <locale android:name="fi" />
     <locale android:name="et" />
 </locale-config>
