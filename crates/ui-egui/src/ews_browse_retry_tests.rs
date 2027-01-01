@@ -1526,6 +1526,34 @@ fn a_reload_asks_the_failed_browse_of_a_called_off_run_again() {
     }
 }
 
+/// So with the first run, whose thread ends before its last piece: called off by the program, it goes
+/// back in line as it was and asks the browse again, one it carried or one a piece had failed already;
+/// after a refusal or the owner's Stop it doesn't, nor does one nobody called off (CodeRabbit on
+/// #3184).
+#[test]
+fn a_called_off_first_run_that_ends_early_asks_its_browse_again() {
+    for settled in [false, true] {
+        for (called_off, refused, stopped) in [(true, false, false), (false, false, false), (true, true, false), (true, false, true)] {
+            let case = format!("settled {settled}, called off {called_off}, refused {refused}, stopped {stopped}");
+            let (mut a, account) = app_with_asked_browse(4);
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (opening, browse) = (a.session.openings(), Some(4));
+            a.sync_rx = Some(crate::MailRun::Ews { account, opening, browse, picks: Vec::new(), caches: Vec::new(), pieces: rx });
+            (a.sync_run, a.sync_refused, a.sync_stopped) = (Some((account, None, called_off, true)), refused, stopped);
+            a.session.driver.round.queue.clear();
+            if settled {
+                tx.send(stopped_listing_piece(&a, account, 4)).unwrap();
+            }
+            drop(tx);
+            a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            let again = called_off && !refused && !stopped;
+            let listing = a.session.public_folders.get(&account).expect("the listing stands");
+            assert_eq!((listing.asked, listing.failed), (again, !again), "{case}: {listing:?}");
+            assert_eq!(a.session.driver.round.queue.front(), again.then_some(&(account, true)), "{case}");
+        }
+    }
+}
+
 /// A called-off run goes back after a disconnect even when there is no browse left to recover;
 /// a successful settled browse does not suppress that run recovery either.
 #[test]

@@ -1815,6 +1815,21 @@ pub(crate) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
         return false;
     }
     let Some(own) = own_home(mailbox) else { return false };
+    put_in_own(mailbox, id, own)
+}
+
+/// [`keep_on_this_computer`] for what goes with its calendar otherwise, or at the next read of the
+/// copy whose number that has: in a calendar that is the mailbox's alone, made where there is none
+/// whatever [`MAX_CALENDARS`] says (CodeRabbit on #3184).
+pub(crate) fn keep_whatever_the_room(mailbox: &mut Mailbox, id: Id) -> bool {
+    if mailbox.event(id).is_none() {
+        return false;
+    }
+    let own = own_alone(mailbox).unwrap_or_else(|| new_own_calendar(mailbox));
+    put_in_own(mailbox, id, own)
+}
+
+fn put_in_own(mailbox: &mut Mailbox, id: Id, own: Id) -> bool {
     match mailbox.event_mut(id) {
         Ok(event) => {
             event.calendar = own;
@@ -4918,7 +4933,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         };
         let made: Vec<Id> = mailbox.events.values().filter(|e| made_here(e)).map(|e| e.id).collect();
         for id in made {
-            keep_on_this_computer(mailbox, id);
+            keep_whatever_the_room(mailbox, id);
         }
         // (Events leave only where no surviving row still claims the number the removal took: a
         // sharer's events naming it may be its own, and an ambiguous owner is no licence to
@@ -4980,8 +4995,7 @@ fn keep_unsent(mailbox: &mut Mailbox, account: Id, gone: &[Id]) -> Vec<Dropped> 
     let mut told = Vec::new();
     for (id, kind) in unsent {
         let name = called(mailbox.event(id));
-        // (The calendars that went made room for one of the mailbox's own, so this holds.)
-        if !keep_on_this_computer(mailbox, id) {
+        if !keep_whatever_the_room(mailbox, id) {
             continue;
         }
         mailbox.event_changes.retain(|change| change.event != id);

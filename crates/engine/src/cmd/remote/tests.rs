@@ -3410,8 +3410,22 @@ fn a_calendar_that_goes_keeps_what_was_not_sent_yet_on_this_computer() {
         let origin = Origin { account: other, id: format!("y-{id}"), ..Default::default() };
         s.mailbox.calendars.push(mailcraft_model::Calendar { id, name: format!("Other {id}"), origin, ..Default::default() });
     }
-    super::apply_calendars(&mut s, &list(vec![entry("cal-main", true)])).unwrap();
-    assert!(s.mailbox.event(made).is_some_and(|kept| kept.origin.is_local() && s.mailbox.calendar(kept.calendar).is_some()));
+    // (Nor does one calendar too many, which an undo can leave, take the room away: what waits to go
+    // up, and what was made here with nothing queued, CodeRabbit on #3184.)
+    let mut over = Session::empty();
+    over.mailbox = s.mailbox.clone();
+    let id = over.mailbox.alloc_id();
+    let origin = Origin { account: other, id: format!("z-{id}"), ..Default::default() };
+    over.mailbox.calendars.push(mailcraft_model::Calendar { id, name: "One more".into(), origin, ..Default::default() });
+    let origin = Origin { account, ..Default::default() };
+    let unqueued = over.mailbox.add_event(Event { calendar: team, title: "Dentist".into(), origin, ..Default::default() }).unwrap();
+    for (s, kept) in [(&mut s, vec![made]), (&mut over, vec![made, unqueued])] {
+        super::apply_calendars(s, &list(vec![entry("cal-main", true)])).unwrap();
+        for id in kept {
+            let kept = s.mailbox.event(id).expect("kept on this computer");
+            assert!(kept.origin.is_local() && s.mailbox.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()), "{}", kept.title);
+        }
+    }
 }
 
 /// The Graph server lists a group of the very name the label reserves for public folders: its

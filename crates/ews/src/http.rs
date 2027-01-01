@@ -435,6 +435,10 @@ pub trait HttpExchange {
         false
     }
 
+    /// The service answered a request of the run, a SOAP fault included: it took the sign-in. (The
+    /// transport sees statuses alone, and a bare `500` may be anybody's.)
+    fn sign_in_answered(&self) {}
+
     /// Keeps a public-folder listing's refusals in its own retry state while `isolate` is true.
     fn isolate_sign_in(&self, _isolate: bool) {}
 

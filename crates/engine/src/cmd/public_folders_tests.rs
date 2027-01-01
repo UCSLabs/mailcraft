@@ -4997,19 +4997,22 @@ fn closing_a_book_with_a_contact_that_has_nowhere_to_go_is_refused() {
 fn an_open_or_over_the_limit_folder_reaches_no_approval() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    apply_browse(&mut s, result(account, Some(listing()), false));
+    let another = PublicFolder { id: "pf-rooms".into(), name: "Rooms".into(), kind: PublicFolderKind::Calendar };
+    apply_browse(&mut s, result(account, Some([listing(), vec![another]].concat()), false));
     let ask = json!({"account": account, "id": "pf-holidays"});
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &ask).is_some(), "a listed, unshown folder is asked about");
+    let others = ["pf-rooms", "pf-phones"].map(|id| json!({"account": account, "id": id}));
+    let asked = |s: &Session| others.clone().map(|other| crate::cmd::public_folders::target(s, "publicFolders.open", &other).is_some());
     s.run("publicFolders.open", &ask).unwrap();
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &ask).is_none(), "a folder already shown isn't");
+    assert_eq!(asked(&s), [true, true], "another calendar and an address book are, below the limit");
     // (An account at its limit: every further folder would be turned down.)
     let owner = s.mailbox.account_mut(account).unwrap();
     while owner.opened_public.len() < mailcraft_model::MAX_PUBLIC_FOLDERS {
         let n = owner.opened_public.len();
         owner.opened_public.push(PublicFolder { id: format!("pf-fill-{n}"), name: format!("Fill {n}"), kind: PublicFolderKind::Calendar });
     }
-    let other = json!({"account": account, "id": "pf-phones"});
-    assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &other).is_none(), "nor is one over the limit");
+    assert_eq!(asked(&s), [false, false], "nor is either over the limit");
 }
 
 #[test]

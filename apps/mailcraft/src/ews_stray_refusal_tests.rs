@@ -854,3 +854,45 @@ fn a_hierarchy_root_acceptance_isolates_later_child_refusals() {
     assert_eq!(answer.status(), 200, "the next account run was turned down by the child's retry state");
     assert!(server.standin.state().requests.len() > before, "the next account run never reached EWS");
 }
+
+/// A fault of the service's own (HTTP 500) took the sign-in as an answer does: a public folder's
+/// refusal after nothing but such faults is that folder's, and the account's next run still asks the
+/// server (CodeRabbit on #3184).
+#[test]
+fn a_refusal_after_faults_alone_stays_the_public_folders() {
+    use mailcraft_model::{PublicFolder, PublicFolderKind};
+    let server = serve(Mode::Basic);
+    let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let known = Arc::<SignIns>::default();
+    let run = || {
+        let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+        transport.known = known.clone();
+        transport
+    };
+    let inbox = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+    assert_eq!(run().send(&inbox).unwrap().status(), 200, "an earlier run: the server took the password");
+    {
+        let mut misbehaves = server.misbehaves.lock().unwrap();
+        (misbehaves.fault_of, misbehaves.stray, misbehaves.stray_of) = (Some("publicfoldersroot"), 2, Some("pf-cal"));
+    }
+    let asked = EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: server.url.clone(),
+        username: USER.into(),
+        browse_public: true,
+        browse_token: 9,
+        public: vec![PublicFolder { id: "pf-cal".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar }],
+        from: 0,
+        to: 2_000_000_000,
+        ..Default::default()
+    };
+    let cancel = AtomicBool::new(false);
+    let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &run(), &asked, &cancel, &mut |_| true));
+    assert_eq!(refused(&server), 2, "the folder's request and its one more try: {:?}", result.errors);
+    assert!(!result.auth_refused, "only the folder fails: {:?}", result.errors);
+
+    let before = server.standin.state().requests.len();
+    assert_eq!(run().send(&inbox).unwrap().status(), 200, "the next run was turned down by the folder's refusal");
+    assert!(server.standin.state().requests.len() > before, "the next run never reached the server");
+}

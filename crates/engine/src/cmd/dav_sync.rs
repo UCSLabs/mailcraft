@@ -1159,7 +1159,7 @@ fn off_subscriptions(mailbox: &mut mailcraft_model::Mailbox, events: &[Id]) {
     let copies: HashSet<Id> = mailbox.calendars.iter().filter(|c| c.is_subscribed()).map(|c| c.id).collect();
     for id in events {
         if mailbox.event(*id).is_some_and(|e| copies.contains(&e.calendar)) {
-            super::remote::keep_on_this_computer(mailbox, *id);
+            super::remote::keep_whatever_the_room(mailbox, *id);
         }
     }
 }

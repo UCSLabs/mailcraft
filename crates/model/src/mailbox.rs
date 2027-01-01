@@ -6174,13 +6174,25 @@ impl Mailbox {
     /// Which appointments without a calendar stay on this computer ([`Self::keep_here`]) rather than
     /// go to the default calendar: those no server ever named, unless one is queued to go up to the
     /// account whose server keeps that calendar. In any other server's it would leave with the
-    /// calendar, whichever account it names itself (#3184 review).
-    fn stays_here(&self) -> impl Fn(&Event) -> bool + use<> {
+    /// calendar, whichever account it names itself (#3184 review). Asked with the account the
+    /// appointment is of now: one that kept the number its account had before the repair still
+    /// names that, and what is queued for it doesn't (CodeRabbit on #3184).
+    fn stays_here(&self) -> impl Fn(&Event, Id) -> bool + use<> {
         let keeps = self.default_calendar_row().map_or(0, |c| c.origin.account);
         let creates = self.event_changes.iter().filter(|c| c.kind == crate::remote::EventChangeKind::Create);
         // (A create of an account the appointment isn't of sends nothing: by both.)
         let goes_up: HashSet<(Id, Id)> = creates.filter(|c| keeps == 0 || c.account == keeps).map(|c| (c.event, c.account)).collect();
-        move |e| e.origin.id.is_empty() && (e.origin.is_local() || (e.origin.series.is_empty() && !goes_up.contains(&(e.id, e.origin.account))))
+        move |e, owner| e.origin.id.is_empty() && (e.origin.is_local() || (e.origin.series.is_empty() && !goes_up.contains(&(e.id, owner))))
+    }
+
+    /// Whether the default calendar is none of another account's server alone: what `owner`'s server
+    /// has would leave with that one, its waiting change too (CodeRabbit on #3184). One of `owner`'s
+    /// under the same number, as a damaged file can leave it, takes it.
+    fn default_takes(&self) -> impl Fn(Id) -> bool + use<> {
+        let default = self.default_calendar_row();
+        let local = default.is_none_or(|c| c.origin.account == 0);
+        let keeps: HashSet<Id> = self.calendars.iter().filter(|c| default.is_some_and(|d| d.id == c.id)).map(|c| c.origin.account).collect();
+        move |owner| local || owner == 0 || keeps.contains(&owner)
     }
 
     /// File the appointments `ids` in the calendar `home`: for good on this computer
@@ -8888,8 +8900,9 @@ impl Mailbox {
             // (Nor can one of another account be the mirror's: it is that account's, and closing
             // the pick would take it away. One whose account can't be told may be anybody's: it
             // stays, on this computer, as closing would take it too (CodeRabbit on #3243).)
-            let stays_here = self.stays_here();
-            let homeless: Vec<(Id, bool)> = self
+            let (stays_here, default_takes) = (self.stays_here(), self.default_takes());
+            let default = self.default_calendar();
+            let homeless: Vec<(Id, bool, bool)> = self
                 .events
                 .values()
                 .filter(|e| {
@@ -8901,20 +8914,31 @@ impl Mailbox {
                         None => true,
                     })
                 })
-                .map(|e| (e.id, stays_here(e) || split_owner.get(e).is_none()))
+                .map(|e| match split_owner.get(e) {
+                    // (Or one of its own had that number until just now: the split below takes it there.)
+                    Some(owner) if !stays_here(e, owner) => {
+                        let moves_on = default.is_some_and(|number| split.contains_key(&(number, owner)));
+                        (e.id, false, default_takes(owner) || moves_on)
+                    }
+                    _ => (e.id, true, false),
+                })
                 .collect();
             // (Where the mailbox has a calendar of its own, that is the home — the same one the
             // orphan pass would have chosen; only when none stands does one get made. What no
             // server has goes to no calendar a server keeps, as there (#3184 review).)
-            let of = |own: bool| homeless.iter().filter(|(_, stays)| *stays == own).map(|(id, _)| *id).collect::<Vec<Id>>();
-            for (homeless, own) in [(of(true), true), (of(false), false)] {
+            // (Another account's goes to one of the mailbox's own too where the default one is not
+            // that account's, and stays that account's.)
+            let of = |own: bool, default: bool| {
+                homeless.iter().filter(|(_, stays, takes)| (*stays, *takes) == (own, default)).map(|(id, ..)| *id).collect::<Vec<Id>>()
+            };
+            for (homeless, own, in_default) in [(of(true, false), true, false), (of(false, true), false, true), (of(false, false), false, false)] {
                 if homeless.is_empty() {
                     continue;
                 }
                 if !own {
                     split_owner.repair(self, &homeless);
                 }
-                let home = if own { self.own_calendar() } else { self.default_calendar() };
+                let home = if in_default { self.default_calendar() } else { self.own_calendar() };
                 if let Some(home) = home {
                     names_gone.extend(self.file_under(&homeless, home, own));
                     rehomed += 1;
@@ -9269,19 +9293,24 @@ impl Mailbox {
             // that is a copy of a calendar on the web. One no server has goes to none a server
             // keeps either, unless it is queued to go up there: it would leave with that calendar
             // (#3184 review).)
-            let stays_here = self.stays_here();
+            let (stays_here, default_takes) = (self.stays_here(), self.default_takes());
             let orphans = || self.events.iter().filter(|(_, e)| !known.contains(&e.calendar));
-            let of =
-                |own: bool| orphans().filter(|(_, e)| (stays_here(e) || split_owner.get(e).is_none()) == own).map(|(id, _)| *id).collect::<Vec<Id>>();
-            let (own, others) = (of(true), of(false));
-            for (ids, own) in [(own, true), (others, false)] {
+            let of = |own: bool, default: bool| {
+                let goes = |e: &Event| match split_owner.get(e) {
+                    Some(owner) if !stays_here(e, owner) => (false, default_takes(owner)),
+                    _ => (true, false),
+                };
+                orphans().filter(|(_, e)| goes(e) == (own, default)).map(|(id, _)| *id).collect::<Vec<Id>>()
+            };
+            let (own, in_default, others) = (of(true, false), of(false, true), of(false, false));
+            for (ids, own, default) in [(own, true, false), (in_default, false, true), (others, false, false)] {
                 if ids.is_empty() {
                     continue;
                 }
                 if !own {
                     split_owner.repair(self, &ids);
                 }
-                let home = if own { self.own_calendar_or_new() } else { self.default_calendar_or_new() };
+                let home = if default { self.default_calendar_or_new() } else { self.own_calendar_or_new() };
                 let named = self.file_under(&ids, home, own);
                 self.forget_named(named);
             }

@@ -2002,10 +2002,12 @@ fn a_recovered_event_is_rehomed_before_a_stale_mirror_is_purged() {
     let bob = mb.accounts.iter().find(|a| a.email == "b@example.org").expect("Bob stands").id;
     let recovered = mb.event(event).expect("the recovered event stands");
     assert_eq!(recovered.origin.account, bob, "the resolved owner survives the stale-removal path");
-    assert_eq!(recovered.calendar, 40, "the event is rehomed before the mirror is purged");
+    // (Not in C's: it would leave with that calendar, CodeRabbit on #3184.)
+    let home = mb.calendar(recovered.calendar).expect("the event is rehomed before the mirror is purged");
+    assert!(home.origin.is_local() && home.group != PUBLIC_GROUP, "in a calendar of the mailbox's own: {home:?}");
     assert_eq!(recovered.origin.id, "ev-b");
     assert!(mb.calendar(46).is_none(), "the unpicked mirror is removed");
-    assert!(mb.calendar(40).is_some(), "the ordinary destination remains");
+    assert!(mb.calendar(40).is_some(), "the ordinary calendar remains");
     assert!(fixed.iter().any(|s| s == "calendars of public folders no longer shown removed"));
 }
 
@@ -5237,4 +5239,73 @@ fn a_repaired_owner_is_not_renamed_twice_by_a_swap() {
     let recovered = mb.event(900).expect("the recovered event stands");
     assert_eq!(recovered.origin.account, bob, "the owner was resolved once");
     assert_eq!(recovered.calendar, bob_calendar, "the split must use Bob's resolved owner, not Ada's after a second rename");
+}
+
+/// An appointment that waits to go up, left on a picked mirror by a damaged file, keeps its queued
+/// create where the repair gives its account another number too: it is asked about as of the account
+/// the create names now (CodeRabbit on #3184).
+#[test]
+fn an_unsent_appointment_of_a_renumbered_account_still_goes_up() {
+    use crate::remote::{EventChange, EventChangeKind};
+    for number in [8, OUT_OF_RANGE] {
+        let mut mb = Mailbox::default();
+        let opened_public = vec![PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar }];
+        mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, opened_public, ..Default::default() });
+        mb.accounts.push(Account { id: number, email: "ben@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+        let own = Origin { account: number, id: "calendar".into(), ..Default::default() };
+        mb.calendars.push(Calendar { id: 40, name: "Calendar".into(), origin: own, ..Default::default() });
+        let pick = Origin { account: 7, id: "pf-holidays".into(), ..Default::default() };
+        mb.calendars.push(Calendar { id: 46, name: "Holidays".into(), group: PUBLIC_GROUP.into(), origin: pick, ..Default::default() });
+        // (On the mirror, and in no calendar at all.)
+        for (event, calendar) in [(90, 46), (91, 999)] {
+            let origin = Origin { account: number, ..Default::default() };
+            mb.events.insert(event, std::sync::Arc::new(Event { id: event, calendar, origin, ..Default::default() }));
+            let token = format!("t{event}");
+            mb.event_changes.push(EventChange { account: number, kind: EventChangeKind::Create, event, token, ..Default::default() });
+        }
+        mb.repair();
+        let ben = mb.accounts.iter().find(|a| a.email == "ben@example.org").unwrap().id;
+        for event in [90, 91] {
+            let kept = mb.event(event).expect("stands");
+            assert_eq!((kept.calendar, kept.origin.account), (40, ben), "account {number}, {event}: in its account's calendar");
+            assert!(mb.event_changes.iter().any(|c| c.event == event && c.account == ben), "account {number}, {event}: {:?}", mb.event_changes);
+        }
+    }
+}
+
+/// An appointment another account's server has, moved off a mirror, or out of no calendar at all,
+/// goes to no calendar a third account's server keeps: it would leave with that one, and the change
+/// that waits for it too. Its own account's default calendar takes it (CodeRabbit on #3184).
+#[test]
+fn another_accounts_appointment_goes_to_no_third_accounts_calendar() {
+    use crate::remote::{EventChange, EventChangeKind};
+    for keeps in [9, 8] {
+        let mut mb = Mailbox::default();
+        let opened_public = vec![PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar }];
+        mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, opened_public, ..Default::default() });
+        for (id, email) in [(8, "ben@example.org"), (9, "cleo@example.org")] {
+            mb.accounts.push(Account { id, email: email.into(), kind: AccountKind::Exchange, ..Default::default() });
+        }
+        let first = Origin { account: keeps, id: "team".into(), ..Default::default() };
+        mb.calendars.push(Calendar { id: 40, name: "Team".into(), origin: first, ..Default::default() });
+        let pick = Origin { account: 7, id: "pf-holidays".into(), ..Default::default() };
+        mb.calendars.push(Calendar { id: 46, name: "Holidays".into(), group: PUBLIC_GROUP.into(), origin: pick, ..Default::default() });
+        for (event, calendar) in [(90, 46), (91, 999)] {
+            let origin = Origin { account: 8, id: format!("ben-{event}"), ..Default::default() };
+            let was = Event { id: event, calendar, title: "Review".into(), origin, ..Default::default() };
+            let now = Event { title: "Review, moved".into(), ..was.clone() };
+            mb.events.insert(event, std::sync::Arc::new(now));
+            let (remote, token) = (was.origin.id.clone(), format!("t{event}"));
+            let base = Some(Box::new(was));
+            mb.event_changes.push(EventChange { account: 8, kind: EventChangeKind::Update, event, remote, token, base, ..Default::default() });
+        }
+        mb.repair();
+        for event in [90, 91] {
+            let kept = mb.event(event).expect("stands");
+            assert_eq!((kept.origin.account, kept.title.as_str()), (8, "Review, moved"), "the default is {keeps}'s, {event}");
+            let home = mb.calendar(kept.calendar).expect("a calendar");
+            assert_eq!(home.origin.account, if keeps == 8 { 8 } else { 0 }, "the default is {keeps}'s, {event}: in {}", home.id);
+            assert!(mb.event_changes.iter().any(|c| c.event == event), "the default is {keeps}'s, {event}: its change waits");
+        }
+    }
 }
