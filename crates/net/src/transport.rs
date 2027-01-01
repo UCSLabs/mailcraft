@@ -22,6 +22,7 @@ use rustls::{ClientConfig, ClientConnection, StreamOwned};
 
 use crate::NetError;
 use crate::https::OlderEncryption;
+use crate::port_hint::Mismatch;
 use mailcraft_i18n::{Text, said};
 
 /// How long connecting may take, over all of a server's addresses.
@@ -426,7 +427,11 @@ pub(crate) fn open_reaching<'a>(
     let (connect, io) = (patience.connect.min(CONNECT_TIMEOUT), patience.io.min(IO_TIMEOUT));
     let tcp = dial(&host, port(server, service), server.security == Security::None, reach, connect, io, &left)?;
     let handshake = patience.handshake.min(HANDSHAKE_TIMEOUT).min(left());
-    let mut stream = if server.security == Security::Tls { secure(tcp, &host, tls, handshake, abort)? } else { Stream::over(Io::Plain(tcp)) };
+    let mut stream = if server.security == Security::Tls {
+        secure_expecting(tcp, &host, tls, handshake, abort, Mismatch::of(server, service))?
+    } else {
+        Stream::over(Io::Plain(tcp))
+    };
     stream.patience = patience.command.min(COMMAND_TIMEOUT);
     Ok((stream, host))
 }
@@ -547,7 +552,22 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
 /// is not the end of it: only `handshake` is. (One the system's TLS makes ends by `handshake` alone;
 /// none is begun once `abort` is set.)
 fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration, abort: Option<&AtomicBool>) -> Result<Stream<'a>, NetError> {
+    secure_expecting(tcp, host, tls, handshake, abort, None)
+}
+
+/// [`secure`] for a port whose usual encryption may be another (`mismatch`): when what the server
+/// says is no TLS at all, or it says nothing, the error tells what to choose. Not when it did
+/// speak TLS (a certificate that isn't good, or a connection lost after its first answer).
+pub(crate) fn secure_expecting<'a>(
+    tcp: TcpStream,
+    host: &str,
+    tls: Option<Tls>,
+    handshake: Duration,
+    abort: Option<&AtomicBool>,
+    mismatch: Option<Mismatch>,
+) -> Result<Stream<'a>, NetError> {
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
+    let unshaken = |e: &std::io::Error, answered: bool| failed(mismatched(handshake_problem(e), mismatch.filter(|_| speaks_no_tls(e) && !answered)));
     // Shake hands now, so that a bad certificate is reported as one, and within a time limit: no
     // wait in it is longer than what is left of that, whichever TLS speaks. Afterwards the
     // connection waits as it did before (never for ever, whatever it was handed over with).
@@ -561,14 +581,14 @@ fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration,
         let Some(address) = address.filter(|address| REFUSED.usual_way_due(address, Instant::now())) else {
             return system_tls::secure(tcp, host, agreed.verifier.clone(), deadline, io);
         };
-        return match shake(tcp, host, agreed.config.clone(), deadline, io, abort) {
+        return match shake(tcp, host, agreed.config.clone(), deadline, io, abort, mismatch) {
             Ok(stream) => Ok(stream),
-            Err(Stopped::Handshake(e)) if older_encryption_failure(&e) && !aborted(abort) => {
+            Err(Stopped::Handshake(e, _)) if older_encryption_failure(&e) && !aborted(abort) => {
                 REFUSED.note(address, Instant::now());
                 let again = system_tls::reconnect(&address, deadline).ok_or_else(|| failed(handshake_problem(&e)))?;
                 system_tls::secure(again, host, agreed.verifier.clone(), deadline, io)
             }
-            Err(Stopped::Handshake(e)) => Err(failed(handshake_problem(&e))),
+            Err(Stopped::Handshake(e, answered)) => Err(unshaken(&e, answered)),
             Err(Stopped::Failed(e)) => Err(e),
         };
     }
@@ -580,10 +600,10 @@ fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration,
         // (The system's own words, as it said them.)
         None => tls_config().map_err(|e| failed(e.into()))?,
     };
-    let stopped = match shake(tcp, host, config.clone(), deadline, io, abort) {
+    let (stopped, answered) = match shake(tcp, host, config.clone(), deadline, io, abort, mismatch) {
         Ok(stream) => return Ok(stream),
         Err(Stopped::Failed(e)) => return Err(e),
-        Err(Stopped::Handshake(e)) => e,
+        Err(Stopped::Handshake(e, answered)) => (e, answered),
     };
     // It may be a server that offers only older encryption, which the system's TLS can still speak:
     // not used until the owner agrees (`NetError::OlderEncryption`), nor asked about for one closed
@@ -594,18 +614,26 @@ fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration,
     if let Some((address, verifier)) = could_ask.filter(|_| older_encryption_failure(&stopped) && !aborted(abort))
         && let Some(again) = system_tls::reconnect(&address, deadline)
     {
-        match shake(again, host, config, deadline, io, abort) {
+        match shake(again, host, config, deadline, io, abort, mismatch) {
             Ok(stream) => return Ok(stream),
-            Err(Stopped::Handshake(e)) if older_encryption_failure(&e) && !aborted(abort) => {
+            Err(Stopped::Handshake(e, _)) if older_encryption_failure(&e) && !aborted(abort) => {
                 if system_tls::offers_only_older(&address, host, verifier, deadline, io) {
                     return Err(NetError::OlderEncryption { host: host.to_string() });
                 }
             }
-            Err(Stopped::Handshake(e)) => return Err(failed(handshake_problem(&e))),
+            Err(Stopped::Handshake(e, answered)) => return Err(unshaken(&e, answered)),
             Err(Stopped::Failed(e)) => return Err(e),
         }
     }
-    Err(failed(handshake_problem(&stopped)))
+    Err(unshaken(&stopped, answered))
+}
+
+/// `reason`, with what to choose after it when the port and the encryption chosen don't go together.
+fn mismatched(reason: Text, mismatch: Option<Mismatch>) -> Text {
+    match mismatch {
+        Some(mismatch) => mismatch.after(reason),
+        None => reason,
+    }
 }
 
 /// The servers that refused the usual way for an account that may use older encryption, and when:
@@ -655,14 +683,14 @@ fn aborted(abort: Option<&AtomicBool>) -> bool {
 
 /// Why [`shake`] has no connection.
 enum Stopped {
-    /// The handshake itself failed.
-    Handshake(std::io::Error),
+    /// The handshake itself failed, and whether the server had answered in TLS by then.
+    Handshake(std::io::Error, bool),
     /// Anything else, as it is said.
     Failed(NetError),
 }
 
 /// One rustls handshake over `tcp` with `config`, by `deadline`, no read or write waiting longer
-/// than `io`. Given up soon after `abort` is set.
+/// than `io`. Given up soon after `abort` is set; `mismatch` as for [`secure_expecting`].
 fn shake<'a>(
     mut tcp: TcpStream,
     host: &str,
@@ -670,6 +698,7 @@ fn shake<'a>(
     deadline: Instant,
     io: Duration,
     abort: Option<&AtomicBool>,
+    mismatch: Option<Mismatch>,
 ) -> Result<Stream<'a>, Stopped> {
     let failed = |reason: Text| Stopped::Failed(NetError::Tls { host: host.to_string(), reason });
     let name = ServerName::try_from(host.to_string()).map_err(|_| failed(said!("its name isn't one a certificate can be checked against")))?;
@@ -682,8 +711,12 @@ fn shake<'a>(
     while connection.is_handshaking() || connection.wants_write() {
         let left = deadline.saturating_duration_since(Instant::now());
         // (Stopped, nobody waits for the reason any more.)
-        if left.is_zero() || aborted(abort) {
+        if aborted(abort) {
             return Err(failed(said!("the server took too long")));
+        }
+        if left.is_zero() {
+            let why = said!("the server took too long");
+            return Err(failed(mismatched(why, mismatch.filter(|_| !answered(&connection)))));
         }
         // (Short waits when it can be stopped, so that the flag is looked at.)
         waits(&tcp, if abort.is_some() { io.min(left).min(ABORT_LOOK) } else { io.min(left) })?;
@@ -691,7 +724,7 @@ fn shake<'a>(
             // A signal came in between: once more, with the time that is left.
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
             Err(e) if abort.is_some() && matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
-            step => step.map_err(Stopped::Handshake)?,
+            step => step.map_err(|e| Stopped::Handshake(e, answered(&connection)))?,
         }
     }
     waits(&tcp, io)?;
@@ -790,6 +823,26 @@ fn handshake_problem(e: &std::io::Error) -> Text {
         ),
         // rustls says what is wrong with the certificate or the protocol, in its own words.
         _ => Text::verbatim(e.to_string().chars().filter(|c| !c.is_control()).take(200).collect::<String>()),
+    }
+}
+
+/// Whether the server has answered in TLS (its hello was taken in), whatever came of it then.
+fn answered(connection: &ClientConnection) -> bool {
+    connection.protocol_version().is_some()
+}
+
+/// Whether the server's side of a handshake was no TLS: silence, a closed connection, or bytes
+/// that make no TLS record (the greeting of a server that begins in the clear).
+fn speaks_no_tls(e: &std::io::Error) -> bool {
+    use rustls::Error;
+    match e.get_ref().and_then(|inner| inner.downcast_ref::<Error>()) {
+        Some(e) => matches!(e, Error::InvalidMessage(_)),
+        None => {
+            matches!(
+                e.kind(),
+                ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted
+            )
+        }
     }
 }
 

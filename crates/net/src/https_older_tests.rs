@@ -97,9 +97,9 @@ fn the_owner_s_yes_goes_with_that_account_s_requests_alone() {
     assert_eq!(asked.send(&request).unwrap().body, b"hello");
     // A large answer that may be called off while it comes, over the system's TLS too.
     let large = Request { trusted: &trusted, older_encryption: OlderEncryption::Agreed, ..request };
-    assert_eq!(send_heard(&large, MOST_PATIENCE, &|| true, &|| false).unwrap().body, b"hello");
+    assert_eq!(send_heard(&large, MOST_PATIENCE, &|| true, &|| false, &mut |_, _| {}).unwrap().body, b"hello");
     assert_eq!(last(), Some(true));
-    assert!(is_stopped(&send_heard(&large, MOST_PATIENCE, &|| true, &|| true).unwrap_err()));
+    assert!(is_stopped(&send_heard(&large, MOST_PATIENCE, &|| true, &|| true, &mut |_, _| {}).unwrap_err()));
     // The system's TLS is held to TLS 1.2, whatever the system would allow: no TLS 1.3 beside its
     // CBC suites (and, by the same setting, nothing older than 1.2).
     assert!(seen.lock().unwrap().iter().all(|(cbc, tls13)| !(*cbc && *tls13)), "{:?}", seen.lock().unwrap());
