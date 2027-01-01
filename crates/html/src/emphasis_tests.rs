@@ -32,6 +32,10 @@ fn marked_words_are_bold_and_italic() {
         ("*Überschrift*: שלום *דנה*", "<b>Überschrift</b>: שלום <b>דנה</b>"),
         ("> *quoted*", "<b>quoted</b>"),
         ("a * b, then *c*", "a * b, then <b>c</b>"),
+        ("*Now!* _Really?!_ *Wait...*", "<b>Now!</b> <i>Really?!</i> <b>Wait...</b>"),
+        ("*\u{bf}Ahora?* *_Now!_*", "<b>\u{bf}Ahora?</b> <b><i>Now!</i></b>"),
+        ("*see https://example.org/*", "<b>see </b><b>[https://example.org/]</b>"),
+        ("*Total = 5*", "<b>Total = 5</b>"),
         // An emoji with its variation selector or skin tone is no word the mark stands inside.
         ("\u{2764}\u{fe0f}*Important*", "\u{2764}\u{fe0f}<b>Important</b>"),
         ("\u{1f44b}\u{1f3fd}_hello_", "\u{1f44b}\u{1f3fd}<i>hello</i>"),
@@ -71,6 +75,12 @@ fn what_is_no_emphasis_stays_as_it_was_written() {
         "_report_\u{301}",
         "\u{915}\u{93c}_report_",
         "_report_\u{93f}",
+        "copy *.* to the stick",
+        "count(*) and sum(*)",
+        "git add *.rs *.toml src/*",
+        "ls src/* lib/*",
+        "*(a)* and _-b-_",
+        "_count = count_;",
     ] {
         assert_eq!(mail_text_blocks(text), text_blocks(text), "{text:?}");
     }

@@ -22,8 +22,10 @@ const MAX_PIECES: usize = 30_000;
 /// `_italic_` drawn as that, without the marks.
 ///
 /// Only what can hardly be meant as anything else is read so. A mark opens at the start of a word
-/// and closes at the end of one, in the same paragraph, with no other of its kind between them: so
-/// `2 * 3`, `*.txt`, `snake_case`, `_a_.txt`, `**`, `___` and `*_*_` stay as they are, and so does a web address.
+/// and closes at the end of one, in the same paragraph, with no other of its kind between them, and a
+/// letter or a digit stands just inside each (after the last one a sentence may end: `*Now!*`). So
+/// `2 * 3`, `*.txt`, `copy *.*`, `count(*)`, `snake_case`, `_a_.txt`, `_a = a_`, `**`, `___` and `*_*_`
+/// stay as they are, and so does a web address.
 pub fn mail_text_blocks(text: &str) -> Vec<Block> {
     let mut blocks = text_blocks(text);
     if !text.contains(is_mark) {
@@ -51,6 +53,8 @@ struct Mark {
     letters: usize,
     /// How many characters before it are neither marks nor spaces.
     words: usize,
+    /// How many `=` are before it: with one between them, two `_` belong to two names in a program.
+    equals: usize,
     star: bool,
     opens: bool,
     closes: bool,
@@ -136,7 +140,12 @@ fn emphasised(spans: &[Span], left: &mut usize) -> Option<Vec<Span>> {
     let read = marks(spans, |mark| {
         let Some(waiting) = open.get_mut(usize::from(mark.star)) else { return ControlFlow::Continue(()) };
         match waiting.take() {
-            Some(first) if mark.closes && mark.words > first.words && mark.letters - first.letters <= MAX_MARKED => {
+            Some(first)
+                if mark.closes
+                    && mark.words > first.words
+                    && (mark.star || mark.equals == first.equals)
+                    && mark.letters - first.letters <= MAX_MARKED =>
+            {
                 edges.push((first, true));
                 edges.push((mark, false));
             }
@@ -184,7 +193,9 @@ fn marks(spans: &[Span], mut found: impl FnMut(Mark) -> ControlFlow<()>) -> Cont
         return ControlFlow::Continue(());
     }
     let (mut before, mut in_word): (Option<char>, bool) = (None, false);
-    let (mut offset, mut letters, mut words) = (0, 0, 0);
+    let (mut offset, mut letters, mut words, mut equals) = (0, 0, 0, 0);
+    // (Whether what is read so far ends with a letter or a digit, a sentence's end after it or not.)
+    let mut said = false;
     let mut tokens = tokens(spans).into_iter().peekable();
     for (n, span) in spans.iter().enumerate() {
         if span.link.is_some() {
@@ -193,6 +204,7 @@ fn marks(spans: &[Span], mut found: impl FnMut(Mark) -> ControlFlow<()>) -> Cont
             offset += span.text.len();
             letters += span.text.chars().count();
             words += 1;
+            said = true;
             continue;
         }
         for (at, c) in span.text.char_indices() {
@@ -204,29 +216,46 @@ fn marks(spans: &[Span], mut found: impl FnMut(Mark) -> ControlFlow<()>) -> Cont
                     (before, in_word, letters, words) = (Some(c), false, letters + 1, words + 1);
                     continue;
                 }
-                let next = spans.get(n + 1).and_then(|s| s.text.chars().next());
-                let after = span.text.get(at + 1..).and_then(|rest| rest.chars().next()).or(next);
+                let next = spans.get(n + 1).map_or("", |s| s.text.as_str());
+                let mut ahead = span.text.get(at + 1..).unwrap_or_default().chars().chain(next.chars());
+                let after = ahead.next();
+                // (In `*_both_*` the word begins after the other mark.)
+                let first = if after.is_some_and(|a| a != c && is_mark(a)) { ahead.next() } else { after };
                 found(Mark {
                     span: n,
                     at,
                     offset: here,
                     letters,
                     words,
+                    equals,
                     star: c == '*',
-                    opens: !in_word && before.is_none_or(|b| b != c && !closes_a_word(b)) && after.is_some_and(|a| a != c && !a.is_whitespace()),
-                    closes: before.is_some_and(|b| b != c && !b.is_whitespace())
+                    opens: !in_word && before.is_none_or(|b| b != c && !closes_a_word(b)) && after != Some(c) && first.is_some_and(begins_a_sentence),
+                    closes: said
+                        && before.is_some_and(|b| b != c)
                         && after.is_none_or(|a| a != c && !continues_a_word(a) && !opens_a_word(a))
                         && !token.is_some_and(|t| t.dot.is_some_and(|dot| dot > here)),
                 })?;
             } else if !c.is_whitespace() {
                 words += 1;
             }
+            equals += usize::from(c == '=');
+            said = c.is_alphanumeric() || (said && (is_mark(c) || ends_a_sentence(c) || extends_a_letter(c)));
             (before, in_word) = (Some(c), ends_in_a_word(in_word, c));
             letters += 1;
         }
         offset += span.text.len();
     }
     ControlFlow::Continue(())
+}
+
+/// What may stand just after the first mark of a pair.
+fn begins_a_sentence(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '\u{a1}' | '\u{bf}')
+}
+
+/// What may stand between the last letter and the second mark of a pair.
+fn ends_a_sentence(c: char) -> bool {
+    matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | '\u{2026}' | '\u{3002}' | '\u{ff01}' | '\u{ff1f}' | '\u{61f}')
 }
 
 /// Signs that stand at a word's end, or inside a path or a sum, and not in front of a word.
