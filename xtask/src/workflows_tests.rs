@@ -960,6 +960,75 @@ fn the_gates_follow_up_2609() {
     assert!(retention("w.yml", upper).iter().any(|p| p.contains("90 days")), "{:#?}", retention("w.yml", upper));
 }
 
+/// The review of #3560: the Share menu extension's scripts are a folder below `packaging/macos`,
+/// and the macOS runner runs them as it does the others.
+#[test]
+fn the_macos_scripts_include_those_in_the_folders_below() {
+    let scripts = mac_scripts(&crate::root()).unwrap();
+    for script in ["packaging/env.sh", "packaging/ci/artifact-checks.sh", "packaging/macos/package.sh", "packaging/macos/share/build.sh"] {
+        assert!(scripts.iter().any(|s| s == script), "{script} isn't among {scripts:#?}");
+    }
+}
+
+/// `packaging/macos/share/never-crash.sh` on a Swift file of this one line: whether it passed.
+#[cfg(unix)]
+fn never_crashes(dir: &Path, line: &str) -> bool {
+    let file = dir.join("One.swift");
+    std::fs::write(&file, format!("import Foundation\n{line}\n")).unwrap();
+    let script = crate::root().join("packaging/macos/share/never-crash.sh");
+    std::process::Command::new("bash").arg(script).arg(&file).output().unwrap().status.success()
+}
+
+/// The review of #3560: nothing linted the Swift of the Share menu extension. Its build refuses
+/// what ends a program on a value it didn't expect, and passes what only looks like it.
+#[cfg(unix)]
+#[test]
+fn the_share_extensions_swift_may_not_end_itself() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-never-crash-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for bad in [
+        "let a = b!",
+        "let a = b!.c",
+        "let a = f()!",
+        "let a = list[0]!",
+        "let a = b?.c!",
+        "let a = try! f()",
+        "let a = b as! C",
+        "var a: String!",
+        "let a: [Int]! = nil",
+        "fatalError(\"no\")",
+        "    preconditionFailure()",
+        "precondition(a > 0)",
+        "assertionFailure()",
+        "assert(a)",
+    ] {
+        assert!(!never_crashes(&dir, bad), "passed: {bad}");
+    }
+    for fine in [
+        "if a != b { }",
+        "if (a) != b { }",
+        "if !a { }",
+        "let a = !b.isEmpty && !c",
+        "let a = b ?? c",
+        "let a = try? f()",
+        "let a = b as? C",
+        "let s = \"Stop!\"",
+        "// never b! here",
+        "guard let a = b else { return }",
+        "x.assert(a)",
+    ] {
+        assert!(never_crashes(&dir, fine), "refused: {fine}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    // The extension as it is passes, and is what the check is run on.
+    let share = crate::root().join("packaging/macos/share");
+    let out = std::process::Command::new("bash").arg(share.join("never-crash.sh")).arg(share.join("ShareViewController.swift")).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let build = std::fs::read_to_string(share.join("build.sh")).unwrap();
+    assert!(build.contains("never-crash.sh\" \"$HERE/ShareViewController.swift\""), "build.sh no longer runs it");
+}
+
 #[test]
 fn the_macos_scripts_run_under_bash_3_2() {
     for bad in ["  local who=\"${1,,}\"", "x=${A^^}", "x=${arr[0],}", "echo ${a@Q}", "declare -A m", "mapfile -t l <f", "a |& b", "  a) x ;;&"] {

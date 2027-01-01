@@ -210,6 +210,26 @@ fn only_the_extensions_own_copy_is_removed() {
     }
 }
 
+/// The review of #3560: the folder the copies are removed from is named by the system after the
+/// extension, whose name is written in its own `Info.plist` and here. Should the two part, nothing
+/// would be removed any more, and nothing would say so.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_extensions_folder_is_named_after_the_extension() {
+    let named = |plist: &str| {
+        let after = plist.split_once("<key>CFBundleIdentifier</key>").expect("no CFBundleIdentifier").1;
+        let name = after.split_once("<string>").and_then(|(_, rest)| rest.split_once("</string>")).expect("no name after it").0;
+        assert!(!name.trim().is_empty() && name == name.trim(), "{name:?}");
+        name.to_string()
+    };
+    let extension = named(include_str!("../../../packaging/macos/share/Info.plist.in"));
+    let app = named(include_str!("../../../packaging/macos/Info.plist.in"));
+    // (macOS runs an extension only under a name that begins with its app's.)
+    assert!(extension.strip_prefix(&format!("{app}.")).is_some_and(|rest| !rest.is_empty()), "{extension} isn't under {app}");
+    let home = Path::new("/Users/ada");
+    assert_eq!(crate::shared_in::extensions_folder(home), home.join("Library/Containers").join(extension).join("Data/tmp"));
+}
+
 /// A damaged one, a folder of that name and one that isn't there start nothing, and leave the
 /// message being written alone.
 #[test]

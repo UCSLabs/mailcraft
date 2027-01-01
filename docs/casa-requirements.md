@@ -445,19 +445,19 @@ repository are noted but don't make it a PASS while a deployed component is unsc
 | ID | Component | Requirement (our words) | Status | Evidence | How to verify | What affects it |
 |---|---|---|---|---|---|---|
 | DASA-3.1.1 | APP | PIE (and ARC for Objective-C or Swift) | PASS | V10: PIE on app and CLI, both architectures. ARC does not apply to Rust; the Share menu extension is Swift, which always has it. | The release artifact checks workflow | Toolchain, `packaging/macos` |
-| DASA-3.1.2 | APP | Stack canaries | PASS | V10: `___stack_chk_fail` is present in both programs, which is the guide's test. The symbols come from C code; Rust code is not instrumented on stable. | As DASA-3.1.1 | As DASA-3.1.1 |
+| DASA-3.1.2 | APP | Stack canaries | PASS | V10: `___stack_chk_fail` is present in both programs, which is the guide's test. The symbols come from C code; Rust code is not instrumented on stable. The Share menu extension has it in both architectures too: the Swift compiler puts it there. | As DASA-3.1.1 | As DASA-3.1.1 |
 
 **3.2 Code signing and notarization (macOS)**
 
 | ID | Component | Requirement (our words) | Status | Evidence | How to verify | What affects it |
 |---|---|---|---|---|---|---|
-| DASA-3.2.1 | APP, INST | Developer ID signature, notarized | FAIL | V10: signed ad hoc (flags 0x10002), no Developer ID, not notarized ([`releasing.md`](releasing.md) says so) (D5). | `spctl -a -vv`, `xcrun stapler validate` | `packaging/macos`, `package.yml`, Apple account |
+| DASA-3.2.1 | APP, INST | Developer ID signature, notarized | FAIL | V10: signed ad hoc (flags 0x10002), no Developer ID, not notarized ([`releasing.md`](releasing.md) says so) (D5). The Share menu extension inside the app is signed as the app is, so ad hoc as well. | `spctl -a -vv`, `xcrun stapler validate` | `packaging/macos`, `package.yml`, Apple account |
 
 **3.3 Platform integration (macOS)**
 
 | ID | Component | Requirement (our words) | Status | Evidence | How to verify | What affects it |
 |---|---|---|---|---|---|---|
-| DASA-3.3.1 | APP | Hardened Runtime | PASS | V10: the `runtime` flag is set on app and CLI. | The release artifact checks workflow | `packaging/macos/package.sh` |
+| DASA-3.3.1 | APP | Hardened Runtime | PASS | V10: the `runtime` flag is set on app and CLI, and on the Share menu extension inside the app. | The release artifact checks workflow | `packaging/macos/package.sh` |
 | DASA-3.3.2 | APP | No dangerous entitlements | PASS | V10: none in the shipped app; `packaging/macos/entitlements.plist` is empty. The Share menu extension has the sandbox and reading the files the owner shares (`packaging/macos/share/entitlements.plist`), none that loosens the Hardened Runtime. | As DASA-3.3.1 | `packaging/macos/entitlements.plist`, `packaging/macos/share/entitlements.plist` |
 
 #### DASA 4 Linux annex

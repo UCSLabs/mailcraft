@@ -38,8 +38,8 @@
 //! - a workflow that makes a GitHub release doesn't delete the run's artifacts in that job, or
 //!   gives `actions: write` to any other job;
 //! - an artifact uploaded on the way to a release isn't kept for [`RETENTION`] days;
-//! - a script the macOS runner runs (`packaging/ci`, `packaging/macos`, `packaging/env.sh`) needs
-//!   Bash 4 ([`bash3`]): that runner's `bash` is 3.2.
+//! - a script the macOS runner runs (`packaging/ci`, `packaging/macos`, `packaging/macos/share`,
+//!   `packaging/env.sh`) needs Bash 4 ([`bash3`]): that runner's `bash` is 3.2.
 //!
 //! Comments are ignored, so a comment may say what a job doesn't do.
 
@@ -140,19 +140,7 @@ pub fn run(root: &Path) -> Result<(), String> {
         }
     }
     // The scripts the macOS runner runs, under its Bash 3.2.
-    let mut scripts = vec!["packaging/env.sh".to_string()];
-    for dir in ["packaging/ci", "packaging/macos"] {
-        let path = root.join(dir);
-        let mut found: Vec<String> = std::fs::read_dir(&path)
-            .map_err(|e| format!("{}: {e}", path.display()))?
-            .filter_map(Result::ok)
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| n.ends_with(".sh"))
-            .map(|n| format!("{dir}/{n}"))
-            .collect();
-        found.sort();
-        scripts.extend(found);
-    }
+    let scripts = mac_scripts(root)?;
     for script in &scripts {
         let path = root.join(script);
         let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -1388,6 +1376,30 @@ pub fn retention(file: &str, text: &str) -> Vec<String> {
         }
     }
     problems
+}
+
+/// The scripts the macOS runner runs: `packaging/env.sh`, those of `packaging/ci`, and those of
+/// `packaging/macos` with every folder in it (the Share menu extension's are in one, #3374).
+fn mac_scripts(root: &Path) -> Result<Vec<String>, String> {
+    let mut scripts = Vec::new();
+    // (Whether the folders in it are looked into as well.)
+    let mut dirs = vec![("packaging/ci".to_string(), false), ("packaging/macos".to_string(), true)];
+    while let Some((dir, below)) = dirs.pop() {
+        let path = root.join(&dir);
+        for entry in std::fs::read_dir(&path).map_err(|e| format!("{}: {e}", path.display()))?.filter_map(Result::ok) {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                if below {
+                    dirs.push((format!("{dir}/{name}"), true));
+                }
+            } else if name.ends_with(".sh") {
+                scripts.push(format!("{dir}/{name}"));
+            }
+        }
+    }
+    scripts.sort();
+    scripts.insert(0, "packaging/env.sh".to_string());
+    Ok(scripts)
 }
 
 #[cfg(test)]

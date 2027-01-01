@@ -7,7 +7,8 @@
 #   packaging/macos/share/build.sh <aarch64|x86_64> <output>
 #
 # package.sh runs it for each architecture, joins the two and puts them in MailCraft.app. A warning
-# is an error, as it is for the Rust code.
+# is an error, as it is for the Rust code, and so is anything that can end the extension on a value
+# it didn't expect (never-crash.sh).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -17,6 +18,8 @@ case "$1" in
   x86_64) ARCH=x86_64 ;;
   *) echo "unknown architecture $1" >&2; exit 2 ;;
 esac
+
+bash "$HERE/never-crash.sh" "$HERE/ShareViewController.swift"
 
 # An extension has no main of its own: the system starts it at _NSExtensionMain. 11.0 is
 # LSMinimumSystemVersion, as in package.sh.

@@ -63,7 +63,9 @@ its own that only copies what was shared into a file for MailCraft), for the int
 layer (what the system gives the program: credential store, browser, files, notifications, clock). They never parse anything that comes from
 outside: messages, server answers and files are read by Rust, which gives the apps typed records and
 display blocks. Their lint is part of the build and enforces never-crash (no `!!`, no `lateinit` where it
-can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`).
+can be avoided, no `TODO`); the Share menu extension, which has no lint, is refused by its own build
+what ends a Swift program on a value it didn't expect (a forced unwrap, `try!`, `as!`, `fatalError` and
+its like: `packaging/macos/share/never-crash.sh`); each file carries the SPDX lines (`cargo xtask spdx`).
 
 ## Data flow
 

@@ -19,7 +19,8 @@ pub fn is_share(path: &str) -> bool {
 }
 
 /// The folder in `home` that the extension in macOS's Share menu (`packaging/macos/share`) writes
-/// in: its own, named after it by the system.
+/// in: its own, named after it by the system (the name in its `Info.plist.in`, which a test holds
+/// this to).
 #[cfg(target_os = "macos")]
 pub(crate) fn extensions_folder(home: &Path) -> std::path::PathBuf {
     home.join("Library/Containers/io.github.billsecond.mailcraft.share/Data/tmp")
@@ -39,6 +40,12 @@ pub(crate) fn let_go(path: &str, home: &Path) {
 }
 
 /// Start a message with what was shared in the file at `path`.
+///
+/// The extension's copy goes once it was read, whatever comes of it: also when it can't be read,
+/// and when no message starts (the one being written couldn't be saved first). It is a copy made
+/// to hand over, what was shared is still where it was shared from, and nothing would come back
+/// for one that is kept: it would lie in a folder its owner never opens, all the files that were
+/// shared in it, until the extension clears it a day later.
 pub(crate) fn open(app: &mut MailApp, path: &str) {
     let shared = read(path);
     #[cfg(target_os = "macos")]
