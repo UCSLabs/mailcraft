@@ -515,6 +515,13 @@ fn a_narrow_window_keeps_the_pages_and_the_search() {
     assert!(row.width() < FULL_COLUMN, "{row:?}");
     let find = w.state().hit.rect("findSetting", 0).unwrap();
     assert!(find.min.x > row.max.x);
+    // Over the settings alone: there are none on the other pages of File.
+    for page in ["info", "open", "signatures", "about"] {
+        w.state_mut().execute("ui.backstage", json!({"value": true, "page": page})).unwrap();
+        w.run_steps(3);
+        assert!(w.state().hit.rect("findSetting", 0).is_none(), "{page}");
+    }
+    open(&mut w, Section::General);
     look_for(&mut w, "clock");
     assert!(w.query_by_role_and_label(Role::RadioGroup, "Clock").is_some() || w.query_by_role_and_label(Role::ComboBox, "Clock").is_some());
 }

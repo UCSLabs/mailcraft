@@ -303,8 +303,8 @@ fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens, narrow: bool) {
         ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
             ui.set_max_width(width);
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            // (A narrow column has no room for the search: it is over the page.)
-            if narrow {
+            // (A narrow column has no room for the search: it is over the settings.)
+            if narrow && options {
                 crate::options::find_field(app, ui, t);
                 ui.add_space(10.0);
             }
