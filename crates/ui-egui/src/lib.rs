@@ -3748,18 +3748,21 @@ impl MailApp {
                 ("folder.rename", Value::Null) => json!({"mode": "rename"}),
                 (_, asked) => asked,
             };
-            let dialog = dialogs::open_dialog(self, name, &asked);
-            let asked = self.ask_in(dialog, name)?;
+            let fall_through =
+                matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting" | "publicFolders" | "taskRecurrence");
             // Folder Properties (Task Recurrence too) asks the engine first: when the engine refuses, there is no
             // dialog, and the command runs below so that the refusal is said as any command's is.
             // Forward likewise: for an item of a public folder the dialog stays shut (it is only
             // read here), and the command's own refusal is said instead of a silent nothing
             // (#1270 review). So does the Public Folders dialog for an account that can't show
-            // any (#1270 review).
-            if self.dialog.is_some()
-                || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting" | "publicFolders" | "taskRecurrence")
-            {
-                return Ok(asked);
+            // any (#1270 review). A missing dialog is not a reason to close the form already open:
+            // ask_in(None) would reach set_dialog(None) and bypass its changed-form guard.
+            let dialog = dialogs::open_dialog(self, name, &asked);
+            if dialog.is_some() || !fall_through {
+                let asked = self.ask_in(dialog, name)?;
+                if self.dialog.is_some() || !fall_through {
+                    return Ok(asked);
+                }
             }
         }
         // A message not fetched yet is fetched first, and then the command goes on (R3.2); one that

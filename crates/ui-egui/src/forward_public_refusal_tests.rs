@@ -112,3 +112,45 @@ fn the_public_folders_dialog_refuses_a_bad_account_instead_of_defaulting() {
         other => panic!("the dialog opens under the default account, got: {}", other.is_some()),
     }
 }
+
+#[test]
+fn a_refused_forward_keeps_a_changed_form_open() {
+    let mut w = crate::people_view::testing::window("view.people");
+    {
+        let a = w.state_mut();
+        let mb = &mut a.session.mailbox;
+        let account = mb.accounts[0].id;
+        mb.account_mut(account).unwrap().kind = AccountKind::Exchange;
+        mb.calendars.push(Calendar {
+            id: 4_100,
+            name: "Holidays".into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+            ..Default::default()
+        });
+        mb.events.insert(
+            905,
+            std::sync::Arc::new(Event {
+                id: 905,
+                calendar: 4_100,
+                title: "Summer break".into(),
+                origin: Origin { account, id: "ev-break".into(), ..Default::default() },
+                ..Default::default()
+            }),
+        );
+        a.session.run("calendar.select", &json!({"items": [{"id": 905}]})).expect("the public item is selected");
+    }
+    w.state_mut().execute("ui.dialog", json!({"name": "contact"})).expect("the contact form opens");
+    w.run_steps(3);
+    crate::people_view::testing::text(&mut w, "Ada");
+    assert!(
+        matches!(&w.state().dialog, Some(crate::dialogs::Dialog::Form(form)) if form.name() == "contact" && form.changed()),
+        "the form must have unsaved changes before the command"
+    );
+    let refused = w.state_mut().run("calendar.forward", json!({"id": 905}));
+    assert!(refused.is_err(), "the engine refusal is still reported: {refused:?}");
+    assert!(
+        matches!(&w.state().dialog, Some(crate::dialogs::Dialog::Form(form)) if form.name() == "contact" && form.changed()),
+        "the refused forward must leave the changed form open: {refused:?}"
+    );
+}
