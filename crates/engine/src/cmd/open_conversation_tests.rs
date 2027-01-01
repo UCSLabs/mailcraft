@@ -602,6 +602,10 @@ fn the_focus_stays_on_the_row_of_a_conversation_picked_by_it_when_newer_mail_com
         run(&mut s, "mail.select", json!({"id": newer}));
         run(&mut s, "mail.expandConversation", json!({}));
         let copy = run(&mut s, "mail.copy", json!({"ids": [reply], "folder": inbox}))["copies"][0].as_u64().unwrap();
+        // (A message of its own: a copy of the reply is counted once with it, #3690.)
+        if let Ok(m) = s.mailbox.message_mut(copy) {
+            m.message_id = "newer@example.org".into();
+        }
         (s, newer, older, reply, copy)
     };
     let (mut s, _, _, _, copy) = picked();

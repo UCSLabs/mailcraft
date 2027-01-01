@@ -79,13 +79,14 @@ pub(crate) fn taken_in(s: &mut Session, download: &EventsDownload) {
 
 /// Note that the server's answer about a stretch of a calendar was taken in. Only of an account's
 /// main calendar, where a server puts the meetings the owner is invited to, only an answer
-/// that says all there is in it (and is taken in whole: not one of more than [`MAX_EVENTS`]), and only
+/// that says all there is in it (and is taken in whole: not one of more than [`MAX_EVENTS`]; of any other
+/// only the series it has that aren't here), and only
 /// one that says when it was asked for: a message that came while it was on its way may be about a
 /// meeting the server got since.
 fn note_read(s: &mut Session, download: &EventsDownload) {
     let started = download.read_at;
     let whole = (download.complete && download.events.len() <= MAX_EVENTS) || download.unchanged;
-    if !download.calendar.trim().is_empty() || download.free_busy || !whole || !(1..=s.now()).contains(&started) {
+    if !download.calendar.trim().is_empty() || download.free_busy || !(1..=s.now()).contains(&started) {
         return;
     }
     let Some(email) = s.mailbox.account(download.account).map(|a| a.email.trim().to_lowercase()) else { return };
@@ -94,6 +95,24 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
     let read = s.calendar_days_read.entry(download.account).or_default();
     if read.version != at || read.email != email {
         *read = DaysRead { version: at, email, ..DaysRead::default() };
+    }
+    if !whole {
+        // (A read cut short says nothing of what isn't there, but what it has is there.)
+        let mut more = false;
+        for stretch in read.stretches.iter_mut().filter(|read| read.from < download.to && download.from < read.to) {
+            for over in &passed_over {
+                if let Some(had) = stretch.passed_over.iter_mut().find(|had| had.uid == over.uid) {
+                    had.seen = had.seen.max(over.seen);
+                } else if stretch.passed_over.len() < MAX_EVENTS {
+                    stretch.passed_over.push(over.clone());
+                    more = true;
+                }
+            }
+        }
+        if more {
+            s.calendar_reads = s.calendar_reads.wrapping_add(1);
+        }
+        return;
     }
     if download.unchanged {
         // (Nothing changed since these days were read whole: nor did what was passed over then.)

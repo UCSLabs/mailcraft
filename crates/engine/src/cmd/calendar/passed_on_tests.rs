@@ -206,12 +206,12 @@ fn an_invitation_passed_on_as_a_file_is_answered_in_every_kind_of_account() {
         let here = meetings(&s);
         assert!(here.len() == 1 && here[0].origin.is_local(), "{kind:?}: {here:?}");
         assert!(s.mailbox.event_changes.is_empty(), "{kind:?}: nothing goes to the server's calendar");
-        // It can be thought better of: the answer that still waits gives way to the new one.
+        // It can be thought better of: the organizer hears it once, so the answer that still waited
+        // gives way to this one (#209).
         respond(&mut s, message, "decline").unwrap();
         let waiting = outbox(&s, account);
         let [(to, part)] = waiting.as_slice() else { panic!("{kind:?}: {waiting:?}") };
-        assert!(to == "bo@example.org" && part.contains("PARTSTAT=DECLINED"), "{kind:?}: {part}");
-        assert!(meetings(&s).is_empty(), "{kind:?}");
+        assert!(meetings(&s).is_empty() && to == "bo@example.org" && part.contains("PARTSTAT=DECLINED"), "{kind:?}: {part}");
     }
 }
 
@@ -402,6 +402,24 @@ fn a_series_passed_over_is_not_missing_on_the_server() {
         remote::apply_events(&mut s, &EventsDownload { complete: false, unchanged: true, ..whole(account, Vec::new()) }).unwrap();
         assert_eq!(said(&mut s, message)["blocked"] == "calendar", waits, "{:?}, nothing changed", passed_over[0].uid);
     }
+}
+
+/// A later read that is cut short says nothing of what isn't there, but what it has is there: a series
+/// of a rule that can't be said here holds the answer back, until a whole read hasn't got it.
+#[test]
+fn a_series_seen_by_a_read_cut_short_is_on_the_server() {
+    let (mut s, account) = session(AccountKind::Exchange);
+    let message = arrived(&mut s, account, "cy@example.org", &meeting(&[ME], ""));
+    remote::apply_events(&mut s, &whole(account, Vec::new())).unwrap();
+    assert!(said(&mut s, message)["blocked"].is_null());
+    let series = RemoteEvent { kind: RemoteEventKind::SeriesMaster, ..on_server(UID, at(1, 9)) };
+    remote::apply_events(&mut s, &EventsDownload { complete: false, ..whole(account, vec![series]) }).unwrap();
+    assert_eq!(said(&mut s, message)["blocked"], "calendar");
+    // One cut short with nothing in it takes nothing back.
+    remote::apply_events(&mut s, &EventsDownload { complete: false, ..whole(account, Vec::new()) }).unwrap();
+    assert_eq!(said(&mut s, message)["blocked"], "calendar");
+    remote::apply_events(&mut s, &whole(account, Vec::new())).unwrap();
+    assert!(said(&mut s, message)["blocked"].is_null());
 }
 
 /// What one stretch of days passed over stays that stretch's, and goes with its next read.

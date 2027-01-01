@@ -594,6 +594,13 @@ pub fn may_have_gone(m: &mailcraft_model::Message) -> bool {
     m.held.starts_with("It may have been sent")
 }
 
+/// Whether `m` may have gone already, whole (it is held, as the answer was lost) or to some of its
+/// Bcc recipients (held, or waiting for the next run): not one a server refused, or one held
+/// before anything was handed over.
+pub(crate) fn held_as_perhaps_gone(m: &mailcraft_model::Message) -> bool {
+    may_have_gone(m) || !m.blind_sent.is_empty()
+}
+
 /// [`MAY_HAVE_GONE`] for a message whose Bcc recipients may have had messages of their own.
 pub const MAY_HAVE_GONE_BLIND: &str = "It may have been sent: it was handed to the server, and the answer never came back (another mailbox was opened, or MailCraft stopped). Copies for Bcc recipients aren't kept in Sent Items; check with them before you send it again.";
 
