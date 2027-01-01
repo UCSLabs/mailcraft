@@ -7731,8 +7731,8 @@ msgstr "Arquivos assim podem trazer macros, que rodam como programas. Abra somen
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "Os arquivos gravados para a alteração não puderam ser removidos e podem conter emails não criptografados. Feche o que possa estar usando-os (um backup, um antivírus) e depois remova-os em Arquivo › Informações."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "Ainda há, ao lado da caixa de correio, arquivos que não puderam ser removidos ou que talvez não sejam da alteração, e podem conter emails não criptografados. Feche o que possa estar usando-os (um backup, um antivírus) e depois cuide deles em Arquivo › Informações."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -10232,6 +10232,12 @@ msgstr "Também é removido do servidor de email, e isso não pode ser desfeito.
 #, fuzzy
 msgid "It is the same for an installed and a portable copy. MailCraft quits afterwards."
 msgstr "É o mesmo para cópia instalada e portátil. O MailCraft sai depois."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Não é certo que todos sejam dessa alteração, nem que a caixa de correio tenha tudo o que há neles. Podem conter a única cópia de algumas mensagens, por isso só podem ser postos de lado."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -25028,8 +25034,8 @@ msgstr "Estas são reuniões que outra pessoa organiza; você está convidado. E
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "Estes ainda estão aí, porque estão em uso ou contêm algo que não pôde ser lido ou de que uma cópia criptografada precisa. Você pode deixar as pastas de lado em Arquivo › Informações:"
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "Estes ainda estão aí, porque estão em uso ou contêm algo que não pôde ser lido, de que uma cópia criptografada precisa ou que talvez não seja da alteração. Você pode deixar as pastas de lado em Arquivo › Informações:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -25160,8 +25166,8 @@ msgstr "São salvos num arquivo que você escolhe, que anexa ao problema no GitH
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Eles não correspondem ao arquivo atual da caixa de correio, ou já não corresponderam alguma vez, e podem conter a única cópia de algumas mensagens, por isso só podem ser postos de lado."
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "Podem conter emails não criptografados. Eles ficam no disco até que você mesmo os exclua, depois de postos de lado."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

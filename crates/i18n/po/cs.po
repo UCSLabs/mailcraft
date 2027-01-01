@@ -7746,8 +7746,8 @@ msgstr "Takové soubory mohou obsahovat makra, která se spouštějí jako progr
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "Soubory zapsané kvůli změně nešlo znovu odebrat a mohou obsahovat nezašifrovanou poštu. Zavřete, co je může používat (zálohování, antivirový program), a pak je odeberte v Soubor › Informace."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "Soubory, které nešlo znovu odebrat nebo které možná nepocházejí z této změny, jsou stále vedle schránky a mohou obsahovat nezašifrovanou poštu. Zavřete, co je může používat (zálohování, antivirový program), a pak je vyřešte v Soubor › Informace."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -10254,6 +10254,12 @@ msgstr "Odstraní se i z poštovního serveru a to nelze vrátit zpět."
 #, fuzzy
 msgid "It is the same for an installed and a portable copy. MailCraft quits afterwards."
 msgstr "Platí to stejně pro nainstalovanou i přenosnou kopii. MailCraft se poté ukončí."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Není jisté, že všechny pocházejí z této změny ani že schránka obsahuje vše, co je v nich. Mohou obsahovat jedinou kopii některé pošty, proto je lze jen odsunout stranou."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -25077,8 +25083,8 @@ msgstr "Toto jsou schůzky, které organizuje někdo jiný; jste na ně pozváni
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "Tyto položky tu stále jsou, protože se používají nebo obsahují něco, co nešlo přečíst nebo co potřebuje zašifrovaná kopie. Složky můžete odložit stranou v Soubor › Informace:"
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "Tyto položky tu stále jsou, protože se používají nebo obsahují něco, co nešlo přečíst, co potřebuje zašifrovaná kopie nebo co možná nepochází z této změny. Složky můžete odložit stranou v Soubor › Informace:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -25209,8 +25215,8 @@ msgstr "Uloží se do souboru, který zvolíte a který připojíte k problému 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Neodpovídají nynějšímu souboru schránky, nebo mu dříve neodpovídaly, a mohou obsahovat jedinou kopii některé pošty, proto je lze jen odsunout stranou."
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "Mohou obsahovat nezašifrovanou poštu. Ta zůstane na disku, dokud je po odsunutí stranou sami neodstraníte."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

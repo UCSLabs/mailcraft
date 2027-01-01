@@ -81,6 +81,25 @@ fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     files(dir).into_iter().filter(|(f, _)| f.extension().is_none_or(|x| x != "lock")).map(|(f, _)| (f.clone(), fs::read(&f).unwrap())).collect()
 }
 
+/// The owner sees to what a change left: has it removed; or, where that isn't offered (turning encryption
+/// off, cut short before the switch), has it moved aside and deletes what isn't encrypted by hand.
+#[track_caller]
+fn see_to_left(path: &Path, is_offered: bool) {
+    if convert::left_behind(path).is_empty() {
+        return;
+    }
+    assert_eq!(convert::removable(path), is_offered);
+    if is_offered {
+        assert_eq!(convert::remove_left(path).unwrap(), Vec::<PathBuf>::new());
+        return;
+    }
+    assert_eq!(convert::remove_left(path).unwrap_err(), convert::UNFIT);
+    convert::set_aside(path).unwrap();
+    for left in convert::in_the_clear(path) {
+        if left.is_dir() { fs::remove_dir_all(left) } else { fs::remove_file(left) }.unwrap();
+    }
+}
+
 #[track_caller]
 fn assert_nothing_in_the_clear(dir: &Path, mb: &Mailbox) {
     let mut names: Vec<String> = Vec::new();
@@ -573,7 +592,7 @@ fn stopped_anywhere_a_change_of_form_leaves_one_whole_mailbox() {
             let marker = beside(&path, convert::CONVERTING);
             assert!(there.keys().all(|f| *f == marker || after.contains_key(f)), "{on} {step}");
             assert_is(&path, &mb);
-            assert_eq!(convert::remove_left(&path).unwrap(), Vec::<PathBuf>::new(), "{on} {step}");
+            see_to_left(&path, on || step > 6);
             assert!(!convert::unfinished(&path), "{on} {step}");
             assert_is(&path, &mb);
             assert_eq!(beside(&path, PLAIN).exists(), !is_sealed);
@@ -1119,7 +1138,7 @@ fn nothing_is_tidied_up_or_converted_while_another_program_holds_the_mailbox() {
         assert_eq!(convert::set_aside(&path).unwrap_err(), convert::ELSEWHERE);
         drop(other);
         open_for_window(&path, &OpenProgress::default()).unwrap();
-        convert::remove_left(&path).unwrap();
+        see_to_left(&path, on || step > 6);
         assert!(!convert::unfinished(&path), "{on} {step}");
         assert_is(&path, &mb);
     }
@@ -1202,7 +1221,7 @@ fn what_a_failed_conversion_could_not_remove_is_told_and_goes_later() {
         open_for_window(&path, &OpenProgress::default()).unwrap();
         assert!(convert::unfinished(&path), "{on}");
         UNREMOVABLE.set(false);
-        assert_eq!(convert::remove_left(&path).unwrap(), Vec::<PathBuf>::new());
+        see_to_left(&path, on);
         assert!(!convert::unfinished(&path) && !other.exists(), "{on}");
         fs::rename(&elsewhere, &piece).unwrap();
         clear_cache();

@@ -48,6 +48,11 @@
 //! form alone. And only when all that the mailbox file names is in its own folder
 //! ([`is_complete`]). Otherwise nothing is touched, and the owner is told ([`Note`]).
 //!
+//! **And then only what the conversion wrote down as its own** (#3264): `<file>.converting` names every
+//! file it copied or made ([`Ledger`]) before the file can be there (a pack once it is whole: one cut
+//! short isn't on it), and [`remove_left`] takes nothing else ([`Listed`]). A list that isn't there (an earlier version's), isn't whole, or was written on
+//! another computer counts for nothing: what is there is then only moved aside.
+//!
 //! What was in the clear on the disk is removed as any file is. A drive that writes elsewhere what
 //! it writes anew (every SSD), a snapshot or a backup may keep it.
 
@@ -188,7 +193,7 @@ pub const ELSEWHERE: &str = "the mailbox is open in another MailCraft: close it 
 
 /// What is said, beside why a mailbox wasn't converted, when what was written of its other form
 /// couldn't be removed again.
-pub const REMAINS: &str = "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info.";
+pub const REMAINS: &str = "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info.";
 
 /// Why nothing is converted when there is a copy in the clear that its owner wasn't shown.
 pub const UNSHOWN: &str =
@@ -371,6 +376,10 @@ struct Form {
     vault: Option<Arc<Vault>>,
     content: PathBuf,
     documents: PathBuf,
+    /// The content files this run wrote into it, by their names there: none that was there already.
+    made: Mutex<HashSet<Digest>>,
+    /// The pack this run made in it, once it is whole.
+    pack: Mutex<Option<Pack>>,
 }
 
 impl Form {
@@ -380,6 +389,8 @@ impl Form {
             vault,
             content: beside(file, if sealed { seal::FOLDER } else { PLAIN }),
             documents: beside(file, if sealed { SEALED_DAV } else { PLAIN_DAV }),
+            made: Mutex::default(),
+            pack: Mutex::default(),
         }
     }
 }
@@ -395,6 +406,14 @@ thread_local! {
     /// For a test: the mailbox file can't be read once it was renamed (1), and the renaming says that
     /// it failed as well, though it didn't (2).
     pub(super) static UNREADABLE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// For a test: the addition to `<file>.converting` that the disk has only half the room for (0: none).
+    pub(super) static ADD_FAILS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// How often `<file>.converting` was read.
+    pub(super) static MARKER_READS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
@@ -428,6 +447,8 @@ type Hook = std::cell::RefCell<Option<Box<dyn FnOnce()>>>;
 thread_local! {
     /// For a test: run once, just before the copies are looked at again and the switch is made.
     pub(super) static BEFORE_SWITCH: Hook = const { std::cell::RefCell::new(None) };
+    /// The same once all that was copied is read back, before what came meanwhile is looked for.
+    pub(super) static AFTER_CHECK: Hook = const { std::cell::RefCell::new(None) };
 }
 
 #[cfg(test)]
@@ -485,16 +506,118 @@ struct Keep {
     packs: HashSet<u32>,
     /// All that this run knows to be in the new form, files and packs: anything else in the folder
     /// came there meanwhile, and stays. (Not in the marker.)
-    known: Option<(HashSet<Digest>, HashSet<u32>)>,
+    known: Option<(HashSet<Digest>, HashSet<Pack>)>,
+    /// Only what is on it goes, whatever else is said here. (`None`: after the switch, for the run that
+    /// made it, which goes by `known`.)
+    listed: Option<Listed>,
+}
+
+/// A pack, whose name is only a number: with its length and the SHA-256 of it.
+type Pack = (u32, u64, String);
+
+/// What `<file>.converting` lists as the conversion's own, copied or made. The names are only compared
+/// with what is in the mailbox's folders: no path is ever made of one.
+#[derive(Clone, Default)]
+struct Listed {
+    /// Content and documents, by the names they have in the encrypted form, whichever form they are
+    /// in: those say nothing of what is in a file. (The key is there whenever a plain file is to be
+    /// looked up: the mailbox is encrypted then.)
+    names: HashSet<Digest>,
+    packs: HashSet<Pack>,
+    /// The word index, and temporary files beside the mailbox.
+    parts: HashSet<String>,
+    /// What seals the mailbox, when the files looked up are in the clear.
+    vault: Option<Arc<Vault>>,
+}
+
+impl Listed {
+    fn has(&self, role: Role, name: &Digest) -> bool {
+        self.names.contains(&self.vault.as_ref().map_or(*name, |vault| Digest(vault.name(role, &name.0))))
+    }
+}
+
+/// Pack `n`, kept in `path`, as [`Listed::packs`] has it.
+fn pack_line(n: u32, path: &Path) -> Option<Pack> {
+    let len = fs::symlink_metadata(path).ok()?.len();
+    Some((n, len, sum_of(path, len)?))
+}
+
+/// The line of `<file>.converting` that lists it.
+fn listed_pack((n, len, sum): &Pack) -> String {
+    format!("pack {n} {len} {sum}\n")
+}
+
+/// The line that lists `part`, a file beside the mailbox `file`.
+fn listed_part(file: &Path, part: &Path) -> Option<String> {
+    copy_line(file, part).map(|name| format!("part {name}\n"))
+}
+
+/// Writes `<file>.converting` while the conversion runs. What is added ends with the SHA-256 of all of
+/// the file before it, so that a list that lost or changed anything is told ([`Marker::checked`]).
+struct Ledger<'a> {
+    file: &'a Path,
+    /// What the encrypted form is sealed with, when it is the new one.
+    vault: Option<&'a Vault>,
+    sum: ring::digest::Context,
+    names: usize,
+}
+
+impl<'a> Ledger<'a> {
+    fn new(file: &'a Path, vault: Option<&'a Vault>) -> Ledger<'a> {
+        Ledger { file, vault, sum: ring::digest::Context::new(&ring::digest::SHA256), names: 0 }
+    }
+
+    /// The lines that list files of the old form, by their names there.
+    fn files(&mut self, role: Role, names: impl Iterator<Item = Digest>) -> String {
+        let mut out = String::new();
+        for name in names {
+            self.names = self.names.saturating_add(1);
+            if self.names > MARKER_NAMES {
+                break;
+            }
+            let name = self.vault.map_or(name, |vault| Digest(vault.name(role, &name.0)));
+            out.push_str(&format!("file {}\n", name.hex()));
+        }
+        out
+    }
+
+    /// Add `lines`, on the disk before this returns. (More files than are read back: the list is given
+    /// up, by leaving it without its sum.)
+    fn add(&mut self, mut lines: String) -> std::io::Result<()> {
+        self.sum.update(lines.as_bytes());
+        if self.names <= MARKER_NAMES {
+            let sum = format!("{SUM}{}\n", hex_of(self.sum.clone()));
+            self.sum.update(sum.as_bytes());
+            lines.push_str(&sum);
+        }
+        Marker::add(self.file, &lines)
+    }
 }
 
 impl Keep {
     fn stays(&self, name: &Digest) -> bool {
-        self.all || self.files.contains(name) || self.known.as_ref().is_some_and(|(files, _)| !files.contains(name))
+        self.all
+            || self.listed.as_ref().is_some_and(|listed| !listed.has(Role::Content, name))
+            || self.files.contains(name)
+            || self.known.as_ref().is_some_and(|(files, _)| !files.contains(name))
     }
 
-    fn pack_stays(&self, n: u32) -> bool {
-        self.all || self.packs.contains(&n) || self.known.as_ref().is_some_and(|(_, packs)| !packs.contains(&n))
+    /// Whether pack `n`, kept in `path`, stays; `None`: one of that number would go, but whether it is
+    /// this one can't be read just now.
+    fn pack_stays(&self, n: u32, path: &Path) -> Option<bool> {
+        if self.all || self.packs.contains(&n) {
+            return Some(true);
+        }
+        match self.listed.as_ref().map(|listed| &listed.packs).or(self.known.as_ref().map(|(_, packs)| packs)) {
+            None => Some(false),
+            Some(packs) if !packs.iter().any(|(of, ..)| *of == n) => Some(true),
+            Some(packs) => pack_line(n, path).map(|pack| !packs.contains(&pack)),
+        }
+    }
+
+    /// Whether `part`, a file beside the mailbox `file`, stays.
+    fn part_stays(&self, file: &Path, part: &Path) -> bool {
+        self.listed.as_ref().is_some_and(|listed| !copy_line(file, part).is_some_and(|name| listed.parts.contains(&name)))
     }
 
     fn lines(&self) -> String {
@@ -563,8 +686,12 @@ impl Is {
 
 /// The SHA-256 of the first `len` bytes of `file`, in hexadecimal; `None` when it hasn't as many.
 fn sum_of(file: &Path, len: u64) -> Option<String> {
+    sum_from(crate::io::regular_file(file).ok()?, len)
+}
+
+fn sum_from(from: impl std::io::Read, len: u64) -> Option<String> {
     let mut sum = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut from = crate::io::regular_file(file).ok()?.take(len);
+    let mut from = from.take(len);
     let mut piece = vec![0u8; 1 << 16];
     let mut seen = 0u64;
     loop {
@@ -695,13 +822,20 @@ struct Marker {
     /// Content the mailbox names that wasn't there, by the names the mailbox has for it.
     without: HashSet<Digest>,
     keep: Keep,
+    /// The files that were copied or made.
+    list: Listed,
+    /// Every line of it but the few that are added after the list is covered by a sum that is right.
+    checked: bool,
+    /// The list was finished, as it is before the switch.
+    ready: bool,
     /// It says more than MailCraft writes: nothing is taken from it.
     broken: bool,
 }
 
 /// The most of `<file>.converting` that is read, in bytes, the longest line, the most names of
-/// content and the most plain copies: it may come from anywhere, and must not fill the memory.
-const MARKER_MAX: u64 = if cfg!(test) { 1 << 20 } else { 128 << 20 };
+/// content (of either list) and the most plain copies: it may come from anywhere, and must not fill the
+/// memory.
+const MARKER_MAX: u64 = if cfg!(test) { 1 << 20 } else { 160 << 20 };
 const MARKER_LINE: u64 = 16 << 10;
 const MARKER_NAMES: usize = if cfg!(test) { 4_000 } else { 1_000_000 };
 const MARKER_COPIES: usize = 4_096;
@@ -709,12 +843,19 @@ const MARKER_COPIES: usize = 4_096;
 /// The line of `<file>.converting` that says [`Marker::void`].
 const VOID: &str = "void";
 
+/// The line that says the list is finished ([`Marker::ready`]), and what one with a sum begins with.
+const READY: &str = "ready";
+const SUM: &str = "sum ";
+
 impl Marker {
     fn read(file: &Path) -> Option<Marker> {
+        #[cfg(test)]
+        MARKER_READS.set(MARKER_READS.get() + 1);
         let from = crate::io::regular_file(&beside(file, CONVERTING)).ok()?;
         let mut input = std::io::BufReader::new(from.take(MARKER_MAX));
         let mut out = Marker::default();
         let (mut bytes, mut seen, mut first) = (Vec::new(), 0u64, true);
+        let mut sum = ring::digest::Context::new(&ring::digest::SHA256);
         loop {
             bytes.clear();
             let n = std::io::BufRead::read_until(&mut (&mut input).take(MARKER_LINE), b'\n', &mut bytes).ok()?;
@@ -724,8 +865,15 @@ impl Marker {
                 out.broken |= n as u64 >= MARKER_LINE || seen >= MARKER_MAX;
                 break;
             }
-            out.line(&String::from_utf8_lossy(&bytes), first);
+            let line = String::from_utf8_lossy(&bytes);
+            match line.strip_prefix(SUM) {
+                Some(said) => out.checked = said == hex_of(sum.clone()),
+                None => out.checked &= matches!(&*line, "switched" | "undone" | VOID),
+            }
+            out.line(&line, first);
             first = false;
+            sum.update(&bytes);
+            sum.update(b"\n");
         }
         Some(out)
     }
@@ -737,6 +885,7 @@ impl Marker {
                 self.switched |= line == "switched";
                 self.undone |= line == "undone";
                 self.void |= line == VOID;
+                self.ready |= line == READY;
             }
             Some(("run", id)) => self.run = Some(id.into()),
             Some(("here", id)) => self.here = Some(id.into()),
@@ -745,6 +894,18 @@ impl Marker {
             Some(("without" | "keep", _)) if self.without.len().saturating_add(self.keep.files.len()) >= MARKER_NAMES => self.broken = true,
             Some(("without", name)) => self.without.extend(Digest::parse(name)),
             Some(("keep", said)) => self.keep.line(said),
+            Some(("file", _)) if self.list.names.len() >= MARKER_NAMES => self.broken = true,
+            // (One left out is one that stays.)
+            Some(("part" | "pack", _)) if self.list.parts.len().max(self.list.packs.len()) >= MARKER_COPIES => {}
+            Some(("file", name)) => self.list.names.extend(Digest::parse(name)),
+            Some(("part", name)) => drop(self.list.parts.insert(name.into())),
+            Some(("pack", said)) => {
+                let mut words = said.splitn(3, ' ');
+                let (n, len) = (words.next().and_then(|n| n.parse().ok()), words.next().and_then(|len| len.parse().ok()));
+                if let (Some(n), Some(len), Some(sum)) = (n, len, words.next()) {
+                    self.list.packs.insert((n, len, sum.into()));
+                }
+            }
             Some(_) => {
                 if let Some(copy) = line.strip_prefix(COPY) {
                     if self.copies.len() < MARKER_COPIES { self.copies.push(copy.into()) } else { self.broken = true }
@@ -753,16 +914,70 @@ impl Marker {
         }
     }
 
-    /// Add `lines`, on the disk before this returns.
+    /// What a window shows of it, without the lists: read again only once the file changed, for it may
+    /// name hundreds of thousands of files. ([`look_beside`] and what changes it read it first, on a
+    /// thread that isn't the window's.)
+    fn glance(file: &Path) -> Option<Arc<Marker>> {
+        static LAST: Mutex<BTreeMap<PathBuf, (Seen, Arc<Marker>)>> = Mutex::new(BTreeMap::new());
+        let now = seen(&beside(file, CONVERTING));
+        if let (Some(now), Some((then, marker))) = (&now, lock(&LAST).get(file))
+            && now == then
+        {
+            return Some(marker.clone());
+        }
+        let marker =
+            Marker::read(file).map(|marker| Arc::new(Marker { list: Listed::default(), keep: Keep::default(), without: HashSet::new(), ..marker }));
+        match (now, &marker) {
+            (Some(now), Some(marker)) => drop(lock(&LAST).insert(file.to_path_buf(), (now, marker.clone()))),
+            _ => drop(lock(&LAST).remove(file)),
+        }
+        marker
+    }
+
+    /// Add `lines`, on the disk before this returns; with an error it is as it was (as far as the disk
+    /// lets it be). A virus scanner or a cloud drive that has the file is waited for, about a second.
     fn add(file: &Path, lines: &str) -> std::io::Result<()> {
-        let mut out = fs::OpenOptions::new().append(true).open(beside(file, CONVERTING))?;
-        out.write_all(lines.as_bytes())?;
-        out.sync_all()
+        // (32 and 33: another program has it open, or part of it locked. Windows' numbers alone.)
+        let in_use =
+            |e: &std::io::Error| cfg!(windows) && (e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(32 | 33)));
+        let mut tries = 1;
+        let mut out = loop {
+            match fs::OpenOptions::new().write(true).open(beside(file, CONVERTING)) {
+                Err(e) if in_use(&e) && tries < 5 => {
+                    std::thread::sleep(std::time::Duration::from_millis(100 * tries));
+                    tries += 1;
+                }
+                opened => break opened?,
+            }
+        };
+        let end = std::io::Seek::seek(&mut out, std::io::SeekFrom::End(0))?;
+        #[cfg(test)]
+        if ADD_FAILS.replace(ADD_FAILS.get().saturating_sub(1)) == 1 {
+            out.write_all(lines.as_bytes().get(..lines.len() / 2).unwrap_or_default())?;
+            out.set_len(end)?;
+            return Err(std::io::Error::other("the disk is full"));
+        }
+        let written = out.write_all(lines.as_bytes()).and_then(|()| out.sync_all());
+        if written.is_err() {
+            let _ = out.set_len(end);
+        }
+        written
     }
 
     /// Whether it was written on this computer ([`here`]).
     fn is_ours(&self, file: &Path) -> bool {
         self.here.is_some() && self.here == here(&beside(file, CONVERTING))
+    }
+
+    /// Whether its list can be gone by: whole, and written on this computer. (Past the switch it says as
+    /// well what of the old form is the only copy there is, [`Marker::keep`]: not without that.)
+    fn is_listed(&self, file: &Path, switched: bool) -> bool {
+        self.checked
+            && (self.ready || !switched)
+            && self.is_ours(file)
+            // (Turned off on two computers, their files in the clear have the same names and bytes:
+            // cut short before the switch, nothing tells whose they are.)
+            && (switched || self.sealed)
     }
 
     /// Which of the two files it speaks of the mailbox file is: the new one (`true`), or the old one,
@@ -1068,7 +1283,8 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
         log::warn!("{}: the link it is opened through couldn't be noted ({e})", file.display());
     }
     let run: String = seal::random::<16>().map_err(io_error)?.iter().map(|b| format!("{b:02x}")).collect();
-    let made = write_other(path, &file, &run, &from, &to, &held, agreed, progress);
+    let mut packed = None;
+    let made = write_other(path, &file, &run, &from, &to, &held, agreed, progress, &mut packed);
     let (done, mut keep, new_len, new_sum) = match made {
         Ok(made) => made,
         Err(mut why) => {
@@ -1084,15 +1300,34 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
                 // (With the disk full this may fail until something is gone from it.)
                 let mut said = marker.run.is_none() || Marker::add(&file, "undone\n").is_ok();
                 let as_it_was = || header_now(&file).ok().map(|head| head.is_some_and(|head| head.is_some()) == from.vault.is_some());
-                let left = remove_form(&to, &Keep::default(), &mut Watch::new(&file, &as_it_was)).again;
-                let temps = temporaries(&file, false).into_iter().filter(|p| !gone(p)).count();
-                if left || temps > 0 {
+                // (Another computer may have put its own files there meanwhile: of the content only what
+                // was written here goes, and the pack made here, whole or not; of the rest what is on the
+                // list. One that doesn't count, too long for one, isn't needed for the first two.)
+                let made = std::mem::take(&mut *lock(&to.made));
+                let own = lock(&to.pack).take().or_else(|| {
+                    let (n, file) = packed.take().and_then(pack::Writer::made)?;
+                    let len = file.metadata().ok()?.len();
+                    Some((n, len, sum_from(file, len)?))
+                });
+                let mut listed = if marker.checked {
+                    Listed { vault: from.vault.clone(), ..marker.list }
+                } else {
+                    Listed { names: made.clone(), ..Listed::default() }
+                };
+                listed.packs.extend(own);
+                let keep = Keep { listed: Some(listed), known: Some((made, HashSet::new())), ..Keep::default() };
+                remove_form(&to, &keep, &mut Watch::new(&file, &as_it_was));
+                for part in temporaries(&file, false).iter().filter(|part| !keep.part_stays(&file, part)) {
+                    let _ = gone(part);
+                }
+                let is_there = |dir: &PathBuf| fs::symlink_metadata(dir).is_ok();
+                if is_there(&to.content) || is_there(&to.documents) || !temporaries(&file, false).is_empty() {
                     said = said || Marker::add(&file, "undone\n").is_ok();
                     if !said {
                         log::warn!("{}: that the change of its encryption was given up couldn't be noted", file.display());
                     }
                     // (The marker stays: the owner sees to them, `left_behind`.)
-                    log::warn!("{}: what was written of its other form couldn't be removed again", file.display());
+                    log::warn!("{}: what was written of its other form couldn't be removed again, or isn't on its list", file.display());
                     why = Refused::Why(match why {
                         // (Asked about once this is out of the way.)
                         Refused::Missing(_) => REMAINS.into(),
@@ -1102,6 +1337,7 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
                     let _ = fs::remove_file(beside(&file, CONVERTING));
                 }
                 pack::forget(&to.content);
+                let _ = Marker::glance(&file);
             }
             seal::set_folder(&file, None);
             return Err(why);
@@ -1146,6 +1382,7 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
     let mut watch = Watch::new(&file, &is);
     done.left = finish(path, &from, to.vault.is_some().then_some(&is_agreed), &keep, &mut watch)?;
     done.replaced = watch.replaced();
+    let _ = Marker::glance(&file);
     Ok(done)
 }
 
@@ -1168,6 +1405,7 @@ fn write_other(
     held: &[Ref],
     agreed: &Agreed,
     progress: &ConvertProgress,
+    packed: &mut Option<pack::Writer>,
 ) -> Result<(Converted, Keep, u64, ring::digest::Context), Refused> {
     let len = fs::metadata(file).map_err(io_error)?.len();
     if len > MAX_INDEX || len > max_json_bytes() {
@@ -1213,7 +1451,7 @@ fn write_other(
 
     // 1. From here on what is found of the other form is this conversion's.
     let marker = beside(file, CONVERTING);
-    let mut out = create_private(&marker).map_err(|e| format!("{}: {e}", marker.display()))?;
+    drop(create_private(&marker).map_err(|e| format!("{}: {e}", marker.display()))?);
     let mut began = String::from(if to.vault.is_some() { "sealed\n" } else { "plain\n" });
     let was = match &from.vault {
         Some(vault) => Is::Sealed(vault.id().hex()),
@@ -1235,10 +1473,16 @@ fn write_other(
     let mut gone_already: BTreeSet<Digest> = BTreeSet::new();
     messages.iter().for_each(|(_, wire)| gone_already.extend(absent(&from.content, wire, &known, &known_packs)));
     gone_already.iter().for_each(|name| began.push_str(&format!("without {}\n", name.hex())));
+    // Every file there is to copy, by the name that its copy, or it itself, has in the encrypted form;
+    // and what else of the old form there is.
+    let mut ledger = Ledger::new(file, to.vault.as_deref());
+    began.push_str(&ledger.files(Role::Content, files.iter().map(|(name, _)| *name)));
+    let packs_then: HashSet<Pack> = pack::on_disk(&from.content).iter().filter_map(|(n, path)| pack_line(*n, path)).collect();
+    began.extend(packs_then.iter().map(listed_pack));
+    began.extend(temporaries(file, true).iter().chain([&beside(file, WORDS)]).filter_map(|part| listed_part(file, part)));
     // (Last: with it, all of the above is there.)
     began.push_str(&format!("run {run}\n"));
-    out.write_all(began.as_bytes()).and_then(|()| out.sync_all()).map_err(io_error)?;
-    drop(out);
+    ledger.add(began).map_err(io_error)?;
     sync_dir_of(&marker);
     passed(1)?;
 
@@ -1254,7 +1498,7 @@ fn write_other(
     sync_dir_of(&to.content.join("any"));
 
     // The names each message has its content by, and its header block at its new place.
-    let mut packed = pack::Writer::stashing(&to.content);
+    let packed = packed.insert(pack::Writer::stashing(&to.content));
     let mut done = Converted::default();
     let mut lost = Lost { away: away.away, ..Lost::default() };
     let (aside, mut keep) = if to.vault.is_none() { sealed_aside(file, &from.content) } else { Default::default() };
@@ -1303,6 +1547,14 @@ fn write_other(
         }
     }
     packed.sync().map_err(block_failed)?;
+    // (Its bytes couldn't be told before: stopped sooner, it isn't on the list, and stays.)
+    if let Some(n) = packed.pack()
+        && let Some(made) = pack::name(n).and_then(|name| pack_line(n, &to.content.join(name)))
+    {
+        ledger.add(listed_pack(&made)).map_err(io_error)?;
+        packed.is_listed();
+        *lock(&to.pack) = Some(made);
+    }
     named.iter().filter(|r| !copied.contains(&r.hash)).for_each(|r| lost.add(r.hash));
     if !lost.is_within(&agreed.without) {
         return Err(Refused::Missing(lost));
@@ -1318,7 +1570,9 @@ fn write_other(
     passed(3)?;
 
     // 3. The mailbox file, and all of it read back.
-    let (mut out, _) = index::Log::whole(Summed::new(AtomicFile::create(file).map_err(io_error)?), to.vault.as_deref()).map_err(io_error)?;
+    let whole = AtomicFile::create(file).map_err(io_error)?;
+    ledger.add(listed_part(file, &whole.tmp).unwrap_or_default()).map_err(io_error)?;
+    let (mut out, _) = index::Log::whole(Summed::new(whole), to.vault.as_deref()).map_err(io_error)?;
     let mut said: HashMap<Key, Fp> = HashMap::with_capacity(items.len());
     let (_, rest_fp) = index::rest(&mut out, &rest).map_err(io_error)?;
     for (key, item) in &items {
@@ -1350,6 +1604,10 @@ fn write_other(
     }
     checked?;
 
+    #[cfg(test)]
+    if let Some(hook) = AFTER_CHECK.take() {
+        hook();
+    }
     // 4. The switch. (What the documents' thread was asked for is done first: it waits below.)
     crate::dav_raw::settle();
     let gate = form_gate().write().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1358,26 +1616,30 @@ fn write_other(
         let known: HashSet<Digest> = files.iter().map(|(name, _)| *name).collect();
         content_files(&from.content).map_err(io_error)?.into_iter().filter(|(name, _)| !known.contains(name)).collect()
     };
+    if !late.is_empty() {
+        let lines = ledger.files(Role::Content, late.iter().map(|(name, _)| *name));
+        ledger.add(lines).map_err(io_error)?;
+    }
     let more = copy_files(from, to, &late, progress)?;
     let folders = Folders::new();
     if more.iter().any(|(hash, len)| get(&to.content, &Ref { hash: *hash, len: *len }, &folders).is_none()) {
         return Err(NOT_READ_BACK.into());
     }
     copied.extend(more.into_keys());
-    let packs_now: HashSet<u32> = pack::on_disk(&from.content).into_iter().map(|(n, _)| n).collect();
     sync_dir_of(&to.content.join("any"));
     // What wasn't copied, damaged as it is, is the only one there is: it isn't removed.
     let there_now: HashSet<Digest> = copied.iter().filter_map(|hash| disk_name(&from.content, hash)).collect();
     keep.files.extend(files.iter().chain(&late).map(|(name, _)| *name).filter(|name| !there_now.contains(name)));
     let mut lines = keep.lines();
-    keep.known = Some((there_now, packs_now));
+    // (A pack that came or grew since has header lines that weren't copied.)
+    keep.known = Some((there_now, packs_then));
     lost.names.iter().for_each(|name| lines.push_str(&format!("without {}\n", name.hex())));
     if to.vault.is_none() {
         lines.push_str(&format!("to {}\n", Is::Plain(new_len, hex_of(sum.clone())).line()));
     }
-    if !lines.is_empty() {
-        Marker::add(file, &lines).map_err(io_error)?;
-    }
+    lines.push_str(&ledger.files(Role::Document, crate::dav_raw::walk(&from.documents).0.into_iter().map(|(name, _)| name)));
+    lines.push_str(&format!("{READY}\n"));
+    ledger.add(lines).map_err(io_error)?;
     crate::dav_raw::copy_all(&from.documents, &to.documents, from.vault.as_deref(), to.vault.as_deref())
         .map_err(|e| format!("{}: {e}", to.documents.display()))?;
     sync_dir_of(&to.documents);
@@ -1641,7 +1903,12 @@ fn copy_files(from: &Form, to: &Form, files: &[(Digest, u64)], progress: &Conver
         let (name, len) = files.get(i)?;
         let _taken = room.take(*len);
         let copied = read_named(from, name, *len).and_then(|read| match read {
-            Some((r, bytes)) => put(&to.content, &r, &bytes).map(|_| Some(r)),
+            Some((r, bytes)) => put(&to.content, &r, &bytes).map(|is_new| {
+                if is_new {
+                    lock(&to.made).insert(to.vault.as_ref().map_or(r.hash, |vault| Digest(vault.name(Role::Content, &r.hash.0))));
+                }
+                Some(r)
+            }),
             None => Ok(None),
         });
         progress.step();
@@ -1711,10 +1978,12 @@ fn finish(path: &Path, from: &Form, encrypted: Option<&dyn Fn(&Path) -> bool>, k
     passed(8)?;
     // (What the mailbox file, its index and the other form's were being written as: a save's, and
     // this conversion's own if it was cut short, which may be the clear form.)
-    let temps = temporaries(file, encrypted.is_some());
+    let mut temps = temporaries(file, encrypted.is_some());
+    temps.retain(|temp| !keep.part_stays(file, temp));
     let mut refused = again || noted.is_err();
     if let Some(is_agreed) = encrypted {
-        refused |= !watch.holds() || !gone(&beside(file, WORDS));
+        let words = beside(file, WORDS);
+        refused |= !keep.part_stays(file, &words) && (!watch.holds() || !gone(&words));
         for copy in plain_copies(path).iter().filter(|copy| is_agreed(copy)) {
             refused |= !watch.holds() || !gone(copy);
         }
@@ -1819,7 +2088,10 @@ fn remove_form(form: &Form, keep: &Keep, watch: &mut Watch<'_>) -> Left {
                 let ours = entry.file_type().is_ok_and(|t| t.is_file())
                     && name.to_str().is_some_and(|n| match Digest::parse(n) {
                         Some(name) => n.starts_with(folder) && !keep.stays(&name),
-                        None => n.get(..64).is_some_and(|stem| Digest::parse(stem).is_some() && is_temp_of(n, stem)),
+                        None => n.get(..64).is_some_and(|stem| {
+                            Digest::parse(stem).is_some_and(|of| keep.listed.as_ref().is_none_or(|listed| listed.has(Role::Content, &of)))
+                                && is_temp_of(n, stem)
+                        }),
                     });
                 if ours {
                     out.again |= !watch.holds() || !remove_content(&entry.path());
@@ -1828,15 +2100,29 @@ fn remove_form(form: &Form, keep: &Keep, watch: &mut Watch<'_>) -> Left {
             }
             remove_emptied(&sub.path());
         }
-        for (n, _) in pack::on_disk(&form.content) {
-            if !keep.pack_stays(n) && (!watch.holds() || !pack::remove(&form.content, n)) {
-                out.again = true;
-            }
+        for (n, path) in pack::on_disk(&form.content) {
+            out.again |= match keep.pack_stays(n, &path) {
+                Some(true) => false,
+                Some(false) => !watch.holds() || !pack::remove(&form.content, n),
+                None => true,
+            };
         }
         remove_emptied(&form.content);
         if real(&form.content) {
             out.left.push(form.content.clone());
         }
+    }
+    if let Some(listed) = &keep.listed {
+        let (documents, folders, unread) = crate::dav_raw::walk(&form.documents);
+        out.again |= unread;
+        for (_, path) in documents.iter().filter(|(name, _)| listed.has(Role::Document, name)) {
+            out.again |= !watch.holds() || !gone(path);
+        }
+        folders.iter().for_each(|dir| remove_emptied(dir));
+        if fs::symlink_metadata(&form.documents).is_ok() {
+            out.left.push(form.documents.clone());
+        }
+        return out;
     }
     // (All of them after one look: they are copies of what a server has, and are read again when one is
     // missing, `crate::dav_raw`.)
@@ -1853,6 +2139,8 @@ fn other_form(file: &Path, sealed: bool) -> Form {
         vault: None,
         content: beside(file, if sealed { PLAIN } else { seal::FOLDER }),
         documents: beside(file, if sealed { PLAIN_DAV } else { SEALED_DAV }),
+        made: Mutex::default(),
+        pack: Mutex::default(),
     }
 }
 
@@ -1872,6 +2160,7 @@ pub(super) fn look_beside(path: &Path) {
     let shared = shared(path);
     let _held = lock(&shared.state);
     look(path, ours.is_some());
+    let _ = Marker::glance(&resolve(path));
     // (Where there are no locks to be had, another program may be changing the note.)
     if ours.is_some() {
         remember(path, true);
@@ -1996,7 +2285,7 @@ pub fn left_behind(path: &Path) -> Vec<PathBuf> {
     let Ok(Some(head)) = header_of(&file) else { return Vec::new() };
     let other = other_form(&file, head.is_some());
     let mut out: Vec<PathBuf> = [other.content, other.documents].into_iter().filter(|dir| fs::symlink_metadata(dir).is_ok()).collect();
-    if let Some(marker) = Marker::read(&file) {
+    if let Some(marker) = Marker::glance(&file) {
         out.extend(parts_left(&file, &marker, head.is_some()));
         out.push(beside(&file, CONVERTING));
     }
@@ -2004,19 +2293,25 @@ pub fn left_behind(path: &Path) -> Vec<PathBuf> {
 }
 
 /// The owner said that what is left beside the mailbox at `path` ([`left_behind`]) is to go. It does as
-/// far as `<file>.converting` and the mailbox file agree that it is spare, and all that the mailbox
-/// names is in its own folder: else an error, and nothing is removed. What is still there.
+/// far as `<file>.converting` and the mailbox file agree that it is spare, all that the mailbox names is
+/// in its own folder, and the marker lists it ([`Marker::is_listed`]): else an error, and nothing is
+/// removed. What isn't on the list stays, whoever put it there. What is still there.
 pub fn remove_left(path: &Path) -> Result<Vec<PathBuf>, String> {
     let file = &resolve(path);
     let ours = crate::mailbox_lock::share(path).map_err(|crate::mailbox_lock::Taken| ELSEWHERE)?;
     let shared = shared(path);
     let _held = lock(&shared.state);
-    let sealed = vault_of(file)?.is_some();
+    let vault = vault_of(file)?;
+    let sealed = vault.is_some();
     look(path, ours.is_some());
-    let Some(marker) = Marker::read(file) else {
+    let Some(mut marker) = Marker::read(file) else {
         return if left_behind(path).is_empty() { Ok(Vec::new()) } else { Err(UNFIT.into()) };
     };
     let Some(switched) = marker.standing(file) else { return Err(UNFIT.into()) };
+    if !marker.is_listed(file, switched) {
+        return Err(UNFIT.into());
+    }
+    let listed = Listed { vault, ..std::mem::take(&mut marker.list) };
     let is = || Some(marker.standing(file) == Some(switched) && is_complete(file, &marker.without));
     let mut watch = Watch::new(file, &is);
     if watch.replaced() {
@@ -2027,10 +2322,12 @@ pub fn remove_left(path: &Path) -> Result<Vec<PathBuf>, String> {
     let encrypted: Option<&dyn Fn(&Path) -> bool> = if sealed && switched { Some(&is_agreed) } else { None };
     // (Before the switch, what is there of the other form is a copy, and nothing of it is kept.)
     let mut keep = if switched { marker.keep.clone() } else { Keep::default() };
+    keep.listed = Some(listed);
     let other = other_form(file, sealed);
     // (What an encrypted copy names can't be told without its key: with one there, all of it stays.)
     keep.all |= !sealed && !sealed_beside(file).is_empty();
     finish(path, &other, encrypted, &keep, &mut watch)?;
+    let _ = Marker::glance(file);
     if watch.replaced() { Err(REPLACED.into()) } else { Ok(left_behind(path)) }
 }
 
@@ -2038,7 +2335,8 @@ pub fn remove_left(path: &Path) -> Result<Vec<PathBuf>, String> {
 /// beforehand: a window offers it only then. (It reads the mailbox file through.)
 pub fn removable(path: &Path) -> bool {
     let file = &resolve(path);
-    vault_of(file).is_ok() && Marker::read(file).is_some_and(|marker| marker.standing(file).is_some() && is_complete(file, &marker.without))
+    let fits = |marker: &Marker| marker.standing(file).is_some_and(|switched| marker.is_listed(file, switched));
+    vault_of(file).is_ok() && Marker::read(file).is_some_and(|marker| fits(&marker) && is_complete(file, &marker.without))
 }
 
 /// The end of the name of a folder moved aside, before the time it was.
@@ -2109,7 +2407,7 @@ pub(super) fn is_marker_broken(path: &Path) -> bool {
 /// Whether that doesn't fit the mailbox file there is now, so that it is only moved aside.
 pub fn left_alone(path: &Path) -> bool {
     let file = &resolve(path);
-    unfinished(path) && (Note::read(file).unsure || Marker::read(file).is_some_and(|marker| marker.void || marker.broken))
+    unfinished(path) && (Note::read(file).unsure || Marker::glance(file).is_some_and(|marker| marker.void || marker.broken))
 }
 
 /// The bytes free for this user on the disk `file` is on, where that can be asked.

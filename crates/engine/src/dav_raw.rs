@@ -216,6 +216,36 @@ fn opened(vault: &Vault, place: &str, on_disk: &str, stored: Vec<u8>) -> Option<
 /// How long [`name_of`] is.
 const NAME: usize = 64;
 
+/// The documents in `root`, a mailbox's folder of them, with the names they have on disk (half-written
+/// ones and those of an account let go of among them), and the folders they are in, each after those in
+/// it; and whether one of them couldn't be read just now. Never through a link, and never anything that
+/// isn't named as ours are.
+pub(crate) fn walk(root: &Path) -> (Vec<(crate::store::Digest, PathBuf)>, Vec<PathBuf>, bool) {
+    let (mut files, mut folders) = (Vec::new(), Vec::new());
+    let unread = std::cell::Cell::new(false);
+    let real = |dir: &Path| std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir());
+    let entries = |dir: &Path| {
+        let entries = std::fs::read_dir(dir);
+        unread.set(unread.get() || entries.is_err());
+        entries.into_iter().flatten().flatten().take(200_000)
+    };
+    if !real(root) {
+        return (files, folders, false);
+    }
+    for account in entries(root).filter(|e| e.file_name().to_str().is_some_and(|n| account_of(n).is_some() || is_gone(n))) {
+        for dir in [account.path().join("cards"), account.path()].into_iter().filter(|dir| real(dir)) {
+            for entry in entries(&dir).filter(|e| e.file_type().is_ok_and(|t| t.is_file())) {
+                let name = entry.file_name();
+                let name = name.to_str().map(|n| n.strip_suffix(".tmp").unwrap_or(n)).and_then(crate::store::Digest::parse);
+                files.extend(name.map(|name| (name, entry.path())));
+            }
+            folders.push(dir);
+        }
+    }
+    folders.push(root.to_path_buf());
+    (files, folders, unread.get())
+}
+
 /// Every document in `from`, a mailbox's folder of them, sealed with `was`, into `to`, sealed with
 /// `is` (`None`: neither): a mailbox being encrypted or decrypted ([`crate::store::convert`]). A
 /// document that can't be read is one not kept: it is asked for again. Nothing may be writing any.

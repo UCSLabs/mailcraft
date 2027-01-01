@@ -7734,8 +7734,8 @@ msgstr "Bunun gibi dosyalar, programlar gibi çalışan makrolar içerebilir. Ya
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "Değişiklik için yazılan dosyalar kaldırılamadı ve şifrelenmemiş posta içerebilir. Onları kullanıyor olabilecek şeyleri (yedekleme, virüs tarayıcı) kapatın, sonra dosyaları Dosya › Bilgi bölümünden kaldırın."
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "Kaldırılamayan veya değişiklikten kalmamış olabilecek dosyalar hâlâ posta kutusunun yanında ve şifrelenmemiş posta içerebilir. Onları kullanıyor olabilecek şeyleri (yedekleme, virüs tarayıcı) kapatın, sonra Dosya › Bilgi bölümünden onlarla ilgilenin."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -10237,6 +10237,12 @@ msgstr "Posta sunucusundan da kaldırılır ve bu işlem geri alınamaz."
 #, fuzzy
 msgid "It is the same for an installed and a portable copy. MailCraft quits afterwards."
 msgstr "Kurulu ve taşınabilir kopyalar için aynıdır. MailCraft sonrasında kapanır."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Hepsinin o değişiklikten kaldığı veya içlerindeki her şeyin posta kutusunda olduğu kesin değil. Bazı postaların tek kopyasını içerebilirler, bu yüzden yalnızca kenara alınabilirler."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -25033,8 +25039,8 @@ msgstr "Bunlar başkasının düzenlediği ve sizin davet edildiğiniz toplantı
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "Bunlar hâlâ duruyor, çünkü kullanımdalar ya da okunamayan veya şifreli bir kopyanın gerek duyduğu bir şey içeriyorlar. Klasörleri Dosya › Bilgi bölümünden kenara ayırabilirsiniz:"
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "Bunlar hâlâ duruyor, çünkü kullanımdalar ya da okunamayan, şifreli bir kopyanın gerek duyduğu veya değişiklikten kalmamış olabilecek bir şey içeriyorlar. Klasörleri Dosya › Bilgi bölümünden kenara ayırabilirsiniz:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -25165,8 +25171,8 @@ msgstr "Bunlar seçtiğiniz bir dosyaya kaydedilir; bu dosyayı GitHub'daki soru
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Şu anki posta kutusu dosyasına uymuyorlar veya bir zamanlar uymadılar ve bazı postaların tek kopyasını içerebilirler, bu yüzden yalnızca kenara alınabilirler."
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "Şifrelenmemiş posta içerebilirler. Kenara alındıktan sonra siz silene kadar diskte kalır."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs

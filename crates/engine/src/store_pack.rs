@@ -621,6 +621,20 @@ impl Writer {
         self.pack
     }
 
+    /// What the pack holds is written down: [`Writer::made`] needn't tell it any more, nor could it once
+    /// another program wrote into the same file.
+    pub(super) fn is_listed(&mut self) {
+        self.check = None;
+    }
+
+    /// The pack this writer made, and the file itself, to be read from its beginning: whatever has its
+    /// name by now.
+    pub(super) fn made(self) -> Option<(u32, fs::File)> {
+        let (n, (mut file, _)) = self.check.filter(|_| self.created)?;
+        file.seek(SeekFrom::Start(0)).ok()?;
+        Some((n, file))
+    }
+
     /// The mailbox file that names what was placed is on disk: what was written is known, for
     /// reading and placing again. Returns the pack given up (a fresh pack took its place) and the
     /// blocks moved into a pack from content files of their own.

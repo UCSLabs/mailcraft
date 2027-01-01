@@ -7714,8 +7714,8 @@ msgstr "この種のファイルにはマクロが含まれることがあり、
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
-msgstr "変更のために書き込んだファイルを削除できませんでした。暗号化されていないメールが含まれている可能性があります。それらを使用している可能性のあるもの (バックアップ、ウイルス対策ソフト) を閉じてから、ファイル › 情報で削除してください。"
+msgid "Files that couldn't be removed again, or may not be from the change, are still beside the mailbox, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then see to them in File › Info."
+msgstr "削除できなかったファイル、または今回の変更によるものではない可能性があるファイルが、まだメールボックスの横に残っています。暗号化されていないメールが含まれている可能性があります。それらを使用している可能性のあるもの (バックアップ、ウイルス対策ソフト) を閉じてから、ファイル › 情報で対処してください。"
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -10212,6 +10212,12 @@ msgstr "メール サーバーからも削除され、元に戻すことはで�
 #, fuzzy
 msgid "It is the same for an installed and a portable copy. MailCraft quits afterwards."
 msgstr "インストール版でもポータブル版でも同じです。完了後に MailCraft は終了します。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It isn't certain that all of them are from that change, or that the mailbox has all that is in them. They may hold the only copy of some mail, so they can only be moved aside."
+msgstr "すべてがその変更によるものかどうか、またその中身がすべてメールボックスにあるかどうかは確かではありません。一部のメールの唯一のコピーを含んでいる可能性があるため、よけておくことしかできません。"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -24981,8 +24987,8 @@ msgstr "これらは他のユーザーが開催する会議で、自分は招待
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
-msgstr "次のものがまだ残っています。使用中か、読み取れないものや暗号化されたコピーに必要なものが含まれているためです。フォルダーはファイル › 情報で別名で取り置けます:"
+msgid "These are still there, because they are in use, or hold something that couldn't be read, that an encrypted copy needs or that may not be from the change. You can move the folders aside in File › Info:"
+msgstr "次のものがまだ残っています。使用中か、読み取れないもの、暗号化されたコピーに必要なもの、または今回の変更によるものではない可能性があるものが含まれているためです。フォルダーはファイル › 情報で別名で取り置けます:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -25113,8 +25119,8 @@ msgstr "選択したファイルに保存されます。これを GitHub の問�
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "現在のメールボックス ファイルと一致しないか、一度一致しなかったことがあり、一部のメールの唯一のコピーを含んでいる可能性があるため、よけておくことしかできません。"
+msgid "They may hold mail that isn't encrypted. It stays on the disk until you delete them yourself, once they are moved aside."
+msgstr "暗号化されていないメールが含まれている可能性があります。よけておいた後にご自身で削除するまで、ディスクに残ります。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
