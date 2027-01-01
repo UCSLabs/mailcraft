@@ -69,7 +69,11 @@ fn every_file_is_named(folder: &std::path::Path, naming: &str) {
         let file = entry.file_name().into_string().unwrap();
         let is_folder = entry.file_type().unwrap().is_dir();
         let Some(name) = file.strip_suffix(".rs").or(is_folder.then_some(file.as_str())) else { continue };
-        let is_named = named.lines().any(|line| line.trim_start_matches("pub ") == format!("mod {name};"));
+        // (Whatever stands round it on its line: an attribute, `pub(crate)`, a remark.)
+        let is_named = named.lines().filter_map(|line| line.split("//").next()).any(|code| {
+            let words: Vec<&str> = code.split_whitespace().collect();
+            words.windows(2).any(|w| matches!(w, ["mod", module] if module.strip_suffix(';') == Some(name)))
+        });
         assert!(file == naming || is_named, "{} is not named in {naming}", entry.path().display());
         if is_folder {
             every_file_is_named(&entry.path(), "mod.rs");
