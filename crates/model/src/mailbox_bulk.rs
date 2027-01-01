@@ -170,6 +170,13 @@ impl Mailbox {
             .map(|m| (m.account, m.message_id.clone()))
     }
 
+    /// Whether `m`, deleted for good in an account whose deletions are queued
+    /// ([`Mailbox::queues_deletions`]), is deleted on its server too: the server has it, or has the
+    /// copy still to be listed of a message kept here as sent.
+    pub fn deletion_reaches_server(&self, m: &Message) -> bool {
+        m.server.as_ref().is_some_and(|s| !s.gone) || self.copy_to_come(m.id).is_some()
+    }
+
     /// Note that the server's copy of `(account, message_id)` is to be deleted when it is listed
     /// ([`Mailbox::sent_copies_unwanted`]), once, the oldest let go of past the cap.
     pub(super) fn sent_copy_unwanted(&mut self, (account, message_id): (Id, String)) {

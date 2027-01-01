@@ -215,6 +215,30 @@ fn a_folder_the_server_has_and_mail_coming_from_another_account_are_deleted_ther
     }
 }
 
+/// So is the server's copy still to be listed of a message kept here as sent; one the server let go
+/// of already isn't.
+#[test]
+fn a_sent_copy_still_to_come_is_deleted_there_too_and_one_already_gone_is_not() {
+    for kind in [AccountKind::Microsoft, AccountKind::Exchange] {
+        for (gone, told) in [(false, true), (true, false)] {
+            let mut w = window();
+            let app = w.state_mut();
+            let (_, bin) = account(app, kind);
+            let ids = mail(app, bin, 1);
+            let m = app.session.mailbox.message_mut(ids[0]).unwrap();
+            if gone {
+                m.server = Some(mailcraft_model::sync::ServerMessage { id: "S1".into(), gone: true, ..Default::default() });
+            } else {
+                (m.sent_clear, m.message_id) = (true, "sent-1@example.org".into());
+            }
+            let text = asked(app, "folder.empty", bin).unwrap();
+            assert_eq!(text.contains("removed from the mail server too"), told, "{kind:?}: {text}");
+            let text = confirmation(app, "mail.deletePermanently", &json!({"ids": ids})).unwrap().text;
+            assert_eq!(text.contains("removed from the mail server too"), told, "{kind:?}: {text}");
+        }
+    }
+}
+
 #[test]
 fn a_folder_deleted_for_good_says_so_and_how_much_goes() {
     let mut w = window();

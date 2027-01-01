@@ -766,7 +766,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             // (Where the deletions are queued, only what the server has: the rest is this computer's
             // alone. One on its way from another account is deleted where it comes from.)
             let coming = mb.moving_out_of_servers();
-            let theirs = |m: &mailcraft_model::Message| on_server(m.account) && (m.server.is_some() || !mb.queues_deletions(m.account));
+            let theirs = |m: &mailcraft_model::Message| on_server(m.account) && (!mb.queues_deletions(m.account) || mb.deletion_reaches_server(m));
             let text = if going.iter().any(|m| theirs(m) || coming.contains(&m.id)) {
                 let too = if n == 1 {
                     tl!("It is removed from the mail server too, and that can't be undone.")
@@ -821,7 +821,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             // computer's alone, a draft or mail brought in from a file, is removed nowhere else.)
             let queued = mb.queues_deletions(f.account);
             let theirs = || {
-                going.iter().any(|m| mb.message(*m).is_some_and(|m| m.server.is_some()))
+                going.iter().any(|m| mb.message(*m).is_some_and(|m| mb.deletion_reaches_server(m)))
                     || gone.iter().any(|f| mb.folder(*f).is_some_and(|f| f.server.is_some()))
             };
             // (Mail on its way from another account is deleted where it comes from.)
