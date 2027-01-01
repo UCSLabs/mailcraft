@@ -31210,7 +31210,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "ponavlja se lahko samo opravilo na tem računalniku, ne pa opravilo v storitvi Microsoft To Do"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "tukaj ima spletni arhiv samo račun strežnika Exchange"
@@ -37729,3 +37729,4 @@ msgstr "−Vrstice"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Nekaterih sporočil ni bilo mogoče povleči iz okna: tistih, ki niso v celoti prenesena, in vseh po prvih 20. Shranite jih z ukazom Shrani sporočilo kot."
+

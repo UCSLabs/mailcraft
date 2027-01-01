@@ -31069,7 +31069,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "yalnızca bu bilgisayardaki bir görev yinelenebilir, Microsoft To Do'daki bir görev yinelenemez"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "burada yalnızca Exchange sunucusu hesabının çevrimiçi arşivi olabilir"
@@ -36998,3 +36998,4 @@ msgstr "−Satır"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Bazı iletiler pencerenin dışına sürüklenemedi: tamamen indirilmemiş olanlar ve ilk 20’den sonrakiler. Bunları İletiyi Farklı Kaydet ile kaydedin."
+

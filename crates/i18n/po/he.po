@@ -31067,7 +31067,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "רק משימה במחשב זה יכולה לחזור, לא משימה ב-Microsoft To Do"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "רק לחשבון שרת Exchange יש כאן ארכיון מקוון"
@@ -37014,3 +37014,4 @@ msgstr "−שורות"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "לא ניתן היה לגרור חלק מההודעות אל מחוץ לחלון: אלה שלא הורדו במלואן וכל מה שמעבר ל-20 הראשונות. שמרו אותן באמצעות שמירת הודעה בשם."
+

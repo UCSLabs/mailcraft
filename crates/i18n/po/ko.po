@@ -30998,7 +30998,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "이 컴퓨터의 작업만 반복할 수 있으며 Microsoft To Do의 작업은 반복할 수 없습니다"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "여기에서는 Exchange 서버 계정만 온라인 보관함을 가집니다"

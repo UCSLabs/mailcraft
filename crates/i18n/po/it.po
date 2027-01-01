@@ -31013,7 +31013,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "solo un'attività su questo computer può ripetersi, non una in Microsoft To Do"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "qui solo un account server Exchange ha un archivio online"
@@ -37396,3 +37396,4 @@ msgstr "−Righe"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Alcuni messaggi non si sono potuti trascinare fuori dalla finestra: quelli non scaricati per intero e tutti oltre i primi 20. Salvali con Salva messaggio con nome."
+

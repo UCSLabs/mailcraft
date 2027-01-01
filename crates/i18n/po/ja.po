@@ -30991,7 +30991,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "繰り返せるのはこのコンピューター上のタスクだけで、Microsoft To Do のタスクは繰り返せません"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "ここでオンライン アーカイブがあるのは Exchange サーバー アカウントだけです"
@@ -36744,3 +36744,4 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "一部のメッセージはウィンドウの外へドラッグできませんでした。完全にダウンロードされていないものと、最初の 20 件を超えるものです。それらは「メッセージを名前を付けて保存」で保存してください。"
+

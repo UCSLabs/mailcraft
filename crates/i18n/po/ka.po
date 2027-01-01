@@ -31073,7 +31073,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "განმეორება შეუძლია მხოლოდ ამ კომპიუტერზე არსებულ დავალებას და არა Microsoft To Do-ში არსებულს"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "აქ ონლაინ არქივი მხოლოდ Exchange სერვერის ანგარიშს აქვს"
@@ -37294,3 +37294,4 @@ msgstr "−სტრ."
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "ზოგიერთი შეტყობინების ფანჯრის გარეთ გადატანა ვერ მოხერხდა: ისინი, რომლებიც სრულად ჩამოტვირთული არ არის, და პირველ 20-ს მიღმა მყოფი ყველა. შეინახეთ ისინი ბრძანებით „შეტყობინების შენახვა როგორც“."
+

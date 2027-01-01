@@ -31033,7 +31033,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "csak az ezen a számítógépen lévő feladat ismétlődhet, a Microsoft To Do feladata nem"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "itt csak Exchange-kiszolgálófióknak van online archívuma"
@@ -37255,3 +37255,4 @@ msgstr "−Sorok"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Néhány üzenetet nem lehetett kihúzni az ablakból: azokat, amelyek nincsenek teljesen letöltve, és az első 20 utániakat. Ezeket az Üzenet mentése másként paranccsal mentse."
+

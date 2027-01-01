@@ -31138,7 +31138,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "numai o sarcină de pe acest computer se poate repeta, nu una din Microsoft To Do"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "aici doar un cont de server Exchange are arhivă online"
@@ -37541,3 +37541,4 @@ msgstr "−Linii"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Unele mesaje nu au putut fi trase în afara ferestrei: cele care nu sunt descărcate complet și toate cele de după primele 20. Salvați-le cu Salvare mesaj ca."
+

@@ -31065,7 +31065,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "vain tällä tietokoneella oleva tehtävä voi toistua, ei Microsoft To Don tehtävä"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "täällä vain Exchange-palvelintilillä on online-arkisto"

@@ -29693,7 +29693,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "nur eine Aufgabe auf diesem Computer kann sich wiederholen, keine in Microsoft To Do"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "nur ein Exchange-Server-Konto hat hier ein Onlinearchiv"
@@ -35101,3 +35101,4 @@ msgstr "−Zeilen"
 #, fuzzy
 #~ msgid "details is true or false"
 #~ msgstr "details ist true oder false"
+

@@ -31143,7 +31143,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "opakovat se může jen úkol v tomto počítači, ne úkol v Microsoft To Do"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "online archiv tu má jen účet serveru Exchange"
@@ -37477,3 +37477,4 @@ msgstr "−Řádky"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Některé zprávy nešlo vytáhnout z okna: ty, které nejsou stažené celé, a všechny za prvními 20. Ty uložte přes Uložit zprávu jako."
+
