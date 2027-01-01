@@ -1065,6 +1065,8 @@ fn key_links(
     rules: &crate::links::Rules,
 ) {
     let count = std::cell::Cell::new(0);
+    // The link the text before ends in.
+    let mut open_end: Option<&Arc<str>> = None;
     for item in &laid.items {
         if count.get() >= MAX_KEY_LINKS {
             break;
@@ -1072,7 +1074,7 @@ fn key_links(
         let rect = item.rect.translate(origin.to_vec2());
         let in_view = ui.clip_rect().intersects(rect);
         let mut galley = None;
-        let mut link = |url: &Arc<str>, name: &str, flagged: bool, range: Option<(&TextItem, std::ops::Range<usize>)>| {
+        let mut link = |url: &Arc<str>, name: &dyn Fn() -> String, flagged: bool, range: Option<(&TextItem, std::ops::Range<usize>)>| {
             if !mailcraft_html::is_safe_url(url) || mailcraft_html::is_embedded(url) {
                 return;
             }
@@ -1100,6 +1102,7 @@ fn key_links(
             }
             let place = whole(&at);
             resp.widget_info(|| {
+                let name = name();
                 let name = name.trim();
                 let name = if name.is_empty() { clipped(url, TIP_ADDRESS) } else { clipped(name, TIP_NOTE) };
                 egui::WidgetInfo::labeled(egui::Role::Link, true, name)
@@ -1139,6 +1142,12 @@ fn key_links(
         match &item.kind {
             ItemKind::Text(text) => {
                 let mut spans = text.links.iter().peekable();
+                // (The rest of a link that a long paragraph was cut in, which had its stop.)
+                let mut at = 0;
+                while let Some(rest) = spans.next_if(|next| text.join.cont && next.range.start == at && open_end == Some(&next.url)) {
+                    at = rest.range.end;
+                }
+                open_end = text.links.last().filter(|last| last.range.end == text.chars as usize).map(|last| &last.url);
                 while let Some(first) = spans.next().filter(|_| count.get() < MAX_KEY_LINKS) {
                     // One link cut into spans (a word of it in bold) is one stop.
                     let (mut range, mut marked) = (first.range.clone(), is_flagged(first, flagged));
@@ -1146,18 +1155,19 @@ fn key_links(
                         range.end = next.range.end;
                         marked |= is_flagged(next, flagged);
                     }
-                    let name = select::written_part(&text.job.text, text.written.as_ref(), range.clone());
+                    let part = range.clone();
+                    let name = || select::written_part(&text.job.text, text.written.as_ref(), part.clone()).into_owned();
                     link(&first.url, &name, marked, Some((text, range)));
                 }
             }
             ItemKind::Picture(picture) => {
                 if let Some(url) = &picture.link {
-                    link(url, &picture.alt, super::warnings::is_mismatched(url, flagged), None);
+                    link(url, &|| picture.alt.to_string(), super::warnings::is_mismatched(url, flagged), None);
                 }
             }
             ItemKind::Placeholder(placeholder) => {
                 if let Some(url) = &placeholder.link {
-                    link(url, &placeholder.label, super::warnings::is_mismatched(url, flagged), None);
+                    link(url, &|| placeholder.label.to_string(), super::warnings::is_mismatched(url, flagged), None);
                 }
             }
             _ => {}

@@ -150,3 +150,27 @@ fn a_link_low_in_a_long_paragraph_is_scrolled_to() {
     let low = harness.get_by_role_and_label(egui::Role::Link, "Low down").rect();
     assert!(low.height() < 40.0 && low.min.y > 60.0 && low.max.y < 500.0, "{low:?}");
 }
+
+/// A long paragraph is laid out in pieces: a link that one ends in is one stop all the same.
+#[test]
+fn a_link_in_two_pieces_of_a_long_paragraph_is_one_stop() {
+    let mut m = web_message(0, "offers@shop.example", "Offer", &[]);
+    let words = |n: usize| "word ".repeat(n);
+    m.body.html = Some(format!("<p>{}<a href=\"{CLEAN}\">{}</a> end</p>", words(700), words(300)));
+    let (app, ids) = app_with(vec![m]);
+    let mut harness = window(app, (1280.0, 800.0));
+    select(&mut harness, ids[0]);
+    assert_eq!(harness.query_all_by_role(egui::Role::Link).filter(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("word"))).count(), 1);
+}
+
+/// In a message's own window Enter opens the link too.
+#[test]
+fn enter_opens_a_link_in_a_messages_own_window() {
+    let (mut harness, id) = open();
+    harness.state_mut().execute("ui.openWindow", json!({"message": id})).unwrap();
+    // (Alone: the pane behind shows another.)
+    harness.state_mut().session.sel.messages.clear();
+    harness.run_steps(6);
+    tab_to(&mut harness, "See the whole offer");
+    assert_eq!(press(&mut harness, Key::Enter, egui::Modifiers::NONE), [CLEAN]);
+}
