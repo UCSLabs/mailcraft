@@ -296,6 +296,10 @@ fn a_birthday_without_a_year_prints_as_its_day() {
     s.run("people.edit", &json!({"id": dev, "birthday": "1604-04-12"})).unwrap();
     let text = page_text(&s, &Request { what: crate::print::What::Contacts, ids: vec![dev], ..Request::default() });
     assert!(text.contains("April 12") && !text.contains("1604"), "{text}");
+    // One of a damaged file is shown as it is, as on the contact's card.
+    s.mailbox.contact_mut(dev).unwrap().birthday = Some(mailcraft_time::Date { year: 1604, month: 0, day: 0 });
+    let text = page_text(&s, &Request { what: crate::print::What::Contacts, ids: vec![dev], ..Request::default() });
+    assert!(text.contains("1604-00-00"), "{text}");
 }
 
 #[test]

@@ -374,6 +374,8 @@ fn contact_blocks(s: &Session, c: &Contact, labels: &Labels, first: bool) -> Vec
     }
     if let Some(b) = c.birthday {
         let said = match b.year {
+            // (A damaged file's: as the contact's card shows it.)
+            _ if mailcraft_time::month_name(b.month).is_empty() => b.iso(),
             Contact::NO_BIRTH_YEAR => date::month_day_long(&s.dated(), b.month, b.day),
             _ => date::long_without_weekday(&s.dated(), day_of(b)),
         };

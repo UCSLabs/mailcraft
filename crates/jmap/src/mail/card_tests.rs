@@ -904,12 +904,38 @@ fn a_cleared_full_name_on_a_name_with_no_parts_takes_the_name_away() {
 #[test]
 fn a_cleared_birthday_keeps_a_birth_entry_it_never_showed() {
     let mut server = ada();
-    server["anniversaries"]["b2"] = json!({"kind": "birth", "date": {"@type": "PartialDate", "month": 12, "day": 10}, "place": {"full": "London"}});
+    server["anniversaries"]["b2"] = json!({"kind": "birth", "date": {"@type": "PartialDate", "year": 1815}, "place": {"full": "London"}});
     let mut values = read(&server).unwrap();
     values.birthday = None;
     let p = patch(&server, &values, &[ContactField::Birthday].into());
     let left = p["anniversaries"].as_object().unwrap();
     assert!(!left.contains_key("b1") && left.contains_key("b2") && left.contains_key("w1"), "{left:?}");
+}
+
+/// #3703: a card says a birthday without its year by leaving the year out.
+#[test]
+fn a_birthday_without_its_year_is_read_and_written_without_one() {
+    let day = |year: i32, month: u8, day: u8| mailcraft_time::Date::new(year, month, day);
+    let none = mailcraft_model::Contact::NO_BIRTH_YEAR;
+    let birth = |date: Value| json!({"id": "CC1", "anniversaries": {"b1": {"kind": "birth", "date": date, "place": {"full": "London"}}}});
+    let april = birth(json!({"@type": "PartialDate", "month": 4, "day": 12}));
+    let mut values = read(&april).unwrap();
+    assert_eq!(values.birthday, day(none, 4, 12));
+    let wanted: BTreeSet<ContactField> = [ContactField::Birthday].into();
+    assert_eq!(patch(&april, &values, &wanted), serde_json::Map::new());
+    // Corrected, and then given its year, in the entry that is there.
+    for (to, date) in [
+        (day(none, 2, 29), json!({"@type": "PartialDate", "month": 2, "day": 29})),
+        (day(1985, 4, 12), json!({"@type": "PartialDate", "year": 1985, "month": 4, "day": 12})),
+    ] {
+        values.birthday = to;
+        assert_eq!(patch(&april, &values, &wanted)["anniversaries"], birth(date)["anniversaries"]);
+    }
+    // One that isn't a day.
+    for date in [json!({"month": 4}), json!({"year": 1985, "month": 4}), json!({"year": "x", "month": 4, "day": 12}), json!({"month": 2, "day": 30})]
+    {
+        assert_eq!(read(&birth(date.clone())).unwrap().birthday, None, "{date}");
+    }
 }
 
 #[test]

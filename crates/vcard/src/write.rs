@@ -41,6 +41,7 @@ fn field(s: &str) -> String {
 
 /// The property of a birthday with [`Contact::NO_BIRTH_YEAR`], which says that this is no year.
 pub(crate) const BDAY_NO_YEAR: &str = "BDAY;X-APPLE-OMIT-YEAR=1604";
+const _: () = assert!(Contact::NO_BIRTH_YEAR == 1604);
 
 /// `NAME:value` when there is a value.
 fn optional(out: &mut String, name: &str, value: &str) {

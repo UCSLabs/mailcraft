@@ -15,6 +15,7 @@
 //!   everything else of it. Only where a list would read back in another order than the owner's are
 //!   its entries given preferences that say it.
 
+use mailcraft_model::Contact;
 use mailcraft_model::Labeled;
 use mailcraft_model::PostalAddress;
 use mailcraft_model::contact_sync::{ContactField, ContactOp, addresses_merged, in_their_order, reordered, same_entry, same_value};
@@ -148,7 +149,8 @@ fn address_of(entry: &Map<String, Value>) -> PostalAddress {
     a
 }
 
-/// The birthday of a card: a whole date (a year with no day, or a day with no year, is none).
+/// The birthday of a card: a whole date, or a day whose year isn't said
+/// ([`Contact::NO_BIRTH_YEAR`]). A year or a month alone is none.
 fn birthday_of(card: &Value) -> Option<Date> {
     entries(card, "anniversaries").into_iter().filter(|(_, a)| text(a, "kind") == "birth").find_map(|(_, a)| {
         let date = a.get("date")?;
@@ -157,7 +159,11 @@ fn birthday_of(card: &Value) -> Option<Date> {
             return Date::new(y, m, d);
         }
         let number = |name: &str| date.get(name).and_then(Value::as_u64);
-        Date::new(i32::try_from(number("year")?).ok()?, u8::try_from(number("month")?).ok()?, u8::try_from(number("day")?).ok()?)
+        let year = match date.get("year") {
+            None | Some(Value::Null) => Contact::NO_BIRTH_YEAR,
+            Some(_) => i32::try_from(number("year")?).ok()?,
+        };
+        Date::new(year, u8::try_from(number("month")?).ok()?, u8::try_from(number("day")?).ok()?)
     })
 }
 
@@ -521,7 +527,11 @@ fn address_edited(entry: &Map<String, Value>, a: &PostalAddress) -> Map<String, 
 }
 
 fn birthday_entry(d: Date) -> Value {
-    json!({"kind": "birth", "date": {"@type": "PartialDate", "year": d.year, "month": d.month, "day": d.day}})
+    let mut date = json!({"@type": "PartialDate", "month": d.month, "day": d.day});
+    if d.year != Contact::NO_BIRTH_YEAR {
+        date["year"] = json!(d.year);
+    }
+    json!({"kind": "birth", "date": date})
 }
 
 /// The `name` property: `server`'s name (none for a new card) with the full name from `values` when
@@ -757,7 +767,7 @@ pub(super) fn patch(server: &Value, values: &RemoteContact, fields: &std::collec
                 map.insert(key, birthday_entry(day));
             }
             // No birthday: every birth entry that reads as one goes (one left would show); one that
-            // doesn't (a day with no year, a place alone) was never shown, and stays.
+            // doesn't (a year alone, a place alone) was never shown, and stays.
             (None, _) => map
                 .retain(|_, a| a.get("kind").and_then(Value::as_str) != Some("birth") || birthday_of(&json!({"anniversaries": {"x": a}})).is_none()),
         }

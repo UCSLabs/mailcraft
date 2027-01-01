@@ -24,7 +24,8 @@ fn a_birthday_without_a_year_is_shown_and_read_in_the_languages_order() {
     for lang in Lang::ALL {
         set_current(lang);
         for d in [day(none, 4, 12), day(none, 2, 29), day(none, 12, 31), day(1985, 4, 12)] {
-            assert_eq!(parse_birthday(&editable_birthday(d)), Some(d), "{lang:?}: {}", editable_birthday(d));
+            let shown = editable_birthday(d);
+            assert_eq!((parse_birthday(&shown), shown.contains("1604")), (Some(d), false), "{lang:?}: {shown}");
         }
     }
     set_current(Lang::English);
