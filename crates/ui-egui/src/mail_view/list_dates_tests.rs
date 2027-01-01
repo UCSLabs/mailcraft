@@ -618,29 +618,34 @@ fn a_single_line_with_no_room_for_the_date_says_it_under_the_pointer() {
 #[test]
 fn a_date_beside_one_action_is_never_lost() {
     let _language = german();
-    for format in ["d.M.", "d.M.yy", "dd.MM.yy", "d.M.yyyy"] {
+    for gone in ["upper", "lower"] {
         let mut drawn = [false; 2];
-        let mut harness = custom(210.0, |app| {
-            app.execute("file.options", json!({"listDates": "custom", "listDateFormat": format})).unwrap();
-            app.execute("view.oneLine", json!({"value": true})).unwrap();
-            app.execute("ui.rowAction", json!({"place": "upper", "action": "none"})).unwrap();
-        });
-        let id = harness.state_mut().session.rows()[0].id;
-        let m = harness.state().session.mailbox.message(id).unwrap();
-        let said = crate::dates::list_date(&harness.state().session, m.account, mailcraft_engine::list::when(m));
-        for width in (210..=290).step_by(4) {
-            harness.state_mut().ui.list_width = width as f32;
-            harness.hover_at(pos2(1.0, 1.0));
-            harness.run_steps(3);
-            let row = harness.state().hit.rect("message", id).unwrap();
-            harness.hover_at(row.center());
-            harness.run_steps(3);
-            let seen = harness.state().hit.rect("messageTime", id).is_some();
-            drawn[usize::from(seen)] = true;
-            harness.run_steps(90);
-            assert!(seen || harness.query_by_label(&said).is_some(), "{format} at {width}: neither drawn nor said");
+        for format in ["d.M.", "d.M.yy", "dd.MM.yy", "d.M.yyyy"] {
+            let mut harness = custom(210.0, |app| {
+                app.execute("file.options", json!({"listDates": "custom", "listDateFormat": format})).unwrap();
+                app.execute("view.oneLine", json!({"value": true})).unwrap();
+                app.execute("ui.rowAction", json!({"place": gone, "action": "none"})).unwrap();
+            });
+            let id = harness.state_mut().session.rows()[0].id;
+            let m = harness.state().session.mailbox.message(id).unwrap();
+            let said = crate::dates::list_date(&harness.state().session, m.account, mailcraft_engine::list::when(m));
+            for width in (210..=290).step_by(4) {
+                harness.state_mut().ui.list_width = width as f32;
+                harness.hover_at(pos2(1.0, 1.0));
+                harness.run_steps(3);
+                let row = harness.state().hit.rect("message", id).unwrap();
+                harness.hover_at(row.center());
+                harness.run_steps(3);
+                let seen = harness.state().hit.rect("messageTime", id).is_some();
+                drawn[usize::from(seen)] = true;
+                // (Right up to the action there is.)
+                let action = harness.state().hit.rect(if gone == "upper" { "messageDelete" } else { "messageFlag" }, id).unwrap();
+                harness.hover_at(pos2(action.min.x - super::QUICK_GAP - 1.0, row.center().y));
+                harness.run_steps(90);
+                assert!(seen || harness.query_by_label(&said).is_some(), "{format} at {width}, no {gone} one: neither drawn nor said");
+            }
         }
-        assert_eq!(drawn, [true; 2], "{format}: the widths reach both");
+        assert_eq!(drawn, [true; 2], "no {gone} one: the widths reach both");
     }
 }
 
