@@ -286,6 +286,19 @@ fn a_reminder_out_of_a_file_is_the_one_that_goes_on() {
     assert_eq!((next.date, next.hour, next.minute), (Date::new(2026, 11, 30).unwrap(), 9, 0));
 }
 
+/// An event that a file has twice, as it was and as it was changed since, is one, however often the
+/// file is imported: the last is how it is.
+#[test]
+fn an_event_that_a_file_has_twice_is_one() {
+    let event = "BEGIN:VEVENT\nUID:lunch-1@example.org\nDTSTART:20261020T120000\nSUMMARY:Lunch\nEND:VEVENT\n";
+    let twice = format!("{event}{}", event.replace("Lunch", "Late lunch"));
+    let mut s = empty();
+    for updated in [1, 2] {
+        assert_eq!(import_text(&mut s, &twice), (updated, 0));
+        assert_eq!(titles(&s).0, ["Late lunch"]);
+    }
+}
+
 const TODO: &str = "BEGIN:VTODO\nUID:todo-1@example.org\nSUMMARY:Order the cake\nDUE;VALUE=DATE:20261020\nEND:VTODO\n";
 
 /// A file from another program, imported twice.
@@ -305,6 +318,20 @@ fn a_todo_with_a_uid_is_replaced_by_the_same_one() {
     assert_eq!(import_text(&mut s, &unnamed), (0, 0));
     assert_eq!(import_text(&mut s, &unnamed), (0, 0));
     assert_eq!(s.mailbox.tasks.len(), 4);
+}
+
+/// A due date out of a file moves a to-do that repeats as one given by hand does: the series stays
+/// where it was, and the next one isn't the same day again.
+#[test]
+fn a_due_date_out_of_a_file_leaves_the_series_where_it_was() {
+    let mut s = empty();
+    import_text(&mut s, TODO);
+    let id = *s.mailbox.tasks.keys().next().unwrap();
+    s.run("tasks.edit", &json!({"id": id, "recurrence": {"freq": "weekly"}})).unwrap();
+    assert_eq!(import_text(&mut s, &TODO.replace("20261020", "20261018")), (0, 1));
+    assert_eq!(s.mailbox.task(id).unwrap().due, Date::new(2026, 10, 18));
+    let next = s.run("tasks.complete", &json!({"id": id})).unwrap()["next"].as_u64().unwrap();
+    assert_eq!(s.mailbox.task(next).unwrap().due, Date::new(2026, 10, 27));
 }
 
 /// What was done here since the file was saved stays done, and doing one that repeats or stands

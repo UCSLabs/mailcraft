@@ -609,7 +609,8 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 }
             }
             let offset_at = crate::cmd::remote::offset_of(s);
-            // (Each of those made here is one of the file's at most.)
+            // (Each of those made here is one of the file's at most. One with a UID may be in the file
+            // twice, as it was and as it was changed since: the last is how it is.)
             let mut taken = std::collections::HashSet::new();
             for e in file.events {
                 // What a file says is cut to size as an invitation's is.

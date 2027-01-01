@@ -150,7 +150,7 @@ fn replace(have: &mut Task, t: Task) {
     if have.completed.is_none() && have.message.is_none() && have.repeat.is_none() {
         have.completed = t.completed;
     }
-    // (One that repeats has a due date.)
+    // (One that repeats has a due date. Another one moves this to-do, as by hand, and not its series.)
     if t.due.is_some() || have.repeat.is_none() {
         have.due = t.due;
     }
