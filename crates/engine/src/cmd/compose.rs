@@ -376,15 +376,21 @@ fn original_as_it_went_in(c: &Compose) -> Option<usize> {
 
 /// The paragraph the original quoted in the text starts at by its mark ([`Paragraph::original`]),
 /// whatever was changed in it. The owner's line above it keeps the mark once the two were joined and
-/// cut apart again, so the original's own first line is preferred, while it is still there: an
-/// original can quote a message that starts with the same line, so every such line must be.
+/// cut apart again, so the original's own first line is preferred, or while that was changed, where
+/// it was above the next of its lines that is still there: an original can quote a message that
+/// has the same line, so every such line must be.
 fn original_by_mark(c: &Compose) -> Option<usize> {
+    /// How many of the original's lines are looked for.
+    const LOOKED_FOR: usize = 10;
     let marked = || c.body.text().paragraphs().iter().enumerate().filter(|(_, p)| p.original);
-    let first_line = c.original_lines.as_deref().and_then(|lines| lines.first().map(|first| (first, lines))).and_then(|(first, lines)| {
-        let at: Vec<usize> = marked().filter(|(_, p)| p.text() == *first).map(|(i, _)| i).collect();
-        at.first().copied().filter(|_| at.len() >= lines.iter().filter(|line| *line == first).count())
-    });
-    first_line.or_else(|| marked().next().map(|(i, _)| i))
+    let (top, _) = marked().next()?;
+    let lines = c.original_lines.as_deref().unwrap_or_default();
+    let start_by = |(below, line): (usize, &String)| {
+        let at: Vec<usize> = marked().filter(|(_, p)| p.text() == *line).map(|(i, _)| i).collect();
+        let found = at.first().copied().filter(|_| at.len() >= lines.iter().filter(|other| *other == line).count())?;
+        Some(found.saturating_sub(below).max(top))
+    };
+    lines.iter().enumerate().filter(|(_, line)| !line.is_empty()).take(LOOKED_FOR).find_map(start_by).or(Some(top))
 }
 
 /// Put `sig` in a message that has none because its account had none, where a message started

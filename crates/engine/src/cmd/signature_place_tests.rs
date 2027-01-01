@@ -449,6 +449,20 @@ fn a_heading_joined_and_cut_apart_above_an_edited_original() {
     });
 }
 
+/// The same with the heading itself edited.
+#[test]
+fn an_edited_heading_joined_and_cut_apart() {
+    the_same_reopened(Some("Message-----"), |s| {
+        run(s, "compose.type", json!({"text": "Hi"}));
+        let (from, heading) = (at(s, "Hi") + 2, at(s, HEADING));
+        run(s, "compose.delete", json!({"from": from, "to": heading}));
+        run(s, "compose.select", json!({"from": from}));
+        run(s, "compose.type", json!({"text": "\n"}));
+        let heading = at(s, HEADING);
+        run(s, "compose.delete", json!({"from": heading, "to": heading + "-----Original ".len()}));
+    });
+}
+
 /// An original that quotes a message of its own: with its heading edited, the heading of the one
 /// further down isn't taken for its start.
 #[test]
