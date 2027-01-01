@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Small limits for tests of how a mailbox file is opened (the `test-support` feature, which only
-//! the engine's own tests and the fuzz targets turn on): what a file may cost in memory, and
+//! the tests in `crates/engine-tests` and `crates/mobile` and the fuzz targets turn on): what a file may cost in memory, and
 //! whether a file is read as a stream whatever its size. Set on a thread, for what that thread
 //! opens.
 

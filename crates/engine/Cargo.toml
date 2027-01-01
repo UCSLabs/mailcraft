@@ -69,7 +69,8 @@ sysinfo = { workspace = true, features = ["disk"] }
 
 [features]
 # Small limits for the tests of opening a mailbox file (`test_support`): the tests in
-# `crates/engine-tests` and the fuzz targets turn it on; a build of the program never does.
+# `crates/engine-tests` and `crates/mobile` and the fuzz targets turn it on; a build of the
+# program never does.
 test-support = []
 
 [dev-dependencies]

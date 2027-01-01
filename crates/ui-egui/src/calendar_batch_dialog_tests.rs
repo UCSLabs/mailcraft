@@ -61,7 +61,7 @@ struct Kept {
 }
 
 /// A mailbox whose meetings an account's server keeps, built only from the model the engine's own
-/// batch tests use (`crates/engine/tests/calendar_batch_review_tests.rs`: `account.add`,
+/// batch tests use (`crates/engine-tests/tests/all/calendar_batch_review_tests.rs`: `account.add`,
 /// `attendee()`, `Origin { account, id }`): no server, service or real account is involved.
 ///
 /// `Kickoff` is 2026-11-09 09:00–10:00 and `Review` 2026-11-11 10:15–11:00, each with one person
