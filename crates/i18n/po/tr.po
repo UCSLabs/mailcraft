@@ -5456,6 +5456,12 @@ msgstr "Sunucuda \"{name}\" klasörü oluşturulamadı"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "\"{name}\" klasörü sunucuda oluşturulamadı. Orada zaten bulunuyor olabilir, ancak erişiminiz olmayabilir"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Sunucuda \"{name}\" klasörü oluşturulamadı: bu adda başka bir klasör zaten var"
 
@@ -24250,6 +24256,12 @@ msgstr "Sunucu meşgul. Birkaç dakika sonra yeniden deneyin."
 msgid "The server lists no other address."
 msgstr "Sunucu başka bir adres listelemiyor."
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "Sunucu \"{name}\" klasörünü oluşturdu, ancak klasöre erişiminiz yok. İletiler, sahibi size erişim verene kadar bekler."
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -36284,6 +36296,18 @@ msgstr "{read} / {total} MB"
 #, fuzzy
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} Bunun yerine hesabın olağan imzası kullanılıyor."
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. {port} numaralı bağlantı noktası TLS değil STARTTLS kullanır: STARTTLS seçin"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. {port} numaralı bağlantı noktası STARTTLS değil TLS kullanır: TLS seçin"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

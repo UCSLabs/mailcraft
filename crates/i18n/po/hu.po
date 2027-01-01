@@ -5448,6 +5448,12 @@ msgstr "Nem sikerült a \"{name}\" mappát a szerverre tenni"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "Nem sikerült létrehozni a(z) „{name}” mappát a kiszolgálón. Lehet, hogy már létezik ott, de Önnek nincs hozzáférése"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Nem sikerült a \"{name}\" mappát a kiszolgálón elhelyezni: van egy másik mappája is ennek a névnek."
 
@@ -24214,6 +24220,12 @@ msgstr "A szerver elfoglalt. Próbálja újra néhány perc múlva."
 msgid "The server lists no other address."
 msgstr "A kiszolgáló nem ad meg más címet."
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "A kiszolgáló létrehozta a(z) „{name}” mappát, de Önnek nincs hozzáférése. Az üzenetek várnak, amíg a tulajdonosa hozzáférést nem ad."
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -36242,6 +36254,18 @@ msgstr "{read} / {total} MB"
 #, fuzzy
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} Helyette a fiók szokásos aláírása lesz használatban."
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. A(z) {port} port STARTTLS-t használ, nem TLS-t: válassza a STARTTLS-t"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. A(z) {port} port TLS-t használ, nem STARTTLS-t: válassza a TLS-t"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
