@@ -315,6 +315,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // turned down has no such word, and that refusal stays the sign-in's (CodeRabbit on
         // #1270). What the transport noted of a sign-in it couldn't have before them stays.)
         let noted = self.exchange.sign_in_noted();
+        self.exchange.isolate_sign_in(true);
         out.public_browsed = true;
         out.public_browse_token = request.browse_token;
         // (Where requests about the public folders go, when the server says.)
@@ -327,6 +328,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             Err(stop) => Err(stop),
         };
+        self.exchange.isolate_sign_in(false);
         match listed {
             Err(Asked::Stop(crate::run::Stop::Auth)) if self.answered => {
                 // (The transport's own word of a sign-in it couldn't have goes with the refusal:
@@ -491,11 +493,11 @@ impl<E: HttpExchange> Run<'_, E> {
                         }
                     }
                 }
-                if page.ended || moved == 0 {
+                if page.last || moved == 0 {
                     // (A page that listed nothing while the server doesn't report the end: the
                     // walk can't move past it, and what waits beyond stays unseen — the listing
                     // isn't the whole tree (#1270 review).)
-                    if moved == 0 && !page.ended {
+                    if moved == 0 && !page.last {
                         cut = true;
                     }
                     // (A page that says the view holds more than it reached and that it ends it
@@ -511,7 +513,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // words: a final page that says no total must not erase the one an earlier
                     // page gave, or the folders it left out pass as a whole tree
                     // (#1270 review round 20).)
-                    if page.ended && reported.is_some_and(|total| total != offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX))) {
+                    if page.last && reported.is_some_and(|total| total != offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX))) {
                         cut = true;
                     }
                     break;
