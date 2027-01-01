@@ -123,6 +123,9 @@ pub mod credits;
 pub mod data_removal;
 pub mod date_picker;
 pub mod dates;
+mod dav_answers;
+#[cfg(test)]
+mod dav_answers_tests;
 mod dav_contacts_job;
 #[cfg(test)]
 mod dav_contacts_job_tests;
@@ -3644,6 +3647,7 @@ impl MailApp {
     /// input the user hasn't given yet opens its dialog; one that writes a file asks where (or, in
     /// the browser, downloads it); a failure shows in the status bar.
     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        let params = mailcraft_engine::p::plain_numbers(params);
         // Cleared again in `execute`. A refusal said before that (another window's mailbox, a
         // message that can't be left) must not repeat an earlier command's words.
         self.last_error = None;
@@ -3807,7 +3811,7 @@ impl MailApp {
             }
             return self.ask_in(Some(dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) }), "confirm");
         }
-        let named = params.get("id").and_then(Value::as_u64);
+        let named = mailcraft_engine::p::id(&params, "id");
         // (A move in the list is the owner's choice only when it moved: see below.)
         let focus_before = self.session.sel.focus();
         // The copy File › New or File › Open downloaded must still be what the browser keeps.
@@ -3989,6 +3993,7 @@ impl MailApp {
     /// Run a command for a script or an agent (control channel, MCP bridge): never asks first.
     /// UI-level commands (`ui.*`) are handled here, the rest by the engine.
     pub fn execute(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        let params = mailcraft_engine::p::plain_numbers(params);
         // A refusal belongs to the command running now. One left by an earlier command must not
         // be shown for this one, in a dialog or in the status bar.
         self.last_error = None;
@@ -4021,16 +4026,13 @@ impl MailApp {
         // (The main window's: the reading pane's message being written, #286.)
         let composing = windows::compose_window::pane_compose(self).is_some();
         // An account that goes takes what was remembered for it along.
-        let leaving = if id == "account.remove" {
-            params.get("id").and_then(Value::as_u64).and_then(|a| self.session.mailbox.account(a)).cloned()
-        } else {
-            None
-        };
+        let leaving =
+            if id == "account.remove" { mailcraft_engine::p::id(&params, "id").and_then(|a| self.session.mailbox.account(a)).cloned() } else { None };
         // (Restoring the default OAuth settings may change the client a sign-in is for, #1844 review.)
         let edited = if matches!(id, "account.edit" | "account.oauthRestoreDefaults" | "account.davSet" | "account.davOff" | "account.graphSwitch") {
             // (`account.graphSwitch` names its account `account`.)
             let key = if id == "account.graphSwitch" { "account" } else { "id" };
-            params.get(key).and_then(Value::as_u64).and_then(|a| self.session.mailbox.account(a)).cloned()
+            mailcraft_engine::p::id(&params, key).and_then(|a| self.session.mailbox.account(a)).cloned()
         } else {
             None
         };
@@ -4065,10 +4067,8 @@ impl MailApp {
             signature_files::after_command(self, id, &params, signature_change);
         }
         // (A contacts server no longer used may leave changes that were never sent, #209 D9.)
-        if edited.is_some()
-            && let Ok(answer) = &r
-        {
-            dav_settings::say_lost(self, params.get("id").and_then(Value::as_u64).unwrap_or_default(), answer);
+        if let (Some(before), Ok(answer)) = (&edited, &r) {
+            dav_settings::say_lost(self, before.id, answer);
             self.note_categories_answers();
         }
         // A request for the keyboard is the open signature's alone: one closed, replaced or
@@ -4145,6 +4145,7 @@ impl MailApp {
                 self.favorites_due(account);
             }
         }
+        let mut secrets_said = None;
         if let (Ok(_), Some(gone)) = (&r, leaving) {
             let account = gone.id;
             // The Google grants it holds in memory are taken before anything is forgotten (#2196).
@@ -4179,7 +4180,22 @@ impl MailApp {
             // told to check, unless the store gave a refresh token to send with it.)
             let unsure = unattributed || (access_alone && stored.is_empty());
             self.revoke_google_grants(held.into_iter().chain(stored).collect(), unsure);
+            let shown = self.status_msg.take();
             self.forget_account_secrets(&gone);
+            secrets_said = self.status_msg.as_ref().map(|(said, _)| said.clone());
+            self.status_msg = self.status_msg.take().or(shown);
+        }
+        // An appointment of its calendar server's that stays on this computer.
+        if let Ok(answer) = &r
+            && matches!(id, "account.remove" | "sync.forgetRemote")
+        {
+            let lines = dav_contacts_job::messages(answer);
+            if id == "sync.forgetRemote" {
+                self.say_dav(mailcraft_engine::p::id(&params, "account").unwrap_or_default(), lines);
+            } else if !lines.is_empty() {
+                // (No account is left to keep it with. After what was said of a sign-in that may have stayed.)
+                self.status(secrets_said.into_iter().chain(lines).collect::<Vec<_>>().join(" "));
+            }
         }
         // A calendar and contacts server changed or gone: what was kept for the old one is not
         // given to the new (#209).
@@ -9176,6 +9192,7 @@ fn feedback(id: &str, v: &Value) -> Option<String> {
         "calendar.edit" if v.get("moved").and_then(Value::as_bool) == Some(true) => {
             Some(tl!("Moving it to the other calendar: the account's server makes it there, then takes it out of this one").to_string())
         }
+        "calendar.respond" => dav_answers::answered(v),
         // What went into the account's calendar, what was there already, and what stayed.
         "calendar.moveToAccount" => {
             let mut parts =
