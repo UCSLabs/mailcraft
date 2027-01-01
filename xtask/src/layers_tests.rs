@@ -192,3 +192,27 @@ fn a_feature_for_tests_is_a_dev_dependencys_alone() {
     assert!(with(Dev).is_empty());
     assert!(matches!(with(Normal)[..], [Violation::TestOnlyFeature { .. }]));
 }
+
+/// Also when a feature of the crate's own passes it on, by the name the dependency goes by there.
+#[test]
+fn a_feature_for_tests_passed_on_by_a_crates_own_is_seen() {
+    let with = |rename: &str, asks: &str| {
+        let meta = format!(
+            r#"{{"packages":[
+                {{"name":"mailcraft-net","features":{{"default":["{asks}"]}},"dependencies":[
+                    {{"name":"mailcraft-net-base","rename":{rename},"kind":null,"path":"/x/crates/net-base"}}]}},
+                {{"name":"mailcraft-net-base","features":{{"test-support":[]}},"dependencies":[]}}
+            ]}}"#
+        );
+        check(&from_metadata(&serde_json::from_str(&meta).unwrap()).unwrap())
+    };
+    for (rename, asks) in
+        [("null", "mailcraft-net-base/test-support"), ("null", "mailcraft-net-base?/test-support"), ("\"base\"", "base/test-support")]
+    {
+        let v = with(rename, asks);
+        assert!(matches!(v[..], [Violation::TestOnlyFeature { .. }]), "{asks}: {v:?}");
+    }
+    for asks in ["mailcraft-net-base/other", "test-support", "elsewhere/test-support"] {
+        assert!(with("null", asks).is_empty(), "{asks}");
+    }
+}

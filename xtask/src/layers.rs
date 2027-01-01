@@ -297,6 +297,15 @@ pub fn from_metadata(meta: &Value) -> Result<Vec<Crate>, String> {
     let mut out = Vec::new();
     for p in pkgs {
         let name = p["name"].as_str().ok_or("package without name")?.to_owned();
+        // What the package's own features ask of a dependency: `net-base/stand-in`, `net-base?/stand-in`.
+        let forwarded: Vec<(&str, &str)> = p["features"]
+            .as_object()
+            .into_iter()
+            .flat_map(|all| all.values())
+            .flat_map(|asks| asks.as_array().into_iter().flatten())
+            .filter_map(|ask| ask.as_str()?.split_once('/'))
+            .map(|(dep, feature)| (dep.trim_end_matches('?'), feature))
+            .collect();
         let mut deps = Vec::new();
         for d in p["dependencies"].as_array().into_iter().flatten() {
             let dname = d["name"].as_str().unwrap_or_default().to_owned();
@@ -306,7 +315,10 @@ pub fn from_metadata(meta: &Value) -> Result<Vec<Crate>, String> {
                 _ => DepKind::Normal,
             };
             let workspace = members.contains(&dname.as_str()) || d["path"].is_string();
-            let features = d["features"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_owned)).collect();
+            let goes_by = d["rename"].as_str().unwrap_or(&dname);
+            let asked = d["features"].as_array().into_iter().flatten().filter_map(|f| f.as_str());
+            let passed_on = forwarded.iter().filter(|(dep, _)| *dep == goes_by).map(|(_, feature)| *feature);
+            let features = asked.chain(passed_on).map(str::to_owned).collect();
             deps.push(Dep { name: dname, kind, workspace, features });
         }
         out.push(Crate { name, deps });
