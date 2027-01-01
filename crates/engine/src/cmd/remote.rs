@@ -1788,10 +1788,12 @@ fn own_calendar_or_new(mailbox: &mut Mailbox) -> Id {
     own_home(mailbox).unwrap_or_else(|| new_own_calendar(mailbox))
 }
 
-/// A new calendar of the mailbox's own.
+/// A new calendar of the mailbox's own: the last, or where there are more than there may be the last
+/// that is listed, as what the owner wrote is in it (CodeRabbit on #3184).
 fn new_own_calendar(mailbox: &mut Mailbox) -> Id {
     let (calendar, color) = (mailbox.alloc_id(), super::calendar::next_color(mailbox));
-    mailbox.calendars.push(Calendar { id: calendar, name: LOCAL_CALENDAR.into(), color, visible: true, ..Default::default() });
+    let at = mailbox.calendars.len().min(MAX_CALENDARS - 1);
+    mailbox.calendars.insert(at, Calendar { id: calendar, name: LOCAL_CALENDAR.into(), color, visible: true, ..Default::default() });
     calendar
 }
 
