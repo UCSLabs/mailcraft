@@ -3945,3 +3945,34 @@ fn another_accounts_appointment_goes_to_no_third_accounts_calendar() {
         }
     }
 }
+
+/// Nor does either go under a number that a copy of a calendar on the web has, whatever else a damaged
+/// file left there: the next read of the copy would take it (CodeRabbit on #3184).
+#[test]
+fn an_unsent_appointment_goes_under_no_number_a_subscribed_calendar_has() {
+    use crate::remote::{EventChange, EventChangeKind};
+    for number in [8, OUT_OF_RANGE] {
+        let mut mb = Mailbox::default();
+        let opened_public = vec![PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar }];
+        mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, opened_public, ..Default::default() });
+        mb.accounts.push(Account { id: number, email: "ben@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+        mb.calendars.push(Calendar { id: 40, name: "Matches".into(), subscription: Some(Default::default()), ..Default::default() });
+        let own = Origin { account: number, id: "calendar".into(), ..Default::default() };
+        mb.calendars.push(Calendar { id: 40, name: "Calendar".into(), origin: own, ..Default::default() });
+        mb.calendars.push(Calendar { id: 40, name: "Mine".into(), ..Default::default() });
+        let pick = Origin { account: 7, id: "pf-holidays".into(), ..Default::default() };
+        mb.calendars.push(Calendar { id: 46, name: "Holidays".into(), group: PUBLIC_GROUP.into(), origin: pick, ..Default::default() });
+        for (event, calendar) in [(90, 46), (91, 999)] {
+            let origin = Origin { account: number, ..Default::default() };
+            mb.events.insert(event, std::sync::Arc::new(Event { id: event, calendar, origin, ..Default::default() }));
+            let token = format!("t{event}");
+            mb.event_changes.push(EventChange { account: number, kind: EventChangeKind::Create, event, token, ..Default::default() });
+        }
+        mb.repair();
+        for event in [90, 91] {
+            let home = mb.event(event).expect("stands").calendar;
+            let rows: Vec<&Calendar> = mb.calendars.iter().filter(|c| c.id == home).collect();
+            assert!(!rows.is_empty() && rows.iter().all(|c| !c.is_subscribed()), "account {number}, {event}: in {home}");
+        }
+    }
+}

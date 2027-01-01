@@ -3390,6 +3390,8 @@ fn a_calendar_that_goes_keeps_what_was_not_sent_yet_on_this_computer() {
         for id in kept {
             let kept = s.mailbox.event(id).expect("kept on this computer");
             assert!(kept.origin.is_local() && s.mailbox.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()), "{}", kept.title);
+            let listed = crate::cmd::calendar_settings::calendar_groups(s);
+            assert!(listed.iter().any(|g| g.calendars.contains(&kept.calendar)), "{}: its calendar is listed", kept.title);
         }
     }
 }

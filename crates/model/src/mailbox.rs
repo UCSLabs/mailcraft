@@ -5832,8 +5832,10 @@ impl Mailbox {
         // (An id a mirror stands under is the trap whatever row meets it first: a pair repair
         // can't tell apart stands, and appointments repaired onto that id would leave with the
         // pick. So the fallback skips every id a mirror holds, not only the mirror rows.)
-        let mirror_ids: HashSet<Id> = self.calendars.iter().filter(|c| is_mirror(c)).map(|c| c.id).collect();
-        self.calendars.iter().find(|c| !c.is_subscribed() && c.can_edit() && !is_mirror(c) && !mirror_ids.contains(&c.id))
+        // (So is the number of a copy of a calendar on the web: its next read takes what isn't in
+        // it, CodeRabbit on #3184.)
+        let held: HashSet<Id> = self.calendars.iter().filter(|c| is_mirror(c) || c.is_subscribed()).map(|c| c.id).collect();
+        self.calendars.iter().find(|c| c.can_edit() && !held.contains(&c.id))
     }
 
     /// The first calendar that is this computer's alone: no server keeps it, it is no copy from the
