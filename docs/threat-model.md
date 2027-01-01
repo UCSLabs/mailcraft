@@ -735,7 +735,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   `Bcc` together; `Reply-To` as many again), 500 categories and 4 MB of header fields
   (`crates/mime/src/parse.rs`, `header.rs`); the reading pane lists the first 50 names and draws 8
   category chips, and a quote under a reply or forward the first 100 names, each with a count of the
-  rest. An mbox import takes 200,000 messages and says how many it left (`crates/engine/src/io.rs`);
+  rest. An mbox import takes 200,000 messages and says how many it left (`crates/engine/src/cmd/import.rs`);
   one read by its path (`crates/engine/src/import_mbox.rs`) holds one message at a time, of at most
   512 MB, and 64 MB of the file besides, its content going to disk beyond that, and stops where the
   headers would take more than their share of memory.

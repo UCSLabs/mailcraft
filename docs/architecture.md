@@ -80,7 +80,8 @@ where. A new file goes beside what it is about.
 | `top` | all of them | What knows every part: the list of commands, the commands of File and Undo, what agents may do, the sync driver, the feature catalog, the sample mailbox |
 
 `cargo xtask engine-parts` fails on a new name taken from a part the file's own doesn't stand on, and says
-what to do about it. The ones there still are stand in `xtask/engine-ties.txt`, which only gets shorter.
+what to do about it. The ones there still are stand in `xtask/engine-ties.txt`, to be undone. A new one that
+is right gets a line there with its reason, which the review of its pull request decides on.
 
 ## Data flow
 

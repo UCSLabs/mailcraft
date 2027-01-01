@@ -156,6 +156,21 @@ fn a_new_tie_and_a_line_whose_tie_is_gone_are_said() {
     assert_eq!(gone, ["session.rs cmd::graph_up::end"]);
 }
 
+/// A new tie that is right has a way in: its line, with the reason.
+#[test]
+fn a_line_may_say_why_its_tie_is_right() {
+    let list = "# About the list.\n\nsession.rs cmd::a::b\nsession.rs cmd::graph_up::walk  # the walk is the session's own\nlist.rs cmd::c::d #\n";
+    let (ties, unsaid) = super::listed_ties(list);
+    assert_eq!(ties, ["session.rs cmd::a::b", "session.rs cmd::graph_up::walk", "list.rs cmd::c::d"]);
+    assert_eq!(unsaid, ["list.rs cmd::c::d"], "a `#` with nothing after it is no reason");
+    let found = ties_of_walk();
+    assert!(super::problems(&found, &ties).0.is_empty(), "a line with a reason allows its tie");
+}
+
+fn ties_of_walk() -> Vec<super::Tie> {
+    vec![super::Tie { file: "session.rs".into(), name: "cmd::graph_up::walk".into(), line: 2, from: "base", to: "servers" }]
+}
+
 #[test]
 fn a_file_in_no_part_and_one_that_is_gone_are_said() {
     let mut files = engine(&[]);

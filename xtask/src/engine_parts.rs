@@ -9,7 +9,8 @@
 //!   the one of the file above it (`cmd/calendar/share.rs` goes with `cmd/calendar.rs`).
 //! - A name taken from a part the file's own doesn't stand on is a **tie**. The ties there were when
 //!   the check came in are in `xtask/engine-ties.txt`, a line for each file and name. A new one
-//!   fails, and so does a line whose tie is gone: the list only gets shorter.
+//!   fails, and so does a line whose tie is gone. Where a new one is right, its line is added with the
+//!   reason after it (`cmd/x.rs cmd::y::z  # why`), and the review of the pull request decides on it.
 //!
 //! It reads paths in the source (`crate::…`, `super::…`, `use` trees, and what goes through a module
 //! a `use` brought in); comments, strings and tests are left out. What it can't see: this reads
@@ -424,6 +425,20 @@ pub fn problems<'a>(found: &'a [Tie], listed: &[&'a str]) -> (Vec<&'a Tie>, Vec<
     (new, gone)
 }
 
+/// The ties the text of [`LIST`] lists, each without the reason after its `#`, and the lines that have
+/// a `#` and no reason.
+pub fn listed_ties(text: &str) -> (Vec<&str>, Vec<&str>) {
+    let (mut ties, mut unsaid) = (Vec::new(), Vec::new());
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let (tie, why) = line.split_once('#').map_or((line, None), |(tie, why)| (tie.trim_end(), Some(why.trim())));
+        ties.push(tie);
+        if why == Some("") {
+            unsaid.push(tie);
+        }
+    }
+    (ties, unsaid)
+}
+
 /// The engine's source files below `crates/engine/src`, tests left out, each with its text.
 fn sources(root: &Path) -> Result<Vec<(String, String)>, String> {
     let (mut files, mut folders) = (Vec::new(), vec![String::new()]);
@@ -449,10 +464,14 @@ pub fn run(root: &Path) -> Result<(), String> {
     let files = sources(root)?;
     let found = ties(&files)?;
     let list = std::fs::read_to_string(root.join(LIST)).map_err(|e| format!("{LIST}: {e}"))?;
-    let listed: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    let (listed, unsaid) = listed_ties(&list);
     let (new, gone) = problems(&found, &listed);
     let mut errors = Vec::new();
+    if !unsaid.is_empty() {
+        errors.push(format!("say why after the `#` in {LIST}:\n  {}", unsaid.join("\n  ")));
+    }
     if !new.is_empty() {
+        let first = new.first().map_or(String::new(), |t| t.listed());
         let new: Vec<String> = new
             .iter()
             .map(|t| {
@@ -467,8 +486,10 @@ pub fn run(root: &Path) -> Result<(), String> {
              - move the function or type to the file of what it is about, in the lower part (a small helper most often)\n  \
              - move your code up, to the part that knows both\n  \
              - hand the value in from above, instead of fetching it from there\n\
-             Code that moved to another file takes its line in {LIST} along; otherwise the list only gets shorter.",
-            new.join("\n  ")
+             Code that moved to another file takes its line in {LIST} along. Where none of these fits, add a line with\n\
+             the reason, and say so in the pull request, whose review decides on it: `{}  # why`",
+            new.join("\n  "),
+            first
         ));
     }
     if !gone.is_empty() {

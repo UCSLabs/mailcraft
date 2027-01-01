@@ -1,9 +1,10 @@
 # Names a file of the engine takes from a part its own doesn't stand on (cargo xtask engine-parts; the
-# parts are in docs/architecture.md). The list only gets shorter: when a name has moved to where it
-# belongs, take its lines off. A line is added only for code that moved here from another file, whose
-# line goes. After a merge, the check says which lines are too many or missing.
+# parts are in docs/architecture.md). The list is there to get shorter: when a name has moved to where it
+# belongs, take its lines off. Code that moved here from another file takes its line along. A new line
+# needs a reason after it, and the review of its pull request decides whether the reason holds. After a
+# merge, the check says which lines are too many or missing.
 #
-# <file below crates/engine/src> <name>
+# <file below crates/engine/src> <name>  # <why, for a new one>
 
 cmd/account.rs agent::sign_in_said
 
