@@ -1124,6 +1124,17 @@ impl Compose {
                 .is_some_and(|html| self.signature.as_ref().is_some_and(|s| !s.parts.is_empty()) || html_signature_has_pictures(html))
     }
 
+    /// Whether a file goes with it: not a picture its text, its signature or its original shows.
+    pub fn has_file(&self) -> bool {
+        self.attachments.iter().any(|a| !(a.inline && a.mime.starts_with("image/")))
+    }
+
+    /// Whether the owner put a picture in the text: one of the signature's or the original's isn't.
+    pub fn owner_pictures(&self) -> bool {
+        let held = self.body.text().pictures();
+        self.pictures.iter().any(|p| held.contains(&p.id))
+    }
+
     /// Whether the signature in the message is still the one that went in.
     pub fn signature_unedited(&self) -> bool {
         self.signature.as_ref().is_some_and(|inserted| self.body.text().signature().as_ref() == Some(&inserted.text))
@@ -1281,6 +1292,8 @@ pub struct Prefs {
     pub default_reminder: Option<u32>,
     /// Put the original message under a reply.
     pub quote_on_reply: bool,
+    /// Ask before a message that says a file comes with it goes without one (#3740).
+    pub attachment_reminder: bool,
     /// Put a reply's or forward's HTML original straight into the body as editable text.
     pub edit_original: bool,
     /// Typing `* `, `- `, `1. ` or `1) ` at the start of a paragraph of an HTML message starts a
@@ -1420,6 +1433,7 @@ impl Default for Prefs {
             read_delay: 0,
             default_reminder: Some(15),
             quote_on_reply: true,
+            attachment_reminder: true,
             edit_original: false,
             auto_lists: true,
             auto_capitalize: true,

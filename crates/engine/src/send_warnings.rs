@@ -8,12 +8,16 @@
 //! (`"confirmed": true`, as every question answered is) or to move the people outside the
 //! organisation to Bcc first (`"moveToBcc": true`). The window asks the owner and says which; an
 //! agent's send is asked about in the window, and an agent can't say either for itself.
+//!
+//! A message that says a file comes with it and has none (#3740) is a question for whoever is
+//! at the window too, but no reason to refuse: a script, or the phone, sends it as it is.
 
 use mailcraft_model::send_warnings::{self, SendWarning};
-use mailcraft_model::{Address, Id, format_list};
+use mailcraft_model::{Address, Id, attachment_words, format_list};
 use serde_json::Value;
 
-use crate::Session;
+use crate::cmd::compose::opens_original;
+use crate::{Compose, Session};
 
 /// The parameter that sends a message with a warning anyway: the owner's yes.
 pub const CONFIRMED: &str = "confirmed";
@@ -55,6 +59,14 @@ fn valid(line: &str) -> Vec<Address> {
     Address::parse_list(line).into_iter().filter(Address::is_valid).collect()
 }
 
+/// What the owner wrote in `c`, line by line: not the signature, not the original it answers or
+/// forwards, nor lines quoted with `>`.
+fn own_lines(c: &Compose) -> Vec<String> {
+    let lines = c.body.text().paragraphs();
+    let own = lines.iter().enumerate().take_while(|(i, line)| !opens_original(line, lines.get(i + 1)));
+    own.filter(|(_, line)| !line.signature).map(|(_, line)| line.text()).filter(|line| !line.trim_start().starts_with('>')).collect()
+}
+
 impl Session {
     /// The send warnings of the message being written that `compose.send` with `params` would
     /// send (its `compose`, else the current one), as it would send it (`moveToBcc` moves
@@ -62,10 +74,30 @@ impl Session {
     pub fn send_warnings(&mut self, params: &Value) -> Vec<SendWarning> {
         let Some(lines) = Lines::named(self, params) else { return Vec::new() };
         let lines = if said(params, MOVE_TO_BCC) { self.outsiders_to_bcc(&lines) } else { lines };
-        self.send_warnings_of(&lines)
+        let mut warnings = self.send_warnings_of(&lines);
+        warnings.extend(self.missing_attachment(params));
+        warnings
     }
 
-    /// The send warnings of a message to `lines`.
+    /// Whether the message being written that `params` name says a file comes with it and has none
+    /// (#3740), while the owner wants to be asked (`file.options`).
+    fn missing_attachment(&self, params: &Value) -> Option<SendWarning> {
+        if !self.prefs.attachment_reminder {
+            return None;
+        }
+        let c = self.compose_named(params)?;
+        if c.has_file() || c.owner_pictures() {
+            return None;
+        }
+        // (The subject of a reply or a forward is the original's.)
+        let answers = c.source.is_some() || !c.in_reply_to.is_empty() || Lines::named(self, params).is_some_and(|l| l.original.is_some());
+        let subject = (!answers).then_some(c.subject.as_str());
+        let own = own_lines(c);
+        let word = subject.into_iter().chain(own.iter().map(String::as_str)).find_map(attachment_words::mentioned)?;
+        Some(SendWarning::MissingAttachment { word })
+    }
+
+    /// The send warnings of a message to `lines`, about its recipients.
     pub fn send_warnings_of(&mut self, lines: &Lines) -> Vec<SendWarning> {
         let facts = self.known_facts();
         let seen = lines.original.and_then(|id| self.mailbox.message(id)).map(send_warnings::seen_on).unwrap_or_default();
@@ -94,6 +126,7 @@ pub fn describe(warnings: &[SendWarning]) -> String {
             SendWarning::LookalikeRecipient { address, like } => format!("{} {address} (like {like})", w.kind()),
             SendWarning::Outsiders { count, domains, .. } => format!("{} ({count} at {domains} domains in To and Cc)", w.kind()),
             SendWarning::TooManyRecipients { checked } => format!("{} (only the first {checked} different ones were checked)", w.kind()),
+            SendWarning::MissingAttachment { word } => format!("{} (it says \"{word}\")", w.kind()),
         })
         .collect::<Vec<_>>()
         .join("; ")

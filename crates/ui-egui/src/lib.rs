@@ -3756,6 +3756,12 @@ impl MailApp {
         }
         // Before a message goes (#509): a recipient who looks like somebody the owner writes to,
         // or people outside the organisation who would see each other.
+        // Or a message that says a file comes with it and has none (#3740).
+        if id == "compose.send"
+            && let Some(r) = send_warnings::attach_instead(self, &params)
+        {
+            return r;
+        }
         // A yes holds for the message as it was asked about.
         let params = if id == "compose.send" { send_warnings::settle(self, params) } else { params };
         if id == "compose.send"

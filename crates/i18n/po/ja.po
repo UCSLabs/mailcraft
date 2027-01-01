@@ -2774,6 +2774,12 @@ msgstr "この差出人の画像を再びダウンロードする前に確認す
 msgid "Ask before previewing this type of file"
 msgstr "この種類のファイルをプレビューする前に確認する"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask before sending when a message mentions an attachment but has none"
+msgstr "添付に触れているのにファイルがないとき、送信前に確認する"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -3023,6 +3029,12 @@ msgstr ""
 #, fuzzy
 msgid "Attach File"
 msgstr "ファイルの添付"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Attach File…"
+msgstr "ファイルを添付…"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/ribbon.rs
@@ -4418,7 +4430,7 @@ msgid "Check the account's settings"
 msgstr "アカウントの設定の確認"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
+#: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Check the recipients before this message goes:"
 msgstr "このメッセージを送信する前に、受信者を確認してください:"
@@ -11223,6 +11235,12 @@ msgid "Looking… {folders}, {files}, {messages} so far"
 msgstr "検索中… 現在までに{folders}、{files}、{messages}"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Looks for words such as \"attached\" in what you wrote, in any of MailCraft's languages."
+msgstr "入力した文章から「添付」などの語を、MailCraft のすべての言語で探します。"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Looks like a brand."
@@ -13606,6 +13624,12 @@ msgstr "色なし"
 #, fuzzy
 msgid "No Date"
 msgstr "日付なし"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "No File Attached"
+msgstr "添付ファイルなし"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -21970,6 +21994,12 @@ msgid "That key wasn't taken: the keys kept for this recipient changed. Press Se
 msgstr "そのキーは採用されませんでした。この宛先のために保存されているキーが変わりました。もう一度［送信］を押すと表示されます。"
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "That message is no longer being written."
+msgstr "そのメッセージはもう作成中ではありません。"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "That paste was just made, so nothing was pasted again"
@@ -28591,6 +28621,12 @@ msgstr "メールボックスが自動応答を送信しています。クリッ
 #, fuzzy
 msgid "Your mailbox was repaired"
 msgstr "メールボックスを修復しました"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Your message says \"{word}\", but no file is attached."
+msgstr "メッセージに「{word}」とありますが、ファイルが添付されていません。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs

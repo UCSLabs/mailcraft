@@ -2779,6 +2779,12 @@ msgstr "בקשת אישור מחדש לפני הורדת תמונות משולח
 msgid "Ask before previewing this type of file"
 msgstr "בקשת אישור לפני תצוגה מקדימה של סוג קובץ זה"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask before sending when a message mentions an attachment but has none"
+msgstr "לשאול לפני השליחה כשהודעה מזכירה קובץ מצורף ואין בה קובץ כזה"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -3028,6 +3034,12 @@ msgstr ""
 #, fuzzy
 msgid "Attach File"
 msgstr "צירוף קובץ"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Attach File…"
+msgstr "צירוף קובץ…"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/ribbon.rs
@@ -4424,7 +4436,7 @@ msgid "Check the account's settings"
 msgstr "בדיקת הגדרות החשבון"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
+#: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Check the recipients before this message goes:"
 msgstr "יש לבדוק את הנמענים לפני שהודעה זו נשלחת:"
@@ -11245,6 +11257,12 @@ msgid "Looking… {folders}, {files}, {messages} so far"
 msgstr "חיפוש… עד כה {folders} תיקיות, {files} קבצים, {messages} הודעות"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Looks for words such as \"attached\" in what you wrote, in any of MailCraft's languages."
+msgstr "מחפש מילים כמו \"מצורף\" במה שכתבת, בכל אחת מהשפות של MailCraft."
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Looks like a brand."
@@ -13631,6 +13649,12 @@ msgstr "ללא צבע"
 #, fuzzy
 msgid "No Date"
 msgstr "ללא תאריך"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "No File Attached"
+msgstr "לא צורף קובץ"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -22003,6 +22027,12 @@ msgid "That key wasn't taken: the keys kept for this recipient changed. Press Se
 msgstr "המפתח הזה לא התקבל: המפתחות השמורים עבור נמען זה השתנו. יש ללחוץ שוב על שליחה כדי לראות אותם."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "That message is no longer being written."
+msgstr "ההודעה הזאת כבר אינה בכתיבה."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "That paste was just made, so nothing was pasted again"
@@ -28661,6 +28691,12 @@ msgstr "תיבת הדואר שולחת תשובות אוטומטיות. יש ל�
 #, fuzzy
 msgid "Your mailbox was repaired"
 msgstr "תיבת הדואר תוקנה"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Your message says \"{word}\", but no file is attached."
+msgstr "בהודעה שלך כתוב \"{word}\", אבל לא צורף קובץ."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs

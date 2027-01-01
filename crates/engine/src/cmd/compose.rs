@@ -324,6 +324,14 @@ pub(super) fn is_rule_line(line: &Paragraph) -> bool {
     !line.runs.is_empty() && line.runs.iter().all(|r| r.rule)
 }
 
+/// Whether `line`, with `next` under it, opens an original in the text: its opening line, or the
+/// line drawn across and the From line that open one in HTML, in whichever interface language
+/// wrote them.
+pub(crate) fn opens_original(line: &Paragraph, next: Option<&Paragraph>) -> bool {
+    let from = |next: &Paragraph| mailcraft_i18n::Lang::ALL.iter().any(|lang| next.text().trim_start().starts_with(lang.t("From:")));
+    is_original_line(&line.text()) || (is_rule_line(line) && next.is_some_and(from))
+}
+
 /// The lines of the original that `text` is, without the blank ones round it
 /// ([`Compose::original_lines`]).
 pub(super) fn original_lines(text: &RichText) -> std::sync::Arc<[String]> {

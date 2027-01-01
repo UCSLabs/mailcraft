@@ -339,3 +339,74 @@ fn an_agents_ordinary_send_is_as_before() {
     assert!(a.asking.is_empty());
     assert_eq!(sent(&a).len(), 1);
 }
+
+/// A message to a contact that says a file comes with it.
+fn write_attached(a: &mut MailApp, to: &str) {
+    a.execute("mail.new", json!({"to": to, "subject": "Plans", "body": "The plan is attached."})).unwrap();
+}
+
+const LIN: &str = "lin.zhao@harborworks.example";
+
+#[test]
+fn a_forgotten_attachment_asks_with_send_anyway_attach_file_and_cancel() {
+    let mut a = app();
+    write_attached(&mut a, LIN);
+    assert_eq!(a.run("compose.send", json!({})).unwrap(), json!({"pending": "confirm"}));
+    assert!(sent(&a).is_empty());
+    let (command, params, ask) = question(&a);
+    assert_eq!((ask.title.as_str(), ask.action.as_str()), ("No File Attached", "Send Anyway"));
+    assert_eq!(ask.text, "Your message says \"attached\", but no file is attached.");
+    assert_eq!(ask.more.iter().map(|(label, _)| label.as_str()).collect::<Vec<_>>(), ["Attach File…"]);
+    let attach = ask.more[0].1.clone();
+    // Attach File asks for a file, for that message even when another came in front; nothing goes.
+    let asked = a.session.compose_id().unwrap();
+    a.execute("mail.new", json!({"to": LIN, "subject": "Other"})).unwrap();
+    let picked = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let seen = picked.clone();
+    a.services.open_async = Some(Box::new(move |purpose, asking| *seen.borrow_mut() = Some((purpose.to_string(), asking))));
+    a.dialog = None;
+    go_ahead(&mut a, &command, answered(&params, &attach, None));
+    assert_eq!(*picked.borrow(), Some(("attach".to_string(), Some(asked))));
+    assert!(sent(&a).is_empty() && a.dialog.is_none());
+    // With the file, it goes without a question.
+    a.execute("compose.attach", json!({"name": "plan.pdf", "data": "JVBERi0xLjQK"})).unwrap();
+    a.run("compose.send", json!({})).unwrap();
+    assert!(a.dialog.is_none());
+    assert_eq!(sent(&a).len(), 1);
+}
+
+#[test]
+fn a_forgotten_attachment_goes_on_send_anyway_and_is_asked_once() {
+    let mut a = app();
+    write_attached(&mut a, LIN);
+    a.run("compose.send", json!({})).unwrap();
+    let (command, params, _) = question(&a);
+    a.dialog = None;
+    go_ahead(&mut a, &command, answered(&params, &Value::Null, None));
+    assert!(a.dialog.is_none());
+    assert_eq!(sent(&a).len(), 1);
+}
+
+#[test]
+fn a_forgotten_attachment_joins_the_question_about_the_recipients() {
+    let mut a = app();
+    write_attached(&mut a, LOOKALIKE);
+    a.run("compose.send", json!({})).unwrap();
+    let (_, _, ask) = question(&a);
+    assert_eq!(ask.title, "Check Recipients");
+    assert!(ask.text.contains(LOOKALIKE) && ask.text.contains("no file is attached"), "{}", ask.text);
+    assert_eq!(ask.more.len(), 1);
+}
+
+#[test]
+fn an_agents_forgotten_attachment_is_the_owners_to_answer() {
+    let mut a = app();
+    write_attached(&mut a, LIN);
+    let (now, rx) = ask(&mut a, json!({"confirmed": true, "attachFile": true}), vec![Class::Send]);
+    assert!(now.is_none(), "asked first");
+    let q = a.asking.front().unwrap();
+    assert!(q.params.get("attachFile").is_none() && crate::send_warnings::heading(&q.warnings).is_none());
+    agent_gate::answer_with(&mut a, Answer::Yes);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    assert_eq!(sent(&a).len(), 1);
+}

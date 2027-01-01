@@ -2783,6 +2783,12 @@ msgstr "Bu gönderenden resimleri yeniden indirmeden önce sor"
 msgid "Ask before previewing this type of file"
 msgstr "Bu tür dosyaları önizlemeden önce sor"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask before sending when a message mentions an attachment but has none"
+msgstr "İleti bir ekten söz ediyor ama eki yoksa göndermeden önce sor"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -3032,6 +3038,12 @@ msgstr ""
 #, fuzzy
 msgid "Attach File"
 msgstr "Dosya Ekle"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Attach File…"
+msgstr "Dosya Ekle…"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/ribbon.rs
@@ -4428,7 +4440,7 @@ msgid "Check the account's settings"
 msgstr "Hesap ayarlarını kontrol et"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
+#: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Check the recipients before this message goes:"
 msgstr "Bu ileti gitmeden önce alıcıları kontrol edin:"
@@ -11249,6 +11261,12 @@ msgid "Looking… {folders}, {files}, {messages} so far"
 msgstr "Aranıyor… Şu ana kadar {folders}, {files}, {messages}"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Looks for words such as \"attached\" in what you wrote, in any of MailCraft's languages."
+msgstr "Yazdıklarınızda “ekteki” gibi sözcükleri MailCraft’ın tüm dillerinde arar."
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Looks like a brand."
@@ -13635,6 +13653,12 @@ msgstr "Renk Yok"
 #, fuzzy
 msgid "No Date"
 msgstr "Tarih Yok"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "No File Attached"
+msgstr "Ekli Dosya Yok"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -22007,6 +22031,12 @@ msgid "That key wasn't taken: the keys kept for this recipient changed. Press Se
 msgstr "Bu anahtar alınmadı: bu alıcı için saklanan anahtarlar değişti. Onları görmek için yeniden Gönder'e basın."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "That message is no longer being written."
+msgstr "Bu ileti artık yazılmıyor."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "That paste was just made, so nothing was pasted again"
@@ -28663,6 +28693,12 @@ msgstr "Posta kutunuz otomatik yanıt gönderiyor. Değiştirmek için tıklayı
 #, fuzzy
 msgid "Your mailbox was repaired"
 msgstr "Posta kutunuz onarıldı"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Your message says \"{word}\", but no file is attached."
+msgstr "İletinizde “{word}” yazıyor, ancak ekli dosya yok."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs

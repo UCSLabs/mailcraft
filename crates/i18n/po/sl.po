@@ -2792,6 +2792,12 @@ msgstr "Znova vprašaj pred prenosom slik tega pošiljatelja"
 msgid "Ask before previewing this type of file"
 msgstr "Vprašaj pred predogledom te vrste datoteke"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask before sending when a message mentions an attachment but has none"
+msgstr "Vprašaj pred pošiljanjem, če sporočilo omenja prilogo, vendar je nima"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -3041,6 +3047,12 @@ msgstr ""
 #, fuzzy
 msgid "Attach File"
 msgstr "Priloži datoteko"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Attach File…"
+msgstr "Priloži datoteko …"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/ribbon.rs
@@ -4439,7 +4451,7 @@ msgid "Check the account's settings"
 msgstr "Preveri nastavitve računa"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
+#: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Check the recipients before this message goes:"
 msgstr "Preverite prejemnike, preden to sporočilo odide:"
@@ -11292,6 +11304,12 @@ msgid "Looking… {folders}, {files}, {messages} so far"
 msgstr "Iskanje… {folders}, {files}, {messages} doslej"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Looks for words such as \"attached\" in what you wrote, in any of MailCraft's languages."
+msgstr "V napisanem besedilu išče besede, kot je »v prilogi«, v vseh jezikih MailCrafta."
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Looks like a brand."
@@ -13684,6 +13702,12 @@ msgstr "Brez barve"
 #, fuzzy
 msgid "No Date"
 msgstr "Brez datuma"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "No File Attached"
+msgstr "Ni priložene datoteke"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -22072,6 +22096,12 @@ msgid "That key wasn't taken: the keys kept for this recipient changed. Press Se
 msgstr "Ta ključ ni bil sprejet: ključi, shranjeni za tega prejemnika, so se spremenili. Znova pritisnite Pošlji, da jih vidite."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "That message is no longer being written."
+msgstr "To sporočilo se ne piše več."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "That paste was just made, so nothing was pasted again"
@@ -28792,6 +28822,12 @@ msgstr "Vaš nabiralnik pošilja samodejne odgovore. Kliknite, če jih želite s
 #, fuzzy
 msgid "Your mailbox was repaired"
 msgstr "Vaš nabiralnik je bil popravljen"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Your message says \"{word}\", but no file is attached."
+msgstr "V sporočilu piše »{word}«, vendar ni priložena nobena datoteka."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs

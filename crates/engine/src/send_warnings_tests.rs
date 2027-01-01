@@ -199,3 +199,100 @@ fn a_message_named_by_an_id_written_as_a_fraction_is_measured_too() {
     assert!(Lines::named(&s, &as_float).is_some());
     assert!(s.send_warnings(&json!({"compose": 0.5})).is_empty() && Lines::named(&s, &json!({"compose": 0.5})).is_none());
 }
+
+/// A message to a contact, with `subject` and the owner's text `body`.
+fn say(s: &mut Session, subject: &str, body: &str) {
+    s.run("mail.new", &json!({"to": "lin.zhao@harborworks.example", "subject": subject, "body": body})).unwrap();
+}
+
+const PDF: &str = "JVBERi0xLjQK";
+
+#[test]
+fn a_message_that_says_a_file_comes_with_it_and_has_none_is_warned_about() {
+    let mut s = session();
+    say(&mut s, "Plans", "Hello Lin,\nplease see the attached plan.");
+    assert_eq!(s.send_warnings(&json!({})).iter().map(|w| w.json()).collect::<Vec<_>>(), [json!({"kind": "missingAttachment", "word": "attached"})]);
+    // With a file, no more.
+    s.run("compose.attach", &json!({"name": "plan.pdf", "data": PDF})).unwrap();
+    assert!(kinds(&mut s).is_empty());
+    // The subject counts too.
+    say(&mut s, "Plan attached", "Hello Lin");
+    assert_eq!(kinds(&mut s), ["missingAttachment"]);
+    // And nothing is said of a message without such a word.
+    say(&mut s, "Plans", "Hello Lin, see you at ten.");
+    assert!(kinds(&mut s).is_empty());
+}
+
+#[test]
+fn a_forgotten_attachment_stops_no_script_and_no_phone() {
+    let mut s = session();
+    say(&mut s, "Plans", "The plan is attached.");
+    assert_eq!(kinds(&mut s), ["missingAttachment"]);
+    s.run("compose.send", &json!({})).unwrap();
+    assert_eq!(sent(&s).len(), 1);
+}
+
+#[test]
+fn the_owner_can_turn_the_question_off() {
+    let mut s = session();
+    say(&mut s, "Plans", "The plan is attached.");
+    s.run("file.options", &json!({"attachmentReminder": false})).unwrap();
+    assert!(kinds(&mut s).is_empty());
+    s.run("file.options", &json!({"attachmentReminder": true})).unwrap();
+    assert_eq!(kinds(&mut s), ["missingAttachment"]);
+}
+
+#[test]
+fn a_picture_put_in_the_text_is_what_was_meant() {
+    let mut s = session();
+    say(&mut s, "Plans", "The plan is attached.");
+    let mut png = b"\x89PNG\r\n\x1a\nIHDR....".to_vec();
+    png.resize(png.len() + 8, 7);
+    s.run("insert.picture", &json!({"data": mailcraft_charset::base64::STANDARD.encode(png), "file": "plan.png"})).unwrap();
+    assert!(kinds(&mut s).is_empty());
+}
+
+#[test]
+fn a_signatures_words_are_not_the_owners() {
+    let mut s = session();
+    let account = s.mailbox.accounts[0].id;
+    s.run("signature.set", &json!({"name": "Work", "text": "Avery\nThe attached files are confidential.", "account": account, "default": true}))
+        .unwrap();
+    say(&mut s, "Plans", "See you at ten.");
+    let c = s.compose.as_ref().unwrap();
+    assert!(c.body.plain().contains("attached files"), "the signature is there: {}", c.body.plain());
+    assert!(kinds(&mut s).is_empty());
+}
+
+/// An original whose own text speaks of its attachment, answered in each way it can be quoted.
+#[test]
+fn the_originals_words_and_subject_are_not_the_owners() {
+    for (html, edit) in [(None, false), (Some("<p>The plan is attached.</p>"), false), (Some("<p>The plan is attached.</p>"), true)] {
+        let mut s = session();
+        s.run("file.options", &json!({"editOriginal": edit})).unwrap();
+        let account = s.mailbox.accounts[0].id;
+        let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+        let id = s
+            .mailbox
+            .add_message(Message {
+                account,
+                folder: inbox,
+                subject: "Plan attached".into(),
+                from: Address::new("Lin Zhao", "lin.zhao@harborworks.example"),
+                to: vec![Address::new("", "avery@lumen.example")],
+                body: mailcraft_model::Body { text: "The plan is attached.\n> enclosed".into(), html: html.map(str::to_string) },
+                ..Message::default()
+            })
+            .unwrap();
+        for how in ["mail.reply", "mail.forward"] {
+            s.run(how, &json!({"id": id})).unwrap();
+            s.run("compose.set", &json!({"to": "lin.zhao@harborworks.example"})).unwrap();
+            assert!(kinds(&mut s).is_empty(), "{how} {html:?} {edit}");
+            // What the owner types above it counts.
+            s.run("compose.select", &json!({"from": 0})).unwrap();
+            s.run("compose.type", &json!({"text": "Mine is enclosed."})).unwrap();
+            assert_eq!(kinds(&mut s), ["missingAttachment"], "{how} {html:?} {edit}");
+            s.run("compose.close", &json!({"discard": true})).unwrap();
+        }
+    }
+}
