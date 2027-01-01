@@ -1987,7 +1987,14 @@ pub struct Session {
     /// The message a selection just opened, to be marked read once the command that selected it
     /// has done ([`Session::mark_opened`]): selecting is a reading command, so that a click or
     /// an arrow key doesn't copy the mailbox and compare it afterwards.
-    pub(crate) opened: Option<Id>,
+    pub(crate) opened: Vec<Id>,
+    /// The message just marked read by opening it, and those in windows of their own, each while the
+    /// text of it or of earlier messages of its conversation (those here) is still to come from the
+    /// server ([`crate::cmd::read_along::arrived`]).
+    pub(crate) read_along: Vec<crate::cmd::read_along::Waiting>,
+    /// The messages marked unread on purpose since the mailbox was opened: only opening them
+    /// reads them.
+    pub(crate) kept_unread: Arc<HashSet<Id>>,
     /// The unread message the reading pane shows, waiting for File › Options' seconds to pass
     /// before it is marked read ([`Session::read_waiting`], #1757).
     pub(crate) waiting_read: Option<(Id, u64)>,
@@ -2401,7 +2408,9 @@ impl Session {
             threads_cache: Default::default(),
             unpushed_cache: Default::default(),
             list_builds: 0,
-            opened: None,
+            opened: Vec::new(),
+            read_along: Vec::new(),
+            kept_unread: Arc::default(),
             waiting_read: None,
             read_waits: 0,
             read_wait_step: None,
@@ -3249,23 +3258,42 @@ impl Session {
         }
     }
 
-    /// The message a selection opened ([`Session::opened`]) is marked read, once the command
+    /// The message a selection opened ([`Session::opened`]) is marked read, and the earlier ones of its
+    /// conversation read with it ([`crate::cmd::read_along`]), once the command
     /// that selected it has done. After a command on the light path (`light`), whose copy of the
-    /// mailbox wasn't taken, this is the one change: the list, the counts and the conversation
+    /// mailbox wasn't taken, these are the only changes: the list, the counts and the conversation
     /// are carried through it as through any read mark alone ([`Session::list_stands`]).
     /// Otherwise the command's own comparison sees it.
-    fn mark_opened_read(&mut self, id: Id, light: bool, counts_before: Option<Arc<crate::counts::FolderCounts>>) {
-        let Some(old) = self.mailbox.messages.get(&id).cloned().filter(|m| !m.read && !m.draft) else { return };
+    fn mark_opened_read(&mut self, ids: &[Id], light: bool, counts_before: Option<Arc<crate::counts::FolderCounts>>) {
+        // (Each once: one opened may be read with another's text that just came too.)
+        let mut seen = HashSet::new();
+        let old: Vec<Arc<Message>> = ids
+            .iter()
+            .filter(|id| seen.insert(**id))
+            .filter_map(|id| self.mailbox.messages.get(id))
+            .filter(|m| !m.read && !m.draft)
+            .cloned()
+            .collect();
+        if old.is_empty() {
+            return;
+        }
         let carried = light
             && self.view.filter == Filter::All
             && mailcraft_model::search::Query::parse(&self.view.search).is_empty()
             // Arranged by Read, the opened message belongs elsewhere in the rows now (#2828).
             && !self.sorts_by(SortBy::Read)
             // So does snoozed mail that came back, on top of a date-sorted list until read (#949).
-            && !(self.view.sort == SortBy::Date && old.came_back())
+            && !(self.view.sort == SortBy::Date && old.iter().any(|m| m.came_back()))
             && self.list_cache.as_ref().is_some_and(|c| c.key == self.list_key());
-        let Ok(m) = self.mailbox.message_mut(id) else { return };
-        m.read = true;
+        let ids: Vec<Id> = old.iter().map(|m| m.id).collect();
+        for id in &ids {
+            if let Ok(m) = self.mailbox.message_mut(*id) {
+                m.read = true;
+            }
+            if self.kept_unread.contains(id) {
+                Arc::make_mut(&mut self.kept_unread).remove(id);
+            }
+        }
         self.dirty = true;
         if !light {
             // A new revision whatever the command's own comparison does after (an Undo or Redo
@@ -3274,39 +3302,60 @@ impl Session {
             self.rev += 1;
             return;
         }
-        self.hold([&old]);
+        self.hold(&old);
         let rev_before = self.rev;
         self.rev += 1;
         if carried {
-            self.keep_through_read_marks(&[id], rev_before, counts_before, true);
+            self.keep_through_read_marks(&ids, rev_before, counts_before, true);
         }
         self.keep_thread_index(rev_before);
     }
 
-    /// Message `id`, waiting since `wait` ([`Session::waiting_read`]), is to be marked read now
+    /// Texts came from a server outside a command: the messages read with the one open now that
+    /// they are here ([`crate::cmd::read_along::arrived`]) are marked so.
+    pub(crate) fn read_what_arrived(&mut self) {
+        let read = crate::cmd::read_along::arrived(self);
+        self.mark_opened_read(&read, true, None);
+    }
+
+    /// The messages opened in windows of their own that wait for texts from a server, to mark read
+    /// the earlier messages they carry: until [`Session::own_window_closed`].
+    pub fn reads_in_own_windows(&self) -> Vec<Id> {
+        self.read_along.iter().filter(|w| w.window).map(|w| w.shown).collect()
+    }
+
+    /// The window of its own that showed message `id` is closed: only the reading pane may show it
+    /// now, and what it waits for ([`Session::reads_in_own_windows`]) is marked read only if it does.
+    pub fn own_window_closed(&mut self, id: Id) {
+        self.read_along.iter_mut().filter(|w| w.shown == id).for_each(|w| w.window = false);
+    }
+
+    /// Messages `ids`, waiting since `wait` ([`Session::waiting_read`]), are to be marked read now
     /// that File › Options' seconds are up (`mail.markShownRead`). When a step's command started
     /// that wait (the message a removal went to, #2004), and that step is still the last one
     /// done (nothing done or undone since, as for [`Session::undo_send_latest`]), the step holds
     /// the message read, as [`Session::run`] has it hold a mark made at once: its Undo leaves
     /// the message read, one the step moved too included.
-    pub(crate) fn read_into_step(&mut self, id: Id, wait: u64) {
+    pub(crate) fn read_into_step(&mut self, ids: &[Id], wait: u64) {
         if self.read_wait_step != Some((wait, self.steps_moved)) {
             return;
         }
-        let Some(was) = self.history.last().and_then(|step| step.mailbox.messages.get(&id)).filter(|m| !m.read) else { return };
-        let mut read = Message::clone(was);
-        read.read = true;
-        let read = Arc::new(read);
-        // What it keeps on disk (its header block, from before its lines were lifted) may be named
-        // by the copy it replaces alone: kept from the sweep before that copy is let go of, as
-        // [`Session::revise_step_messages`] keeps what it puts in a step.
-        self.hold([&read]);
-        let Some(step) = self.history.last_mut() else { return };
-        step.mailbox.messages.insert(id, read);
-        // And read as the step left it, where that is noted (the message of a Microsoft, Exchange
-        // or JMAP account): the mark is then no change of the step's, as one made at once isn't.
-        if let Some(after) = step.touched.message_mut(id) {
-            Arc::make_mut(after).read = true;
+        for id in ids.iter().copied() {
+            let Some(was) = self.history.last().and_then(|step| step.mailbox.messages.get(&id)).filter(|m| !m.read) else { continue };
+            let mut read = Message::clone(was);
+            read.read = true;
+            let read = Arc::new(read);
+            // What it keeps on disk (its header block, from before its lines were lifted) may be named
+            // by the copy it replaces alone: kept from the sweep before that copy is let go of, as
+            // [`Session::revise_step_messages`] keeps what it puts in a step.
+            self.hold([&read]);
+            let Some(step) = self.history.last_mut() else { continue };
+            step.mailbox.messages.insert(id, read);
+            // And read as the step left it, where that is noted (the message of a Microsoft, Exchange
+            // or JMAP account): the mark is then no change of the step's, as one made at once isn't.
+            if let Some(after) = step.touched.message_mut(id) {
+                Arc::make_mut(after).read = true;
+            }
         }
     }
 
@@ -5715,6 +5764,8 @@ impl Session {
         self.saved_whole.clear();
         self.kept_for_now.clear();
         self.rules_unread.clear();
+        self.kept_unread = Arc::default();
+        self.read_along.clear();
         if let Ok(lost) = self.lost_originals.get_mut() {
             lost.clear();
         }
@@ -6886,6 +6937,7 @@ impl Session {
         let (path, dirty) = (self.path.clone(), self.dirty);
         let dav_outer = std::mem::take(&mut self.dav_aside);
         let waiting_read = self.waiting_read;
+        let (read_along, kept_unread) = (self.read_along.clone(), self.kept_unread.clone());
         // A wait whose mark goes into the last step done ([`Session::read_into_step`]), while it does.
         let wait_step = self.read_wait_step.filter(|(_, at)| *at == self.steps_moved);
         let list_before = self.list_of();
@@ -6943,7 +6995,12 @@ impl Session {
         let ends_steps = std::mem::take(&mut self.ends_steps);
         // The message a selection opened is marked read now that the command is done; one that
         // failed marks nothing.
-        let opened = self.opened.take().filter(|_| result.is_ok());
+        let mut opened = std::mem::take(&mut self.opened);
+        if result.is_ok() {
+            opened.extend(crate::cmd::read_along::arrived(self));
+        } else {
+            opened.clear();
+        }
         let shown = self.shown.take().filter(|_| result.is_ok());
         // A step that selected it (the message a removal goes to, #2004) holds neither the mark
         // nor the header lines lifted: as after a click, its Undo leaves them (only the mark, of
@@ -6954,8 +7011,8 @@ impl Session {
         } else {
             Vec::new()
         };
-        if let Some(opened) = opened {
-            self.mark_opened_read(opened, light, if light { counts_before.clone() } else { None });
+        if !opened.is_empty() {
+            self.mark_opened_read(&opened, light, if light { counts_before.clone() } else { None });
         }
         // (One first looked at here is looked at again if a refusal below puts back the mailbox.)
         let lifting = shown.filter(|id| !self.lifted.contains(id));
@@ -7139,6 +7196,7 @@ impl Session {
                 // did to the wait goes with the selection it made (an Undo refused after it ran
                 // had ended it, the message a removal went to had started one, #2004).
                 self.waiting_read = waiting_read;
+                (self.read_along, self.kept_unread) = (read_along, kept_unread);
                 if let Some((history, redo, step)) = stacks {
                     self.put_back_step(id == "edit.redo", history, redo, step);
                     // That step is the last one done again, though the count moved on with the

@@ -303,19 +303,31 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
 /// of its own, #1734): with the pane off, selecting reads nothing.
 /// When File › Options waits some seconds first (#1757), a message in the reading pane is not
 /// marked now but waits ([`Session::read_waiting`]) for the host to run `mail.markShownRead`;
-/// one opened in a window of its own is marked at once.
+/// one opened in a window of its own is marked at once. In conversation view the earlier messages it
+/// carries under its text are read with it ([`super::read_along`]).
 pub(crate) fn mark_opened(s: &mut Session, open: bool) {
     // Shown, read or not: its header lines are looked at once the command is done (#1751).
     // (A collapsed group's row stands for no message, and shows and opens none, #929.)
     let folded = s.on_collapsed_group();
     let shown = s.sel.messages.len() == 1 && !folded && (open || s.view.reading_pane != crate::session::Pane::Off);
     s.shown = s.sel.focus().filter(|_| shown);
-    s.opened = None;
+    s.opened.clear();
     s.waiting_read = None;
-    let Some(unread) = shown_unread(s, open) else { return };
+    // (Selected again, or opened in a window of its own by a double click, the message just read
+    // waits for texts to come as it did; one in a window of its own does whatever is selected.)
+    let now_shown = s.shown;
+    s.read_along.retain(|w| w.window || now_shown == Some(w.shown));
+    let Some(unread) = shown_unread(s, open) else {
+        s.read_along.iter_mut().filter(|w| now_shown == Some(w.shown)).for_each(|w| w.window |= open);
+        return;
+    };
     if open || s.prefs.read_delay == 0 {
-        s.opened = Some(unread);
+        // (Shown in a window of its own already, it is there still.)
+        let window = open || s.read_along.iter().any(|w| w.window && w.shown == unread);
+        s.read_along.retain(|w| w.shown != unread);
+        s.opened = super::read_along::read_now(s, unread, window);
     } else {
+        s.read_along.retain(|w| w.window || w.shown != unread);
         wait_to_read(s, unread);
     }
 }
@@ -327,7 +339,8 @@ pub(crate) fn mark_opened(s: &mut Session, open: bool) {
 /// too, for the window to run `mail.markShownRead` once the pane shows it.
 pub(crate) fn mark_when_shown(s: &mut Session) {
     mark_opened(s, false);
-    if let Some(unread) = s.opened.take() {
+    if let Some(unread) = std::mem::take(&mut s.opened).first().copied() {
+        s.read_along.retain(|w| w.window || w.shown != unread);
         wait_to_read(s, unread);
     }
 }
@@ -356,13 +369,14 @@ fn shown_unread(s: &Session, open: bool) -> Option<Id> {
 fn mark_shown_read(s: &mut Session, _: &Value) -> CmdResult {
     let Some((waiting, wait)) = s.waiting_read.take() else { return done() };
     let in_mail = s.view.module == crate::session::Module::Mail;
-    let marked = shown_unread(s, false).filter(|id| in_mail && *id == waiting);
+    let marked = match shown_unread(s, false).filter(|id| in_mail && *id == waiting) {
+        Some(id) => super::read_along::read_now(s, id, false),
+        None => Vec::new(),
+    };
     // (The message a removal went to: no part of its step, as when marked at once, #2004.)
-    if let Some(id) = marked {
-        s.read_into_step(id, wait);
-    }
+    s.read_into_step(&marked, wait);
     s.opened = marked;
-    Ok(json!({"marked": marked.is_some()}))
+    Ok(json!({"marked": !s.opened.is_empty()}))
 }
 
 fn select_all(s: &mut Session, _: &Value) -> CmdResult {
@@ -1061,8 +1075,10 @@ fn toggle_read(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// A message marked unread on purpose stays unread: it no longer waits to be marked read when
-/// its seconds in the reading pane are up (#1757).
+/// its seconds in the reading pane are up (#1757), nor is it read with a reply that carries it.
 fn keep_unread(s: &mut Session, ids: &[Id]) {
+    std::sync::Arc::make_mut(&mut s.kept_unread).extend(ids);
+    s.read_along.retain(|w| !ids.contains(&w.shown));
     if s.waiting_read.is_some_and(|(id, _)| ids.contains(&id)) {
         s.waiting_read = None;
     }

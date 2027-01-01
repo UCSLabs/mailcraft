@@ -254,6 +254,9 @@ mod range_select_tests;
 pub mod react;
 #[cfg(test)]
 mod react_tests;
+pub(crate) mod read_along;
+#[cfg(test)]
+mod read_along_tests;
 #[cfg(test)]
 mod read_receipt_tests;
 #[cfg(test)]

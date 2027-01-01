@@ -259,10 +259,11 @@ pub fn still_to_fetch(s: &Session, ids: &[Id], tried: &[Id]) -> Vec<Id> {
 }
 
 /// Take in messages fetched whole, as their account's kind is taken in (a JMAP account's are held
-/// to sizes first).
+/// to sizes first). An earlier message the one open quotes is read with it once both are here
+/// ([`crate::cmd::read_along`]).
 pub fn apply_fetch(s: &mut Session, result: GraphFetchResult) -> Result<Value, crate::CmdError> {
     let kind = s.mailbox.account(result.account).map(|a| a.kind);
-    if kind == Some(AccountKind::Jmap) {
+    let taken = if kind == Some(AccountKind::Jmap) {
         jmap_mail::apply_jmap_fetch(s, result)
     } else if kind == Some(AccountKind::Exchange) {
         ews_mail::apply_ews_fetch(s, result)
@@ -270,7 +271,9 @@ pub fn apply_fetch(s: &mut Session, result: GraphFetchResult) -> Result<Value, c
         imap_fetch::apply_imap_fetch(s, result)
     } else {
         graph_mail::apply_graph_fetch(s, result)
-    }
+    };
+    s.read_what_arrived();
+    taken
 }
 
 /// What a fetch of messages for the owner brought of each of them: those it answered for (whole,

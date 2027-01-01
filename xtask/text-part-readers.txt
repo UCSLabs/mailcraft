@@ -35,6 +35,7 @@ crates/engine/src/import_pst/item.rs 2  # import: hashing a copy, an empty body
 crates/engine/src/cmd/account.rs 2  # bytes in memory; the note an Encrypted Sent copy is given as its text (#30 part 7)
 crates/engine/src/cmd/file.rs 1  # bytes in memory
 crates/engine/src/cmd/offline.rs 1  # bytes in memory
+crates/engine/src/cmd/read_along.rs 1  # its size, before it is read
 crates/engine/src/digital_signature.rs 6  # PGP armour and empty-body tests of a signed message; the text part shown compared with the one that was signed (GHSA-fq73-px8r-vrp4)
 crates/engine/src/decrypt.rs 7  # an Encrypted message told and opened from its stored parts: the empty text part of S/MIME, the PGP armour of an inline block and the text around it, the opened body kept in memory and counted
 crates/engine/src/cmd/graph_down.rs 11  # a character that couldn't be read (repair); the state of a draft's body as its server has it; inline tests
