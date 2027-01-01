@@ -56,6 +56,36 @@ fn use_trees_are_followed_branch_by_branch() {
     assert_eq!(taken("cmd/mail.rs", "use super::graph_up::*;"), ["cmd::graph_up::*"]);
 }
 
+/// The five the review of #3722 found.
+#[test]
+fn a_module_is_known_by_whatever_name_it_was_brought_in() {
+    let walk = ["cmd::graph_up::walk"];
+    // By a name another `use` gave, whichever stands first.
+    assert_eq!(taken("cmd/mail.rs", "use crate::cmd as c;\nuse c::graph_up as up;\nfn f() { up::walk() }"), walk);
+    assert_eq!(taken("cmd/mail.rs", "use c::graph_up as up;\nuse crate::cmd as c;\nfn f() { up::walk() }"), walk);
+    // With all there is beside it; not one of the same name below the file's own module.
+    assert_eq!(taken("cmd/mail.rs", "use crate::cmd::*;\nfn f() { graph_up::walk() }"), ["cmd::*", "cmd::graph_up::walk"]);
+    assert_eq!(taken("cmd/mod.rs", "use crate::*;\nfn f() { graph_up::walk() }"), ["*", "cmd::graph_up::walk"]);
+    // One name for two modules, in two functions: each use counts for both, so none is missed.
+    let text = "fn f() { use crate::cmd::graph_up as up; up::walk() }\nfn g() { use crate::session as up; up::end() }";
+    assert_eq!(taken("cmd/mail.rs", text), ["cmd::graph_up::end", "cmd::graph_up::walk", "session::end", "session::walk"]);
+}
+
+#[test]
+fn what_only_tests_have_is_known_by_its_whole_condition_and_to_its_end() {
+    let only = |condition: &str| taken("cmd/mail.rs", &format!("#[cfg({condition})]\nfn f() {{ crate::cmd::graph_up::walk() }}")).is_empty();
+    for condition in
+        ["test", "all(unix, test)", "all(test, unix)", "all(unix, any(test, feature = \"test-support\"))", "any(feature = \"test-support\", test)"]
+    {
+        assert!(only(condition), "{condition}");
+    }
+    for condition in ["unix", "not(test)", "any(unix, test)", "all(unix, not(any(windows, test, unix)))", "feature = \"test-support\""] {
+        assert!(!only(condition), "{condition}");
+    }
+    let text = "fn f() {\n    #[cfg(test)]\n    let _ = if on { 0 } else { crate::cmd::graph_up::walk() };\n    crate::session::end()\n}";
+    assert_eq!(taken("cmd/mail.rs", text), ["session::end"]);
+}
+
 #[test]
 fn comments_strings_and_tests_take_nothing() {
     for text in [
