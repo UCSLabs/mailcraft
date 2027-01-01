@@ -170,7 +170,7 @@ fn the_main_window_and_a_calendar_go_to_days_of_their_own() {
 
 /// Whether the weeks in view are a month the wheel went on from is each window's own.
 #[test]
-fn weeks_picked_in_a_window_leave_the_main_windows_month() {
+fn the_month_in_a_window_leaves_the_main_windows_weeks_alone() {
     let mut h = window();
     run(&mut h, "view.calendar", json!({}));
     run(&mut h, "view.month", json!({"weeks": 5, "start": "2026-11-22"}));
@@ -179,6 +179,7 @@ fn weeks_picked_in_a_window_leave_the_main_windows_month() {
     run_in(&mut h, w, "view.month").unwrap();
     assert!(h.state().session.view.weeks_of_month);
     assert_eq!(h.state().session.view.weeks, 5);
+    assert!(!h.state_mut().windows.module(w).unwrap().view.weeks_of_month);
 }
 
 #[test]
