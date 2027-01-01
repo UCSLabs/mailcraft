@@ -64,6 +64,8 @@ struct Pass {
     raised: usize,
     /// The windows of the system made in it.
     made: usize,
+    /// How many times the taskbar was asked to have the owner come to a question.
+    attention: usize,
     /// The window asked to come forward last, in the order the backend carries it out (eframe goes
     /// through `viewport_output` as it is).
     front: Option<ViewportId>,
@@ -130,10 +132,12 @@ impl Host {
             app.ui(ui);
         });
         out.textures_delta.clear();
-        let focus = |c: &&ViewportCommand| matches!(c, ViewportCommand::Focus);
-        let raised = out.viewport_output.get(&ViewportId::ROOT).map_or(0, |o| o.commands.iter().filter(focus).count());
+        let focus: fn(&&ViewportCommand) -> bool = |c| matches!(c, ViewportCommand::Focus);
+        let count =
+            |of: fn(&&ViewportCommand) -> bool| out.viewport_output.get(&ViewportId::ROOT).map_or(0, |o| o.commands.iter().filter(of).count());
+        let (raised, attention) = (count(focus), count(|c| matches!(c, ViewportCommand::RequestUserAttention(egui::UserAttentionType::Critical))));
         let front = out.viewport_output.iter().rfind(|(_, o)| o.commands.iter().any(|c| focus(&c))).map(|(id, _)| *id);
-        Pass { raised, made: self.made.borrow().len() - made, front }
+        Pass { raised, made: self.made.borrow().len() - made, attention, front }
     }
 
     /// The main window's `logic` alone, as eframe runs it while nothing of MailCraft's is on
@@ -141,6 +145,11 @@ impl Host {
     /// frame that draws the question (`agent_gate::show`) doesn't run. The frames it asked for,
     /// each in ms from then.
     fn unseen(&mut self) -> Vec<f64> {
+        self.logic_alone().0
+    }
+
+    /// [`Host::unseen`], and how many times the main window was asked to come forward in it.
+    fn logic_alone(&mut self) -> (Vec<f64>, usize) {
         let mut input = egui::RawInput::default();
         let info = egui::ViewportInfo {
             native_pixels_per_point: Some(1.0),
@@ -152,15 +161,17 @@ impl Host {
         input.viewports.insert(ViewportId::ROOT, info);
         self.asked_for.lock().unwrap().clear();
         let app = &mut self.app;
-        let _ = self.ctx.run_logic(&input, |ctx| app.logic(ctx));
-        std::mem::take(&mut *self.asked_for.lock().unwrap())
+        let out = self.ctx.run_logic(&input, |ctx| app.logic(ctx));
+        let asked = out.viewport_commands.get(&ViewportId::ROOT).map_or(0, |c| c.iter().filter(|c| matches!(c, ViewportCommand::Focus)).count());
+        (std::mem::take(&mut *self.asked_for.lock().unwrap()), asked)
     }
 
     /// `passes` passes: what they did in all.
     fn passes(&mut self, passes: usize) -> Pass {
         let all: Vec<Pass> = (0..passes).map(|_| self.pass()).collect();
         let front = all.iter().rev().find_map(|p| p.front);
-        Pass { raised: all.iter().map(|p| p.raised).sum(), made: all.iter().map(|p| p.made).sum(), front }
+        let sum = |of: fn(&Pass) -> usize| all.iter().map(of).sum::<usize>();
+        Pass { raised: sum(|p| p.raised), made: sum(|p| p.made), attention: sum(|p| p.attention), front }
     }
 
     /// The agent asks for `command` with `params` (allowed nothing in advance), as the MCP bridge
@@ -530,7 +541,8 @@ fn the_main_window_is_asked_forward_once_it_is_back_on_screen() {
 /// A request the window takes in 55 seconds or more after it was made (a window busy that long):
 /// its question has run out by then ([`crate::agent_gate::LAST_MS`]), and the agent is told so at
 /// once. The main window isn't asked forward for it: it would take the keyboard with no question
-/// on it, and keys meant for where the owner was would go to its own shortcuts.
+/// on it, and keys meant for where the owner was would go to its own shortcuts. Nor does the
+/// taskbar ask for the owner, as it does for a question that is up.
 #[test]
 fn a_request_taken_in_too_late_brings_nothing_forward() {
     let mut h = host();
@@ -538,8 +550,12 @@ fn a_request_taken_in_too_late_brings_nothing_forward() {
     h.agent_before("mail.deletePermanently", json!({"ids": [message]}), LAST_MS + 1_000.0);
     let pass = h.pass();
     let answer = h.answered().unwrap_or_default();
-    assert!(answer["error"].as_str().unwrap_or_default().contains("in time"), "it has run out: {answer}");
-    assert_eq!((pass.raised, h.app.asking.len()), (0, 0), "nothing is asked forward, and no question is up");
+    assert_eq!(answer["reason"], "ownerSilent", "it has run out: {answer}");
+    assert_eq!((pass.raised, pass.attention, h.app.asking.len()), (0, 0, 0), "nothing is asked forward, and no question is up");
+
+    h.agent("mail.deletePermanently", json!({"ids": [message]}));
+    let pass = h.passes(3);
+    assert_eq!((pass.raised, pass.attention, h.app.asking.len()), (1, 1, 1), "one taken in at once is up, and asks for the owner");
 }
 
 /// The main window is minimized, and no window of its own is on screen: eframe runs its `logic`
@@ -556,13 +572,35 @@ fn a_question_runs_out_while_the_main_window_isnt_drawn() {
     h.agent_before("mail.deletePermanently", json!({"ids": [message]}), LAST_MS + 1_000.0);
     h.unseen();
     let answer = h.answered().unwrap_or_default();
-    assert!(answer["error"].as_str().unwrap_or_default().contains("in time"), "taken in too late, it has run out: {answer}");
+    assert_eq!(answer["reason"], "ownerSilent", "taken in too late, it has run out: {answer}");
     assert!(h.app.asking.is_empty());
 
     h.agent("mail.deletePermanently", json!({"ids": [message]}));
     let asked = h.unseen();
     assert_eq!(h.app.asking.len(), 1, "asked now, it waits for the owner: {:?}", h.answered());
     assert!(asked.iter().any(|ms| (ms - WAIT_MS).abs() < 1e-3), "a frame is asked for when it runs out, 50 seconds on: {asked:?}");
+}
+
+/// Another program's window covers all of the main window, and no window of its own is on screen:
+/// eframe runs its `logic` alone (macOS and X11 tell it so). The main window is asked to come
+/// forward from there, once for each question, and for one that came up while it was minimized once
+/// it is only covered. Drawn, it is asked as it is for any question.
+#[test]
+fn a_covered_main_window_comes_forward_for_each_question() {
+    let mut h = host();
+    let message = h.received();
+    h.minimized = true;
+    h.agent("mail.deletePermanently", json!({"ids": [message]}));
+    assert_eq!((h.logic_alone().1, h.app.asking.len()), (0, 1), "minimized, it would stay where it is");
+    h.minimized = false;
+    assert_eq!(h.logic_alone().1, 1, "covered, it is asked to come forward");
+    h.agent("mail.deletePermanently", json!({"ids": [message]}));
+    assert_eq!((h.logic_alone().1, h.logic_alone().1, h.app.asking.len()), (0, 0, 2), "once, and not for a question that waits");
+
+    answer(&mut h.app, false);
+    assert_eq!((h.logic_alone().1, h.logic_alone().1), (1, 0), "once for the next question");
+    assert_eq!(h.passes(3).raised, 1, "and when it is drawn");
+    assert_eq!(h.logic_alone().1, 0, "covered again after that, it stays where the owner put it");
 }
 
 /// A new meeting's window is told to send, and isn't made yet: the main window is minimized. Until

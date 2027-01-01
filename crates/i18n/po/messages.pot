@@ -144,6 +144,11 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/snooze.rs
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
 msgstr ""
@@ -533,7 +538,12 @@ msgid "A calendar link was left alone: close the open dialog, then open the link
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/cmd/dav_answers.rs
+msgid "A calendar server sends your answer without a note. Nothing was sent: answer without one, and write to the organizer instead."
+msgstr ""
+
+#. interface, what a command says
+#: crates/engine/src/cmd/remote.rs crates/ui-egui/src/dialogs.rs
 msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
 msgstr ""
 
@@ -1026,14 +1036,24 @@ msgstr ""
 msgid "Accent colour as hex"
 msgstr ""
 
-#. android, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/ribbon.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
 msgid "Accept"
 msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 msgid "Accept Proposal"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Accept this meeting tentatively?"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Accept this meeting?"
 msgstr ""
 
 #. android, interface, name
@@ -1828,6 +1848,11 @@ msgstr ""
 msgid "An agent wants to {what}."
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+msgid "An answer to this meeting is still on its way to the calendar server. Let Send/Receive finish, then answer again."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "An application ID and a tenant are letters, digits, dots and dashes"
@@ -1943,6 +1968,11 @@ msgid "Another time can be proposed for a meeting that the account's server keep
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+msgid "Another time can't be proposed through a calendar server: write to the organizer instead."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 msgid "Another time is proposed with a tentative answer or with a decline."
 msgstr ""
@@ -1965,6 +1995,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 msgid "Answer the invitation in your calendar. The organizer can't be written to from this account."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "Answer the invitation. You are asked first: the calendar server tells the organizer."
 msgstr ""
 
 #. interface
@@ -2193,7 +2228,7 @@ msgid "Aqua"
 msgstr ""
 
 #. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/engine/src/cmd/mail.rs crates/model/src/mailbox.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Reply.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/engine/src/cmd/mail.rs crates/model/src/mailbox.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs
 msgid "Archive"
 msgstr ""
 
@@ -4492,6 +4527,11 @@ msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr ""
 
@@ -4832,8 +4872,8 @@ msgstr ""
 msgid "December"
 msgstr ""
 
-#. android, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/ribbon.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
 msgid "Decline"
 msgstr ""
 
@@ -4850,6 +4890,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "Decline the Others and Tell Their Organizers"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Decline this meeting?"
 msgstr ""
 
 #. interface
@@ -4915,7 +4960,7 @@ msgid "Delayed until {when}"
 msgstr ""
 
 #. android, command label, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Reply.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 msgid "Delete"
 msgstr ""
 
@@ -8378,6 +8423,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "It is deleted on the server of {address} too."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "It is for the entire series."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "It is for the series, but not for the days of it that were changed on their own: they are answered separately."
 msgstr ""
 
 #. interface
@@ -12159,7 +12214,7 @@ msgid "Nothing was done: what the agent asked about changed after you were asked
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/send_later.rs
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr ""
 
@@ -12426,6 +12481,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+msgid "One day of a series on a calendar server can be answered from here only when that day was changed on its own. Answer the whole series, or that day on the server."
 msgstr ""
 
 #. what a command says
@@ -17953,7 +18013,7 @@ msgid "Tenant"
 msgstr ""
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/model/src/calendar.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/model/src/calendar.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/ribbon.rs
 msgid "Tentative"
 msgstr ""
 
@@ -18579,8 +18639,28 @@ msgid "The calendar server doesn't say which version of this appointment it has,
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+msgid "The calendar server doesn't send your answer to the organizer of this meeting, so it can't be answered from the calendar: answer it on the server."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+msgid "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+msgid "The calendar server has this answer already, so nothing was sent."
+msgstr ""
+
+#. interface, what a command says
+#: crates/engine/src/cmd/dav_answers.rs crates/ui-egui/src/dav_answers.rs
+msgid "The calendar server has your answer to \"{title}\", but says that it couldn't tell the organizer. Write to the organizer yourself."
 msgstr ""
 
 #. interface
@@ -18591,6 +18671,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 msgid "The calendar server kept its own \"{title}\": it was changed or deleted there, or can't be changed from here. Your version is in the calendar \"{calendar}\" on this computer."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+msgid "The calendar server may not have your answer to \"{title}\": its settings were changed before that was known. Look at the meeting there and answer it if you need to."
 msgstr ""
 
 #. interface
@@ -18616,6 +18701,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+msgid "The calendar server tells the organizer your answer by itself. Nothing was changed or sent. Say that this is meant with \"send\": true."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+msgid "The calendar server's document of this meeting doesn't say plainly which answer is yours, so it can't be answered from here: answer it on the server."
 msgstr ""
 
 #. interface
@@ -20015,6 +20110,11 @@ msgstr ""
 msgid "The server lists no other address."
 msgstr ""
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
@@ -21412,6 +21512,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 msgid "This meeting"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+msgid "This meeting hasn't been read whole from the calendar server yet. Let Send/Receive finish, then answer it."
 msgstr ""
 
 #. what a command says
@@ -23141,7 +23246,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
+msgid "Without a tick, these can only be read here. Meetings with other people can be answered here, but not changed yet: change them in your provider's own calendar."
 msgstr ""
 
 #. interface
@@ -23375,6 +23480,11 @@ msgstr ""
 msgid "You declined this meeting."
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+msgid "You deleted {title} and undid that, and the calendar server may have deleted it all the same. A copy is kept in the calendar {calendar} on this computer."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 msgid "You didn't agree to send the password to the server the search led to. Type the server's address."
@@ -23436,7 +23546,7 @@ msgid "You organize this meeting, so there is nobody to propose another time to.
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/dav_answers.rs
 msgid "You organize this meeting, so there is nobody to send an answer to."
 msgstr ""
 
@@ -23480,6 +23590,11 @@ msgstr ""
 msgid "Your Organisation"
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+msgid "Your address isn't among the people invited to this meeting, so it can't be answered from here."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 msgid "Your address's domain names mail servers of another domain: {hosts}. Your password goes there. Sign in only if that is your provider."
@@ -23488,6 +23603,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/organisation.rs
 msgid "Your addresses here: {addresses}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Your answer is saved on the calendar server, and the server tells the organizer."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+msgid "Your answer to \"{title}\" wasn't sent: the meeting or the calendar server's settings were changed before it could go. Look at the meeting and answer it again if you need to."
 msgstr ""
 
 #. interface
@@ -23543,6 +23668,21 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+msgid "Your earlier answer to \"{title}\" may have been sent, so the organizer may have it already. It was moved from the Outbox to Deleted Items. This can't be undone."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was moved to Deleted Items and won't be sent. This can't be undone."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+msgid "Your earlier answer to this meeting is being sent by mail right now. Let that finish, then answer again."
 msgstr ""
 
 #. interface
@@ -26186,7 +26326,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/dav_answers.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 msgid "the account is gone"
 msgstr ""
 
@@ -28872,6 +29012,13 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
+#: crates/ui-egui/src/dav_answers.rs
+msgid "{n} answer to a meeting may not have reached the calendar server yet: look at the meeting there afterwards."
+msgid_plural "{n} answers to meetings may not have reached the calendar server yet: look at the meetings there afterwards."
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 msgid "{n} appointment"
 msgid_plural "{n} appointments"
@@ -30044,6 +30191,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/signature_files.rs
 msgid "{reason} Using the account's usual signature instead."
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
 msgstr ""
 
 #. interface

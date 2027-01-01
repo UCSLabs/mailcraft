@@ -164,7 +164,7 @@ fn the_question_about_an_appointments_window_names_its_title_and_time() {
     // Times and texts that are junk: no panic, one line, and never too long to ask about.
     for (start, end) in [("0001-01-01", "0001-01-01"), ("9999-12-31T23:59", "0001-01-01"), ("9999-12-31", "9999-12-31T23:59:59+23:59")] {
         for whole in [true, false] {
-            let item = json!({"title": "\u{202e}\r\n\u{201d}x".repeat(10_000), "start": start, "end": end, "allDay": whole, "repeats": "\n".repeat(9_000) + &"y".repeat(9_000), "zone": "\u{202e}\n)z".repeat(9_000), "repeatsZone": "\u{202e}\n)z".repeat(9_000)});
+            let item = json!({"title": "\u{202e}\r\n\u{201d}x".repeat(10_000), "start": start, "end": end, "allDay": whole, "repeats": "\u{202e}\ny".repeat(9_000), "zone": "\u{202e}\n)z".repeat(9_000), "repeatsZone": "\u{202e}\n)z".repeat(9_000)});
             let what = said(item);
             assert!(!what.contains(|c: char| c.is_control() || c == '\u{202e}') && what.matches('\u{201d}').count() == 1, "{what}");
         }

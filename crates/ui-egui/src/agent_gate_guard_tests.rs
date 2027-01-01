@@ -338,6 +338,54 @@ fn the_question_asks_for_the_frames_that_start_and_end_its_second() {
     assert!(frames.iter().all(|at| *at < 1.1), "and none after it, with nothing pressed: {frames:?}");
 }
 
+/// The question comes up over Tasks while the owner types on: a Space, alone or in the frame of an
+/// Escape, doesn't tick off the task selected under it. Once the question is answered it does.
+#[test]
+fn keys_on_their_way_leave_the_tasks_under_the_question() {
+    let mut h = testing::window("view.tasks");
+    let task = h.state().session.mailbox.tasks.values().find(|t| !t.is_complete()).unwrap().id;
+    h.state_mut().execute("tasks.select", json!({"id": task})).unwrap();
+    h.run_steps(2);
+    let complete = |h: &Window| h.state().session.mailbox.task(task).unwrap().is_complete();
+    let message = received(&h);
+    let rx = agent(&mut h, "mail.deletePermanently", json!({"ids": [message]}));
+    for keys in [&[SPACE][..], &[ESCAPE, SPACE]] {
+        late_frame(&mut h, 1.0 / 60.0, keys);
+        assert_eq!((got(&h, &rx), complete(&h)), (Got::Nothing, false), "{keys:?}");
+    }
+    crate::agent_gate::answer(h.state_mut(), false);
+    h.run_steps(3);
+    act(&mut h, &[SPACE]);
+    assert!(complete(&h), "the list has its keys again");
+}
+
+/// The same over the Calendar with a time picked, where typing starts a new appointment: what was
+/// typed under the question isn't in the one begun after it.
+#[test]
+fn words_on_their_way_make_no_appointment_under_the_question() {
+    let mut h = testing::window("view.calendar");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    h.run_steps(2);
+    act(&mut h, &[Act::Key(Key::ArrowDown, Modifiers::NONE)]);
+    let made = |h: &Window| -> Vec<String> {
+        h.state().session.mailbox.events.values().filter(|e| e.title.contains("word")).map(|e| e.title.clone()).collect()
+    };
+    let word = |h: &mut Window| {
+        h.input_mut().events.push(Event::Text("word".into()));
+        h.run_steps(4);
+    };
+    let message = received(&h);
+    let rx = agent(&mut h, "mail.deletePermanently", json!({"ids": [message]}));
+    word(&mut h);
+    assert_eq!(got(&h, &rx), Got::Nothing);
+    crate::agent_gate::answer(h.state_mut(), false);
+    h.run_steps(3);
+    assert!(made(&h).is_empty(), "{:?}", made(&h));
+    word(&mut h);
+    act(&mut h, &[ENTER]);
+    assert_eq!(made(&h), ["word"]);
+}
+
 /// The main window gets the keyboard, or loses it, as the system tells egui.
 fn focused(h: &mut Window, focused: bool) {
     h.input_mut().focused = focused;

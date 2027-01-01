@@ -1742,6 +1742,12 @@ pub(crate) fn main_is_minimized(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().minimized) == Some(true)
 }
 
+/// The main window is on screen but other windows cover all of it, where the system says so (macOS
+/// and X11): eframe draws it then only while a window of MailCraft's is on screen.
+pub(crate) fn main_is_covered(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.viewport().occluded) == Some(true) && !main_is_minimized(ctx)
+}
+
 /// How often at most [`wake`] has the main window painted unseen, in milliseconds.
 const WAKE_EVERY: f64 = 500.0;
 

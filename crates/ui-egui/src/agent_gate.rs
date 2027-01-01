@@ -23,7 +23,7 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::mpsc::Sender;
 
 use egui::vec2;
-use mailcraft_engine::agent::{self, Class, Verdict};
+use mailcraft_engine::agent::{self, Class, Unanswered, Verdict};
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -41,8 +41,7 @@ pub const WAIT_MS: f64 = 50_000.0;
 /// [`LAST_MS`] (#2233). Questions wait one behind another only when they come from two or more
 /// connections (two agents, say): the control channel reads a connection's next request once the
 /// last one is answered. One that waited could come up with less time left than it is held
-/// ([`HOLD`]), or little more, and run out before the owner could answer it; with the bridge's
-/// `send_message`, the agent's message is then closed and nothing of it is kept.
+/// ([`HOLD`]), or little more, and run out before the owner could answer it.
 pub const LEAST_MS: f64 = 10_000.0;
 
 /// The latest a question runs out, from when its request was made ([`ControlRequest::made`]): five
@@ -50,7 +49,7 @@ pub const LEAST_MS: f64 = 10_000.0;
 /// ([`crate::control::ANSWER_WAIT`]), so that the agent has the owner's answer, or the no, and not
 /// a "timeout" with the question still up. The five seconds are for the frame that sends the no,
 /// which the window asks for when the first question runs out, whether it is drawn ([`show`]) or
-/// not ([`logic`]). Questions run out by the clock the control channel waits by
+/// not ([`tick`]). Questions run out by the clock the control channel waits by
 /// ([`crate::control::clock_ms`]), which setting the computer's time doesn't move.
 pub const LAST_MS: f64 = crate::control::ANSWER_WAIT.as_secs_f64() * 1000.0 - 5_000.0;
 
@@ -119,6 +118,8 @@ pub struct Asking {
     /// The main window, where it is drawn, was asked to come forward for it, while not minimized
     /// ([`hold`], #2233).
     raised: bool,
+    /// And while it was covered, when nothing was drawn ([`tick`]).
+    called: bool,
     /// The frame of the main window it was first drawn in ([`egui::Context::cumulative_frame_nr`]):
     /// it is on the screen from the next one.
     drawn_in: Option<u64>,
@@ -126,6 +127,13 @@ pub struct Asking {
     /// on the screen, and held until then: an Enter or Escape can come to it before it is drawn,
     /// in the frame after a click answered the one before (the question's layer is still on top).
     held_until: Option<f64>,
+}
+
+impl Asking {
+    /// The agent's answer.
+    pub(crate) fn answer(&self, v: Value) {
+        let _ = self.reply.send(v);
+    }
 }
 
 /// The owner's answer to an agent's question.
@@ -197,14 +205,20 @@ fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> O
 }
 
 fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, params: Value, allow: &[Class]) -> Outcome {
-    let params = as_the_window_has_it(app, id, params);
+    // (With its numbers as the command will read them: `MailApp::execute`.)
+    let params = as_the_window_has_it(app, id, mailcraft_engine::p::plain_numbers(params));
     if let Some(why) = overwrites(app, id, &params) {
         return err(why);
     }
     // A send warning is the owner's to answer, every time (#509).
     let (params, warnings) = crate::send_warnings::for_agent(app, id, params);
     match agent::check(&app.session, id, &params, allow) {
-        Verdict::Run if warnings.is_empty() => run(app, id, params, allow, None),
+        // A read of a message of which only the server's preview is here waits for it to be
+        // downloaded, and is answered then (`graph_fetch::agents`).
+        Verdict::Run if warnings.is_empty() => match crate::graph_fetch::agents::wait(app, &req.reply, id, &params, allow) {
+            Some(waits) => waits,
+            None => run(app, id, params, allow, None),
+        },
         Verdict::Run => {
             let what = agent::describe(&app.session, id, &params);
             if what.chars().count() > agent::MAX_QUESTION {
@@ -255,6 +269,7 @@ fn queue(
     let recipients = if id == "compose.send" { crate::send_warnings::snapshot(app, &params) } else { Value::Null };
     let saves = crate::windows::event_window_saves(app, id, &params);
     let up = app.asking.is_empty();
+    let (now, last) = (crate::control::clock_ms(), req.made + LAST_MS);
     app.asking.push_back(Asking {
         id: id.to_string(),
         recipients,
@@ -268,8 +283,8 @@ fn queue(
         what,
         allow: allow.to_vec(),
         reply: req.reply.clone(),
-        deadline: (crate::control::clock_ms() + WAIT_MS).min(req.made + LAST_MS),
-        last: req.made + LAST_MS,
+        deadline: (now + WAIT_MS).min(last),
+        last,
         up,
         opening: app.session.openings(),
         warnings,
@@ -277,10 +292,52 @@ fn queue(
         windows: crate::windows::seen(app),
         saves,
         raised: false,
+        called: false,
         drawn_in: None,
         held_until: None,
     });
+    // (Taken in so late that it has run out, it is never drawn: nothing for the owner to come to.)
+    if now < last {
+        attention(app);
+    }
     Outcome::Pending
+}
+
+/// A question came while the window is minimized or another program is in front: the taskbar
+/// says so until the owner comes to it, for the question is drawn only in the window.
+fn attention(app: &MailApp) {
+    let Some(ctx) = &app.ctx else { return };
+    let away = ctx.input(|i| {
+        let v = i.viewport();
+        v.minimized == Some(true) || v.focused == Some(false)
+    });
+    if away {
+        ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Critical));
+    }
+}
+
+/// From the main window's `logic`, once the control channel's requests are taken in: questions
+/// that ran out are a no ([`expire_unshown`]), and a frame is asked for when the first left runs
+/// out. eframe runs `logic` alone while nothing of MailCraft's is on screen (the main window
+/// minimized, in the tray or covered, and no window of its own), when [`show`] doesn't run: the
+/// agent is still to have the no before the control channel stops waiting ([`LAST_MS`]), and one
+/// connection's question is to be gone before that connection's next request comes (#2233). In
+/// a frame that draws the question, `logic` runs first, so a question that ran out is gone before
+/// [`keys`] could ask the main window forward for it. A main window that is covered is asked
+/// forward from here, once for each question: [`hold`] would ask only once it is drawn again.
+pub(crate) fn tick(app: &mut MailApp, ctx: &egui::Context) {
+    let now = crate::control::clock_ms();
+    if let Some(ends) = expire_unshown(app, now) {
+        ctx.request_repaint_after(std::time::Duration::try_from_secs_f64((ends - now) / 1000.0).unwrap_or_default());
+    }
+    // (`raised` is left to `hold`: a program hidden on macOS counts as covered too, and the system
+    // doesn't bring its windows forward.)
+    if crate::windows::main_is_covered(ctx)
+        && let Some(a) = app.asking.front_mut().filter(|a| !a.raised)
+        && !std::mem::replace(&mut a.called, true)
+    {
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+    }
 }
 
 /// `params` with what the window would lose (`unsaved`), as it has it now and never as the agent
@@ -379,7 +436,7 @@ fn changing_in_the_dialog(app: &MailApp) -> Option<mailcraft_model::Id> {
 /// command take away an appointment the owner is changing: in that form, or in a window unless
 /// the owner said yes to what the window would lose (`unsaved`).
 /// `only`: of a folder's messages and folders, the command takes none but these (the owner's yes, AU3-24).
-fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option<agent::bind::Only>) -> Outcome {
+pub(crate) fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option<agent::bind::Only>) -> Outcome {
     // Encrypt is turned off for a message only by the owner's own hand (#30 part 7): an agent's
     // command is refused here too, on whatever path it reached here (CodeRabbit on #1116).
     if let Some(e) = crate::encryption::refused_from_outside(app, id, &params) {
@@ -627,22 +684,8 @@ pub fn expire_unshown(app: &mut MailApp, now: f64) -> Option<f64> {
 /// Nobody answered the first question in time: the agent is told no.
 fn ran_out(app: &mut MailApp) {
     if let Some(a) = app.asking.pop_front() {
-        let _ = a.reply.send(json!({"ok": false, "error": format!("the owner didn't answer about `{}` in time: nothing was done", a.id)}));
-    }
-}
-
-/// From the main window's `logic`, once the control channel's requests are taken in: questions
-/// that ran out are a no ([`expire_unshown`]), and a frame is asked for when the first left runs
-/// out. eframe runs `logic` alone while nothing of MailCraft's is on screen (the main window
-/// minimized, in the tray or covered, and no window of its own), when [`show`] doesn't run: the
-/// agent is still to have the no before the control channel stops waiting ([`LAST_MS`]), and one
-/// connection's question is to be gone before that connection's next request comes (#2233). In
-/// a frame that draws the question, `logic` runs first, so a question that ran out is gone before
-/// [`keys`] could ask the main window forward for it.
-pub(crate) fn logic(app: &mut MailApp, ctx: &egui::Context) {
-    let now = crate::control::clock_ms();
-    if let Some(ends) = expire_unshown(app, now) {
-        ctx.request_repaint_after(std::time::Duration::try_from_secs_f64((ends - now) / 1000.0).unwrap_or_default());
+        let error = format!("the owner didn't answer about `{}` in time: nothing was done", a.id);
+        a.answer(json!({"ok": false, "error": error, "reason": Unanswered::OwnerSilent.as_str()}));
     }
 }
 
@@ -670,7 +713,8 @@ fn layer() -> egui::LayerId {
 /// answers, once the question was on the screen: not a key that was already held down when it
 /// came up, nor one pressed before it was drawn, nor one that may have come while the question is
 /// held ([`HOLD`], #2233). That one is still the question's, so nothing under the question gets it
-/// either, but it says nothing, and holds the question a second more, as any key does.
+/// either, but it says nothing, and holds the question a second more, as any key does. Nor does
+/// anything under it get another key while it is held.
 pub fn keys(app: &mut MailApp, ctx: &egui::Context) {
     if app.asking.is_empty() {
         return;
@@ -679,12 +723,25 @@ pub fn keys(app: &mut MailApp, ctx: &egui::Context) {
     let held = hold(app, ctx);
     // (Not a button of the question either: the next question's would be pressed with it.)
     let (enter, escape) = (crate::keys::take_enter_out(ctx, layer()), crate::keys::take_escape(ctx, layer()));
-    if (enter || escape) && !held {
+    let said_no = (enter || escape) && !held;
+    if said_no {
         answer(app, false);
-        // The frame's other keys were pressed with the question on screen: none reaches what is
-        // under it (Delete with the Escape that says no; #503).
-        ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { .. })));
     }
+    // The frame's other keys were pressed with the question on screen: none reaches what is under
+    // it (Delete with the Escape that says no; #503). While it is held no button of it takes one,
+    // and the lists and the calendar under it would (Space ticks a task off). In the frame that
+    // first draws it they are still for where the owner is typing.
+    if said_no || (held && ctx.memory(|m| m.top_modal_layer()) == Some(layer())) {
+        ctx.input_mut(|i| i.events.retain(|e| !typed(e)));
+    }
+}
+
+/// Whether `e` is from the keyboard. Cmd+C, X and V (and the keys that are the same elsewhere) come
+/// as a copy, cut or paste and not as a key (egui-winit, and `paste_keys` under Wayland), and text
+/// from an input method as its own event.
+fn typed(e: &egui::Event) -> bool {
+    use egui::Event::{Copy, Cut, Ime, Key, Paste, PasteImage, Text};
+    matches!(e, Key { .. } | Text(_) | Copy | Cut | Paste(_) | PasteImage(_) | Ime(_))
 }
 
 /// The question on screen asks for the main window to come forward, and is held ([`HOLD`]), as of
@@ -694,24 +751,13 @@ fn hold(app: &mut MailApp, ctx: &egui::Context) -> bool {
     // Read from what came in, before anything took it (a shortcut of the window under it, or the
     // Enter and Escape that [`keys`] takes). It came in at any time since the last frame began
     // (`since`), not only as this one began (`now`): a frame that waited on a busy window brings
-    // at once what was pressed meanwhile. Cmd+C, X and V (and the keys that are the same
-    // elsewhere) come as a copy, cut or paste and not as a key (egui-winit, and `paste_keys` under
-    // Wayland), and text from an input method as its own event.
+    // at once what was pressed meanwhile.
     let (now, since, gained, pressed) = ctx.input(|i| {
         let events = &i.raw.events;
         let gained = events.iter().any(|e| matches!(e, egui::Event::WindowFocused(true)));
-        let pressed = events.iter().any(|e| {
-            matches!(
-                e,
-                egui::Event::Key { pressed: true, .. }
-                    | egui::Event::Text(_)
-                    | egui::Event::PointerButton { pressed: true, .. }
-                    | egui::Event::Copy
-                    | egui::Event::Cut
-                    | egui::Event::Paste(_)
-                    | egui::Event::PasteImage(_)
-                    | egui::Event::Ime(_)
-            )
+        let pressed = events.iter().any(|e| match e {
+            egui::Event::Key { pressed, .. } | egui::Event::PointerButton { pressed, .. } => *pressed,
+            e => typed(e),
         });
         (i.time, i.time - f64::from(i.unstable_dt), gained, pressed)
     });
@@ -830,6 +876,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
 #[cfg(test)]
 #[path = "calendar_batch_guard_tests.rs"]
 mod calendar_batch_guard_tests;
+
+#[cfg(test)]
+#[path = "agent_gate_expiry_tests.rs"]
+mod expiry_tests;
 
 #[cfg(test)]
 mod tests {

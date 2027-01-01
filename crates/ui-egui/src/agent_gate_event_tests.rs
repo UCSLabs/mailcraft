@@ -563,6 +563,20 @@ fn another_window_can_change_while_the_question_is_up() {
     assert_eq!(starts(&w, "Planning"), ["2026-10-19T09:00:00"]);
 }
 
+/// The window is the one its number names, also written as `12.0`, which the command takes for 12:
+/// not the one in front.
+#[test]
+fn the_question_is_about_the_window_its_number_names_however_it_is_written() {
+    let mut w = testing::window("view.calendar");
+    let (id, other) = (planning(&mut w, json!({})), planning(&mut w, json!({"title": "Other"})));
+    let window = opened(&mut w, json!({"event": id}));
+    opened(&mut w, json!({"event": other}));
+    let (what, rx) = asked(&mut w, json!({"window": window as f64, "do": "save"}));
+    assert!(what.contains("\u{201c}Planning\u{201d}"), "{what}");
+    unasked(&mut w, "calendar.edit", json!({"id": id, "start": "2026-10-17T09:00", "end": "2026-10-17T10:00"}));
+    refused(&mut w, &rx);
+}
+
 #[test]
 fn an_agent_allowed_to_send_in_advance_isnt_asked() {
     let mut w = testing::window("view.calendar");
