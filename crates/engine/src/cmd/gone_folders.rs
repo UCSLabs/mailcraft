@@ -460,14 +460,14 @@ impl Part<'_> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn sha256(bytes: &[u8]) -> Option<[u8; 32]> {
+pub(crate) fn sha256(bytes: &[u8]) -> Option<[u8; 32]> {
     Some(crate::words::sha256(bytes))
 }
 
 // lean: the browser build keeps nothing outside memory, so this never decides there; a hash
 // there would need a dependency for it.
 #[cfg(target_arch = "wasm32")]
-fn sha256(_: &[u8]) -> Option<[u8; 32]> {
+pub(crate) fn sha256(_: &[u8]) -> Option<[u8; 32]> {
     None
 }
 
