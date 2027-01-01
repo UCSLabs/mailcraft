@@ -173,6 +173,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "Nie udało się zaszyfrować wiadomości „{subject}”, więc nie została wysłana: {why}. Pozostaje w Skrzynce nadawczej."
 
 #. what a command says
+#: crates/engine/src/cmd/snooze.rs
+#, fuzzy
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "Wiadomość „{subject}” jest w folderze Odłożono bez czasu powrotu: różne wiadomości mają ten sam Message-ID, więc MailCraft nie wie, która została odłożona. Przenieś ją z powrotem samodzielnie; potem możesz ją ponownie odłożyć."
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
@@ -206,7 +212,7 @@ msgstr "Wiadomość „{subject}” mogła zostać wysłana: sprawdź folder Ele
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "Wiadomość „{subject}” pozostaje w folderze Odłożone: serwer nie chciał jej przenieść z powrotem, więc nie jest już odłożona."
+msgstr "Wiadomość „{subject}” pozostaje w folderze Odłożono: serwer nie chciał jej przenieść z powrotem, więc nie jest już odłożona."
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -28461,6 +28467,12 @@ msgstr "Zamknięto pytanie o Twój PIN lub hasło."
 #, fuzzy
 msgid "You declined this meeting."
 msgstr "Odrzucono to spotkanie."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "You deleted {title} and undid that, and the calendar server may have deleted it all the same. A copy is kept in the calendar {calendar} on this computer."
+msgstr "Usunięcie {title} zostało cofnięte, ale serwer kalendarza mógł mimo to usunąć ten termin. Kopia pozostaje w kalendarzu {calendar} na tym komputerze."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

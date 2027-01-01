@@ -176,6 +176,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "Viestiä ”{subject}” ei voitu salata, joten sitä ei lähetetty: {why}. Se odottaa Lähtevät-kansiossa."
 
 #. what a command says
+#: crates/engine/src/cmd/snooze.rs
+#, fuzzy
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "Viesti ”{subject}” on Torkutettu-kansiossa ilman paluuaikaa: eri viesteillä on sama Message-ID-tunnus, joten MailCraft ei voi tietää, minkä niistä torkutit. Siirrä se itse takaisin; sen jälkeen voit torkuttaa sen uudelleen."
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
@@ -209,7 +215,7 @@ msgstr "Viesti ”{subject}” on ehkä lähetetty: katso Lähetetyt-kansiosta. 
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "Viesti ”{subject}” jää Torkutetut-kansioon: palvelin ei siirtänyt sitä takaisin, joten se ei ole enää torkutettu."
+msgstr "Viesti ”{subject}” jää Torkutettu-kansioon: palvelin ei siirtänyt sitä takaisin, joten se ei ole enää torkutettu."
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -28394,6 +28400,12 @@ msgstr "Suljit PIN-koodin tai tunnuslauseen kyselyn."
 #, fuzzy
 msgid "You declined this meeting."
 msgstr "Hylkäsit tämän kokouksen."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "You deleted {title} and undid that, and the calendar server may have deleted it all the same. A copy is kept in the calendar {calendar} on this computer."
+msgstr "Poistit kohteen {title} ja kumosit poiston, mutta kalenteripalvelin on silti voinut poistaa sen. Kopio säilytetään tämän tietokoneen kalenterissa {calendar}."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

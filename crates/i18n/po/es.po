@@ -173,6 +173,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "'{subject}' no se pudo cifrar, así que no se envió: {why}. Se queda en la Bandeja de salida."
 
 #. what a command says
+#: crates/engine/src/cmd/snooze.rs
+#, fuzzy
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "«{subject}» está en la carpeta Pospuestos sin hora de regreso: hay mensajes distintos con su Message-ID, así que MailCraft no puede saber cuál pospuso. Devuélvalo a su sitio usted mismo; después podrá volver a posponerlo."
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
@@ -28364,6 +28370,12 @@ msgstr "Cerró la pregunta de su PIN o frase de contraseña."
 #, fuzzy
 msgid "You declined this meeting."
 msgstr "Ha rechazado esta reunión."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "You deleted {title} and undid that, and the calendar server may have deleted it all the same. A copy is kept in the calendar {calendar} on this computer."
+msgstr "Eliminó {title} y lo deshizo, pero es posible que el servidor de calendario lo haya eliminado de todos modos. Se conserva una copia en el calendario {calendar} de este equipo."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

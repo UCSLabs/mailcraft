@@ -173,6 +173,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "'{subject}' kon niet worden versleuteld en is daarom niet verzonden: {why}. Het wordt vastgehouden in Postvak UIT."
 
 #. what a command says
+#: crates/engine/src/cmd/snooze.rs
+#, fuzzy
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "'{subject}' staat zonder terugkeertijd in de map Uitgesteld: verschillende berichten hebben dezelfde Message-ID, dus MailCraft kan niet zien welk bericht u hebt uitgesteld. Zet het zelf terug; daarna kunt u het opnieuw uitstellen."
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
@@ -27750,6 +27756,12 @@ msgstr "U hebt de vraag naar uw pincode of wachtwoordzin gesloten."
 #, fuzzy
 msgid "You declined this meeting."
 msgstr "U hebt deze vergadering geweigerd."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "You deleted {title} and undid that, and the calendar server may have deleted it all the same. A copy is kept in the calendar {calendar} on this computer."
+msgstr "U hebt {title} verwijderd en dat ongedaan gemaakt, maar de agendaserver heeft het misschien toch verwijderd. Een kopie wordt bewaard in de agenda {calendar} op deze computer."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

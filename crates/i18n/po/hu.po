@@ -176,6 +176,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "A(z) „{subject}” üzenetet nem sikerült titkosítani, ezért nem lett elküldve: {why}. Az üzenet a Postázandó üzenetek mappában marad."
 
 #. what a command says
+#: crates/engine/src/cmd/snooze.rs
+#, fuzzy
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "'{subject}' visszatérési idő nélkül van a Szundikáltak mappában: több különböző üzenetnek ugyanaz a Message-ID-je, ezért a MailCraft nem tudja, melyiket szundikáltatta. Helyezze vissza saját maga; utána újra szundikáltathatja."
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
@@ -209,7 +215,7 @@ msgstr "Lehet, hogy a(z) „{subject}” üzenet már elment. Ellenőrizze az El
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed."
-msgstr "'{subject}' marad a Snoozed mappában: a szerver nem mozgatja vissza, így már nem is szundikált."
+msgstr "'{subject}' marad a Szundikáltak mappában: a szerver nem mozgatja vissza, így már nem is szundikált."
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -28357,6 +28363,12 @@ msgstr "Bezárta a PIN-kódra vagy jelmondatra vonatkozó kérdést."
 #, fuzzy
 msgid "You declined this meeting."
 msgstr "Elutasította ezt az értekezletet."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "You deleted {title} and undid that, and the calendar server may have deleted it all the same. A copy is kept in the calendar {calendar} on this computer."
+msgstr "Törölte ezt: {title}, majd visszavonta a törlést, de a naptárkiszolgáló ennek ellenére törölhette. Egy másolat megmarad a(z) {calendar} naptárban ezen a számítógépen."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

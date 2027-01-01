@@ -173,6 +173,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "“{subject}”无法加密，因此未发送：{why}。它保留在发件箱中。"
 
 #. what a command says
+#: crates/engine/src/cmd/snooze.rs
+#, fuzzy
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "“{subject}”位于“已暂缓”文件夹中，但没有返回时间：不同的邮件具有相同的 Message-ID，因此 MailCraft 无法判断您暂缓的是哪一封。请自行将其移回；之后您可以重新暂缓。"
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
@@ -28322,6 +28328,12 @@ msgstr "您已关闭 PIN 或密码短语的询问。"
 #, fuzzy
 msgid "You declined this meeting."
 msgstr "您已拒绝此会议。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "You deleted {title} and undid that, and the calendar server may have deleted it all the same. A copy is kept in the calendar {calendar} on this computer."
+msgstr "您删除了 {title} 并撤销了删除，但日历服务器可能仍已将其删除。副本保留在此计算机上的日历 {calendar} 中。"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
