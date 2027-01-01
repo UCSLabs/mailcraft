@@ -479,21 +479,20 @@ mod toasts {
     }
 }
 
-/// The names of the sound files in `dirs` that macOS plays with a notification, by name, each once:
-/// at most [`MOST_SOUNDS`].
+/// The names of the sound files in `dirs` that macOS plays with a notification, by name, each once.
 #[cfg(any(target_os = "macos", test))]
 fn sound_files(dirs: &[std::path::PathBuf]) -> Vec<String> {
-    /// The most sounds offered, and the most names a folder is looked through for.
-    const MOST_SOUNDS: usize = 200;
+    /// The most names a folder is looked through for.
+    const MOST_NAMES: usize = 2000;
+    // (Not the hidden ones: a copy from another disk leaves a `._Gong.wav` with no sound in it.)
     let playable = |name: &String| {
-        let end = name.rsplit_once('.').map(|(stem, end)| (stem.is_empty(), end.to_ascii_lowercase()));
-        end.is_some_and(|(hidden, end)| !hidden && matches!(end.as_str(), "aiff" | "aif" | "wav" | "caf"))
+        let end = name.rsplit_once('.').map(|(_, end)| end.to_ascii_lowercase());
+        !name.starts_with('.') && matches!(end.as_deref(), Some("aiff" | "aif" | "wav" | "caf"))
     };
-    let files = dirs.iter().filter_map(|dir| std::fs::read_dir(dir).ok()).flat_map(|dir| dir.flatten().take(10 * MOST_SOUNDS));
+    let files = dirs.iter().filter_map(|dir| std::fs::read_dir(dir).ok()).flat_map(|dir| dir.flatten().take(MOST_NAMES));
     let files = files.filter(|f| f.path().is_file()).filter_map(|f| f.file_name().into_string().ok()).filter(playable);
     let mut names: Vec<String> = files.collect::<std::collections::BTreeSet<_>>().into_iter().collect();
     names.sort_by_cached_key(|n| n.to_lowercase());
-    names.truncate(MOST_SOUNDS);
     names
 }
 

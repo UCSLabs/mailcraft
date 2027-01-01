@@ -20,6 +20,7 @@ struct Recorder {
     refreshed: Arc<Mutex<usize>>,
     dropped: Arc<Mutex<Vec<u64>>>,
     sounds: Arc<Mutex<Vec<String>>>,
+    looked: Arc<Mutex<usize>>,
 }
 
 impl AlertHost for Recorder {
@@ -34,6 +35,7 @@ impl AlertHost for Recorder {
         std::mem::take(&mut *self.clicks.lock().unwrap())
     }
     fn sounds(&self) -> Vec<String> {
+        *self.looked.lock().unwrap() += 1;
         self.sounds.lock().unwrap().clone()
     }
     fn refresh(&self) {
@@ -443,7 +445,30 @@ fn new_mail_comes_with_the_sound_chosen_while_there_is_one() {
     assert_eq!(choose(&mut app, json!("Chime.aiff")).unwrap()["mailSound"], "Chime.aiff");
     show(&mut app, vec![Planned { kind: AlertKind::Reminder, title: "T".into(), body: "B".into(), opens: Opens::Reminders }]);
     assert_eq!(recorder.shown.lock().unwrap().last().unwrap().sound, "");
+    // Nothing to show, or nothing it is for: the folders aren't looked through.
+    let looked = *recorder.looked.lock().unwrap();
+    show(&mut app, Vec::new());
+    show(&mut app, vec![Planned { kind: AlertKind::Reminder, title: "T".into(), body: "B".into(), opens: Opens::Reminders }]);
+    assert_eq!(*recorder.looked.lock().unwrap(), looked);
     assert!(choose(&mut app, json!("")).is_ok());
+}
+
+#[test]
+fn the_sound_is_picked_in_options_also_while_only_rules_show_alerts() {
+    use egui_kittest::kittest::Queryable as _;
+    let (app, recorder, ..) = window();
+    let mut h = egui_kittest::Harness::new_ui_state(|ui, app: &mut MailApp| options(app, ui, &crate::theme::Tokens::light()), app);
+    h.run();
+    assert!(h.query_by_label("Sound for new mail").is_none(), "no choice, no control");
+    *recorder.sounds.lock().unwrap() = vec!["Chime.aiff".into(), "Chime.wav".into(), "Gong.wav".into()];
+    h.state_mut().ui.alert_new_mail = false;
+    h.run();
+    h.get_by_label("Sound for new mail").click();
+    h.run();
+    assert!(h.query_by_label("Chime.aiff").is_some() && h.query_by_label("Chime.wav").is_some(), "two of a name are told apart");
+    h.get_by_label("Gong").click();
+    h.run();
+    assert_eq!(h.state().ui.alert_mail_sound, "Gong.wav");
 }
 
 #[test]

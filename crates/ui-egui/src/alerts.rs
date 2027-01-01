@@ -431,7 +431,8 @@ fn show(app: &mut MailApp, planned: Vec<Planned>) -> Vec<Option<u64>> {
     let Some(host) = &app.services.alert else { return vec![Some(0); planned.len()] };
     // (One whose file is gone since gives way to the system's own.)
     let chosen = &app.ui.alert_mail_sound;
-    let chosen = if chosen.is_empty() || !host.sounds().contains(chosen) { "" } else { chosen.as_str() };
+    let asked = !chosen.is_empty() && planned.iter().any(|p| p.kind == AlertKind::Mail);
+    let chosen = if !asked || !host.sounds().contains(chosen) { "" } else { chosen.as_str() };
     let mut keys = Vec::with_capacity(planned.len());
     for p in planned {
         app.alerts.next_key = app.alerts.next_key.wrapping_add(1);
@@ -799,31 +800,35 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::To
     }
 }
 
-/// The sound of an alert for new mail, where there is a choice.
+/// What a sound is called in the list: its file's name without the ending, unless another has the
+/// same one.
+fn sound_name(file: &str, sounds: &[String]) -> String {
+    let stem = |f: &str| f.rsplit_once('.').map_or(f, |(stem, _)| stem).to_string();
+    if file.is_empty() {
+        return tl!("System default").to_string();
+    }
+    let twins = sounds.iter().filter(|s| stem(s) == stem(file)).count() > 1;
+    clean(&if twins { file.to_string() } else { stem(file) }, NAME_CHARS)
+}
+
+/// The sound of an alert for new mail, where there is a choice. (Not greyed with the switch above
+/// off: a rule's own alert comes with it too.)
 fn mail_sound(app: &mut MailApp, ui: &mut egui::Ui) {
     let sounds = app.services.alert.as_ref().map(|h| h.sounds()).unwrap_or_default();
     if sounds.is_empty() {
         return;
     }
-    let called = |file: &str| match file.rsplit_once('.') {
-        _ if file.is_empty() => tl!("System default").to_string(),
-        Some((name, _)) => clean(name, NAME_CHARS),
-        None => clean(file, NAME_CHARS),
-    };
     let now = if sounds.contains(&app.ui.alert_mail_sound) { app.ui.alert_mail_sound.clone() } else { String::new() };
     let mut picked = now.clone();
-    ui.add_enabled_ui(app.ui.alert_new_mail, |ui| {
-        egui::ComboBox::from_label(tl!("Sound for new mail"))
-            .selected_text(called(&now))
-            .show_ui(ui, |ui| {
-                for file in std::iter::once(String::new()).chain(sounds) {
-                    let name = called(&file);
-                    ui.selectable_value(&mut picked, file, name);
-                }
-            })
-            .response
-            .on_hover_text(tl!("To add one of your own, put an AIFF, WAV or CAF file of less than 30 seconds in the Sounds folder of your Library."));
-    });
+    egui::ComboBox::from_label(tl!("Sound for new mail"))
+        .selected_text(sound_name(&now, &sounds))
+        .show_ui(ui, |ui| {
+            for file in std::iter::once("").chain(sounds.iter().map(String::as_str)) {
+                ui.selectable_value(&mut picked, file.to_string(), sound_name(file, &sounds));
+            }
+        })
+        .response
+        .on_hover_text(tl!("To add one of your own, put an AIFF, WAV or CAF file of less than 30 seconds in the Sounds folder of your Library."));
     if picked != now {
         let _ = app.run("ui.desktopAlerts", json!({"mailSound": picked}));
     }

@@ -20,7 +20,7 @@ fn only_files_the_system_plays_are_offered_each_once_by_name() {
     let (own, system) = (dir.join("own"), dir.join("system"));
     std::fs::create_dir_all(own.join("Folder.wav")).unwrap();
     std::fs::create_dir_all(&system).unwrap();
-    for name in ["gong.WAV", "Song.mp3", ".wav", "notes", "Bell.aiff"] {
+    for name in ["gong.WAV", "Song.mp3", ".wav", "._Gong.wav", "notes", "Bell.aiff"] {
         std::fs::write(own.join(name), b"").unwrap();
     }
     std::fs::write(system.join("Bell.aiff"), b"").unwrap();
