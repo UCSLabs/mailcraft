@@ -178,7 +178,10 @@ pub fn owns_chord(app: &MailApp, ctx: &egui::Context, key: Key, modifiers: Modif
 
 /// [`owns_chord`] in the browser (`browser`) or out of it.
 pub(crate) fn owns_chord_in(app: &MailApp, ctx: &egui::Context, key: Key, modifiers: Modifiers, browser: bool) -> bool {
-    // (One that the owner's key set gives to a command is that command's, #2833.)
+    // (One that the owner's key set gives to a command is that command's, #2833, and never the
+    // text's: not while that command can't run, nor where there is none for it, as in a message's
+    // own window. The text would take ⌃⌘A for ⌘A and select all of itself, and the next letter
+    // typed would replace it.)
     if crate::keys::given_over_text(app, key, modifiers) {
         return false;
     }

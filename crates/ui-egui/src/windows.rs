@@ -2141,11 +2141,16 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
         let set = app.session.key_set();
         let hit = |command: &str| {
             let spec = app.session.registry.get(command);
-            spec.is_some_and(|spec| pressed.iter().any(|(p, repeat)| set.has(spec, p) && !(*repeat && command == keys::TOGGLES_READ)))
+            spec.is_some_and(|spec| pressed.iter().any(|(p, _)| set.has(spec, p)))
         };
+        // A key set can have one key for Mark as Read and Unread (#2833). It marks once a press,
+        // not again on each repeat of a key held down, and each press of a frame counts, as in the
+        // main window: two that come together, after the window was kept waiting, leave the
+        // message as it was.
+        let toggles =
+            app.session.registry.get(keys::TOGGLES_READ).map_or(0, |spec| pressed.iter().filter(|(p, repeat)| !repeat && set.has(spec, p)).count());
         for (.., command, action, _) in &row {
-            // (A key set can have one key for Mark as Read and Unread, #2833.)
-            if hit(command) || (*action == Action::Read && hit(keys::TOGGLES_READ)) {
+            if hit(command) || (*action == Action::Read && toggles % 2 == 1) {
                 asked = Some(*action);
             }
         }

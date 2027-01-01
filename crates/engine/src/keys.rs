@@ -108,7 +108,10 @@ impl KeyChoice {
         KeyChoice::ALL.into_iter().find(|c| c.code() == code)
     }
 
-    /// Whether it can be chosen on this computer.
+    /// Whether it can be chosen on this computer. That goes by what the program was built for,
+    /// not by the system it runs on: in a browser on a Mac some of the Mac's keys are the
+    /// browser's own and never reach the page (⇧⌘N opens a private window), so the browser build
+    /// offers the default alone.
     pub fn offered(self) -> bool {
         self == KeyChoice::Outlook || cfg!(target_os = "macos")
     }

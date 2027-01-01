@@ -176,6 +176,19 @@ fn a_message_windows_keys_are_those_of_the_set() {
         }
         assert_eq!(message(&h).read != read, set == KeyChoice::Mac, "{set:?}: held");
         key_event(&mut h, Key::U, false, SHIFT_COMMAND);
+        // Presses that reach the window in one frame (it was kept waiting) each count, as they do
+        // a frame apart: two leave the message as it was, three mark it once. (Put into the frame
+        // itself: the harness gives an event it is handed a frame of its own.)
+        for (presses, marks) in [(2, false), (3, true)] {
+            let read = message(&h).read;
+            for _ in 0..presses {
+                for pressed in [true, false] {
+                    h.input_mut().events.push(Event::Key { key: Key::U, physical_key: None, pressed, repeat: false, modifiers: SHIFT_COMMAND });
+                }
+            }
+            h.run_steps(2);
+            assert_eq!(message(&h).read != read, marks && set == KeyChoice::Mac, "{set:?}: {presses} presses in a frame");
+        }
         for (held, written) in [(doesnt, 0), (forwards, 1)] {
             press(&mut h, Key::F, held);
             assert_eq!(h.state().0.session.all_composing().count(), written, "{set:?}: {held:?}");
