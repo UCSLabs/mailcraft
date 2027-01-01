@@ -14,14 +14,18 @@
 //! and `center` don't. Nothing here reorders a line: the text stays as it was written, which is
 //! what a copy gives. egui 0.37 shapes each run of text in the direction its script suggests, so
 //! the Hebrew or Arabic words of a line come out in their order, but a number or a Latin word
-//! inside such a line is drawn mirrored, and Hebrew inside a Latin line too: putting the runs of
-//! a line in visual order needs the bidirectional algorithm, which is the toolkit's to do.
+//! inside such a run is drawn mirrored (2026 as 6202), and Hebrew inside a Latin line too:
+//! putting the runs of a line in visual order needs the bidirectional algorithm, which is the
+//! toolkit's to do. Until then [`ltr_runs`] finds the numbers and Latin words of a text, so that
+//! the window can keep those that the toolkit would draw mirrored in their order (#2909).
 //!
 //! This is a stopgap that stays in this module. The table below is a short list of ranges, not
 //! the Unicode character database. When egui lays out text in both directions itself
 //! (emilk/egui#8822 and #8818, which bring the `unicode-bidi` crate into epaint), its classes
 //! replace [`first_strong`], the reading pane gives the direction to the toolkit instead of
 //! mirroring the alignment here, and writing from the right (#483) can build on that.
+
+use std::ops::Range;
 
 use crate::Align;
 
@@ -112,6 +116,154 @@ pub(crate) fn first_strong(text: impl IntoIterator<Item = char>) -> Option<Dir> 
         }
     }
     None
+}
+
+/// The most runs [`ltr_runs`] gives: a paragraph with more has its first ones kept upright.
+pub const MAX_LTR_RUNS: usize = 4096;
+
+/// What a character is to [`ltr_runs`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// A letter written from the left (L).
+    Latin,
+    /// A letter written from the right (R, AL).
+    Right,
+    /// A digit, European or Arabic-Indic (EN, AN).
+    Digit,
+    /// What joins two digits into one number: `,` `.` `/` `:` `-` and the Arabic decimal and
+    /// thousands separators (ES, CS between digits, W4).
+    Separator,
+    /// What stands at a number's side and goes with it: `%`, a currency sign, `°`, `#` (ET, W5).
+    Unit,
+    /// A combining mark: what the character before it is (W1).
+    Mark,
+    /// A line break: nothing is joined across it.
+    Break,
+    /// White space, punctuation, symbols, controls.
+    Neutral,
+}
+
+fn kind(c: char) -> Kind {
+    match c {
+        '0'..='9' | '\u{0660}'..='\u{0669}' | '\u{06F0}'..='\u{06F9}' => Kind::Digit,
+        ',' | '.' | '/' | ':' | '-' | '\u{066B}' | '\u{066C}' => Kind::Separator,
+        '%' | '\u{066A}' | '\u{2030}' | '$' | '\u{20AC}' | '\u{00A3}' | '\u{00A5}' | '\u{00B0}' | '#' => Kind::Unit,
+        '\u{0300}'..='\u{036F}'
+        | '\u{1AB0}'..='\u{1AFF}'
+        | '\u{1DC0}'..='\u{1DFF}'
+        | '\u{20D0}'..='\u{20FF}'
+        | '\u{FE00}'..='\u{FE0F}'
+        | '\u{FE20}'..='\u{FE2F}' => Kind::Mark,
+        '\n' | '\r' | '\u{2029}' => Kind::Break,
+        _ => match class(c) {
+            Class::Rtl => Kind::Right,
+            Class::Ltr if c != '\u{200E}' => Kind::Latin,
+            _ => Kind::Neutral,
+        },
+    }
+}
+
+/// The parts of `text` that read from the left whatever the line around them does, as byte
+/// ranges in order: each number, with the separators between its digits and the signs at its
+/// sides (`2,800`, `2026-12-16`, `50%`), and each run of Latin words with what stands between
+/// them (`ACME Corp`, `info@example.org`). A number after a Latin word, with nothing written from
+/// the right between, goes with the word (`Invoice 2026`). This is UAX #9's weak rules W1, W4,
+/// W5 and W7 and N1 for those runs only, near enough: the rest of a mixed line, its embeddings
+/// and its isolates are for the full algorithm (#483). At most [`MAX_LTR_RUNS`] runs.
+pub fn ltr_runs(text: &str) -> Vec<Range<usize>> {
+    // Each character with its kind, a mark taking the kind of what it follows (W1).
+    let mut kinds: Vec<(usize, usize, Kind)> = Vec::new();
+    for (at, c) in text.char_indices() {
+        let mut k = kind(c);
+        if k == Kind::Mark {
+            k = kinds.last().map_or(Kind::Neutral, |&(_, _, before)| before);
+        }
+        kinds.push((at, at + c.len_utf8(), k));
+    }
+    // Numbers: digits, a separator between two digits (W4), signs at a number's sides (W5).
+    let mut units: Vec<(usize, usize, Kind)> = Vec::new();
+    let mut i = 0;
+    while let Some(&(start, end, _)) = kinds.get(i) {
+        let digit = |j: usize| kinds.get(j).is_some_and(|&(_, _, k)| k == Kind::Digit);
+        let unit = |j: usize| kinds.get(j).is_some_and(|&(_, _, k)| k == Kind::Unit);
+        // The signs before a number are scanned once: a run of them with no digit after it is
+        // neutral as a whole, and the scan goes on after it (a long run of `%` is one pass).
+        let mut after_signs = i;
+        while unit(after_signs) {
+            after_signs += 1;
+        }
+        if !digit(after_signs) {
+            let last = after_signs.max(i + 1);
+            for &(start, end, k) in kinds.get(i..last).unwrap_or_default() {
+                units.push((start, end, if k == Kind::Unit || k == Kind::Separator { Kind::Neutral } else { k }));
+            }
+            i = last;
+            continue;
+        }
+        let mut j = i;
+        while unit(j) {
+            j += 1;
+        }
+        loop {
+            while digit(j) {
+                j += 1;
+            }
+            if kinds.get(j).is_some_and(|&(_, _, k)| k == Kind::Separator) && digit(j + 1) {
+                j += 1;
+                continue;
+            }
+            break;
+        }
+        while unit(j) {
+            j += 1;
+        }
+        let last = kinds.get(j.saturating_sub(1)).map_or(end, |&(_, e, _)| e);
+        units.push((start, last, Kind::Digit));
+        i = j.max(i + 1);
+    }
+    // A number whose last strong letter before it is Latin reads as Latin (W7); Latin and such
+    // numbers with only neutrals between them are one run (N1); any other number is a run alone.
+    let mut runs: Vec<Range<usize>> = Vec::new();
+    let mut last_strong_latin = false;
+    // The run being gathered, and whether only neutrals stand after it.
+    let mut open: Option<Range<usize>> = None;
+    for &(start, end, k) in &units {
+        let latin = match k {
+            Kind::Latin => true,
+            Kind::Digit => last_strong_latin,
+            _ => false,
+        };
+        match k {
+            Kind::Latin => last_strong_latin = true,
+            Kind::Right => last_strong_latin = false,
+            Kind::Break => last_strong_latin = false,
+            _ => {}
+        }
+        if latin {
+            open = Some(open.map_or(start..end, |run| run.start..end));
+            continue;
+        }
+        if k == Kind::Neutral {
+            continue;
+        }
+        runs.extend(open.take());
+        if k == Kind::Digit {
+            runs.push(start..end);
+        }
+        if runs.len() >= MAX_LTR_RUNS {
+            runs.truncate(MAX_LTR_RUNS);
+            return runs;
+        }
+    }
+    runs.extend(open);
+    runs.truncate(MAX_LTR_RUNS);
+    runs
+}
+
+/// Whether `text` has anything from the scripts written from the right: a letter, or an
+/// Arabic-Indic digit, which is shaped as Arabic.
+pub fn has_right_to_left(text: &str) -> bool {
+    text.chars().any(|c| within(RTL_BLOCKS, u32::from(c)) || within(RTL, u32::from(c)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -238,12 +238,16 @@ impl Core {
             if default_date {
                 session.view.date = session.today();
             }
+            // The phone has no reading pane beside its list: it shows what the owner opens, and
+            // marks it read by its own setting. Nothing the session selects is shown, so nothing
+            // is marked read for being selected (the message a removal goes to, #2004).
+            session.view.reading_pane = mailcraft_engine::Pane::Off;
             session
         };
         let (jobs, inbox) = mpsc::sync_channel::<Job>(MAX_WAITING_JOBS);
         let memory_budget = host.memory_budget();
         // The phone runs Microsoft (Graph) accounts only, for a clock-started round as for an asked one.
-        let mut send_receive = send_receive.graph_only();
+        let mut send_receive = send_receive.own_kinds_only();
         // Held before the driver starts, so that its first wake already leaves them out (an
         // account that is gone is let go when the app says the hold again: `hold_background_sync`).
         for account in held.iter().take(MOST_HELD) {
@@ -255,8 +259,9 @@ impl Core {
         let (ready_tx, ready) = mpsc::sync_channel::<bool>(1);
         let (done_tx, finished) = mpsc::sync_channel::<()>(1);
         let thread_keep = keep.clone();
+        let thread_sync = sync.clone();
         let spawned = std::thread::Builder::new().name("mailcraft-session".to_string()).spawn(move || {
-            run_session(make, inbox, &sink, &ready_tx, thread_keep.as_deref());
+            run_session(make, inbox, &sink, &ready_tx, thread_keep.as_deref(), &thread_sync);
             let _ = done_tx.send(());
         });
         let session_thread = spawned.as_ref().ok().map(|h| h.thread().id());
@@ -303,7 +308,7 @@ impl Core {
                 }
                 let Some(core) = weak.upgrade() else { return };
                 core.enqueue_tick();
-                wait = sync.next_wait();
+                wait = sync.wait_after_wake();
             }
         });
         if started.is_err() {
@@ -398,7 +403,14 @@ fn busy() -> CoreError {
 
 /// The session thread: one job after another, `RevChanged` when a job moved the revision, the
 /// autosave when it is due, and a last save when the core ends.
-fn run_session(make: impl FnOnce() -> Session, inbox: mpsc::Receiver<Job>, sink: &EventSink, ready: &mpsc::SyncSender<bool>, keep: Option<&Keep>) {
+fn run_session(
+    make: impl FnOnce() -> Session,
+    inbox: mpsc::Receiver<Job>,
+    sink: &EventSink,
+    ready: &mpsc::SyncSender<bool>,
+    keep: Option<&Keep>,
+    sync: &SyncHost,
+) {
     let Ok(mut session) = catch_unwind(AssertUnwindSafe(make)) else {
         let _ = ready.send(false);
         return sink.queue.close();
@@ -433,6 +445,8 @@ fn run_session(make: impl FnOnce() -> Session, inbox: mpsc::Receiver<Job>, sink:
         if now != last {
             last = now;
             sink.push(Event::RevChanged { rev: now });
+            sync.mailbox_changed();
+            let _ = catch_unwind(AssertUnwindSafe(|| sync.settle_notices(&session)));
             if catch_unwind(AssertUnwindSafe(|| reminders.changed(&session))).unwrap_or(false) {
                 sink.push(Event::ReminderScheduleChanged);
             }
@@ -591,10 +605,11 @@ impl Core {
     /// Follow a link of a message: a web address goes to the browser and a telephone number to the
     /// dialer, through the platform. Only an address [`crate::links::link_target`] vouches for is
     /// handed on; anything else (another scheme, a mail address, a part of the message) is refused
-    /// here and the platform is never asked.
+    /// here and the platform is never asked. The address is opened as handed over: what takes
+    /// tracking codes off is [`crate::links::link_target`], whose answer the owner was shown.
     pub fn open_link(&self, url: String) -> Result<(), HostError> {
-        match crate::links::link_target(url) {
-            Some(LinkTarget { kind: LinkKind::Web | LinkKind::Phone, shown }) => self.platform.open_link(shown).map_err(|_| HostError::Failed),
+        match crate::links::vouched(url) {
+            Some(LinkTarget { kind: LinkKind::Web | LinkKind::Phone, shown, .. }) => self.platform.open_link(shown).map_err(|_| HostError::Failed),
             _ => Err(HostError::Unsupported),
         }
     }

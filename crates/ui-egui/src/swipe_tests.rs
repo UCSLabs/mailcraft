@@ -481,3 +481,32 @@ fn a_swipe_continued_over_a_draft_after_changing_folders_does_not_delete_it() {
     w.run_steps(40);
     assert_eq!(w.state().session.mailbox.messages.get(&draft.id).map(|message| message.folder), Some(original_folder));
 }
+
+#[test]
+fn a_swipe_follows_the_fingers_when_the_touchpad_plugin_multiplies_the_points() {
+    let source = MouseWheelSource::Trackpad;
+    let plain = frame(&egui::Context::default(), 1.0, 1, vec![wheel(-40.0, 0.0, TouchPhase::Start, source)]);
+    let ctx = egui::Context::default();
+    crate::touchpad::install_with(&ctx, 3.0);
+    let gained = frame(&ctx, 1.0, 1, vec![wheel(-40.0, 0.0, TouchPhase::Start, source)]);
+    assert_ne!(plain.offset, 0.0);
+    assert!((gained.offset - plain.offset).abs() < 0.001, "{} against {}", gained.offset, plain.offset);
+}
+
+#[test]
+fn a_swipe_after_a_zoom_whose_key_was_let_go_follows_the_fingers() {
+    // The plugin leaves the rest of a gesture that began as a zoom as it is, so the swipe must not
+    // divide it either.
+    let source = MouseWheelSource::Trackpad;
+    let mut zoom = wheel(0.0, 0.0, TouchPhase::Start, source);
+    if let Event::MouseWheel { modifiers, .. } = &mut zoom {
+        *modifiers = egui::Modifiers::CTRL;
+    }
+    let events = || vec![zoom.clone(), wheel(-60.0, 0.0, TouchPhase::Move, source)];
+    let plain = frame(&egui::Context::default(), 1.0, 1, events());
+    let ctx = egui::Context::default();
+    crate::touchpad::install_with(&ctx, 3.0);
+    let gained = frame(&ctx, 1.0, 1, events());
+    assert_ne!(plain.offset, 0.0);
+    assert!((gained.offset - plain.offset).abs() < 0.001, "{} against {}", gained.offset, plain.offset);
+}

@@ -122,3 +122,264 @@ fn out_of_sight_a_while_the_pictures_go_and_come_back_when_shown() {
     let (kept, decoded) = pictures(&harness);
     assert!(kept > 0 && decoded > 0, "{kept} kept, {decoded} decoded");
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn out_of_sight_releases_the_word_index_and_search_reloads_it() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-out-of-sight-words-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("mailbox.mailcraft");
+    let words_file = mailcraft_engine::store::words_file(&path);
+
+    let mut mailbox = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
+    let inbox = mailbox.inbox().unwrap();
+    let id = mailbox
+        .add_message(Message {
+            folder: inbox,
+            from: Address::new("Ada", "ada@example.org"),
+            to: vec![Address::new("Avery Quinn", "avery@lumen-works.example")],
+            subject: "Budget".into(),
+            date: NOW - 3_600,
+            received: NOW - 3_600,
+            body: Body { text: "The zymurgy notes are ready.".into(), html: None },
+            ..Message::default()
+        })
+        .unwrap();
+    mailcraft_engine::store::save(&path, &mailbox).unwrap();
+
+    let mut session = Session::at(mailbox, NOW, 0);
+    session.path = Some(path);
+    session.index_words = true;
+    session.wait_for_word_index();
+    assert_eq!(session.word_index(), mailcraft_engine::WordIndex::Complete);
+    assert!(words_file.is_file());
+
+    let mut app = MailApp::new(session, Services::default());
+    app.autosave = false;
+    app.session.driver.set_auto_sync(false);
+    let ctx = egui::Context::default();
+
+    tick_at(&mut app, &ctx, 1_000.0, 60.0);
+    assert!(!app.out_of_sight.done());
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
+
+    tick_at(&mut app, &ctx, 61_500.0, 60.0);
+    assert!(app.out_of_sight.done());
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
+    assert!(words_file.is_file(), "the index stays on disk");
+
+    // Empty-search refreshes while out of sight do not reload it.
+    app.session.view.search.clear();
+    let _ = app.session.rows();
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
+
+    // Searching reloads it from disk and finds the message.
+    app.session.view.search = "zymurgy".into();
+    let rows = app.session.rows();
+    assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), vec![id]);
+    assert_ne!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
+    app.session.wait_for_word_index();
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
+
+    // Coming back into sight resets out_of_sight and wakes the word index.
+    assert!(app.session.let_go_of_words());
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
+    let mut raw = egui::RawInput::default();
+    raw.viewports.insert(
+        egui::ViewportId::ROOT,
+        egui::ViewportInfo { minimized: Some(false), occluded: Some(false), focused: Some(true), ..Default::default() },
+    );
+    let _ = ctx.run_logic(&raw, |ctx| crate::out_of_sight::tick(&mut app, ctx));
+    assert!(!app.out_of_sight.done());
+    app.session.view.search.clear();
+    let _ = app.session.rows();
+    app.session.wait_for_word_index();
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn out_of_sight_clears_content_cache_after_word_index_maintenance() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-out-of-sight-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("mailbox.mailcraft");
+
+    let mut mailbox = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
+    let work = mailbox.add_account(mailcraft_model::Account { name: "Work".into(), email: "avery@work.example".into(), ..Default::default() });
+    let inbox = mailbox.inbox().unwrap();
+    let body = "Nothing else of note this week, all is well with the project. ".repeat(40);
+    let id = mailbox
+        .add_message(Message {
+            folder: inbox,
+            from: Address::new("Ada", "ada@example.org"),
+            to: vec![Address::new("Avery Quinn", "avery@lumen-works.example")],
+            subject: "Quarterly report".into(),
+            date: NOW - 3_600,
+            received: NOW - 3_600,
+            body: Body { text: body, html: None },
+            ..Message::default()
+        })
+        .unwrap();
+    mailcraft_engine::store::save(&path, &mailbox).unwrap();
+
+    let mailbox = mailcraft_engine::store::open(&path).unwrap().mailbox;
+    let mut session = Session::at(mailbox, NOW, 0);
+    session.path = Some(path.clone());
+    session.index_words = true;
+    session.wait_for_word_index();
+    assert_eq!(session.word_index(), mailcraft_engine::WordIndex::Complete);
+
+    // Deterministically force `in_step()` inside `let_go_of_words()` by removing the second
+    // account (`account_gone == true`), and change the remaining message's subject so `in_step()`
+    // re-reads its evicted on-disk body through `store::fetch` after the first cache clear.
+    session.mailbox.message_mut(id).unwrap().subject = "Quarterly report revised".into();
+    session.run("account.remove", &json!({"id": work})).unwrap();
+
+    let mut app = MailApp::new(session, Services::default());
+    app.autosave = false;
+    app.session.driver.set_auto_sync(false);
+    let ctx = egui::Context::default();
+
+    tick_at(&mut app, &ctx, 1_000.0, 60.0);
+    tick_at(&mut app, &ctx, 61_500.0, 60.0);
+    assert!(app.out_of_sight.done());
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
+    // Of this mailbox only: tests running beside it fill the cache too.
+    assert_eq!(mailcraft_engine::store::cached_bytes_of(&path), 0);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An account removed while the window stays out of sight has its words taken off the disk then,
+/// not once the window is back (#2883 review).
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn out_of_sight_an_account_removed_has_its_words_taken_off_the_disk() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-out-of-sight-gone-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("mailbox.mailcraft");
+    let words_file = mailcraft_engine::store::words_file(&path);
+    let holds = || std::fs::read(&words_file).unwrap().windows(11).any(|w| w == b"nightingale");
+
+    let mut mailbox = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
+    let work = mailbox.add_account(mailcraft_model::Account { name: "Work".into(), email: "avery@work.example".into(), ..Default::default() });
+    let folder = mailbox.folders.iter().find(|f| f.account == work && f.kind == mailcraft_model::FolderKind::Inbox).unwrap().id;
+    mailbox
+        .add_message(Message {
+            folder,
+            account: work,
+            from: Address::new("Kit", "kit@example.org"),
+            subject: "Rota".into(),
+            date: NOW - 3_600,
+            received: NOW - 3_600,
+            body: Body { text: "The nightingale rota.".into(), html: None },
+            ..Message::default()
+        })
+        .unwrap();
+    mailcraft_engine::store::save(&path, &mailbox).unwrap();
+
+    let mut session = Session::at(mailbox, NOW, 0);
+    session.path = Some(path);
+    session.index_words = true;
+    session.wait_for_word_index();
+    assert!(holds());
+
+    let mut app = MailApp::new(session, Services::default());
+    app.autosave = false;
+    app.session.driver.set_auto_sync(false);
+    let ctx = egui::Context::default();
+    tick_at(&mut app, &ctx, 1_000.0, 60.0);
+    tick_at(&mut app, &ctx, 61_500.0, 60.0);
+    assert!(app.out_of_sight.done());
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
+
+    app.session.run("account.remove", &json!({"id": work})).unwrap();
+    for n in 0..500 {
+        tick_at(&mut app, &ctx, 62_000.0 + f64::from(n), 60.0);
+        if app.out_of_sight.done() && !holds() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(!holds(), "the removed account's words are still on the disk");
+    assert!(app.out_of_sight.done());
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "let go of again");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A search left in the box, answered while out of sight without the index (bodies read for it),
+/// holds nothing back: an account removed then still has its words taken off the disk (#2883
+/// review).
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn out_of_sight_a_search_left_in_the_box_holds_back_no_removed_account() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-out-of-sight-search-gone-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("mailbox.mailcraft");
+    let words_file = mailcraft_engine::store::words_file(&path);
+    let holds = || std::fs::read(&words_file).unwrap().windows(11).any(|w| w == b"nightingale");
+
+    let mut mailbox = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
+    let work = mailbox.add_account(mailcraft_model::Account { name: "Work".into(), email: "avery@work.example".into(), ..Default::default() });
+    let folder = mailbox.folders.iter().find(|f| f.account == work && f.kind == mailcraft_model::FolderKind::Inbox).unwrap().id;
+    let body = format!("The nightingale rota.{}", " Nothing else of note this week, all is well.".repeat(40));
+    let id = mailbox
+        .add_message(Message {
+            folder,
+            account: work,
+            from: Address::new("Kit", "kit@example.org"),
+            subject: "Rota".into(),
+            date: NOW - 3_600,
+            received: NOW - 3_600,
+            body: Body { text: body, html: None },
+            ..Message::default()
+        })
+        .unwrap();
+    mailcraft_engine::store::save(&path, &mailbox).unwrap();
+
+    let mailbox = mailcraft_engine::store::open(&path).unwrap().mailbox;
+    let mut session = Session::at(mailbox, NOW, 0);
+    session.path = Some(path);
+    session.index_words = true;
+    session.view.scope = mailcraft_engine::Scope::Everywhere;
+    session.view.search = "nightingale".into();
+    session.wait_for_word_index();
+    let _ = session.rows();
+    assert!(holds());
+
+    let mut app = MailApp::new(session, Services::default());
+    app.autosave = false;
+    app.session.driver.set_auto_sync(false);
+    let ctx = egui::Context::default();
+    tick_at(&mut app, &ctx, 1_000.0, 60.0);
+    tick_at(&mut app, &ctx, 61_500.0, 60.0);
+    assert!(app.out_of_sight.done());
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
+
+    // The list worked out again (a rule, new mail): the search is answered from the bodies.
+    app.session.run("mail.flag", &json!({"id": id})).unwrap();
+    let rows = app.session.rows();
+    assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), vec![id]);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
+
+    app.session.run("account.remove", &json!({"id": work})).unwrap();
+    for n in 0..500 {
+        tick_at(&mut app, &ctx, 62_000.0 + f64::from(n), 60.0);
+        if app.out_of_sight.done() && !holds() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(!holds(), "the removed account's words are still on the disk");
+    assert!(app.out_of_sight.done());
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "let go of again");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

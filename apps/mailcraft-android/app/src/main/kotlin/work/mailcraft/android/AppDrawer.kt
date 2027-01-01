@@ -4,6 +4,7 @@ package work.mailcraft.android
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +32,7 @@ private val HeaderGutter = 28.dp
  * unread counts), and Settings pinned at the bottom whatever the length of the list.
  */
 @Composable
+@Suppress("LongParameterList")
 internal fun AppDrawer(
     texts: Texts,
     accounts: List<AccountItem>,
@@ -37,9 +40,12 @@ internal fun AppDrawer(
     onFolder: (AccountItem, FolderItem) -> Unit,
     onAddAccount: () -> Unit,
     onSettings: () -> Unit,
+    selectedUnified: UnifiedFolder? = null,
+    onUnified: (UnifiedFolder) -> Unit = {},
 ) {
     ModalDrawerSheet {
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            AllAccounts(texts, accounts, selectedUnified, onUnified)
             accounts.forEach { account ->
                 AccountHeader(account)
                 account.folders.forEach { folder ->
@@ -68,9 +74,59 @@ internal fun AppDrawer(
 private val NavigationDrawerItemDefaultsPadding = PaddingValues(horizontal = ItemGutter, vertical = 8.dp)
 
 @Composable
+private fun AllAccounts(
+    texts: Texts,
+    accounts: List<AccountItem>,
+    selected: UnifiedFolder?,
+    onSelect: (UnifiedFolder) -> Unit,
+) {
+    val views = UnifiedFolder.entries.mapNotNull { kind -> kind.unread(accounts)?.let { kind to it } }
+    if (views.isEmpty()) return
+    Text(
+        texts.t("All Accounts"),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(horizontal = HeaderGutter, vertical = 12.dp),
+    )
+    views.forEach { (kind, count) ->
+        NavigationDrawerItem(
+            label = { Text(kind.label(texts), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            icon = { Icon(kind.icon(), contentDescription = null) },
+            badge = { UnreadCount(texts, count) },
+            selected = kind == selected,
+            onClick = { onSelect(kind) },
+            modifier = Modifier.padding(horizontal = ItemGutter),
+        )
+    }
+    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+}
+
+private fun UnifiedFolder.icon() = when (this) {
+    UnifiedFolder.Inbox -> AppIcons.Mail
+    UnifiedFolder.Drafts -> ListIcons.Drafts
+    UnifiedFolder.Sent -> ListIcons.Read
+    UnifiedFolder.Deleted -> ListIcons.Delete
+    UnifiedFolder.Archive -> ListIcons.Archive
+}
+
+@Composable
+private fun UnreadCount(texts: Texts, count: ULong) {
+    if (count == 0uL) return
+    val unread = texts.tn(count, "{n} unread message", "{n} unread messages")
+    Text(count.toString(), modifier = Modifier.semantics { contentDescription = unread })
+}
+
+@Composable
 private fun AccountHeader(account: AccountItem) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = HeaderGutter, vertical = 12.dp)) {
-        Text(account.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            account.color?.let { AccountDot(it) }
+            Text(
+                account.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Text(
             account.email,
             style = MaterialTheme.typography.bodySmall,
@@ -83,19 +139,10 @@ private fun AccountHeader(account: AccountItem) {
 
 @Composable
 private fun FolderRow(texts: Texts, folder: FolderItem, selected: Boolean, onClick: () -> Unit) {
-    val unread = if (folder.unread > 0u) {
-        texts.tn(folder.unread.toULong(), "{n} unread message", "{n} unread messages")
-    } else {
-        ""
-    }
     NavigationDrawerItem(
         label = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         icon = { Icon(AppIcons.Folder, contentDescription = null) },
-        badge = {
-            if (folder.unread > 0u) {
-                Text(folder.unread.toString(), modifier = Modifier.semantics { contentDescription = unread })
-            }
-        },
+        badge = { UnreadCount(texts, folder.unread.toULong()) },
         selected = selected,
         onClick = onClick,
         modifier = Modifier.padding(start = Indent * folder.depth, end = 0.dp).padding(horizontal = ItemGutter),

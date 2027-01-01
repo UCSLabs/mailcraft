@@ -9,6 +9,7 @@
 use std::fmt;
 
 use crate::http::{EndpointError, TransportError};
+use crate::response_codes::published;
 
 /// The most a server may ask the client to wait, in milliseconds (five minutes); more is
 /// taken as this.
@@ -20,6 +21,9 @@ pub const MIN_BACK_OFF_MS: u32 = 1_000;
 pub const DEFAULT_BACK_OFF_MS: u32 = 1_000;
 /// The longest response code kept.
 const MAX_CODE: usize = 64;
+/// What a log line says in place of a code that is none of the service's published list
+/// ([`ResponseCode::logged`]).
+pub(crate) const UNLOGGED_CODE: &str = "a code not named in the log";
 
 /// How a response message says it went (`ResponseClass`, [MS-OXWSCDATA]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,11 +82,18 @@ pub enum ResponseCode {
     InvalidServerVersion,
     /// `ErrorInvalidRequest`.
     InvalidRequest,
-    /// `ErrorInternalServerError` or `ErrorInternalServerTransientError`.
-    InternalServerError,
+    /// `ErrorInternalServerError` or `ErrorInternalServerTransientError`: one case, which of the
+    /// two kept so that it is named as the server gave it (#2682).
+    InternalServerError {
+        /// It was `ErrorInternalServerTransientError`.
+        transient: bool,
+    },
     /// `ErrorMailboxStoreUnavailable` or `ErrorMailboxMoveInProgress`: the mailbox cannot be
-    /// reached for now.
-    MailboxUnavailable,
+    /// reached for now. One case, which of the two kept as for [`Self::InternalServerError`].
+    MailboxUnavailable {
+        /// It was `ErrorMailboxMoveInProgress`.
+        moving: bool,
+    },
     /// `ErrorTimeoutExpired`.
     TimeoutExpired,
     /// Any other code, as the short identifier it was.
@@ -107,13 +118,30 @@ impl ResponseCode {
             "ErrorSchemaValidation" => Self::SchemaValidation,
             "ErrorInvalidServerVersion" => Self::InvalidServerVersion,
             "ErrorInvalidRequest" => Self::InvalidRequest,
-            "ErrorInternalServerError" | "ErrorInternalServerTransientError" => Self::InternalServerError,
-            "ErrorMailboxStoreUnavailable" | "ErrorMailboxMoveInProgress" => Self::MailboxUnavailable,
+            "ErrorInternalServerError" => Self::InternalServerError { transient: false },
+            "ErrorInternalServerTransientError" => Self::InternalServerError { transient: true },
+            "ErrorMailboxStoreUnavailable" => Self::MailboxUnavailable { moving: false },
+            "ErrorMailboxMoveInProgress" => Self::MailboxUnavailable { moving: true },
             "ErrorTimeoutExpired" => Self::TimeoutExpired,
             other if !other.is_empty() && other.len() <= MAX_CODE && other.bytes().all(|b| b.is_ascii_alphanumeric()) => {
                 Self::Other(other.to_owned())
             }
             _ => Self::Other(String::new()),
+        }
+    }
+
+    /// The code as a log line may say it (#2682): its name when it is exactly one of the service's
+    /// published list (`response_codes`), as every one named above is,
+    /// else a fixed text (`UNLOGGED_CODE`). A published name is not anything of the owner's, and a
+    /// refusal of a kind not met before then names itself in the log. Anything else is whatever
+    /// letters and digits the server wrote, which could be the password it was sent, even one
+    /// written as a code is: it goes in the reason the owner reads, never in the log. For callers
+    /// outside the crate too; an [`Error`] has [`Error::logged`].
+    pub fn logged(&self) -> String {
+        match self {
+            Self::Other(code) if published(code) => code.clone(),
+            Self::Other(_) => UNLOGGED_CODE.to_owned(),
+            named => named.to_string(),
         }
     }
 }
@@ -134,8 +162,10 @@ impl fmt::Display for ResponseCode {
             Self::SchemaValidation => f.write_str("ErrorSchemaValidation"),
             Self::InvalidServerVersion => f.write_str("ErrorInvalidServerVersion"),
             Self::InvalidRequest => f.write_str("ErrorInvalidRequest"),
-            Self::InternalServerError => f.write_str("ErrorInternalServerError"),
-            Self::MailboxUnavailable => f.write_str("ErrorMailboxStoreUnavailable"),
+            Self::InternalServerError { transient: false } => f.write_str("ErrorInternalServerError"),
+            Self::InternalServerError { transient: true } => f.write_str("ErrorInternalServerTransientError"),
+            Self::MailboxUnavailable { moving: false } => f.write_str("ErrorMailboxStoreUnavailable"),
+            Self::MailboxUnavailable { moving: true } => f.write_str("ErrorMailboxMoveInProgress"),
             Self::TimeoutExpired => f.write_str("ErrorTimeoutExpired"),
             Self::Other(code) if code.is_empty() => f.write_str("an unnamed error"),
             Self::Other(code) => f.write_str(code),
@@ -223,6 +253,18 @@ impl fmt::Display for Error {
     }
 }
 
+impl Error {
+    /// The error as a log line may say it (#2682): the reason the owner reads (its `Display`),
+    /// with a server's code written as [`ResponseCode::logged`] writes it, so that a code
+    /// that could be anything (a password) never reaches the log.
+    pub fn logged(&self) -> String {
+        match self {
+            Self::Server(code) => format!("the server answered with {}", code.logged()),
+            other => other.to_string(),
+        }
+    }
+}
+
 impl std::error::Error for Error {}
 
 impl From<TransportError> for Error {
@@ -242,3 +284,7 @@ impl From<crate::xml::Malformed> for Error {
         Self::Malformed
     }
 }
+
+#[cfg(test)]
+#[path = "error_logged_tests.rs"]
+mod error_logged_tests;

@@ -43,7 +43,7 @@ pub(crate) struct Copying {
 
 /// The account's address, as the page and the status bar name it.
 fn address(app: &MailApp, account: Id) -> String {
-    app.session.mailbox.account(account).map(|a| if a.email.trim().is_empty() { a.name.clone() } else { a.email.clone() }).unwrap_or_default()
+    app.session.mailbox.account(account).map(|a| if a.email.trim().is_empty() { a.shown_name(200) } else { a.email.clone() }).unwrap_or_default()
 }
 
 /// What the page says, paragraph by paragraph (the list's items begin with a bullet).
@@ -339,7 +339,7 @@ impl MailApp {
                 let whose = address(self, account);
                 let (path, copy) = mailcraft_engine::cmd::graph_switch::prepare_backup(&self.session, account)
                     .map_err(|e| fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &e.to_string())]))?;
-                let rx = write(path.clone(), copy);
+                let rx = write(self.session.path.clone().unwrap_or_default(), path.clone(), copy);
                 self.graph_switch_copy = Some(Copying { account, answer: answer.to_string(), path, opening: self.session.openings(), rx });
                 if self.dialog.is_none() {
                     self.set_dialog(Some(Dialog::GraphSwitch { account }));
@@ -412,10 +412,9 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
         .filter(|id| mb.account(*id).is_some_and(|a| a.on_imap_with_microsoft()))
         .ok_or_else(|| tl!("No Microsoft account is kept in step by IMAP").to_string());
     Some(match id {
-        "ui.graphSwitch" => account.map(|account| {
-            app.set_dialog(Some(Dialog::GraphSwitch { account }));
-            json!({"account": account})
-        }),
+        "ui.graphSwitch" => {
+            account.and_then(|account| app.ask_in(Some(Dialog::GraphSwitch { account }), "graphSwitch").map(|_| json!({"account": account})))
+        }
         "ui.switchToGraph" => match (account, p.get("answer").and_then(Value::as_str)) {
             (Ok(account), Some(answer @ ("switch" | "switchWithout" | "later"))) => app.switch_to_graph(account, answer),
             (Ok(_), _) => Err("`answer` is switch, switchWithout or later".to_string()),

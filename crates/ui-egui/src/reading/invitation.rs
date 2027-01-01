@@ -128,10 +128,18 @@ pub(crate) struct Info {
     reply: Option<Person>,
     conflicts: Vec<Slot>,
     adjacent: Vec<Slot>,
+    /// For a whole series: how many of its times in the next 12 months are taken.
+    series: Option<Series>,
     day: Vec<Slot>,
     /// Another time may be proposed with an answer: the organizer takes proposals, and the
     /// answer can be sent.
     can_propose: bool,
+    /// The calendar server the meeting is on tells the organizer, whatever is answered (#209).
+    server_tells: bool,
+    /// What it takes the answer to is a series there, also when it shows as one day here.
+    whole_series: bool,
+    /// Days of the series there were changed on their own, and keep the answer they have.
+    changed_days: bool,
     /// For a message that proposes another time: the time it proposes.
     proposed: Option<Proposed>,
     /// How many proposals of another time are known for the meeting, this message's among them.
@@ -140,6 +148,15 @@ pub(crate) struct Info {
     event: Option<Id>,
     /// The owner organizes the meeting.
     mine: bool,
+}
+
+/// How often a series takes place in the next 12 months, and at how many of those times something
+/// else is on the owner's calendar (#2088).
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default)]
+struct Series {
+    times: usize,
+    taken: usize,
 }
 
 /// The time a message proposes, as the engine writes it.
@@ -249,11 +266,11 @@ fn is_calendar(part: &mailcraft_model::Attachment) -> bool {
     starts(b"text/calendar") || starts(b"application/ics") || ends
 }
 
-/// What the engine says of the meeting a message carries, asked now. `None` for a message that
-/// carries none.
-fn engine_says(app: &mut MailApp, message: Id) -> Option<Info> {
-    let said = app.session.run("calendar.invitation", &json!({"message": message})).ok()?;
-    serde_json::from_value::<Info>(said).ok()
+/// What the engine says of the meeting a message carries, asked now; or why it can't say: the
+/// message carries none, or isn't downloaded yet.
+fn engine_says(app: &mut MailApp, message: Id) -> Result<Info, mailcraft_engine::CmdError> {
+    let said = app.session.run("calendar.invitation", &json!({"message": message}))?;
+    serde_json::from_value::<Info>(said).map_err(|e| mailcraft_engine::CmdError::Failed(e.to_string()))
 }
 
 /// The meeting a message carries, as the engine reads it: asked once for each state of the
@@ -273,7 +290,7 @@ pub(super) fn info(app: &mut MailApp, ctx: &egui::Context, m: &Message) -> Optio
     }
     // (Asked with the store let go of: the command is the engine's, and may take its time.)
     let began = mailcraft_time::Stopwatch::start();
-    let info = engine_says(app, m.id).map(Arc::new);
+    let info = engine_says(app, m.id).ok().map(Arc::new);
     let slow = began.so_far() > SLOW;
     let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
     store.infos.retain(|kept| kept.message != m.id);
@@ -378,7 +395,14 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
         Some(id) => id.as_u64(),
     };
     let Some(message) = message else { return Some(Err(tl!("Select a message first").to_string())) };
-    let Some(info) = engine_says(app, message) else { return Some(Err(tl!("This message carries no invitation.").to_string())) };
+    let info = match engine_says(app, message) {
+        Ok(info) => info,
+        Err(why) => {
+            let said = why.to_string();
+            app.last_error = Some(why);
+            return Some(Err(said));
+        }
+    };
     if info.blocked.as_deref() != Some("calendar") {
         return Some(Ok(json!({"message": message, "asked": false})));
     }
@@ -387,15 +411,25 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
 }
 
 /// A person as the bar shows them: `Name <address>`, the address always whole (it is what an
-/// answer is mailed to), the name cut to fit and free of control characters.
+/// answer is mailed to) and free of control characters, the name as names are shown (#454), so
+/// one that shows nothing, or is the address itself (the engine's name for a person without
+/// one), is left out. An address that shows nothing is none either.
 fn person_text(who: &Person) -> String {
-    let clean = |text: &str, max: usize| text.chars().filter(|c| !c.is_control()).take(max).collect::<String>();
-    let (name, email) = (clean(who.name.trim(), 80), clean(who.email.trim(), 254));
-    match (name.is_empty(), email.is_empty()) {
+    let name = crate::forms::kit::shown(&who.name, 80);
+    let email = who.email.trim().chars().filter(|c| !c.is_control()).take(254).collect::<String>();
+    let email = if crate::forms::kit::shown(&email, 254).is_empty() { String::new() } else { email };
+    let same = who.name.trim().eq_ignore_ascii_case(who.email.trim());
+    match (name.is_empty() || same, email.is_empty()) {
         (_, true) => name,
         (true, false) => email,
         (false, false) => format!("{name} <{email}>"),
     }
+}
+
+/// A person's name as the bar shows it, as names are shown (#454): the address when the name
+/// shows nothing.
+fn shown_name(who: &Person, max: usize) -> String {
+    mailcraft_model::Address { name: who.name.clone(), email: who.email.clone() }.shown_name(max)
 }
 
 // ---- the question a plain click on an answer asks ----
@@ -413,7 +447,7 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
     if said("send") {
         return Some(None);
     }
-    let Some(info) = message.as_u64().and_then(|message| engine_says(app, message)) else { return Some(None) };
+    let Some(info) = message.as_u64().and_then(|message| engine_says(app, message).ok()) else { return Some(None) };
     // What can't be answered is refused by the command, in words; what can't be sent isn't asked about.
     if !info.answerable || !info.can_send {
         return Some(None);
@@ -421,6 +455,14 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
     // Who the answer goes to, by name and by address: the name is anything the sender wrote.
     let organizer = info.people.organizer.as_ref().map(person_text).filter(|who| !who.is_empty());
     let who = organizer.unwrap_or_else(|| tl!("Somebody else").to_string());
+    if info.server_tells {
+        // (One that is on its way: the command says so, and nothing is asked.)
+        let there = info.event.and_then(|event| app.session.mailbox.event(event));
+        if there.is_some_and(|event| mailcraft_engine::cmd::dav_answers::is_out(&app.session, event)) {
+            return Some(None);
+        }
+        return Some(Some(crate::dialogs::server_tells_question(params, &who, info.whole_series, info.changed_days)));
+    }
     let lead = crate::i18n::fmt(tl!("{name} organizes this meeting; you are invited to it."), &[("name", &who)]);
     let mut text = format!("{lead} {}", tl!("Send your answer to the organizer? You can write a note to go with it."));
     if !info.from_organizer {
@@ -436,6 +478,7 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
         cancel: None,
         tick: None,
         focus_action: false,
+        permanent: false,
         calendar: None,
         cut: None,
         listing: None,
@@ -581,10 +624,14 @@ fn names(people: &[Person], count: usize) -> String {
         if out.chars().count() > PEOPLE_CHARS * 6 {
             break;
         }
+        let name = shown_name(who, PEOPLE_CHARS);
+        if name.is_empty() {
+            continue;
+        }
         if !out.is_empty() {
             out.push_str("; ");
         }
-        out.push_str(if who.name.trim().is_empty() { who.email.trim() } else { who.name.trim() });
+        out.push_str(&name);
     }
     match count.saturating_sub(people.len()) {
         0 => out,
@@ -615,8 +662,7 @@ fn listed(slots: &[&Slot], twelve_hour: bool) -> String {
 fn headlines(app: &MailApp, info: &Info) -> Vec<(&'static str, String, bool)> {
     let mut lines: Vec<(&'static str, String, bool)> = Vec::new();
     let who = |person: &Option<Person>| {
-        let name = person.as_ref().map(|who| if who.name.trim().is_empty() { who.email.trim() } else { who.name.trim() }).unwrap_or("");
-        let name: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
+        let name = person.as_ref().map(|who| shown_name(who, 80)).unwrap_or_default();
         if name.is_empty() { tl!("Somebody").to_string() } else { name }
     };
     match info.kind.as_str() {
@@ -699,7 +745,8 @@ fn run(app: &mut MailApp, ui: &Ui, command: &str, params: Value) {
     }
 }
 
-/// The ways to answer: Accept, Tentative, Decline, each with its menu.
+/// The ways to answer: Accept, Tentative, Decline, each with its menu. None where the calendar server
+/// tells the organizer: the question has the one way there is, and what goes with it is said after it.
 fn answers(app: &mut MailApp, ui: &mut Ui, t: &Tokens, message: Id, info: &Info, place: Place, native: bool) {
     let given = info.answered.as_ref().map(|answer| answer.response);
     for (said, icon, label, code) in [
@@ -707,8 +754,10 @@ fn answers(app: &mut MailApp, ui: &mut Ui, t: &Tokens, message: Id, info: &Info,
         (Said::Tentative, "tentative", "Tentative", "tentative"),
         (Said::Declined, "decline", "Decline", "decline"),
     ] {
-        let (main, more) = button(ui, t, icon, tl!(label), given == Some(said), true);
-        let tip = if info.can_send {
+        let (main, more) = button(ui, t, icon, tl!(label), given == Some(said), !info.server_tells);
+        let tip = if info.server_tells {
+            tl!("Answer the invitation. You are asked first: the calendar server tells the organizer.")
+        } else if info.can_send {
             tl!("Answer the invitation. You are asked whether to tell the organizer.")
         } else {
             tl!("Answer the invitation in your calendar. The organizer can't be written to from this account.")
@@ -1052,7 +1101,8 @@ fn details(app: &MailApp, ui: &mut Ui, t: &Tokens, info: &Info, when: Option<&Wh
     let taking: Vec<&Slot> = info.conflicts.iter().filter(|slot| slot.show_as != ShowAs::Free).collect();
     let beside: Vec<&Slot> = info.adjacent.iter().filter(|slot| slot.show_as != ShowAs::Free).collect();
     ui.add_space(2.0);
-    if taking.is_empty() && beside.is_empty() {
+    let series = info.series.filter(|series| series.taken > 0);
+    if taking.is_empty() && beside.is_empty() && series.is_none() {
         row(ui, t, tl!("Calendar"), tl!("Nothing else is on your calendar at that time."), 1, width);
     }
     if !taking.is_empty() {
@@ -1063,6 +1113,15 @@ fn details(app: &MailApp, ui: &mut Ui, t: &Tokens, info: &Info, when: Option<&Wh
         let name = if taking.is_empty() { tl!("Calendar") } else { "" };
         let said = crate::i18n::fmt(tl!("Right before or after: {items}"), &[("items", &listed(&beside, twelve_hour))]);
         row(ui, t, name, &said, 2, width);
+    }
+    if let Some(series) = series {
+        let name = if taking.is_empty() && beside.is_empty() { tl!("Calendar") } else { "" };
+        let said = tln!(
+            series.taken,
+            "{n} of its {times} times in the next 12 months conflicts with something on your calendar",
+            "{n} of its {times} times in the next 12 months conflict with something on your calendar"
+        );
+        row(ui, t, name, &crate::i18n::fmt(&said, &[("times", &series.times.to_string())]), 2, width);
     }
 }
 

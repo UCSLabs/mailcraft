@@ -53,7 +53,7 @@ fn account_of(s: &Session, v: &Value, required: bool) -> Result<Option<Id>, crat
     if !a.kind.keeps_offline_window() {
         return Err(failed!(
             "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it",
-            name = a.name
+            name = a.shown_name(120)
         ));
     }
     if a.is_shared() {
@@ -108,8 +108,8 @@ fn outside(s: &Session, account: Option<Id>) -> Vec<Id> {
 }
 
 fn can_thin(s: &Session, account: Id) -> bool {
-    // A kind behind a switch is never thinned in this stage: `sync.zimbraFetchRequest` is not
-    // built yet, so a body its window dropped could not be fetched back.
+    // A kind behind a switch is never thinned in this stage: no host asks `sync.zimbraFetchRequest`
+    // yet, so a body its window dropped would not be fetched back.
     s.mailbox.account(account).is_none_or(|a| !a.kind.needs_switch())
 }
 
@@ -137,7 +137,7 @@ fn outside_of(s: &Session, account: Option<Id>, window: &OfflineWindow) -> Vec<I
 /// are counted at the worst quoted-printable can make them, which is what non-ASCII text is
 /// written as: every byte three characters, and a soft line break after 25 of them (78 for 25,
 /// a little over three times).
-fn too_large_to_fetch_again(s: &Session, m: &Message) -> bool {
+pub(crate) fn too_large_to_fetch_again(s: &Session, m: &Message) -> bool {
     s.mailbox.account(m.account).is_some_and(|a| a.kind == AccountKind::Imap) && on_server_at_most(m) > MAX_IMAP_MESSAGE
 }
 
@@ -205,6 +205,7 @@ pub(crate) fn thin_these(s: &mut Session, ids: impl IntoIterator<Item = Id>) -> 
         return done;
     }
     s.let_go(&thinned);
+    s.forget_signatures(&thinned);
     s.mailbox_changed();
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(path) = s.path.clone() {

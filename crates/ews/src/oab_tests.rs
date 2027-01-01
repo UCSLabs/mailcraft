@@ -6,15 +6,15 @@ use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::sync::DirectoryKind;
 
-use crate::http::HttpResponse;
+use crate::http::{HttpExchange, HttpRequest, HttpResponse};
 use crate::oab::{
     FullFile, MAX_FILE, MAX_KEPT_BYTES, MAX_UNPACKED, MAX_VALUES, OabError, address_list, address_list_within, fetch, file_failure, full_file,
-    judged, oab_url, origin,
+    judged, oab_url, oab_url_here, origin,
 };
 use crate::standin::{AUTHORIZATION, StandIn, block_on};
 use crate::standin_directory::Person;
 use crate::standin_oab::{FILE, PATH};
-use crate::{Error, Secret};
+use crate::{Error, Secret, TransportError};
 
 const URL: &str = "https://exchange.example/EWS/Exchange.asmx";
 const ME: &str = "me@example.org";
@@ -77,7 +77,7 @@ fn a_file_that_unpacks_past_the_cap_is_refused_from_its_header() {
     for word in [3u32, 1, 0x40000, MAX_UNPACKED as u32 + 1] {
         file.extend_from_slice(&word.to_le_bytes());
     }
-    assert_eq!(address_list(&file).err(), Some(mailcraft_oab::Error::Cap(mailcraft_oab::Cap::OutputSize)));
+    assert_eq!(address_list(&file, ME).err(), Some(mailcraft_oab::Error::Cap(mailcraft_oab::Cap::OutputSize)));
 }
 
 #[test]
@@ -101,20 +101,124 @@ fn an_answer_longer_than_its_cap_is_refused_whatever_the_transport_read() {
 #[test]
 fn a_file_found_too_large_after_the_request_is_too_large() {
     assert!(matches!(file_failure(Error::TooLarge), OabError::TooLarge));
-    assert!(matches!(file_failure(Error::Unauthorized), OabError::Ews(Error::Unauthorized)));
+    assert!(matches!(file_failure(Error::Forbidden), OabError::Ews(Error::Forbidden)));
     let answer = HttpResponse::new(200, vec![b' '; MAX_FILE + 1]);
     assert!(matches!(judged(&answer, MAX_FILE).map_err(file_failure), Err(OabError::TooLarge)));
 }
 
-#[test]
-fn an_address_book_published_elsewhere_is_not_asked_for() {
+/// The stand-in, which answers for any host, held to the account's own server.
+struct OwnServer<'a>(&'a StandIn);
+
+impl HttpExchange for OwnServer<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        assert_eq!(origin(request.url()), origin(URL), "only the account's own server is asked");
+        self.0.exchange(request)
+    }
+}
+
+/// An organisation whose answer names its address book under another host; it is on this one too
+/// when `here_too`.
+fn elsewhere(here_too: bool) -> StandIn {
     let standin = organisation();
-    standin.state().oab.elsewhere = Some("https://elsewhere.example".into());
+    standin.state().oab.elsewhere = Some("https://srv01.example".into());
+    standin.state().oab.here_too = here_too;
+    standin
+}
+
+#[test]
+fn an_address_book_published_under_another_name_is_asked_for_on_the_accounts_own_server() {
+    let standin = elsewhere(true);
+    let list = block_on(fetch(&OwnServer(&standin), URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), None)).unwrap().unwrap().unwrap();
+    assert!(!list.people.is_empty());
+    assert_eq!(operations(&standin), ["Autodiscover", "oab.xml", "OAB file"]);
+}
+
+/// It is asked for once, on the account's own server, where there is none.
+#[test]
+fn an_address_book_published_elsewhere_alone_is_none() {
+    let standin = elsewhere(false);
     assert!(matches!(
-        block_on(fetch(&standin, URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), None)).unwrap(),
+        block_on(fetch(&OwnServer(&standin), URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), None)).unwrap(),
         Err(OabError::NotPublished)
     ));
-    assert_eq!(operations(&standin), ["Autodiscover"]);
+    assert_eq!(operations(&standin), ["Autodiscover", "OAB"]);
+}
+
+/// Autodiscover has just taken the sign-in: a 401 after that, whether the address book was named
+/// here or under another host, is about the address book, never the password.
+#[test]
+fn a_refusal_after_the_sign_in_was_taken_is_not_the_passwords() {
+    for (standin, what) in [(elsewhere(true), "OAB file"), (organisation(), "OAB file"), (organisation(), "oab.xml")] {
+        standin.state().oab.refuse = Some((what, 401));
+        let result = block_on(fetch(&OwnServer(&standin), URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), None)).unwrap();
+        assert!(matches!(result, Err(OabError::Refused)), "{what}: {result:?}");
+    }
+}
+
+/// A server that has none at the path, or won't show it, publishes none; one that couldn't answer
+/// just then is asked again soon, as after any failure.
+#[test]
+fn a_passing_failure_at_the_path_does_not_say_there_is_none() {
+    for (status, none) in
+        [(400, true), (401, true), (403, true), (404, true), (410, true), (408, false), (425, false), (429, false), (500, false), (503, false)]
+    {
+        let standin = elsewhere(true);
+        standin.state().oab.refuse = Some(("oab.xml", status));
+        let result = block_on(fetch(&OwnServer(&standin), URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), None)).unwrap();
+        let expected = match result {
+            Err(OabError::NotPublished) => none,
+            Err(OabError::Ews(Error::Status(_) | Error::Busy { .. })) => !none,
+            _ => false,
+        };
+        assert!(expected, "{status}: {result:?}");
+    }
+}
+
+/// An address no request can go to is passed over for the next one, on either host.
+#[test]
+fn an_address_no_request_can_go_to_is_passed_over() {
+    let two = |host: &str, first: &str| {
+        format!(
+            "<Autodiscover xmlns=\"http://schemas.microsoft.com/exchange/autodiscover/responseschema/2006\">\
+             <Response xmlns=\"http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a\"><Account>\
+             <Protocol><OABUrl>https://{host}/{first}/</OABUrl></Protocol>\
+             <Protocol><OABUrl>https://{host}/OAB/b/</OABUrl></Protocol></Account></Response></Autodiscover>"
+        )
+    };
+    // (The second is short enough itself, and too long with the account's host and `oab.xml`.)
+    for first in ["OAB/\u{f6}".to_owned(), format!("{}a", "a/".repeat(1008))] {
+        assert_eq!(oab_url_here(two("srv01.example", &first).as_bytes(), URL).unwrap().as_deref(), Some("https://exchange.example/OAB/b/"));
+        assert_eq!(oab_url(two("exchange.example", &first).as_bytes(), URL).unwrap().as_deref(), Some("https://exchange.example/OAB/b/"));
+    }
+}
+
+/// Whatever name the answer gives, only its path is used, on the account's own server.
+#[test]
+fn another_name_gives_its_path_alone() {
+    let answer = |url: &str| {
+        format!(
+            "<Autodiscover xmlns=\"http://schemas.microsoft.com/exchange/autodiscover/responseschema/2006\">\
+             <Response xmlns=\"http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a\"><Account>\
+             <Protocol><OABUrl>{url}</OABUrl></Protocol></Account></Response></Autodiscover>"
+        )
+    };
+    let here = |url: &str| oab_url_here(answer(url).as_bytes(), URL).unwrap();
+    assert_eq!(here("https://srv01.example/OAB/x").as_deref(), Some("https://exchange.example/OAB/x/"));
+    assert_eq!(here("HTTPS://srv01.example/OAB/x/").as_deref(), Some("https://exchange.example/OAB/x/"));
+    assert_eq!(here("https://srv01.example:444/OAB/x/").as_deref(), Some("https://exchange.example/OAB/x/"));
+    for none in [
+        "http://srv01.example/OAB/x/",
+        "https://user@srv01.example/OAB/x/",
+        "https://srv01.example/OAB/?x=1",
+        "https://srv01.example",
+        "https://srv01.example//other.example/x/",
+        "https://srv01.example/OAB/../EWS/",
+        "https://srv01.example/OAB/%2e%2e/EWS/",
+        "/OAB/x/",
+        "",
+    ] {
+        assert_eq!(here(none), None, "{none}");
+    }
 }
 
 #[test]
@@ -178,7 +282,7 @@ fn a_damaged_file_is_said_and_not_read() {
     let mut file = standin.state().oab_file();
     let last = file.len() - 1;
     file[last] ^= 1;
-    assert!(matches!(crate::oab::address_list(&file), Err(mailcraft_oab::Error::BadChecksum(_))));
+    assert!(matches!(crate::oab::address_list(&file, ME), Err(mailcraft_oab::Error::BadChecksum(_))));
     // The paths the stand-in serves are the ones the tests name.
     assert!(PATH.ends_with('/') && FILE.ends_with(".lzx"));
 }
@@ -216,21 +320,21 @@ fn certificates_come_with_whoever_has_them() {
 #[test]
 fn a_list_past_its_caps_is_cut_and_says_so() {
     let file = organisation().state().oab_file();
-    let whole = address_list(&file).unwrap();
+    let whole = address_list(&file, ME).unwrap();
     assert_eq!(whole.people.len(), 4);
     assert!(!whole.more);
     // The first two entries of the file: Ada Lovelace and All Staff.
-    let two = address_list_within(&file, 2, MAX_VALUES, MAX_KEPT_BYTES).unwrap();
+    let two = address_list_within(&file, ME, 2, MAX_VALUES, MAX_KEPT_BYTES).unwrap();
     assert!(two.more);
     let names: Vec<&str> = two.people.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["Ada Lovelace", "All Staff"]);
     // So few values that only Ada's fit: the header's four and her eleven (two proxy addresses),
     // where All Staff's five more would make twenty.
-    let one = address_list_within(&file, 100, 16, MAX_KEPT_BYTES).unwrap();
+    let one = address_list_within(&file, ME, 100, 16, MAX_KEPT_BYTES).unwrap();
     assert!(one.more);
     assert_eq!(one.people.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Ada Lovelace"]);
     // A header past the cap still refuses the file: it is not an entry to stop before.
-    assert_eq!(address_list_within(&file, 100, MAX_VALUES, 1).err(), Some(mailcraft_oab::Error::Cap(mailcraft_oab::Cap::KeptBytes)));
+    assert_eq!(address_list_within(&file, ME, 100, MAX_VALUES, 1).err(), Some(mailcraft_oab::Error::Cap(mailcraft_oab::Cap::KeptBytes)));
 }
 
 /// The generation held already is not downloaded again: the table of contents is read, and the
@@ -244,4 +348,57 @@ fn the_generation_held_is_not_downloaded_again() {
     let other = block_on(fetch(&standin, URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), Some(6))).unwrap().unwrap();
     assert_eq!(other.map(|list| list.sequence), Some(7));
     assert_eq!(operations(&standin), ["Autodiscover", "oab.xml", "Autodiscover", "oab.xml", "OAB file"]);
+}
+
+/// The account's own entry says what its mailbox takes mail at besides its own address: its SMTP
+/// proxy addresses, in lower case, its own left out; never a list's or a contact's that names the
+/// same address.
+#[test]
+fn the_accounts_own_entry_says_what_else_it_takes_mail_at() {
+    let standin = organisation();
+    {
+        let mut state = standin.state();
+        state.directory.push(Person { aliases: vec!["Me@Corvid.example".into(), "me@brightfield.example".into()], ..Person::new("Me", ME) });
+        // A list and a contact that have the owner's address among theirs are not the owner.
+        state.directory.push(Person {
+            kind: "PublicDL".into(),
+            aliases: vec![ME.into(), "list@harbor.example".into()],
+            ..Person::new("List", "list@example.org")
+        });
+        state.directory.push(Person { kind: "Contact".into(), aliases: vec![ME.into()], ..Person::new("Contact", "me@partner.example") });
+    }
+    let list = block_on(fetch(&standin, URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), None)).unwrap().unwrap().unwrap();
+    assert_eq!(list.own_addresses, Some(vec!["me@corvid.example".to_string(), "me@brightfield.example".to_string()]));
+    // Never who is in the list or what they take mail at in a log line: how many, at most.
+    assert!(!format!("{list:?}").contains("corvid"));
+    // Found by another of its addresses (an account set up with an alias) too.
+    let file = standin.state().oab_file();
+    let by_alias = address_list(&file, "ME@corvid.example").unwrap();
+    assert_eq!(by_alias.own_addresses, Some(vec![ME.to_string(), "me@brightfield.example".to_string()]));
+}
+
+#[test]
+fn an_account_with_no_entry_of_its_own_gets_no_answer() {
+    let standin = organisation();
+    standin.state().directory.push(Person { kind: "Contact".into(), aliases: vec![ME.into()], ..Person::new("Contact", "me@partner.example") });
+    let file = standin.state().oab_file();
+    assert_eq!(address_list(&file, ME).unwrap().own_addresses, None);
+    assert_eq!(address_list(&file, "").unwrap().own_addresses, None);
+    // Bob's entry has nothing but his own address: what it says is that there is nothing else.
+    assert_eq!(address_list(&file, "bob@example.org").unwrap().own_addresses, Some(Vec::new()));
+}
+
+/// An entry found by an alias whose proxy addresses leave out its main SMTP address: that address
+/// is one the mailbox takes mail at too.
+#[test]
+fn the_entrys_own_smtp_address_counts_with_its_proxies() {
+    use mailcraft_oab::{Record, Value};
+    let entry = Record {
+        values: vec![
+            (0x39FE_001F, Value::Text("primary@lumen.example".into())),
+            (0x800F_101F, Value::Texts(vec!["smtp:alias@corvid.example".into(), "X500:/o=Example/cn=Me".into()])),
+            (0x3900_0003, Value::Integer(0)),
+        ],
+    };
+    assert_eq!(crate::oab::own_addresses(&[entry], "Alias@corvid.example"), Some(vec!["primary@lumen.example".to_string()]));
 }

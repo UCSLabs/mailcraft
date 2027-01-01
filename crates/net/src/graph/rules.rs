@@ -134,6 +134,10 @@ fn folder_id(graph: &Graph<'_>, asked: &str) -> Result<Looked, NetError> {
             Ok(if valid_id(id) { Looked::Is(id.to_string()) } else { Looked::NotKnown })
         }
         Ok(reply) if reply.status == 401 => Err(graph.refusal(Doing::Rules, &reply, "")),
+        Ok(reply) if reply.status == 403 => {
+            super::log_refusal(Doing::Rules, reply.status, &reply.body, &[&graph.token(), asked]);
+            Ok(Looked::NotKnown)
+        }
         Ok(reply) if reply.status == 429 || reply.status >= 500 => Ok(Looked::NoAnswer),
         Ok(_) => Ok(Looked::NotKnown),
         Err(e) if e.is_refused_sign_in() => Err(e),
@@ -438,6 +442,16 @@ fn actions_body(rule: &RemoteRule) -> Result<Map<String, Value>, &'static str> {
     Ok(actions)
 }
 
+/// Whether the answer to a move gives the rule another place than it was told: kept where it was.
+/// An answer that says nothing of it is taken as a yes.
+fn kept_in_place(reply: &[u8], sent: Option<i32>) -> bool {
+    let place = serde_json::from_slice::<Value>(reply).ok().and_then(|json| json.get("sequence").and_then(Value::as_i64));
+    match (place, sent) {
+        (Some(place), Some(sent)) => place != i64::from(sent.max(1)),
+        _ => false,
+    }
+}
+
 /// The body of a change: only what it changes, the switch and the place and the parts of the rule
 /// it says ([`RuleOp::parts`] of [`RuleOp::body`]; none: all of them), each looked at alone (a part
 /// not sent isn't); why not when one of them can't be sent (never the rest alone, which the server
@@ -498,6 +512,10 @@ pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> Ru
         };
         if op.kind != RuleOpKind::Create && !valid_id(&op.id) {
             uploaded.outcomes.push(outcome(RuleResult::Refused, "that isn't a rule the server could have"));
+            // (Nothing told after a locked rule's move goes before it is answered.)
+            if op.locked {
+                break;
+            }
             continue;
         }
         let one = format!("{RULES}/{}", http::encode(&op.id));
@@ -543,6 +561,20 @@ pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> Ru
                 uploaded.token_refused = true;
                 break;
             }
+            // A rule the server doesn't let be changed, told where it stands: a server that
+            // answers yes and leaves it where it was hasn't moved it.
+            200..=299 if op.locked && op.kind == RuleOpKind::Update && kept_in_place(&reply.body, op.sequence) => {
+                done.result = RuleResult::Refused;
+                done.error = "the server kept it in its place".into();
+                true
+            }
+            // Its refusal is the rule's: never read as the account's, and nothing after it goes.
+            403 if op.locked => {
+                super::log_refusal(Doing::Rules, reply.status, &reply.body, &[token, sent, &op.id]);
+                done.result = RuleResult::Refused;
+                done.error = "the server doesn't let this rule be moved".into();
+                true
+            }
             200..=299 => {
                 if op.kind == RuleOpKind::Create {
                     let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
@@ -565,6 +597,7 @@ pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> Ru
                 false
             }
             403 => {
+                super::log_refusal(Doing::Rules, reply.status, &reply.body, &[token, sent, &op.id]);
                 done.result = RuleResult::Denied;
                 done.error = "this account may not change its rules".into();
                 true
@@ -588,7 +621,7 @@ pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> Ru
                 if done.error.is_empty() {
                     done.error = format!("Microsoft Graph refused it (status {status})");
                 }
-                false
+                op.locked
             }
         };
         uploaded.outcomes.push(done);

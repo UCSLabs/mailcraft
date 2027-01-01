@@ -8,7 +8,8 @@
 //!
 //! 1. Autodiscover (POX, [MS-OXDSCLI]) at the host of the account's Exchange Web Services address,
 //!    for `OABUrl`, where the address book is published. An `OABUrl` on any other host is not
-//!    followed: the sign-in goes to the account's server alone.
+//!    followed: the sign-in goes to the account's server alone, which is asked for that path
+//!    itself when the answer names no address of its own ([`oab_url_here`]).
 //! 2. `oab.xml` there, the table of contents ([MS-OXWOAB] 2.2.4.1): for the first address list,
 //!    the name of its full file of version 4 (`Full`, `ver="32"`), its sequence number and size.
 //! 3. That file, at most [`MAX_FILE`] bytes, unpacked and read by `mailcraft_oab` within its caps.
@@ -28,7 +29,7 @@ use mailcraft_oab::{Limits, Record, tag};
 
 use crate::autodiscover::{ANSWER_SCHEMA, REQUEST_SCHEMA, RESPONSE_SCHEMA};
 use crate::error::{Error, MAX_BACK_OFF_MS};
-use crate::http::{HttpExchange, HttpRequest, HttpResponse, Method, RESPONSE_LIMIT, Secret};
+use crate::http::{HttpExchange, HttpRequest, HttpResponse, Method, RESPONSE_LIMIT, Secret, check_endpoint};
 use crate::xml;
 
 /// The largest Autodiscover answer read.
@@ -51,6 +52,9 @@ pub const MAX_KEPT_BYTES: usize = 128 * 1024 * 1024;
 pub const MAX_VALUES: usize = MAX_ADDRESS_LIST * 32;
 /// The most bytes of certificates held for a whole address list.
 pub const MAX_CERTIFICATE_BYTES: usize = 64 * 1024 * 1024;
+/// The longest `OABUrl` taken: with the account's own host in it and a file's name after it, it is
+/// still an address a request can go to ([`check_endpoint`]).
+const MAX_OAB_URL: usize = 1024;
 /// The longest file name taken from the table of contents.
 const MAX_FILE_NAME: usize = 128;
 /// `ver` of a version 4 full details file in the table of contents.
@@ -81,19 +85,38 @@ pub fn autodiscover_request(ews_url: &str, email: &str, authorization: &Secret) 
 /// Where the address book is, from an Autodiscover answer: the first `OABUrl` on the same server
 /// as `ews_url`, ending in `/`. `None` when the answer names none there.
 pub fn oab_url(body: &[u8], ews_url: &str) -> Result<Option<String>, Error> {
+    let here = origin(ews_url).ok_or(Error::Unexpected)?;
+    Ok(oab_urls(body)?.into_iter().find(|url| origin(url).as_deref() == Some(here.as_str())))
+}
+
+/// The address book's address on the account's own server, when the answer names it under another
+/// host alone: a server known by two names may write the one the account doesn't use. Only that
+/// `OABUrl`'s path is taken, asked for at the host of `ews_url`: the sign-in still goes to the
+/// account's server alone.
+pub fn oab_url_here(body: &[u8], ews_url: &str) -> Result<Option<String>, Error> {
+    let here = origin(ews_url).ok_or(Error::Unexpected)?;
+    Ok(oab_urls(body)?.iter().find_map(|url| {
+        let there = origin(url)?;
+        let path = url.get(there.len()..)?;
+        let plain = path.len() > 1 && !path.contains("//") && !path.contains('%') && !path.split('/').any(|part| part == "..");
+        (there.starts_with("https://") && plain).then(|| format!("{here}{path}"))
+    }))
+}
+
+/// Every `OABUrl` of an Autodiscover answer that is a whole, plain address a request can go to,
+/// ending in `/`.
+fn oab_urls(body: &[u8]) -> Result<Vec<String>, Error> {
     let root = xml::parse(body).map_err(|_| Error::Malformed)?;
     if root.name != "Autodiscover" || *root.namespace != *ANSWER_SCHEMA {
         return Err(Error::Unexpected);
     }
     let account = root.find(&["Response", "Account"]).ok_or(Error::Unexpected)?;
-    let here = origin(ews_url).ok_or(Error::Unexpected)?;
-    let found = account
+    Ok(account
         .all("Protocol")
         .map(|protocol| protocol.text_of("OABUrl"))
-        .filter(|url| !url.is_empty() && url.len() <= 2048 && !url.contains(['?', '#', '\\']) && !url.chars().any(char::is_whitespace))
-        .find(|url| origin(url).as_deref() == Some(here.as_str()))
-        .map(|url| if url.ends_with('/') { url.to_owned() } else { format!("{url}/") });
-    Ok(found)
+        .filter(|url| url.len() <= MAX_OAB_URL && !url.contains(['?', '#']) && check_endpoint(url).is_ok())
+        .map(|url| if url.ends_with('/') { url.to_owned() } else { format!("{url}/") })
+        .collect())
 }
 
 /// A GET of `url` with the sign-in.
@@ -229,19 +252,52 @@ fn wanted(property: u32) -> bool {
     .contains(&id)
 }
 
-/// The address list of a compressed full file: its people, by name. A list longer than
+/// The address list of a compressed full file: its people, by name, and what the entry of the
+/// account `owner` (its address) says its mailbox takes mail at. A list longer than
 /// [`MAX_ADDRESS_LIST`], or one whose values pass [`MAX_VALUES`] or [`MAX_KEPT_BYTES`], is
 /// cut where it reaches the cap: the people of the file before that are kept, and `more` says
 /// there are others.
-pub fn address_list(file: &[u8]) -> Result<EwsAddressList, mailcraft_oab::Error> {
-    address_list_within(file, MAX_ADDRESS_LIST, MAX_VALUES, MAX_KEPT_BYTES)
+pub fn address_list(file: &[u8], owner: &str) -> Result<EwsAddressList, mailcraft_oab::Error> {
+    address_list_within(file, owner, MAX_ADDRESS_LIST, MAX_VALUES, MAX_KEPT_BYTES)
+}
+
+/// The SMTP addresses among an entry's proxy addresses (`SMTP:` the main one, `smtp:` the others;
+/// the prefix in either case), as written.
+fn smtp_proxies(record: &Record) -> impl Iterator<Item = &str> {
+    record.texts(tag::PROXY_ADDRESSES).iter().filter_map(|a| a.get(..5).filter(|p| p.eq_ignore_ascii_case("smtp:")).and(a.get(5..)))
+}
+
+/// What the entry of the account whose address is `owner` says its mailbox takes mail at besides
+/// that address: the SMTP address and SMTP proxy addresses of the first mailbox entry (a
+/// person's, or one whose kind isn't said) that has `owner` among them, cleaned
+/// ([`mailcraft_model::organisation::clean_server_addresses`]). `None` when no entry has it: a
+/// list, a public folder or a contact outside the organisation is never the account's.
+pub fn own_addresses(records: &[Record], owner: &str) -> Option<Vec<String>> {
+    let owner = owner.trim();
+    if owner.is_empty() {
+        return None;
+    }
+    let own = records.iter().filter(|r| matches!(r.integer(tag::DISPLAY_TYPE), None | Some(0))).find(|r| {
+        smtp_proxies(r).any(|a| a.trim().eq_ignore_ascii_case(owner))
+            || r.text(tag::SMTP_ADDRESS).is_some_and(|a| a.trim().eq_ignore_ascii_case(owner))
+    })?;
+    // (Its own SMTP address too: found by an alias, its main address is another the mailbox takes
+    // mail at, whether or not its proxy addresses list it.)
+    Some(mailcraft_model::organisation::clean_server_addresses(owner, own.text(tag::SMTP_ADDRESS).into_iter().chain(smtp_proxies(own))))
 }
 
 /// [`address_list`] with its caps given.
-pub(crate) fn address_list_within(file: &[u8], first: usize, values: usize, kept_bytes: usize) -> Result<EwsAddressList, mailcraft_oab::Error> {
+pub(crate) fn address_list_within(
+    file: &[u8],
+    owner: &str,
+    first: usize,
+    values: usize,
+    kept_bytes: usize,
+) -> Result<EwsAddressList, mailcraft_oab::Error> {
     let limits = Limits { max_output: MAX_UNPACKED, max_values: values, max_kept_bytes: kept_bytes, keep_first: Some(first), ..Limits::default() };
     let details = mailcraft_oab::read_details_keeping(&mailcraft_oab::decompress(file, &limits)?, &limits, wanted)?;
     let mut people: Vec<DirectoryPerson> = details.records.iter().filter_map(person).collect();
+    let own_addresses = own_addresses(&details.records, owner);
     // (No more than `first` entries are read, so the people are never more than that.)
     let more = details.cut;
     // The certificates held, in all: past it, the people after have none.
@@ -258,7 +314,7 @@ pub(crate) fn address_list_within(file: &[u8], first: usize, values: usize, kept
     }
     people.sort_by_cached_key(|p| (p.name.to_lowercase(), p.email.to_lowercase()));
     let name = details.name().map(|n| mailcraft_model::sync::one_line(n, 256)).unwrap_or_default();
-    Ok(EwsAddressList { name, sequence: details.sequence().unwrap_or(0), people: people.into_iter().map(Arc::new).collect(), more })
+    Ok(EwsAddressList { name, sequence: details.sequence().unwrap_or(0), people: people.into_iter().map(Arc::new).collect(), more, own_addresses })
 }
 
 /// What stopped a download of the address list.
@@ -268,6 +324,9 @@ pub enum OabError {
     Ews(Error),
     /// The server publishes no address book for this mailbox (or not on its own host).
     NotPublished,
+    /// The server took the sign-in and won't show the address book with it: that says nothing of
+    /// the password, which the account's mail signs in with too.
+    Refused,
     /// The file is larger than [`MAX_FILE`].
     TooLarge,
     /// The file can't be read.
@@ -288,6 +347,15 @@ impl From<Error> for OabError {
 fn file_failure(error: Error) -> OabError {
     match error {
         Error::TooLarge => OabError::TooLarge,
+        other => after_sign_in(other),
+    }
+}
+
+/// What stopped a request made after Autodiscover took the sign-in: a 401 then is about the
+/// address book ([`OabError::Refused`]), not the password.
+fn after_sign_in(error: Error) -> OabError {
+    match error {
+        Error::Unauthorized => OabError::Refused,
         other => OabError::Ews(other),
     }
 }
@@ -306,10 +374,19 @@ pub async fn fetch<E: HttpExchange>(
 ) -> Result<Option<EwsAddressList>, OabError> {
     let go_on = || if cancel.load(Ordering::Relaxed) { Err(OabError::Cancelled) } else { Ok(()) };
     let answer = exchange.exchange(&autodiscover_request(ews_url, email, authorization)?).await.map_err(Error::from)?;
-    let url = oab_url(judged(&answer, MAX_ANSWER)?, ews_url)?.ok_or(OabError::NotPublished)?;
+    let body = judged(&answer, MAX_ANSWER)?;
+    let (url, by_path) = match oab_url(body, ews_url)? {
+        Some(url) => (url, false),
+        None => (oab_url_here(body, ews_url)?.ok_or(OabError::NotPublished)?, true),
+    };
     go_on()?;
     let manifest = exchange.exchange(&get(&format!("{url}oab.xml"), authorization, MAX_MANIFEST)?).await.map_err(Error::from)?;
-    let full = full_file(judged(&manifest, MAX_MANIFEST)?)?.ok_or(OabError::NotPublished)?;
+    // Nobody said it is here: a server that has none at that path, or won't show it, publishes
+    // none. (One that timed out, or asks to be asked later, has said nothing of it.)
+    if by_path && matches!(manifest.status(), 400..=499) && !matches!(manifest.status(), 408 | 425 | 429) {
+        return Err(OabError::NotPublished);
+    }
+    let full = full_file(judged(&manifest, MAX_MANIFEST).map_err(after_sign_in)?)?.ok_or(OabError::NotPublished)?;
     if held == Some(full.sequence) {
         return Ok(None);
     }
@@ -319,7 +396,7 @@ pub async fn fetch<E: HttpExchange>(
     go_on()?;
     let file = exchange.exchange(&get(&format!("{url}{}", full.name), authorization, MAX_FILE)?).await.map_err(Error::from).map_err(file_failure)?;
     go_on()?;
-    let list = address_list(judged(&file, MAX_FILE).map_err(file_failure)?).map_err(OabError::File)?;
+    let list = address_list(judged(&file, MAX_FILE).map_err(file_failure)?, email).map_err(OabError::File)?;
     Ok(Some(list))
 }
 

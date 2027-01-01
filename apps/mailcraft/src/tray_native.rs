@@ -31,17 +31,20 @@ impl Backend {
         let sync = MenuItem::with_id("mailcraft.tray.sync", sync, true, None);
         let quit = MenuItem::with_id("mailcraft.tray.quit", quit, true, None);
         let build = || -> Result<_, Box<dyn std::error::Error>> {
+            #[cfg(target_os = "macos")]
+            let [plain, badged] = super::template_icons();
+            #[cfg(not(target_os = "macos"))]
             let [plain, badged] = super::icons().ok_or("MailCraft icon couldn't be read")?;
-            let plain = tray_icon::Icon::from_rgba(plain.rgba, plain.width, plain.height)?;
-            let badged = tray_icon::Icon::from_rgba(badged.rgba, badged.width, badged.height)?;
+            let plain = to_icon(plain)?;
+            let badged = to_icon(badged)?;
             let menu = Menu::new();
             menu.append_items(&[&show, &sync, &PredefinedMenuItem::separator(), &quit])?;
-            let icon = TrayIconBuilder::new()
-                .with_icon(plain.clone())
-                .with_tooltip("MailCraft")
-                .with_menu(Box::new(menu))
-                .with_menu_on_left_click(cfg!(target_os = "macos"))
-                .build()?;
+            let builder = TrayIconBuilder::new();
+            #[cfg(target_os = "macos")]
+            let builder = builder.with_icon_templated(plain.clone());
+            #[cfg(not(target_os = "macos"))]
+            let builder = builder.with_icon(plain.clone());
+            let icon = builder.with_tooltip("MailCraft").with_menu(Box::new(menu)).with_menu_on_left_click(cfg!(target_os = "macos")).build()?;
             Ok((icon, [plain, badged]))
         };
         let (icon, icons) = match build() {
@@ -75,7 +78,12 @@ impl Backend {
         if self.badged != badged
             && let (Some(icon), Some([plain, unread])) = (&self.icon, &self.icons)
         {
-            match icon.set_icon(Some(if badged { unread } else { plain }.clone())) {
+            let next = Some(if badged { unread } else { plain }.clone());
+            #[cfg(target_os = "macos")]
+            let updated = icon.set_icon_templated(next);
+            #[cfg(not(target_os = "macos"))]
+            let updated = icon.set_icon(next);
+            match updated {
                 Ok(()) => self.badged = badged,
                 Err(e) => log::debug!("tray icon couldn't be updated: {e}"),
             }
@@ -92,6 +100,13 @@ impl Backend {
     pub fn ready(&self) -> bool {
         self.icon.is_some()
     }
+}
+
+/// macOS draws the icon at 2 pixels per point, so the 36 px artwork is 18 points high and stays
+/// sharp on Retina displays; elsewhere the scale is not used.
+fn to_icon(icon: egui::IconData) -> Result<tray_icon::Icon, tray_icon::BadIcon> {
+    let scale = if cfg!(target_os = "macos") { 2.0 } else { 1.0 };
+    tray_icon::Icon::from_rgba_with_scale(icon.rgba, icon.width, icon.height, scale)
 }
 
 #[cfg(target_os = "windows")]

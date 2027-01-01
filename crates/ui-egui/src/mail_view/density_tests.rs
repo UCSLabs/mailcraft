@@ -28,19 +28,7 @@ fn window_in(theme: &str, tight: bool, one_line: bool) -> Window {
     app.execute("ui.theme", json!({"value": theme})).unwrap();
     app.execute("view.density", json!({"value": tight})).unwrap();
     app.execute("view.oneLine", json!({"value": one_line})).unwrap();
-    let mut harness = egui_kittest::Harness::builder()
-        .with_accessibility_check(false)
-        .allow_missing_glyphs()
-        .with_size(vec2(1280.0, 900.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, app: &mut MailApp| {
-                let ctx = ui.ctx().clone();
-                app.logic(&ctx);
-                app.ui(ui);
-            },
-            app,
-        );
+    let mut harness = crate::testing::TestWindow::new(1280.0, 900.0).frame_time(1.0 / 60.0).show(app);
     harness.run_steps(4);
     let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
     harness.run_steps(3);
@@ -72,6 +60,13 @@ fn tighter_spacing_makes_every_row_shorter() {
     }
 }
 
+/// Whether the quick flag takes its clicks round the sender's line of a row whose lines moved up
+/// by `lift`: from a half target above it to half way to the subject's, where Delete's start.
+fn on_senders_line(flag: Rect, rect: Rect, lift: f32) -> bool {
+    let (sender, subject) = (rect.min.y + SENDER_Y - lift, rect.min.y + SUBJECT_Y - lift);
+    (flag.min.y - (sender - QUICK_TARGET.y / 2.0)).abs() < 0.01 && (flag.max.y - (sender + subject) / 2.0).abs() < 0.01
+}
+
 #[test]
 fn the_flag_stays_on_the_senders_line_in_a_tighter_row() {
     let mut harness = window(true, false);
@@ -81,7 +76,7 @@ fn the_flag_stays_on_the_senders_line_in_a_tighter_row() {
     harness.run_steps(3);
     let flag = harness.state().hit.rect("messageFlag", row.id).unwrap_or_else(|| panic!("no flag on row {}", row.id));
     let lift = tightening(true, false) / 2.0;
-    assert!((flag.center().y - (rect.min.y + SENDER_Y - lift)).abs() < 0.01, "{flag:?} {rect:?}");
+    assert!(on_senders_line(flag, rect, lift), "{flag:?} {rect:?}");
     assert!(flag.min.y >= rect.min.y && flag.max.y <= rect.max.y, "inside its row: {flag:?} {rect:?}");
 }
 
@@ -122,7 +117,7 @@ fn the_flag_stays_on_the_senders_line_in_a_classic_light_row() {
         harness.run_steps(3);
         let flag = harness.state().hit.rect("messageFlag", row.id).unwrap_or_else(|| panic!("no flag on row {}", row.id));
         let lift = row_tightening(tight, true, false) / 2.0;
-        assert!((flag.center().y - (rect.min.y + SENDER_Y - lift)).abs() < 0.01, "{flag:?} {rect:?}");
+        assert!(on_senders_line(flag, rect, lift), "{flag:?} {rect:?}");
         assert!(flag.min.y >= rect.min.y && flag.max.y <= rect.max.y, "inside its row: {flag:?} {rect:?}");
     }
 }

@@ -183,3 +183,17 @@ fn the_host_switch_and_working_offline_stop_the_jobs_that_start_by_themselves() 
     s.prefs.offline = false;
     assert_eq!(s.tasks_due(&facts(), tokens, 1e6), vec![a]);
 }
+
+#[test]
+fn an_answer_let_go_of_says_nothing_of_the_permission() {
+    use mailcraft_model::remote_tasks::{TaskOpKind, TaskOutcome, TaskResult, TasksUploaded};
+    let (mut s, a) = session();
+    s.driver.tasks.allowed(a);
+    let settling = s.driver.tasks.settling.get(&a).copied();
+    assert!(settling.is_some_and(|n| n > 0));
+    let outcome = TaskOutcome { kind: TaskOpKind::Create, task: 1, result: TaskResult::Failed, ..Default::default() };
+    let uploaded = TasksUploaded { account: a, email: "ada@example.org".into(), outcomes: vec![outcome], ..Default::default() };
+    answered(&mut s, a, &TasksCame { let_go: true, job_errors: true, uploaded: Some(&uploaded), ..Default::default() });
+    assert_eq!(s.driver.tasks.perm.get(&a), None, "an upload the old sign-in made is no word that To Do works");
+    assert_eq!(s.driver.tasks.settling.get(&a).copied(), settling, "what is left of the settling is kept");
+}

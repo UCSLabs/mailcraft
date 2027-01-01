@@ -159,12 +159,16 @@ fn a_folder_kept_from_before_a_switch_takes_neither_of_two_of_its_name_at_the_to
 #[test]
 fn thousands_of_folders_of_one_name_once_cleaned_are_named_apart_at_once() {
     // A file is outside input: one with thousands of folders side by side that are one name
-    // once cleaned opens as quickly as any.
+    // once cleaned opens as quickly as any. (Each is "a", fifteen spaces and tabs in a mix of its
+    // own, and "b": short, so that the time is the naming's. Told apart by the number of spaces
+    // alone, the names were 200 million characters, and cleaning them took longer than the
+    // bound in a debug build of the whole suite.)
     let (mut s, account) = session();
     let count = 20_000;
-    for spaces in 2..count + 2 {
+    for n in 0..count {
         let id = s.mailbox.alloc_id();
-        s.mailbox.folders.push(Folder { id, account, name: format!("a{}b", " ".repeat(spaces)), ..Default::default() });
+        let gap: String = (0..15).map(|bit| if n >> bit & 1 == 1 { '\t' } else { ' ' }).collect();
+        s.mailbox.folders.push(Folder { id, account, name: format!("a{gap}b"), ..Default::default() });
     }
     let started = std::time::Instant::now();
     s.mailbox.repair();

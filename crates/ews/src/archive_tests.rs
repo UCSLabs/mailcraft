@@ -10,7 +10,6 @@ use mailcraft_model::FolderKind;
 use mailcraft_model::sync::{ChangeOutcome, EwsMailRequest, EwsMailResult, FolderChange};
 
 use crate::changes::{CreateFolder, MoveFolder};
-use crate::run::sync_store;
 use crate::standin::{AUTHORIZATION, Hostile, NameTrouble, StandIn, block_on};
 use crate::*;
 
@@ -26,7 +25,8 @@ fn request() -> EwsMailRequest {
 
 fn run(standin: &StandIn, store: Store, request: &EwsMailRequest) -> EwsMailResult {
     let mut all = EwsMailResult::default();
-    block_on(sync_store(store, &client(), standin, request, &AtomicBool::new(false), &mut |_| true, &mut |piece| all.absorb(piece))).unwrap();
+    let request = EwsMailRequest { archive: store == Store::Archive, ..request.clone() };
+    block_on(sync_mail(&client(), standin, &request, &AtomicBool::new(false), &mut |_| true, &mut |piece| all.absorb(piece))).unwrap();
     all
 }
 
@@ -292,9 +292,11 @@ fn only_a_definite_no_says_there_is_no_archive() {
     // said, and two of them don't take an archive that is there off the pane.
     for code in [
         ResponseCode::AccessDenied,
-        ResponseCode::MailboxUnavailable,
+        ResponseCode::MailboxUnavailable { moving: false },
+        ResponseCode::MailboxUnavailable { moving: true },
         ResponseCode::ServerBusy,
-        ResponseCode::InternalServerError,
+        ResponseCode::InternalServerError { transient: false },
+        ResponseCode::InternalServerError { transient: true },
         ResponseCode::TimeoutExpired,
         ResponseCode::NonExistentMailbox,
         ResponseCode::ItemNotFound,

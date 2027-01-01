@@ -33,7 +33,19 @@ internal data class MailQuery(
     val search: String = "",
     /** A search looks through every account, not the folder alone. */
     val everywhere: Boolean = false,
+    val unified: UnifiedFolder? = null,
 ) {
+    val acrossAccounts: Boolean get() = unified != null || (everywhere && search.isNotBlank())
+
+    fun sameFolder(other: MailQuery?): Boolean = folder == other?.folder && unified == other.unified
+
+    /** Whether the mail server has mail of this list that the phone doesn't keep: the list says so at its end. */
+    fun moreOnServer(accounts: List<AccountItem>): Boolean = accounts.any { account ->
+        account.folders.any {
+            it.moreOnServer && if (unified == null) it.id == folder else it.kind == unified.code && it.parent == null
+        }
+    }
+
     /** Whether anything narrows the list: what an empty result is then said to be about. */
     val narrowed: Boolean get() = filter != ListFilter.All || search.isNotBlank() || split.isNotEmpty()
 
@@ -41,7 +53,10 @@ internal data class MailQuery(
         /** Kept across a change of configuration; what can't be read is the start (folder 0: the Inbox). */
         val Saver: Saver<MailQuery, Any> = listSaver(
             save = {
-                listOf(it.folder.toLong(), it.filter.ordinal, it.split, it.conversations, it.search, it.everywhere)
+                listOf(
+                    it.folder.toLong(), it.filter.ordinal, it.split, it.conversations,
+                    it.search, it.everywhere, it.unified?.code.orEmpty(),
+                )
             },
             restore = { fromSaved(it) },
         )
@@ -53,6 +68,7 @@ internal data class MailQuery(
             conversations = saved.getOrNull(AT_CONVERSATIONS) as? Boolean ?: false,
             search = (saved.getOrNull(AT_SEARCH) as? String).orEmpty(),
             everywhere = saved.getOrNull(AT_EVERYWHERE) as? Boolean ?: false,
+            unified = UnifiedFolder.entries.firstOrNull { it.code == saved.getOrNull(AT_UNIFIED) },
         )
 
         private const val AT_FOLDER = 0
@@ -61,6 +77,7 @@ internal data class MailQuery(
         private const val AT_CONVERSATIONS = 3
         private const val AT_SEARCH = 4
         private const val AT_EVERYWHERE = 5
+        private const val AT_UNIFIED = 6
     }
 }
 
@@ -176,15 +193,21 @@ internal sealed interface ListNotice {
 
     data object Failed : ListNotice
 
-    /** [command] is the count of commands made when this one was: only that command's undo is offered. */
-    class Done(val triage: Triage, val count: Int, val command: Int = 0) : ListNotice
+    /**
+     * [command] is the count of commands made when this one was: only that command's undo is offered.
+     * One that deleted mail [forGood] can't be taken back: its server is told within seconds.
+     */
+    class Done(val triage: Triage, val count: Int, val command: Int = 0, val forGood: Boolean = false) : ListNotice
 
     /** Whether the notice offers to undo what it says. */
-    val undoable: Boolean get() = this is Done && triage.destructive
+    val undoable: Boolean get() = this is Done && triage.destructive && !forGood
 }
 
 /** A notice with a number, so that the same notice twice is two. */
 internal data class NoticeEvent(val seq: Int, val notice: ListNotice)
+
+/** The owner is asked before a Delete of [ids] that would remove [forGood] of them for good. */
+internal data class DeleteQuestion(val ids: List<ULong>, val forGood: Int)
 
 /** Everything the list screen draws, as plain values. */
 internal data class MailListUi(
@@ -203,6 +226,7 @@ internal data class MailListUi(
      * as this query has them.
      */
     val rowsOf: MailQuery? = null,
+    val question: DeleteQuestion? = null,
 ) {
     companion object {
         val Start = MailListUi(null, LoadState.Loading, ListSnapshot.Empty, emptyList(), false, null, null, false)
@@ -319,3 +343,14 @@ internal class SwipeOrder {
         return Neighbours(at, snapshot.row(at - 1), snapshot.row(if (gone) at else at + 1))
     }
 }
+
+/** What an empty list of [query] says. */
+internal fun emptyListText(texts: Texts, accounts: List<AccountItem>, query: MailQuery?): String = when {
+    query?.narrowed == true -> texts.t("No messages match.")
+    query?.moreOnServer(accounts) == true -> moreOnServerText(texts)
+    else -> texts.t("No messages.")
+}
+
+/** Why a list ends before the folder does. */
+internal fun moreOnServerText(texts: Texts): String =
+    texts.t("This phone keeps the newest mail. There is more on the mail server.")

@@ -316,13 +316,16 @@ pub fn macos_command(url: &str) -> Option<std::process::Command> {
 /// The commands that open a page on the other systems, in the order they are tried: what
 /// `$BROWSER` names (a list of programs divided by `:`, each with an optional `%s` for the
 /// address, split at spaces and never through a shell), then the desktops' own openers.
+/// `$BROWSER` is for web pages only: a `mailto:` or `tel:` address goes straight to the
+/// desktops' openers, which ask the program set for its scheme (#2969).
 pub fn unix_commands(url: &str, browser: Option<&str>) -> Vec<std::process::Command> {
     use std::process::{Command, Stdio};
     if !plain_argument(url) {
         return Vec::new();
     }
+    let web = url.starts_with("https:") || url.starts_with("http:");
     let mut commands = Vec::new();
-    for entry in browser.unwrap_or("").split(':').take(8) {
+    for entry in browser.filter(|_| web).unwrap_or("").split(':').take(8) {
         let mut words = entry.split_whitespace();
         let Some(program) = words.next() else { continue };
         let mut command = Command::new(program);

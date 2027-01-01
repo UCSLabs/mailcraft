@@ -34,6 +34,9 @@ flate2 = { workspace = true }
 serde_json = { workspace = true }
 mailcraft-charset = { workspace = true }
 ring = { workspace = true }
+# A card a contacts server sends by `GET` has a character a fold cut in two put back together where
+# a `.vcf` file's is (`mailcraft_vcard::mended`): never in vCard 2.1 or in a set of its own.
+mailcraft-vcard = { workspace = true }
 # The Favorites of Outlook come inside an XML document (`graph::favorites`): read by a reader
 # that takes no DTD and expands no entity.
 quick-xml = { workspace = true }
@@ -52,7 +55,7 @@ cryptoki = "0.12.1"
 
 [features]
 # A stand-in for Microsoft Graph that holds a client to the documented contract
-# (`graph::standin`), for the tests of the crates that sit on this one. Never in a build that isn't a test's.
+# (`graph::standin`), and the fake IMAP and SMTP servers (`fake`), for the tests of the crates that sit on this one. Never in a build that isn't a test's.
 stand-in = []
 
 # The stand-in as a server on loopback, for host tests (`examples/standin.rs`).

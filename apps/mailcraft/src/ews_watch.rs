@@ -13,7 +13,9 @@
 //!   has neither ends the watch ([`IdleEnd::NoIdle`]) and the account keeps to its timer.
 //! - **The same sign-in as a run** ([`Transport`]): Basic or NTLM as the server says, the
 //!   certificate the account trusts, the password the window holds in memory. A server that
-//!   turns the sign-in down ends the watch ([`IdleEnd::Refused`]).
+//!   turns the sign-in down ends the watch ([`IdleEnd::Refused`]). Refused while another run tries
+//!   the same sign-in once more, it sends nothing, `Unsubscribe` included, before that is over
+//!   ([`crate::ews_known_sign_in`]).
 //! - **Bounded**: a connection that drops is made again after a wait that doubles from five
 //!   seconds to five minutes, no more than [`Timing::attempts`] times an hour, after which the
 //!   watch gives up ([`IdleEnd::TooOften`]) and the window decides when to try again. What the
@@ -151,7 +153,7 @@ impl Wire for Live {
     fn unsubscribe(&mut self, subscription: &Subscription) {
         let end = Unsubscribe::new(subscription);
         if let Err(error) = crate::block_on::block_on(self.client.call(&self.transport, &end.element())) {
-            log::debug!("exchange watch: the subscription was not ended ({error}); the server lets it lapse");
+            log::debug!("exchange watch: the subscription was not ended ({}); the server lets it lapse", error.logged());
         }
     }
 }
@@ -173,9 +175,17 @@ pub(crate) fn watch_timed(request: &SyncRequest, stop: &AtomicBool, timing: Timi
         note(IdleNote::Ended(IdleEnd::Refused));
         return;
     };
-    let transport = Transport::new(&server.trusted).with_ntlm(ntlm_key(&server.username, email, &request.password));
+    let transport = Transport::new(&server.trusted).of_account(request.account.id).with_ntlm(ntlm_key(&server.username, email, &request.password));
     let mut wire = Live { client, transport, poll: timing.poll, silence: timing.silence };
-    watch_with(&mut wire, stop, timing, note);
+    let mut refused = false;
+    watch_with(&mut wire, stop, timing, &mut |said| {
+        refused |= said == IdleNote::Ended(IdleEnd::Refused);
+        note(said);
+    });
+    // (The window asks for the password then, as after a run.)
+    if refused {
+        wire.transport.told();
+    }
 }
 
 /// What ends a subscription's turn.
@@ -236,7 +246,7 @@ pub(crate) fn watch_with(wire: &mut dyn Wire, stop: &AtomicBool, timing: Timing,
                     break IdleEnd::NoIdle;
                 }
                 Err(error) => {
-                    log::debug!("exchange watch: no subscription ({error}); trying again after a wait");
+                    log::debug!("exchange watch: no subscription ({}); trying again after a wait", error.logged());
                     if !sleep(wait, stop) {
                         break IdleEnd::Stopped;
                     }
@@ -308,7 +318,7 @@ fn stream_turn(wire: &mut dyn Wire, subscription: &Subscription, stop: &AtomicBo
                 false
             }
             Heard::Refused(code) => {
-                log::debug!("exchange watch: the server refused the stream ({code})");
+                log::debug!("exchange watch: the server refused the stream ({})", code.logged());
                 outcome = Some(Turn::Failed);
                 false
             }
@@ -324,7 +334,7 @@ fn stream_turn(wire: &mut dyn Wire, subscription: &Subscription, stop: &AtomicBo
             // A server that says it as a fault (an HTTP error) and not in the stream: the same.
             Err(Error::Server(code)) if is_gone(&code) => return Turn::Again,
             Err(error) => {
-                log::debug!("exchange watch: the stream ended with an error ({error})");
+                log::debug!("exchange watch: the stream ended with an error ({})", error.logged());
                 return Turn::Failed;
             }
             Ok(()) => {}
@@ -358,7 +368,7 @@ fn pull_turn(wire: &mut dyn Wire, subscription: &mut Subscription, stop: &Atomic
             Err(Error::Forbidden | Error::Blocked(_)) => return Turn::Barred,
             Err(Error::Server(code)) if is_gone(&code) => return Turn::Again,
             Err(error) => {
-                log::debug!("exchange watch: no answer to a look for news ({error})");
+                log::debug!("exchange watch: no answer to a look for news ({})", error.logged());
                 return Turn::Failed;
             }
         }

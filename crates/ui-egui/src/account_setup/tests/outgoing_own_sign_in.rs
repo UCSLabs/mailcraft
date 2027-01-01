@@ -45,8 +45,8 @@ fn account_settings_keeps_the_outgoing_sign_in_with_its_server() {
 fn a_new_account_needs_the_outgoing_password_and_is_checked_with_it() {
     let mut w = AccountSetup::blank(Page::Password);
     w.email = "noor@lumen.example".into();
-    w.incoming = ServerFields { host: "imap.lumen.example".into(), port: String::new(), security: Security::Tls };
-    w.outgoing = ServerFields { host: "smtp.lumen.example".into(), port: String::new(), security: Security::StartTls };
+    w.incoming = ServerFields { host: "imap.lumen.example".into(), port: String::new(), security: Security::Tls, ..Default::default() };
+    w.outgoing = ServerFields { host: "smtp.lumen.example".into(), port: String::new(), security: Security::StartTls, ..Default::default() };
     w.outgoing_own_sign_in = true;
     w.outgoing_username = "relay@lumen.example".into();
     // Said, rather than an account added with a password nobody gave.
@@ -266,5 +266,5 @@ fn an_outgoing_password_nobody_checked_is_not_remembered_yet() {
     let app = h.state();
     let account = app.session.mailbox.accounts.iter().find(|a| a.email == "noor@lumen.example").unwrap();
     assert_eq!(kept.get(&MailApp::secret_key("smtp", account)), None);
-    assert_eq!(app.outgoing_passwords.get(&account.id).map(String::as_str), Some("relay-secret"));
+    assert_eq!(app.outgoing_passwords.get(&account.id).map(|s| s.as_str()), Some("relay-secret"));
 }

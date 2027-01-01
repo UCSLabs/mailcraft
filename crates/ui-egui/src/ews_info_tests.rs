@@ -113,7 +113,7 @@ fn a_certificate_the_archives_run_meets_is_noted_on_its_owners_card() {
         ..Default::default()
     };
     tx.send(piece).unwrap();
-    a.poll_ews();
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(a.ews_certificate.contains_key(&owner), "on the owner's card");
     assert!(!a.ews_certificate.contains_key(&archive));
 }

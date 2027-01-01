@@ -553,6 +553,29 @@ fn a_reply_that_leaves_nobody_out_says_nothing() {
     assert!(!told(false, "Cc: cy@example.org\r\n", "mail.replyAll"));
 }
 
+/// Nor of one that the account's calendar server says is the owner's.
+#[test]
+fn a_reply_says_nothing_of_an_address_that_is_the_owners_by_the_servers_word() {
+    // (A reply to one goes to the address in Reply-To, so there it is told of.)
+    for (told, line, reply, left_out) in [
+        (false, "Cc", "mail.replyAll", true),
+        (true, "Cc", "mail.replyAll", false),
+        (false, "Reply-To", "mail.replyAll", true),
+        (true, "Reply-To", "mail.replyAll", false),
+        (true, "Reply-To", "mail.reply", true),
+    ] {
+        let (mut s, account, id) = with_message(true, blob());
+        let own = mailcraft_model::DavOwn::said(ME, &[ME.to_string(), "ada.lane@example.org".into()], 1);
+        let dav = mailcraft_model::DavServer { calendar_homes: vec!["https://dav.example.org/".into()], own, ..Default::default() };
+        s.mailbox.account_mut(account).unwrap().dav = told.then_some(dav);
+        let entity = format!("{line}: ada.lane@example.org\r\nContent-Type: text/plain\r\n\r\nHi\r\n");
+        finish(&mut s, id, Ok(Plain { data: Zeroizing::new(entity.into_bytes()), ..inside() }));
+        s.run(reply, &json!({"id": id})).unwrap();
+        s.note_names_left_out();
+        assert_eq!(s.compose.as_ref().unwrap().names_left_out, left_out, "told: {told}, {line}, {reply}");
+    }
+}
+
 #[test]
 fn a_reply_says_nothing_of_the_owners_addresses_it_leaves_out_by_itself() {
     let other = "ada@second.example";
@@ -645,4 +668,23 @@ fn undo_of_a_draft_saved_over_a_sealed_one_seals_it_again() {
     s.run("edit.undo", &json!({})).unwrap();
     let m = s.mailbox.message(id).unwrap();
     assert!(!m.body.text.contains("Mine") && m.parts_sealed && m.sealed_listing == LISTING);
+}
+
+/// #3139: an encrypted message with more parts inside than are read says so where it is shown, and
+/// nowhere else: not in the stored message, nor to an agent.
+#[test]
+fn an_opened_message_with_more_parts_than_are_read_says_so_in_memory_only() {
+    let mut entity = String::from("MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n");
+    for i in 0..1100 {
+        entity.push_str(&format!("--m\r\nContent-Type: text/plain; name=p{i}.txt\r\nContent-Disposition: attachment\r\n\r\nx\r\n"));
+    }
+    entity.push_str("--m--\r\n");
+    let many = Plain { data: Zeroizing::new(entity.into_bytes()), ..inside() };
+    for (plain, cut) in [(inside(), false), (many, true)] {
+        let (mut s, _, id) = with_message(true, blob());
+        finish(&mut s, id, Ok(plain));
+        assert_eq!(s.decrypted_message(id).unwrap().parts_cut, cut);
+        assert!(!s.mailbox.message(id).unwrap().parts_cut);
+        assert!(s.run("mail.get", &json!({"id": id})).unwrap().get("partsCut").is_none());
+    }
 }

@@ -354,7 +354,9 @@ fn a_flood_of_elements_with_a_wide_namespace_costs_a_small_multiple_of_the_body(
     assert_eq!(xml::parse(flood.as_bytes()).unwrap_err(), xml::Malformed);
     // The budget is a small multiple of the body, and has an end.
     assert!(xml::budget(flood.len()) < 30 * 1024 * 1024);
-    assert_eq!(xml::budget(usize::MAX), 64 * 1024 * 1024);
+    assert_eq!(xml::budget(60 * 1024 * 1024), 64 * 1024 * 1024);
+    // (A message whole in one text costs what it weighs, #3129: the most an answer may, and no more.)
+    assert_eq!(xml::budget(usize::MAX), http::MAX_RESPONSE_LIMIT + 256 * 1024);
     // What fits holds the namespace once: the nodes point to the one copy.
     let fits = format!("<a xmlns=\"{}\">{}</a>", "n".repeat(2_000), "<b>x</b>".repeat(1_000));
     let tree = xml::parse(fits.as_bytes()).unwrap();
@@ -451,7 +453,7 @@ fn a_busy_server_inside_an_internal_server_error_is_busy() {
     // Without the inner error it is the server's own error, and not a reason to wait.
     let body =
         reply_with("ErrorInternalServerError", "<m:MessageXml><t:Value xmlns:t=\"x\" Name=\"BackOffMilliseconds\">4000</t:Value></m:MessageXml>");
-    assert_eq!(parse_folder_error(&body), Error::Server(ResponseCode::InternalServerError));
+    assert_eq!(parse_folder_error(&body), Error::Server(ResponseCode::InternalServerError { transient: false }));
     // The same in a fault.
     let fault = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><s:Fault><faultcode>s:Server</faultcode><detail>\
         <e:ResponseCode xmlns:e=\"http://schemas.microsoft.com/exchange/services/2006/errors\">ErrorInternalServerError</e:ResponseCode>\

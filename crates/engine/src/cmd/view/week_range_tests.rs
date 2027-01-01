@@ -71,3 +71,39 @@ fn six_week_ranges_stay_inside_the_supported_calendar() {
         assert!((range.0..=range.1).contains(&Date::parse_iso(date).unwrap()));
     }
 }
+
+/// #2832: whichever day the week starts on, the Week and Month views begin on it, and the Work Week
+/// is Monday to Friday of the same week, never the weekend between two halves of one.
+#[test]
+fn every_first_day_of_the_week_gives_whole_weeks_and_one_work_week() {
+    let mut s = session();
+    let day = |n| Date::new(2026, 10, n).unwrap();
+    for name in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] {
+        s.run("file.options", &json!({"weekStart": name})).unwrap();
+        for view in ["view.week", "view.month"] {
+            s.run(view, &json!({})).unwrap();
+            let (first, last) = calendar_range(&s);
+            assert_eq!((first.weekday().name(), (first.days_until(last) + 1) % 7), (name, 0), "{view}");
+        }
+        s.run("view.workWeek", &json!({})).unwrap();
+        for n in 12..=16 {
+            s.view.date = day(n);
+            assert_eq!(calendar_range(&s), (day(12), day(16)), "{name}, on the {n}th");
+        }
+        s.run("view.next", &json!({})).unwrap();
+        assert_eq!(calendar_range(&s), (day(19), day(23)), "{name}, the next");
+    }
+    // On the weekend, in a week that starts on Wednesday: the Work Week before it.
+    s.run("file.options", &json!({"weekStart": "wed"})).unwrap();
+    for n in [17, 18] {
+        s.view.date = day(n);
+        assert_eq!(calendar_range(&s), (day(12), day(16)), "on the {n}th");
+    }
+    // Working days all week long are the week itself.
+    s.run("file.options", &json!({"workDays": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]})).unwrap();
+    assert_eq!(calendar_range(&s), (day(14), day(20)));
+    // In the calendar's first week, whose start is before its first day, the date is in range too.
+    s.run("file.options", &json!({"weekStart": "sun", "workDays": ["sat", "sun"]})).unwrap();
+    s.view.date = Date::new(1, 1, 6).unwrap();
+    assert_eq!(calendar_range(&s), (Date::new(1, 1, 6).unwrap(), Date::new(1, 1, 7).unwrap()));
+}

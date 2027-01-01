@@ -36,7 +36,7 @@ fn window() -> (MailApp, Id, Answers, Jobs) {
     let (answers, jobs): (Answers, Jobs) = Default::default();
     let (to_answer, log) = (answers.clone(), jobs.clone());
     app.services.ews_auto_replies = Some(Box::new(move |job: EwsAutoRepliesJob| {
-        log.lock().unwrap().push((job.request.clone(), job.secret.clone()));
+        log.lock().unwrap().push((job.request.clone(), job.secret.to_string()));
         let (tx, rx) = mpsc::channel();
         tx.send(to_answer.lock().unwrap().pop_front().unwrap_or_default()).unwrap();
         rx
@@ -116,6 +116,19 @@ fn a_password_the_server_turns_down_is_forgotten() {
     assert!(!app.passwords.contains_key(&owner));
     let (line, _) = app.auto_replies_line(owner).unwrap();
     assert!(line.contains("couldn't be read") && line.contains("password"), "{line}");
+}
+
+/// One turned down for the user name the account had before, the same password given again since,
+/// says nothing of the sign-in it has now (#1556 review).
+#[test]
+fn a_password_turned_down_for_another_user_name_is_kept_and_marks_nothing() {
+    let (mut app, owner, answers, _) = window();
+    answers.lock().unwrap().push_back(AutoRepliesResult { account: owner, auth_refused: true, ..Default::default() });
+    assert!(app.auto_replies_tick_at(0.0));
+    app.session.mailbox.account_mut(owner).unwrap().ews.as_mut().unwrap().username = "CORP\\other".into();
+    app.poll_auto_replies();
+    assert!(app.passwords.contains_key(&owner));
+    assert!(!app.session.mailbox.account(owner).unwrap().sign_in_needed);
 }
 
 #[test]

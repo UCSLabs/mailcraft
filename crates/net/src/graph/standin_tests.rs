@@ -598,7 +598,7 @@ fn the_connection_check_makes_reads_changes_reads_and_deletes_one_appointment() 
         [(401, "InvalidAuthenticationToken: Access token validation failure.")]
     );
     // No server at all.
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (port, _held) = crate::fake::refusing_port();
     let check = check_calendar_at(&format!("http://127.0.0.1:{port}"), TOKEN, now, EASTERN, &eastern);
     assert_eq!((check.steps.len(), check.steps[0].ok, check.steps[0].status), (1, false, 0));
     assert!(!check.steps[0].said.is_empty() && !check.steps[0].said.contains(TOKEN));
@@ -985,4 +985,24 @@ fn a_zone_the_service_has_no_name_for_costs_the_name_and_never_the_moment() {
     let refused = push(&server, vec![create("44444444-d9cb-469f-a165-70867728950e", series)], EASTERN).remove(0);
     assert_eq!(refused.result, EventResult::Refused);
     assert!(server.state().event("Weekly visit").is_none());
+}
+
+#[test]
+fn a_stand_in_lets_go_even_when_it_cant_wake_its_own_thread() {
+    // Dropping a stand-in wakes its thread, blocked in `accept`, with a connection of its own.
+    // When that connection can't be made (every local port is taken, as when many test runs
+    // share the machine), dropping it still returns, rather than waiting on the thread for good.
+    let (refusing, _held) = crate::fake::refusing_port();
+    let mut standin = StandIn::start().unwrap();
+    let port = standin.port;
+    standin.port = refusing;
+    let (done, dropped) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(standin);
+        let _ = done.send(());
+    });
+    let returned = dropped.recv_timeout(std::time::Duration::from_secs(30));
+    // The thread left behind ends at the next connection it takes.
+    let _ = std::net::TcpStream::connect(("127.0.0.1", port));
+    assert!(returned.is_ok(), "dropping the stand-in waited on its thread for good");
 }

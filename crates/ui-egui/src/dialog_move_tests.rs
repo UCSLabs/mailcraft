@@ -307,3 +307,96 @@ fn a_release_off_the_bar_does_not_move_a_grab_that_a_later_press_starts() {
     let held = title_at(&h);
     assert!((held.y - centre.y).abs() < 2.0, "the dialog jumped from {centre:?} to {held:?} on the press");
 }
+
+/// A host that removes nothing, and is at it until the other end of its channel is dropped.
+struct Waits(std::sync::Mutex<std::sync::mpsc::Receiver<()>>);
+
+impl crate::data_removal::DataWipe for Waits {
+    fn erase(&self, _: Option<&std::path::Path>) -> crate::data_removal::WipeReport {
+        let _ = self.0.lock().unwrap().recv_timeout(std::time::Duration::from_secs(60));
+        Default::default()
+    }
+}
+
+/// The progress of Remove MailCraft's Data: `dialogs::window_in`, with no close button.
+fn removal_at(h: &Window) -> egui::Rect {
+    h.get_by_label("Remove MailCraft's Data").rect()
+}
+
+#[test]
+fn a_dialog_without_a_close_button_opens_centred_and_moves_by_its_whole_title_bar() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    let (release, waits) = std::sync::mpsc::channel::<()>();
+    h.state_mut().services.data_wipe = Some(Box::new(Waits(std::sync::Mutex::new(waits))));
+    assert_eq!(h.state_mut().run("ui.removeAllData", json!({"confirmed": true})).unwrap()["pending"], "removing");
+    h.run_steps(3);
+    let opened = removal_at(&h);
+    let middle = h.ctx.content_rect().center();
+    assert!((opened.center().x - middle.x).abs() < 2.0 && (opened.center().y - middle.y + 40.0).abs() < 2.0, "opened at {opened:?}");
+    assert!(h.query_by_label("Close window").is_none(), "it has a close button");
+    // By the middle of the bar, then by its right end, where other dialogs have the close button.
+    drag(&mut h, Pos2::new(opened.center().x, opened.min.y + 12.0), Vec2::new(-120.0, 60.0));
+    let moved = removal_at(&h);
+    assert!((moved.min - opened.min - Vec2::new(-120.0, 60.0)).length() < 2.0, "from {opened:?} to {moved:?}");
+    drag(&mut h, Pos2::new(moved.max.x - 12.0, moved.min.y + 12.0), Vec2::new(50.0, -30.0));
+    let again = removal_at(&h);
+    assert!((again.min - moved.min - Vec2::new(50.0, -30.0)).length() < 2.0, "from {moved:?} to {again:?}");
+    // A dialog that opens under it doesn't put it back.
+    ask(&mut h);
+    let kept = removal_at(&h);
+    assert!((kept.min - again.min).length() < 2.0, "another dialog moved it from {again:?} to {kept:?}");
+    // Gone and shown again, it is centred again.
+    let removal = h.state_mut().data_removal.take();
+    h.run_steps(3);
+    h.state_mut().data_removal = removal;
+    h.run_steps(3);
+    let reopened = removal_at(&h);
+    assert!((reopened.min - opened.min).length() < 2.0, "opened at {reopened:?}, not at {opened:?}");
+    drop(release);
+}
+
+#[test]
+fn the_close_buttons_end_of_the_bar_does_not_move_the_dialog() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    ask(&mut h);
+    let before = h.get_by_label("Keep Tasks in Step").rect();
+    let close = h.get_by_label("Close window").rect();
+    assert!(before.contains(close.center()), "{close:?} isn't in {before:?}");
+    h.event(Event::PointerMoved(close.center()));
+    h.step();
+    h.event(Event::PointerButton { pos: close.center(), button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.event(Event::PointerMoved(close.center() + Vec2::new(-80.0, 50.0)));
+    h.run_steps(2);
+    let held = h.get_by_label("Keep Tasks in Step").rect();
+    assert!((held.min - before.min).length() < 2.0, "a press on the close button moved it from {before:?} to {held:?}");
+}
+
+#[test]
+fn the_whole_drawn_bar_moves_the_dialog_at_any_interface_size() {
+    for percent in [100, 175] {
+        let mut h = testing::window("view.mail");
+        let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+        h.state_mut().execute("ui.interfaceSize", json!({"value": percent})).unwrap();
+        h.run_steps(3);
+        ask(&mut h);
+        let before = h.get_by_label("Keep Tasks in Step").rect();
+        let close = h.get_by_label("Close window").rect();
+        // The close button is in the middle of the bar, so the bar ends as far under it as it
+        // starts above it.
+        let foot = 2.0 * close.center().y - before.min.y;
+        for (at, moves) in [
+            (Pos2::new(before.min.x + 20.0, foot - 3.0), true),
+            (Pos2::new(close.min.x - 3.0, close.center().y), true),
+            (Pos2::new(before.min.x + 20.0, foot + 4.0), false),
+        ] {
+            let from = h.get_by_label("Keep Tasks in Step").rect().min;
+            let at = at + (from - before.min);
+            drag(&mut h, at, Vec2::new(-30.0, 20.0));
+            let by = h.get_by_label("Keep Tasks in Step").rect().min - from;
+            let wanted = if moves { Vec2::new(-30.0, 20.0) } else { Vec2::ZERO };
+            assert!((by - wanted).length() < 2.0, "at {percent} %, a drag from {at:?} moved it by {by:?}, not {wanted:?}");
+        }
+    }
+}

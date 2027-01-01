@@ -52,7 +52,11 @@ fn writing(to: &str) -> (MailApp, Id, Arc<Mutex<Vec<Vec<String>>>>) {
     let log = asked.clone();
     app.services.ews_resolve = Some(Box::new(move |job| {
         assert_eq!(job.secret, "an invented password");
-        log.lock().unwrap().push(job.request.texts.clone());
+        // (The whole address list, which the window downloads for the account's organisation by
+        // itself, is no look-up.)
+        if !job.request.address_list {
+            log.lock().unwrap().push(job.request.texts.clone());
+        }
         let (tx, rx) = std::sync::mpsc::channel();
         tx.send(EwsResolveResult { account: job.request.account, found: answer(), ..Default::default() }).unwrap();
         rx
@@ -249,7 +253,7 @@ fn a_password_typed_meanwhile_is_kept_when_the_one_before_is_turned_down() {
     app.run("compose.checkNames", json!({})).unwrap();
     app.passwords.insert(account, "a newer invented password".into());
     app.poll_resolving();
-    assert_eq!(app.passwords.get(&account).map(String::as_str), Some("a newer invented password"));
+    assert_eq!(app.passwords.get(&account).map(|s| s.as_str()), Some("a newer invented password"));
     assert!(!app.jmap_refused.contains(&account));
 }
 
@@ -328,4 +332,13 @@ fn ctrl_k_in_the_to_line_checks_names() {
     h.key_press_modifiers(ctrl, egui::Key::K);
     h.run_steps(4);
     assert_eq!(asked.lock().unwrap().len(), 1, "looked up; status {:?}", status(h.state()));
+}
+
+/// #454: a choice names the person as names are shown, beside the address; the address alone when
+/// the name shows nothing.
+#[test]
+fn a_choice_names_the_person_as_names_are_shown() {
+    let first = |name: &str| crate::check_names::first_line(&json!({"name": name, "email": "ada@example.org"}));
+    assert_eq!(first("Ada\n\u{200b}Byron"), "Ada Byron <ada@example.org>");
+    assert_eq!(first("\u{200b}\u{202e}"), "ada@example.org");
 }

@@ -111,6 +111,11 @@ fn answer(mut stream: TcpStream, standin: &StandIn, url: &str) -> std::io::Resul
 
 /// A window with one Exchange server account on `server`, and the host's own runners.
 fn window(server: &Server) -> (MailApp, Id) {
+    window_with(server, crate::download_places::Places::new())
+}
+
+/// [`window`], its messages downloaded whole from `places`.
+fn window_with(server: &Server, places: crate::download_places::Places) -> (MailApp, Id) {
     let session = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
     let mut app = MailApp::new(session, Services::default());
     app.autosave = false;
@@ -118,7 +123,7 @@ fn window(server: &Server) -> (MailApp, Id) {
     let ctx = egui::Context::default();
     let (run_ctx, fetch_ctx) = (ctx.clone(), ctx);
     app.services.ews = Some(Box::new(move |job| crate::ews_runner::run_mail(job, &run_ctx)));
-    app.services.ews_fetch = Some(Box::new(move |job| crate::ews_runner::run_fetch(job, &fetch_ctx)));
+    app.services.ews_fetch = Some(Box::new(move |job| crate::ews_runner::run_fetch(job, &fetch_ctx, &places)));
     let added = app.execute("account.add", json!({"email": ME, "kind": "exchange", "ews": {"url": server.url, "username": USER}})).unwrap();
     (app, added["id"].as_u64().unwrap())
 }
@@ -351,6 +356,49 @@ fn an_account_with_nothing_deleted_goes_on_from_the_folder_lists_state() {
     }
 }
 
+/// A folder list read afresh has Projects in Apollo, which lies in Projects here, and Apollo only so that it can't
+/// be read (#3189; no server is known to send one, but Grommunio's, altered on the way, came to this). Apollo stays,
+/// with its mail, and the server is asked to move neither: each was taken to lie in the other, and the next run
+/// moved Projects to the top.
+#[test]
+fn a_folder_list_that_has_two_the_other_way_round_moves_none_on_the_server() {
+    let server = serve();
+    let [projects, apollo] = {
+        let mut state = server.standin.state();
+        let [projects, apollo] = ["Projects", "Apollo"].map(|name| state.add_folder(name));
+        state.folders.iter_mut().find(|f| f.id == apollo).unwrap().parent = projects.clone();
+        state.deliver(&apollo, "Kickoff", false);
+        [projects, apollo]
+    };
+    let (mut app, account) = window(&server);
+    send_receive(&mut app, json!({"account": account, "password": PASSWORD}));
+    let at = |app: &MailApp, id: &str| app.session.mailbox.folder_by_server(account, id).unwrap();
+    let [projects_here, apollo_here] = [&projects, &apollo].map(|id| at(&app, id));
+    let parents = |app: &MailApp| [projects_here, apollo_here].map(|id| app.session.mailbox.folder(id).unwrap().parent);
+    assert_eq!(parents(&app), [None, Some(projects_here)]);
+    {
+        let mut state = server.standin.state();
+        let top = state.folder_id("msgfolderroot").unwrap();
+        for f in &mut state.folders {
+            if f.id == projects {
+                f.parent.clone_from(&apollo);
+            } else if f.id == apollo {
+                (f.parent, f.name) = (top.clone(), String::new());
+            }
+        }
+        state.forget_sync_states();
+    }
+    for _ in 0..3 {
+        send_receive(&mut app, json!({"account": account}));
+        assert!(app.session.sync_status.starts_with("Up to date"), "{}", app.session.sync_status);
+        assert_eq!(parents(&app), [Some(apollo_here), None]);
+    }
+    let kickoff = here(&app, account, "Kickoff").map(|(_, folder, _)| folder);
+    assert_eq!(kickoff, Some(apollo_here), "with its mail");
+    let writes = server.standin.state().writes.clone();
+    assert!(writes.is_empty(), "{writes:?}");
+}
+
 /// Save Message As (#1561): the message as its server holds it, asked for through the host's own
 /// runner for the save though it is whole here already, and written byte for byte; made of its
 /// parts it would be another file.
@@ -388,3 +436,6 @@ Content-Disposition: attachment; filename=\"minutes.bin\"\r\nContent-Transfer-En
     assert!(app.session.driver.fetch.for_save.is_none(), "nothing of it is held once it is written");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[path = "ews_stop_tests.rs"]
+mod stop;

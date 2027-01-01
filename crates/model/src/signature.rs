@@ -197,7 +197,7 @@ impl Details {
 
 /// A telephone number as a `tel:` link: its digits, and a `+` in front when it has one; none
 /// when there are too few digits to call.
-fn tel(number: &str) -> Option<String> {
+pub fn tel(number: &str) -> Option<String> {
     let international = number.trim_start().starts_with('+');
     // `+44 (0)20…`: the (0) is dialled only from inside the country.
     let number = if international { number.replace("(0)", "") } else { number.to_string() };
@@ -412,7 +412,7 @@ impl Signature {
     }
 
     /// The words alone, as a plain-text message carries them: a picture as its description in
-    /// brackets, or nothing.
+    /// brackets (and its link's address after it), or nothing.
     pub fn plain(&self) -> String {
         self.body.to_plain_with(|id| self.picture(id).map(|p| p.alt.clone()))
     }

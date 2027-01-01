@@ -76,6 +76,20 @@ fn a_shift_delete_key_raises_the_question_where_the_cut_does() {
 }
 
 #[test]
+fn a_shift_delete_press_still_asks_when_shift_is_let_go_before_the_frame_and_the_release_comes_later() {
+    // The press carries its Shift (#2597, review): the frame that runs it may see Shift up
+    // already, and the release comes in a frame of its own.
+    let (mut w, id) = selected();
+    let key = |pressed| Event::Key { key: Key::Delete, physical_key: None, pressed, repeat: false, modifiers: Modifiers::SHIFT };
+    w.input_mut().events.push(key(true));
+    w.step();
+    w.input_mut().events.push(key(false));
+    w.run_steps(2);
+    assert_eq!(testing::dialog(&w), Some("confirm"), "the press with Shift asked nothing");
+    assert!(w.state().session.mailbox.message(id).is_some(), "the question is still open");
+}
+
+#[test]
 fn enter_confirms_the_permanent_delete_question() {
     let (mut w, id) = selected();
     shift_delete_key(&mut w);

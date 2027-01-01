@@ -4,10 +4,10 @@
 //! reply is from.
 
 use crate::senders::{SenderProblem, clean_sender_addresses};
-use crate::{Account, AccountKind, Address, Mailbox, Message, SenderAddress};
+use crate::{Account, AccountKind, Address, MAX_SENDER_ADDRESSES, Mailbox, Message, SenderAddress, SenderKind};
 
 fn sender(email: &str, name: &str) -> SenderAddress {
-    SenderAddress { email: email.into(), display_name: name.into(), signature: String::new() }
+    SenderAddress { email: email.into(), display_name: name.into(), ..Default::default() }
 }
 
 /// An IMAP account (`ada@example.org`, "Ada Lovelace") with two other sender addresses.
@@ -41,13 +41,13 @@ fn the_list_round_trips_and_junk_in_a_file_is_dropped() {
     let id = mb.add_account(ada());
     let json = serde_json::to_string(&mb).unwrap();
     assert!(
-        json.contains(r#""senderAddresses":[{"email":"Support@Product.example","displayName":"Product Support"},{"email":"ada@company.example"}]"#),
+        json.contains(r#""senderAddresses":[{"email":"Support@Product.example","displayName":"Product Support","kind":"alias"},{"email":"ada@company.example","kind":"alias"}]"#),
         "{json}"
     );
     let again: Mailbox = serde_json::from_str(&json).unwrap();
     assert_eq!(again.account(id).unwrap().sender_addresses, ada().sender_addresses);
     // An entry that isn't one is left out; the rest of the account reads as it was.
-    let junk = json.replace(r#"{"email":"ada@company.example"}"#, r#"42,{"email":["x"]},{"email":"ada@company.example"}"#);
+    let junk = json.replace(r#"{"email":"ada@company.example","kind":"alias"}"#, r#"42,{"email":["x"]},{"email":"ada@company.example"}"#);
     let again: Mailbox = serde_json::from_str(&junk).unwrap();
     assert_eq!(again.account(id).unwrap().sender_addresses, ada().sender_addresses);
     // Something that isn't a list at all is none.
@@ -84,11 +84,15 @@ fn only_an_imap_account_uses_them_and_only_those_that_are_addresses() {
     for main in ["", "ada@example.org", "someone@else.example"] {
         assert_eq!(a.from_address(main), a.address(), "{main}");
     }
-    assert!(a.sends_as("ADA@example.org") && a.sends_as("support@product.example") && !a.sends_as("") && !a.sends_as("x@example.org"));
+    assert!(a.is_own("ADA@example.org") && a.is_own("support@product.example") && !a.is_own("") && !a.is_own("x@example.org"));
     // One a file wrote that isn't an address is never used.
     a.sender_addresses.push(sender("bad\r\n@example.org", ""));
     assert_eq!(a.sender_addresses().count(), 2);
-    for kind in [AccountKind::Local, AccountKind::Microsoft, AccountKind::Jmap, AccountKind::Exchange, AccountKind::Unknown] {
+    // A JMAP account uses them too, as its server lists them (#2377), never typed in.
+    let jmap = Account { kind: AccountKind::Jmap, ..a.clone() };
+    assert!(!jmap.takes_sender_addresses() && jmap.sender_addresses_from_server());
+    assert_eq!(jmap.sender_addresses().count(), 2);
+    for kind in [AccountKind::Local, AccountKind::Microsoft, AccountKind::Exchange, AccountKind::Unknown] {
         let other = Account { kind, ..ada() };
         assert_eq!(other.sender_addresses().count(), 0, "{kind:?}");
         assert_eq!(other.from_address("support@product.example"), other.address());
@@ -278,4 +282,98 @@ fn a_senders_signature_is_named_as_it_is_written_within_bounds() {
     assert_eq!(kept(with(" Old  name\u{200b}\r\n")), "Old  name\u{200b}");
     assert_eq!(kept(with("Line\none")), "Lineone");
     assert_eq!(kept(with(&"s".repeat(500))).chars().count(), crate::MAX_NAME);
+}
+
+#[test]
+fn a_jmap_account_takes_the_identities_its_server_lists_and_keeps_a_signature_chosen_for_one() {
+    let mut a = Account { kind: AccountKind::Jmap, ..ada() };
+    a.sender_addresses.clear();
+    let listed = [
+        sender("ada@example.org", "Ada"),
+        sender("Support@Product.example", "Product\r\nSupport"),
+        sender("support@product.example", "Twice"),
+        sender("*@example.org", ""),
+        sender("bad\r\n@example.org", ""),
+    ];
+    assert!(a.take_server_senders(&listed));
+    let kept: Vec<(&str, &str)> = a.sender_addresses.iter().map(|s| (s.email.as_str(), s.display_name.as_str())).collect();
+    assert_eq!(kept, [("Support@Product.example", "Product Support")]);
+    // The server's identities count as the owner's own, as IMAP aliases do (#1313).
+    assert!(a.sender_addresses.iter().all(|s| s.kind == SenderKind::Alias) && a.is_own("support@product.example"));
+    // One a file made a send-as address is an alias again with the next list.
+    a.sender_addresses[0].kind = SenderKind::SendAs;
+    assert!(a.take_server_senders(&listed) && a.sender_addresses[0].kind == SenderKind::Alias);
+    a.sender_addresses[0].signature = "Work".into();
+    assert!(!a.take_server_senders(&listed), "the same list changes nothing");
+    assert_eq!(a.sender_addresses[0].signature, "Work");
+    let many: Vec<SenderAddress> = (0..MAX_SENDER_ADDRESSES + 5).map(|n| sender(&format!("a{n}@example.net"), "")).collect();
+    assert!(a.take_server_senders(&many));
+    assert_eq!(a.sender_addresses.len(), MAX_SENDER_ADDRESSES);
+    // A JMAP account's list written into its file by hand: one for a whole domain is never used,
+    // so never offered in From.
+    a.sender_addresses = vec![sender("*@example.org", ""), sender("info@example.org", "")];
+    let used: Vec<&str> = a.sender_addresses().map(|s| s.email.as_str()).collect();
+    assert_eq!(used, ["info@example.org"]);
+    assert!(a.sender_address("*@example.org").is_none() && !a.is_own("*@example.org"));
+    // An IMAP account's list is the owner's: a server's is not taken.
+    let mut imap = ada();
+    let before = imap.sender_addresses.clone();
+    assert!(!imap.take_server_senders(&many));
+    assert_eq!(imap.sender_addresses, before);
+}
+
+fn send_as(email: &str) -> SenderAddress {
+    SenderAddress { email: email.into(), kind: SenderKind::SendAs, ..Default::default() }
+}
+
+/// Ada with an alias and a send-as address (#1313): a list her colleagues send from too.
+fn ada_with_a_list() -> Account {
+    Account { sender_addresses: vec![sender("ada@company.example", ""), send_as("team@company.example")], ..ada() }
+}
+
+#[test]
+fn an_address_kept_before_there_were_kinds_is_an_alias_and_an_unknown_kind_is_not() {
+    // The shape a file had before #1313: no kind.
+    let old = r#"{"email":"ada@example.org","kind":"imap","senderAddresses":[{"email":"support@product.example","displayName":"Product Support"},{"email":"team@company.example","kind":"sendAs"},{"email":"boss@company.example","kind":"owner"},{"email":"null@company.example","kind":null},{"email":"five@company.example","kind":5},{"email":"deep@company.example","kind":{"deep":[[]]}}]}"#;
+    let a: Account = serde_json::from_str(old).unwrap();
+    let kinds: Vec<SenderKind> = a.sender_addresses.iter().map(|s| s.kind).collect();
+    // Every one is kept (in From); only the one with no kind is the owner's own.
+    assert_eq!(kinds, [SenderKind::Alias, SenderKind::SendAs, SenderKind::SendAs, SenderKind::SendAs, SenderKind::SendAs, SenderKind::SendAs]);
+    assert_eq!(a.own_addresses().collect::<Vec<_>>(), ["ada@example.org", "support@product.example"]);
+    // The kind is kept as it was through the check and a file.
+    let kept = clean_sender_addresses("ada@example.org", &a.sender_addresses).unwrap();
+    assert_eq!(kept.iter().map(|s| s.kind).collect::<Vec<_>>(), kinds);
+    let again: Account = serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();
+    assert_eq!(again.sender_addresses, a.sender_addresses);
+}
+
+#[test]
+fn only_aliases_are_the_owners_own_and_both_kinds_are_offered_in_from() {
+    let a = ada_with_a_list();
+    assert_eq!(a.sender_addresses().count(), 2);
+    assert_eq!(a.from_address("team@company.example").email, "team@company.example");
+    assert_eq!(a.own_addresses().collect::<Vec<_>>(), ["ada@example.org", "ada@company.example"]);
+    assert!(a.is_own("ADA@company.example") && !a.is_own("team@company.example"));
+    // A shared mailbox has its own address only.
+    let shared = Account { shared_of: Some(9), ..ada_with_a_list() };
+    assert_eq!(shared.own_addresses().collect::<Vec<_>>(), ["ada@example.org"]);
+}
+
+#[test]
+fn mail_to_a_send_as_address_is_answered_from_the_accounts_own() {
+    let a = ada_with_a_list();
+    let customer = Address::new("Customer", "customer@example.net");
+    let m = Message { from: customer.clone(), to: to(&["team@company.example"]), ..Default::default() };
+    assert_eq!(a.reply_from(&m), "");
+    // An alias further on is still found.
+    let m = Message { from: customer.clone(), to: to(&["team@company.example"]), cc: to(&["ada@company.example"]), ..Default::default() };
+    assert_eq!(a.reply_from(&m), "ada@company.example");
+    // From a colleague who sent as the list, and by the delivery headers.
+    let m = Message { from: Address::new("", "team@company.example"), to: to(&["customer@example.net"]), ..Default::default() };
+    assert_eq!(a.reply_from(&m), "");
+    let m = Message { from: customer, headers: vec![("X-Original-To".into(), "team@company.example".into())], ..Default::default() };
+    assert_eq!(a.reply_from(&m), "");
+    // An account with send-as addresses only.
+    let only = Account { sender_addresses: vec![send_as("team@company.example")], ..ada() };
+    assert_eq!(only.reply_from(&Message { to: to(&["team@company.example"]), ..Default::default() }), "");
 }

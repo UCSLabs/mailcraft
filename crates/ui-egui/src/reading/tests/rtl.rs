@@ -139,3 +139,47 @@ fn a_marker_hangs_where_the_direction_says_not_where_the_text_stands() {
         });
     }
 }
+
+/// #2909: a shot of an Arabic message whose subject, text and attachment name hold numbers and a
+/// Latin word, when `MAILCRAFT_SHOTS_DIR` says where (as the headless shots in `ui_shot` are
+/// taken), drawn in one face that has both the Arabic letters and the digits, as Segoe UI on
+/// Windows has: the face named by `MAILCRAFT_SHOT_ARABIC_FONT` (DejaVu Sans, say). The people,
+/// text and amounts are made up.
+#[test]
+fn shots_of_numbers_in_an_arabic_message() {
+    let (Ok(dir), Ok(face)) = (std::env::var("MAILCRAFT_SHOTS_DIR"), std::env::var("MAILCRAFT_SHOT_ARABIC_FONT")) else { return };
+    // The face under the names a Windows fonts folder gives Segoe UI's, as the app reads them.
+    let fonts = std::env::temp_dir().join(format!("mailcraft-shot-fonts-{}", std::process::id()));
+    std::fs::create_dir_all(&fonts).unwrap();
+    for name in ["segoeui.ttf", "seguisb.ttf", "segoeuib.ttf"] {
+        std::fs::copy(&face, fonts.join(name)).unwrap();
+    }
+    let system = crate::theme::SystemFont::from_dir(&fonts);
+    let html = "<p dir=\"rtl\">فاتورة شهر 11 لسنة 2026 بمبلغ 2,800 دولار بتاريخ 2026-12-16</p>\
+                <p dir=\"rtl\">رقم الطلب ACME-4521 جاهز (UK).</p>";
+    let mut m = html_message(0, ("Lina Haddad", "lina@example.org"), "فاتورة 2026 - تعديل", html);
+    m.attachments.push(mailcraft_model::Attachment::new("كشف 2026.pdf", "application/pdf", b"%PDF-1.4\n%%EOF\n".to_vec()));
+    let (app, ids) = app_with(vec![m]);
+    let mut harness = egui_kittest::Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(1280.0, 560.0))
+        .with_pixels_per_point(2.0)
+        .wgpu()
+        .build_ui_state(
+            |ui, app: &mut crate::MailApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+    crate::theme::install_fonts_with(&harness.ctx, &system);
+    harness.run_steps(3);
+    select(&mut harness, ids[0]);
+    harness.run_steps(10);
+    let path = std::path::Path::new(&dir).join("arabic-numbers.png");
+    harness.render().unwrap().save(&path).unwrap();
+    println!("{}", path.display());
+    std::fs::remove_dir_all(&fonts).ok();
+}

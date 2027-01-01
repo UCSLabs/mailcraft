@@ -24,6 +24,7 @@ use serde_json::{Map, Value, json};
 
 use crate::MailApp;
 use crate::dialogs::{Dialog, buttons};
+use crate::graph_fetch::SignedInWith;
 use crate::theme::regular;
 
 /// The dialog's width.
@@ -35,7 +36,7 @@ const MAX_ROWS: usize = 100;
 pub struct EwsResolveJob {
     pub request: EwsResolveRequest,
     /// As for a run ([`crate::ews_mail::EwsJob::secret`]).
-    pub secret: String,
+    pub secret: mailcraft_model::secret::Secret,
     /// Set when the answer is no longer wanted: it stops before its next request.
     pub cancel: Arc<AtomicBool>,
 }
@@ -49,8 +50,9 @@ pub(crate) struct Resolving {
     account: Id,
     rx: Receiver<EwsResolveResult>,
     cancel: Arc<AtomicBool>,
-    /// The password it went with: only that one is forgotten when the server turns it down.
-    used: String,
+    /// Who it signed in as, with which password: only that one is forgotten when the server turns
+    /// it down.
+    used: SignedInWith,
     /// The names not asked yet.
     rest: Vec<String>,
     gathered: Gathered,
@@ -134,8 +136,8 @@ impl MailApp {
         let rest = names.into_iter().filter(|name| !key(name).is_empty() && !sent.contains(&key(name))).collect();
         let account = request.account;
         let cancel = Arc::new(AtomicBool::new(false));
-        let used = secret.clone();
-        let rx = resolve(EwsResolveJob { request, secret, cancel: cancel.clone() });
+        let used = self.ews_signs_in_with(account, &secret);
+        let rx = resolve(EwsResolveJob { request, secret: secret.into(), cancel: cancel.clone() });
         gathered.asked.extend(sent);
         self.resolving = Some(Resolving { compose, opening, account, rx, cancel, used, rest, gathered });
         Ok(())
@@ -337,9 +339,10 @@ impl NameChoice {
     }
 }
 
-/// The name and address of a person of a choice.
-fn first_line(person: &Value) -> String {
+/// The name and address of a person of a choice, the name as names are shown (#454).
+pub(crate) fn first_line(person: &Value) -> String {
     let (name, email) = (person["name"].as_str().unwrap_or(""), person["email"].as_str().unwrap_or(""));
+    let name = crate::forms::kit::shown(name, 200);
     if name.is_empty() { email.to_string() } else { format!("{name} <{email}>") }
 }
 

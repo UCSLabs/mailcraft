@@ -14,7 +14,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Weak};
 
 use mailcraft_html::{Block, BlockKind};
-use mailcraft_model::messages::Chunk;
+use mailcraft_model::chunk_follower::{ChangedChunk, ChunkFollower};
 use mailcraft_model::sender_warnings::{self, Facts, FactsBuilder, Warning};
 use mailcraft_model::{Account, Contact, FolderKind, Id, Message};
 
@@ -41,17 +41,22 @@ struct Known {
     /// Whoever mail in Sent Items or the Outbox went to (by address alone: the name the owner
     /// wrote is not the correspondent's own), with how many of those messages went to each.
     written_to: HashMap<String, u32>,
-    /// Per chunk of the map of messages ([`mailcraft_model::Messages::chunks`]): the chunk as it
-    /// was read, held weakly (one changed since is another allocation), and the addresses its
-    /// messages in `outgoing` went to. A change reads only the chunks it changed.
-    chunks: BTreeMap<Id, (Weak<Chunk>, Vec<String>)>,
+    /// Per chunk of the map of messages ([`mailcraft_model::Messages::chunks`]): the addresses
+    /// each of its messages in `outgoing` went to, with the message as it was read, held weakly. A
+    /// change reads only the chunks it changed, and in those only the messages it changed (#2594:
+    /// the background bringing one message of a chunk whole read every address in it again).
+    chunks: ChunkFollower<Vec<Sent>>,
     /// The folders whose mail went out (Sent Items, the Outbox) when the chunks were read.
     outgoing: HashSet<Id>,
     /// Counts the changes to what is known (or to the owner's accounts): what was worked out
     /// against it is worked out again.
     generation: u64,
-    /// The owner's accounts as they were last read (address, name, shared).
+    /// The owner's accounts as they were last read (address, name, shared), each followed by
+    /// its aliases under the owner's name on it (not its send-as addresses, #1313), then what its
+    /// server says its mailbox takes mail at ([`FactsBuilder::accounts`]).
     accounts: Vec<(String, String, bool)>,
+    /// The domains the owner added to their organisation, as they were last read.
+    organisation_domains: Vec<String>,
 }
 
 impl Known {
@@ -69,10 +74,21 @@ impl Known {
         let fresh = self.at.is_none_or(|(openings, restored, _)| (openings, restored) != (at.0, at.1));
         self.at = Some(at);
         let mailbox = &session.mailbox;
-        let accounts: Vec<(String, String, bool)> =
-            mailbox.accounts.iter().map(|a| (a.email.trim().to_lowercase(), a.display_name.clone(), a.is_shared())).collect();
+        let accounts: Vec<(String, String, bool)> = mailbox
+            .accounts
+            .iter()
+            .flat_map(|a| {
+                let own = std::iter::once((a.email.trim().to_lowercase(), a.display_name.clone(), a.is_shared()));
+                own.chain(a.aliases().map(|s| (s.email.trim().to_lowercase(), a.display_name.clone(), false)))
+                    .chain(a.server_addresses().map(|address| (address.trim().to_lowercase(), a.display_name.clone(), a.is_shared())))
+            })
+            .collect();
         if accounts != self.accounts {
             self.accounts = accounts;
+            self.changed();
+        }
+        if mailbox.organisation_domains != self.organisation_domains {
+            self.organisation_domains = mailbox.organisation_domains.clone();
             self.changed();
         }
         let same = self.contacts.len() == mailbox.contacts.len()
@@ -101,34 +117,41 @@ impl Known {
                 self.changed();
             }
         }
-        let chunks = mailbox.messages.chunks();
         let mut moved = false;
-        let gone: Vec<Id> = self.chunks.keys().filter(|k| !chunks.contains_key(k)).copied().collect();
-        for k in gone {
-            if let Some((_, addresses)) = self.chunks.remove(&k) {
-                moved |= forget(&mut self.written_to, addresses);
+        // What no longer counts is forgotten once all that does is counted: someone written to from
+        // one chunk before and from another now is known throughout, and isn't a change.
+        let step = self.chunks.step(&mailbox.messages);
+        let mut before: Vec<Sent> = step.gone.into_iter().flatten().collect();
+        for ChangedChunk { chunk, was } in step.changed {
+            // What was read of the chunk before, by message: one that is the same allocation
+            // now went to the same people, and isn't read again.
+            let mut was: HashMap<Id, Sent> = was.into_iter().flatten().map(|s| (s.id, s)).collect();
+            let mut sent: Vec<Sent> = Vec::new();
+            // A draft moved into the Outbox has gone to nobody: its recipients aren't known
+            // for it, or Send would let a lookalike in it go unasked (#1747).
+            for m in chunk.values().filter(|m| self.outgoing.contains(&m.folder) && !m.draft) {
+                // (One that changed stays in `was`: what it went to before is forgotten at the end,
+                // once what every message goes to now is counted.)
+                if was.get(&m.id).is_some_and(|s| std::ptr::eq(s.message.as_ptr(), Arc::as_ptr(m)))
+                    && let Some(same) = was.remove(&m.id)
+                {
+                    sent.push(same);
+                    continue;
+                }
+                let addresses: Vec<String> = m.to.iter().chain(&m.cc).chain(&m.bcc).map(|a| a.email.trim().to_lowercase()).collect();
+                for address in &addresses {
+                    let n = self.written_to.entry(address.clone()).or_default();
+                    moved |= *n == 0;
+                    *n = n.saturating_add(1);
+                }
+                sent.push(Sent { id: m.id, message: Arc::downgrade(m), addresses });
             }
+            // (Those of it that changed, went, or no longer count.)
+            before.extend(was.into_values());
+            self.chunks.keep(chunk, sent);
         }
-        for (k, chunk) in chunks {
-            if self.chunks.get(k).is_some_and(|(seen, _)| std::ptr::eq(seen.as_ptr(), Arc::as_ptr(chunk))) {
-                continue;
-            }
-            let addresses: Vec<String> = chunk
-                .values()
-                // A draft moved into the Outbox has gone to nobody: its recipients aren't known
-                // for it, or Send would let a lookalike in it go unasked (#1747).
-                .filter(|m| self.outgoing.contains(&m.folder) && !m.draft)
-                .flat_map(|m| m.to.iter().chain(&m.cc).chain(&m.bcc))
-                .map(|a| a.email.trim().to_lowercase())
-                .collect();
-            for address in &addresses {
-                let n = self.written_to.entry(address.clone()).or_default();
-                moved |= *n == 0;
-                *n = n.saturating_add(1);
-            }
-            if let Some((_, was)) = self.chunks.insert(*k, (Arc::downgrade(chunk), addresses)) {
-                moved |= forget(&mut self.written_to, was);
-            }
+        for s in before {
+            moved |= forget(&mut self.written_to, s.addresses);
         }
         if moved {
             self.changed();
@@ -138,6 +161,13 @@ impl Known {
     fn changed(&mut self) {
         self.generation = self.generation.wrapping_add(1);
     }
+}
+
+/// A message of a chunk that went out, as [`Known`] read it: the addresses it went to.
+struct Sent {
+    id: Id,
+    message: Weak<Message>,
+    addresses: Vec<String>,
 }
 
 /// `addresses` no longer counted among those mail went to: whether one of them is now no one's.
@@ -218,8 +248,9 @@ impl SenderChecks {
             return facts.clone();
         }
         let known = &self.known;
-        let mut b =
-            FactsBuilder::default().accounts_by(known.accounts.iter().map(|(address, name, shared)| (address.as_str(), name.as_str(), *shared)));
+        let mut b = FactsBuilder::default()
+            .accounts_by(known.accounts.iter().map(|(address, name, shared)| (address.as_str(), name.as_str(), *shared)))
+            .organisation_domains(known.organisation_domains.iter().map(String::as_str));
         for (address, name) in &known.contact_names {
             b.known(address, name);
         }
@@ -350,7 +381,7 @@ impl Session {
         let kind = self.mailbox.folder(m.folder).map(|f| f.kind);
         let body = links.then(|| m.body.html.as_deref().map(links_in_every_look)).flatten();
         let pairs = body.as_ref().map(|(pairs, _)| pairs.iter().map(|(text, href)| (text.as_str(), href.as_str())));
-        let mut warnings = sender_warnings::check(m, account, kind, &facts, pairs);
+        let mut warnings = sender_warnings::check(m, self.mailbox.receiver(m.account), kind, &facts, pairs);
         // A look not checked may hold a link that goes somewhere else (AU3-14): said, before the
         // External tag, where the links are judged at all.
         if body.as_ref().is_some_and(|(_, every)| !every)
@@ -369,3 +400,11 @@ impl Session {
         warnings
     }
 }
+
+#[cfg(test)]
+#[path = "sender_warnings_follow_tests.rs"]
+mod follow_tests;
+
+#[cfg(test)]
+#[path = "sender_warnings_known_tests.rs"]
+mod known_tests;

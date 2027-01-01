@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
+use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::sync::Once;
 
 use mailcraft_ews::TransportError;
 
@@ -238,4 +240,127 @@ fn the_flag_ends_a_wait_at_once() {
     watch_with(&mut wire, &stop, quick(), &mut |note| notes.push(note));
     assert_eq!(notes, vec![ended(IdleEnd::Stopped)]);
     assert!(wire.asked.is_empty(), "nothing is asked of a server once told to stop");
+}
+
+// The log (#2682): the watch's lines name a server's code only when it is one `ResponseCode`
+// names. Any other is whatever letters and digits the server wrote, which could be the password
+// it was sent. (Its `Unsubscribe` line is only in the real wire, `Live`, so not here.)
+
+/// A password, as a server that was sent it could write it back in place of a code: letters and
+/// digits, as a code is.
+const PASSWORD: &str = "Hunter2Secret";
+/// The watch's own lines (their `log` target).
+const WATCH: &str = "mailcraft::ews_watch";
+
+thread_local! {
+    static LOGGED: RefCell<Vec<(log::Level, String)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A logger that keeps the watch's lines this thread logs, for a test to read.
+struct Kept;
+
+impl log::Log for Kept {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        metadata.target() == WATCH
+    }
+    fn log(&self, record: &log::Record<'_>) {
+        if self.enabled(record.metadata()) {
+            LOGGED.with(|logged| logged.borrow_mut().push((record.level(), record.args().to_string())));
+        }
+    }
+    fn flush(&self) {}
+}
+
+/// The watch's lines this thread logs while `run` runs.
+fn logged_by(run: impl FnOnce()) -> Vec<(log::Level, String)> {
+    static KEPT: Kept = Kept;
+    // (Both in one `Once`: a test that comes here while another is between the two waits for the
+    // level too, so a line of its own is never dropped at the level `Off` the log starts at.)
+    static INSTALL: Once = Once::new();
+    INSTALL.call_once(|| {
+        if log::set_logger(&KEPT).is_ok() {
+            log::set_max_level(log::LevelFilter::Debug);
+        }
+    });
+    LOGGED.with(|logged| logged.borrow_mut().clear());
+    run();
+    LOGGED.with(RefCell::take)
+}
+
+/// The four places a scripted server can answer with a code that the watch logs.
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    Subscribe,
+    InTheStream,
+    StreamEnd,
+    Events,
+}
+
+impl Place {
+    const ALL: [Place; 4] = [Place::Subscribe, Place::InTheStream, Place::StreamEnd, Place::Events];
+
+    /// A server that answers with `code` here once, then says there is new mail.
+    fn wire(self, code: &ResponseCode) -> Scripted {
+        let refused = || Error::Server(code.clone());
+        let mut wire = Scripted::default();
+        match self {
+            Place::Subscribe => {
+                wire.subscribes.extend([Err(refused()), Ok(sub(""))]);
+                wire.streams.push_back(Says(vec![Heard::NewMail], Ok(())));
+            }
+            Place::InTheStream => {
+                wire.subscribes.push_back(Ok(sub("")));
+                wire.streams.extend([Says(vec![Heard::Refused(code.clone())], Ok(())), Says(vec![Heard::NewMail], Ok(()))]);
+            }
+            Place::StreamEnd => {
+                wire.subscribes.push_back(Ok(sub("")));
+                wire.streams.extend([Says(vec![], Err(refused())), Says(vec![Heard::NewMail], Ok(()))]);
+            }
+            Place::Events => {
+                wire.subscribes.extend([Err(Error::Server(ResponseCode::InvalidRequest)), Ok(sub("W1"))]);
+                wire.events.extend([Err(refused()), Ok(Events { new_mail: true, watermark: String::new() })]);
+            }
+        }
+        wire
+    }
+
+    /// How the watch's debug line for it begins.
+    fn line(self) -> &'static str {
+        match self {
+            Place::Subscribe => "exchange watch: no subscription (",
+            Place::InTheStream => "exchange watch: the server refused the stream (",
+            Place::StreamEnd => "exchange watch: the stream ended with an error (",
+            Place::Events => "exchange watch: no answer to a look for news (",
+        }
+    }
+
+    /// The watch over a server that answers with `code` here: its debug line for it, and every
+    /// line it wrote.
+    fn logged(self, code: &ResponseCode) -> (String, Vec<String>) {
+        let mut wire = self.wire(code);
+        let lines = logged_by(|| assert_eq!(run(&mut wire, quick(), 1), vec![IdleNote::Arrived, ended(IdleEnd::Stopped)], "{self:?}"));
+        let said = lines.iter().find(|(level, line)| *level == log::Level::Debug && line.starts_with(self.line()));
+        let said = said.map(|(_, line)| line.clone()).unwrap_or_else(|| panic!("{self:?}: no debug line \"{}…\" in {lines:?}", self.line()));
+        (said, lines.into_iter().map(|(_, line)| line).collect())
+    }
+}
+
+#[test]
+fn a_code_not_named_here_never_reaches_the_watchs_log() {
+    let code = ResponseCode::from_name(PASSWORD);
+    assert_eq!(code, ResponseCode::Other(PASSWORD.into()), "a short run of letters and digits is kept as the code it was");
+    let named: Vec<(Place, String)> = Place::ALL
+        .into_iter()
+        .flat_map(|place| place.logged(&code).1.into_iter().map(move |line| (place, line)))
+        .filter(|(_, line)| line.contains(PASSWORD))
+        .collect();
+    assert!(named.is_empty(), "the log names the server's code: {named:#?}");
+}
+
+#[test]
+fn a_code_named_here_is_named_in_the_watchs_log() {
+    for place in Place::ALL {
+        let (said, _) = place.logged(&ResponseCode::AccessDenied);
+        assert!(said.contains("ErrorAccessDenied"), "{place:?}: {said}");
+    }
 }

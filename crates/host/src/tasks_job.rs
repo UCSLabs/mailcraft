@@ -18,10 +18,11 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::tasks_remote;
 use mailcraft_engine::sync_driver::{TasksCame, fingerprint};
+use mailcraft_model::remote_tasks::TaskResult;
 use mailcraft_model::sync::Tokens;
 use mailcraft_model::{Account, Id, OAuth};
 
-use crate::job_sign_in::{ForeignSignIn, foreign_sign_in};
+use crate::job_sign_in::{ForeignSignIn, foreign_sign_in, same_sign_in_identity};
 use crate::tasks::{TasksJob, TasksResult};
 
 /// The job under way: for which account, since when, the fingerprint of the refresh token it was
@@ -64,6 +65,11 @@ pub struct TasksAnswer {
     /// The answer came with somebody else's sign-in: it was refused whole (nothing of it taken in,
     /// no tokens handed back), and the front end tells the owner.
     pub foreign: Option<ForeignSignIn>,
+    /// The account's sign-in changed (or the account was removed) while the job ran: nothing of
+    /// the answer was taken in but what the server said to the changes that went up, no token is
+    /// handed back. The desktop tells the owner, while the account still exists; the phone says
+    /// nothing (#2525).
+    pub sign_in_changed: bool,
 }
 
 impl std::fmt::Debug for TasksAnswer {
@@ -75,6 +81,7 @@ impl std::fmt::Debug for TasksAnswer {
             .field("stopped_early", &self.stopped_early)
             .field("consent_needed", &self.consent_needed)
             .field("foreign", &self.foreign.is_some())
+            .field("sign_in_changed", &self.sign_in_changed)
             .finish()
     }
 }
@@ -142,6 +149,9 @@ impl TasksJobs {
     /// Take the answer in when it has come: what the server made of the changes and what it has
     /// (the engine's), with the lines the owner is told in `lang`. `None` while it hasn't come, or
     /// when it is for a mailbox that is no longer open (then it is let go of, AU3-08).
+    /// When the account no longer signs in as the job had it ([`same_sign_in_identity`]), or is
+    /// gone, the answer is let go of but for what the server said to the changes that went up
+    /// (#2525).
     pub fn poll(&mut self, session: &mut Session, lang: mailcraft_i18n::Lang) -> Option<TasksAnswer> {
         let running = self.running.as_ref()?;
         if running.opening != session.openings() {
@@ -158,10 +168,16 @@ impl TasksJobs {
             }
         };
         let running = self.running.take()?;
+        let sign_in_changed = !session.mailbox.account(running.account).is_some_and(|now| same_sign_in_identity(&running.ran_for, now));
         // Somebody else's sign-in: nothing of what it brought is this account's, and its token is
         // not kept; the engine takes it as a job that failed. (Logged without naming anybody.)
-        let foreign = foreign_sign_in(&running.ran_for, result.tokens.as_ref());
-        let result = if foreign.is_some() {
+        // Not said when the sign-in changed: it was judged against the account as it was when the
+        // job started.
+        let foreign = foreign_sign_in(&running.ran_for, result.tokens.as_ref()).filter(|_| !sign_in_changed);
+        let result = if sign_in_changed {
+            log::warn!("tasks: the account's sign-in changed while the job ran; its answer is let go of");
+            let_go(running.account, result)
+        } else if foreign.is_some() {
             log::warn!("tasks: the answer came with another account's sign-in; refused whole");
             TasksResult { account: running.account, ..Default::default() }
         } else {
@@ -169,7 +185,8 @@ impl TasksJobs {
         };
         let mut errors = result.errors;
         let came = TasksCame {
-            job_errors: !errors.is_empty() || stopped_early || foreign.is_some(),
+            job_errors: !errors.is_empty() || stopped_early || foreign.is_some() || sign_in_changed,
+            let_go: sign_in_changed,
             consent_needed: result.consent_needed,
             sign_in_refused: result.sign_in_refused,
             new_tokens: result.tokens.is_some(),
@@ -179,6 +196,28 @@ impl TasksJobs {
         };
         let said = session.tasks_answered(running.account, running.started, running.given, &running.ran_for, lang, &came);
         errors.extend(said.iter().map(|e| e.in_lang(lang)));
-        Some(TasksAnswer { account: running.account, tokens: result.tokens, errors, stopped_early, consent_needed: result.consent_needed, foreign })
+        Some(TasksAnswer {
+            account: running.account,
+            tokens: result.tokens,
+            errors,
+            stopped_early,
+            consent_needed: result.consent_needed,
+            foreign,
+            sign_in_changed,
+        })
     }
+}
+
+/// An answer let go of: nothing but what the server said to the changes that went up, which went
+/// and would go again if they stayed listed. A refusal in it was made to the sign-in the account no
+/// longer has, so it asks for no permission, and the change is tried again as one that couldn't
+/// be sent.
+fn let_go(account: Id, result: TasksResult) -> TasksResult {
+    let uploaded = result.uploaded.map(|mut uploaded| {
+        for outcome in uploaded.outcomes.iter_mut().filter(|o| o.result == TaskResult::Denied) {
+            outcome.result = TaskResult::Failed;
+        }
+        uploaded
+    });
+    TasksResult { account, uploaded, ..Default::default() }
 }

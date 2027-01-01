@@ -37,22 +37,47 @@ use mailcraft_model::sync::{
 };
 use mailcraft_model::{FolderKind, Id, Importance};
 
-use crate::changes::{CreateFolder, DeleteFolder, DeleteItem, DeleteMode, GetItemNow, ItemUpdate, MoveFolder, MoveItem, RenameFolder, UpdateItem};
+use crate::changes::{
+    CreateFolder, DeleteFolder, DeleteItem, DeleteMode, FolderKey, GetItemNow, ItemUpdate, MoveFolder, MoveItem, RenameFolder, UpdateItem,
+};
 use crate::compose::{AddAttachments, CreateDraft, DraftContent, FindDraft, RemoveAttachments, SendMessage};
 use crate::delete_check::Found;
-use crate::error::ResponseCode;
+use crate::error::{Error, ResponseCode};
 use crate::folder::Store;
 use crate::http::HttpExchange;
-use crate::run::{Asked, Run, base};
+use crate::run::{Asked, BUSY_TRIES, Run, Stop, base};
 
-/// Codes a server gives when it doesn't have a property (the flag, here).
 /// Most markers one run looks for clear copies of (the engine asks for no more).
 const MAX_CLEAR_COPIES: usize = 10;
 
+/// Codes a server gives when it doesn't have a property (the flag, here).
 const LACKS_PROPERTY: [&str; 3] = ["ErrorInvalidPropertyRequest", "ErrorInvalidPropertyForOperation", "ErrorInvalidPropertySet"];
 
 /// Most moves asked in one request.
 const MOVE_BATCH: usize = 25;
+
+/// The changes made to messages are handed over once there are this many, not only when all that
+/// goes up has: a message that was moved has a new id, which only the server's answer says, and
+/// one whose new id isn't heard of is taken for gone and downloaded again (the program closed in
+/// the middle of a big move, say).
+const HANDED_OVER: usize = 250;
+
+/// Hand over what was done of `request` so far, when there is something, before more goes up that
+/// can take long: what the program doesn't hear of before it closes is found out only by the next
+/// run, and a message that was sent is then held as one that may have been.
+fn hand_over(request: &EwsMailRequest, piece: &mut EwsMailResult, emit: &mut dyn FnMut(EwsMailResult)) {
+    if piece.changes.is_empty() && piece.messages.is_empty() && piece.drafts.is_empty() && piece.sent.is_empty() {
+        return;
+    }
+    log::info!(
+        "ews up: so far {} folder changes, {} message changes, {} drafts, {} sends",
+        piece.changes.len(),
+        piece.messages.len(),
+        piece.drafts.len(),
+        piece.sent.len()
+    );
+    emit(std::mem::replace(piece, EwsMailResult { partial: true, ..base(request) }));
+}
 
 /// The moves at the head of `changes` that can go up in one request: into one folder that is
 /// known to the server already, each a different message. (A copy, a move into a folder made in
@@ -87,18 +112,32 @@ fn refused_status(code: &ResponseCode) -> u16 {
     if *code == ResponseCode::AccessDenied { 403 } else { 400 }
 }
 
-/// Why a folder change was refused, in words that name nothing.
-fn why(code: &ResponseCode) -> String {
+/// Why a folder change was refused, in words that name nothing of the folder. A code these words
+/// don't cover is named as the short identifier it is, and the log says the refusal with the kind
+/// of change, naming the code only when it is one of the service's published list
+/// ([`ResponseCode::logged`], #2682).
+fn why(code: &ResponseCode, change: &FolderChange) -> String {
     let text = match code.to_string().as_str() {
         "ErrorAccessDenied" => "the server doesn't allow it",
         "ErrorFolderExists" => "a folder of that name is there already",
         "ErrorCannotDeleteObject" | "ErrorDeleteDistinguishedFolder" => "the server doesn't let that folder be deleted",
         "ErrorMoveDistinguishedFolder" => "the server doesn't let that folder be moved",
-        _ => "the server won't do it",
+        _ => {
+            let kind = match change {
+                FolderChange::Create { .. } => "Create",
+                FolderChange::Rename { .. } => "Rename",
+                FolderChange::Move { .. } => "Move",
+                FolderChange::Delete { .. } => "Delete",
+            };
+            log::warn!("ews up: the server refused a folder change ({kind}) with {}", code.logged());
+            return Error::Server(code.clone()).to_string();
+        }
     };
     text.to_owned()
 }
 
+/// Why a send was turned away before anything was done with it ([`NOT_SENT`]), in plain words; a
+/// code these words don't cover is named, and said in the log, as [`why`] does (#2682).
 fn plain(code: &ResponseCode) -> String {
     match code.to_string().as_str() {
         "ErrorSendAsDenied" => mailcraft_model::sync::SEND_AS_DENIED.to_owned(),
@@ -107,12 +146,21 @@ fn plain(code: &ResponseCode) -> String {
         "ErrorInvalidRecipients" | "ErrorMessageDispositionRequired" | "ErrorRecipientNotFound" => {
             "a recipient's address isn't one the server accepts".to_owned()
         }
-        _ => "the server won't take it".to_owned(),
+        "ErrorExceededMessageLimitShowTierUpgrade" => "the server takes no more messages from this account for now".to_owned(),
+        "ErrorExceededMaxRecipientLimit" | "ErrorExceededMaxRecipientLimitBlock" | "ErrorExceededMaxRecipientLimitShowTierUpgrade" => {
+            "it is for more recipients than the server takes".to_owned()
+        }
+        _ => {
+            log::warn!("ews sending: the server turned a send away with {}", code.logged());
+            Error::Server(code.clone()).to_string()
+        }
     }
 }
 
 impl<E: HttpExchange> Run<'_, E> {
-    /// Everything of `request` that goes up, emitted as one piece (before it is read from).
+    /// Everything of `request` that goes up, emitted before it is read from: in one piece, or in
+    /// more where many messages are changed ([`HANDED_OVER`]) and before each draft and each
+    /// message sent ([`hand_over`]).
     pub(crate) async fn push(&mut self, request: &EwsMailRequest, emit: &mut dyn FnMut(EwsMailResult)) -> Result<(), Asked> {
         if request.changes.is_empty()
             && request.messages.is_empty()
@@ -123,7 +171,8 @@ impl<E: HttpExchange> Run<'_, E> {
             return Ok(());
         }
         let mut piece = EwsMailResult { partial: true, ..base(request) };
-        let outcome = self.push_into(request, &mut piece).await;
+        let outcome = self.push_into(request, &mut piece, emit).await;
+        piece.reread_folders = self.reread_folders;
         log::info!(
             "ews up: {} folder changes, {} message changes, {} drafts, {} messages sent of those asked",
             piece.changes.len(),
@@ -135,7 +184,7 @@ impl<E: HttpExchange> Run<'_, E> {
         outcome
     }
 
-    async fn push_into(&mut self, request: &EwsMailRequest, piece: &mut EwsMailResult) -> Result<(), Asked> {
+    async fn push_into(&mut self, request: &EwsMailRequest, piece: &mut EwsMailResult, emit: &mut dyn FnMut(EwsMailResult)) -> Result<(), Asked> {
         // The folders made in this run, by the id they have here.
         let mut made: HashMap<Id, String> = HashMap::new();
         for change in request.changes.iter().take(MAX_FOLDER_CHANGES) {
@@ -160,9 +209,8 @@ impl<E: HttpExchange> Run<'_, E> {
             match change {
                 MessageChange::Move { .. } => moves += 1,
                 MessageChange::Copy { .. } => copies += 1,
-                MessageChange::Delete { .. } => deletes += 1,
+                MessageChange::Delete { .. } | MessageChange::MovedOut { .. } => deletes += 1,
                 MessageChange::Update { .. } => updates += 1,
-                _ => {}
             }
         }
         if !changes.is_empty() {
@@ -170,6 +218,9 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         let mut rest: &[&MessageChange] = &changes;
         while let Some((change, after)) = rest.split_first() {
+            if piece.messages.len() >= HANDED_OVER {
+                hand_over(request, piece, emit);
+            }
             // Moves that go to one folder (what Delete does, into Deleted Items) go up together.
             // So do deletes, one request for each run of them.
             let together = plain_moves(rest);
@@ -199,19 +250,52 @@ impl<E: HttpExchange> Run<'_, E> {
             rest = after;
         }
         for draft in request.drafts.iter().take(MAX_DRAFTS) {
+            hand_over(request, piece, emit);
             let (done, ended) = self.draft(draft).await;
             if !done.id.is_empty() || done.refused.is_some() || done.conflict {
                 piece.drafts.push(done);
             }
             ended?;
         }
+        let mut limited = false;
         for send in request.sends.iter().take(MAX_SENDS) {
+            // (Over a limit that passes, the rest would only meet it as well: they wait with it for
+            // a later run. Each is told of, so that none is left marked as being sent.)
+            if limited {
+                piece.sent.push(SendDone { message: send.message, ..SendDone::default() });
+                continue;
+            }
+            hand_over(request, piece, emit);
             let (done, ended) = self.send(send).await;
+            let left = done.draft_left.clone();
+            if let Err(Asked::Code(code)) = &ended {
+                log::info!("ews sending: the server takes no more messages for now ({}); what waits goes with a later run", code.logged());
+                piece.errors.push(LIMITED.to_owned());
+                piece.sent.push(done);
+                limited = true;
+                continue;
+            }
             if done.draft.is_some() || done.outcome != SendOutcome::Waits || !done.blind_sent.is_empty() {
                 piece.sent.push(done);
             }
             ended?;
+            if left.is_empty() {
+                continue;
+            }
+            // It went, whatever becomes of its draft: told of first, with the draft as one the next
+            // run is to delete, which this one does now if it can (a soft delete, kept
+            // recoverable; gone already is as good). One the server won't delete stays for the
+            // next run; the send is not made again.
+            hand_over(request, piece, emit);
+            let change = MessageChange::Delete { id: left };
+            match self.message_change(&change, &made).await? {
+                Some(outcome @ (MessageOutcome::Done { .. } | MessageOutcome::Gone)) => {
+                    piece.messages.push(MessageChangeDone { change, outcome, there: None });
+                }
+                _ => log::info!("ews sending: the draft of a message sent stays on the server for now; it is taken away next run"),
+            }
         }
+        hand_over(request, piece, emit);
         // The clear copies a save whose answer was lost may have left of a message sent or kept
         // Encrypted (#30 part 7): found in Drafts by the marker and moved to Deleted Items, as for
         // a Microsoft account. One that can't be looked for is looked for next run.
@@ -290,32 +374,65 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             FolderChange::Rename { id, name, .. } => {
                 let op = RenameFolder::new(id, name);
+                let mut renamed = self.ask(&op.element(), &|reply| op.answer(reply)).await;
+                // (Exchange wants the folder's change key: asked for, and the rename made once more.)
+                if matches!(renamed, Err(Asked::Code(ResponseCode::ChangeKeyRequired))) {
+                    let now = FolderKey::new(id);
+                    renamed = match self.ask(&now.element(), &|reply| now.answer(reply)).await {
+                        Ok(key) if !key.is_empty() => {
+                            let op = op.keyed(&key);
+                            self.ask(&op.element(), &|reply| op.answer(reply)).await
+                        }
+                        Ok(_) => renamed,
+                        Err(error) => Err(error),
+                    };
+                }
                 // (The server's parent is kept as it was: the caller reads only the name.)
-                self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|()| folder(id, name, ""))
+                renamed.map(|()| folder(id, name, ""))
             }
             FolderChange::Move { id, parent, .. } => {
                 let op = MoveFolder::new(id, parent).in_store(self.store);
                 self.ask_once(&op.element(), &|reply| op.answer(reply)).await.map(|id| folder(&id, "", parent))
             }
             FolderChange::Delete { id, shown } => {
-                // Only what the owner was shown goes with it (AU3-H7): the server is asked what it
-                // holds there first, and anything more keeps the folder (and the folder list is read
-                // afresh, so that it comes back here).
-                match self.unshown(id, shown).await? {
-                    Found::Gone => return Ok(Some(ChangeOutcome::Gone)),
-                    Found::Unshown(0) => {}
-                    Found::Unshown(items) => {
-                        self.reread_folders = true;
-                        return Ok(Some(ChangeOutcome::NotShown { items }));
+                let op = DeleteFolder::new(id, DeleteMode::SoftDelete);
+                // (How many times the check was made again: at most as often as one request is, #3141.)
+                let mut again = 0u32;
+                loop {
+                    // Only what the owner was shown goes with it (AU3-H7): the server is asked what it
+                    // holds there first, and anything more keeps the folder (and the folder list is read
+                    // afresh, so that it comes back here).
+                    match self.unshown(id, shown).await? {
+                        Found::Gone => return Ok(Some(ChangeOutcome::Gone)),
+                        Found::Unshown(0) => {}
+                        Found::Unshown(items) => {
+                            self.reread_folders = true;
+                            return Ok(Some(ChangeOutcome::NotShown { items }));
+                        }
+                        Found::Stale if again < BUSY_TRIES => {
+                            again = again.saturating_add(1);
+                            continue;
+                        }
+                        // (A server that has to be waited for in every check: none of them says what
+                        // it holds now.)
+                        Found::Stale | Found::Unknown => {
+                            self.reread_folders = true;
+                            let why = "what the server holds in it couldn't be checked first, so nothing was deleted".to_owned();
+                            return Ok(Some(ChangeOutcome::Refused { why }));
+                        }
                     }
-                    Found::Unknown => {
-                        self.reread_folders = true;
-                        let why = "what the server holds in it couldn't be checked first, so nothing was deleted".to_owned();
-                        return Ok(Some(ChangeOutcome::Refused { why }));
+                    match self.ask_now(&op.element(), &|reply| op.answer(reply)).await {
+                        // (A busy server may ask for minutes, and mail may come in meanwhile: what it
+                        // holds is checked again before it is asked again, #3141.)
+                        Err(Asked::Stop(Stop::Busy(seconds))) if again < BUSY_TRIES => {
+                            again = again.saturating_add(1);
+                            if !(self.wait)(seconds.saturating_mul(1000)) {
+                                return Err(Asked::Stop(Stop::Cancelled));
+                            }
+                        }
+                        asked => break asked.map(|()| GraphFolder::default()),
                     }
                 }
-                let op = DeleteFolder::new(id, DeleteMode::SoftDelete);
-                self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|()| GraphFolder::default())
             }
         };
         match asked {
@@ -342,9 +459,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 // One of the server's own folders that no distinguished name asked for tells
                 // apart (RSS Feeds, say; #1069): put back, and never offered for it again.
                 if mailcraft_model::sync::OWN_FOLDER_CODES.iter().any(|own| own.eq_ignore_ascii_case(&name)) {
-                    return Ok(Some(ChangeOutcome::OwnFolder { why: why(&code) }));
+                    return Ok(Some(ChangeOutcome::OwnFolder { why: why(&code, change) }));
                 }
-                Ok(Some(ChangeOutcome::Refused { why: why(&code) }))
+                Ok(Some(ChangeOutcome::Refused { why: why(&code, change) }))
             }
             Err(Asked::Bad | Asked::Unreadable | Asked::TooLarge) => {
                 self.reread_folders |= matches!(change, FolderChange::Delete { .. });
@@ -379,7 +496,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     done(&target, new)
                 })
             }
-            MessageChange::Delete { id } => {
+            // (Moved out of the account, whole and saved where it is now: a message kept as sent
+            // whose copy was listed since, #2964 review.)
+            MessageChange::Delete { id } | MessageChange::MovedOut { id, .. } => {
                 // (A draft only known by its marker is found first; none found is gone.)
                 let target = match marker_of(id) {
                     Some(marker) => {
@@ -395,8 +514,6 @@ impl<E: HttpExchange> Run<'_, E> {
                 let op = DeleteItem::new(&target, DeleteMode::SoftDelete);
                 self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|()| done("", ""))
             }
-            // (A message moved out of the account is not one of an Exchange server account's.)
-            MessageChange::MovedOut { .. } => return Ok(None),
         };
         match asked {
             Ok(outcome) => Ok(Some(outcome)),
@@ -631,6 +748,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     return Ok(());
                 }
                 Err(Asked::Code(code)) => {
+                    // (The owner has the status; the log has the code when it is one of
+                    // the service's published list, #2682.)
+                    log::warn!("ews up: the server refused a draft's change with {}", code.logged());
                     done.refused = Some(refused_status(&code));
                     return Ok(());
                 }
@@ -680,6 +800,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
             Err(Asked::Code(code)) => {
+                log::warn!("ews up: the server refused a new draft with {}", code.logged());
                 done.refused = Some(refused_status(&code));
                 return Ok(());
             }
@@ -781,10 +902,17 @@ impl<E: HttpExchange> Run<'_, E> {
     // ---- sending ----
 
     /// One message sent (a saved draft is brought up to date and sent as the draft; one never saved
-    /// goes as its MIME). Never twice: a lost answer is held.
+    /// goes as its MIME). Never twice: a lost answer is held. It ends with a code only over a limit
+    /// that passes ([`PASSES`]): the message waits, and others would meet the same.
     pub(crate) async fn send(&mut self, send: &SendUp) -> (SendDone, Result<(), Asked>) {
-        let mut done =
-            SendDone { message: send.message, outcome: SendOutcome::Waits, draft: None, draft_left: String::new(), blind_sent: Vec::new() };
+        let mut done = SendDone {
+            message: send.message,
+            outcome: SendOutcome::Waits,
+            draft: None,
+            draft_left: String::new(),
+            blind_sent: Vec::new(),
+            filed_as: String::new(),
+        };
         let ended = self.send_into(send, &mut done).await;
         (done, ended)
     }
@@ -823,47 +951,17 @@ impl<E: HttpExchange> Run<'_, E> {
                         done.outcome = SendOutcome::Sent;
                     }
                 }
+                Err(Asked::Code(code)) if PASSES.contains(&code.to_string().as_str()) => return Err(Asked::Code(code)),
                 Err(error) => return self.sent(error, done, plain_or_lost),
             }
         }
-        // The draft it was saved as goes only after a clear success, as a soft delete (kept
-        // recoverable); never a hard one. Gone already is as good. A draft whose make was not
-        // answered has no id here: it is found by its marker first. One that could not be
-        // found or taken away is named (by its id, or its marker), and goes with the next run as
-        // an ordinary delete: the send is not made again.
-        let Some(draft) = send.draft.as_ref().filter(|d| !d.id.is_empty() || !d.marker.is_empty()) else { return Ok(()) };
-        let id = if draft.id.is_empty() {
-            let find = FindDraft::new(None, &draft.marker);
-            match self.ask(&find.element(), &|reply| find.answer(reply)).await {
-                Ok(Some(found)) => found.id,
-                // (None: it was never made.)
-                Ok(None) => return Ok(()),
-                Err(Asked::Stop(stop)) => {
-                    done.draft_left = marker_id(&draft.marker);
-                    return Err(Asked::Stop(stop));
-                }
-                Err(_) => {
-                    done.draft_left = marker_id(&draft.marker);
-                    log::info!("ews sending: the draft of a message sent could not be looked for; it is taken away next run");
-                    return Ok(());
-                }
-            }
-        } else {
-            draft.id.clone()
-        };
-        let op = DeleteItem::new(&id, DeleteMode::SoftDelete);
-        match self.ask(&op.element(), &|reply| op.answer(reply)).await {
-            Ok(()) | Err(Asked::Code(ResponseCode::ItemNotFound)) => Ok(()),
-            Err(Asked::Stop(stop)) => {
-                done.draft_left = id;
-                Err(Asked::Stop(stop))
-            }
-            Err(_) => {
-                done.draft_left = id;
-                log::info!("ews sending: the draft of a message sent stays on the server for now; it is taken away next run");
-                Ok(())
-            }
+        // The draft it was saved as goes only after a clear success, and once the send is told of
+        // ([`Run::push_into`]): named here as one that is left, by its id, or by its marker where
+        // its make was not answered.
+        if let Some(draft) = send.draft.as_ref().filter(|d| !d.id.is_empty() || !d.marker.is_empty()) {
+            done.draft_left = if draft.id.is_empty() { marker_id(&draft.marker) } else { draft.id.clone() };
         }
+        Ok(())
     }
 
     /// What an error of a send means: held (the answer was lost, or the server refused it), or the
@@ -873,7 +971,8 @@ impl<E: HttpExchange> Run<'_, E> {
             Asked::Stop(stop) => Err(Asked::Stop(stop)),
             other => {
                 done.outcome = words(&other);
-                if done.outcome == (SendOutcome::Held { lost: true, why: String::new() }) {
+                // (A code is no lost answer: [`plain_or_lost`] says it.)
+                if !matches!(other, Asked::Code(_)) && done.outcome == (SendOutcome::Held { lost: true, why: String::new() }) {
                     log::info!("ews sending: the answer to a send was lost; the message is held, not sent again by itself");
                 }
                 Ok(())
@@ -882,9 +981,20 @@ impl<E: HttpExchange> Run<'_, E> {
     }
 }
 
+/// The codes that say a send was turned away over a limit that passes by itself, before anything was
+/// done with it: more requests at once than the account may make, or more messages in a time than
+/// it may send ([MS-OXWSCDATA] section 2.2.5.24: "more concurrent requests ... than are allowed",
+/// "cannot immediately send more", "number of submitted messages exceeded the limit"). The message
+/// waits for a later run, never held. (Too many recipients is no such limit: that message would be
+/// turned away each time.)
+const PASSES: [&str; 3] = ["ErrorExceededConnectionCount", "ErrorSubmissionQuotaExceeded", "ErrorExceededMessageLimit"];
+
+/// What the run says when a send met one of [`PASSES`].
+const LIMITED: &str = "The server takes no more messages from this account for now; what waits in the Outbox goes by itself later";
+
 /// The codes that say a send was turned away before anything was done with it. Any other (an
 /// internal error, a timeout, a code not known here) may follow the server having sent it.
-const NOT_SENT: [&str; 10] = [
+const NOT_SENT: [&str; 14] = [
     "ErrorSendAsDenied",
     "ErrorAccessDenied",
     "ErrorQuotaExceeded",
@@ -895,11 +1005,26 @@ const NOT_SENT: [&str; 10] = [
     "ErrorItemNotFound",
     "ErrorSchemaValidation",
     "ErrorInvalidRequest",
+    // Over a limit of how many messages the kind of account may send, or how many recipients.
+    "ErrorExceededMessageLimitShowTierUpgrade",
+    "ErrorExceededMaxRecipientLimit",
+    "ErrorExceededMaxRecipientLimitBlock",
+    "ErrorExceededMaxRecipientLimitShowTierUpgrade",
 ];
 
 fn plain_or_lost(error: &Asked) -> SendOutcome {
     match error {
         Asked::Code(code) if NOT_SENT.contains(&code.to_string().as_str()) => SendOutcome::Held { lost: false, why: plain(code) },
+        // (Any other code may follow the server having sent it: held as "may have been sent" all
+        // the same, and said in the log, its code when it is one of the service's published list,
+        // #2682.)
+        Asked::Code(code) => {
+            log::warn!(
+                "ews sending: a send was answered with {}, which may follow its being sent; it is held, not sent again by itself",
+                code.logged()
+            );
+            SendOutcome::Held { lost: true, why: String::new() }
+        }
         // (An answer that is none the service gives, a fault that may follow processing, or none
         // at all: it may have gone, and it is held as "may have been sent", never as "wasn't".)
         _ => SendOutcome::Held { lost: true, why: String::new() },
@@ -915,7 +1040,7 @@ fn settle(error: Asked) -> Result<Option<MessageOutcome>, Asked> {
     match error {
         Asked::Code(ResponseCode::ItemNotFound) => Ok(Some(MessageOutcome::Gone)),
         Asked::Code(code) => {
-            log::warn!("ews up: the server refused a message change with {code}");
+            log::warn!("ews up: the server refused a message change with {}", code.logged());
             Ok(Some(MessageOutcome::Refused { status: refused_status(&code) }))
         }
         Asked::Bad | Asked::Unreadable | Asked::TooLarge => {

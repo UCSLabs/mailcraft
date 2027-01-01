@@ -1,0 +1,158 @@
+# The published release files, held against the security baseline (docs/casa-requirements.md):
+# hardening and signatures of what people download, on each system (packaging/ci/artifact-checks.sh).
+# A known FAIL of the baseline is reported and doesn't stop the run; anything that is worse than
+# the baseline says does. Read-only, with no secret: the files are inspected, never run.
+# A pull request that changes these checks, or the baseline they are read against, tries them on
+# the latest published release: what that release was already known to fail is then a warning, so that
+# the change that fixes a gap can say so before the release that has the fix.
+name: Release artifact checks
+
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - 'packaging/ci/artifact-checks.sh'
+      - 'packaging/ci/install-gitleaks.sh'
+      - 'xtask/artifact-failures.txt'
+      - 'docs/casa-requirements.md'
+      - 'xtask/src/baseline.rs'
+      - '.github/workflows/release-artifacts.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The published release's tag, e.g. v0.19.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-artifacts-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  release:
+    name: Which release
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        env:
+          NAMED: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          tag="${NAMED:-$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::not a release's tag: $tag"; exit 1; }
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux and Windows programs
+    needs: release
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: packaging/ci/install-gitleaks.sh
+      - run: command -v llvm-readobj || { sudo apt-get update && sudo apt-get install -y llvm; }
+      # Every file of the release: each must be in the signed list of checksums.
+      - run: gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D files
+      # The build provenance people are promised for checking a download without GitHub's API
+      # (docs/releasing.md): it is there, and it vouches for every other file.
+      - name: The provenance file
+        run: |
+          bundle="files/mailcraft-${TAG#v}.intoto.jsonl"
+          [[ -s "$bundle" ]] || { echo "::error::the release has no $bundle"; exit 1; }
+          for f in files/*; do
+            [[ "$f" != "$bundle" ]] || continue
+            gh attestation verify "$f" --bundle "$bundle" -R "$GITHUB_REPOSITORY" >/dev/null || { echo "::error::$bundle doesn't vouch for $f"; exit 1; }
+          done
+      - run: packaging/ci/artifact-checks.sh linux files | tee linux.txt
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: results-linux, path: linux.txt, retention-days: 30 }
+
+  windows:
+    name: Windows signatures
+    needs: release
+    runs-on: windows-latest
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - name: Authenticode, on every program and installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -D files -p '*-windows-*.msi' -p '*-windows-*-portable.zip'
+          if ($LASTEXITCODE) { throw 'the release files could not be downloaded' }
+          Get-ChildItem files -Filter *.zip | ForEach-Object { Expand-Archive $_.FullName "files/$($_.BaseName)" }
+          $files = @(Get-ChildItem files -Recurse -Include *.exe, *.msi)
+          # Three architectures: two programs and an installer each.
+          if ($files.Count -ne 9) { throw "9 files expected, $($files.Count) found" }
+          $files | ForEach-Object {
+            $s = Get-AuthenticodeSignature $_.FullName
+            $ok = $s.Status -eq 'Valid' -and $null -ne $s.TimeStamperCertificate
+            $word = if ($ok) { 'ok' } else { 'bad' }
+            "DASA-2.2.1 $word $($_.Directory.Name)/$($_.Name): $($s.Status), timestamp $($null -ne $s.TimeStamperCertificate)"
+          } | Tee-Object -FilePath windows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: results-windows, path: windows.txt, retention-days: 30 }
+
+  macos:
+    name: macOS programs
+    needs: release
+    runs-on: macos-latest
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D files -p '*-macos-universal.dmg' -p 'mailcraft-cli-*-macos-universal.zip'
+      - run: packaging/ci/artifact-checks.sh macos files | tee macos.txt
+        shell: bash
+      - name: The signature check refuses a changed app and CLI
+        run: packaging/ci/artifact-checks.sh macos-damaged files
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: results-macos, path: macos.txt, retention-days: 30 }
+
+  baseline:
+    name: Against the baseline
+    needs: [release, linux, windows, macos]
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: results-*, path: results, merge-multiple: true }
+      # Started by hand, the baseline, the checks and the release keys are those of the branch it was
+      # started on, not of the release: it says so, and such a run doesn't clear a red one.
+      - run: |
+          released="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
+          echo "$TAG is $released; checked against the baseline of $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$released" != "$GITHUB_SHA" ]]; then
+            echo "::warning::checked against the baseline of $GITHUB_SHA, not of $TAG: this doesn't replace the result of the run at publication"
+          fi
+      - env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          cat results/linux.txt results/windows.txt results/macos.txt >all.txt
+          released=()
+          if [[ "$EVENT" == pull_request ]]; then
+            git fetch --quiet --depth 1 origin "refs/tags/$TAG:refs/tags/$TAG"
+            released=(--released "$TAG")
+          fi
+          cargo run --locked --package xtask -- baseline --results all.txt "${released[@]}"

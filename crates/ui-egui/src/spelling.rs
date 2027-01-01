@@ -876,3 +876,5 @@ pub(crate) fn split_words(text: &str) -> Vec<&str> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod typing_tests;

@@ -108,3 +108,18 @@ fn a_contact_undo_brings_back_leaves_the_address_list() {
     s.run("edit.undo", &json!({})).unwrap();
     assert_eq!((s.sel.contact, shown_book(&s)), (Some(id), None));
 }
+
+#[test]
+fn the_address_lists_go_in_the_folder_panes_order_and_the_first_is_shown() {
+    // #775: they went in the order the accounts were added, whatever the folder pane showed.
+    let mut s = Session::empty();
+    let first = exchange(&mut s, "ada@example.org");
+    let second = exchange(&mut s, "bea@example.org");
+    s.run("account.move", &json!({"id": second, "before": first})).unwrap();
+    assert_eq!(address_lists(&s.mailbox), [second, first]);
+    assert_eq!(s.run("people.addressBook", &json!({})).unwrap(), json!({"account": second}));
+    // An online archive's list stays, right after its account, as the pane shows it.
+    let archive = s.mailbox.add_archive(second).unwrap();
+    assert_eq!(address_lists(&s.mailbox), [second, archive, first]);
+    assert_eq!(s.run("people.addressBook", &json!({"account": archive})).unwrap(), json!({"account": archive}));
+}

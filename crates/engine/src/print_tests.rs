@@ -261,6 +261,19 @@ fn the_calendar_prints_as_a_month_or_day_by_day() {
     assert!(empty.contains("Nothing planned"), "{empty}");
 }
 
+/// #2832: the printed month's columns begin with the first day of the week, whichever it is.
+#[test]
+fn a_printed_month_begins_its_weeks_on_the_chosen_day() {
+    let mut s = sample();
+    let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    for (i, name) in names.iter().enumerate() {
+        s.run("file.options", &json!({"weekStart": name})).unwrap();
+        let text = page_text(&s, &calendar("2031-03-01", "2031-03-31", crate::print_views::CalendarStyle::Month));
+        let heads: String = names.iter().cycle().skip(i).take(7).copied().collect();
+        assert!(text.lines().any(|line| line == heads), "{heads} in {text}");
+    }
+}
+
 #[test]
 fn contacts_and_tasks_print_what_their_lists_show() {
     let mut s = sample();

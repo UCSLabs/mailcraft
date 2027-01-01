@@ -158,9 +158,25 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, u32, &'static str)> {
     None
 }
 
+/// Save the open signature: `false` when it was refused, which the page says.
+fn save(app: &mut MailApp) -> bool {
+    app.signature_note = None;
+    match app.execute("signature.save", json!({})) {
+        Ok(_) => {
+            app.signature_held = None;
+            true
+        }
+        Err(why) => {
+            let why = app.refusal_said(&why);
+            refuse(app, why);
+            false
+        }
+    }
+}
+
 /// Open `name`, keeping what was changed in the one open now.
 fn choose(app: &mut MailApp, name: &str) {
-    if app.session.signature_edit.as_ref().is_some_and(|e| e.dirty) && app.run("signature.save", json!({})).is_err() {
+    if app.session.signature_edit.as_ref().is_some_and(|e| e.dirty) && !save(app) {
         return;
     }
     let _ = app.run("signature.open", json!({"name": name}));
@@ -309,7 +325,7 @@ fn editing(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let dirty = app.session.signature_edit.as_ref().is_some_and(|e| e.dirty);
     ui.horizontal(|ui| {
         if ui.add_enabled(dirty, egui::Button::new(tl!("Save"))).clicked() {
-            let _ = app.run("signature.save", json!({}));
+            save(app);
         }
         if dirty {
             ui.label(egui::RichText::new(tl!("Changed: saved when you choose another signature or leave this page.")).color(t.text_dim));
@@ -368,10 +384,12 @@ fn html_source(app: &mut MailApp, ui: &mut Ui, t: &Tokens, mut source: String) {
         .desired_width(f32::INFINITY)
         .char_limit(MAX_HTML)
         .hint_text(tl!("Paste or write the signature's HTML"));
-    if crate::text_menu::field(ui.add(edit)).changed()
-        && let Err(why) = app.execute("signature.html", json!({"html": source}))
-    {
-        refuse(app, why);
+    if crate::text_menu::field(ui.add(edit)).changed() {
+        // (What was said of the HTML before may no longer hold.)
+        app.signature_note = None;
+        if let Err(why) = app.execute("signature.html", json!({"html": source})) {
+            refuse(app, why);
+        }
     }
     if let Some(note) = &app.signature_note {
         ui.label(egui::RichText::new(note.text.as_str()).color(if note.error { t.red } else { t.text_dim }));
@@ -444,9 +462,11 @@ fn rich(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         });
     });
     basic_text(app, ui, &look);
-    egui::Frame::NONE.fill(t.surface).stroke(egui::Stroke::new(1.0, t.border)).inner_margin(10.0).show(ui, |ui| {
-        ui.set_min_height(150.0);
-        editor::show_doc(app, ui, Which::Signature, 130.0, false);
+    ui.scope(|ui| {
+        paper(app, ui, t).show(ui, |ui| {
+            ui.set_min_height(150.0);
+            editor::show_doc(app, ui, Which::Signature, 130.0, false);
+        });
     });
     if let Some(note) = &app.signature_note {
         ui.label(egui::RichText::new(note.text.as_str()).color(if note.error { t.red } else { t.text_dim }));
@@ -603,9 +623,13 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if sig.set_body(e.body.text().clone()).is_err() {
         return;
     }
+    let mut from_file = false;
     if let Some(file) = crate::signature_files::preview(app, &sig.name) {
         match file {
-            Ok(loaded) => sig = loaded,
+            Ok(loaded) => {
+                sig = loaded;
+                from_file = true;
+            }
             Err(why) => {
                 ui.colored_label(t.orange, why);
             }
@@ -619,15 +643,15 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         sig.pictures().iter().map(|p| (p.id, p.width, p.alt.clone(), p.data.clone())).collect::<Vec<_>>(),
         sig.html().map(str::to_string),
     );
-    let kept: Option<(u64, std::sync::Arc<mailcraft_model::Message>)> = ctx.data(|d| d.get_temp(key));
+    let kept: Option<(u64, std::sync::Arc<mailcraft_model::Message>, Option<mailcraft_i18n::Text>)> = ctx.data(|d| d.get_temp(key));
     let hash = {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         stamp.hash(&mut h);
         h.finish()
     };
-    let message = match kept.filter(|(k, _)| *k == hash) {
-        Some((_, m)) => m,
+    let (message, file_picture) = match kept.filter(|(k, ..)| *k == hash) {
+        Some((_, m, file_picture)) => (m, file_picture),
         None => {
             let cid = |p: &mailcraft_model::signature::Picture| format!("sig-{}@preview.invalid", p.id);
             // An HTML signature as it is sent: cleaned.
@@ -639,16 +663,23 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 *html = format!("<p>{}</p>\r\n{html}", tl!("Thanks, Thursday at ten works for me. I'll bring the drawings."));
             }
             let m = std::sync::Arc::new(message);
-            ctx.data_mut(|d| d.insert_temp(key, (hash, m.clone())));
-            m
+            let file_picture = sig.html().and_then(mailcraft_engine::cmd::signature::file_picture);
+            ctx.data_mut(|d| d.insert_temp(key, (hash, m.clone(), file_picture.clone())));
+            (m, file_picture)
         }
     };
+    // A signature file is never saved here, where Save would say this (#1652).
+    if let Some(why) = file_picture.filter(|_| from_file) {
+        ui.colored_label(t.orange, why.in_lang(crate::i18n::current()));
+    }
     egui::CollapsingHeader::new(tl!("Preview")).default_open(true).show(ui, |ui| {
         ui.label(egui::RichText::new(tl!("As recipients see it")).font(regular(11.5)).color(t.text_dim));
-        egui::Frame::NONE.fill(t.surface).stroke(egui::Stroke::new(1.0, t.border)).inner_margin(10.0).show(ui, |ui| {
-            // Its own scrolling area, so that what it senses (selecting its text) stays inside it.
-            egui::ScrollArea::vertical().id_salt("signature_preview").max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
-                crate::reading::show_plain_view(app, ui, &message, crate::reading::Place::Preview);
+        ui.scope(|ui| {
+            paper(app, ui, t).show(ui, |ui| {
+                // Its own scrolling area, so that what it senses (selecting its text) stays inside it.
+                egui::ScrollArea::vertical().id_salt("signature_preview").max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
+                    crate::reading::show_plain_view(app, ui, &message, crate::reading::Place::Preview);
+                });
             });
         });
         ui.label(egui::RichText::new(tl!("In a plain-text message")).font(regular(11.5)).color(t.text_dim));
@@ -783,3 +814,13 @@ fn label_cell(ui: &mut Ui, text: &str) {
 #[cfg(test)]
 #[path = "signature_menu_tests.rs"]
 mod signature_menu_tests;
+
+/// The framed page a signature is written or previewed on: the window's own, or a light one in
+/// the light theme's visuals when the owner writes on a light page (#2172).
+fn paper(app: &MailApp, ui: &mut egui::Ui, t: &Tokens) -> egui::Frame {
+    let place = crate::reading::Place::Preview;
+    let border = if crate::reading::on_light_page(app, place) { Tokens::light_of(ui.ctx()).border } else { t.border };
+    let page = crate::reading::page(app, place, ui);
+    let page = if page.fill == egui::Color32::TRANSPARENT { page.fill(t.surface) } else { page };
+    page.stroke(egui::Stroke::new(1.0, border)).inner_margin(10.0)
+}
