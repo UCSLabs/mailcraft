@@ -435,11 +435,6 @@ pub trait HttpExchange {
         false
     }
 
-    /// Whether an earlier required request took this transport's sign-in.
-    fn sign_in_accepted(&self) -> bool {
-        false
-    }
-
     /// Keeps a public-folder listing's refusals in its own retry state while `isolate` is true.
     fn isolate_sign_in(&self, _isolate: bool) {}
 

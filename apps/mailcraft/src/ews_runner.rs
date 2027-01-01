@@ -994,10 +994,6 @@ impl Transport {
 }
 
 impl HttpExchange for Transport {
-    fn sign_in_accepted(&self) -> bool {
-        self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).accepted
-    }
-
     fn isolate_sign_in(&self, isolate: bool) {
         self.listing_isolated.store(isolate, Ordering::Relaxed);
     }

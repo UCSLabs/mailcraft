@@ -795,3 +795,59 @@ fn a_first_hierarchy_refusal_remains_the_runs_refusal() {
     let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &transport, &asked, &cancel, &mut |_| true));
     assert!(result.auth_refused, "without an earlier successful request, the hierarchy refusal is the run's: {:?}", result.errors);
 }
+
+#[test]
+fn a_hierarchy_root_acceptance_isolates_later_child_refusals() {
+    let server = serve(Mode::Basic);
+    {
+        let mut state = server.standin.state();
+        state.folders.push(mailcraft_ews::standin::Folder {
+            distinguished: "publicfoldersroot".into(),
+            id: "pf-root".into(),
+            name: "Public folders".into(),
+            total: 0,
+            unread: 0,
+            parent: String::new(),
+            class: "IPF.Note".into(),
+        });
+        state.folders.push(mailcraft_ews::standin::Folder {
+            distinguished: String::new(),
+            id: "pf-child".into(),
+            name: "Child calendar".into(),
+            total: 0,
+            unread: 0,
+            parent: "pf-root".into(),
+            class: "IPF.Appointment".into(),
+        });
+    }
+    {
+        let mut misbehaves = server.misbehaves.lock().unwrap();
+        (misbehaves.stray, misbehaves.stray_of) = (2, Some("pf-child"));
+    }
+    let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+    transport.known = Arc::<SignIns>::default();
+    let asked = EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: server.url.clone(),
+        username: USER.into(),
+        calendars: false,
+        contacts: false,
+        browse_public: true,
+        browse_token: 9,
+        ..Default::default()
+    };
+    let cancel = AtomicBool::new(false);
+    let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &transport, &asked, &cancel, &mut |_| true));
+    assert!(!result.auth_refused, "only the listing may fail: {:?}", result.errors);
+    assert!(result.errors.iter().any(|line| line.contains("turned the sign-in down for them")), "{:?}", result.errors);
+    assert!(result.public_browsed && result.public_listing.is_none(), "{:?}", result);
+    assert_eq!(refused(&server), 2, "the child must keep its own one more try");
+
+    let later = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+    let before = server.standin.state().requests.len();
+    let answer = transport.send(&later).unwrap();
+    assert_eq!(answer.status(), 200, "the next account run was turned down by the child's retry state");
+    assert!(server.standin.state().requests.len() > before, "the next account run never reached EWS");
+}
