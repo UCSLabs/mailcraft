@@ -443,7 +443,8 @@ fn import(s: &mut Session, v: &Value) -> CmdResult {
     // (0 is how `calendar.readFile` names the calendar on this computer that isn't there yet.)
     let on_this_computer = v.get("calendar").and_then(p::whole) == Some(0);
     let calendar = if on_this_computer { None } else { p::id_strict(v, "calendar")? };
-    let into = crate::io::CalendarPlace { calendar, skip_known: p::bool(v, "skipKnown") == Some(true) };
+    let chosen = on_this_computer || calendar.is_some();
+    let into = crate::io::CalendarPlace { calendar, chosen, skip_known: p::bool(v, "skipKnown") == Some(true) };
     crate::io::import_into(s, &name, &bytes, p::id(v, "folder"), into)
 }
 

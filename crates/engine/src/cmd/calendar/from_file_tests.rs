@@ -744,6 +744,67 @@ fn a_series_is_never_told_by_a_day_it_skips() {
     assert!(said["from"].is_null() && said["to"].is_null() && said["conflicts"] == json!([]) && said["day"] == json!([]), "{said}");
 }
 
+/// A series that ends before it starts never happens: nothing is told of when it is.
+#[test]
+fn a_series_that_ends_before_it_starts_is_told_by_no_day() {
+    let mut s = session();
+    let said = read(&mut s, &file(&[&event("a", "Fair", &format!("{EVENING}\r\nRRULE:FREQ=DAILY;UNTIL=20261014T000000Z"))]));
+    assert_eq!((said["items"][0]["start"].as_str(), &said["conflicts"]), (Some(""), &json!([])), "{said}");
+    assert!(said["from"].is_null() && said["day"] == json!([]), "{said}");
+}
+
+/// A series that skips every day it has goes to no server, which would be given its days first; not
+/// either when another series is the one that is tried.
+#[test]
+fn a_series_with_no_day_left_goes_to_no_server() {
+    let none = format!("{EVENING}\r\nRRULE:FREQ=DAILY;COUNT=2\r\nEXDATE:20261015T183000Z\r\nEXDATE:20261016T183000Z");
+    let some = format!("{EVENING}\r\nRRULE:FREQ=DAILY;COUNT=2\r\nEXDATE:20261015T183000Z");
+    for server in [with_server, with_exchange] {
+        for (lines, goes) in [(&some, true), (&none, false)] {
+            let (mut s, _) = server(&[("Calendar", true)]);
+            let calendar = named(&s, "Calendar");
+            let text = file(&[&event("a", "Club", &format!("{EVENING}\r\nRRULE:FREQ=DAILY;COUNT=2")), &event("b", "Fair", lines)]);
+            assert_eq!(offered(&read(&mut s, &text)).contains(&calendar), goes, "{lines}");
+            assert_eq!(import(&mut s, &text, Some(calendar)).is_ok(), goes, "{lines}");
+            assert_eq!(s.mailbox.event_changes.is_empty(), !goes, "{lines}");
+        }
+    }
+}
+
+/// A series of the same title, time and rule under another UID is this one only when it skips the
+/// same days.
+#[test]
+fn a_series_that_skips_other_days_is_another() {
+    let mut s = session();
+    let weekly = |uid: &str, skips: &str| file(&[&event(uid, "Club", &format!("{EVENING}\r\nRRULE:FREQ=WEEKLY{skips}"))]);
+    import(&mut s, &weekly("a", "\r\nEXDATE:20261022T183000Z"), None).unwrap();
+    assert_eq!(
+        counts(&read(&mut s, &weekly("b", "\r\nEXDATE:20261022T183000Z"))),
+        counts(&read(&mut s, &weekly("a", "\r\nEXDATE:20261022T183000Z")))
+    );
+    assert_eq!(read(&mut s, &weekly("b", "\r\nEXDATE:20261022T183000Z"))["items"][0]["state"], "already");
+    assert_eq!(read(&mut s, &weekly("b", ""))["items"][0]["state"], "new");
+    import(&mut s, &weekly("b", ""), None).unwrap();
+    assert_eq!(titled(&s, "Club").len(), 2);
+}
+
+/// Into the calendar on this computer, named as 0, goes the later of two versions, without the day
+/// that is changed: as into any other that is named.
+#[test]
+fn two_versions_go_by_nought_as_by_a_calendars_number() {
+    let weekly = |title: &str| event("a", title, &format!("{EVENING}\r\nRRULE:FREQ=WEEKLY;COUNT=4"));
+    let moved = event("a", "Moved", "RECURRENCE-ID:20261022T183000Z\r\nDTSTART:20261022T193000Z\r\nDTEND:20261022T203000Z");
+    let data = base64_encode(file(&[&weekly("Club"), &moved, &weekly("Group")]).as_bytes());
+    let mut s = session();
+    let other = local_calendar(&mut s, "Other");
+    for calendar in [0, other] {
+        let mut s = session();
+        local_calendar(&mut s, "Other");
+        run(&mut s, "file.import", json!({"name": "a.ics", "data": data, "calendar": calendar}));
+        assert_eq!(titled(&s, "Group")[0].exceptions, [Date::parse_iso("2026-10-22").unwrap()], "{calendar}");
+    }
+}
+
 /// Past the last year there is, no end is made up.
 #[test]
 fn an_end_past_the_last_year_is_not_told() {

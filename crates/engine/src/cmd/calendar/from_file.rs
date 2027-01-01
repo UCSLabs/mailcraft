@@ -104,7 +104,9 @@ impl Known {
         if let Some(have) = same.iter().find(|have| !have.origin.is_local() && (have.organizer.is_none() || same_organizer(have, e))) {
             return Here::Already(have.id);
         }
-        let twin = |have: &&Event| same_series(s, have, e);
+        // (Which days a server's copy of a series skips may not all be known here. On this computer
+        // another day skipped is another series.)
+        let twin = |have: &&Event| same_series(s, have, e) && (!have.origin.is_local() || remote::same_days(&have.exceptions, &e.exceptions));
         listed(self.times.get(&times(e))).into_iter().filter_map(|id| mb.event(id)).find(twin).map_or(Here::New, |have| Here::Already(have.id))
     }
 
@@ -209,7 +211,8 @@ pub(crate) fn placed(s: &Session, mut e: Event, calendar: Id) -> Result<Event, C
     if e.cancelled {
         return Err(fail("An appointment that was called off can't go into a calendar that a server keeps. Choose a calendar on this computer."));
     }
-    if e.first_only {
+    let mut looked = MAX_STEPS;
+    if e.first_only || !happens(s, &e, &mut looked) {
         return Err(unkept());
     }
     if let Some(link) = e.join_link().map(str::to_string).filter(|link| !e.description.contains(link.as_str())) {
@@ -247,6 +250,12 @@ fn kept_there(s: &Session, e: &Event, server: SeriesServer) -> bool {
     e.recurrence.is_none() || (e.exceptions.len() <= remote::MAX_SKIPS_TOLD && e.series_kept_by(&remote::offset_of(s), server))
 }
 
+/// Whether `e` happens at all: a series can skip every day it has, or end before it starts. `looked` is
+/// how much may still be looked at ([`Event::first_times`]).
+fn happens(s: &Session, e: &Event, looked: &mut i64) -> bool {
+    e.first_times(&remote::offset_of(s), looked).is_some()
+}
+
 /// How many changes a server is told for `events`, new there: each, and each day that a series skips.
 pub(crate) fn told<'a>(events: impl Iterator<Item = &'a Event>) -> usize {
     events.map(|e| if e.recurrence.is_some() { e.exceptions.len().saturating_add(1) } else { 1 }).fold(0, usize::saturating_add)
@@ -282,8 +291,9 @@ fn takers(s: &Session, fresh: &[&Event]) -> (Vec<Value>, Option<Id>) {
         (server, asked && fresh.iter().all(|e| kept_there(s, e, server)))
     });
     let adds = told(fresh.iter().copied());
-    // (No server gets a series cut to its first day.)
-    let short = fresh.iter().any(|e| e.first_only);
+    // (No server gets a series cut to its first day, nor one that has no day.)
+    let mut looked = MAX_STEPS;
+    let short = fresh.iter().any(|e| e.first_only || !happens(s, e, &mut looked));
     let kept = |c: &Calendar| {
         !(short && super::served(s, c.id)) && remote::series_server(&s.mailbox, c.id).is_none_or(|server| keeps.contains(&(server, true)))
     };

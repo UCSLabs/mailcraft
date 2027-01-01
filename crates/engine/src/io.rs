@@ -570,6 +570,8 @@ pub fn lands_in(mb: &mailcraft_model::Mailbox, aimed: Id) -> Lands {
 pub struct CalendarPlace {
     /// The calendar new appointments go into; none for one on this computer.
     pub calendar: Option<Id>,
+    /// The caller said where they go, be it on this computer.
+    pub chosen: bool,
     /// What is here already is left out (`calendar.readFile` tells which).
     pub skip_known: bool,
 }
@@ -628,7 +630,7 @@ pub fn import_into(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>
             let mut found: Vec<_> = file.events.into_iter().map(|e| crate::cmd::calendar::tidy_imported(e, &offset_at)).collect();
             // (As `calendar.readFile` told of it: the later of two versions. Asked for nothing, each
             // replaces the one before it below.)
-            if into.calendar.is_some() || into.skip_known {
+            if into.chosen || into.skip_known {
                 found = crate::cmd::calendar::last_versions(found, &offset_at).into_iter().map(|(_, e)| e).collect();
             }
             let mut short = crate::cmd::repeats::Short::default();

@@ -189,12 +189,16 @@ impl Event {
 
     /// When the event first happens, by the clock here: as it starts, or for a series that skips the
     /// day it starts on, on the first after that it doesn't, by [`Recurrence::first_after`]. `None`
-    /// when no such day is found.
+    /// when no such day is found, and for a series that ends before it starts.
     pub fn first_times(&self, here: OffsetAt, steps: &mut i64) -> Option<(DateTime, DateTime)> {
-        let Some(rule) = self.recurrence.as_ref().filter(|_| self.exceptions.contains(&self.start.date)) else {
-            return Some((self.start, self.end));
-        };
+        let Some(rule) = &self.recurrence else { return Some((self.start, self.end)) };
         let (first, shift) = self.anchor(here).map_or((self.start.date, 0), |anchor| (anchor.first.date, anchor.shift));
+        if rule.count == Some(0) || rule.until.is_some_and(|until| until < first) {
+            return None;
+        }
+        if !self.exceptions.contains(&self.start.date) {
+            return Some((self.start, self.end));
+        }
         let skipped: HashSet<Date> = self.exceptions.iter().map(|day| day.add_days(-shift)).collect();
         rule.first_after(first, &skipped, steps).map(|day| self.occurrence_times(day.add_days(shift), here))
     }
