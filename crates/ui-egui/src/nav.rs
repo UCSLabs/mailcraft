@@ -933,6 +933,10 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         x + NAME_LEFT
     };
     paint_clipped(ui.painter(), pos2(name_x, y), (name_end - name_x).max(0.0), &name, font, if selected { t.accent_soft_text } else { t.text });
+    // Where the keyboard is, as [`row_backdrop`] shows it on the other rows.
+    if resp.has_focus() {
+        ui.painter().rect_stroke(row, 6.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+    }
     if resp.clicked() && app.run("folder.select", json!({"id": f.id})).is_ok() && favorite_row {
         app.reveal_folder = Some(f.id);
         ui.ctx().request_repaint();
@@ -1230,6 +1234,10 @@ fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, sel
         _ => fav.name.clone(),
     };
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::TreeItem, true, selected, &said));
+    // Where the keyboard is, as [`row_backdrop`] shows it on the other rows.
+    if resp.has_focus() {
+        ui.painter().rect_stroke(row, 6.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+    }
     if resp.clicked() {
         app.search_text = fav.query.clone();
         if fav.folder != 0 && app.session.mailbox.folder(fav.folder).is_some() {
