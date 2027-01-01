@@ -8,12 +8,14 @@ use std::collections::{HashMap, HashSet};
 use crate::{Id, Message};
 
 /// Of the messages `of` one conversation, those to leave out so that each one the owner sent to
-/// themselves is there once. Of the two copies the one that is `kept` stays, else the one that
-/// arrived; where both are, both do. `sent` is every Sent Items ([`crate::Mailbox::sent_folders`]).
+/// themselves is there once. Messages of one account with one Message-ID and one sender are copies
+/// of each other when one is in Sent Items and another isn't. `sent` is every Sent Items
+/// ([`crate::Mailbox::sent_folders`]).
 ///
-/// They are two copies of one message by their Message-ID and who it is from; one in Sent Items and
-/// one that isn't: any others that say the same id are as they come. (More than one may be in Sent
-/// Items, a message copied there or one its server was given twice: each is a second copy.)
+/// A copy that is `kept` always stays. Of the rest, each copy in Sent Items is left out, and each
+/// that arrived only where one in Sent Items is kept. (There may be several of either: a message
+/// copied to another folder, or one its server was given twice.) Copies that are all in Sent Items,
+/// or all outside it, stay as they are.
 pub fn second_copies(sent: &HashSet<Id>, of: &[&Message], kept: impl Fn(&Message) -> bool) -> HashSet<Id> {
     let key = |m: &Message| (m.message_id.clone(), m.account, m.from.email.to_ascii_lowercase());
     let mut went: HashMap<_, Vec<&Message>> = HashMap::new();
@@ -25,9 +27,9 @@ pub fn second_copies(sent: &HashSet<Id>, of: &[&Message], kept: impl Fn(&Message
         return out;
     }
     for arrived in of.iter().filter(|m| !m.draft && !sent.contains(&m.folder)) {
-        for went in went.get(&key(arrived)).into_iter().flatten() {
-            if !kept(went) {
-                out.insert(went.id);
+        for sent_copy in went.get(&key(arrived)).into_iter().flatten() {
+            if !kept(sent_copy) {
+                out.insert(sent_copy.id);
             } else if !kept(arrived) {
                 out.insert(arrived.id);
             }

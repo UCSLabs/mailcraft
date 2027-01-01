@@ -39,6 +39,15 @@ fn each_copy_in_sent_items_is_a_second_copy() {
 }
 
 #[test]
+fn each_copy_that_arrived_goes_by_the_one_in_sent_items() {
+    let of = [copy(10, SENT), copy(11, INBOX), copy(12, ARCHIVE)];
+    assert_eq!(out(&of, &[SENT]), [11, 12]);
+    assert_eq!(out(&of, &[INBOX]), [10], "the other that arrived stays too");
+    assert_eq!(out(&of, &[SENT, INBOX]), [12]);
+    assert_eq!(out(&of, &[]), [10]);
+}
+
+#[test]
 fn what_is_no_second_copy_stays() {
     // Two in one folder, with none that arrived.
     assert!(out(&[copy(10, SENT), copy(12, SENT)], &[]).is_empty());
