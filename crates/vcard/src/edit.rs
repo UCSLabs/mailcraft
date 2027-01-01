@@ -191,7 +191,7 @@ pub fn edit_card(raw: &str, to: &Contact, fields: &BTreeSet<ContactField>) -> Re
     let expected = ContactField::merged(&want, &before, &fields);
     if has(ContactField::Emails) && tidy(&after).emails.first() != expected.emails.first() && !expected.emails.is_empty() {
         // A retained PREF can put a later row first. Give the requested first row the
-        // highest rank; ties go to the first row, so other addresses can keep their ranks.
+        // highest rank and remove that rank from other addresses.
         let mut written = Doc::read(&out)?;
         written.prefer_first_email();
         out = written.write(true);
@@ -486,6 +486,38 @@ impl Head {
         self.params.retain(|p| !Head::key(p).is_some_and(|key| names.contains(&key.as_str())));
     }
 
+    /// Remove the older preferred-email type, keeping every other type on the line.
+    fn drop_preferred_type(&mut self) {
+        self.params = std::mem::take(&mut self.params)
+            .into_iter()
+            .filter_map(|param| {
+                if param.trim().eq_ignore_ascii_case("PREF") {
+                    return None;
+                }
+                if Head::key(&param).as_deref() != Some("TYPE") {
+                    return Some(param);
+                }
+                let value = param.split_once('=').map(|(_, value)| value).unwrap_or_default();
+                let types: Vec<&str> = value.trim_matches('"').split(',').map(str::trim).filter(|kind| !kind.is_empty()).collect();
+                let kept: Vec<&str> = types.iter().copied().filter(|kind| !kind.eq_ignore_ascii_case("PREF")).collect();
+                if kept.len() == types.len() {
+                    Some(param)
+                } else if kept.is_empty() {
+                    None
+                } else {
+                    Some(format!("TYPE={}", kept.join(",")))
+                }
+            })
+            .collect();
+    }
+
+    /// Remove a rank-1 preference from another email, leaving its other ranks alone.
+    fn drop_first_preference_rank(&mut self) {
+        self.params.retain(|param| {
+            Head::key(param).as_deref() != Some("PREF") || param.split_once('=').and_then(|(_, value)| value.trim().parse::<u8>().ok()) != Some(1)
+        });
+    }
+
     /// Take out the types that say a label of `property`.
     fn drop_label_types(&mut self, property: &str) {
         let params = std::mem::take(&mut self.params);
@@ -761,12 +793,24 @@ impl Doc {
     }
 
     fn prefer_first_email(&mut self) {
-        let first = self.rows.iter_mut().find(|row| row.is("EMAIL") && row.line.as_ref().is_some_and(|line| !email_value(line).is_empty()));
-        if let Some(row) = first {
+        let first = self.rows.iter().position(|row| row.is("EMAIL") && row.line.as_ref().is_some_and(|line| !email_value(line).is_empty()));
+        let Some(first) = first else { return };
+        for (at, row) in
+            self.rows.iter_mut().enumerate().filter(|(_, row)| row.is("EMAIL") && row.line.as_ref().is_some_and(|line| !email_value(line).is_empty()))
+        {
             let mut head = row.head();
-            head.drop(&["PREF"]);
-            head.params.push("PREF=1".to_string());
-            row.raw = head.line(&head.value);
+            let before = head.params.clone();
+            if at == first {
+                head.drop(&["PREF"]);
+                head.drop_preferred_type();
+                head.params.push(if self.v4 { "PREF=1" } else { "TYPE=PREF" }.to_string());
+            } else {
+                head.drop_first_preference_rank();
+                head.drop_preferred_type();
+            }
+            if head.params != before {
+                row.raw = head.line(&head.value);
+            }
         }
     }
 

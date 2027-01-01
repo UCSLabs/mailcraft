@@ -410,3 +410,38 @@ fn a_vcard_uses_its_preferred_address_as_the_primary_email() {
     assert_eq!(cards[0].emails.iter().map(|email| email.value.as_str()).collect::<Vec<_>>(), ["preferred@example.org", "other@example.org"]);
     assert_eq!(cards[0].primary_email(), Some("preferred@example.org"));
 }
+
+#[test]
+fn older_vcards_use_the_type_preferred_address_as_primary() {
+    for (version, preferred) in [("3.0", "EMAIL;TYPE=INTERNET,PREF"), ("3.0", "EMAIL;type=INTERNET;type=pref"), ("2.1", "EMAIL;PREF")] {
+        let card = format!(
+            "BEGIN:VCARD\r\nVERSION:{version}\r\nFN:Quinn Example\r\nEMAIL:first@example.org\r\n{preferred}:preferred@example.org\r\nEMAIL:last@example.org\r\nEND:VCARD\r\n"
+        );
+        let cards = parse(&card);
+        assert_eq!(cards[0].primary_email(), Some("preferred@example.org"), "{version}");
+        assert_eq!(
+            cards[0].emails.iter().map(|email| email.value.as_str()).collect::<Vec<_>>(),
+            ["preferred@example.org", "first@example.org", "last@example.org"],
+            "{version}"
+        );
+    }
+}
+
+#[test]
+fn the_lowest_valid_email_rank_wins_and_the_others_keep_card_order() {
+    let cards = parse(concat!(
+        "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\n",
+        "EMAIL:first@example.org\r\n",
+        "EMAIL;PREF=8:eight@example.org\r\n",
+        "EMAIL;PREF=0:zero@example.org\r\n",
+        "EMAIL;PREF=2:two@example.org\r\n",
+        "EMAIL;PREF=101:high@example.org\r\n",
+        "EMAIL;PREF=abc:word@example.org\r\n",
+        "END:VCARD\r\n",
+    ));
+    assert_eq!(cards[0].primary_email(), Some("two@example.org"));
+    assert_eq!(
+        cards[0].emails.iter().map(|email| email.value.as_str()).collect::<Vec<_>>(),
+        ["two@example.org", "first@example.org", "eight@example.org", "zero@example.org", "high@example.org", "word@example.org"]
+    );
+}

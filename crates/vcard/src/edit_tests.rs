@@ -89,9 +89,17 @@ fn entries_that_go_take_their_labels_and_new_ones_get_a_group_of_their_own() {
         c.phones.remove(0);
     });
     assert_eq!((went.len(), came.len()), (1, 0));
-    // So does putting them in another order.
-    let (_, went, came) = edit(CARD, |c| c.emails.reverse());
-    assert!(went.is_empty() && came.is_empty());
+    // Putting them in another order also moves the preferred marker, but no other lines.
+    let (out, went, came) = edit(CARD, |c| c.emails.reverse());
+    assert_eq!(of(&out).primary_email(), Some("nadia@family.example.org"));
+    assert_eq!(
+        went,
+        ["item1.EMAIL;type=INTERNET;type=WORK;type=pref:nadia.okafor@example.org", "item2.EMAIL;type=INTERNET:nadia@family.example.org",]
+    );
+    assert_eq!(
+        came,
+        ["item2.EMAIL;type=INTERNET;TYPE=PREF:nadia@family.example.org", "item1.EMAIL;type=INTERNET;type=WORK:nadia.okafor@example.org",]
+    );
 }
 
 #[test]
@@ -567,4 +575,56 @@ fn deleting_the_preferred_email_keeps_the_requested_primary() {
     assert!(!out.contains("b@example.org"));
     assert!(out.contains("EMAIL;TYPE=work;PREF=1:a@example.org"));
     assert!(out.contains("EMAIL;PREF=2:c@example.org"));
+}
+
+#[test]
+fn a_vcard3_reorder_moves_the_type_preference_to_the_requested_primary() {
+    let raw = concat!(
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Quinn Example\r\n",
+        "EMAIL;TYPE=work:a@example.org\r\n",
+        "EMAIL;TYPE=INTERNET,PREF:b@example.org\r\n",
+        "EMAIL;TYPE=home:c@example.org\r\n",
+        "END:VCARD\r\n",
+    );
+    assert_eq!(of(raw).primary_email(), Some("b@example.org"));
+    let (out, _, _) = edit(raw, |c| c.emails.swap(0, 1));
+    assert_eq!(of(&out).primary_email(), Some("a@example.org"), "{out}");
+    assert!(out.contains("TYPE=PREF:a@example.org"), "{out}");
+    assert!(!out.contains("PREF=1"), "{out}");
+    assert_eq!(out.matches("PREF").count(), 1, "{out}");
+}
+
+#[test]
+fn a_vcard3_edit_replaces_a_numeric_preference_with_its_type() {
+    let raw = concat!(
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Quinn Example\r\n",
+        "EMAIL;TYPE=work:a@example.org\r\n",
+        "EMAIL;PREF=1:b@example.org\r\n",
+        "EMAIL;PREF=2:c@example.org\r\n",
+        "END:VCARD\r\n",
+    );
+    let (out, _, _) = edit(raw, |c| {
+        c.emails.remove(0);
+    });
+    assert_eq!(of(&out).primary_email(), Some("a@example.org"), "{out}");
+    assert!(out.contains("TYPE=PREF:a@example.org"), "{out}");
+    assert!(!out.contains("PREF=1"), "{out}");
+}
+
+#[test]
+fn a_vcard4_reorder_leaves_only_one_highest_rank() {
+    let raw = concat!(
+        "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\n",
+        "EMAIL;TYPE=work:a@example.org\r\n",
+        "EMAIL;PREF=1:b@example.org\r\n",
+        "EMAIL;PREF=2:c@example.org\r\n",
+        "EMAIL;PREF=1:\r\n",
+        "END:VCARD\r\n",
+    );
+    let (out, _, _) = edit(raw, |c| c.emails.swap(0, 1));
+    assert_eq!(of(&out).primary_email(), Some("a@example.org"), "{out}");
+    assert!(out.contains("PREF=1:a@example.org"), "{out}");
+    assert!(out.contains("PREF=2:c@example.org"), "{out}");
+    assert!(!out.contains("PREF=1:b@example.org"), "{out}");
+    assert!(out.contains("EMAIL;PREF=1:\r\n"), "an empty line is not an address to rewrite: {out}");
 }

@@ -48,8 +48,9 @@ impl Room {
 /// `FN` gives the display name; without one it stays empty and the model derives a name. A label
 /// comes from `TYPE` (`work`, `home`, `other`, and for phones `mobile`, `fax`, `pager`), or from the
 /// `X-ABLabel` of the property's group (`item1.X-ABLabel:Family`); it is empty when neither says
-/// anything. An S/MIME certificate or OpenPGP public key (`KEY`) is kept as bytes when its bytes
-/// have the shape of one, and the address of one as an address, never fetched; secret key
+/// anything. An email with a valid `PREF` rank or the older `TYPE=PREF` is returned first; the
+/// other emails remain in card order. An S/MIME certificate or OpenPGP public key (`KEY`) is kept
+/// as bytes when its bytes have the shape of one, and the address of one as an address, never fetched; secret key
 /// material is never kept (`crate::key`). A card with nothing but keys, or a picture, is skipped.
 /// A photo given inline is kept when its bytes are a PNG, JPEG or GIF within the cap
 /// (`crate::photo`); one given as an address is never fetched, and not kept. Logos, sounds and
@@ -135,7 +136,8 @@ struct Card {
     foreign: u32,
     contact: Contact,
     named: bool,
-    /// E-mail addresses, phones and postal addresses, each with the group it was written in.
+    /// E-mail addresses with their preference rank, and phones and postal addresses, each with
+    /// the group it was written in. An older `TYPE=PREF` has rank 1.
     emails: Vec<(String, Labeled, Option<u8>)>,
     phones: Vec<(String, Labeled)>,
     addresses: Vec<(String, PostalAddress)>,
@@ -172,8 +174,13 @@ impl Card {
             "EMAIL" if self.emails.len() < MAX_ITEMS => {
                 let value = email_value(line);
                 if !value.is_empty() {
-                    let preference = line.param("PREF").and_then(|value| value.parse::<u8>().ok()).filter(|rank| (1..=100).contains(rank));
-                    self.emails.push((line.group.clone(), Labeled::new(place_label(&line.types()), value), preference));
+                    let types = line.types();
+                    let preference = line
+                        .param("PREF")
+                        .and_then(|value| value.parse::<u8>().ok())
+                        .filter(|rank| (1..=100).contains(rank))
+                        .or_else(|| types.iter().any(|kind| kind == "PREF").then_some(1));
+                    self.emails.push((line.group.clone(), Labeled::new(place_label(&types), value), preference));
                 }
             }
             "TEL" if self.phones.len() < MAX_ITEMS => {
