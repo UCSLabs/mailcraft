@@ -5028,10 +5028,8 @@ fn agent_questions_keep_public_folder_refusals() {
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     apply_browse(&mut s, result(account, Some(listing()), false));
     let check = |id: &str| crate::agent::check(&s, "publicFolders.open", &json!({"account": account, "id": id}), &[]);
-    for (id, expected) in [("pf-elsewhere", "last listing")] {
-        let verdict = check(id);
-        assert!(matches!(&verdict, crate::agent::Verdict::Refuse(why) if why.contains(expected)), "{id}: {verdict:?}");
-    }
+    let verdict = check("pf-elsewhere");
+    assert!(matches!(&verdict, crate::agent::Verdict::Refuse(why) if why.contains("last listing")), "{verdict:?}");
     let verdict = check("pf-phones");
     assert!(
         matches!(&verdict, crate::agent::Verdict::Ask(crate::agent::Class::Accounts, what) if what.contains("address book")),
