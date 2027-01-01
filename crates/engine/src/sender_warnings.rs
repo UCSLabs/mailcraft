@@ -273,14 +273,14 @@ pub fn links(blocks: &[Block]) -> Vec<(String, String)> {
 
 /// The links of `html` in every look its style sheets give it (AU3-14): a pane of each width and
 /// theme its `@media` rules tell apart ([`mailcraft_html::media_envs`]), each link once, at most
-/// [`sender_warnings::MAX_LINKS`]. A deceptive link that only a narrow pane or a dark window shows
+/// [`sender_warnings::MAX_LINKS`], and as many more that are there only with the tracking pictures
+/// loaded. A deceptive link that only a narrow pane or a dark window shows
 /// is judged as one the default look shows. With them comes whether every look was looked at:
 /// not when the message has more than are tried.
 pub fn links_in_every_look(html: &str) -> (Vec<(String, String)>, bool) {
     let lists = mailcraft_html::media_lists(html);
     let (envs, every) = mailcraft_html::media_envs(&lists);
-    // (What every look shows first, before what any shows with its tracking pictures loaded: many
-    // links round such pictures leave no deceptive one of another look unjudged.)
+    // (Each has its own room: many links of one kind leave no deceptive one of the other unjudged.)
     let (mut out, mut loaded) = (Vec::new(), Vec::new());
     let (mut seen, mut seen_loaded) = (HashSet::new(), HashSet::new());
     let take = |links: Vec<(String, String)>, out: &mut Vec<(String, String)>, seen: &mut HashSet<(String, String)>| {
@@ -295,7 +295,7 @@ pub fn links_in_every_look(html: &str) -> (Vec<(String, String)>, bool) {
         take(looks.next().unwrap_or_default(), &mut out, &mut seen);
         looks.for_each(|links| take(links, &mut loaded, &mut seen_loaded));
     }
-    take(loaded, &mut out, &mut seen);
+    out.extend(loaded.into_iter().filter(|link| !seen.contains(link)));
     (out, every)
 }
 

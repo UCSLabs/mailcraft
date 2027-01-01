@@ -104,12 +104,14 @@ pub fn parse_in(html: &str, env: &Env) -> Read {
     if !lists.is_empty() {
         let (envs, every) = crate::media_envs(&lists);
         built.off_page.retain(|_| every);
+        let here = crate::media_verdicts(&lists, env);
         for look in envs {
             if built.off_page.is_empty() {
                 break;
             }
-            let blocks = counted(html, &look);
-            let shown: std::collections::HashSet<&str> = crate::images(&blocks)
+            // (The look just read is not read again.)
+            let other = (crate::media_verdicts(&lists, &look) != here).then(|| counted(html, &look));
+            let shown: std::collections::HashSet<&str> = crate::images(other.as_deref().unwrap_or(&built.blocks))
                 .into_iter()
                 .filter_map(|b| match &b.kind {
                     BlockKind::Image { src, .. } => Some(src.as_str()),

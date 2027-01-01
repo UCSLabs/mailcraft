@@ -32,7 +32,8 @@ use crate::{Account, FolderKind, Message, provider};
 const MAX_NAME_CHARS: usize = 1_000;
 /// The most characters of a name or link text that a warning carries.
 const MAX_DETAIL_CHARS: usize = 200;
-/// The most links of a message looked at, and the most link warnings it gets.
+/// The most links of a message looked at (twice as many where tracking pictures make others of them),
+/// and the most link warnings it gets.
 pub const MAX_LINKS: usize = 1_000;
 const MAX_LINK_WARNINGS: usize = 20;
 /// The longest link text read as a web address.
@@ -902,7 +903,7 @@ pub fn link_targets(href: &str) -> Vec<mailcraft_link::WebLink> {
 /// at all.
 pub fn link_mismatches<'a>(links: impl IntoIterator<Item = (&'a str, &'a str)>) -> Vec<Warning> {
     let mut out: Vec<Warning> = Vec::new();
-    for (text, href) in links.into_iter().take(MAX_LINKS) {
+    for (text, href) in links.into_iter().take(2 * MAX_LINKS) {
         // A text that hides more than it shows names nothing that can be believed: wherever the
         // link goes, it is said, with the host the text shows when it shows one.
         let hidden = hides(text);
