@@ -39,6 +39,8 @@ mod clipboard_mime;
 #[cfg(test)]
 mod control_challenge_flow;
 mod control_server;
+#[cfg(test)]
+mod control_unanswered_tests;
 mod dav_find;
 #[cfg(test)]
 mod dav_find_flow;
@@ -54,12 +56,14 @@ mod diagnostics;
 mod diagnostics_problem_tests;
 #[cfg(any(target_os = "macos", test))]
 mod dock_badge;
+mod download_places;
 #[cfg(target_os = "windows")]
 mod drag_out;
 #[cfg(test)]
 mod ews_archive_exists_tests;
 #[cfg(test)]
 mod ews_archive_flow;
+mod ews_known_sign_in;
 #[cfg(test)]
 mod ews_mail_flow;
 #[cfg(test)]
@@ -123,6 +127,8 @@ mod quit_macos;
 mod rules_job_tests;
 mod secrets;
 mod self_update;
+#[cfg(test)]
+mod send_unanswered_flow;
 mod sender_images;
 #[cfg(test)]
 mod settings_unread_tests;
@@ -256,7 +262,7 @@ impl eframe::App for App {
         if let Some(guard) = &self.4
             && !self.0.is_opening()
         {
-            guard.follow(self.0.session.path.as_deref());
+            guard.follow_mailbox(&mut self.0.session, ctx);
         }
         save_prefs_when_changed(&self.0, ctx);
         self.3.show(frame);
@@ -325,12 +331,13 @@ impl eframe::App for App {
         mailcraft_ui_egui::drag_out::sweep();
         // A window closed while its mailbox was still opening has nothing to save (#519).
         if !self.0.is_opening() {
+            self.0.keep_date_format();
             save_prefs(&self.0);
-            // The last changes, if the timer hadn't got to them yet, and whatever the background
-            // saver is still writing.
-            if let Err(e) = self.0.save_on_exit() {
-                log::error!("saving the mailbox on exit failed: {e}");
-            }
+        }
+        // The last changes, if the timer hadn't got to them yet, and whatever the background saver is
+        // still writing. (While it was opening, only what the control channel asked is answered.)
+        if let Err(e) = self.0.save_on_exit() {
+            log::error!("saving the mailbox on exit failed: {e}");
         }
         // The attachments opened in this run (#126).
         if let Some(opened) = OPENED.get() {
@@ -1519,7 +1526,10 @@ fn services(
         })),
         // An Exchange server account (#252): read through Exchange Web Services, and its messages fetched whole.
         ews: Some(Box::new(move |job| ews_runner::run_mail(job, &ews_ctx))),
-        ews_fetch: Some(Box::new(move |job| ews_runner::run_fetch(job, &ews_fetch_ctx))),
+        ews_fetch: Some(Box::new({
+            let places = download_places::Places::new();
+            move |job| ews_runner::run_fetch(job, &ews_fetch_ctx, &places)
+        })),
         // Its calendar alone, for the days the owner went to (#1274).
         ews_calendar: Some(Box::new(move |job| ews_runner::run_calendar(job, &ews_calendar_ctx))),
         ews_setup: Some(Box::new(move |job| ews_setup::run_setup(job, &ews_setup_ctx))),
@@ -2008,7 +2018,11 @@ fn main() -> eframe::Result {
     let kept = if sample { None } else { mailbox_path.clone().or_else(|| default_mailbox_path().filter(|_| prefs_enabled())) };
     let guard = match kept {
         Some(path) => match single_instance::start(&path, &files) {
-            single_instance::Start::First(guard) => Some(guard),
+            single_instance::Start::First(guard, given) => {
+                // Open and save under the same path so the store can reuse what it read.
+                mailbox_path = Some(given);
+                Some(guard)
+            }
             single_instance::Start::Handed => return Ok(()),
             single_instance::Start::Unreachable(why) => {
                 log::error!("MailCraft already has {} open and can't be reached: {why}", path.display());
@@ -2188,8 +2202,9 @@ fn main() -> eframe::Result {
                 session.mailbox_keys = mailbox_keys().map(|keys| std::sync::Arc::new(keys) as _);
                 // A draft that is to be Encrypted is kept Encrypted to the owner's own key (#30).
                 session.sealer = Some(std::sync::Arc::new(encrypting::DraftSealer::new()));
-                // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; changes go up
-                // only with `MAILCRAFT_DAV=1`, while that is being built.
+                // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; what is
+                // changed goes up for the accounts the owner said yes for, and never with
+                // `MAILCRAFT_DAV=read`.
                 session.switch_dav(std::env::var("MAILCRAFT_DAV").ok().as_deref());
                 // A run that keeps its mailbox and its settings keeps downloaded pictures too.
                 let kept_pictures = if kept && !sample && prefs_enabled() { keep_pictures() } else { None };

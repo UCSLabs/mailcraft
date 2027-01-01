@@ -275,6 +275,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.dockBadge", r#"{"value": false}"#, Setup::None),
     ("ui.repliesInWindow", "{}", Setup::None),
     ("ui.attachmentPictures", "{}", Setup::None),
+    ("ui.removeTrackingCodes", "{}", Setup::None),
     ("ui.swipeAction", r#"{"direction": "left", "action": "archive"}"#, Setup::None),
     ("ui.updateCheck", "{}", Setup::None),
     ("ui.updateInstall", "{}", Setup::None),
@@ -293,6 +294,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.dialog", r#"{"name": "accountSettings", "page": "certificate"}"#, Setup::None),
     // To Do that a Microsoft account keeps, and a list of it shared with other people.
     ("tasks.edit", r#"{"title": "x"}"#, Setup::Shared),
+    ("tasks.recurrence", r#"{"recurrence": null}"#, Setup::Shared),
     ("tasks.complete", "{}", Setup::Shared),
     ("tasks.categorize", r#"{"category": "Red category"}"#, Setup::Shared),
     ("tasks.new", r#"{"title": "x", "account": $account}"#, Setup::Shared),
@@ -548,6 +550,7 @@ fn an_agent_emptying_an_ordinary_folder_is_described_as_a_move() {
 
 #[test]
 fn folder_delete_questions_match_the_move_and_permanent_delete() {
+    let _restore = crate::i18n::RestoreLanguage::hold();
     let mut a = app();
     let i = ids(&a);
     let folder = a.execute("folder.new", json!({"name": "Old", "parent": i.inbox})).unwrap()["id"].as_u64().unwrap();

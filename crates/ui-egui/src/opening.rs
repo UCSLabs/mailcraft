@@ -386,6 +386,9 @@ pub(crate) fn after(app: &mut MailApp, ctx: &egui::Context) {
 fn answer_control(app: &mut MailApp) {
     let Some(rx) = app.control_rx.take() else { return };
     while let Ok(req) = rx.try_recv() {
+        if !req.ticket().take() {
+            continue;
+        }
         let answer = match (req.method.as_str(), &app.opening) {
             ("app.status", Some(o)) => json!({"ok": true, "result": o.status()}),
             _ => json!({"ok": false, "error": STILL_OPENING}),
@@ -1138,8 +1141,8 @@ pub(crate) fn reads_ahead(app: &MailApp, params: &Value) -> bool {
     }
     let Some(path) = params.get("path").and_then(Value::as_str) else { return false };
     // Never the mailbox open now, however its path is spelt.
-    let whole = |p: &std::path::Path| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
-    app.session.path.as_deref().map(whole) != Some(whole(std::path::Path::new(path)))
+    let path = std::path::Path::new(path);
+    !app.session.path.as_deref().is_some_and(|open| mailcraft_engine::io::same_file(open, path))
 }
 
 /// The mailbox file `id` with `params` would open or write, when it isn't the one open, has its
@@ -1151,8 +1154,7 @@ pub(crate) fn claim_refused(app: &MailApp, id: &str, params: &Value) -> Option<S
         return None;
     }
     let path = std::path::Path::new(params.get("path").and_then(Value::as_str)?);
-    let whole = |p: &std::path::Path| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
-    if app.session.path.as_deref().map(whole) == Some(whole(path)) {
+    if app.session.path.as_deref().is_some_and(|open| mailcraft_engine::io::same_file(open, path)) {
         return None;
     }
     (!claim(path)).then(|| OPEN_ELSEWHERE.to_string())
