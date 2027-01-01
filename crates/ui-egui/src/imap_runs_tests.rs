@@ -771,6 +771,31 @@ fn what_the_owner_allowed_or_added_goes_while_others_are_read() {
     }
 }
 
+/// Nor does what the owner allows on the page start one when Stop was pressed meanwhile: neither the
+/// shared mailbox that was to be read nor the mail that waited to go. What was allowed is kept.
+#[test]
+fn a_permission_given_after_stop_starts_nothing() {
+    for stop in [false, true] {
+        let (mut a, host) = app();
+        let (first, second) = (account(&mut a, "ada", "imap.ada.example"), account(&mut a, "bo", "imap.bo.example"));
+        round(&mut a);
+        let (owner, shared, jobs) = microsoft(&mut a);
+        host.say(over(first));
+        a.poll_sync();
+        a.smtp_send_waits.insert(owner);
+        a.begin_shared_sign_in(shared).unwrap();
+        let (_, answer) = host.sign_ins.lock().unwrap().pop().unwrap();
+        if stop {
+            a.execute("ui.cancelSync", json!({})).unwrap();
+            host.say(SyncResult { stopped: true, ..over(second) });
+        }
+        answer.send(Ok(tokens("noor@example.org", "allowed", 3_600))).unwrap();
+        a.poll_sign_in();
+        assert_eq!(asked_for(&jobs).is_empty(), stop, "{:?}", asked_for(&jobs));
+        assert!(!a.signing_in() && a.shared_page_given.contains(&owner) && !a.smtp_send_waiting(owner));
+    }
+}
+
 /// A run beside the others waits for its marks to be written: the mailbox being added waits for that
 /// moment too, and is not taken off again.
 #[test]

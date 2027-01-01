@@ -2731,6 +2731,9 @@ pub struct MailApp {
     mail_only_next: bool,
     /// A sign-in the host is waiting on (the owner is in the browser).
     signing_in: Option<SigningIn>,
+    /// While what a sign-in brought is taken in whose Send/Receive was stopped: what the owner
+    /// allowed is kept, and nothing is run for it ([`MailApp::run_allowed`]).
+    sign_in_stopped: bool,
     /// Revocations at Google under way for accounts removed ([`google_revoke`]).
     revoking: Vec<google_revoke::Revoking>,
     /// Sign-ins called off because their Google account was removed: what they still bring is
@@ -3235,6 +3238,7 @@ impl MailApp {
             shared_check_next: None,
             mail_only_next: false,
             signing_in: None,
+            sign_in_stopped: false,
             revoking: Vec::new(),
             revoking_sign_ins: Vec::new(),
             google_not_revoked: false,
@@ -7018,6 +7022,17 @@ impl MailApp {
         self.signing_in.is_some()
     }
 
+    /// The run of `account` that the owner's yes on the page lets go on: now, or when the one under
+    /// way has ended, which it is not called off for. Not after Stop, except for a mailbox being
+    /// added, whose dialog waits for its first read (and has a Cancel of its own). Says why when it
+    /// couldn't start.
+    pub(crate) fn run_allowed(&mut self, account: Id) -> Option<String> {
+        if self.sign_in_stopped && !self.shared_checking.contains(&account) {
+            return None;
+        }
+        self.start_sync(&json!({"account": account, "orWait": true})).err()
+    }
+
     /// The sign-in came back: keep the tokens for the session and carry on with the Send/Receive
     /// that asked for them; or say why not. (Public for a host's tests, which have no window.)
     pub fn poll_sign_in(&mut self) {
@@ -7105,7 +7120,10 @@ impl MailApp {
         // The one page for an older sign-in: everything that waited for it goes on now (a shared
         // mailbox that was to be read is read), or why not is said.
         if for_sync {
-            return self.sync_signed_in(account, answer, for_shared);
+            self.sign_in_stopped = stopped;
+            self.sync_signed_in(account, answer, for_shared);
+            self.sign_in_stopped = false;
+            return;
         }
         // The owner picks who signs in on the page: it has to be this account. Somebody else's
         // tokens are neither used nor remembered, mail's or Graph's (#103).

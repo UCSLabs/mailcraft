@@ -146,7 +146,7 @@ impl MailApp {
             self.shared_check_next = Some(run);
             return None;
         }
-        self.start_sync(&json!({"account": run, "orWait": true})).err()
+        self.run_allowed(run)
     }
 
     /// The page came back without the shared mailboxes' and calendars' permissions: the account

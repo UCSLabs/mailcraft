@@ -9,7 +9,6 @@
 //! itself in this session: the status line says the mail waits, and File › Info has Ask again.
 
 use mailcraft_model::Id;
-use serde_json::json;
 
 use crate::MailApp;
 use crate::server_sync::Perm;
@@ -51,7 +50,7 @@ impl MailApp {
             return Some(tl!("Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox").to_string());
         }
         self.smtp_send_waits.remove(&account);
-        self.start_sync(&json!({"account": account, "orWait": true})).err()
+        self.run_allowed(account)
     }
 
     /// Sending's part of File › Info's line about keeping in step with Outlook: `None` while
