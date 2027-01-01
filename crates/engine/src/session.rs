@@ -3591,14 +3591,15 @@ impl Session {
         // (It may have gone on since the copy was made.)
         let words = self.words_read.as_ref()?;
         let asked = words.ask()?;
+        let stop = || self.stopped();
         let mut sets = Vec::with_capacity(query.len());
         for term in terms() {
             sets.push(match term {
-                Some((fields, w)) => Some(words.matching(asked, w, fields)?),
+                Some((fields, w)) => Some(words.matching(asked, w, fields, &stop)?),
                 None => None,
             });
         }
-        Some((sets, Box::new(words.slots_of(asked, &in_view.collect::<Vec<_>>()).into_iter())))
+        Some((sets, Box::new(words.slots_of(asked, &in_view.collect::<Vec<_>>(), &stop).into_iter())))
     }
 
     /// The search in view, answered from the word index for the messages in view it holds as

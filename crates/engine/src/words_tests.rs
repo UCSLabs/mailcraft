@@ -1555,6 +1555,24 @@ fn large_incremental_insert_merges_flushes_reopens_and_compacts() {
     assert_eq!(found(&final_open, &last_word, words::BODY), [id - 1]);
 }
 
+/// A search on another thread gives the index up between two turns once nobody waits for it.
+#[test]
+fn a_search_on_another_thread_stops_between_turns() {
+    let tmp = Temp::new("stops");
+    let all: Vec<Arc<Message>> = messages().into_iter().map(Arc::new).collect();
+    let mut words = Words::open(&tmp.0.join("mailbox.mailcraft"), all.clone());
+    words.wait();
+    let read = words.to_read();
+    let asked = read.ask().unwrap();
+    let of: Vec<&Message> = all.iter().map(Arc::as_ref).collect();
+    let goes_on = || false;
+    assert!(read.matching(asked, &words::words("zzz"), words::ALL, &goes_on).is_some());
+    assert_eq!(read.slots_of(asked, &of, &goes_on).len(), of.len());
+    let gone = || true;
+    assert!(read.matching(asked, &words::words("zzz"), words::ALL, &gone).is_none());
+    assert!(read.slots_of(asked, &of, &gone).is_empty());
+}
+
 #[test]
 fn initial_build_packs_into_flat_slab() {
     let mut index = Index::new(None);

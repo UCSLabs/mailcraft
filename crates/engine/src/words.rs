@@ -1440,9 +1440,10 @@ impl WordsRead {
     }
 
     /// Take one `step` after another, the index held for about [`HELD`] at a time, until one says
-    /// that it was the last. `None` when the index was given other numbers meanwhile.
-    fn in_turns(&self, asked: Asked, mut step: impl FnMut(&Index) -> bool) -> Option<()> {
-        loop {
+    /// that it was the last. `None` when the index was given other numbers meanwhile, or `stop` says
+    /// before a turn that nobody waits for it any more.
+    fn in_turns(&self, asked: Asked, stop: &dyn Fn() -> bool, mut step: impl FnMut(&Index) -> bool) -> Option<()> {
+        while !stop() {
             {
                 let guard = self.lock();
                 let index = guard.as_ref().filter(|index| index.renumbered == asked.renumbered)?;
@@ -1455,17 +1456,18 @@ impl WordsRead {
             }
             std::thread::sleep(LEFT);
         }
+        None
     }
 
     /// [`Index::matching`], a little at a time; `None` when the index was given other numbers
-    /// meanwhile.
-    pub fn matching(&self, asked: Asked, wanted: &[String], fields: u8) -> Option<Bits> {
+    /// meanwhile, or `stop` says that nobody waits for it.
+    pub fn matching(&self, asked: Asked, wanted: &[String], fields: u8, stop: &dyn Fn() -> bool) -> Option<Bits> {
         // (No words: every message.)
         let mut out = Bits(vec![u64::MAX; (asked.slots as usize).div_ceil(64)]);
         for w in wanted {
             let mut bits = Bits::new(asked.slots as usize);
             let mut left: Option<std::vec::IntoIter<u32>> = None;
-            self.in_turns(asked, |index| {
+            self.in_turns(asked, stop, |index| {
                 let left = left.get_or_insert_with(|| index.words_beginning(w).into_iter());
                 let Some(id) = left.next() else { return true };
                 index.add_holding(id, fields, &mut bits);
@@ -1477,13 +1479,14 @@ impl WordsRead {
     }
 
     /// Those of `messages` it holds as they are, each with its slot, a little at a time. Those it
-    /// hasn't got to when it is given other numbers are left out, as one it doesn't hold is.
-    pub fn slots_of<'a>(&self, asked: Asked, messages: &[&'a Message]) -> Vec<(&'a Message, u32)> {
+    /// hasn't got to when it is given other numbers, or when `stop` says that nobody waits for it, are
+    /// left out, as one it doesn't hold is.
+    pub fn slots_of<'a>(&self, asked: Asked, messages: &[&'a Message], stop: &dyn Fn() -> bool) -> Vec<(&'a Message, u32)> {
         // (With what the index has of one that isn't the very message it saw: whether that is the
         // same is worked out after, from all of its text.)
         let mut found: Vec<(&Message, u32, Option<u64>)> = Vec::with_capacity(messages.len());
         let mut blocks = messages.chunks(LOOKED_FOR);
-        let _ = self.in_turns(asked, |index| {
+        let _ = self.in_turns(asked, stop, |index| {
             let Some(block) = blocks.next() else { return true };
             for m in block {
                 let Some(slot) = index.slot_of(m.id).filter(|slot| *slot < asked.slots) else { continue };
