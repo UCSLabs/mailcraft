@@ -88,11 +88,17 @@ fn a_picture_is_drawn_and_not_a_stream_with_its_content_id_that_stays_listed() {
     files.remove(1);
     files.rotate_right(1);
     files[0].content_id = "logo@01DA".into();
-    let (mut s, id) = stored(files);
-    show(&mut s, id);
-    let m = s.mailbox.message(id).unwrap();
-    assert_eq!(mailcraft_model::shown::PartIndex::new(&m.attachments).find("cid:logo@01DA").map(|(_, a)| a.name.as_str()), Some("logo.png"));
-    assert_eq!(listed(&s, id), ["winmail.dat"]);
+    // (Also when its sender called it what an opened one is called here.)
+    let mut called = files.clone();
+    (called[0].inline, called[0].mime) = (true, mailcraft_mime::tnef::OPENED.into());
+    for files in [files, called] {
+        let (mut s, id) = stored(files);
+        show(&mut s, id);
+        let m = s.mailbox.message(id).unwrap();
+        let found = mailcraft_model::shown::PartIndex::new(&m.attachments).find("cid:logo@01DA").map(|(_, a)| a.name.as_str());
+        assert_eq!(found, Some("logo.png"));
+        assert_eq!(listed(&s, id), ["winmail.dat"]);
+    }
 }
 
 #[test]

@@ -276,15 +276,15 @@ pub fn open_stream(m: &mut Message) -> bool {
             a.content_id = id;
         }
     }
-    // A `cid:` of its HTML is a picture's, never the stream's own, listed or not.
     if let Some(a) = m.attachments.get_mut(at) {
+        // A `cid:` of its HTML is a picture's, never the stream's own, listed or not.
         a.content_id.clear();
-    }
-    // (As `mime::tnef::mark_opened` marks a part of a message read in, which is of another type.)
-    if let Some(a) = m.attachments.get_mut(at).filter(|_| whole) {
-        a.mime = mime::tnef::OPENED.into();
-        a.content_id.clear();
-        a.inline = true;
+        // (As `mime::tnef::mark_opened` marks a part of a message read in, which is of another type;
+        // one that isn't whole stays listed, whatever its sender called it.)
+        a.inline = whole;
+        if whole {
+            a.mime = mime::tnef::OPENED.into();
+        }
     }
     let (text, hidden) = mailcraft_html::text_and_hidden(&html);
     if m.body.text.trim().is_empty() {
