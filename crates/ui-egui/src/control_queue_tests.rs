@@ -243,13 +243,63 @@ fn a_client_that_has_gone_is_not_worked_for() {
         (Err(std::sync::mpsc::TryRecvError::Disconnected), Err(std::sync::mpsc::TryRecvError::Disconnected))
     );
     assert_eq!(w.app.session.mailbox.message(id).unwrap().flag, flagged, "its change wasn't made");
-    // One whose time was up may still have its change made, as ever; a list nobody waits for isn't read.
+    // Nor is one whose time was up, which was told that nothing was done.
     let (list, asker) = w.send(new_client(), true, "mail.list", json!({}));
     asker.timed_out();
     let (flag, asker) = w.send(new_client(), true, "mail.flag", json!({"id": id}));
     asker.timed_out();
-    assert_eq!(w.answer(&flag)["ok"], true);
+    w.frame();
     assert_eq!(list.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
+    assert_eq!(flag.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
+    assert_eq!(w.app.session.mailbox.message(id).unwrap().flag, flagged);
+}
+
+/// A caller that stops waiting while its request is read apart is told that nothing was done, and
+/// nothing is: no file is written, though the reading thread had it ready.
+#[test]
+fn what_is_read_apart_is_taken_in_only_when_it_is_answered() {
+    let mut w = window();
+    let (folder, _) = w.reports();
+    let path = std::env::temp_dir().join(format!("mailcraft-queue-late-{}.mbox", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let export = json!({"id": folder, "path": path.to_string_lossy()});
+    let (request, reply) = ControlRequest::new("file.exportFolder", export.clone());
+    let ticket = request.ticket().clone();
+    w.tx.send(request).unwrap();
+    w.frame();
+    // (Its connection hasn't told the queue yet: the ticket alone stops it.)
+    let said = crate::control::unanswered(&ticket, false);
+    assert_eq!(said["reason"], "notTakenIn", "{said}");
+    let next = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
+    assert_eq!(w.answer(&next)["ok"], true);
+    assert_eq!(reply.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
+    assert!(!path.exists());
+    // Answered, it was taken in.
+    let (request, reply) = ControlRequest::new("file.exportFolder", export);
+    let ticket = request.ticket().clone();
+    w.tx.send(request).unwrap();
+    assert_eq!(w.answer(&reply)["ok"], true);
+    assert!(!ticket.give_up() && path.exists());
+    std::fs::remove_file(&path).unwrap();
+}
+
+/// MailCraft closes: what is being read, what waits in line and what is still in the channel is
+/// each answered that it wasn't carried out.
+#[test]
+fn closing_answers_all_that_wait_in_line() {
+    let mut w = window();
+    let (id, me) = (w.first(), new_client());
+    let list = w.ask(me, "mail.list", json!({"folder": "inbox"}));
+    let flag = w.ask(me, "mail.flag", json!({"id": id}));
+    w.frame();
+    let late = w.ask(new_client(), "mail.flag", json!({"id": id}));
+    let flagged = w.app.session.mailbox.message(id).unwrap().flag;
+    w.app.answer_before_leaving();
+    for reply in [list, flag, late] {
+        let said = reply.try_recv().unwrap();
+        assert_eq!((&said["ok"], &said["reason"]), (&json!(false), &json!("notTakenIn")), "{said}");
+    }
+    assert_eq!(w.app.session.mailbox.message(id).unwrap().flag, flagged);
 }
 
 // ---- what an agent may, when it is answered ----

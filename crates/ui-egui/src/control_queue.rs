@@ -16,7 +16,10 @@
 //! - Clients take turns, one request each. A client's own run in the order it sent them, each
 //!   once the one before is done, so that it finds what that one changed.
 //! - At most [`MOST_WAITING`] wait; more are refused at once. Those of a client that has gone are
-//!   dropped, and what is being read for it stops.
+//!   dropped, and what is being read for it stops; so is a request whose caller's time was up.
+//! - A request is taken in ([`control::Ticket::take`]) where it begins to do something: run on the
+//!   window's thread, or, what was read apart, answered and its file written. Until then its caller
+//!   that stops waiting is told that nothing was done, and nothing is.
 //! - When another mailbox is opened, what was asked by then is answered with an error, what the
 //!   window hadn't taken in yet too: the folders and messages it names are those of the one before
 //!   ([`Queue::follow_mailbox`]).
@@ -205,11 +208,11 @@ impl Queue {
         self.clients.retain(|c| !c.requests.is_empty());
     }
 
-    /// Drop what nobody waits for: everything of a client that has gone, and what only reads for
-    /// one whose time is up.
-    fn drop_unwanted(&mut self, s: &Session) {
+    /// Drop what nobody waits for: everything of a client that has gone, or whose time is up (it
+    /// was told that none of it is carried out, [`control::unanswered`]).
+    fn drop_unwanted(&mut self) {
         for client in &mut self.clients {
-            client.requests.retain(|r| !r.asker.gone() && !(r.asker.unwanted() && background(s, r).is_some()));
+            client.requests.retain(|r| !r.asker.unwanted());
         }
         self.clients.retain(|c| !c.requests.is_empty());
     }
@@ -254,6 +257,13 @@ impl Queue {
             return None;
         }
         quiet_in.map(|left| left.min(self.held_most_ms - held))
+    }
+
+    /// All that wait, for a window that closes: what is being read for stops, and is one of them, as
+    /// nothing was done for it.
+    pub(crate) fn empty(&mut self) -> Vec<ControlRequest> {
+        let running = self.halt().map(|running| running.request);
+        running.into_iter().chain(std::mem::take(&mut self.clients).into_iter().flat_map(|c| c.requests)).collect()
     }
 
     /// Stop what is being read, and let go of the thread that reads.
@@ -319,7 +329,7 @@ pub(crate) fn tick(app: &mut MailApp, ctx: &egui::Context) {
     }
     queue.follow_mailbox(&app.session);
     let mut more = queue.receive(&rx);
-    queue.drop_unwanted(&app.session);
+    queue.drop_unwanted();
     take_in(app, &mut queue, ctx);
     match queue.owner_first(ctx, app.driven) {
         Some(left) => crate::software::repaint_after(ctx, Duration::from_secs_f64(left.clamp(1.0, HELD_MOST_MS) / 1000.0)),
@@ -331,7 +341,7 @@ pub(crate) fn tick(app: &mut MailApp, ctx: &egui::Context) {
                     break;
                 }
                 more = queue.receive(&rx);
-                queue.drop_unwanted(&app.session);
+                queue.drop_unwanted();
             }
             if queue.clients.iter().any(|c| queue.ready(&app.session, c)) {
                 ctx.request_repaint();
@@ -361,12 +371,19 @@ fn serve_now(app: &mut MailApp, queue: &mut Queue, ctx: &egui::Context, request:
     here(app, queue, ctx, &request);
 }
 
-/// Run `request` on the window's thread.
+/// Run `request` on the window's thread, if its caller still waits.
 fn here(app: &mut MailApp, queue: &mut Queue, ctx: &egui::Context, request: &ControlRequest) {
+    // It stopped just now, and was told that it wasn't carried out.
+    if !request.ticket().take() {
+        log::info!("control: a request whose caller stopped waiting is left alone");
+        return;
+    }
+    let before = app.session.last_begun();
     let outcome = control::handle(app, ctx, request);
     queue.follow_mailbox(&app.session);
     match outcome {
         Outcome::Done(v) => {
+            app.note_written(request, before, &v);
             let _ = request.reply.send(v);
         }
         Outcome::Screenshot { path, inline } => app.queue_screenshot(request, path, inline),
@@ -572,6 +589,10 @@ fn take_in(app: &mut MailApp, queue: &mut Queue, ctx: &egui::Context) {
         return here(app, queue, ctx, &running.request);
     }
     if still_there(app, &running, &done.read_from) {
+        // (As `here` does: its caller may have been told just now that nothing was done.)
+        if !running.request.ticket().take() {
+            return;
+        }
         // (A file is written only now, when it is certain that this is the answer.)
         let written = |result| done.files.into_iter().try_for_each(ToWrite::write).map(|()| result).map_err(|e| e.to_string());
         let answer = match done.answer.and_then(written) {
