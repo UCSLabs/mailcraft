@@ -7076,7 +7076,7 @@ impl MailApp {
         // The page for looking people up: its token is for that alone, and nothing else of the
         // account is any different for it ([`org_people`]).
         if for_people {
-            return self.people_signed_in(account, answer);
+            return self.people_signed_in(account, client, answer);
         }
         // Signed in on the page: what it now covers may let the automatic replies be read.
         if on_the_page && answer.is_ok() {

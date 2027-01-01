@@ -1011,7 +1011,8 @@ fn main() {
                     let found = mailcraft_host::people_lookup::PeopleFound {
                         account: job.account,
                         typed: job.typed,
-                        people: if consent { Err("no token".into()) } else { Ok(people) },
+                        people: if consent { Err(mailcraft_host::people_lookup::Why::NoToken) } else { Ok(people) },
+                        more: false,
                         renewal: mailcraft_host::fetch::Renewal { consent_needed: consent, ..Default::default() },
                     };
                     let _ = tx.send(found);

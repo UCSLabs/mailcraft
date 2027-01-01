@@ -48,18 +48,37 @@ pub fn search_text(typed: &str) -> Option<String> {
     (!kept.is_empty()).then(|| kept.to_string())
 }
 
+/// Who an answer had.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct People {
+    /// The people, best first, each once by address.
+    pub people: Vec<Address>,
+    /// Whether the organisation may have more than these: the answer was as long as was asked
+    /// for, or said that it goes on. Counted on what Graph sent, before anybody was left out of
+    /// it (a person with no address, one named twice), so that an answer is never taken for all
+    /// there are when it was only all that could be shown.
+    pub more: bool,
+}
+
+/// (How many, and nothing of who: a log line never names a person.)
+impl std::fmt::Debug for People {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("People").field("people", &self.people.len()).field("more", &self.more).finish()
+    }
+}
+
 /// The people of the owner's organisation, and of the owner's own mail and contacts, whose name or
 /// address starts with `typed`, best first, `most` at most (no more than [`MAX_SUGGESTED`]), for the
 /// owner of `token` (an access token for Graph with `People.Read`). Each once, by address. Nothing
 /// is asked when nothing of `typed` is left to send ([`search_text`]).
-pub fn find_people(token: &str, typed: &str, most: usize) -> Result<Vec<Address>, NetError> {
+pub fn find_people(token: &str, typed: &str, most: usize) -> Result<People, NetError> {
     find_people_at(&super::graph_base(), token, typed, most)
 }
 
 /// [`find_people`] from Graph at `base`.
-pub(super) fn find_people_at(base: &str, token: &str, typed: &str, most: usize) -> Result<Vec<Address>, NetError> {
+pub(super) fn find_people_at(base: &str, token: &str, typed: &str, most: usize) -> Result<People, NetError> {
     let most = most.clamp(1, MAX_SUGGESTED);
-    let Some(search) = search_text(typed) else { return Ok(Vec::new()) };
+    let Some(search) = search_text(typed) else { return Ok(People::default()) };
     let graph = Graph::at(base, token)?;
     let quoted = format!("\"{search}\"");
     let top = most.to_string();
@@ -74,16 +93,20 @@ pub(super) fn find_people_at(base: &str, token: &str, typed: &str, most: usize) 
     let Some(json) = json else { return Err(nonsense("Microsoft Graph's answer isn't the JSON it should be")) };
     let people = people_of(&json, most);
     // (How many, and nothing of who: the log never names a person.)
-    log::debug!("people: {} suggested from the organisation", people.len());
+    log::debug!("people: {} suggested from the organisation", people.people.len());
     Ok(people)
 }
 
 /// The people in an answer (`{"value": [{"displayName": "…", "scoredEmailAddresses":
 /// [{"address": "…"}]}]}`), in its order, each once by address, `most` at most. A person's
-/// address is the first of theirs that is a mailbox's own; one with none is left out.
-pub(super) fn people_of(answer: &Value, most: usize) -> Vec<Address> {
+/// address is the first of theirs that is a mailbox's own; one with none is left out. There may
+/// be more ([`People::more`]) when it lists as many as were asked for, whoever of them is then
+/// left out, when it names a next page, and when it lists nothing that can be read: only a list
+/// shorter than was asked for, with no page after it, is all there are.
+pub(super) fn people_of(answer: &Value, most: usize) -> People {
     let mut people: Vec<Address> = Vec::new();
-    let Some(listed) = answer.get("value").and_then(Value::as_array) else { return people };
+    let Some(listed) = answer.get("value").and_then(Value::as_array) else { return People { people, more: true } };
+    let more = listed.len() >= most || answer.get("@odata.nextLink").is_some_and(|next| !next.is_null());
     for entry in listed.iter().take(MAX_ENTRIES).filter(|entry| entry.is_object()) {
         if people.len() >= most {
             break;
@@ -97,5 +120,5 @@ pub(super) fn people_of(answer: &Value, most: usize) -> Vec<Address> {
         let name = mailcraft_names::incoming(text(entry, "displayName"), MAX_NAME).filter(|name| !name.eq_ignore_ascii_case(&email));
         people.push(Address::new(name.unwrap_or_default(), email));
     }
-    people
+    People { people, more }
 }

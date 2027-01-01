@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::compose::Suggestion;
 use mailcraft_host::fetch::{Access, Renewal};
-use mailcraft_host::people_lookup::{PeopleFound, PeopleLookup};
+use mailcraft_host::people_lookup::{PeopleFound, PeopleLookup, Why};
 use mailcraft_model::sync::Tokens;
 use mailcraft_model::{Address, Directory, Id};
 use serde_json::json;
@@ -26,9 +26,15 @@ type Lookups = Arc<Mutex<Vec<(PeopleLookup, Sender<PeopleFound>)>>>;
 /// A window with one work account that signs in with Microsoft, and lookups that wait to be
 /// answered.
 fn app() -> (MailApp, Id, Lookups, egui::Context) {
+    let (mut app, a, lookups, ctx) = app_not_signed_in();
+    app.seed_graph_token(a, Tokens { refresh: "first-refresh".into(), tenant: TENANT.into(), ..Default::default() });
+    (app, a, lookups, ctx)
+}
+
+/// [`app`], before its account has signed in: no sign-in of its is kept.
+fn app_not_signed_in() -> (MailApp, Id, Lookups, egui::Context) {
     let mut app = MailApp::new(Session::empty(), crate::Services::default());
     let a = app.execute("account.add", json!({"email": "ada@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
-    app.seed_graph_token(a, Tokens { refresh: "first-refresh".into(), tenant: TENANT.into(), ..Default::default() });
     let lookups: Lookups = Default::default();
     let capture = lookups.clone();
     app.services.graph_people = Some(Box::new(move |job| {
@@ -47,11 +53,31 @@ fn token(access: &str) -> Tokens {
     Tokens { access: access.into(), email: "ada@example.org".into(), expires_at: mailcraft_time::now() + 3600, ..Default::default() }
 }
 
-/// The lookup asked for first, answered with `people` (and `renewal`).
-fn answer(lookups: &Lookups, people: Result<Vec<Address>, String>, renewal: Renewal) -> PeopleLookup {
+/// The lookup asked for first, answered with `people`, all there are of them (and `renewal`).
+fn answer(lookups: &Lookups, people: Result<Vec<Address>, Why>, renewal: Renewal) -> PeopleLookup {
+    answer_of(lookups, people, false, renewal)
+}
+
+/// [`answer`], with whether the organisation may have `more` than these.
+fn answer_of(lookups: &Lookups, people: Result<Vec<Address>, Why>, more: bool, renewal: Renewal) -> PeopleLookup {
     let (job, tx) = lookups.lock().unwrap().remove(0);
-    tx.send(PeopleFound { account: job.account, typed: job.typed.clone(), people, renewal }).unwrap();
+    tx.send(PeopleFound { account: job.account, typed: job.typed.clone(), people, more, renewal }).unwrap();
     job
+}
+
+/// The choice turned on, and the account's sign-in tried for it: it brought a token.
+fn turned_on(app: &mut MailApp, lookups: &Lookups, ctx: &egui::Context) {
+    app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap();
+    app.drive_org_people_at(ctx, 0.0);
+    answer(lookups, Ok(Vec::new()), Renewal { tokens: Some(token("people-access")), ..Default::default() });
+    app.drive_org_people_at(ctx, 10.0);
+}
+
+/// `typed` typed at `at` ms, and the pause after it waited out. How many lookups then wait.
+fn typed_and_paused(app: &mut MailApp, lookups: &Lookups, ctx: &egui::Context, account: Id, typed: &str, at: f64) -> usize {
+    typing(app, ctx, account, typed, at);
+    typing(app, ctx, account, typed, at + PAUSE_MS + 1.0);
+    asked(lookups)
 }
 
 /// The line being typed in says it wants `typed`, and the window looks, at `at` ms.
@@ -147,7 +173,7 @@ fn a_sign_in_that_doesnt_cover_it_is_said_and_the_owner_is_asked_on_a_page_of_it
     }));
     app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap();
     app.drive_org_people_at(&ctx, 0.0);
-    answer(&lookups, Err("no token".into()), Renewal { consent_needed: true, ..Default::default() });
+    answer(&lookups, Err(Why::NoToken), Renewal { consent_needed: true, ..Default::default() });
     app.drive_org_people_at(&ctx, 10.0);
     assert!(app.org_people.consent_needed.contains(&a));
     assert!(status(&app).contains("File › Options › Mail"), "{}", status(&app));
@@ -205,12 +231,12 @@ fn a_lookup_that_fails_leaves_the_account_alone_a_while_and_a_dead_token_is_drop
     // A token of the session that Graph won't take goes; the next pause has one made.
     typing(&mut app, &ctx, a, "ada", 1_000.0);
     typing(&mut app, &ctx, a, "ada", 2_000.0);
-    let job = answer(&lookups, Err("Microsoft Graph didn't take the sign-in".into()), Renewal::default());
+    let job = answer(&lookups, Err(Why::TokenRefused), Renewal::default());
     assert!(matches!(job.access, Access::Held(_)));
     app.drive_org_people_at(&ctx, 2_100.0);
     typing(&mut app, &ctx, a, "ada", 3_000.0);
     typing(&mut app, &ctx, a, "ada", 4_000.0);
-    let job = answer(&lookups, Err("unreachable".into()), Renewal { offline: true, ..Default::default() });
+    let job = answer(&lookups, Err(Why::Unreachable), Renewal { offline: true, ..Default::default() });
     assert!(matches!(job.access, Access::Renew { .. }));
     app.drive_org_people_at(&ctx, 4_100.0);
     // That one came to nothing: the account is left alone a while.
@@ -326,7 +352,7 @@ fn the_list_grows_to_show_the_organisations_people_when_they_come() {
         let (tx, rx) = mpsc::channel();
         let found =
             people(&[("Adebayo Lawal", "adebayo.lawal@example.org"), ("Adela Ruiz", "adela.ruiz@example.org"), ("Ade Desk", "ade.desk@example.org")]);
-        let _ = tx.send(PeopleFound { account: job.account, typed: job.typed, people: Ok(found), renewal: Renewal::default() });
+        let _ = tx.send(PeopleFound { account: job.account, typed: job.typed, people: Ok(found), more: false, renewal: Renewal::default() });
         rx
     }));
     app.autosave = false;
@@ -355,4 +381,290 @@ fn the_list_grows_to_show_the_organisations_people_when_they_come() {
     assert_eq!(h.state().org_people.found_for(a, "ade").len(), 3);
     let four = height(&h);
     assert!(four > one * 3.0, "four rows have room: {one} then {four}");
+}
+
+/// A window drawn with `app`'s message being written.
+fn window(app: MailApp) -> egui_kittest::Harness<'static, MailApp> {
+    egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
+        |ui, app: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    )
+}
+
+/// The typing pauses for longer than the organisation waits, and the window is drawn again.
+fn pause(h: &mut egui_kittest::Harness<'static, MailApp>) {
+    std::thread::sleep(std::time::Duration::from_millis((PAUSE_MS + 50.0) as u64));
+    h.run_steps(10);
+}
+
+/// What the lookups that wait were asked for.
+fn asked_for(lookups: &Lookups) -> Vec<String> {
+    lookups.lock().unwrap().iter().map(|(job, _)| job.typed.clone()).collect()
+}
+
+/// Only what the owner types is looked up (#2886 review). egui asks every recipient line for its
+/// suggestions each frame, with the last name on the line as the word, whether the line has the
+/// keyboard or not: the names Reply All put in Cc and Bcc went to Microsoft Graph though nobody
+/// typed them, and took the place of what To asked for.
+#[test]
+fn a_line_nobody_types_in_asks_the_organisation_nothing() {
+    let (mut app, a, lookups, _) = app();
+    app.autosave = false;
+    app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap();
+    app.execute("mail.new", json!({"account": a})).unwrap();
+    // As a Reply All fills them in: nobody typed these, and the last of each line is the word
+    // its list would be asked for.
+    app.execute("compose.set", json!({"cc": "Bea Adams <bea@example.org>; Carol Jones", "bcc": "Dave Smith"})).unwrap();
+    let compose = app.session.compose_id().unwrap();
+    let mut h = window(app);
+    h.run_steps(6);
+    // (The account's sign-in is tried for it, with nothing typed: it covers it.)
+    assert_eq!(asked_for(&lookups), [""]);
+    answer(&lookups, Ok(Vec::new()), Renewal { tokens: Some(token("people-access")), ..Default::default() });
+    h.run_steps(2);
+    // Nothing typed, however long, and no line has the keyboard (the message has recipients
+    // already, as a reply has, so its To wasn't given it): nobody is asked about Carol Jones or
+    // Dave Smith.
+    assert!(h.ctx.memory(|m| m.focused().is_none()));
+    pause(&mut h);
+    assert_eq!(asked_for(&lookups), Vec::<String>::new(), "nothing was typed");
+    // A name typed in To is the one asked for: the lines below it don't put theirs in its place.
+    let to = crate::compose::header_id(compose, "to");
+    h.ctx.memory_mut(|m| m.request_focus(to));
+    h.run_steps(2);
+    h.event(egui::Event::Text("ade".into()));
+    h.run_steps(4);
+    pause(&mut h);
+    assert_eq!(asked_for(&lookups), ["ade"]);
+    answer(&lookups, Ok(Vec::new()), Renewal::default());
+    h.run_steps(2);
+    // Cc gets the keyboard, its cursor after the last name: that name stood there, and isn't
+    // looked up for having the cursor at its end.
+    let cc = crate::compose::header_id(compose, "cc");
+    h.ctx.memory_mut(|m| m.request_focus(cc));
+    h.run_steps(4);
+    assert!(h.ctx.memory(|m| m.has_focus(cc)), "Cc has the keyboard");
+    pause(&mut h);
+    assert_eq!(asked_for(&lookups), Vec::<String>::new(), "a name that stood there");
+    // Typed on, it is the owner's own: asked for as it now reads.
+    h.event(egui::Event::Text("on".into()));
+    h.run_steps(4);
+    pause(&mut h);
+    assert_eq!(asked_for(&lookups), ["Carol Joneson"]);
+}
+
+/// An answer that had all there were answers every longer name that starts with it, word by
+/// word, whatever the case or the accents: typed on as one text against each word, a second
+/// word hid everybody and was never asked for (#2886 review).
+#[test]
+fn a_whole_answer_covers_a_longer_name_word_by_word() {
+    let (mut app, a, lookups, ctx) = app();
+    turned_on(&mut app, &lookups, &ctx);
+    assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ann", 1_000.0), 1);
+    let anns = people(&[("Anna Maria Smith", "amsmith@example.org"), ("Ann Lee", "ann.lee@example.org"), ("Joanne Ford", "annie@example.org")]);
+    answer(&lookups, Ok(anns.clone()), Renewal::default());
+    app.drive_org_people_at(&ctx, 2_000.0);
+    let names = |app: &MailApp, typed: &str| -> Vec<String> { app.org_people.found_for(a, typed).into_iter().map(|who| who.name).collect() };
+    // A second word, a middle name passed over, the words the other way round, an address.
+    assert_eq!(names(&app, "anna smith"), ["Anna Maria Smith"]);
+    assert_eq!(names(&app, "Ann  L"), ["Ann Lee"]);
+    assert_eq!(names(&app, "ann lee"), ["Ann Lee"]);
+    assert_eq!(names(&app, "annie@ex"), ["Joanne Ford"]);
+    assert_eq!(names(&app, "anna b"), Vec::<String>::new());
+    // None of them is asked for: the answer for "ann" says who there is.
+    for (n, typed) in ["anna smith", "ann l", "annie@ex", "anna b"].iter().enumerate() {
+        assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, typed, 10_000.0 * (n + 1) as f64), 0, "{typed}");
+    }
+    // An accent left out, or put in, is the same name.
+    assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "jos", 60_000.0), 1);
+    answer(&lookups, Ok(people(&[("José Álvarez", "j.alvarez@example.org")])), Renewal::default());
+    app.drive_org_people_at(&ctx, 61_000.0);
+    for typed in ["jose", "josé", "jose alv", "JOSÉ ÁLV"] {
+        assert_eq!(names(&app, typed), ["José Álvarez"], "{typed}");
+    }
+}
+
+/// An answer that may go on answers only its own name: a longer one is asked for. Whether it
+/// may is what Graph's answer said, not how many of it could be shown: five people of a page of
+/// six, one of whom had no address, are not all there are (#2886 review).
+#[test]
+fn an_answer_that_may_go_on_covers_no_longer_name() {
+    let (mut app, a, lookups, ctx) = app();
+    turned_on(&mut app, &lookups, &ctx);
+    assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "bea", 1_000.0), 1);
+    let five: Vec<Address> = (0..5).map(|i| Address::new(format!("Bea {i}"), format!("bea{i}@example.org"))).collect();
+    assert!(five.len() < MOST);
+    answer_of(&lookups, Ok(five.clone()), true, Renewal::default());
+    app.drive_org_people_at(&ctx, 2_000.0);
+    assert_eq!(app.org_people.found_for(a, "bea"), five);
+    // "beat" is somebody the first five may not have had: nothing is shown for it from them…
+    assert!(app.org_people.found_for(a, "beat").is_empty());
+    // …and it is asked for.
+    assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "beat", 3_000.0), 1);
+    assert_eq!(asked_for(&lookups), ["beat"]);
+}
+
+/// The fewest characters are counted on what is sent, and an answer is kept by it: the quotation
+/// marks and backslashes that never go don't count, so `"An` sent two characters where three are
+/// the least (#2886 review).
+#[test]
+fn the_fewest_characters_are_counted_on_what_is_sent() {
+    let (mut app, a, lookups, ctx) = app();
+    turned_on(&mut app, &lookups, &ctx);
+    for (n, typed) in ["\"An", "A\\n\"", " \"\"a ", "\\\\\\", "  an  "].iter().enumerate() {
+        assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, typed, 10_000.0 * (n + 1) as f64), 0, "{typed:?}");
+    }
+    // A third character that is sent, and it is asked.
+    assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "\"Ann", 100_000.0), 1);
+    answer(&lookups, Ok(people(&[("Ann Lee", "ann.lee@example.org")])), Renewal::default());
+    app.drive_org_people_at(&ctx, 102_000.0);
+    // What sends the same is the same name: answered, and not asked again.
+    for (n, typed) in ["ann", "ANN", "\"Ann\"", " an\\n "].iter().enumerate() {
+        assert_eq!(app.org_people.found_for(a, typed).len(), 1, "{typed:?}");
+        assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, typed, 110_000.0 + 10_000.0 * n as f64), 0, "{typed:?}");
+    }
+}
+
+/// "Not now, later" is not a token gone bad: it is kept, and the account is left alone for as
+/// long as Microsoft Graph asked, a minute at the least and a day at the most (#2886 review: the
+/// wait was lost, the token dropped, and Graph asked again at once with a new one).
+#[test]
+fn a_busy_graph_is_left_alone_for_as_long_as_it_asks_and_the_token_is_kept() {
+    const MINUTE: f64 = 60_000.0;
+    const DAY: f64 = 86_400_000.0;
+    for (wait, quiet) in [(Some(120), 120_000.0), (Some(5), MINUTE), (None, MINUTE), (Some(u32::MAX), DAY)] {
+        let (mut app, a, lookups, ctx) = app();
+        turned_on(&mut app, &lookups, &ctx);
+        assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", 1_000.0), 1, "{wait:?}");
+        let job = answer(&lookups, Err(Why::Busy(wait)), Renewal::default());
+        assert!(matches!(job.access, Access::Held(_)), "{wait:?}");
+        let at = 2_000.0;
+        app.drive_org_people_at(&ctx, at);
+        assert!(app.org_people.holds_token(a), "{wait:?}: the token is as good as it was");
+        // Not before the time is up…
+        assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", at + 1.0), 0, "{wait:?}");
+        assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", at + quiet - PAUSE_MS - 10.0), 0, "{wait:?}");
+        // …and then with the token it had.
+        assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", at + quiet + 1.0), 1, "{wait:?}");
+        let job = answer(&lookups, Ok(Vec::new()), Renewal::default());
+        assert!(matches!(&job.access, Access::Held(token) if token == "people-access"), "{wait:?}");
+    }
+}
+
+/// A token of the session that Graph says doesn't cover it goes, as one it doesn't take does:
+/// the next lookup has one made, which is where the owner's page is found to be needed.
+#[test]
+fn a_held_token_that_may_not_look_people_up_is_dropped() {
+    let (mut app, a, lookups, ctx) = app();
+    turned_on(&mut app, &lookups, &ctx);
+    assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", 1_000.0), 1);
+    answer(&lookups, Err(Why::Forbidden), Renewal::default());
+    app.drive_org_people_at(&ctx, 2_000.0);
+    assert!(!app.org_people.holds_token(a));
+    assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", 3_000.0), 1);
+    let job = answer(&lookups, Err(Why::NoToken), Renewal { consent_needed: true, ..Default::default() });
+    assert!(matches!(job.access, Access::Renew { .. }));
+    app.drive_org_people_at(&ctx, 4_000.0);
+    assert!(app.org_people.page_needed(a));
+}
+
+/// An account no sign-in is kept for can have no token made: the Options offer the owner's page
+/// for it, and the status bar says so, where the choice used to stay on with nothing suggested
+/// and nothing to press (#2886 review). Once it has signed in, it is asked as any other.
+#[test]
+fn an_account_with_no_sign_in_kept_is_offered_the_page() {
+    let (mut app, a, lookups, ctx) = app_not_signed_in();
+    let said = app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap();
+    assert_eq!(said["consentNeeded"], json!([]), "not known before it is tried");
+    app.drive_org_people_at(&ctx, 0.0);
+    assert_eq!(asked(&lookups), 0, "no token, and none to be had: nobody is asked");
+    assert!(app.org_people.page_needed(a));
+    assert!(status(&app).contains("File › Options › Mail"), "{}", status(&app));
+    assert_eq!(app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap()["consentNeeded"], json!([a]));
+    assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", 1_000.0), 0);
+    // It signs in (for its mail, as it would anyway): the next name is asked for with that.
+    app.seed_graph_token(a, Tokens { refresh: "first-refresh".into(), tenant: TENANT.into(), ..Default::default() });
+    assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", 10_000.0), 1);
+    let job = answer(&lookups, Ok(Vec::new()), Renewal { tokens: Some(token("people-access")), ..Default::default() });
+    assert!(matches!(&job.access, Access::Renew { refresh, .. } if refresh == "first-refresh"));
+    assert!(!app.org_people.page_needed(a));
+    assert_eq!(app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap()["consentNeeded"], json!([]));
+}
+
+/// The pages the window opened, each with where its answer goes.
+type Pages = Arc<Mutex<Vec<(SignInRequest, Sender<Result<Tokens, String>>)>>>;
+
+/// `app` opens its sign-in pages here.
+fn pages(app: &mut MailApp) -> Pages {
+    let pages: Pages = Default::default();
+    let capture = pages.clone();
+    app.services.sign_in = Some(Box::new(move |request| {
+        let (tx, rx) = mpsc::channel();
+        capture.lock().unwrap().push((request, tx));
+        rx
+    }));
+    pages
+}
+
+/// The page came back after the owner turned the choice off: its token is for nothing now. None
+/// is kept, and nothing is said of suggestions that won't come (#2886 review).
+#[test]
+fn a_page_that_comes_back_after_the_choice_was_turned_off_brings_nothing() {
+    let (mut app, a, _, _) = app();
+    let pages = pages(&mut app);
+    app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap();
+    app.execute("ui.connectPeople", json!({"account": a})).unwrap();
+    app.execute("ui.suggestOrganisation", json!({"value": false})).unwrap();
+    let (_, tx) = pages.lock().unwrap().remove(0);
+    tx.send(Ok(token("page-access"))).unwrap();
+    app.poll_sign_in();
+    assert!(!app.org_people.holds_token(a));
+    assert!(!status(&app).contains("will be suggested"), "{}", status(&app));
+    // (Turned on again, it starts from nothing: the account's sign-in is tried as the first time.)
+    app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap();
+    assert!(!app.org_people.holds_token(a));
+}
+
+/// The page is a sign-in of the account's user through this application: the grant the account
+/// holds now, so a line that says its sign-in was forgotten goes, as after any other page of
+/// Microsoft's (#2633; #2886 review: it stayed, and went on offering to remove MailCraft's access).
+#[test]
+fn the_page_for_people_is_a_sign_in_of_the_accounts() {
+    let (mut app, a, _, _) = app();
+    let pages = pages(&mut app);
+    app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap();
+    app.execute("account.remove", json!({"id": a})).unwrap();
+    assert_eq!(app.microsoft_removed.len(), 1, "removed: Microsoft keeps the sign-in");
+    // Added again, and not signed in yet: the old grant may still be there.
+    let again = app.execute("account.add", json!({"email": "ada@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(app.microsoft_removed.len(), 1, "added again, and not signed in");
+    // The owner allows looking people up, on Microsoft's page, as that account.
+    app.execute("ui.connectPeople", json!({"account": again})).unwrap();
+    let (_, tx) = pages.lock().unwrap().remove(0);
+    tx.send(Ok(Tokens { tenant: TENANT.into(), ..token("page-access") })).unwrap();
+    app.poll_sign_in();
+    assert!(app.org_people.holds_token(again));
+    assert!(app.microsoft_removed.is_empty(), "signed in again, through the same application");
+}
+
+/// Not when what the page brought isn't kept: the choice was turned off meanwhile, and MailCraft
+/// holds no more of that sign-in than before.
+#[test]
+fn a_page_whose_token_isnt_kept_leaves_the_line_about_a_forgotten_sign_in() {
+    let (mut app, a, _, _) = app();
+    let pages = pages(&mut app);
+    app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap();
+    app.execute("account.remove", json!({"id": a})).unwrap();
+    let again = app.execute("account.add", json!({"email": "ada@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    app.execute("ui.connectPeople", json!({"account": again})).unwrap();
+    app.execute("ui.suggestOrganisation", json!({"value": false})).unwrap();
+    let (_, tx) = pages.lock().unwrap().remove(0);
+    tx.send(Ok(Tokens { tenant: TENANT.into(), ..token("page-access") })).unwrap();
+    app.poll_sign_in();
+    assert!(!app.org_people.holds_token(again));
+    assert_eq!(app.microsoft_removed.len(), 1);
 }

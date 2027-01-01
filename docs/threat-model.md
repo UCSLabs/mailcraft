@@ -552,10 +552,13 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
 - **The organisation's people suggested while addressing are a server's answer** (#2886). Only
   while the owner has turned on File › Options › Mail › Suggest people from your organisation while
   addressing, a name typed in To, Cc or Bcc of a message from a Microsoft 365 work or school account
-  is looked up through Microsoft Graph's People API (`crates/net/src/graph/directory.rs`): at least
-  three characters and a pause, one lookup at a time, at most 64 characters of it sent, one line,
-  without the quotation marks and backslashes that would end or escape the search's own quotes, and
-  none of it, nor anybody found, in a log line, an error or a `Debug` output. The answer is read as
+  is looked up through Microsoft Graph's People API (`crates/net/src/graph/directory.rs`): only by
+  the line that has the keyboard, once the owner has typed in it (a name put there for him, as a
+  reply's recipients are, is never looked up for standing there), at least three characters of what
+  is sent and a pause, one lookup at a time, at most 64 characters of it sent, one line, without the
+  quotation marks and backslashes that would end or escape the search's own quotes, and none of it,
+  nor anybody found, in a log line, an error or a `Debug` output: a lookup that fails logs what kind
+  of failure it was, in the program's own words, never the text of the error. The answer is read as
   hostile: at most 256 KB, 100 entries and 16 addresses each looked at, 25 people kept; a name is one
   line without control or format characters, at most 128 characters; an address is a mailbox's own
   (`mailcraft_model::mailbox_address`: plain `local@domain`, nothing that could end a header or carry

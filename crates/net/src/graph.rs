@@ -2649,7 +2649,7 @@ mod settings;
 pub use settings::{MailboxSettings, WorkingHours, mailbox_settings};
 
 mod directory;
-pub use directory::{MAX_SUGGESTED, MAX_TYPED, find_people, search_text};
+pub use directory::{MAX_SUGGESTED, MAX_TYPED, People, find_people, search_text};
 #[cfg(test)]
 mod directory_tests;
 

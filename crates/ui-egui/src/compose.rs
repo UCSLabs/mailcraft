@@ -145,7 +145,8 @@ pub(crate) fn completed(first: bool, who: &mailcraft_engine::cmd::compose::Sugge
 /// then whoever mail was exchanged with). The arrow keys choose; Enter, Tab or a click takes one,
 /// and the keyboard stays in the line, after it; Escape closes the list until something else is
 /// typed. `offer`: whether anything is suggested now. `org`: the organisation whose people are
-/// suggested after them, when the owner has that on ([`crate::org_people`]).
+/// suggested after them, when the owner has that on ([`crate::org_people`]); it is asked only by
+/// the line that has the keyboard, and only once the owner has typed in it.
 pub(crate) fn recipient_line(
     ui: &mut Ui,
     s: &mailcraft_engine::Session,
@@ -156,6 +157,9 @@ pub(crate) fn recipient_line(
 ) -> egui::CompletionOutput {
     let ctx = ui.ctx().clone();
     let shown = id.with("suggestions_shown");
+    // Whether the owner has typed in the line since it got the keyboard (said below, each frame).
+    let typed_in = id.with("typed_in");
+    let was_typed_in = ctx.data(|d| d.get_temp::<bool>(typed_in)).unwrap_or(false);
     // The line keeps Tab while the list shows, for the list (below); Shift+Tab still goes back.
     if ctx.data(|d| d.get_temp::<bool>(shown)).unwrap_or(false)
         && ctx.memory(|m| m.has_focus(id))
@@ -175,8 +179,16 @@ pub(crate) fn recipient_line(
             rows = local.len();
             return local.into_iter().map(|who| suggestion_row(completed(q.is_at_start(), &who), who)).collect();
         };
-        // The organisation's people, after this computer's: asked for once the typing pauses.
-        crate::org_people::want(&ctx, org.account, typed);
+        // The organisation's people, after this computer's: asked for once the typing pauses, and
+        // only by the line the owner is typing in. egui asks every line for its suggestions each
+        // frame, with the last name on it as the word, whether it has the keyboard or not: a Cc
+        // that Reply All filled in was looked up though nobody typed it, and took the place of
+        // what To asked for (#2886 review). Nor is a name that stood there when the line got the
+        // keyboard looked up before the owner types: a click at its end puts it under the cursor.
+        // (What was found already is shown all the same: showing it asks nobody.)
+        if was_typed_in && ctx.memory(|m| m.has_focus(id)) {
+            crate::org_people::want(&ctx, org.account, typed);
+        }
         let (all, local) = crate::org_people::merged(local, &org.people.found_for(org.account, typed));
         rows = all.len();
         all.into_iter()
@@ -188,6 +200,14 @@ pub(crate) fn recipient_line(
             .collect()
     });
     fit_more_rows(&ctx, id, if out.is_open { rows } else { 0 });
+    // Typed in, for as long as it keeps the keyboard (a suggestion taken is the owner's doing too).
+    let response = &out.text_edit.response.response;
+    let now_typed_in = response.has_focus() && (was_typed_in || response.changed() || out.accepted.is_some());
+    ctx.data_mut(|d| d.insert_temp(typed_in, now_typed_in));
+    if now_typed_in && !was_typed_in {
+        // (The frame after this one asks: it is drawn though nothing else moves.)
+        ctx.request_repaint();
+    }
     // The line keeps the keyboard on Escape and Tab while the list is open, for the list, and only
     // then. egui's list asks for it as the list was in the pass before, a pass late both ways: an
     // Escape right after the list came up would go to the window as well, and a Tab right after it

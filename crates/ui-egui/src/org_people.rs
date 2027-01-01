@@ -5,24 +5,29 @@
 //! addressing", off until the owner turns it on.
 //!
 //! While it is on, a message from a Microsoft 365 work or school account asks Microsoft Graph's
-//! People API who the name could be ([`mailcraft_host::people_lookup`]): after at least
-//! [`MIN_TYPED`] characters and a pause, one lookup at a time, never per keystroke. Who comes back
-//! is shown after the suggestions from this computer, each address once, and marked as from the
-//! organisation. An answer that comes after the name changed is kept for that name and not shown
-//! for this one; an answer that had fewer people than asked for also answers every longer name
-//! that starts with it, which is then not asked for again.
+//! People API who the name could be ([`mailcraft_host::people_lookup`]): for the line that has
+//! the keyboard and was typed in, and no other ([`crate::compose::recipient_line`]), after at
+//! least [`MIN_TYPED`] characters of what is sent and a pause, one lookup at a time, never per
+//! keystroke. Who comes back is shown after the suggestions from this computer, each address
+//! once, and marked as from the organisation. An answer that comes after the name changed is kept
+//! for that name and not shown for this one; an answer that had all there were (Graph sent fewer
+//! than were asked for, and named no more) also answers every longer name that starts with it,
+//! which is then not asked for again: those of its people are shown whose name or address has,
+//! for each word typed, a word that starts with it, whatever the case or the accents.
 //!
 //! It takes `People.Read`, which the owner gives on a page of its own ([`MailApp::connect_people`],
 //! from the Options or `ui.connectPeople`), never on the page of an ordinary sign-in. A token for it
 //! is kept in memory for the session and for that alone; the account's refresh token is never
-//! replaced by a lookup. What is typed, and who is found, are never in a log line, and nothing of
-//! it is written anywhere: it lives in the window while the line is being typed.
+//! replaced by a lookup. What is typed, and who is found, are never in a log line. Neither is
+//! written anywhere by a lookup: both live in the window, the answers (the last [`MAX_KEPT`] of
+//! them) until it closes or the choice is turned off. Only a person the owner chooses is kept,
+//! as a recipient of the message like any other.
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mailcraft_host::fetch::Access;
-use mailcraft_host::people_lookup::{PeopleFound, PeopleLookup};
+use mailcraft_host::people_lookup::{PeopleFound, PeopleLookup, Why};
 use mailcraft_model::sync::Tokens;
 use mailcraft_model::{AccountKind, Address, Directory, Id};
 use serde_json::{Value, json};
@@ -40,8 +45,9 @@ pub(crate) const MOST: usize = 6;
 const MAX_KEPT: usize = 64;
 /// After a lookup that came to nothing, how long its account is left alone, in milliseconds.
 const QUIET_MS: f64 = 60_000.0;
-/// The longest name that is kept as asked for, in characters (no more of it is ever sent).
-const MAX_KEY: usize = 64;
+/// The longest an account is left alone, in milliseconds, however long Microsoft Graph asks for: a
+/// day, which is also the most `mailcraft_net` hands on.
+const MAX_QUIET_MS: f64 = 86_400_000.0;
 
 /// Where the line being typed in says what it would like looked up ([`want`]).
 fn wanted_id() -> egui::Id {
@@ -49,7 +55,10 @@ fn wanted_id() -> egui::Id {
 }
 
 /// What a lookup was for: the account whose organisation is asked, and the name as it is
-/// compared (trimmed, in small letters).
+/// compared: what of it is sent ([`mailcraft_host::people_lookup::sent`]: no quotation marks or
+/// backslashes, trimmed, 64 characters at most), in small letters. Two names that send the same
+/// are one lookup, and the fewest characters are counted on it ([`MIN_TYPED`]), so that nothing
+/// shorter than that ever goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Key {
     account: Id,
@@ -58,8 +67,16 @@ struct Key {
 
 impl Key {
     fn of(account: Id, typed: &str) -> Key {
-        Key { account, typed: typed.trim().chars().take(MAX_KEY).collect::<String>().to_lowercase() }
+        Key { account, typed: mailcraft_host::people_lookup::sent(typed).unwrap_or_default().to_lowercase() }
     }
+}
+
+/// What a lookup found.
+struct Answer {
+    people: Vec<Address>,
+    /// These are all the organisation has for the name: Graph sent fewer than were asked for, and
+    /// named no more (counted before anybody was left out of what it sent).
+    whole: bool,
 }
 
 /// A lookup under way.
@@ -82,13 +99,17 @@ pub(crate) struct OrgPeople {
     /// What the line being typed in wants looked up, and since when (ms).
     wanted: Option<(Key, f64)>,
     /// What was found, for each account and name, oldest first.
-    found: VecDeque<(Key, Vec<Address>)>,
+    found: VecDeque<(Key, Answer)>,
     /// A token of this session for looking people up (`People.Read` alone), each account's. Never
     /// written anywhere; no refresh token among them.
     tokens: HashMap<Id, Tokens>,
     /// The accounts whose sign-in doesn't let them look people up yet: the owner is to say yes
     /// on Microsoft's page (Options).
     pub(crate) consent_needed: BTreeSet<Id>,
+    /// The accounts no sign-in is kept for that a token could be had with (never signed in here,
+    /// or not remembered): the owner's page brings one (Options), and so does the account
+    /// signing in again, which is looked for each time a name waits.
+    no_sign_in: BTreeSet<Id>,
     /// The accounts the status bar has told so, once each.
     told: BTreeSet<Id>,
     /// The accounts not asked again before then (ms): a lookup that came to nothing.
@@ -104,24 +125,25 @@ pub(crate) struct OrgPeople {
 
 impl OrgPeople {
     /// Who the organisation has for `typed` in `account`, as far as an answer here says: the
-    /// answer for that very name; else, from an answer for a shorter start of it that had fewer
-    /// people than were asked for (so all there are), those whose name or address starts with
-    /// it too.
+    /// answer for that very name; else, from an answer for a shorter start of it that had all
+    /// there were, those it fits too ([`fits`]).
     pub(crate) fn found_for(&self, account: Id, typed: &str) -> Vec<Address> {
         let key = Key::of(account, typed);
-        if let Some((_, people)) = self.found.iter().rev().find(|(k, _)| *k == key) {
-            return people.clone();
+        if let Some((_, answer)) = self.found.iter().rev().find(|(k, _)| *k == key) {
+            return answer.people.clone();
         }
-        self.whole_answer_for(&key).map(|people| people.iter().filter(|a| starts(a, &key.typed)).cloned().collect()).unwrap_or_default()
+        let Some(people) = self.whole_answer_for(&key) else { return Vec::new() };
+        let typed = mailcraft_model::words::words(&key.typed);
+        people.iter().filter(|who| fits(who, &typed)).cloned().collect()
     }
 
-    /// An answer for a shorter start of the name that had all there were (fewer than asked for).
+    /// An answer for a shorter start of the name that had all there were.
     fn whole_answer_for(&self, key: &Key) -> Option<&Vec<Address>> {
         self.found
             .iter()
-            .filter(|(k, people)| k.account == key.account && key.typed.starts_with(&k.typed) && people.len() < MOST)
+            .filter(|(k, answer)| k.account == key.account && answer.whole && key.typed.starts_with(&k.typed))
             .max_by_key(|(k, _)| k.typed.len())
-            .map(|(_, people)| people)
+            .map(|(_, answer)| &answer.people)
     }
 
     /// Whether `key` is answered already, or is being asked.
@@ -134,20 +156,32 @@ impl OrgPeople {
         self.tokens.contains_key(&account)
     }
 
+    /// Whether `account` looks nobody up until the owner has been to Microsoft's page for it: its
+    /// sign-in doesn't cover it, or none is kept. The Options offer the page for these.
+    pub(crate) fn page_needed(&self, account: Id) -> bool {
+        self.consent_needed.contains(&account) || self.no_sign_in.contains(&account)
+    }
+
     /// Everything of an account goes: its sign-in changed, or it went.
     pub(crate) fn forget_account(&mut self, account: Id) {
         self.tokens.remove(&account);
         self.found.retain(|(k, _)| k.account != account);
         self.consent_needed.remove(&account);
+        self.no_sign_in.remove(&account);
         self.quiet_until.remove(&account);
         self.generation = self.generation.wrapping_add(1);
     }
 }
 
-/// Whether a name's word or an address starts with `typed` (in small letters).
-fn starts(who: &Address, typed: &str) -> bool {
-    let name = who.name.to_lowercase();
-    who.email.to_lowercase().starts_with(typed) || name.starts_with(typed) || name.split_whitespace().any(|word| word.starts_with(typed))
+/// Whether `who` could be meant by the words `typed` ([`mailcraft_model::words`], which counts
+/// neither case nor accents): each of them starts a word of the name or of the address, in any
+/// order. "anna smith" is Anna Maria Smith, "jose" is José, "lovelace a" is Ada Lovelace. (Typed
+/// as one text against each word, a second word typed hid everybody, and an accent left out hid
+/// the person it belongs to: #2886 review.)
+fn fits(who: &Address, typed: &[String]) -> bool {
+    let mut theirs = mailcraft_model::words::words(&who.name);
+    theirs.extend(mailcraft_model::words::words(&who.email));
+    typed.iter().all(|word| theirs.iter().any(|their| their.starts_with(word.as_str())))
 }
 
 /// The line of recipients being typed in would like `typed` looked up in `account`'s organisation
@@ -250,6 +284,10 @@ impl MailApp {
             return;
         }
         let Some(a) = self.session.mailbox.account(account).cloned() else { return };
+        // (No host that looks people up: nothing is asked, and nothing is to be allowed.)
+        if self.services.graph_people.is_none() {
+            return;
+        }
         let held = self
             .org_people
             .tokens
@@ -259,10 +297,23 @@ impl MailApp {
         let access = match held {
             Some(token) => Access::Held(token.to_string()),
             None => {
-                let (Some(oauth), Some(refresh)) = (a.oauth.clone(), self.search_refresh(account)) else { return };
+                let Some(oauth) = a.oauth.clone() else { return };
+                let Some(refresh) = self.search_refresh(account) else {
+                    // No sign-in of the account's is kept that a token could be had with (it
+                    // was never signed in here, or its sign-in wasn't remembered): the owner's
+                    // own page brings one, and the Options offer it (#2886 review: the choice
+                    // stayed on with nothing suggested and nothing to press). Not while what
+                    // was remembered is still being read: it isn't known yet.
+                    if self.secret_read.is_none() && self.org_people.no_sign_in.insert(account) {
+                        self.people_need_the_page(account);
+                    }
+                    return;
+                };
                 Access::Renew { oauth: Box::new(self.effective_oauth(oauth)), refresh }
             }
         };
+        // (A token, or the sign-in one is had with: the page is needed for this no more.)
+        self.org_people.no_sign_in.remove(&account);
         let Some(lookup) = &self.services.graph_people else { return };
         let held = matches!(access, Access::Held(_));
         let rx = lookup(PeopleLookup { account, typed, access, most: MOST });
@@ -299,30 +350,44 @@ impl MailApp {
         }
         if found.renewal.consent_needed {
             self.org_people.consent_needed.insert(account);
-            if self.org_people.told.insert(account) {
-                self.status(tl!("To suggest people from your organisation, allow it in File › Options › Mail."));
-            }
-            return;
+            return self.people_need_the_page(account);
         }
         match found.people {
             // (A sign-in tried, with nothing typed: it covers it, and nothing more is to be said.)
             Ok(_) if asking.key.typed.is_empty() => {}
             Ok(people) => {
-                self.org_people.found.push_back((asking.key, people));
+                self.org_people.found.push_back((asking.key, Answer { people, whole: !found.more }));
                 while self.org_people.found.len() > MAX_KEPT {
                     self.org_people.found.pop_front();
                 }
                 self.org_people.generation = self.org_people.generation.wrapping_add(1);
                 ctx.request_repaint();
             }
-            // A token of this session that no longer works goes, and the next pause has one
-            // made for it; anything else leaves the account alone a while.
-            Err(_) if asking.held => {
+            // A token of this session that Graph no longer takes, or that doesn't cover it, goes,
+            // and the next pause has one made for it (which says so when the owner's page is
+            // needed).
+            Err(Why::TokenRefused | Why::Forbidden) if asking.held => {
                 self.org_people.tokens.remove(&account);
             }
+            // "Not now, later": the token is as good as it was, and the account is left alone for
+            // as long as Graph asked, never less than after any other failure.
+            Err(Why::Busy(wait)) => {
+                let asked = wait.map_or(0.0, |seconds| f64::from(seconds) * 1_000.0);
+                self.org_people.quiet_until.insert(account, now + asked.clamp(QUIET_MS, MAX_QUIET_MS));
+            }
+            // Anything else leaves the account alone a while, with the token it has.
             Err(_) => {
                 self.org_people.quiet_until.insert(account, now + QUIET_MS);
             }
+        }
+    }
+
+    /// `account` looks nobody up until the owner has been to Microsoft's page for it
+    /// ([`OrgPeople::page_needed`]): the Options offer the page, and the status bar says so, once
+    /// for each account.
+    fn people_need_the_page(&mut self, account: Id) {
+        if self.org_people.told.insert(account) {
+            self.status(tl!("To suggest people from your organisation, allow it in File › Options › Mail."));
         }
     }
 
@@ -342,7 +407,7 @@ impl MailApp {
                 self.session.mailbox.account_rows().iter().map(|a| a.id).filter(|id| self.org_account(*id) == Some(*id)).collect();
             self.org_people.probing = accounts.into();
         }
-        let waiting: Vec<Id> = self.org_people.consent_needed.iter().copied().collect();
+        let waiting: Vec<Id> = self.org_people.consent_needed.union(&self.org_people.no_sign_in).copied().collect();
         Ok(json!({"value": value, "consentNeeded": waiting}))
     }
 
@@ -363,15 +428,25 @@ impl MailApp {
         Ok(json!({"pending": "signIn", "account": account}))
     }
 
-    /// The owner's page for looking people up came back for `account`: with a token for it, the
-    /// lookups go on; without, why not is said. Nothing else of the account changes.
-    pub(crate) fn people_signed_in(&mut self, account: Id, answer: Result<Tokens, String>) {
+    /// The owner's page for looking people up came back for `account`, through the application
+    /// `client`: with a token for it, the lookups go on; without, why not is said. Nothing else of
+    /// the account changes.
+    pub(crate) fn people_signed_in(&mut self, account: Id, client: String, answer: Result<Tokens, String>) {
         self.session.sync_status.clear();
+        // The choice was turned off while the page was open: what it brings is for nothing now.
+        // No token is kept, and nothing is said of suggestions that won't come (#2886 review).
+        if !self.ui.suggest_organisation {
+            return;
+        }
         match answer {
             Ok(tokens) => {
                 if self.signed_in_as_other(account, &tokens) {
                     return;
                 }
+                // A sign-in of this user's, through this application, that came back and is
+                // taken in: the grant the account holds now, and a line that said it was
+                // forgotten goes (#2633, as after any other page).
+                self.microsoft_signed_in_with(account, client, &tokens.tenant);
                 self.org_people.forget_account(account);
                 self.org_people.told.remove(&account);
                 self.org_people.tokens.insert(account, Tokens { refresh: String::new().into(), ..tokens });
@@ -418,7 +493,7 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui) {
         return;
     }
     for (account, email) in microsoft {
-        if !app.org_people.consent_needed.contains(&account) {
+        if !app.org_people.page_needed(account) {
             continue;
         }
         ui.horizontal(|ui| {

@@ -25232,7 +25232,7 @@ msgstr "Ez a fiók nem a szolgáltatója oldalán jelentkezik be."
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/org_people.rs
 #, fuzzy
 msgid "This account doesn't sign in with Microsoft"
-msgstr "Ez a fiók nem ír alá semmit a Microsoftnál."
+msgstr "Ez a fiók nem jelentkezik be a Microsofttal."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
