@@ -265,7 +265,8 @@ impl PartBuilder {
 
 /// The name a zone is found by. Where the zone is defined, a comma, a semicolon or a backslash in its
 /// name has a backslash before it (`TZID` is a text there, RFC 5545 §3.8.3.1); where a time names the
-/// zone, in a parameter, it has none. Any other backslash is the name's own.
+/// zone, in a parameter, it has none, but for programs that write it there too. Any other backslash
+/// is the name's own.
 fn name_of(tzid: &str) -> String {
     let mut chars = prefix(tzid.trim(), 2 * MAX_TZID).chars().peekable();
     let mut name = String::new();
@@ -395,7 +396,10 @@ impl FileZones {
 
     /// How times with this `TZID` are read.
     pub(crate) fn source(&self, tzid: &str) -> Source<'_> {
-        let tzid = name_of(tzid);
+        // (As it is written, when a zone has that name: a backslash before a comma may be its own.)
+        let written = prefix(tzid.trim(), MAX_TZID);
+        let defined = self.zones.iter().any(|(name, _, _)| name.eq_ignore_ascii_case(written));
+        let tzid = if defined { written.to_string() } else { name_of(tzid) };
         let tzid = tzid.as_str();
         let known = Zone::named(tzid);
         if known == Some(Zone::UTC) {
@@ -416,7 +420,7 @@ impl FileZones {
 
 /// What is said about a zone that couldn't be taken at its word.
 pub(crate) fn note(tzid: &str, what: &str) -> String {
-    let shown: String = prefix(tzid.trim(), SHOWN).chars().filter(|c| !c.is_control()).collect();
+    let shown: String = prefix(&name_of(tzid), SHOWN).chars().filter(|c| !c.is_control()).collect();
     format!("The time zone \"{shown}\" {what}")
 }
 

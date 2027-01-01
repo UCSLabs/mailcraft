@@ -200,6 +200,7 @@ fn a_zone_is_found_by_a_name_with_commas_in_it() {
         "(UTC+01:00) Here; there",
         "(UTC+01:00) Offices\\Vienna",
         "(UTC+01:00) Offices\\north, new",
+        "(UTC+01:00) Offices\\, new",
         long.trim_end_matches([',', ' ']),
     ] {
         let escaped = name.replace('\\', "\\\\").replace(',', "\\,").replace(';', "\\;");
@@ -233,6 +234,13 @@ END:STANDARD\r\nEND:VTIMEZONE\r\n"
     let text = format!("BEGIN:VCALENDAR\r\n{zones}{}{}END:VCALENDAR\r\n", event(r"Offices\Vienna"), event("OfficesVienna"));
     let starts: Vec<DateTime> = read_in(&text, Zone::UTC).events.iter().map(|e| e.start).collect();
     assert_eq!(starts, [at(2026, 7, 15, 11, 0), at(2026, 7, 15, 10, 0)]);
+}
+
+#[test]
+fn a_zone_that_isnt_known_is_named_without_the_backslashes_of_the_file() {
+    let file =
+        read_in("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;TZID=\"Here\\, there\":20260715T120000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", Zone::UTC);
+    assert!(file.notes.iter().any(|note| note.contains("\"Here, there\"")), "{:?}", file.notes);
 }
 
 #[test]
