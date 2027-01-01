@@ -33,6 +33,7 @@ use mailcraft_time::Date;
 use serde_json::Value;
 
 use crate::cmd::calendar::Part;
+pub use crate::state::Only;
 use crate::{Compose, Selection, Session, ViewState, p};
 
 /// What a question is about, by the command asked for.
@@ -324,15 +325,6 @@ impl AsShown {
             _ => true,
         })
     }
-}
-
-/// What of a folder's content the owner's yes reaches, when something came into it since the
-/// question was asked ([`Session::only_shown`]): the messages and the folders shown that are still
-/// there.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Only {
-    pub messages: HashSet<Id>,
-    pub folders: HashSet<Id>,
 }
 
 /// How far the owner's yes reaches.

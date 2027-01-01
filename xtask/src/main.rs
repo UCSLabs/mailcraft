@@ -11,6 +11,7 @@ mod assets;
 mod baseline;
 mod docs_log;
 mod doctests;
+mod engine_parts;
 mod forks;
 mod i18n;
 mod i18n_kotlin;
@@ -56,6 +57,8 @@ commands:
   account-list    code outside crates/model asks crates/model/src/accounts.rs about accounts; the older reads of
                   `mailbox.accounts` are listed in xtask/account-list-readers.txt, to be brought down (#775)
   layers          enforce the crate dependency layering (docs/architecture.md)
+  engine-parts    a part of the engine names only what is in the parts it stands on (docs/architecture.md); the older
+                  ties are listed in xtask/engine-ties.txt, which only gets shorter (#2688)
   workflows       no job of .github/workflows that holds signing material builds or runs what was built;
                   no `permissions: read-all`; curl only with `--proto =https` (docs/releasing.md)
   mobile          build, lint and test the Android app (needs the Android SDK, NDK, cargo-ndk); not part of `ci`
@@ -69,7 +72,7 @@ commands:
   deny            cargo deny check (advisories, licences, bans, sources; see deny.toml), and the advisories
                   of the crates taken from our forks, at the version each starts from (xtask/forks)
   ci              the cheap checks first (fmt --check, assets, baseline, spdx, test-files, text-part, account-list,
-                  workflows, layers, wasm-clock,
+                  workflows, layers, engine-parts, wasm-clock,
                   i18n --check, release-notes, docs-log), then clippy -D warnings, test, wasm, deny
                   (stops at first failure; XTASK_CI_ONLY=a,b runs only those steps, XTASK_CI_SKIP=a,b skips them,
                   XTASK_CI_NO_WAIT=1 runs the tests without waiting for another checkout's,
@@ -113,6 +116,7 @@ fn main() -> ExitCode {
         Some("text-part") => text_part::run(&root()),
         Some("account-list") => account_list::run(&root()),
         Some("layers") => cmd_layers(),
+        Some("engine-parts") => engine_parts::run(&root()),
         Some("workflows") => workflows::run(&root()),
         Some("mobile") => mobile::run(&root()),
         Some("wasm") => cmd_wasm(),
@@ -385,6 +389,7 @@ fn cmd_ci() -> Result<(), String> {
         ("account-list", Box::new(|| account_list::run(&root()))),
         ("workflows", Box::new(|| workflows::run(&root()))),
         ("layers", Box::new(cmd_layers)),
+        ("engine-parts", Box::new(|| engine_parts::run(&root()))),
         ("wasm-clock", Box::new(|| metadata().and_then(|m| wasm_clock::run(&root(), &m)))),
         ("i18n", Box::new(|| i18n::run(&root(), true, i18n::lenient(false, event().as_deref())))),
         ("release-notes", Box::new(|| release_notes::check(&root()))),

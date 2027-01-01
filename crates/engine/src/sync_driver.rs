@@ -61,7 +61,6 @@ pub mod sign_in;
 #[cfg(test)]
 mod sign_in_tests;
 pub use sign_in::SignInFor;
-pub(crate) use sign_in::keep_waits;
 pub mod tasks;
 #[cfg(test)]
 mod tasks_tests;

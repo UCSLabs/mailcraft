@@ -33,6 +33,7 @@ use mailcraft_time::{DateTime, Timestamp, Zone};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
+pub use crate::state::servers::Known;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Why an account of a kind that has no automatic replies here (IMAP, JMAP, local) has none.
@@ -63,20 +64,6 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure()
             .params(r#"{"account": number, "setting": {"status", "scheduledStartDateTime"?: {"dateTime", "timeZone"}, "scheduledEndDateTime"?: same, "internalReplyMessage"?: HTML, "externalReplyMessage"?: HTML, "externalAudience"?} (as Microsoft Graph has it)} — the automatic replies an account's server has, as a host brought them (`mailcraft-net`'s `graph::automatic_replies`; for an Exchange server account, EWS's turned into Graph's names by `mailcraft_ews::oof`). Answers what `account.automaticReplies` calls "known""#),
     ]
-}
-
-/// What is known of an account's automatic replies, as its server last said.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Known {
-    pub status: AutoReplyStatus,
-    /// From and up to, for replies sent between a start and an end; `None` when the server named
-    /// none, or one that isn't a time.
-    pub start: Option<Timestamp>,
-    pub end: Option<Timestamp>,
-    /// The replies inside the organisation and outside it, as plain text.
-    pub internal: String,
-    pub external: String,
-    pub audience: ExternalAudience,
 }
 
 impl Known {

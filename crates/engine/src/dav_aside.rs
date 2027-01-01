@@ -9,48 +9,9 @@
 //! an earlier one was on its way is taken for sent, and without the other, a change that waits has
 //! no document left to go up in.
 
-use std::collections::{HashMap, HashSet};
-
-use mailcraft_model::{Event, Id};
-
 use crate::Session;
-
-/// What the command under way put aside of the calendar and contacts servers, and what it is to
-/// let go of ([`Session::dav_aside`]). Each command has its own; one run inside another hands it on
-/// when it has gone through, as the outer one may still fail.
-#[derive(Default)]
-pub(crate) struct Aside {
-    /// As it was before the command first forgot any of it.
-    remembered: Option<Box<Remembered>>,
-    let_go: Vec<LetGo>,
-}
-
-/// Documents kept beside the mailbox that a command is done with.
-pub(crate) enum LetGo {
-    /// Everything kept for the account beside the mailbox file at this place
-    /// ([`crate::dav_raw::drop_all`]).
-    #[cfg(not(target_arch = "wasm32"))]
-    All(std::path::PathBuf, Id),
-    /// The account's documents that no event names any more.
-    Events(Id),
-    /// The account's cards that no contact names any more.
-    Cards(Id),
-}
-
-/// What the session remembers of the calendar and contacts servers: see its fields of these names
-/// (`dav_…`).
-struct Remembered {
-    listed: HashMap<Id, i64>,
-    asked: HashMap<Id, (i64, usize)>,
-    seen: HashMap<Id, HashMap<String, crate::cmd::dav_sync::Seen>>,
-    contacts: crate::cmd::dav_contacts::Memory,
-    wanted: HashMap<(Id, String), u8>,
-    generation: HashMap<Id, u64>,
-    sent: HashMap<Id, Event>,
-    again: HashSet<Id>,
-    own_asked: HashMap<Id, i64>,
-    asked_from: HashMap<Id, HashMap<String, (String, String)>>,
-}
+use crate::state::pim::Remembered;
+pub(crate) use crate::state::pim::{Aside, LetGo};
 
 impl Session {
     /// Called before anything the session remembers of a calendar or contacts server is forgotten:

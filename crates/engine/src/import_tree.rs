@@ -10,7 +10,7 @@
 //! over a cap is left and said. The engine reads a directory only where there is a file system
 //! (`path`); the browser build and agents hand the files over as `entries`.
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 
 use mailcraft_model::{FolderKind, Id, Mailbox, Message};
 use serde_json::{Value, json};
@@ -18,6 +18,8 @@ use serde_json::{Value, json};
 use crate::cmd::imported_dupes::Twins;
 use crate::cmd::{base64_decode, fail};
 use crate::spill::{Batch, Spill};
+use crate::state::import_tree::InPart;
+pub use crate::state::import_tree::{Parsed, ParsedFile, Progress};
 use crate::{CmdError, Session, p};
 
 /// Deepest a tree is walked (directories below the chosen one).
@@ -46,20 +48,6 @@ const NOT_LOOKED_AT: &str = "not looked at, nor what comes after it: more files 
 /// Longest a folder's name is kept, in characters.
 const MAX_FOLDER_NAME: usize = 120;
 
-/// How far a scan or an import has come, and whether its owner has had enough. Shared between the
-/// thread that does the work and the window that shows it: counts only go up, and `cancel` is
-/// looked at between files and between messages.
-#[derive(Default)]
-pub struct Progress {
-    /// Folders looked into.
-    pub folders: AtomicUsize,
-    /// Mailbox files found.
-    pub files: AtomicUsize,
-    /// Messages found so far.
-    pub messages: AtomicUsize,
-    cancelled: AtomicBool,
-}
-
 impl Progress {
     /// Ask the work to stop; it ends with an error and changes nothing.
     pub fn cancel(&self) {
@@ -78,17 +66,6 @@ impl Progress {
     fn check(&self) -> Result<(), CmdError> {
         if self.is_cancelled() { Err(fail("cancelled")) } else { Ok(()) }
     }
-}
-
-/// A mailbox file read and parsed, off the window's thread, waiting to be put into the mailbox.
-pub struct ParsedFile {
-    dirs: Vec<String>,
-    name: String,
-    /// Its messages. Past [`HELD`] bytes of them their content is on disk (or, for a preview, let
-    /// go of), and these hold their headers.
-    messages: Vec<std::sync::Arc<Message>>,
-    /// What each of them needs the bytes it came as for.
-    sealed: Vec<crate::io::Sealed>,
 }
 
 /// What the mailbox allows a tree import: where content may go, and how many messages may come in.
@@ -124,35 +101,6 @@ impl Room {
         let keep_at = None;
         Ok(Room { keep_at, messages: MAX_TREE_MESSAGES, items })
     }
-}
-
-/// A whole tree read and parsed: what [`load_path`] and [`load_entries`] hand to the window, and
-/// [`finish`] puts into the mailbox in one go.
-pub struct Parsed {
-    top: String,
-    files: Vec<ParsedFile>,
-    skipped: Vec<(String, &'static str)>,
-    notes: Vec<String>,
-    stopped: bool,
-    count_only: bool,
-    /// The mailbox file the messages' content was written beside, if it was.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    keep_at: Option<std::path::PathBuf>,
-    /// (After the messages, which name it: let go of last.)
-    #[cfg(not(target_arch = "wasm32"))]
-    written: Option<crate::store::Written>,
-    in_part: Vec<InPart>,
-}
-
-/// A file that came in, but not all of it.
-struct InPart {
-    path: String,
-    /// Messages that came in ([`finish`] counts them), when there were more than are read.
-    stopped_after: Option<usize>,
-    /// Messages larger than one may be.
-    too_large: usize,
-    /// Encrypted messages there was no room for.
-    no_room: usize,
 }
 
 /// Where a file's bytes are.
@@ -490,7 +438,7 @@ fn child(mb: &mut Mailbox, account: Id, parent: Option<Id>, name: &str, made: &m
 #[derive(Default)]
 struct FileRead {
     messages: Vec<std::sync::Arc<Message>>,
-    sealed: Vec<crate::io::Sealed>,
+    sealed: Vec<crate::cmd::import::Sealed>,
     /// More messages than `limit` (or than the headers may hold): the rest were not read.
     more: bool,
     /// Messages over what one may be, left out.
@@ -525,7 +473,7 @@ fn stream(input: impl std::io::BufRead, limit: usize, spill: &mut Spill, progres
             break;
         }
         progress.messages.fetch_add(1, Ordering::Relaxed);
-        let (m, sealed) = crate::io::read_message(&bytes);
+        let (m, sealed) = crate::cmd::import::read_message(&bytes);
         out.messages.push(std::sync::Arc::new(m));
         out.sealed.push(sealed);
         spill.added(&mut out.messages, &mut batch, bytes.len() as u64)?;
@@ -796,7 +744,7 @@ pub fn finish(s: &mut Session, parsed: Parsed, dry: bool) -> Result<Value, CmdEr
                 dups += 1;
                 continue;
             }
-            if !crate::io::has_room(mb, &mut m, sealed, &mut unchecked) {
+            if !crate::cmd::import::has_room(mb, &mut m, sealed, &mut unchecked) {
                 no_room += 1;
                 continue;
             }

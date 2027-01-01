@@ -25,6 +25,7 @@ use mailcraft_model::{FolderKind, Id, Mailbox, Queued};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
+pub use crate::session::{UNREADABLE_COPY_HELD, UNREADABLE_HELD};
 use crate::{CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -152,14 +153,6 @@ pub fn date_undated(mb: &mut Mailbox, account: Id, now: i64) -> bool {
     }
     !undated.is_empty()
 }
-
-/// What a message of an Outbox is held with while its text, a file, or the bytes it is kept as
-/// can't be read here.
-pub const UNREADABLE_HELD: &str = "Its text or an attachment can't be read on this computer, so it isn't sent. It goes once it can be read again";
-
-/// What such a message is held with in a copy of the mailbox ([`Session::loaded_for_copy`]), where
-/// nothing brings the rest of it back.
-pub const UNREADABLE_COPY_HELD: &str = "Its text or an attachment couldn't be read when this copy of the mailbox was made, so it isn't sent";
 
 /// A run of `account` begins: hold what of its Outbox is never sent as it is, with why
 /// ([`hold_kept_encrypted`], [`hold_unreadable`]). What to tell the owner, when something is newly held.

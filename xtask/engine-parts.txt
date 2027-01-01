@@ -1,0 +1,165 @@
+# The parts the engine's files fall into (cargo xtask engine-parts; docs/architecture.md says what each
+# part is for), from the lowest up: a part's name, the parts it stands on, then its files below
+# crates/engine/src. A new file goes beside what it is about. A file below another
+# (cmd/calendar/share.rs) goes with that one and isn't named, and tests aren't either.
+
+base:
+  arrivals.rs
+  attext.rs
+  cmd/check_again.rs
+  cmd/mod.rs
+  columns.rs
+  composing.rs
+  conversations.rs
+  counts.rs
+  date_format.rs
+  dav_raw.rs
+  gmail.rs
+  io.rs
+  keys.rs
+  lib.rs
+  list.rs
+  mailbox_lock.rs
+  mark.rs
+  opening.rs
+  origins.rs
+  rules_due.rs
+  session.rs
+  state.rs
+  store.rs
+  store_before.rs
+  store_convert.rs
+  store_export.rs
+  store_index.rs
+  store_pack.rs
+  store_seal.rs
+  store_stream.rs
+  test_support.rs
+  undo.rs
+  unified.rs
+  unpushed_cache.rs
+  words.rs
+
+pim: base
+  cmd/calendar.rs
+  cmd/calendar_extra.rs
+  cmd/calendar_opened.rs
+  cmd/calendar_reminders.rs
+  cmd/calendar_settings.rs
+  cmd/calendar_subscribed.rs
+  cmd/categories_remote.rs
+  cmd/category.rs
+  cmd/contacts_move.rs
+  cmd/contacts_remote.rs
+  cmd/dav_account.rs
+  cmd/dav_answers.rs
+  cmd/dav_contacts.rs
+  cmd/dav_contacts_up.rs
+  cmd/dav_sync.rs
+  cmd/line_marks.rs
+  cmd/notes.rs
+  cmd/organisation.rs
+  cmd/people.rs
+  cmd/people_merge.rs
+  cmd/remote.rs
+  cmd/repeats.rs
+  cmd/tasks.rs
+  cmd/tasks_remote.rs
+  cmd/todo.rs
+  cmd/zones.rs
+  dav_aside.rs
+  dav_cards.rs
+
+mail: base pim
+  cmd/attach_item.rs
+  cmd/attached.rs
+  cmd/compose.rs
+  cmd/encrypting.rs
+  cmd/folder.rs
+  cmd/followup.rs
+  cmd/format.rs
+  cmd/item_from_message.rs
+  cmd/junk.rs
+  cmd/keys.rs
+  cmd/mail.rs
+  cmd/mail_source.rs
+  cmd/pasted_pictures.rs
+  cmd/picture.rs
+  cmd/quote_edit.rs
+  cmd/react.rs
+  cmd/rules.rs
+  cmd/rules_remote.rs
+  cmd/save_all.rs
+  cmd/save_picture.rs
+  cmd/send_later.rs
+  cmd/senders.rs
+  cmd/signature.rs
+  cmd/signing.rs
+  cmd/snooze.rs
+  cmd/undeliverable.rs
+  cmd/unsubscribe.rs
+  cmd/view.rs
+  cmd/writing_tools.rs
+  decrypt.rs
+  digital_signature.rs
+  picture_fit.rs
+  private_keys.rs
+  send_warnings.rs
+  sender_warnings.rs
+  shared.rs
+  spelling.rs
+
+servers: base pim mail
+  cmd/account.rs
+  cmd/auto_replies.rs
+  cmd/device_limits.rs
+  cmd/ews_directory.rs
+  cmd/ews_down.rs
+  cmd/ews_mail.rs
+  cmd/ews_signature.rs
+  cmd/ews_up.rs
+  cmd/gmail_move.rs
+  cmd/gone_folders.rs
+  cmd/graph_down.rs
+  cmd/graph_drafts.rs
+  cmd/graph_mail.rs
+  cmd/graph_place.rs
+  cmd/graph_send.rs
+  cmd/graph_switch.rs
+  cmd/graph_up.rs
+  cmd/imap_again.rs
+  cmd/imap_fetch.rs
+  cmd/jmap_down.rs
+  cmd/jmap_mail.rs
+  cmd/jmap_up.rs
+  cmd/offline.rs
+  cmd/search_server.rs
+  cmd/send_receive.rs
+  cmd/shared.rs
+  cmd/sync_progress.rs
+  cmd/thread_ids.rs
+  cmd/unmarked_drafts.rs
+  cmd/zimbra_down.rs
+  cmd/zimbra_mail.rs
+
+import: base pim
+  cmd/import.rs
+  cmd/imported_dupes.rs
+  cmd/print.rs
+  import_mbox.rs
+  import_pst.rs
+  import_tree.rs
+  print.rs
+  print_views.rs
+  spill.rs
+  system_fonts.rs
+
+top: base pim mail servers import
+  agent.rs
+  catalog.rs
+  cmd/edit.rs
+  cmd/file.rs
+  cmd/help.rs
+  cmd/registry.rs
+  sample.rs
+  sync_driver.rs

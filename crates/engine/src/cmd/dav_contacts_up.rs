@@ -57,6 +57,7 @@ use super::dav_contacts::{download_of, person_of, unsent_lines};
 use super::dav_sync::{Took, within};
 use super::fail;
 use crate::dav_cards::{self, Cards};
+pub use crate::state::pim::OldCards;
 use crate::{CmdError, Session};
 
 /// Most bytes of cards one job sends.
@@ -65,16 +66,6 @@ const MAX_SENT: usize = 16 << 20;
 /// for one that is made again (an Undo).
 const MAX_OLD: usize = 2_000;
 const MAX_OLD_BYTES: usize = 16 << 20;
-
-/// The cards of contacts that went from the server, by the contact's id here, so that one made
-/// again is made from its own card.
-// lean: for the session only, as Undo is; after a restart one that went meanwhile is made again
-// from what is shown here of it (no photo), and that is said. Keep them beside the mailbox if it shows.
-#[derive(Clone, Debug, Default)]
-pub struct OldCards {
-    cards: HashMap<Id, String>,
-    bytes: usize,
-}
 
 impl OldCards {
     fn keep(&mut self, contact: Id, raw: String) {

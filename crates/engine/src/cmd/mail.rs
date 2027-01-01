@@ -8,6 +8,7 @@ use std::sync::Arc;
 use mailcraft_model::{FlagStatus, FolderKind, Id, Queued, ThreadKey};
 use serde_json::{Value, json};
 
+pub(crate) use super::check_again;
 use super::{bad, deliver, done, fail, mac_or, message_json, needs_message, select_after_removal, targets, targets_whole};
 use crate::list::{Row, listed, position, position_of};
 use crate::{AfterRemoval, CmdResult, CommandSpec, Session, p};
@@ -1320,8 +1321,6 @@ pub mod attached;
 #[cfg(test)]
 #[path = "attached_tests.rs"]
 pub(crate) mod attached_tests;
-#[path = "check_again.rs"]
-pub mod check_again;
 #[cfg(test)]
 #[path = "check_again_tests.rs"]
 mod check_again_tests;

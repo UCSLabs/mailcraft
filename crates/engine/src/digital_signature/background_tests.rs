@@ -8,8 +8,8 @@ use mailcraft_model::digital_signature::{Verdict, Why};
 use mailcraft_model::{Id, Mailbox};
 use serde_json::json;
 
-use super::background::CHECK_AT_ONCE;
 use crate::Session;
+use crate::session::CHECK_AT_ONCE;
 
 const CA: &[u8] = include_bytes!("../../../smime/testdata/ca.rsa.der");
 const DETACHED: &[u8] = include_bytes!("../../../smime/testdata/detached.eml");
