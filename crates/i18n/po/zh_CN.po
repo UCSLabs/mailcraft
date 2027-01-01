@@ -22367,7 +22367,7 @@ msgid "The calendar couldn't be taken in: {error}"
 msgstr "日历无法读取：{error}"
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The calendar is being updated already."
 msgstr "日历已经在更新中。"
@@ -25280,7 +25280,7 @@ msgid "This account's Favorites come from Outlook and are changed there (File �
 msgstr "此账户的收藏夹来自 Outlook，并在 Outlook 中更改（也可以在文件 › 选项中选择显示保存在 MailCraft 中的收藏夹）"
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "暂时无法读取此账户的日历：“发送/接收”会先登录该账户。"
@@ -25412,7 +25412,7 @@ msgid "This build can't open Microsoft's approval page. Copy the message for an 
 msgstr "此版本无法打开 Microsoft 的审批页面。请改为复制消息并发送给管理员。"
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs
 #, fuzzy
 msgid "This build can't reach the account's calendar."
 msgstr "此版本无法访问账户的日历。"

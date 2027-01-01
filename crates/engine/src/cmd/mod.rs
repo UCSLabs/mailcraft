@@ -151,7 +151,7 @@ mod full_count_tests;
 pub mod gmail_move;
 #[cfg(test)]
 mod gmail_move_tests;
-mod gone_folders;
+pub(crate) mod gone_folders;
 #[cfg(test)]
 mod gone_folders_tests;
 pub mod graph_down;
@@ -329,6 +329,8 @@ mod tasks_remote_tests;
 mod tasks_repeat_tests;
 #[cfg(test)]
 mod tasks_tests;
+#[cfg(test)]
+mod text_after_file_tests;
 mod thread_ids;
 pub mod todo;
 #[cfg(test)]
@@ -336,6 +338,8 @@ mod todo_tests;
 mod undeliverable;
 #[cfg(test)]
 mod undeliverable_tests;
+#[cfg(test)]
+mod undo_outbox_tests;
 mod unmarked_drafts;
 #[cfg(test)]
 mod unmarked_drafts_tests;

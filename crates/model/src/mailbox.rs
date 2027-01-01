@@ -4573,12 +4573,13 @@ impl Mailbox {
     pub fn conversation(&self, id: Id) -> Vec<Id> {
         let Some(m) = self.message(id) else { return Vec::new() };
         let threads = ThreadIndex::build(self.messages.values().map(|x| x.as_ref()).filter(|x| x.account == m.account));
-        self.conversation_in(&threads, id)
+        self.conversation_in(&threads, id, &|_| None)
     }
 
     /// [`Mailbox::conversation`] of `id` by `threads`, built of (at least) the messages of its
-    /// account, for a caller that keeps one rather than walk every message each time.
-    pub fn conversation_in(&self, threads: &ThreadIndex, id: Id) -> Vec<Id> {
+    /// account, for a caller that keeps one rather than walk every message each time. `digest` is
+    /// that of [`crate::second_copies`].
+    pub fn conversation_in(&self, threads: &ThreadIndex, id: Id, digest: &dyn Fn(crate::CopyPart<'_>) -> Option<[u8; 32]>) -> Vec<Id> {
         let Some(m) = self.message(id) else { return Vec::new() };
         let skips = self.conversation_skips(m.account, m.folder);
         let mut v: Vec<&Message> = threads
@@ -4587,8 +4588,16 @@ impl Mailbox {
             .filter_map(|x| self.message(x))
             .filter(|x| x.account == m.account && !skips.contains(&x.folder))
             .collect();
+        // (Sent to oneself, it is there twice: the one read, or of the folder it is read in.)
+        let twice = crate::second_copies(&self.sent_folders(), &v, |x| x.id == id || x.folder == m.folder, digest);
+        v.retain(|x| !twice.contains(&x.id));
         v.sort_by_key(|x| (x.date, x.id));
         v.into_iter().map(|x| x.id).collect()
+    }
+
+    /// Every account's Sent Items, for [`second_copies`].
+    pub fn sent_folders(&self) -> HashSet<Id> {
+        self.folders.iter().filter(|f| f.kind == FolderKind::Sent).map(|f| f.id).collect()
     }
 
     /// The folders of `account` a conversation read in `folder` leaves out: its Deleted Items and

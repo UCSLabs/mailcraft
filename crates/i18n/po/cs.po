@@ -22444,7 +22444,7 @@ msgid "The calendar couldn't be taken in: {error}"
 msgstr "Kalendář nešlo převzít: {error}"
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The calendar is being updated already."
 msgstr "Kalendář se už aktualizuje."
@@ -25387,7 +25387,7 @@ msgid "This account's Favorites come from Outlook and are changed there (File �
 msgstr "Oblíbené tohoto účtu pocházejí z Outlooku a mění se tam (Soubor › Možnosti může místo nich zobrazit ty uložené v MailCraftu)"
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Kalendáře tohoto účtu se zatím nelze ptát: Odeslat/přijmout ho nejprve přihlásí."
@@ -25519,7 +25519,7 @@ msgid "This build can't open Microsoft's approval page. Copy the message for an 
 msgstr "Toto sestavení nemůže otevřít stránku Microsoftu pro schválení. Místo toho zkopírujte zprávu pro správce."
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs
 #, fuzzy
 msgid "This build can't reach the account's calendar."
 msgstr "Toto sestavení se nedostane ke kalendáři účtu."

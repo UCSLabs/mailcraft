@@ -247,7 +247,8 @@ fn a_message_with_html_of_its_own_keeps_it() {
     // After the stream, where it isn't known yet as the stream is opened.
     let m = m.replace("\r\n--b--\r\n", "\r\n--b\r\nContent-Type: text/html\r\n\r\n<p>Its own</p>\r\n--b--\r\n");
     let m = parse(m.as_bytes());
-    assert_eq!(m.body.html.as_deref().unwrap().trim(), "<p>Its own</p>");
+    let html = m.body.html.as_deref().unwrap();
+    assert!(html.contains("<p>Its own</p>") && !html.contains("Ada"), "{html}");
     assert!(m.attachments.iter().all(|a| a.content_id.is_empty()));
     assert!(!m.attachments[2].inline, "its formatted text isn't shown: the stream stays listed");
 }

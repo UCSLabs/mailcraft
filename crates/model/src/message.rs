@@ -344,6 +344,11 @@ pub struct Message {
     pub folder: Id,
     /// `Message-ID` without angle brackets.
     pub message_id: String,
+    /// The `Message-ID` it was sent with from here, when its account's server files its copy under
+    /// another (#2864): the one the people it went to have, which their replies and a delivery
+    /// report name. Empty otherwise.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sent_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub in_reply_to: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
