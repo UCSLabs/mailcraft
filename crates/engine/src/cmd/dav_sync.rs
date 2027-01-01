@@ -1144,6 +1144,15 @@ fn in_another(mailbox: &mailcraft_model::Mailbox, e: &Event, account: Id) -> boo
             .any(|c| c.id == e.calendar && c.origin.account == e.origin.account && (c.origin.account != 0 || !c.is_subscribed()))
 }
 
+/// Another calendar, including a same-account public mirror outside the collections being removed.
+fn in_another_collection(mailbox: &mailcraft_model::Mailbox, e: &Event, account: Id, homes: &[String]) -> bool {
+    in_another(mailbox, e, account)
+        || (e.origin.account == account
+            && e.origin.is_remote()
+            && !e.origin.id.is_empty()
+            && !homes.iter().any(|home| within(home, resource_of(&e.origin.id))))
+}
+
 /// Take `events`, made here and on no server, out of a calendar whose number a copy of a calendar on
 /// the web has too: its next read would take them along (CodeRabbit on #3184).
 fn off_subscriptions(mailbox: &mut mailcraft_model::Mailbox, events: &[Id]) {
@@ -1243,7 +1252,7 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
     // A calendar with something of the owner's left in it becomes the mailbox's own. And one
     // calendar of the mailbox's own always stays, for new events to go in (as `calendar.remove`
     // keeps one): a subscribed copy of a calendar on the web is not one.
-    let here = |e: &&std::sync::Arc<Event>| followed_set.contains(&e.calendar) && !in_another(&s.mailbox, e, account);
+    let here = |e: &&std::sync::Arc<Event>| followed_set.contains(&e.calendar) && !in_another_collection(&s.mailbox, e, account, collections);
     let in_use: HashSet<Id> = s.mailbox.events.values().filter(here).map(|e| e.calendar).collect();
     let mut stays: Vec<Id> = followed.iter().copied().filter(|id| in_use.contains(id)).collect();
     let own_elsewhere = s.mailbox.calendars.iter().any(|c| {
@@ -2167,7 +2176,8 @@ fn take_listing(
             let unsent = |e: &&std::sync::Arc<Event>| ids.contains(&e.calendar) && e.origin.account == account && e.origin.id.is_empty();
             let unsent: Vec<Id> = s.mailbox.events.values().filter(unsent).map(|e| e.id).collect();
             off_subscriptions(&mut s.mailbox, &unsent);
-            let here = |e: &&std::sync::Arc<Event>| ids.contains(&e.calendar) && !in_another(&s.mailbox, e, account);
+            let homes = std::slice::from_ref(&href);
+            let here = |e: &&std::sync::Arc<Event>| ids.contains(&e.calendar) && !in_another_collection(&s.mailbox, e, account, homes);
             let in_use: HashSet<Id> = s.mailbox.events.values().filter(here).map(|e| e.calendar).collect();
             let the_one = |c: &mailcraft_model::Calendar| c.origin.account == account && c.origin.id == href;
             for c in s.mailbox.calendars.iter_mut().filter(|c| in_use.contains(&c.id) && the_one(c)) {
@@ -2335,7 +2345,11 @@ fn take_read(
     let mut of_resource: HashMap<String, Vec<String>> = HashMap::new();
     // (Only what the server gave: an event without an address is the mailbox's own, and no
     // listing of the server's can say it is gone.)
-    for event in s.mailbox.events.values().filter(|e| e.calendar == calendar && e.origin.account == account && !e.origin.id.is_empty()) {
+    for event in
+        s.mailbox.events.values().filter(|e| {
+            e.calendar == calendar && e.origin.account == account && !e.origin.id.is_empty() && within(collection, resource_of(&e.origin.id))
+        })
+    {
         here.insert(event.origin.id.clone(), event.id);
         of_resource.entry(resource_of(&event.origin.id).to_string()).or_default().push(event.origin.id.clone());
     }

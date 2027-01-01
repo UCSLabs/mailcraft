@@ -4551,11 +4551,25 @@ fn dav_removal_preserves_a_public_mirror_event_with_the_same_account_and_number(
         }
         assert!(s.mailbox.event(public_event).is_some(), "complete_listing={complete_listing}: the public event was removed");
         assert!(s.mailbox.event(dav_event).is_none(), "complete_listing={complete_listing}: the DAV event stayed");
-        assert!(
-            s.mailbox.calendars.iter().any(|c| c.id == cal && c.group == mailcraft_model::PUBLIC_GROUP),
-            "complete_listing={complete_listing}: the selected public mirror was removed"
-        );
+        let rows: Vec<_> = s.mailbox.calendars.iter().filter(|c| c.id == cal).collect();
+        assert_eq!(rows.len(), 1, "complete_listing={complete_listing}: rows under the shared number: {rows:?}");
+        assert!(rows[0].group == mailcraft_model::PUBLIC_GROUP, "complete_listing={complete_listing}: the DAV row became local");
+        assert_eq!(rows[0].origin.id.as_str(), "pf-h", "complete_listing={complete_listing}: the wrong row remains");
     }
+}
+
+#[test]
+fn a_complete_dav_read_preserves_a_public_mirror_event_with_the_same_account_and_number() {
+    let (mut s, id) = session();
+    apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &event("a", 2, "A"))], true, true, "")]);
+    let cal = s.mailbox.calendars.iter().find(|c| c.origin.id == COLLECTION).unwrap().id;
+    let dav_event = s.mailbox.events.values().find(|e| e.title == "A").unwrap().id;
+    s.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    let public_event = same_account_mirror_under(&mut s, cal, id);
+    let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"2\"", &event("a", 2, "A"))], true, true, "t2")]);
+    assert_eq!(said["removed"], 0, "the complete read treated the mirror as a gone DAV resource");
+    assert!(s.mailbox.event(public_event).is_some(), "the public event was removed");
+    assert!(s.mailbox.event(dav_event).is_some(), "the DAV event was not read again");
 }
 
 /// The mirror's appointment is judged by the mirror's own read-only row, never by the server's, so

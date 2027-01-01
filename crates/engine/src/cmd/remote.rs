@@ -1444,8 +1444,11 @@ pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), 
     }
     // A series goes with what was kept of its occurrences: the server deletes them with it.
     if before.recurrence.is_some() {
-        let of_series = |origin: &Origin| origin.account == account && origin.series == before.origin.id;
-        let loose: Vec<Id> = mailbox.events.values().filter(|event| of_series(&event.origin)).map(|event| event.id).collect();
+        // A mirror sharing a local number makes the occurrence ambiguous; leave it to its own read.
+        let of_series = |event: &&std::sync::Arc<Event>| {
+            event.origin.account == account && event.origin.series == before.origin.id && !super::public_folders::is_mirror(mailbox, event.calendar)
+        };
+        let loose: Vec<Id> = mailbox.events.values().filter(of_series).map(|event| event.id).collect();
         for id in loose {
             let _ = mailbox.remove_event(id);
         }

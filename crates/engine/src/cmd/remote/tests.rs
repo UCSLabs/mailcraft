@@ -3150,6 +3150,50 @@ fn a_public_folders_meeting_under_a_local_calendars_number_is_not_moved_to_the_a
 }
 
 #[test]
+fn deleting_an_ordinary_series_preserves_public_mirror_occurrences() {
+    for shared in [false, true] {
+        let (mut s, account, _, _, ordinary) = served();
+        s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+        let mirror = if shared { ordinary } else { s.mailbox.alloc_id() };
+        s.mailbox.calendars.push(mailcraft_model::Calendar {
+            id: mirror,
+            name: "Team".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: mailcraft_model::Rights::Read,
+            origin: Origin { account, id: "pf-h".into(), ..Default::default() },
+            ..Default::default()
+        });
+        let add = |s: &mut Session, calendar: Id, id: &str, series: &str, repeats: bool| {
+            s.mailbox
+                .add_event(Event {
+                    calendar,
+                    title: id.into(),
+                    recurrence: if repeats { Some(Recurrence::every(Freq::Daily)) } else { None },
+                    origin: Origin { account, id: id.into(), series: series.into(), ..Default::default() },
+                    ..Default::default()
+                })
+                .unwrap()
+        };
+        let master = add(&mut s, ordinary, "s-1", "", true);
+        let loose = add(&mut s, ordinary, "ordinary-day", "s-1", false);
+        let mirrored = add(&mut s, mirror, "pf-day", "s-1", false);
+        let before = s.mailbox.event(master).unwrap().clone();
+        s.mailbox.remove_event(master).unwrap();
+        super::note_deleted(&mut s.mailbox, &before).unwrap();
+        assert!(s.mailbox.event(mirrored).is_some(), "shared={shared}: the public occurrence was removed");
+        if shared {
+            assert!(s.mailbox.event(loose).is_some(), "shared={shared}: an ambiguous ordinary occurrence was removed");
+        } else {
+            assert!(s.mailbox.event(loose).is_none(), "shared={shared}: the ordinary occurrence stayed");
+        }
+        assert!(
+            s.mailbox.event_changes.iter().any(|c| c.kind == EventChangeKind::Delete && c.remote == "s-1"),
+            "shared={shared}: the ordinary series deletion was not noted"
+        );
+    }
+}
+
+#[test]
 fn what_is_only_on_this_computer_says_so_and_can_be_moved_to_the_account() {
     // The sample's own events, beside a server calendar that has two.
     let (mut s, account, first, _, server) = served();
