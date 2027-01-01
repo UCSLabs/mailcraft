@@ -96,7 +96,14 @@ pub fn is_joiner(c: char) -> bool {
 /// only with some characters: the vowel and the last part of a Korean syllable (U+1161, U+11A8),
 /// the second half of a flag. So this doesn't say where a text may be cut.
 pub fn extends_a_letter(c: char) -> bool {
-    !c.is_ascii() && !c.is_control() && ['a', c].iter().collect::<String>().graphemes(true).count() == 1
+    if c.is_ascii() || c.is_control() {
+        return false;
+    }
+    // (Asked of every such character of a message: nothing is allocated for it.)
+    let mut pair = [b'a', 0, 0, 0, 0];
+    let [_, room @ ..] = &mut pair;
+    let len = 1 + c.encode_utf8(room).len();
+    pair.get(..len).and_then(|p| std::str::from_utf8(p).ok()).is_some_and(|p| p.graphemes(true).nth(1).is_none())
 }
 
 /// A name as it is kept: one line (a line break, a tab or any other white space parts words, and

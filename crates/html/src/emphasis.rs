@@ -3,11 +3,14 @@
 //! `*bold*` and `_italic_` in a message of plain text, as people write them and as mail programs
 //! write a formatted text that they send without its formatting.
 
+use std::ops::ControlFlow;
+
 use mailcraft_names::extends_a_letter;
 
 use crate::{Block, Span, text_blocks};
 
-/// The longest text one pair of marks is read around, in characters: a heading or a sentence, not a page.
+/// The most characters from one mark of a pair to the other, the first mark counted: a heading or a
+/// sentence, not a page.
 const MAX_MARKED: usize = 400;
 /// The most pairs read in a message. A paragraph that would bring more stays as it is written.
 const MAX_PAIRS: usize = 5_000;
@@ -23,6 +26,9 @@ const MAX_PIECES: usize = 30_000;
 /// `2 * 3`, `*.txt`, `snake_case`, `_a_.txt`, `**`, `___` and `*_*_` stay as they are, and so does a web address.
 pub fn mail_text_blocks(text: &str) -> Vec<Block> {
     let mut blocks = text_blocks(text);
+    if !text.contains(is_mark) {
+        return blocks;
+    }
     let pieces = blocks.iter().fold(blocks.len(), |n, block| n.saturating_add(block.spans.len()));
     // (A pair makes two pieces more: what it stands around, and what follows.)
     let mut left = (MAX_PIECES.saturating_sub(pieces) / 2).min(MAX_PAIRS);
@@ -127,8 +133,8 @@ fn emphasised(spans: &[Span], left: &mut usize) -> Option<Vec<Span>> {
     // (Bold and italic: the mark still waiting for the next of its kind.)
     let mut open: [Option<Mark>; 2] = [None, None];
     let mut edges: Vec<(Mark, bool)> = Vec::new();
-    for mark in marks(spans) {
-        let Some(waiting) = open.get_mut(usize::from(mark.star)) else { continue };
+    let read = marks(spans, |mark| {
+        let Some(waiting) = open.get_mut(usize::from(mark.star)) else { return ControlFlow::Continue(()) };
         match waiting.take() {
             Some(first) if mark.closes && mark.words > first.words && mark.letters - first.letters <= MAX_MARKED => {
                 edges.push((first, true));
@@ -136,12 +142,14 @@ fn emphasised(spans: &[Span], left: &mut usize) -> Option<Vec<Span>> {
             }
             _ => *waiting = mark.opens.then_some(mark),
         }
-    }
+        // (One pair too many is enough to know: a hostile paragraph may have a million.)
+        if edges.len() / 2 > *left { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+    });
     let pairs = edges.len() / 2;
-    if pairs == 0 || pairs > *left {
+    if pairs == 0 || read.is_break() {
         return None;
     }
-    *left -= pairs;
+    *left = left.saturating_sub(pairs);
     edges.sort_by_key(|(mark, _)| mark.offset);
     let mut edges = edges.into_iter().peekable();
     let (mut bold, mut italic) = (false, false);
@@ -169,9 +177,12 @@ fn emphasised(spans: &[Span], left: &mut usize) -> Option<Vec<Span>> {
     Some(out)
 }
 
-/// The marks of a paragraph, in order. One inside a link is a letter of the address.
-fn marks(spans: &[Span]) -> Vec<Mark> {
-    let mut found = Vec::new();
+/// Tells `found` the marks of a paragraph, in order, until it has enough. One inside a link is a
+/// letter of the address.
+fn marks(spans: &[Span], mut found: impl FnMut(Mark) -> ControlFlow<()>) -> ControlFlow<()> {
+    if !spans.iter().any(|s| s.link.is_none() && s.text.contains(is_mark)) {
+        return ControlFlow::Continue(());
+    }
     let (mut before, mut in_word): (Option<char>, bool) = (None, false);
     let (mut offset, mut letters, mut words) = (0, 0, 0);
     let mut tokens = tokens(spans).into_iter().peekable();
@@ -195,7 +206,7 @@ fn marks(spans: &[Span]) -> Vec<Mark> {
                 }
                 let next = spans.get(n + 1).and_then(|s| s.text.chars().next());
                 let after = span.text.get(at + 1..).and_then(|rest| rest.chars().next()).or(next);
-                found.push(Mark {
+                found(Mark {
                     span: n,
                     at,
                     offset: here,
@@ -206,7 +217,7 @@ fn marks(spans: &[Span]) -> Vec<Mark> {
                     closes: before.is_some_and(|b| b != c && !b.is_whitespace())
                         && after.is_none_or(|a| a != c && !continues_a_word(a) && !opens_a_word(a))
                         && !token.is_some_and(|t| t.dot.is_some_and(|dot| dot > here)),
-                });
+                })?;
             } else if !c.is_whitespace() {
                 words += 1;
             }
@@ -215,7 +226,7 @@ fn marks(spans: &[Span]) -> Vec<Mark> {
         }
         offset += span.text.len();
     }
-    found
+    ControlFlow::Continue(())
 }
 
 /// Signs that stand at a word's end, or inside a path or a sum, and not in front of a word.

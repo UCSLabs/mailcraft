@@ -94,7 +94,7 @@ pub const MAX_SHEET_BYTES: usize = sheet::MAX_SHEET;
 /// Most rules read from one message's style sheets.
 pub const MAX_SHEET_RULES: usize = sheet::MAX_RULES;
 
-/// Longest input [`parse`], [`to_text`], [`text_blocks`], [`from_text`], [`preview`],
+/// Longest input [`parse`], [`to_text`], [`text_blocks`], [`mail_text_blocks`], [`from_text`], [`preview`],
 /// [`text_preview`], [`quotable`] and [`quotable_with_pictures`] read, in bytes; the rest is
 /// ignored. [`parse`], [`to_text`] and [`quotable_with_pictures`] don't count the pictures written
 /// into the message (`data:`) against it, and read as much more as the most those may take.
