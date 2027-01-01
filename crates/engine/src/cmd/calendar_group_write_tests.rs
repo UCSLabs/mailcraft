@@ -70,7 +70,7 @@ fn a_meeting_in_a_groups_calendar_is_never_answered() {
         start: DateTime::new(day, 9, 0, 0).unwrap(),
         end: DateTime::new(day, 10, 0, 0).unwrap(),
         organizer: Some(Address::new("Bo Marsh", "bo@example.org")),
-        attendees: vec![Attendee { address: Address::new("Ada", OWNER), optional: false, response: Response::None }],
+        attendees: vec![Attendee { address: Address::new("Ada", OWNER), optional: false, response: Response::None, ..Default::default() }],
         origin: Origin { account, id: "e-planning".into(), guest: true, ..Default::default() },
         ..Default::default()
     };

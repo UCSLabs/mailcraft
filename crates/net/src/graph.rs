@@ -89,8 +89,8 @@ use mailcraft_model::remote::{
 use mailcraft_model::remote_reminders::MAX_REMINDER_OPS;
 use mailcraft_model::sync::SharedRefusal;
 use mailcraft_model::{
-    Address, Attendee, CalendarOwner, Category, Freq, Importance, Labeled, Message, OnlineMeeting, OnlineProvider, PostalAddress, Recurrence,
-    Response, ResponseOptions, Rgb, Rights, ShowAs,
+    Address, Attendee, CalendarOwner, Category, Freq, GuestKind, Importance, Labeled, Message, OnlineMeeting, OnlineProvider, PostalAddress,
+    Recurrence, Response, ResponseOptions, Rgb, Rights, ShowAs,
 };
 use mailcraft_proto::ProtoError;
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday};
@@ -1394,7 +1394,11 @@ fn event_body(fields: &EventFields, mark: &str, zone: &str, own: bool) -> Option
             .map(|attendee| {
                 json!({
                     "emailAddress": {"address": attendee.address.email.trim(), "name": attendee.address.name.trim()},
-                    "type": if attendee.optional { "optional" } else { "required" },
+                    "type": match (attendee.kind.is_person(), attendee.optional) {
+                        (false, _) => "resource",
+                        (true, true) => "optional",
+                        (true, false) => "required",
+                    },
                 })
             })
             .collect();
@@ -2119,6 +2123,8 @@ fn event_of(entry: &Value) -> Option<RemoteEvent> {
                 address: person(attendee),
                 optional: text(attendee, "type").eq_ignore_ascii_case("optional"),
                 response: response(attendee.get("status")),
+                // (Graph has one word for a room and for anything else that is booked.)
+                kind: if text(attendee, "type").eq_ignore_ascii_case("resource") { GuestKind::Room } else { GuestKind::Person },
             })
             .collect(),
         response: response(entry.get("responseStatus")),

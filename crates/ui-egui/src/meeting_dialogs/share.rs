@@ -123,6 +123,8 @@ impl ShareCalendar {
 struct Person {
     who: String,
     optional: bool,
+    /// A room, or something else that is booked.
+    booked: bool,
     response: &'static str,
 }
 
@@ -151,6 +153,7 @@ impl Tracking {
             .map(|one| Person {
                 who: super::shown_name(&text(one, "name"), &text(one, "email")),
                 optional: one.get("optional").and_then(Value::as_bool) == Some(true),
+                booked: one.get("kind").and_then(Value::as_str).is_some_and(|kind| kind != "person"),
                 response: match one.get("response").and_then(Value::as_str) {
                     Some("accepted") => tl!("Accepted"),
                     Some("tentative") => tl!("Tentative"),
@@ -199,7 +202,11 @@ impl Tracking {
                 for person in &self.people {
                     // (Cut to size when it was read: a label that truncates has no width in a grid.)
                     ui.label(person.who.as_str());
-                    ui.label(if person.optional { tl!("Optional") } else { tl!("Required") });
+                    ui.label(match (person.booked, person.optional) {
+                        (true, _) => tl!("Booked"),
+                        (false, true) => tl!("Optional"),
+                        (false, false) => tl!("Required"),
+                    });
                     ui.label(person.response);
                     ui.end_row();
                 }

@@ -3,7 +3,7 @@
 //! A JSCalendar event and a JMAP calendar read for MailCraft (#1072): times in a zone, floating and whole
 //! days, people and their answers, reminders, and whatever a server sends read without a panic.
 
-use mailcraft_model::{Address, Response, Rgb, Rights, ShowAs};
+use mailcraft_model::{Address, GuestKind, Response, Rgb, Rights, ShowAs};
 use mailcraft_time::{Date, DateTime, Zone};
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -60,6 +60,13 @@ fn a_meeting_is_read_in_its_own_zone_with_its_people_and_their_answers() {
     assert_eq!(e.categories, vec!["Work".to_string()]);
     assert_eq!(e.modified, at(2026, 3, 1, 12, 0));
     assert!(is_in(&meeting(), "K1") && !is_in(&meeting(), "K2"));
+    // A room, and another thing that is booked (RFC 8984 section 4.4.6).
+    let mut booked = meeting();
+    booked["participants"]["p2"]["kind"] = json!("individual");
+    booked["participants"]["p3"]["kind"] = json!("location");
+    booked["participants"]["p4"] = json!({"email": "zoom@example.org", "kind": "resource", "roles": {"attendee": true}});
+    let kinds: Vec<GuestKind> = read(&booked, "E1", &reading()).unwrap().attendees.iter().map(|a| a.kind).collect();
+    assert_eq!(kinds, [GuestKind::Person, GuestKind::Room, GuestKind::Resource]);
 }
 
 /// An occurrence of an expanded series keeps when the series has it (`recurrenceId`, RFC 8984

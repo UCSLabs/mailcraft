@@ -337,6 +337,50 @@ pub struct Attendee {
     pub address: Address,
     pub optional: bool,
     pub response: Response,
+    /// A person, or what is booked for the meeting.
+    #[serde(skip_serializing_if = "GuestKind::is_person", deserialize_with = "lenient_guest_kind")]
+    pub kind: GuestKind,
+}
+
+/// What is invited to a meeting: a person, or a place that answers for itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GuestKind {
+    #[default]
+    Person,
+    Room,
+    /// A thing that is booked and isn't a room: a projector, an account for online meetings.
+    Resource,
+}
+
+impl GuestKind {
+    pub fn is_person(&self) -> bool {
+        *self == GuestKind::Person
+    }
+
+    /// As iCalendar's `CUTYPE` says it (RFC 5545 section 3.2.3); `None` for a person, which goes
+    /// without saying.
+    pub fn cutype(self) -> Option<&'static str> {
+        match self {
+            GuestKind::Person => None,
+            GuestKind::Room => Some("ROOM"),
+            GuestKind::Resource => Some("RESOURCE"),
+        }
+    }
+
+    pub fn of_cutype(said: &str) -> GuestKind {
+        match said.trim().to_ascii_uppercase().as_str() {
+            "ROOM" => GuestKind::Room,
+            "RESOURCE" => GuestKind::Resource,
+            _ => GuestKind::Person,
+        }
+    }
+}
+
+/// A kind this program doesn't know reads as a person, so that the mailbox is still read.
+fn lenient_guest_kind<'de, D: serde::Deserializer<'de>>(d: D) -> Result<GuestKind, D::Error> {
+    let said = serde_json::Value::deserialize(d)?;
+    Ok(said.as_str().map(GuestKind::of_cutype).unwrap_or_default())
 }
 
 /// What the people invited to a meeting are asked for, which its organizer decides.

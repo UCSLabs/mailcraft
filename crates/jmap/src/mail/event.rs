@@ -31,7 +31,7 @@
 //! indexed; the run cuts every string to size as soon as an event is read ([`RemoteEvent::tidy`]).
 
 use mailcraft_model::remote::{RemoteCalendar, RemoteEvent, RemoteEventKind};
-use mailcraft_model::{Address, Attendee, CalendarOwner, Response, Rgb, Rights, ShowAs};
+use mailcraft_model::{Address, Attendee, CalendarOwner, GuestKind, Response, Rgb, Rights, ShowAs};
 use mailcraft_time::{Date, DateTime, Timestamp, Zone};
 use serde_json::{Map, Value};
 
@@ -312,7 +312,13 @@ fn people(value: &Value, email: &str) -> (Option<Address>, Vec<Attendee>, Respon
         if organizer.as_ref().is_some_and(|o| same(o, &address.email)) && !role(p, "attendee") {
             continue;
         }
-        attendees.push(Attendee { address, optional: role(p, "optional"), response: answer(p) });
+        // (RFC 8984 section 4.4.6: a room is a `location`.)
+        let kind = match p.get("kind").and_then(Value::as_str).unwrap_or_default().to_ascii_lowercase().as_str() {
+            "location" => GuestKind::Room,
+            "resource" => GuestKind::Resource,
+            _ => GuestKind::Person,
+        };
+        attendees.push(Attendee { address, optional: role(p, "optional"), response: answer(p), kind });
     }
     (organizer, attendees, response)
 }

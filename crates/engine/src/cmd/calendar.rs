@@ -19,6 +19,9 @@ mod invitation_tests;
 pub(in crate::cmd) use invitation::{answered_on, answers_event, other_copies};
 pub(crate) use invitation::{merge_answered_copies, same_organizer, tidy_imported};
 mod meeting;
+mod places;
+#[cfg(test)]
+mod places_tests;
 #[cfg(test)]
 mod repeat_tests;
 mod selection;
@@ -37,6 +40,7 @@ pub fn specs() -> Vec<CommandSpec> {
     specs.extend(selection::specs());
     specs.extend(invitation::specs());
     specs.extend(meeting::specs());
+    specs.extend(places::specs());
     specs.extend(share::specs());
     specs
 }
@@ -91,7 +95,7 @@ fn own_specs() -> Vec<CommandSpec> {
     ]
 }
 
-const EVENT: &str = r#"{"title": string, "start"?: "YYYY-MM-DDTHH:MM" (default: the next half hour on the day in view), "end"?: same (default: 30 minutes), "startZone"?: zone | null, "endZone"?: zone | null (the time zones the event has of its own, by a name `calendar.timeZones` lists: `Europe/Berlin`, `Eastern Standard Time`, `UTC+05:30`; a time given together with its zone is a time by that zone's clock, a zone given alone keeps the event's time on the clock and moves it; times given without a zone, and all times in answers, are by the clock of the zone the calendar is shown in, `view.timeZone`), "allDay"?: bool, "location"?: string, "description"?: string, "attendees"?: "a@x; b@y", "optional"?: "c@z", "recurrence"?: {"freq": "daily"|"weekly"|"monthly"|"yearly", "interval"?: n, "byDay"?: ["mon",…], "nth"?: 1-5|-1, "count"?: n, "until"?: "YYYY-MM-DD", "skipShortMonths"?: bool (a month without the start's day is left out, instead of on its last day), "weekStart"?: "mon" (the day the weeks of every other week are counted from), "startCounts"?: bool (the start is an occurrence even if the rule doesn't name its day)} (these three stay as they were when they aren't given) | null, "reminder"?: minutes | null, "showAs"?: string, "categories"?: [string], "private"?: bool, "importance"?: "high"|"normal"|"low", "requestResponses"?: bool, "allowProposals"?: bool (what the people invited to a meeting are asked for; both true unless said), "online"?: bool (a Teams meeting, which the server of the calendar makes: refused for a calendar on this computer, and for an account that can't make one), "calendar"?: number (default: the calendar being worked in, calendar.setCurrent), "send"?: bool} — a meeting with people invited that goes into a calendar an account's server keeps makes that server send the invitations by mail, so it has to say which is meant: "send": true invites them, "send": false keeps the meeting in a calendar on this computer and invites nobody (the answer then says "keptHere": true); without either the command refuses"#;
+const EVENT: &str = r#"{"title": string, "start"?: "YYYY-MM-DDTHH:MM" (default: the next half hour on the day in view), "end"?: same (default: 30 minutes), "startZone"?: zone | null, "endZone"?: zone | null (the time zones the event has of its own, by a name `calendar.timeZones` lists: `Europe/Berlin`, `Eastern Standard Time`, `UTC+05:30`; a time given together with its zone is a time by that zone's clock, a zone given alone keeps the event's time on the clock and moves it; times given without a zone, and all times in answers, are by the clock of the zone the calendar is shown in, `view.timeZone`), "allDay"?: bool, "location"?: string, "description"?: string, "attendees"?: "a@x; b@y", "optional"?: "c@z", "rooms"?: "Elm <elm@x>" (what is booked for it: rooms, or an account for online meetings; left out, those it has stay, unless nobody is invited any more; its name goes into `location` only if that says it), "recurrence"?: {"freq": "daily"|"weekly"|"monthly"|"yearly", "interval"?: n, "byDay"?: ["mon",…], "nth"?: 1-5|-1, "count"?: n, "until"?: "YYYY-MM-DD", "skipShortMonths"?: bool (a month without the start's day is left out, instead of on its last day), "weekStart"?: "mon" (the day the weeks of every other week are counted from), "startCounts"?: bool (the start is an occurrence even if the rule doesn't name its day)} (these three stay as they were when they aren't given) | null, "reminder"?: minutes | null, "showAs"?: string, "categories"?: [string], "private"?: bool, "importance"?: "high"|"normal"|"low", "requestResponses"?: bool, "allowProposals"?: bool (what the people invited to a meeting are asked for; both true unless said), "online"?: bool (a Teams meeting, which the server of the calendar makes: refused for a calendar on this computer, and for an account that can't make one), "calendar"?: number (default: the calendar being worked in, calendar.setCurrent), "send"?: bool} — a meeting with people invited that goes into a calendar an account's server keeps makes that server send the invitations by mail, so it has to say which is meant: "send": true invites them, "send": false keeps the meeting in a calendar on this computer and invites nobody (the answer then says "keptHere": true); without either the command refuses"#;
 
 /// How long before its first day a new whole-day event reminds, when reminders are on: 18
 /// hours, which is six in the evening of the day before.
@@ -543,7 +547,7 @@ fn parse_attendees(text: &str, optional: bool) -> Result<Vec<Attendee>, CmdError
         .take(500)
         .map(|address| {
             if address.is_valid() {
-                Ok(Attendee { address, optional, response: Response::None })
+                Ok(Attendee { address, optional, response: Response::None, ..Default::default() })
             } else {
                 Err(failed!("\"{address}\" isn't an e-mail address", address = address.email))
             }
@@ -608,9 +612,21 @@ fn apply(s: &Session, e: &mut Event, v: &Value) -> Result<(), CmdError> {
         }
     }
     own_times.apply(s, e, v, (start.is_some(), end.is_some()))?;
-    if v.get("attendees").is_some() || v.get("optional").is_some() {
-        let mut list = parse_attendees(p::str(v, "attendees").unwrap_or(""), false)?;
-        list.extend(parse_attendees(p::str(v, "optional").unwrap_or(""), true)?);
+    let (people, rooms) = (v.get("attendees").is_some() || v.get("optional").is_some(), v.get("rooms").is_some());
+    if people || rooms {
+        let has = |booked: bool| e.attendees.iter().filter(|a| a.kind.is_person() != booked).cloned().collect::<Vec<_>>();
+        let mut list = if people { parse_attendees(p::str(v, "attendees").unwrap_or(""), false)? } else { has(false) };
+        if people {
+            list.extend(parse_attendees(p::str(v, "optional").unwrap_or(""), true)?);
+        }
+        // What is booked stays so until `rooms` says otherwise, unless it is named among the
+        // people: then it is one guest, and still a room.
+        let mut booked = if rooms { places::parse_rooms(s, e, p::str(v, "rooms").unwrap_or(""))? } else { has(true) };
+        if people && !rooms && list.is_empty() {
+            booked.clear();
+        }
+        list.retain(|a| !booked.iter().any(|b| b.address.same_mailbox(&a.address)));
+        list.extend(booked);
         // People already invited keep their answers.
         for a in &mut list {
             if let Some(old) = e.attendees.iter().find(|o| o.address.same_mailbox(&a.address)) {
@@ -686,7 +702,7 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
         return Err(bad("`title` is required"));
     }
     if meeting && e.attendees.is_empty() {
-        return Err(bad("a meeting needs `attendees`"));
+        return Err(bad("a meeting needs `attendees` or `rooms`"));
     }
     if e.calendar == 0 {
         e.calendar = current_calendar(s);
@@ -1176,7 +1192,7 @@ fn event_json(s: &Session, e: &Event) -> Value {
         "id": e.id, "calendar": e.calendar, "title": e.title, "location": e.location, "description": e.description,
         "start": start, "end": end, "allDay": e.all_day,
         "organizer": e.organizer.as_ref().map(Address::full),
-        "attendees": e.attendees.iter().map(|a| json!({"address": a.address.full(), "optional": a.optional, "response": a.response})).collect::<Vec<_>>(),
+        "attendees": e.attendees.iter().map(|a| json!({"address": a.address.full(), "optional": a.optional, "response": a.response, "kind": a.kind})).collect::<Vec<_>>(),
         "recurrence": e.recurrence.as_ref().map(|r| json!({"rule": r, "text": r.describe(e.start.date)})),
         "exceptions": e.exceptions.iter().map(|d| d.iso()).collect::<Vec<_>>(),
         "reminder": e.reminder_minutes, "showAs": e.show_as, "categories": e.categories, "private": e.private, "cancelled": e.cancelled,
@@ -1449,7 +1465,11 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
         start,
         end: start.add_minutes(30),
         organizer: s.mailbox.account(m.account).map(|a| a.address()),
-        attendees: people.into_iter().take(500).map(|address| Attendee { address, optional: false, response: Response::None }).collect(),
+        attendees: people
+            .into_iter()
+            .take(500)
+            .map(|address| Attendee { address, optional: false, response: Response::None, ..Default::default() })
+            .collect(),
         reminder_minutes: s.prefs.default_reminder,
         ..Default::default()
     };

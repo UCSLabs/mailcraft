@@ -205,6 +205,8 @@ pub(crate) struct Meeting {
     pub event: Option<Id>,
     pub required: Vec<Address>,
     pub optional: Vec<Address>,
+    /// The places that are booked for it.
+    pub places: Vec<Address>,
     /// The day the grid shows: the one the meeting starts on.
     pub day: Date,
     /// When it starts and ends; `None` while the fields don't say.
@@ -384,14 +386,14 @@ fn name_of(app: &MailApp, who: &Address, look_up: bool) -> String {
 const SHOWN_NAME: usize = 120;
 
 /// Who a meeting is for: the owner whose calendar it is in, and the people invited (2 for one
-/// who is required, 3 for one who is optional), each once and never the owner.
+/// who is required, 3 for one who is optional, 4 for a place that is booked), each once and never the owner.
 fn people_of(app: &MailApp, meeting: &Meeting) -> (Address, Vec<(u8, Address)>) {
     let mailbox = &app.session.mailbox;
     let keeper = mailbox.calendar(meeting.calendar).and_then(|c| mailcraft_engine::cmd::remote::keeper(mailbox, &c.origin));
     let owner = keeper.or(mailbox.default_account()).map(|a| a.address()).unwrap_or_default();
     let mut seen: Vec<String> = address_key(&owner.email).into_iter().collect();
     let mut invited: Vec<(u8, Address)> = Vec::new();
-    for (kind, list) in [(2u8, &meeting.required), (3u8, &meeting.optional)] {
+    for (kind, list) in [(2u8, &meeting.required), (3u8, &meeting.optional), (4u8, &meeting.places)] {
         for who in list.iter().take(MAX_ROWS) {
             let key = address_key(&who.email).unwrap_or_else(|| who.email.trim().to_lowercase());
             if !key.is_empty() && !seen.contains(&key) {
@@ -439,7 +441,11 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, view: &mut View, meeting: &Me
     let nothing = if look.pending { tl!("Asking the server…") } else { tl!("No information") };
     for (kind, who) in &invited {
         let found = address_key(&who.email).and_then(|key| look.people.iter().find(|(email, _)| *email == key)).map(|(_, day)| day.clone());
-        let role = if *kind == 2 { tl!("Required") } else { tl!("Optional") };
+        let role = match *kind {
+            2 => tl!("Required"),
+            3 => tl!("Optional"),
+            _ => tl!("Booked"),
+        };
         let (day, why) = match found {
             Some(day) if day.unknown.is_empty() => (Some(day), String::new()),
             Some(day) => (None, day.unknown),
@@ -618,6 +624,7 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, view: &mut View, meeting: &Me
                     2 => {
                         below.circle_filled(mark, 4.5, t.icon);
                     }
+                    4 => crate::icons::paint(&below, Rect::from_center_size(mark, vec2(14.0, 14.0)), "location", t.icon, t.accent),
                     _ => {
                         below.circle_stroke(mark, 4.0, Stroke::new(1.2, t.text_dim));
                     }
@@ -911,6 +918,7 @@ mod tests {
             event: None,
             required: vec![Address::new("Maya Okafor", "maya@lumen.example"), Address::new("", "bob")],
             optional: vec![Address::new("", "avery@mail.example"), Address::new("", "Maya@lumen.example")],
+            places: Vec::new(),
             day: day.add_days(2),
             span: None,
             all_day: false,

@@ -416,7 +416,7 @@ fn invited(event: &Event) -> Vec<Attendee> {
     event
         .attendees
         .iter()
-        .map(|attendee| Attendee { address: attendee.address.clone(), optional: attendee.optional, response: Response::None })
+        .map(|attendee| Attendee { address: attendee.address.clone(), optional: attendee.optional, response: Response::None, kind: attendee.kind })
         .collect()
 }
 
@@ -434,7 +434,9 @@ pub fn changed_fields(base: &Event, now: &Event, offset_at: &dyn Fn(Timestamp) -
     let retimed = was.time != all.time || another_clock || (repeats && all.repeat.is_some());
     // Who is invited is who it is by address: a name the server spells its own way is no change.
     let people = |list: &Option<Vec<Attendee>>| {
-        let mut people: Vec<(String, bool)> = list.iter().flatten().map(|who| (who.address.email.to_lowercase(), who.optional)).collect();
+        // (A server with one word for all that is booked says a thing back as a room: no change.)
+        let mut people: Vec<(String, bool, bool)> =
+            list.iter().flatten().map(|who| (who.address.email.to_lowercase(), who.optional, who.kind.is_person())).collect();
         people.sort();
         people
     };

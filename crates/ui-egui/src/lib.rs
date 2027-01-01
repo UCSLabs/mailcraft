@@ -305,6 +305,7 @@ mod list_keys_tests;
 mod list_rearrange_tests;
 pub mod mail_view;
 mod meeting_dialogs;
+mod meeting_places;
 pub mod menubar;
 mod merge_contacts;
 mod microsoft_removed;

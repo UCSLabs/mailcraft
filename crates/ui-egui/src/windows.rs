@@ -336,6 +336,11 @@ impl Windows {
         self.showing((true, message))
     }
 
+    #[cfg(test)]
+    pub(crate) fn event_form(&self) -> Option<&crate::forms::EventForm> {
+        self.open.iter().find_map(|w| w.what.form()).and_then(Form::event)
+    }
+
     /// The messages of the mailbox open in windows of their own.
     pub(crate) fn messages(&self) -> Vec<Id> {
         self.open
@@ -1084,9 +1089,18 @@ fn event_window(app: &mut MailApp, p: &Value) -> Result<Value, String> {
         None => None,
     };
     if let Some(schedule) = p.get("freeBusy").filter(|v| !v.is_null()) {
-        let meeting = app.windows.open.get(at).and_then(|w| w.what.form()).and_then(Form::event).map(|form| form.meeting());
-        let Some(meeting) = meeting else { return Err(tl!("No appointment is open in a window of its own").to_string()) };
-        crate::scheduling::stand_in(app, &meeting, schedule)?;
+        let form = app.windows.open.get(at).and_then(|w| w.what.form()).and_then(Form::event);
+        let meeting = form.map(|form| (form.meeting(), form.places_asked(&app.session)));
+        let Some((meeting, places)) = meeting else { return Err(tl!("No appointment is open in a window of its own").to_string()) };
+        let said = crate::scheduling::stand_in(app, &meeting, schedule);
+        // (The places the Where line asks about are questions of their own; with one of them,
+        // nobody need be invited yet.)
+        if places.is_empty() {
+            said?;
+        }
+        for asked in places {
+            app.free_busy_stand_in(meeting.calendar, &asked, meeting.day, schedule)?;
+        }
     }
     let Some(window) = app.windows.open.get_mut(at) else { return Err(tl!("No appointment is open in a window of its own").to_string()) };
     let mut closed = false;

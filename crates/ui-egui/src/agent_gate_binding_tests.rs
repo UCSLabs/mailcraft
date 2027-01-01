@@ -227,6 +227,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("mail.dismissWarnings", r#"{"ids": [$message]}"#, Setup::None),
     ("mail.setOrganisationDomains", r#"{"domains": ["corvid.example"]}"#, Setup::None),
     ("file.options", "{}", Setup::None),
+    ("calendar.places", r#"{"places": [{"name": "Elm"}]}"#, Setup::None),
     ("sync.offline", "{}", Setup::None),
     ("sync.waitBeforeSending", r#"{"seconds": 10}"#, Setup::None),
     ("rules.add", r#"{"name": "x"}"#, Setup::None),

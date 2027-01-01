@@ -699,6 +699,8 @@ const SETTINGS: &[&str] = &[
     // External tag or the send warnings on its own.
     "mail.setOrganisationDomains",
     "file.options",
+    // Which address a room of the owner's list is booked at.
+    "calendar.places",
     // Work Offline: turned off, what waits in the Outbox goes out.
     "sync.offline",
     // Wait before sending (Undo Send): turned off, what is sent goes at the next run (#950).

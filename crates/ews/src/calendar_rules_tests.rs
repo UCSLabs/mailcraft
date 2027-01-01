@@ -647,8 +647,12 @@ fn notes_or_people_not_kept_whole_are_never_written_back() {
     );
     let many: String = (0..501).map(|n| format!(r#"<t:Attendee><t:Mailbox><t:EmailAddress>p{n}@example.org</t:EmailAddress><t:RoutingType>SMTP</t:RoutingType></t:Mailbox></t:Attendee>"#)).collect();
     let crowd = single_with("e-1", &format!("<t:OptionalAttendees>{many}</t:OptionalAttendees>"));
-    let people =
-        vec![mailcraft_model::Attendee { address: mailcraft_model::Address::new("Cy", "cy@example.org"), optional: false, response: Response::None }];
+    let people = vec![mailcraft_model::Attendee {
+        address: mailcraft_model::Address::new("Cy", "cy@example.org"),
+        optional: false,
+        response: Response::None,
+        ..Default::default()
+    }];
     for (server_has, fields) in [
         (long, EventFields { description: Some("Shorter".into()), ..Default::default() }),
         (directory_person, EventFields { attendees: Some(people.clone()), ..Default::default() }),

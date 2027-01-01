@@ -11,6 +11,8 @@ use serde_json::Value;
 
 use crate::MailApp;
 
+#[cfg(test)]
+pub(crate) use event::EventForm;
 pub(crate) use event::Page;
 
 /// A form the dialog window hosts, with what was typed into it so far.
@@ -2275,6 +2277,8 @@ mod event {
         /// it repeats, are not the owner's to say.
         guest: bool,
         title: String,
+        /// Where it is: the places that are more than text, and what else the line says.
+        places: crate::meeting_places::Where,
         location: String,
         start_date: String,
         start_time: String,
@@ -2355,11 +2359,16 @@ mod event {
             let text = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
             let all_day = p.get("allDay").and_then(Value::as_bool).unwrap_or(false);
             let (start, end, clock) = new_span(s, p.get("start").and_then(Value::as_str), p.get("end").and_then(Value::as_str), all_day);
+            let online = p.get("online").and_then(Value::as_bool).unwrap_or(false);
+            let booked = |address| mailcraft_model::Attendee { address, kind: mailcraft_model::GuestKind::Room, ..Default::default() };
+            let booked: Vec<_> = Address::parse_list(&text("rooms")).into_iter().take(50).map(booked).collect();
+            let (places, location) = crate::meeting_places::Where::of(s, &text("location"), &booked, online);
             let mut f = EventForm {
                 opened: if meeting { "meeting" } else { "event" },
-                meeting: meeting || !text("attendees").trim().is_empty() || !text("optional").trim().is_empty(),
+                meeting: meeting || !booked.is_empty() || !text("attendees").trim().is_empty() || !text("optional").trim().is_empty(),
                 title: text("title"),
-                location: text("location"),
+                places,
+                location,
                 required: text("attendees"),
                 optional: text("optional"),
                 reminder: match p.get("reminder") {
@@ -2391,7 +2400,7 @@ mod event {
                     request_responses: p.get("requestResponses").and_then(Value::as_bool).unwrap_or(true),
                     allow_proposals: p.get("allowProposals").and_then(Value::as_bool).unwrap_or(true),
                 },
-                online: p.get("online").and_then(Value::as_bool).unwrap_or(false),
+                online,
                 shown_zone: s.zone().id(),
                 ..Default::default()
             };
@@ -2413,8 +2422,9 @@ mod event {
             // As the command reads it (#553): one named wrongly opens nothing, never the selected one.
             let id = mailcraft_engine::p::id_strict(p, "id").ok()?.or(s.sel.event)?;
             let e = s.mailbox.event(id)?;
-            let line =
-                |optional: bool| format_list(&e.attendees.iter().filter(|a| a.optional == optional).map(|a| a.address.clone()).collect::<Vec<_>>());
+            let people = |optional: bool| e.attendees.iter().filter(move |a| a.optional == optional && a.kind.is_person());
+            let line = |optional: bool| format_list(&people(optional).map(|a| a.address.clone()).collect::<Vec<_>>());
+            let (places, location) = crate::meeting_places::Where::of(s, &e.location, &e.attendees, e.online.is_some());
             let mut f = EventForm {
                 opened: "editEvent",
                 id: Some(id),
@@ -2422,7 +2432,8 @@ mod event {
                 was_meeting: e.is_meeting(),
                 guest: e.origin.guest && mailcraft_engine::cmd::remote::keeper(&s.mailbox, &e.origin).is_some(),
                 title: e.title.clone(),
-                location: e.location.clone(),
+                places,
+                location,
                 required: line(false),
                 optional: line(true),
                 repeat: Repeat::of(e.recurrence.as_ref(), e.start.date),
@@ -2475,6 +2486,8 @@ mod event {
             }
             let clock = DateTime { hour: s.prefs.work_start.min(23), ..DateTime::at_midnight(start.date) };
             f.set_span(start, end, e.all_day, clock, s.prefs.twelve_hour);
+            let around = f.around(s);
+            f.places.note_own(&around);
             f.baseline = f.fields();
             // Opened to take up another time somebody proposed: that time is in its fields, for
             // the owner to send as an update (or not). Nothing is changed by opening it.
@@ -2594,9 +2607,29 @@ mod event {
                 event: self.id,
                 required: people(&self.required),
                 optional: people(&self.optional),
+                places: self.places.guests(),
                 day: span.map_or_else(|| self.shown_day(), |(start, _)| start.date),
                 span,
                 all_day: self.all_day,
+            }
+        }
+
+        /// Whose days the Where line asks about: with its list closed, and with it open.
+        pub(crate) fn places_asked(&self, s: &Session) -> Vec<Vec<String>> {
+            self.places.asked(s)
+        }
+
+        /// What the Where line needs to know of the rest of the form.
+        fn around(&self, s: &Session) -> crate::meeting_places::Around {
+            let meeting = self.meeting();
+            let minute = |at: DateTime| u32::from(at.hour) * 60 + u32::from(at.minute);
+            crate::meeting_places::Around {
+                // (Of a meeting that goes on past midnight, its first day.)
+                span: meeting.span.map(|(start, end)| (minute(start), if end.date > start.date { 24 * 60 } else { minute(end) })),
+                day: meeting.day,
+                teams: self.online,
+                teams_made: self.online_made,
+                teams_offered: self.meeting && !self.guest && mailcraft_engine::cmd::calendar::teams_refusal(s, self.calendar).is_none(),
             }
         }
 
@@ -2658,7 +2691,7 @@ mod event {
         /// Whether a dialog of the form's own is open over it (Appointment Recurrence): the keys
         /// are that dialog's.
         pub fn modal(&self) -> bool {
-            self.recurrence.is_some()
+            self.recurrence.is_some() || self.places.editor.is_some()
         }
 
         /// Whether a command of the form waits for the owner's answer to a question.
@@ -2848,7 +2881,7 @@ mod event {
             };
             let mut m = object(json!({
                 "title": self.title,
-                "location": self.location,
+                "location": self.places.line(&self.location, self.online),
                 "description": self.description,
                 "start": start,
                 "end": end,
@@ -2866,6 +2899,10 @@ mod event {
             if self.meeting {
                 m.insert("attendees".into(), json!(self.required));
                 m.insert("optional".into(), json!(self.optional));
+                // (Said when something is booked, or was.)
+                if self.places.has_booked() || self.baseline.contains_key("rooms") {
+                    m.insert("rooms".into(), json!(self.places.rooms()));
+                }
                 // What a meeting has beyond an appointment: what the people invited are asked
                 // for, and whether it is held online.
                 m.insert("requestResponses".into(), json!(self.options.request_responses));
@@ -2971,7 +3008,7 @@ mod event {
 
         /// Whether anybody is named on the attendee lines.
         fn invites(&self) -> bool {
-            self.meeting && (!self.required.trim().is_empty() || !self.optional.trim().is_empty())
+            self.meeting && (!self.required.trim().is_empty() || !self.optional.trim().is_empty() || self.places.has_booked())
         }
 
         /// The command OK runs, with its params: a new appointment or meeting with every field,
@@ -2981,7 +3018,8 @@ mod event {
             match self.id {
                 Some(id) => {
                     // (A time goes with the zone it is by.)
-                    let mut m = changes(&self.baseline, &now, &[&["start", "end", "allDay", "startZone", "endZone"], &["attendees", "optional"]]);
+                    let mut m =
+                        changes(&self.baseline, &now, &[&["start", "end", "allDay", "startZone", "endZone"], &["attendees", "optional", "rooms"]]);
                     m.insert("id".into(), json!(id));
                     ("calendar.edit", self.scoped(Value::Object(m)))
                 }
@@ -3021,7 +3059,7 @@ mod event {
         /// Whether OK can run: the required fields are filled in and the dates and times read
         /// as such.
         fn ready(&self) -> bool {
-            let invited = self.id.is_some() || !self.meeting || !self.required.trim().is_empty() || !self.optional.trim().is_empty();
+            let invited = self.id.is_some() || !self.meeting || self.invites();
             self.missing().is_none() && invited
         }
 
@@ -3281,9 +3319,17 @@ mod event {
                 });
             }
             self.time_rows(ui, pass, s);
-            row(ui, tl!("Location"), |ui| {
-                pass.text(ui, "location", &mut self.location, f32::INFINITY, "");
+            let around = self.around(s);
+            let did = ui.add_enabled_ui(!self.guest, |ui| {
+                let mut did = None;
+                row(ui, tl!("Where"), |ui| did = self.places.show(ui, pass, s, &mut self.location, &around));
+                did
             });
+            match did.inner {
+                Some(crate::meeting_places::Did::Booked) => self.meeting = true,
+                Some(crate::meeting_places::Did::Teams(on)) => self.online = on,
+                None => {}
+            }
             // A Teams meeting: the link to join it by, as its server gave it. It is shown as it
             // is (where it really leads), copied on request, and followed only on a click.
             if self.online {
@@ -3534,6 +3580,17 @@ mod event {
             if self.waiting.is_some() {
                 ui.disable();
             }
+            // Whether the places that are booked are free: asked while there is one on the line, or
+            // the list of them is open.
+            let booked = if self.guest || self.page != Page::Appointment { Vec::new() } else { self.places.wanted(&app.session) };
+            if !booked.is_empty() {
+                let day = self.meeting().day;
+                let look = app.free_busy(self.calendar, &booked, day);
+                if look.pending {
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+                }
+                self.places.note_days(look.people, look.note);
+            }
             let mut pass = Pass::new(ui, &app.session, &mut self.focus);
             let twelve = pass.twelve;
             let mut act = ask.map(|ask| match ask {
@@ -3613,6 +3670,9 @@ mod event {
                 }
                 Some("invite") => {
                     self.meeting = !self.meeting;
+                    if !self.meeting {
+                        self.places.unbook();
+                    }
                     self.page = Page::Appointment;
                 }
                 Some("checkNames") => {
@@ -3626,7 +3686,13 @@ mod event {
                 _ => {}
             }
             // The Appointment Recurrence dialog, over the form; while it is open the keys are its.
-            let modal = self.recurrence.is_some();
+            let modal = self.modal();
+            // (So is the list of places, which is the owner's and not the meeting's.)
+            if let Some(mut editor) = self.places.editor.take()
+                && editor.show(ui.ctx(), app)
+            {
+                self.places.editor = Some(editor);
+            }
             if let Some(mut dialog) = self.recurrence.take() {
                 match dialog.show(ui.ctx(), &app.session) {
                     None => self.recurrence = Some(dialog),

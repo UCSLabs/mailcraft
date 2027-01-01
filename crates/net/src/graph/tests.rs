@@ -508,7 +508,12 @@ fn the_calendar_comes_page_by_page() {
     // The next page is asked for by the address the first one named.
     assert!(server.request(1).starts_with("GET /v1.0/me/calendarView?startDateTime=x&%24skip=1 HTTP/1.1\r\n"), "{}", server.request(1));
 
-    let person = |name: &str, email: &str, optional: bool, response: Response| Attendee { address: Address::new(name, email), optional, response };
+    let person = |name: &str, email: &str, optional: bool, response: Response| Attendee {
+        address: Address::new(name, email),
+        optional,
+        response,
+        ..Default::default()
+    };
     assert_eq!(
         download.events[0],
         RemoteEvent {
@@ -526,7 +531,7 @@ fn the_calendar_comes_page_by_page() {
                 person("Ada Lovelace", "ada@example.org", false, Response::None),
                 person("Cy", "cy@example.org", true, Response::Tentative),
                 person("Dee", "dee@example.org", false, Response::Declined),
-                person("Room 4", "room4@example.org", false, Response::Accepted),
+                Attendee { kind: GuestKind::Room, ..person("Room 4", "room4@example.org", false, Response::Accepted) },
                 person("Bo Marsh", "bo@example.org", false, Response::None),
             ],
             response: Response::Accepted,
@@ -2121,7 +2126,8 @@ fn meetings_series_and_answers_are_written_as_graph_takes_them() {
     let clock = |hour: u8| DateTime::new(day, hour, 0, 0).unwrap();
     let invited = vec![
         Attendee { address: Address::new("Bo Marsh", "bo@example.org"), ..Default::default() },
-        Attendee { address: Address::new("", "cy@example.org"), optional: true, response: Response::Accepted },
+        Attendee { address: Address::new("", "cy@example.org"), optional: true, response: Response::Accepted, ..Default::default() },
+        Attendee { address: Address::new("Elm", "elm@example.org"), kind: GuestKind::Room, ..Default::default() },
         // Nobody is invited twice, and somebody without an address can't be.
         Attendee { address: Address::new("Bo again", "BO@example.org"), ..Default::default() },
         Attendee { address: Address::new("Room 4", ""), ..Default::default() },
@@ -2173,6 +2179,7 @@ fn meetings_series_and_answers_are_written_as_graph_takes_them() {
             "attendees": [
                 {"emailAddress": {"address": "bo@example.org", "name": "Bo Marsh"}, "type": "required"},
                 {"emailAddress": {"address": "cy@example.org", "name": ""}, "type": "optional"},
+                {"emailAddress": {"address": "elm@example.org", "name": "Elm"}, "type": "resource"},
             ],
             "categories": ["Team", "Red category"],
             "transactionId": MARK,
