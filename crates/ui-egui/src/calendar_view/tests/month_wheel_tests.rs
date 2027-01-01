@@ -214,3 +214,19 @@ fn the_wheel_leaves_the_menu_a_drop_opened() {
     assert_eq!(rig.range(), shown);
     assert!(egui::Popup::is_any_open(&rig.ctx), "still asked");
 }
+
+/// What the weeks are is kept with them: after a restart the wheel still goes back to the whole month,
+/// one of six weeks here.
+#[test]
+fn a_restart_in_between_still_goes_back_to_the_month() {
+    let mut rig = Rig::sample();
+    rig.run("view.goToDate", json!({"date": "2026-08-15"}));
+    rig.run("view.month", json!({}));
+    assert_eq!(rig.range(), (d(2026, 7, 26), d(2026, 9, 5)));
+    let over = rig.day("day", d(2026, 8, 12)).unwrap().center();
+    wheel(&mut rig, over, -1.0);
+    let kept = serde_json::to_string(&rig.app.session.view).unwrap();
+    rig.app.session.view = serde_json::from_str(&kept).unwrap();
+    wheel(&mut rig, over, 1.0);
+    assert_eq!((rig.range(), rig.app.session.view.weeks), ((d(2026, 7, 26), d(2026, 9, 5)), 0));
+}
