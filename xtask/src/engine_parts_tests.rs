@@ -69,6 +69,11 @@ fn a_module_is_known_by_whatever_name_it_was_brought_in() {
     // Nor does a name given in one function hide the module of that name from another.
     let text = "fn f() { use crate::session as graph_up; graph_up::end() }\nfn g() { graph_up::walk() }";
     assert!(taken("cmd/mod.rs", text).contains(&"cmd::graph_up::walk".to_string()));
+    // A module passed on to others is taken where it is passed on; its raw name is its name.
+    assert_eq!(taken("lib.rs", "pub use crate::cmd::graph_up as bridge;"), ["cmd::graph_up"]);
+    assert_eq!(taken("lib.rs", "pub(crate) use crate::cmd::{graph_up, mail::open};"), ["cmd::graph_up", "cmd::mail::open"]);
+    assert!(taken("lib.rs", "use crate::cmd::graph_up as bridge;").is_empty());
+    assert_eq!(taken("session.rs", "fn f() { crate::cmd::r#graph_up::walk() }"), walk);
     // One name for two modules, in two functions: each use counts for both, so none is missed.
     let text = "fn f() { use crate::cmd::graph_up as up; up::walk() }\nfn g() { use crate::session as up; up::end() }";
     assert_eq!(taken("cmd/mail.rs", text), ["cmd::graph_up::end", "cmd::graph_up::walk", "session::end", "session::walk"]);
@@ -91,6 +96,7 @@ fn what_only_tests_have_is_known_by_its_whole_condition_and_to_its_end() {
         "const N: usize = if ON { 0 } else { crate::cmd::graph_up::walk() };",
         "#[allow(unused)]\n#[doc(alias = \"n\")]\nstatic N: usize = if ON { 0 } else { crate::cmd::graph_up::walk() };",
         "pub(crate) const fn walk() -> usize { crate::cmd::graph_up::walk() }",
+        "fn walk() -> std::array::IntoIter<u8, { 1 + 3 }> { crate::cmd::graph_up::walk() }",
         "pub const unsafe fn walk() -> usize { crate::cmd::graph_up::walk() }",
     ] {
         assert_eq!(taken("cmd/mail.rs", &format!("#[cfg(test)]\n{item}\nfn f() {{ crate::session::end(); }}")), ["session::end"], "{item}");
