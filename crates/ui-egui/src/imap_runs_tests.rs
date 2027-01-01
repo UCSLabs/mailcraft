@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
 use mailcraft_engine::Session;
+use mailcraft_engine::sync_driver::{PUSH_LOOK_MS, PUSH_RETRY_MS, Waiting};
 use mailcraft_model::sync::{FolderDelta, SignInNo, SyncRequest, SyncResult, SyncStage, SyncStep};
 use mailcraft_model::{FolderKind, Id, Mailbox};
 use serde_json::json;
@@ -772,7 +773,8 @@ fn what_the_owner_allowed_or_added_goes_while_others_are_read() {
 }
 
 /// Nor does what the owner allows on the page start one when Stop was pressed meanwhile: neither the
-/// shared mailbox that was to be read nor the mail that waited to go. What was allowed is kept.
+/// shared mailbox that was to be read nor the mail that waited to go. What was allowed is kept, and
+/// the mail is left as a stopped run leaves it: not for the next look, but for a later run.
 #[test]
 fn a_permission_given_after_stop_starts_nothing() {
     for stop in [false, true] {
@@ -783,6 +785,9 @@ fn a_permission_given_after_stop_starts_nothing() {
         host.say(over(first));
         a.poll_sync();
         a.smtp_send_waits.insert(owner);
+        a.execute("mail.new", json!({"account": shared, "to": "zoe@example.org", "subject": "Re: Plan"})).unwrap();
+        a.execute("compose.send", json!({})).unwrap();
+        a.session.driver.sending.waits.insert(shared);
         a.begin_shared_sign_in(shared).unwrap();
         let (_, answer) = host.sign_ins.lock().unwrap().pop().unwrap();
         if stop {
@@ -793,6 +798,11 @@ fn a_permission_given_after_stop_starts_nothing() {
         a.poll_sign_in();
         assert_eq!(asked_for(&jobs).is_empty(), stop, "{:?}", asked_for(&jobs));
         assert!(!a.signing_in() && a.shared_page_given.contains(&owner) && !a.smtp_send_waiting(owner));
+        let waits = [Waiting { account: shared, count: a.waiting_looked(shared) }];
+        assert!(!a.session.shared_send_waits(shared) && waits[0].count == 1);
+        let due = |after: f64| a.session.driver.round.pushes_due(&waits, crate::now_ms() + after);
+        assert_eq!(due(PUSH_LOOK_MS).is_empty(), stop, "the next look");
+        assert_eq!(due(PUSH_RETRY_MS + 1_000.0), [shared], "a later one");
     }
 }
 

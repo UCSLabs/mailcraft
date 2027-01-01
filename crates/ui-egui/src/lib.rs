@@ -7120,9 +7120,17 @@ impl MailApp {
         // The one page for an older sign-in: everything that waited for it goes on now (a shared
         // mailbox that was to be read is read), or why not is said.
         if for_sync {
+            // (Mail of a shared mailbox that may go now is left as a stopped run leaves mail: for a
+            // later run, not for the look a moment from now.)
+            let mut left = if stopped { self.shared_of(account) } else { Vec::new() };
+            left.retain(|shared| self.session.shared_send_waits(*shared));
             self.sign_in_stopped = stopped;
             self.sync_signed_in(account, answer, for_shared);
             self.sign_in_stopped = false;
+            for shared in left {
+                let waiting = mailcraft_engine::sync_driver::waiting_to_go(&self.session, shared);
+                self.session.driver.round.note_pushed(shared, waiting, now_ms());
+            }
             return;
         }
         // The owner picks who signs in on the page: it has to be this account. Somebody else's
