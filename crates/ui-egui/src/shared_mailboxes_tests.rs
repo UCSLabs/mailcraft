@@ -590,6 +590,7 @@ fn add_shared_mailbox_waits_for_a_sign_in_being_renewed() {
     let snapshot = app.session.mailbox.account(owner).cloned();
     app.signing_in = Some(crate::SigningIn {
         refresh_refused: Default::default(),
+        stopped: false,
         graph: false,
         favorites: false,
         quiet: true,

@@ -270,6 +270,7 @@ fn pending(a: &mut MailApp, account: Id) -> (mpsc::Sender<Result<Tokens, String>
     let snapshot = a.session.mailbox.account(account).cloned();
     a.signing_in = Some(crate::SigningIn {
         refresh_refused: Default::default(),
+        stopped: false,
         graph: false,
         favorites: false,
         quiet: false,

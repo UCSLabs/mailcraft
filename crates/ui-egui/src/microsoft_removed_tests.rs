@@ -401,6 +401,7 @@ fn pending(w: &mut Window, account: u64, client: &str) -> std::sync::mpsc::Sende
     let snapshot = app.session.mailbox.account(account).cloned();
     app.signing_in = Some(crate::SigningIn {
         refresh_refused: Default::default(),
+        stopped: false,
         graph: false,
         favorites: false,
         quiet: true,

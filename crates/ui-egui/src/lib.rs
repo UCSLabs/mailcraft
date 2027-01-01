@@ -1371,6 +1371,8 @@ struct SigningIn {
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The provider turned down the refresh token it went with ([`SignInRequest::refresh_refused`]).
     refresh_refused: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The Send/Receive it was for was stopped: what it brings is kept, and no run goes on with it.
+    stopped: bool,
 }
 
 /// A switch's new state from a command's params: `value` when it is given (true or false), or
@@ -4871,6 +4873,10 @@ impl MailApp {
                 self.session.driver.round.inbox_queue.clear();
                 // (So is what waits for the credential store to answer.)
                 self.sync_after_secrets.clear();
+                // (A sign-in under way is good for the next run, and starts none itself.)
+                if let Some(pending) = self.signing_in.as_mut() {
+                    pending.stopped = true;
+                }
                 // (Nor does what was done meanwhile start one as soon as it has stopped.)
                 self.session.driver.round.run_had.clear();
                 self.forget_retries_not_under_way();
@@ -5708,8 +5714,22 @@ impl MailApp {
         let client = request.oauth.client_id.clone();
         let rx = sign_in(request);
         let opening = self.session.openings();
-        self.signing_in =
-            Some(SigningIn { graph, favorites, quiet, account, snapshot, shared, sync, browser, opening, client, rx, cancel, refresh_refused });
+        self.signing_in = Some(SigningIn {
+            graph,
+            favorites,
+            quiet,
+            account,
+            snapshot,
+            shared,
+            sync,
+            browser,
+            opening,
+            client,
+            rx,
+            cancel,
+            refresh_refused,
+            stopped: false,
+        });
         self.session.sync_status = waiting.to_string();
         Ok(())
     }
@@ -7015,6 +7035,7 @@ impl MailApp {
         let on_the_page = waiting.browser;
         let refresh_refused = waiting.refresh_refused.load(std::sync::atomic::Ordering::Relaxed);
         let client = waiting.client.clone();
+        let stopped = waiting.stopped;
         self.signing_in = None;
         // Another mailbox took the place of the one it was for: its accounts are other accounts,
         // whatever their ids, and this answer is nobody's.
@@ -7122,7 +7143,7 @@ impl MailApp {
                     // that was just added is, brings what this one would: the Favorites are
                     // read by the calendar's own job either way.)
                     let busy = for_favorites && (self.sync_rx.is_some() || self.graph_rx.is_some());
-                    if busy {
+                    if busy || stopped {
                         self.session.sync_status.clear();
                     } else if let Err(e) = self.start_sync(&json!({"account": account, "afterSignIn": true, "orWait": true})) {
                         self.session.sync_status.clear();
@@ -7155,6 +7176,11 @@ impl MailApp {
             Ok(tokens) => {
                 self.remember("refresh", account, &tokens.refresh);
                 self.tokens.insert(account, tokens);
+                if stopped {
+                    self.token_retried.remove(&account);
+                    self.session.sync_status.clear();
+                    return;
+                }
                 // (A renewal nobody asked for goes on as quietly as it began: no page opens for
                 // the run after it, #1844 review.)
                 match self.start_sync(&json!({"account": account, "quiet": !asked_for, "orWait": true})) {

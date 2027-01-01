@@ -502,6 +502,34 @@ fn a_renewal_that_fails_beside_others_is_left_to_the_accounts_own_turn() {
     assert_eq!(host.sign_ins.lock().unwrap().iter().map(|(request, _)| (request.account, request.quiet)).collect::<Vec<_>>(), [(second, false)]);
 }
 
+/// Stop leaves the sign-in itself, which is good for the next run, but nothing starts after it.
+#[test]
+fn stop_keeps_a_sign_in_under_way_and_starts_nothing_after_it() {
+    let (mut a, host) = app();
+    let first = account(&mut a, "ada", "imap.ada.example");
+    let second = oauth(&mut a, "bo", "imap.bo.example", 60);
+    let third = account(&mut a, "cy", "imap.cy.example");
+    round(&mut a);
+    assert_eq!(host.accounts(), [first, third]);
+    let (_, answer) = host.sign_ins.lock().unwrap().pop().unwrap();
+    answer.send(Err("the provider said no".into())).unwrap();
+    frames(&mut a);
+    host.say(over(first));
+    frames(&mut a);
+    let (request, answer) = host.sign_ins.lock().unwrap().pop().expect("its own turn, the third still being read");
+    assert_eq!(request.account, second);
+    a.execute("ui.cancelSync", json!({})).unwrap();
+    host.say(SyncResult { stopped: true, ..over(third) });
+    answer.send(Ok(tokens("bo@example.org", "second", 3_600))).unwrap();
+    frames(&mut a);
+    assert_eq!(host.accounts(), [first, third], "nothing starts after Stop");
+    assert!(!a.syncing() && !a.signing_in());
+    // The next one the owner asks for goes with what the sign-in brought.
+    a.execute("ui.sync", json!({"account": second})).unwrap();
+    assert_eq!(host.accounts(), [first, third, second]);
+    assert_eq!(&*host.asked.lock().unwrap()[2].access_token, "second");
+}
+
 #[test]
 fn a_token_refused_beside_others_is_renewed_and_tried_once_more() {
     let (mut a, host) = app();

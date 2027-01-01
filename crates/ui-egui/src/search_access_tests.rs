@@ -287,6 +287,7 @@ fn a_blocked_first_account_does_not_hold_an_eligible_waiter() {
     let (_tx, rx) = mpsc::channel();
     app.signing_in = Some(crate::SigningIn {
         refresh_refused: Default::default(),
+        stopped: false,
         graph: false,
         favorites: false,
         quiet: true,
