@@ -491,6 +491,48 @@ fn a_copy_that_is_another_meeting_or_another_accounts_stays() {
     }
 }
 
+/// Every download would have all the answered invitations read again for a copy that never goes.
+#[test]
+fn a_copy_that_stays_is_looked_into_again_only_after_another_answer() {
+    use super::invitation::passed_on::LOOKS;
+    let (mut s, account) = session(AccountKind::Exchange);
+    let added = s.run("account.add", &json!({"email": "ada@example.net", "incoming": {"host": "imap.example.net"}})).unwrap();
+    let other = added["id"].as_u64().unwrap();
+    let ics =
+        meeting(&["ada@example.net", ME], "").replace(&format!("NEEDS-ACTION;RSVP=TRUE:mailto:{ME}"), &format!("ACCEPTED;RSVP=TRUE:mailto:{ME}"));
+    let message = arrived(&mut s, other, "bo@example.org", &ics);
+    let copy = respond(&mut s, message, "accept").unwrap()["event"].as_u64().unwrap();
+    LOOKS.set(0);
+    for _ in 0..3 {
+        remote::apply_events(&mut s, &whole(account, vec![on_server(UID, at(15, 14))])).unwrap();
+    }
+    assert!(s.mailbox.event(copy).is_some());
+    assert_eq!(LOOKS.get(), 1);
+
+    // Another answer may say something else about it.
+    let elsewhere = meeting(&["ada@example.net"], "").replace(UID, "uid-another");
+    let message = arrived(&mut s, other, "bo@example.org", &elsewhere);
+    respond(&mut s, message, "accept").unwrap();
+    for _ in 0..2 {
+        remote::apply_events(&mut s, &whole(account, vec![on_server(UID, at(15, 14))])).unwrap();
+    }
+    assert!(s.mailbox.event(copy).is_some());
+    assert_eq!(LOOKS.get(), 2);
+}
+
+/// Reads may come in out of their order, and no more than so many are remembered.
+#[test]
+fn the_read_asked_for_last_is_remembered_longest() {
+    let (mut s, account) = session(AccountKind::Exchange);
+    let message = arrived(&mut s, account, "cy@example.org", &meeting(&["cy@example.org"], ""));
+    let read = |from, to, read_at| EventsDownload { from, to, read_at, ..whole(account, Vec::new()) };
+    remote::apply_events(&mut s, &read(at(15, 0), at(16, 0), now())).unwrap();
+    for hour in 0..20 {
+        remote::apply_events(&mut s, &read(at(17, hour), at(17, hour + 1), now() - 100)).unwrap();
+    }
+    assert!(said(&mut s, message)["blocked"].is_null());
+}
+
 #[test]
 fn the_copy_here_goes_when_the_server_says_the_uid_later() {
     for kind in SERVED {

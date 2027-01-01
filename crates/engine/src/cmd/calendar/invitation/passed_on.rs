@@ -12,10 +12,12 @@
 //! twice.
 
 use std::collections::HashSet;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use mailcraft_model::remote::{EventsDownload, MAX_EVENTS, RemoteEventKind};
-use mailcraft_model::{Attendee, Event, Id, Response};
+use mailcraft_model::{Attendee, Event, Id, Message, Response};
 use mailcraft_time::Timestamp;
 use serde_json::json;
 
@@ -35,6 +37,9 @@ pub(crate) struct DaysRead {
     version: (u64, u64),
     email: String,
     stretches: Vec<Stretch>,
+    /// The copies on this computer that [`merge_copies`] found to stay, and what it found that by
+    /// ([`noted_by`]): every answered invitation is read for it, which isn't done again for nothing.
+    stay: Vec<(Id, u64)>,
 }
 
 /// One stretch of it.
@@ -88,7 +93,7 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
     let at = version(s);
     let read = s.calendar_days_read.entry(download.account).or_default();
     if read.version != at || read.email != email {
-        *read = DaysRead { version: at, email, stretches: Vec::new() };
+        *read = DaysRead { version: at, email, ..DaysRead::default() };
     }
     if download.unchanged {
         // (Nothing changed since these days were read whole: nor did what was passed over then.)
@@ -107,8 +112,11 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
     }
     // (One asked for later stays, also when this one was longer on its way.)
     read.stretches.retain(|read| !(download.from <= read.from && read.to <= download.to && read.started <= started));
-    if read.stretches.len() >= MAX_STRETCHES {
-        read.stretches.remove(0);
+    // (At the most, the one asked for first goes: reads may come in out of their order.)
+    if read.stretches.len() >= MAX_STRETCHES
+        && let Some(first) = read.stretches.iter().enumerate().min_by_key(|(_, read)| read.started).map(|(n, _)| n)
+    {
+        read.stretches.remove(first);
     }
     read.stretches.push(Stretch { from: download.from, to: download.to, started, passed_over });
     s.calendar_reads = s.calendar_reads.wrapping_add(1);
@@ -198,7 +206,24 @@ fn merge_copies(s: &mut Session, account: Id) -> usize {
     let there = |copy: &&Event| {
         shown.iter().any(|event| matches_uid(s, event, copy.uid.trim(), account) && same_organizer(event, copy) && whole(event, copy))
     };
-    let gone: Vec<Id> = copies.into_iter().filter(there).filter(|copy| answered_only_in(s, copy, account)).map(|copy| copy.id).collect();
+    let on_both: Vec<&Event> = copies.into_iter().filter(there).collect();
+    if on_both.is_empty() {
+        return 0;
+    }
+    let stayed = s.calendar_days_read.get(&account).map(|read| read.stay.as_slice()).unwrap_or_default();
+    let notes = answered_invitations(s);
+    let (mut gone, mut stay) = (Vec::new(), Vec::new());
+    for copy in on_both {
+        let by = noted_by(&notes, copy);
+        if !stayed.contains(&(copy.id, by)) && answered_only_in(s, &notes, copy, account) {
+            gone.push(copy.id);
+        } else {
+            stay.push((copy.id, by));
+        }
+    }
+    if let Some(read) = s.calendar_days_read.get_mut(&account) {
+        read.stay = stay;
+    }
     for id in &gone {
         let _ = s.mailbox.remove_event(*id);
         if s.sel.event == Some(*id) {
@@ -212,13 +237,38 @@ fn merge_copies(s: &mut Session, account: Id) -> usize {
     gone.len()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often [`answered_only_in`] read the answered invitations.
+    pub(in crate::cmd::calendar) static LOOKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The invitations the owner answered, but for those declined.
+fn answered_invitations(s: &Session) -> Vec<&Message> {
+    s.mailbox.messages.values().map(Arc::as_ref).filter(|m| noted_answer(s, m).is_some_and(|(answer, _)| answer != Response::Declined)).collect()
+}
+
+/// What [`answered_only_in`] goes by, without reading it: the answered invitations, with how much of
+/// each is here, and which meeting `copy` is. The same again gives the same answer.
+fn noted_by(notes: &[&Message], copy: &Event) -> u64 {
+    let mut hash = DefaultHasher::new();
+    (copy.uid.trim(), copy.organizer.as_ref().map(|who| who.email.trim())).hash(&mut hash);
+    for message in notes {
+        let here = message.attachments.iter().filter(|a| a.is_loaded()).count();
+        (message.id, message.folder, message.unfetched, message.attachments.len(), here).hash(&mut hash);
+    }
+    hash.finish()
+}
+
 /// Whether the meeting on this computer is there because it was answered in `account`, and in no
 /// other: an answer that stands in its list of people may have come with the invitation. The
 /// answer is noted on the message it was given to ([`noted_answer`]); when that message is gone, nobody
 /// can tell, and the meeting stays.
-fn answered_only_in(s: &Session, copy: &Event, account: Id) -> bool {
+fn answered_only_in(s: &Session, notes: &[&Message], copy: &Event, account: Id) -> bool {
+    #[cfg(test)]
+    LOOKS.set(LOOKS.get().saturating_add(1));
     let mut here = false;
-    for message in s.mailbox.messages.values().filter(|m| noted_answer(s, m).is_some_and(|(answer, _)| answer != Response::Declined)) {
+    for message in notes {
         let Ok(invitation) = read(s, &json!({"message": message.id})) else { continue };
         if invitation.own_uid().trim().eq_ignore_ascii_case(copy.uid.trim()) && same_organizer(&invitation.event, copy) {
             if invitation.account != account {
