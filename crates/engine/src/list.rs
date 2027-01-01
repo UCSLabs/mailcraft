@@ -177,13 +177,24 @@ pub fn shown_preview_within(s: &crate::Session, m: &Message, max_chars: usize, b
 
 /// A row's heading, compared with the last row's as it is: the words of a date's are written
 /// only for the rows a heading starts at (two date groups never have the same words).
-#[derive(PartialEq)]
 /// Pinned is the program's own group, never joined to a sender or subject that is also called
 /// "Pinned" (#1318).
 enum Heading {
     Date(DateGroup),
     Pinned,
     Words(String),
+}
+
+/// A sender is one group whatever capitals the name came in, as the rows are sorted (#3539).
+impl PartialEq for Heading {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Heading::Date(a), Heading::Date(b)) => a == b,
+            (Heading::Pinned, Heading::Pinned) => true,
+            (Heading::Words(a), Heading::Words(b)) => a == b || fold(a) == fold(b),
+            _ => false,
+        }
+    }
 }
 
 impl Heading {

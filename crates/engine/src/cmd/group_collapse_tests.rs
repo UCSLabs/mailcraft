@@ -1268,6 +1268,50 @@ fn headings_too_long_take_no_folders_place() {
     assert_eq!(prefs.collapsed_groups.len(), 1);
 }
 
+/// One sender whose name comes in different capitals is one group (#3539), collapsed whole by any
+/// of its messages, and still collapsed when newer mail has the name in other capitals.
+#[test]
+fn a_sender_written_in_other_capitals_is_one_group() {
+    let (mut s, _) = inbox();
+    let folder = s.view.folder;
+    let account = s.mailbox.folder(folder).unwrap().account;
+    let add = |s: &mut Session, name: &str, at: i64| {
+        let from = mailcraft_model::Address::new(name, "quinn@example.org");
+        let m = mailcraft_model::Message { folder, account, from, date: at, received: at, ..Default::default() };
+        let id = s.mailbox.add_message(m).unwrap();
+        s.mailbox_changed();
+        id
+    };
+    add(&mut s, "Quinn Example", now() - 60);
+    let middle = add(&mut s, "quinn example", now() - 120);
+    add(&mut s, "Quinn Example", now() - 180);
+    run(&mut s, "view.sort", json!({"by": "from"}));
+    let quinn = |s: &mut Session| groups(&s.rows()).into_iter().filter(|(g, _)| g.eq_ignore_ascii_case("quinn example")).collect::<Vec<_>>();
+    assert_eq!(quinn(&mut s), [("Quinn Example".to_string(), 3)]);
+
+    let answer = run(&mut s, "view.collapseGroup", json!({"id": middle}));
+    assert_eq!(answer["collapsed"], json!(["Quinn Example"]), "named as the list heads it");
+    let folded = |s: &mut Session| s.rows().iter().filter_map(|r| r.folded).collect::<Vec<_>>();
+    assert_eq!(folded(&mut s), [3]);
+    add(&mut s, "QUINN EXAMPLE", now());
+    assert_eq!(quinn(&mut s), [("QUINN EXAMPLE".to_string(), 4)]);
+    assert_eq!(folded(&mut s), [4], "newer mail doesn't open the group");
+    run(&mut s, "view.expandGroup", json!({"group": "QUINN EXAMPLE"}));
+    assert_eq!(folded(&mut s), [] as [usize; 0]);
+}
+
+/// A sender's group a MailCraft from before #3539 kept collapsed, with the capitals of its name,
+/// is collapsed still.
+#[test]
+fn a_sender_kept_with_capitals_stays_collapsed() {
+    for field in ["collapsedGroupKeys", "collapsedGroups"] {
+        let kept = if field == "collapsedGroups" { "Quinn Example" } else { "from:Quinn Example" };
+        let mut read: Prefs = serde_json::from_value(json!({field: {"1": [kept]}})).unwrap();
+        read.cap_collapsed();
+        assert!(read.is_collapsed(1, &Prefs::group_key("from", "Quinn Example")), "{field}: {:?}", read.collapsed_groups);
+    }
+}
+
 /// A named heading that isn't one of the list's is refused (#1318 review): kept, it would be
 /// answered as collapsed while nothing changed, and take a place of the folder's. Expanding one
 /// kept from before still lets it go.

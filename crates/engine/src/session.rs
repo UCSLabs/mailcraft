@@ -1497,9 +1497,14 @@ impl Prefs {
     pub const ANY_KIND: &'static str = "any";
 
     /// How a collapsed group is kept (#2289): its kind ([`SortBy::group_kind`], or `pinned` or
-    /// `date`), then its heading.
+    /// `date`), then its heading. A sender's is in lower case, so that the group stays collapsed
+    /// whatever capitals its newest mail has the name in (#3539), and so is one from before kinds,
+    /// which may be a sender's.
     pub fn group_key(kind: &str, heading: &str) -> String {
-        format!("{kind}:{heading}")
+        match kind {
+            "from" | Self::ANY_KIND => format!("{kind}:{}", crate::list::fold(heading)),
+            _ => format!("{kind}:{heading}"),
+        }
     }
 
     /// The kind and heading of a group as it is kept, or no kind for a heading kept alone, without
@@ -1596,6 +1601,14 @@ impl Prefs {
         // that keep something (#1318).
         for groups in self.collapsed_groups.values_mut() {
             groups.retain(|g| Self::fits(g));
+            // Senders kept with their capitals, by a MailCraft from before #3539.
+            *groups = std::mem::take(groups)
+                .into_iter()
+                .map(|g| match Self::split_group_key(&g) {
+                    (Some(kind), heading) => Self::group_key(kind, heading),
+                    (None, _) => g,
+                })
+                .collect();
         }
         self.collapsed_groups.retain(|_, groups| !groups.is_empty());
         let keep: std::collections::HashSet<Id> = self.collapsed_groups.keys().copied().take(Self::COLLAPSED_FOLDERS).collect();

@@ -558,12 +558,15 @@ fn group_named(s: &mut Session, heading: &str) -> String {
 fn collapsed_now(s: &Session) -> CmdResult {
     let folder = s.view.folder;
     let here = s.view.sort.group_kind();
+    // A sender's group is kept in lower case (#3539), and answered as the list heads it.
+    let rows = s.rows_in_view().unwrap_or_default();
+    let headings: std::collections::HashMap<&str, &str> = rows.iter().filter_map(|r| r.group_key.as_deref().zip(r.group.as_deref())).collect();
     let collapsed: Vec<&str> = s
         .prefs
         .collapsed_in(folder)
-        .map(crate::Prefs::split_group_key)
-        .filter(|(kind, _)| kind.is_none_or(|kind| kind == here || kind == "pinned" || kind == crate::Prefs::ANY_KIND))
-        .map(|(_, heading)| heading)
+        .map(|key| (key, crate::Prefs::split_group_key(key)))
+        .filter(|(_, (kind, _))| kind.is_none_or(|kind| kind == here || kind == "pinned" || kind == crate::Prefs::ANY_KIND))
+        .map(|(key, (_, heading))| headings.get(key).copied().unwrap_or(heading))
         .collect();
     Ok(json!({"folder": folder, "collapsed": collapsed}))
 }
