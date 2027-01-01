@@ -90,12 +90,19 @@ fn settings_from_before_the_default_load_and_a_strange_one_is_none() {
     assert!(!strange.twelve_hour);
     assert!(strange.default_sort.is_none());
     assert!(crate::lenient_folder_sorts(json!([{"folder": 1, "sort": {"by": 5}}])).unwrap().is_empty());
+    // A key only a later build knows: none, not By Date.
+    let later: Prefs = serde_json::from_value(json!({"defaultSort": {"by": "somethingNew"}})).unwrap();
+    assert!(later.default_sort.is_none());
+    assert!(crate::lenient_folder_sorts(json!([{"folder": 1, "sort": {"by": "somethingNew"}}])).unwrap().is_empty());
+    // A further key only a later build knows is left out, the rest kept.
     let later: Prefs = serde_json::from_value(
-        json!({"defaultSort": {"by": "somethingNew", "descending": true, "thenBy": [{"by": "read", "descending": false}, {"by": "x"}]}}),
+        json!({"defaultSort": {"by": "size", "descending": true, "then": [{"by": "read", "descending": false}, {"by": "x"}]}}),
     )
     .unwrap();
     let spec = later.default_sort.unwrap();
-    assert_eq!((spec.by, spec.descending, spec.then_by.len()), (SortBy::Date, true, 1));
+    assert_eq!((spec.by, spec.descending, spec.then_by.len()), (SortBy::Size, true, 1));
+    // Written as `file.options` takes it.
+    assert!(serde_json::to_value(&spec).unwrap().get("then").is_some());
     let p = Prefs { default_sort: Some(crate::SortSpec { by: SortBy::Read, descending: true, then_by: vec![] }), ..Prefs::default() };
     let kept: Prefs = serde_json::from_value(serde_json::to_value(p).unwrap()).unwrap();
     assert_eq!(kept.default_sort.map(|s| s.by), Some(SortBy::Read));
@@ -190,4 +197,18 @@ fn a_refused_mailbox_replacement_leaves_the_folder_sorts() {
     s.run("view.sort", &json!({"by": "size"})).unwrap();
     assert!(s.run("file.open", &json!({"path": "/nonexistent/x.mailcraft"})).is_err());
     assert_eq!((s.view.sort, s.folder_sorts().len()), (SortBy::Size, 1));
+}
+
+#[test]
+fn reset_view_puts_the_folder_back_on_the_default() {
+    let mut s = session();
+    s.run("file.options", &json!({"defaultSort": {"by": "read"}})).unwrap();
+    go(&mut s, "sent");
+    s.run("view.sort", &json!({"by": "size"})).unwrap();
+    s.run("view.reset", &json!({})).unwrap();
+    assert_eq!(s.view.sort, SortBy::Read);
+    assert!(s.folder_sorts().is_empty());
+    go(&mut s, "inbox");
+    go(&mut s, "sent");
+    assert_eq!(s.view.sort, SortBy::Read);
 }

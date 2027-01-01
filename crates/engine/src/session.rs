@@ -378,11 +378,11 @@ pub fn clean_then_by(primary: SortBy, keys: impl IntoIterator<Item = SortKey>) -
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SortSpec {
-    #[serde(deserialize_with = "named_sort_or_date")]
     pub by: SortBy,
     #[serde(default)]
     pub descending: bool,
-    #[serde(default, deserialize_with = "lenient_then_by")]
+    /// `then`, as `view.sort` and `file.options` name it.
+    #[serde(rename = "then", default, deserialize_with = "lenient_then_by")]
     pub then_by: Vec<SortKey>,
 }
 
@@ -432,12 +432,6 @@ fn lenient_then_by<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<SortKey
 /// so the rest of the view is kept.
 fn sort_or_date<'de, D: serde::Deserializer<'de>>(d: D) -> Result<SortBy, D::Error> {
     Ok(SortBy::deserialize(Value::deserialize(d)?).unwrap_or_default())
-}
-
-/// [`sort_or_date`] for a [`SortSpec`]: a key that is no name at all is a damaged entry, not a later build's.
-fn named_sort_or_date<'de, D: serde::Deserializer<'de>>(d: D) -> Result<SortBy, D::Error> {
-    let name = String::deserialize(d)?;
-    Ok(serde_json::from_value(Value::String(name)).unwrap_or_default())
 }
 
 /// View state that commands change (the View tab, the navigation bar, the search box).
@@ -2964,7 +2958,7 @@ impl Session {
         // Every account's list (#625) is not the folder that stands in view for it.
         if crate::unified::of(self).is_none()
             && self.prefs.default_sort.is_some()
-            && (self.own_sorts.len() < 10_000 || self.own_sorts.contains_key(&self.view.folder))
+            && (self.own_sorts.len() < MAX_FOLDER_SORTS || self.own_sorts.contains_key(&self.view.folder))
         {
             self.own_sorts.insert(self.view.folder, SortSpec::of(&self.view));
         }

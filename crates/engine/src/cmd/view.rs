@@ -874,6 +874,9 @@ fn reset(s: &mut Session, _: &Value) -> CmdResult {
     s.view = ViewState::default();
     s.prefs.columns = Default::default();
     (s.view.module, s.view.folder, s.view.date) = keep;
+    // The folder in view goes back to the default sort, if there is one (#2828).
+    s.own_sorts.remove(&s.view.folder);
+    s.use_folder_sort();
     done()
 }
 
