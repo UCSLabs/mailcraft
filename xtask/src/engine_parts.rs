@@ -117,20 +117,46 @@ fn arguments(text: &str) -> Vec<&str> {
     parts.map(str::trim).filter(|a| !a.is_empty()).collect()
 }
 
+/// Where what the attributes (`#[…]`) at `from` are of begins: `from`, when there are none.
+fn after_attributes(code: &str, mut from: usize) -> usize {
+    loop {
+        let rest = code.get(from..).unwrap_or_default();
+        let attribute = rest.trim_start();
+        if !attribute.starts_with("#[") {
+            return from;
+        }
+        let mut depth = 0usize;
+        let end = attribute.char_indices().find_map(|(i, c)| {
+            match c {
+                '[' => depth += 1,
+                ']' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            (c == ']' && depth == 0).then_some(i + 1)
+        });
+        let Some(end) = end else { return from };
+        from += rest.len() - attribute.len() + end;
+    }
+}
+
 /// Where what begins at `from` ends: after its `;` or its `{ … }`, or, for a field or an argument,
-/// at the `,` or the closing bracket after it. (A `let` or a `static` ends only at its `;`: what it
-/// is set to may have several `{ … }`.)
+/// at the `,` or the closing bracket after it. (A `let`, a `static` or a constant ends only at its
+/// `;`: what it is set to may have several `{ … }`.)
 fn item_end(code: &str, from: usize) -> usize {
+    let from = after_attributes(code, from);
     // (A `pub` says nothing of which it is: a field has one too.)
     let after_pub = code.get(from..).unwrap_or_default().trim_start();
     let after_pub = after_pub.strip_prefix("pub").filter(|rest| rest.starts_with([' ', '(', '\n'])).map_or(after_pub, str::trim_start);
     let after_pub = after_pub.strip_prefix('(').and_then(|rest| rest.split_once(')')).map_or(after_pub, |(_, rest)| rest);
-    let word = after_pub.split(|c: char| !c.is_alphanumeric()).find(|w| !w.is_empty()).unwrap_or_default();
+    let mut words = after_pub.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|w| !w.is_empty());
+    let word = words.next().unwrap_or_default();
     let is_item = matches!(
         word,
         "fn" | "async" | "impl" | "struct" | "enum" | "use" | "mod" | "const" | "static" | "type" | "trait" | "let" | "unsafe" | "extern"
     );
-    let to_semicolon = matches!(word, "let" | "static");
+    // (`const fn`, `const unsafe fn`, `const extern "C" fn` have a body.)
+    let has_body = matches!(words.next(), Some("fn" | "unsafe" | "async" | "extern"));
+    let to_semicolon = matches!(word, "let" | "static") || word == "const" && !has_body;
     let (mut depth, mut angles, mut before) = (0usize, 0usize, ' ');
     for (i, c) in code.get(from..).unwrap_or_default().char_indices() {
         let at = from + i;
@@ -271,18 +297,14 @@ impl<'a> BroughtIn<'a> {
         }
     }
 
-    /// The modules that `name`, the first word of a path in the module `here`, may stand for: one
-    /// named in a `use`, else one right below `here`, else one a `*` brought in.
+    /// The modules that `name`, the first word of a path in the module `here`, may stand for: those
+    /// named in a `use` anywhere in the file, one right below `here`, and those a `*` brought in.
+    /// (Which of them it is here isn't told apart: a `use` may be another function's.)
     fn standing_for(&self, modules: &Modules, here: &[String], name: &str) -> Vec<Vec<String>> {
         let below = |module: &[String]| module.iter().cloned().chain([name.to_string()]).collect::<Vec<_>>();
-        if let Some(named) = self.named.get(name) {
-            return named.iter().cloned().collect();
-        }
-        let child = below(here);
-        if modules.contains_key(&child) {
-            return vec![child];
-        }
-        self.globs.iter().map(|module| below(module)).filter(|path| modules.contains_key(path)).collect()
+        let beside = self.globs.iter().map(Vec::as_slice).chain([here]).map(below).filter(|path| modules.contains_key(path));
+        let all: BTreeSet<_> = self.named.get(name).into_iter().flatten().cloned().chain(beside).collect();
+        all.into_iter().collect()
     }
 }
 
