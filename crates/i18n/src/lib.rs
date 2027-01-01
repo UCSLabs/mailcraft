@@ -69,6 +69,14 @@ mod files {
 /// The context of a standard folder's name in the catalogues (`msgctxt "folder"`).
 pub const FOLDER: &str = "folder";
 
+/// What every catalogue calls the standard folders: each folder's English default name ("Sent
+/// Items") with its name in a language ("Éléments envoyés"), which language isn't said. Taken from
+/// the catalogues when the program is built, so a new language's names are in it with its file,
+/// and no catalogue is read for it.
+pub fn folder_names() -> &'static [(&'static str, &'static str)] {
+    files::FOLDERS
+}
+
 /// The interface language setting that follows the system's.
 pub const AUTO: &str = "auto";
 

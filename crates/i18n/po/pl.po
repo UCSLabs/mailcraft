@@ -2687,7 +2687,7 @@ msgid "Aqua"
 msgstr "Akwamaryna"
 
 #. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Reply.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/engine/src/cmd/mail.rs crates/model/src/mailbox.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Reply.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/engine/src/cmd/mail.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_look.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs
 #, fuzzy
 msgid "Archive"
 msgstr "Archiwizuj"
@@ -3070,6 +3070,11 @@ msgstr[1] "Dołączono {n} pliki"
 msgstr[2] "Dołączono {n} plików"
 
 #. interface
+#: crates/ui-egui/src/folder_look.rs
+msgid "Attachment"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Attachment keywords"
@@ -3418,6 +3423,11 @@ msgid "Before anything changes, a copy of your whole mailbox is saved next to it
 msgstr "Zanim cokolwiek się zmieni, obok zapisywana jest kopia całej skrzynki pocztowej z dzisiejszą datą w nazwie."
 
 #. interface
+#: crates/ui-egui/src/folder_look.rs
+msgid "Bell"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "Binary assets added"
@@ -3440,6 +3450,11 @@ msgstr "Urodziny"
 #, fuzzy
 msgid "Black"
 msgstr "Czarny"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+msgid "Black or white"
+msgstr ""
 
 #. command label, interface
 #: crates/engine/src/cmd/junk.rs crates/ui-egui/src/ribbon.rs
@@ -3622,7 +3637,7 @@ msgid "By mail"
 msgstr "Pocztą"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/folder_look.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "Kalendarz"
@@ -4575,6 +4590,11 @@ msgid "Choose default signatures"
 msgstr "Wybierz domyślne podpisy"
 
 #. interface
+#: crates/ui-egui/src/folder_look.rs
+msgid "Choose it by the folder's name"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Choose the kind of account"
@@ -4893,7 +4913,7 @@ msgid "Collapse the Ribbon"
 msgstr "Zwiń wstążkę"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/folder_look.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Colour"
 msgstr "Kolor"
@@ -5685,7 +5705,7 @@ msgid "Current View"
 msgstr "Bieżący widok"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Custom"
 msgstr "Niestandardowy"
@@ -5697,7 +5717,7 @@ msgid "Custom Dictionary…"
 msgstr "Własny słownik…"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_look.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Custom color"
 msgstr "Kolor niestandardowy"
@@ -5707,6 +5727,11 @@ msgstr "Kolor niestandardowy"
 #, fuzzy
 msgid "Custom dictionary"
 msgstr "Własny słownik"
+
+#. interface, name
+#: crates/ui-egui/src/folder_properties.rs
+msgid "Customization"
+msgstr ""
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -6145,8 +6170,8 @@ msgstr "Usuń ten klucz z tego komputera"
 msgid "Delete this task?"
 msgstr "Usunąć to zadanie?"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Deleted Items"
 msgstr "Elementy usunięte"
@@ -6796,8 +6821,8 @@ msgstr "Zapisano wersję roboczą"
 msgid "Draft saved."
 msgstr "Zapisano wersję roboczą."
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt crates/model/src/mailbox.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt crates/model/src/mailbox.rs crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Drafts"
 msgstr "Wersje robocze"
@@ -7935,7 +7960,7 @@ msgid "First save Google's standard IMAP and SMTP settings and a matching email 
 msgstr "Przed zmianą metody logowania zapisz najpierw standardowe ustawienia IMAP i SMTP Google oraz pasującą nazwę użytkownika e-mail."
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/swipe.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/engine/src/session.rs crates/ui-egui/src/folder_look.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/swipe.rs
 #, fuzzy
 msgid "Flag"
 msgstr "Flaga"
@@ -7983,7 +8008,7 @@ msgid "Folded"
 msgstr "Zwinięte"
 
 #. interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_look.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Folder"
 msgstr "Folder"
@@ -8007,6 +8032,11 @@ msgid ""
 msgstr ""
 "Właściwości\n"
 "folderu"
+
+#. command label
+#: crates/engine/src/cmd/folder.rs
+msgid "Folder Icon"
+msgstr ""
 
 #. command label, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
@@ -9372,6 +9402,11 @@ msgstr "Jestem administratorem: zatwierdź go dla mojej organizacji"
 msgid "IMAP Fetch Request"
 msgstr "Żądanie pobrania IMAP"
 
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+msgid "Icon"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9890,8 +9925,8 @@ msgstr "W folderze {folder}"
 msgid "In {place}"
 msgstr "W: {place}"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/model/src/mailbox.rs crates/model/src/sync/progress.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/model/src/mailbox.rs crates/model/src/sync/progress.rs crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Inbox"
 msgstr "Skrzynka odbiorcza"
@@ -10493,8 +10528,8 @@ msgstr "Opcje wiadomości-śmieci"
 msgid "Junk E-mail Options…"
 msgstr "Opcje wiadomości-śmieci…"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Junk Email"
 msgstr "Wiadomości-śmieci"
@@ -11166,6 +11201,11 @@ msgid "Location"
 msgstr "Lokalizacja"
 
 #. interface
+#: crates/ui-egui/src/folder_look.rs
+msgid "Lock"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Logs"
@@ -11328,7 +11368,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Utworzona w innym programie lub w sieci, z elementami, których MailCraft nie potrafi pokazać"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_look.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "Poczta"
@@ -14547,7 +14587,7 @@ msgid "Not verified"
 msgstr "Niezweryfikowane"
 
 #. android, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/notes.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/notes.rs crates/ui-egui/src/folder_look.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Notes"
 msgstr "Notatki"
@@ -15922,7 +15962,7 @@ msgid "Out of Office"
 msgstr "Poza biurem"
 
 #. interface, name
-#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Outbox"
 msgstr "Skrzynka nadawcza"
@@ -16234,7 +16274,7 @@ msgid "Pending development"
 msgstr "W przygotowaniu"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/folder_look.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Osoby"
@@ -16294,7 +16334,7 @@ msgid "Pick the last day"
 msgstr "Wybierz ostatni dzień"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/layout.rs
+#: crates/ui-egui/src/folder_look.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/layout.rs
 #, fuzzy
 msgid "Picture"
 msgstr "Obraz"
@@ -19584,8 +19624,8 @@ msgstr "Wysłano „{subject}” bez potwierdzenia dostarczenia: serwer wychodz�
 msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
 msgstr "Wysłano „{subject}” bez potwierdzenia dostarczenia: konto JMAP jeszcze o to nie prosi"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Sent Items"
 msgstr "Elementy wysłane"
@@ -20880,8 +20920,8 @@ msgstr "Odłóż przypomnienie na serwerze"
 msgid "Snooze Reminders"
 msgstr "Odłóż przypomnienia"
 
-#. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/snooze.rs crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "Odłożono"
@@ -21092,6 +21132,11 @@ msgstr "Sugestie pisowni"
 #, fuzzy
 msgid "Stand this calendar beside the others"
 msgstr "Ustaw ten kalendarz obok pozostałych"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+msgid "Star"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
@@ -21670,7 +21715,7 @@ msgid "Task:"
 msgstr "Zadanie:"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/folder_look.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tasks"
 msgstr "Zadania"
@@ -21758,6 +21803,12 @@ msgstr "Spotkanie w Teams"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "Powiedz twórcom MailCraft, co poszło nie tak, na GitHubie lub e-mailem. Raport sprawdzasz i wysyłasz samodzielnie."
+
+#. interface, name
+#: crates/model/src/folder_icon.rs crates/ui-egui/src/folder_look.rs
+#, fuzzy
+msgid "Templates"
+msgstr "Szablony"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22196,6 +22247,11 @@ msgstr "Konto zalogowane na stronie Microsoftu nie jest administratorem Twojej o
 #, fuzzy
 msgid "The account {address} is opened through is gone."
 msgstr "Konto, przez które otwarto {address}, już nie istnieje."
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+msgid "The account's colour"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -22766,6 +22822,11 @@ msgstr "Klucz tajny klienta dla konta {account} nie jest przechowywany na tym ko
 #, fuzzy
 msgid "The client secret is kept for the settings as they were: enter it again to use it with these, or it is forgotten when you save."
 msgstr "Klucz tajny klienta jest zachowany dla poprzednich ustawień: wpisz go ponownie, aby użyć go z tymi, w przeciwnym razie zostanie zapomniany przy zapisywaniu."
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+msgid "The colour of the folder's name"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -25758,6 +25819,11 @@ msgstr "Ten plik jest chroniony hasłem. Bez niego nic nie zostanie zaimportowan
 msgid "This folder"
 msgstr "Ten folder"
 
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+msgid "This folder is no longer there."
+msgstr ""
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -27679,6 +27745,11 @@ msgid "Want to be one? Sign up in #11"
 msgstr "Chcesz nim być? Zgłoś się w #11"
 
 #. interface
+#: crates/ui-egui/src/folder_look.rs
+msgid "Web"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Website"
@@ -28143,7 +28214,7 @@ msgid "Words, separated by commas or spaces"
 msgstr "Słowa, rozdzielone przecinkami lub spacjami"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/folder_look.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Work"
 msgstr "Praca"
@@ -30034,6 +30105,13 @@ msgstr "Skrzynka nadawcza"
 msgctxt "folder"
 msgid "Sent Items"
 msgstr "Elementy wysłane"
+
+#. folder name
+#: crates/model/src/folder_icon.rs
+#, fuzzy
+msgctxt "folder"
+msgid "Templates"
+msgstr "Szablony"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs

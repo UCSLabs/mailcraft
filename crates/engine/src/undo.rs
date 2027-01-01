@@ -1895,6 +1895,13 @@ fn folders(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id>
                 if t.favorite_place != a.favorite_place {
                     f.favorite_place = t.favorite_place;
                 }
+                // (Its icon and the icon's colour: kept here alone too.)
+                if t.icon != a.icon {
+                    f.icon = t.icon;
+                }
+                if t.icon_color != a.icon_color {
+                    f.icon_color = t.icon_color;
+                }
                 kept.push(f);
             }
             // Taken away by the change but put back since (the server refused).

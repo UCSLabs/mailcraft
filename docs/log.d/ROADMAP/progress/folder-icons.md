@@ -1,0 +1,1 @@
+| 2027-01-01 | The folder pane shows an icon before each folder's name, by its kind or name and in its account's colour; another icon or colour is chosen in Folder Properties › Customization (`folder.setIcon`) |

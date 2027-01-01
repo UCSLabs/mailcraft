@@ -206,6 +206,7 @@ mod field_drag_tests;
 mod file_names;
 pub mod files;
 mod find_replace;
+mod folder_look;
 mod folder_properties;
 #[cfg(test)]
 mod folder_search_tests;

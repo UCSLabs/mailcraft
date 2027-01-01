@@ -233,6 +233,13 @@ pub struct Folder {
     /// or move server-listed child folders here to match the server's listing.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub holds_only: bool,
+    /// The icon the owner chose for it in the folder pane, kept on this computer alone. `None`:
+    /// the one that goes with its kind or name ([`Folder::automatic_icon`]).
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub icon: Option<crate::FolderIcon>,
+    /// The colour its icon is drawn in, kept on this computer alone.
+    #[serde(skip_serializing_if = "crate::FolderIconColor::is_default", deserialize_with = "crate::sync::lenient_or_default")]
+    pub icon_color: crate::FolderIconColor,
 }
 
 const LEAD: [FolderKind; 4] = [FolderKind::Inbox, FolderKind::Drafts, FolderKind::Sent, FolderKind::Deleted];

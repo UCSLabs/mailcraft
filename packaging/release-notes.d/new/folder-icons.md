@@ -1,0 +1,1 @@
+- Every folder in the folder pane has an icon before its name that says what it is (Inbox, Sent, Templates, Junk, Trash…), in its account's colour. Right-click › Properties… › Customization picks another icon, and draws it in the account's colour, in black or white, or in any colour you like.

@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mailcraft_model::{Folder, FolderKind, Id, Message};
+use mailcraft_model::{Folder, FolderIcon, FolderIconColor, FolderKind, Id, Message};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
@@ -33,6 +33,9 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         CommandSpec::new("folder.reorderFavorite", "Move Favorite Up or Down", "Folder Pane", reorder_favorite).params(
             r#"{"id": number, "before"?: number | null} — puts a favourite kept in MailCraft in another place under Favorites, as dragging it there does (#1514): right before the favourite `before` names, or last without one. Refused for the Favorites of an account whose Favorites come from its server (Outlook's list, in Outlook's order, changed in Outlook; `view.favorites` says which accounts those are), as `id` or as `before`. The order is kept in the mailbox, never sent to a server; a folder taken off Favorites and put back goes last. Answers {"moved": bool, "favorites": [id] (what the pane lists under Favorites, in its order)}"#,
+        ),
+        CommandSpec::new("folder.setIcon", "Folder Icon", "Folder › Properties", set_icon).params(
+            r##"{"id"?: number (default: the folder in view), "icon"?: "folder"|"inbox"|"drafts"|"templates"|"sent"|"outbox"|"archive"|"junk"|"deleted"|"snoozed"|"mail"|"star"|"flag"|"bell"|"people"|"calendar"|"tasks"|"notes"|"work"|"attachment"|"picture"|"web"|"lock" | null (null: automatic, the one that goes with the folder's kind or its name), "color"?: "account" (its account's colour, the default) | "text" (black in a light window, white in a dark one) | "#RRGGBB" | null (the default)} — the icon before the folder's name in the folder pane and its colour; what is left out stays as it is, and one of the two is needed. Kept in the mailbox, never sent to a server. Answers {"id", "icon" (the one shown), "automatic": bool, "color"}"##,
         ),
         CommandSpec::new("view.favorites", "Favorites from Outlook", "File › Options", favorites_command).pure().params(
             r#"{"own"?: bool} — "own": true shows the Favorites that are marked here even for an account whose server has a list of its own, false the server's list where there is one (default: as it is). Answers what the folder pane lists under Favorites, in its order: {"own": bool, "favorites": [{"id", "name", "account", "path"}], "accounts": [{"account": number, "from": "server" | "mailbox", "listed": number}]}"#,
@@ -419,7 +422,7 @@ fn tree(s: &Session, counts: &crate::counts::FolderCounts, account: Id, parent: 
         .map(|f| {
             let held = counts.folder(f.id);
             json!({
-                "id": f.id, "name": f.name, "kind": f.kind, "favorite": f.favorite,
+                "id": f.id, "name": f.name, "kind": f.kind, "favorite": f.favorite, "icon": shown_icon(s, f).code(),
                 "messages": held.total, "unread": held.unread,
                 "folders": tree(s, counts, account, Some(f.id), depth + 1),
             })
@@ -485,6 +488,39 @@ fn rename(s: &mut Session, v: &Value) -> CmdResult {
     let id = not_servers(s, v)?;
     s.mailbox.rename_folder(id, p::req_str(v, "name")?)?;
     Ok(json!({"id": id, "path": s.mailbox.folder_path(id)}))
+}
+
+/// The folder's icon in the folder pane, and the icon's colour.
+fn set_icon(s: &mut Session, v: &Value) -> CmdResult {
+    let id = target(s, v)?;
+    let icon = match v.get("icon") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(code) => Some(Some(code.as_str().and_then(FolderIcon::parse).ok_or_else(|| bad("`icon` is not one of the folder icons"))?)),
+    };
+    let color = match v.get("color") {
+        None => None,
+        Some(Value::Null) => Some(FolderIconColor::default()),
+        Some(code) => {
+            let color = code.as_str().and_then(FolderIconColor::parse);
+            Some(color.ok_or_else(|| bad("`color` is account, text or a colour like #2E8B57"))?)
+        }
+    };
+    if icon.is_none() && color.is_none() {
+        return Err(bad("`icon` or `color` is required"));
+    }
+    let f = s.mailbox.folder_mut(id)?;
+    f.icon = icon.unwrap_or(f.icon);
+    f.icon_color = color.unwrap_or(f.icon_color);
+    let f = s.mailbox.folder(id).ok_or_else(|| failed!("no folder with id {id}", id))?;
+    Ok(json!({"id": id, "icon": shown_icon(s, f).code(), "automatic": f.icon.is_none(), "color": f.icon_color.code()}))
+}
+
+/// The icon the folder pane shows before a folder's name: the one its owner chose, or the one that
+/// goes with what it is (the account's Snoozed folder, its kind, its name).
+pub fn shown_icon(s: &Session, f: &Folder) -> FolderIcon {
+    let snoozed = || s.mailbox.snoozed_folder(f.account) == Some(f.id);
+    f.icon.unwrap_or_else(|| if snoozed() { FolderIcon::Snoozed } else { f.automatic_icon() })
 }
 
 fn move_folder(s: &mut Session, v: &Value) -> CmdResult {

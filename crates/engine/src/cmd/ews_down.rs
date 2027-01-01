@@ -435,6 +435,12 @@ fn join_archive(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDeltas) -> Opti
             f.favorite |= old.favorite;
             f.favorite_place = f.favorite_place.or(old.favorite_place);
             f.place = f.place.or(old.place);
+            if f.icon.is_none() {
+                f.icon = old.icon;
+            }
+            if f.icon_color == Default::default() {
+                f.icon_color = old.icon_color;
+            }
         } else if f.parent == Some(old.id) {
             // (Its place among them stays: nothing else moves.)
             f.parent = Some(new);

@@ -348,6 +348,8 @@ const SAFE: &[&str] = &[
     // computer alone.
     "folder.reorder",
     "folder.reorderFavorite",
+    // A folder's icon in the folder pane and its colour: the same.
+    "folder.setIcon",
     // Takes up again messages left out for failing to download (#1581): the next Send/Receive asks for them.
     "sync.retryFailed",
     // View.

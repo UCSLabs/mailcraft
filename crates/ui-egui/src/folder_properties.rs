@@ -4,9 +4,10 @@
 //! an account (Outlook's Data File Properties). General says what it is, where it is and how many
 //! messages it holds, and its Folder Size… button opens, over it, the table of what the folder and
 //! each folder under it (for an account, all of its folders) hold and the space they take: sorted
-//! by each column, a folder's name going to that folder. The other tabs come with the features
-//! behind them; until then each says so. Everything shown is what `folder.properties` answered
-//! when the dialog opened.
+//! by each column, a folder's name going to that folder. Customization, which a folder alone has,
+//! chooses its icon in the folder pane and the icon's colour (`folder.setIcon`). The other tabs
+//! come with the features behind them; until then each says so. Everything else shown is what
+//! `folder.properties` answered when the dialog opened.
 //!
 //! Folder names come from the mailbox, and from a server: they are shown as text, cut to the
 //! column.
@@ -60,8 +61,9 @@ impl Tally {
     }
 }
 
-/// A tab of the dialog, in classic Outlook's order. Only General has anything in it yet; a tab
-/// gets its content with the feature behind it.
+/// A tab of the dialog, in classic Outlook's order, and after them MailCraft's own Customization.
+/// Only General and that one have anything in them yet; a tab gets its content with the feature
+/// behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     General,
@@ -69,10 +71,11 @@ pub enum Tab {
     Policy,
     Permissions,
     Synchronization,
+    Customization,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 5] = [Tab::General, Tab::AutoArchive, Tab::Policy, Tab::Permissions, Tab::Synchronization];
+    pub const ALL: [Tab; 6] = [Tab::General, Tab::AutoArchive, Tab::Policy, Tab::Permissions, Tab::Synchronization, Tab::Customization];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -81,6 +84,7 @@ impl Tab {
             Tab::Policy => tl!("Policy"),
             Tab::Permissions => tl!("Permissions"),
             Tab::Synchronization => tl!("Synchronization"),
+            Tab::Customization => tl!("Customization"),
         }
     }
 }
@@ -151,6 +155,8 @@ pub struct FolderProperties {
     pub size: FolderSize,
     /// Folder Size is open over the tabs.
     pub size_open: bool,
+    /// Customization; an account has none.
+    pub look: Option<crate::folder_look::FolderLook>,
 }
 
 impl FolderProperties {
@@ -212,6 +218,7 @@ impl FolderProperties {
                 unread: total.unread,
             },
         };
+        let look = answer["folder"].as_u64().and_then(|f| mb.folder(f)).map(crate::folder_look::FolderLook::new);
         let title = crate::i18n::fmt(tl!("{folder} Properties"), &[("folder", &general.name)]);
         let server = rows.iter().any(|r| r.server.is_some());
         let order = (0..rows.len()).collect();
@@ -222,16 +229,17 @@ impl FolderProperties {
             general,
             size: FolderSize { rows, total, more, sort: Sort::Folder, descending: false, order, server },
             size_open: false,
+            look,
         })
     }
 
     /// Draw the tabs; Enter closes it when `enter` (not while Folder Size is open over it). `true`
     /// when it is done with.
-    pub fn show(&mut self, ui: &mut Ui, enter: bool) -> bool {
+    pub fn show(&mut self, app: &mut MailApp, ui: &mut Ui, enter: bool) -> bool {
         let t = Tokens::get(ui.ctx());
         // On a second line when the tabs' names don't fit on one.
         crate::rtl::line_wrapped(ui, |ui| {
-            for tab in Tab::ALL {
+            for tab in Tab::ALL.into_iter().filter(|tab| *tab != Tab::Customization || self.look.is_some()) {
                 if ui.selectable_label(self.tab == tab, tab.label()).clicked() {
                     self.tab = tab;
                 }
@@ -240,8 +248,9 @@ impl FolderProperties {
         ui.separator();
         ui.allocate_ui_with_layout(vec2(ui.available_width(), TAB_H), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.set_min_height(TAB_H);
-            match self.tab {
-                Tab::General => self.general_ui(ui, &t),
+            match (self.tab, &mut self.look) {
+                (Tab::General, _) => self.general_ui(ui, &t),
+                (Tab::Customization, Some(look)) => look.show(app, ui, &t),
                 _ => {
                     ui.label(RichText::new(tl!("Pending development")).color(t.text_dim));
                 }
