@@ -93,6 +93,22 @@ fn a_reaction_is_queued_as_a_small_reply_with_a_reaction_part() {
     assert!(!s.mailbox.message(original).unwrap().answered);
 }
 
+/// #3533: mail that says what it answers only in In-Reply-To keeps its place in the conversation.
+#[test]
+fn an_answer_to_mail_without_references_names_the_message_before_it_too() {
+    let (mut s, _, original) = imap();
+    s.mailbox.message_mut(original).unwrap().in_reply_to = "idea@example.net".into();
+    let chain = ["idea@example.net", "plans@example.org"];
+    let id = react(&mut s, original, THUMBS_UP).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.message(id).unwrap().references, chain);
+    s.run("mail.reply", &json!({"id": original})).unwrap();
+    assert_eq!(s.compose.as_ref().unwrap().references, chain);
+    // References of its own say it all.
+    s.mailbox.message_mut(original).unwrap().references = vec!["start@example.net".into()];
+    let id = react(&mut s, original, "\u{1F389}").unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.message(id).unwrap().references, ["start@example.net", "plans@example.org"]);
+}
+
 #[test]
 fn only_the_six_emoji_are_sent_and_the_heart_in_one_form() {
     let (mut s, _, original) = imap();
