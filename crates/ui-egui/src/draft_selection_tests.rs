@@ -180,6 +180,28 @@ fn a_move_in_the_list_that_goes_nowhere_leaves_the_message_being_written_alone()
     }
 }
 
+/// Select All from a collapsed category's row goes on to its message, shown under another (#1999).
+#[test]
+fn select_all_from_a_collapsed_heading_takes_the_reading_pane() {
+    let mut a = app();
+    let id = a.session.rows()[1].id;
+    let folder = a.execute("folder.new", json!({"name": "One"})).unwrap()["id"].as_u64().unwrap();
+    a.execute("mail.move", json!({"ids": [id], "folder": folder})).unwrap();
+    for (category, value) in [("Alpha", true), ("Beta", true)] {
+        a.execute("mail.categorize", json!({"ids": [id], "category": category, "value": value})).unwrap();
+    }
+    a.run("folder.select", json!({"id": folder})).unwrap();
+    a.execute("view.sort", json!({"by": "categories"})).unwrap();
+    a.execute("view.collapseGroup", json!({"group": "Alpha"})).unwrap();
+    a.run("mail.select", json!({"id": id, "copy": 0})).unwrap();
+    assert!(a.session.on_collapsed_group());
+    a.run("mail.new", json!({})).unwrap();
+    assert!(pane(&a).is_some());
+    a.run("mail.selectAll", json!({})).unwrap();
+    assert!(pane(&a).is_none(), "the reading pane shows the message selected");
+    assert_eq!(a.session.reading(), Some(id));
+}
+
 #[test]
 fn a_move_in_an_empty_list_leaves_the_message_being_written_alone() {
     // A New Email written while a folder with no messages is in view: no move has a row to go to.

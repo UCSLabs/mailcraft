@@ -32159,12 +32159,6 @@ msgstr "ჯგუფი აკეცილია"
 msgid "the group is open"
 msgstr "ჯგუფი გაშლილია"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "კატეგორიის მიხედვით დალაგებული სიის ჯგუფები არ იკეცება"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36594,6 +36588,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "კატეგორიის მიხედვით დალაგებული სიის ჯგუფები არ იკეცება"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

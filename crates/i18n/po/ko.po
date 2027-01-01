@@ -32089,12 +32089,6 @@ msgstr "그룹이 축소되어 있습니다"
 msgid "the group is open"
 msgstr "그룹이 열려 있습니다"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "범주별로 정렬한 목록의 그룹은 축소되지 않습니다"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36357,6 +36351,10 @@ msgstr "−빈"
 #, fuzzy
 msgid "−Lines"
 msgstr "−라인"
+
+#, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "범주별로 정렬한 목록의 그룹은 축소되지 않습니다"
 
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."

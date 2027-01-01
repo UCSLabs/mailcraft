@@ -341,18 +341,6 @@ fn a_collapsed_groups_row_marks_nothing_read() {
     assert!(!unread(&s));
 }
 
-/// A list arranged by category doesn't collapse: a message is under each of its categories.
-#[test]
-fn a_list_arranged_by_category_does_not_collapse() {
-    let (mut s, _) = inbox();
-    run(&mut s, "view.sort", json!({"by": "categories"}));
-    let group = s.rows().iter().find_map(|r| r.group.clone()).unwrap();
-    assert!(s.run("view.collapseGroup", &json!({"group": group})).is_err());
-    assert!(!s.enabled("view.collapseAllGroups"));
-    assert!(s.prefs.collapsed_groups.is_empty());
-    assert!(s.rows().iter().all(|r| r.folded.is_none()));
-}
-
 /// Collapse All Groups is there while the list shows groups that collapse and nothing is
 /// searched for; Expand All Groups while something is collapsed. A group past the limit is
 /// refused, and nothing is collapsed then.
@@ -887,16 +875,14 @@ fn nothing_acts_on_what_a_fold_hid_before_the_next_command() {
     assert_eq!(s.mailbox.message(inside).unwrap().folder, was, "the message stayed where it was");
 }
 
-/// A list arranged by categories never folds, whatever is kept for the folder (#929): a message
-/// is listed under each of its categories, so folding one heading there would take rows out of
-/// sight that belong under another. A group collapsed under a different arrangement whose name a
-/// category happens to share is the case that would do it.
+/// A group collapsed under a different arrangement folds no category that shares its name.
 #[test]
 fn a_category_whose_name_a_collapsed_group_shares_does_not_fold() {
     let (mut s, _) = inbox();
     run(&mut s, "view.sort", json!({"by": "from"}));
     let rows = s.rows().to_vec();
-    let group = rows.iter().find_map(|r| r.group.clone()).expect("a sender's group");
+    let sender = |r: &&Row| r.group_key.as_deref().is_some_and(|key| key.starts_with("from:"));
+    let group = rows.iter().find(sender).and_then(|r| r.group.clone()).expect("a sender's group");
     // A message under another heading, so that collapsing the first doesn't take it with it.
     let other = rows
         .iter()
@@ -968,11 +954,6 @@ fn naming_the_group_does_not_get_past_the_states_that_refuse_it() {
     run(&mut s, "view.groups", json!({"value": false}));
     assert!(s.run("view.collapseGroup", &json!({"group": group.clone()})).is_err(), "with the groups off");
     run(&mut s, "view.groups", json!({"value": true}));
-
-    // Arranged by categories a message is listed under each of its categories.
-    run(&mut s, "view.sort", json!({"by": "categories"}));
-    assert!(s.run("view.collapseGroup", &json!({"group": group.clone()})).is_err(), "under categories");
-    run(&mut s, "view.sort", json!({"by": "date"}));
 
     assert!(s.prefs.collapsed_groups.is_empty(), "and none of them kept anything: {:?}", s.prefs.collapsed_groups);
     // It still works where the menu offers it.

@@ -32119,12 +32119,6 @@ msgstr "a csoport össze van csukva"
 msgid "the group is open"
 msgstr "a csoport ki van bontva"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "a kategória szerint rendezett lista csoportjai nem csukhatók össze"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36554,6 +36548,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "a kategória szerint rendezett lista csoportjai nem csukhatók össze"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

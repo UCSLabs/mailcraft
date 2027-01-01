@@ -32157,12 +32157,6 @@ msgstr "ryhmä on kutistettu"
 msgid "the group is open"
 msgstr "ryhmä on avoinna"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
-#, fuzzy
-msgid "the groups of a list arranged by category don't collapse"
-msgstr "luokan mukaan järjestetyn luettelon ryhmiä ei voi kutistaa"
-
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -36592,6 +36586,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Rivit"
+
+#, fuzzy
+#~ msgid "the groups of a list arranged by category don't collapse"
+#~ msgstr "luokan mukaan järjestetyn luettelon ryhmiä ei voi kutistaa"
 
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."

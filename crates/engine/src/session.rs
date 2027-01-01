@@ -148,6 +148,14 @@ impl SortBy {
         }
     }
 
+    /// The kind the group of what has no category is kept under (#1999).
+    pub(crate) const NO_CATEGORY_KIND: &'static str = "uncategorized";
+
+    /// Whether a group kept under `kind` can be one of a list arranged this way.
+    pub(crate) fn has_kind(self, kind: &str) -> bool {
+        kind == self.group_kind() || kind == "pinned" || kind == Prefs::ANY_KIND || (self == SortBy::Categories && kind == Self::NO_CATEGORY_KIND)
+    }
+
     /// Whether a list arranged this way starts at the top of the scale until it is turned over:
     /// the newest, the largest, the most important, the unread. Senders, subjects and categories
     /// start at A.
@@ -550,6 +558,9 @@ pub struct Drawn {
     whole: HashSet<Id>,
     /// What Delete takes, while a conversation is open ([`Session::acting_on_in`]).
     taken: HashSet<Id>,
+    /// Rows of a selected message that weren't the ones selected (#1999): a collapsed category's,
+    /// while the message is selected under another, or its others, while that heading is.
+    not: HashSet<(Id, u16)>,
 }
 
 impl Drawn {
@@ -559,6 +570,9 @@ impl Drawn {
     /// itself. A collapsed group's row (#929) when it is the row selected: it stands for itself
     /// and never for its group, and no command acts on it ([`Session::acting_on`]).
     pub fn shows(&self, row: &Row) -> bool {
+        if self.not.contains(&(row.id, row.copy)) {
+            return false;
+        }
         match row.under {
             None if row.folded.is_some() => self.messages.contains(&row.id),
             None => (!row.open && self.messages.contains(&row.id)) || self.whole.contains(&row.id),
@@ -629,6 +643,11 @@ pub struct Selection {
     /// under several categories.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub anchor_row: Option<(Id, u16)>,
+    /// The collapsed group whose row the owner went to: the message selected with it, and the
+    /// group's key. That message may be shown under another category, where it isn't selected
+    /// (#1999).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_group: Option<(Id, String)>,
     /// The selected messages that were selected by their conversation's row, in conversation
     /// view (#503): each stands for every message of that row, which Delete and Move take with it
     /// ([`Session::acting_on`]). One selected by its own row, under its open conversation, is not.
@@ -774,6 +793,13 @@ impl Selection {
         }
     }
 
+    /// The row a range runs from, while its message is selected or it is a collapsed group's: that
+    /// one stands for no message, so a range from it selects none of its own (#1999).
+    pub(crate) fn anchor_in(&self, rows: &[Row]) -> Option<(Id, u16)> {
+        let heading = |(id, copy): &(Id, u16)| rows.iter().any(|r| r.id == *id && r.copy == *copy && r.folded.is_some());
+        self.anchor_row.filter(|at| self.messages.contains(&at.0) || heading(at))
+    }
+
     /// Which of the focused message's rows has the focus: its first unless another was chosen.
     pub fn focus_copy(&self) -> u16 {
         match self.focus_row {
@@ -793,9 +819,24 @@ impl Selection {
         }
     }
 
-    /// Where the row the focus is on is in `rows` ([`Selection::row_in`]).
+    /// Where the row the focus is on is in `rows` ([`Selection::row_in`]). A message the list shows
+    /// is on a row that shows it, not on the one of a collapsed category it is also in (#1999),
+    /// unless that is the row the owner went to ([`Selection::on_group`]).
     pub fn focus_in(&self, rows: &[Row]) -> Option<usize> {
-        self.focus().and_then(|id| self.row_in(rows, id, self.focus_copy()))
+        let id = self.focus()?;
+        if let Some((_, key)) = self.on_group.as_ref().filter(|(of, _)| *of == id)
+            && let Some(at) = rows.iter().position(|r| r.folded.is_some() && r.group_key.as_ref() == Some(key) && r.holds(id))
+        {
+            return Some(at);
+        }
+        let at = self.row_in(rows, id, self.focus_copy())?;
+        let folded = rows.get(at).is_some_and(|r| r.folded.is_some());
+        folded.then(|| rows.iter().position(|r| r.id == id && r.folded.is_none())).flatten().or(Some(at))
+    }
+
+    /// The focus is on `row`: on a collapsed group's, or on a message's.
+    pub(crate) fn note_group(&mut self, row: Option<&Row>) {
+        self.on_group = row.filter(|r| r.folded.is_some()).and_then(|r| Some((self.focus()?, r.group_key.clone()?)));
     }
 
     /// No message selected, and nothing kept for one.
@@ -803,6 +844,7 @@ impl Selection {
         self.messages.clear();
         self.focus_row = None;
         self.anchor_row = None;
+        self.on_group = None;
         self.whole.clear();
         self.stays = None;
     }
@@ -821,6 +863,7 @@ impl Selection {
         self.messages = other.messages.clone();
         self.focus_row = other.focus_row;
         self.anchor_row = other.anchor_row;
+        self.on_group = other.on_group.clone();
         self.whole = other.whole.clone();
         self.stays = other.stays.clone();
         self.heading = other.heading.clone();
@@ -1490,8 +1533,20 @@ impl Prefs {
     /// The kinds a collapsed group is kept under (#2289): the program's own Pinned group, a date
     /// group, each arrangement whose headings are words, and `any`, a heading kept by a MailCraft
     /// from before kinds, which stands for every group of its name.
-    const GROUP_KINDS: [&'static str; 11] =
-        ["pinned", "date", "from", "subject", "size", "importance", "categories", "attachments", "flag", "read", "any"];
+    const GROUP_KINDS: [&'static str; 12] = [
+        "pinned",
+        "date",
+        "from",
+        "subject",
+        "size",
+        "importance",
+        "categories",
+        SortBy::NO_CATEGORY_KIND,
+        "attachments",
+        "flag",
+        "read",
+        Self::ANY_KIND,
+    ];
 
     /// The kind of a heading kept by a MailCraft from before kinds (#2289).
     pub const ANY_KIND: &'static str = "any";
@@ -5215,7 +5270,21 @@ impl Session {
             true => HashSet::new(),
             false => self.acting_on_in(rows).into_iter().collect(),
         };
-        Drawn { messages, whole, taken }
+        let mut not = HashSet::new();
+        if self.view.sort == SortBy::Categories && self.folds_now() {
+            let on = self.sel.focus_in(rows).and_then(|i| rows.get(i)).filter(|r| r.folded.is_some());
+            let shown: HashSet<Id> = rows.iter().filter(|r| r.folded.is_none() && messages.contains(&r.id)).map(|r| r.id).collect();
+            for r in rows.iter().filter(|r| messages.contains(&r.id)) {
+                let selected = match on {
+                    Some(head) if head.id == r.id => head.copy == r.copy,
+                    _ => r.folded.is_none() || !shown.contains(&r.id),
+                };
+                if !selected {
+                    not.insert((r.id, r.copy));
+                }
+            }
+        }
+        Drawn { messages, whole, taken, not }
     }
 
     /// Whether the list's row `row` was picked as the conversation (#503): by one of its messages,
@@ -5232,19 +5301,24 @@ impl Session {
     /// Whether the list in view shows any group collapsed (#929), which is what makes a row able
     /// to be a group's: the groups have to be on, the arrangement has to be one that folds, there
     /// has to be no search, and the folder has to have something kept. Asked before any of the
-    /// work that looks for a folded row, so that a folder with nothing collapsed, a search, or a
-    /// list arranged by categories costs nothing.
+    /// work that looks for a folded row, so that a folder with nothing collapsed or a search
+    /// costs nothing.
     pub(crate) fn folds_now(&self) -> bool {
         self.groups_collapse() && self.prefs.collapsed_in(self.view.folder).next().is_some()
     }
 
     /// Whether the groups of the list in view collapse at all (#929): with the groups turned off
-    /// there are no headings, arranged by categories a message is listed under each of its
-    /// categories, and while something is searched for every group shows whole. The window asks
-    /// this before it makes a heading a switch, so that a heading never takes a click the engine
-    /// would refuse.
+    /// there are no headings (but arranged by categories, which keeps them), and while something
+    /// is searched for every group shows whole. The window asks this before it makes a heading a
+    /// switch, so that a heading never takes a click the engine would refuse.
     pub fn groups_collapse(&self) -> bool {
-        self.prefs.show_groups && self.view.sort != crate::SortBy::Categories && mailcraft_model::search::Query::parse(&self.view.search).is_empty()
+        self.in_groups() && mailcraft_model::search::Query::parse(&self.view.search).is_empty()
+    }
+
+    /// Whether the list in view has headings: Show in Groups is on, or it is arranged by
+    /// categories, which keeps them.
+    pub(crate) fn in_groups(&self) -> bool {
+        self.prefs.show_groups || self.view.sort == SortBy::Categories
     }
 
     /// The groups kept collapsed have changed, so the list is built again at once (#929).
@@ -5277,15 +5351,16 @@ impl Session {
         if self.sel.messages.is_empty() || self.prefs.collapsed_in(folder).next().is_none() {
             return;
         }
-        let selected: HashSet<Id> = self.sel.messages.iter().copied().collect();
-        let groups: Vec<String> = self
-            .rows()
+        let rows = self.rows();
+        let mut selected: HashSet<Id> = self.sel.messages.iter().copied().collect();
+        // What the list shows needs no group expanded: a message in a collapsed category may be
+        // under another too (#1999).
+        for r in rows.iter().filter(|r| r.folded.is_none() || !elsewhere) {
+            selected.remove(&r.id);
+        }
+        let groups: Vec<String> = rows
             .iter()
-            .filter(|r| {
-                r.under.is_none()
-                    && r.folded.is_some()
-                    && r.members.iter().chain(r.others.iter()).any(|m| (elsewhere || *m != r.id) && selected.contains(m))
-            })
+            .filter(|r| r.under.is_none() && r.folded.is_some() && r.members.iter().chain(r.others.iter()).any(|m| selected.contains(m)))
             .filter_map(|r| r.group_key.clone())
             .collect();
         if groups.is_empty() {
@@ -5309,15 +5384,29 @@ impl Session {
     /// command running at all: at midnight Today becomes Yesterday, the list is built again for
     /// the new day, and what was selected in Today is inside a collapsed Yesterday. The next
     /// command would act on it before `normalize` ever looked.
-    pub(crate) fn hidden_of_selection(&self, rows: &[Row]) -> HashMap<Id, Id> {
+    ///
+    /// Arranged by categories, what is shown under another category isn't hidden (#1999), but for
+    /// the focus when it is on the row of a collapsed group, or on one inside it.
+    pub(crate) fn hidden_of_selection(&self, rows: &[Row]) -> HashMap<Id, (Id, u16)> {
         if self.sel.messages.is_empty() {
             return HashMap::new();
         }
         let selected: HashSet<Id> = self.sel.messages.iter().copied().collect();
-        rows.iter()
+        let mut hidden: HashMap<Id, (Id, u16)> = rows
+            .iter()
             .filter(|r| r.under.is_none() && r.folded.is_some())
-            .flat_map(|r| r.members.iter().chain(r.others.iter()).filter(|m| selected.contains(m)).map(|m| (*m, r.id)))
-            .collect()
+            .flat_map(|r| r.members.iter().chain(r.others.iter()).filter(|m| selected.contains(m)).map(|m| (*m, (r.id, r.copy))))
+            .collect();
+        if self.view.sort == SortBy::Categories && !hidden.is_empty() {
+            for r in rows.iter().filter(|r| r.folded.is_none()) {
+                hidden.remove(&r.id);
+            }
+            let on = self.sel.focus_in(rows).and_then(|i| rows.get(i)).filter(|r| r.folded.is_some());
+            if let (Some(id), Some(head)) = (self.sel.focus(), on) {
+                hidden.insert(id, (head.id, head.copy));
+            }
+        }
+        hidden
     }
 
     /// [`Session::hidden_of_selection`], as the set of what is hidden.
@@ -5342,8 +5431,10 @@ impl Session {
             // command running (midnight), so the folded rows are asked whether they hold it. That
             // walk is the slow one, and this is the only way to it: a message the list shows is
             // one of its rows.
-            Some(rows) if rows.iter().any(|r| r.id == id) => rows.iter().any(|r| r.id == id && r.under.is_none() && r.folded.is_some()),
-            Some(rows) => rows.iter().any(|r| r.under.is_none() && r.folded.is_some() && (r.members.contains(&id) || r.others.contains(&id))),
+            Some(rows) => match self.sel.focus_in(&rows).and_then(|i| rows.get(i)) {
+                Some(r) => r.under.is_none() && r.folded.is_some(),
+                None => rows.iter().any(|r| r.under.is_none() && r.folded.is_some() && r.others.contains(&id)),
+            },
             // The rows the list was built from can't be read here (the day rolled over, the word
             // index finished, a zone changed), and a group is collapsed: whether the focus is on
             // its row is unknown. The answer that refuses a command is the one to give, because
@@ -5381,11 +5472,12 @@ impl Session {
         let hidden = self.hidden_in(rows);
         // The row each selected message is on top of, and the row of a message it was picked as
         // the conversation by, which another may be on top of now (looked for only then).
-        let tops = rows.iter().filter(|r| r.under.is_none());
+        // (Not a collapsed group's: it stands for itself alone, #929, and its message may be
+        // listed under another category too, #1999.)
+        let tops = rows.iter().filter(|r| r.under.is_none() && r.folded.is_none());
         let mut rows_of: HashMap<Id, &Row> = tops.clone().map(|r| (r.id, r)).collect();
         if whole.iter().any(|id| !rows_of.contains_key(id)) {
-            // (Not a collapsed group's row: a conversation picked in it isn't the group, #929.)
-            for r in tops.filter(|r| r.conversation() && r.folded.is_none()) {
+            for r in tops.filter(|r| r.conversation()) {
                 for m in r.members.iter().filter(|m| whole.contains(m)) {
                     rows_of.entry(*m).or_insert(r);
                 }
@@ -5397,7 +5489,7 @@ impl Session {
             // A collapsed group's row (#929) is the switch that expands the group, and stands for
             // no message, its own included: nothing of it is acted on while the group is
             // collapsed, and nothing the group hides either.
-            if hidden.contains(id) || rows_of.get(id).is_some_and(|r| r.folded.is_some()) {
+            if hidden.contains(id) {
                 continue;
             }
             let members = rows_of.get(id).filter(|r| r.conversation() && (whole.contains(id) || (!r.open && r.id == *id)));
@@ -5604,14 +5696,42 @@ impl Session {
         // the selection while the calendar is shown, and a command from an agent or the control
         // channel acts on it there, so a fold that comes over it while the owner is elsewhere
         // has to be caught all the same.
-        if self.sel.messages.is_empty() || !self.folds_now() {
+        if self.sel.messages.is_empty() {
+            return;
+        }
+        if !self.folds_now() {
+            // (No group is collapsed here: the focus is on a message's own row.)
+            self.sel.on_group = None;
             return;
         }
         let rows = self.rows();
+        if self.view.sort == SortBy::Categories {
+            // The group whose row had the focus is gone, or its message left the category: what is
+            // shown of it elsewhere wasn't selected.
+            if let Some((id, key)) = self.sel.on_group.clone().filter(|(id, _)| self.sel.focus() == Some(*id))
+                && !rows.iter().any(|r| r.group_key.as_ref() == Some(&key) && r.folded.is_some() && r.holds(id))
+            {
+                // (Expanded, the focus is on the message there, and no longer on the heading.)
+                if !rows.iter().any(|r| r.group_key.as_ref() == Some(&key) && r.folded.is_none()) {
+                    self.sel.messages.retain(|m| *m != id);
+                }
+                self.sel.on_group = None;
+            }
+            // The rows of a message are numbered down the list: the focus's may have another number.
+            if let Some(row) = self.sel.focus_in(&rows).and_then(|i| rows.get(i)).filter(|r| Some(r.id) == self.sel.focus()) {
+                let (was, now) = ((row.id, self.sel.focus_copy()), (row.id, row.copy));
+                if was != now {
+                    if self.sel.anchor_row.map_or(self.sel.messages.first() == Some(&row.id), |anchor| anchor == was) {
+                        self.sel.anchor_row = Some(now);
+                    }
+                    self.sel.focus_row = Some(now);
+                }
+            }
+        }
         let mut hidden = self.hidden_of_selection(&rows);
         // The groups' own rows stay selected: such a row is the switch that expands the group, and
         // the focus lands on it for the keyboard to carry on from there.
-        hidden.retain(|m, head| m != head);
+        hidden.retain(|m, (head, _)| m != head);
         if hidden.is_empty() {
             return;
         }
@@ -5622,11 +5742,24 @@ impl Session {
         self.sel.messages.retain(|id| head_of(*id).is_none());
         self.sel.whole.retain(|id| head_of(*id).is_none());
         match landed {
+            // The group's row says a message that is selected itself, where it is shown under another
+            // category: that one stays selected, and the focus goes to what is.
+            Some((head, _)) if self.sel.messages.contains(&head) && rows.iter().any(|r| r.id == head && r.folded.is_none()) => {
+                self.sel.focus_row = None;
+                self.sel.on_group = None;
+                // (On the row it was picked on, else the first it is seen on: a removal goes on from there.)
+                let (focus, seen) = (self.sel.focus(), |r: &&Row| r.folded.is_none());
+                let picked = self.sel.anchor_row.filter(|(id, _)| Some(*id) == focus);
+                let at = picked.and_then(|(id, copy)| rows.iter().filter(seen).find(|r| (r.id, r.copy) == (id, copy)));
+                let at = at.or_else(|| self.sel.focus_in(&rows).and_then(|i| rows.get(i)).filter(|r| Some(r.id) == focus));
+                self.sel.focus_row = at.map(|r| (r.id, r.copy));
+            }
             // (The last selected is the focus, and the row is in the selection once.)
-            Some(head) => {
+            Some((head, copy)) => {
                 self.sel.messages.retain(|id| *id != head);
                 self.sel.messages.push(head);
-                self.sel.focus_row = Some((head, 0));
+                self.sel.focus_row = Some((head, copy));
+                self.sel.note_group(rows.iter().find(|r| r.id == head && r.copy == copy));
             }
             None => self.sel.focus_row = self.sel.focus_row.filter(|(id, _)| head_of(*id).is_none()),
         }

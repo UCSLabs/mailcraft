@@ -354,11 +354,9 @@ fn capitalised(text: &str) -> Cow<'_, str> {
 #[allow(clippy::too_many_arguments)]
 fn group_heading(app: &mut MailApp, ui: &mut Ui, row: &Row, group: &str, gr: Rect, drawn: &Drawn, focus: Option<(Id, u16)>, t: &Tokens) {
     let name = &*group_name(group, row.category);
-    // A heading is a switch only where the groups collapse (#929): with them turned off, under
-    // categories (a message is listed under each of its own) and during a search, a click would
-    // send a command the engine refuses, so the heading is drawn and left alone. Pinned and
-    // "No category" carry no category of their own and would otherwise look clickable there.
-    if row.category || !app.session.groups_collapse() {
+    // A heading is a switch only where the groups collapse (#929): during a search a click would
+    // send a command the engine refuses, so the heading is drawn and left alone.
+    if !app.session.groups_collapse() {
         paint_clipped(ui.painter(), pos2(gr.min.x + 16.0, gr.center().y + 3.0), gr.width() - 22.0, name, semibold(GROUP_TEXT), t.group_label);
         return;
     }
@@ -394,7 +392,7 @@ fn group_heading(app: &mut MailApp, ui: &mut Ui, row: &Row, group: &str, gr: Rec
     // sender called "Pinned" have the same heading (#2289).
     if resp.clicked() && !resp.double_clicked() {
         let id = if folded { "view.expandGroup" } else { "view.collapseGroup" };
-        let _ = app.run(id, json!({"id": row.id}));
+        let _ = app.run(id, json!({"id": row.id, "copy": row.copy}));
     }
 }
 
@@ -1290,15 +1288,16 @@ impl FollowUp {
 /// all of them to put one row's unread count right after a read mark.
 fn drawn_selection(app: &mut MailApp, rows: &Arc<Vec<Row>>) -> Arc<Drawn> {
     let sel = &app.session.sel;
-    if let Some((was, messages, whole, drawn)) = &app.drawn
+    if let Some((was, messages, whole, focus, drawn)) = &app.drawn
         && std::ptr::eq(was.as_ptr(), Arc::as_ptr(rows))
         && *messages == sel.messages
         && *whole == sel.whole
+        && *focus == sel.focus_row
     {
         return drawn.clone();
     }
     let drawn = Arc::new(app.session.drawn(rows));
-    app.drawn = Some((Arc::downgrade(rows), sel.messages.clone(), sel.whole.clone(), drawn.clone()));
+    app.drawn = Some((Arc::downgrade(rows), sel.messages.clone(), sel.whole.clone(), sel.focus_row, drawn.clone()));
     drawn
 }
 

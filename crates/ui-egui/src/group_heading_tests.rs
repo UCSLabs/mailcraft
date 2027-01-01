@@ -165,11 +165,9 @@ fn a_heading_activated_without_the_pointer_toggles() {
     assert!(!collapsed(&w, &group));
 }
 
-/// A heading is a switch only where the groups collapse (#929). With the groups turned off there
-/// are none; under categories a message is listed under each of its own, and during a search
-/// every group shows whole. A click there would send a command the engine refuses, so the
-/// heading is drawn and left alone. Pinned and "No category" carry no category of their own and
-/// would otherwise still look clickable under categories.
+/// A heading is a switch only where the groups collapse (#929), under categories too (#1999).
+/// With the groups turned off there are none, and during a search every group shows whole: a click
+/// there would send a command the engine refuses, so the heading is drawn and left alone.
 #[test]
 fn a_heading_is_no_switch_where_the_groups_do_not_collapse() {
     let mut w = window();
@@ -183,9 +181,14 @@ fn a_heading_is_no_switch_where_the_groups_do_not_collapse() {
     w.run_steps(3);
     let headings: Vec<String> = w.state_mut().session.rows().iter().filter_map(|r| r.group.clone()).collect();
     assert!(headings.iter().any(|h| h == "Pinned"), "the sample's Inbox has a pinned message: {headings:?}");
-    for h in &headings {
-        assert!(!switch(&w, h), "{h} is no switch under categories");
+    assert!(switch(&w, "No category"));
+    // (Only what is in view is drawn: the long group gives way.)
+    w.state_mut().execute("view.collapseGroup", json!({"group": "No category"})).unwrap();
+    w.run_steps(3);
+    for h in headings.iter().filter(|h| *h != "No category") {
+        assert!(switch(&w, h), "{h} is a switch under categories");
     }
+    w.state_mut().execute("view.expandAllGroups", json!({})).unwrap();
 
     // While something is searched for, every group shows whole.
     w.state_mut().execute("view.sort", json!({"by": "date"})).unwrap();
@@ -234,4 +237,55 @@ fn a_collapsed_group_in_columns_is_its_heading_alone() {
     assert!(!collapsed(&w, &group), "the group is open again");
     assert_eq!(w.state().session.sel.messages, before, "and the click selected nothing");
     assert!(cell(&w, id), "its first message draws its cells again");
+}
+
+/// A category's heading folds that category, by its own row: the message on top of it may be
+/// listed under another category before it (#1999).
+#[test]
+fn a_categorys_heading_folds_that_category() {
+    let mut w = window();
+    let id = w.state_mut().session.rows()[1].id;
+    for name in ["Alpha", "Beta"] {
+        w.state_mut().execute("mail.categorize", json!({"ids": [id], "category": name, "value": true})).unwrap();
+    }
+    w.state_mut().execute("view.sort", json!({"by": "categories"})).unwrap();
+    // (Only what is in view is drawn: the long group on top gives way.)
+    w.state_mut().execute("view.collapseGroup", json!({"group": "No category"})).unwrap();
+    w.run_steps(3);
+    let click = |w: &mut Window, label: &str| {
+        w.query_all(egui_kittest::kittest::By::new().role(egui::accesskit::Role::Button).label(label)).next().unwrap().click();
+        w.run_steps(4);
+    };
+    let folded = |w: &mut Window| -> Vec<String> {
+        w.state_mut().session.rows().iter().filter(|r| r.folded.is_some()).filter_map(|r| r.group.clone()).collect()
+    };
+    click(&mut w, "Beta");
+    assert_eq!(folded(&mut w), ["No category", "Beta"]);
+    click(&mut w, "Alpha");
+    assert_eq!(folded(&mut w), ["No category", "Alpha", "Beta"]);
+    click(&mut w, "Beta (1 message)");
+    assert_eq!(folded(&mut w), ["No category", "Alpha"]);
+}
+
+/// A message asked for by itself is drawn selected where it is shown, no longer the heading the
+/// keyboard was on.
+#[test]
+fn what_is_drawn_selected_follows_from_a_heading_to_its_message() {
+    let mut w = window();
+    let id = w.state_mut().session.rows()[1].id;
+    for category in ["Alpha", "Beta"] {
+        w.state_mut().execute("mail.categorize", json!({"ids": [id], "category": category, "value": true})).unwrap();
+    }
+    w.state_mut().execute("mail.markRead", json!({"ids": [id]})).unwrap();
+    w.state_mut().execute("view.sort", json!({"by": "categories"})).unwrap();
+    w.state_mut().execute("view.collapseGroup", json!({"group": "Alpha"})).unwrap();
+    let mut shown = |params: serde_json::Value| {
+        w.state_mut().execute("mail.select", params).unwrap();
+        w.run_steps(2);
+        let rows = w.state_mut().session.rows();
+        let kept = w.state().drawn.as_ref().unwrap().4.clone();
+        rows.iter().filter(|r| r.id == id && kept.shows(r)).map(|r| r.folded.is_some()).collect::<Vec<_>>()
+    };
+    assert_eq!(shown(json!({"id": id, "copy": 0})), [true]);
+    assert!(!shown(json!({"id": id})).contains(&true));
 }
