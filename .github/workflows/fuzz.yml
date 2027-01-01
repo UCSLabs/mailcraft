@@ -50,7 +50,7 @@ jobs:
             case "$1" in
               assuan) echo crates/assuan/ ;;
               attext) echo crates/engine/ crates/charset/ ;;
-              autoconfig) echo crates/net-base/ ;;
+              autoconfig) echo crates/net-base/ crates/net/ ;;
               charset) echo crates/charset/ ;;
               dav_discovery) echo crates/dav/ crates/model/ ;;
               dav_apply) echo crates/engine/ crates/model/ crates/ical/ ;;
