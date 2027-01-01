@@ -32165,8 +32165,8 @@ msgstr "הקובץ ריק"
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "הקובץ גדול מהמותר עבור קובץ מפתחות ציבוריים (1 מ״ב)"
 
-#. what a command says
-#: crates/engine/src/cmd/auto_correct.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/auto_correct.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "the file is larger than an autocorrect list can be ({mb} MB)"
 msgstr "הקובץ גדול ממה שרשימת תיקון אוטומטי יכולה להיות ({mb} MB)"

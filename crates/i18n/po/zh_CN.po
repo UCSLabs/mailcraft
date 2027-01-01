@@ -32083,8 +32083,8 @@ msgstr "文件为空"
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "此文件超过公钥文件的大小上限（1 MB）"
 
-#. what a command says
-#: crates/engine/src/cmd/auto_correct.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/auto_correct.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "the file is larger than an autocorrect list can be ({mb} MB)"
 msgstr "文件超过自动更正列表的大小上限（{mb} MB）"

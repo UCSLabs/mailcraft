@@ -30750,8 +30750,8 @@ msgstr "die Datei ist leer"
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "die Datei ist größer als eine Datei mit öffentlichen Schlüsseln sein darf (1 MB)"
 
-#. what a command says
-#: crates/engine/src/cmd/auto_correct.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/auto_correct.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "the file is larger than an autocorrect list can be ({mb} MB)"
 msgstr "die Datei ist größer, als eine Autokorrekturliste sein kann ({mb} MB)"

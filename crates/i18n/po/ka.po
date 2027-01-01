@@ -32165,8 +32165,8 @@ msgstr "ფაილი ცარიელია"
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "ფაილი იმაზე დიდია, რისი ზომაც საჯარო გასაღებების ფაილს შეიძლება ჰქონდეს (1 მბ)"
 
-#. what a command says
-#: crates/engine/src/cmd/auto_correct.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/auto_correct.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "the file is larger than an autocorrect list can be ({mb} MB)"
 msgstr "ფაილი იმაზე დიდია, ვიდრე ავტომატური გასწორების სია შეიძლება იყოს ({mb} მბ)"

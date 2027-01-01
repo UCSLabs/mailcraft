@@ -113,7 +113,7 @@ fn a_removal_stays_however_many_unknown_ones_there_are() {
     let text = serde_json::to_string(&l).unwrap();
     assert!(!text.contains(&format!("\"a{MAX_ENTRIES}\"")), "bounded all the same");
     let back: List = serde_json::from_str(&text).unwrap();
-    assert!(back.get("teh").is_none() && back.get("adn").is_some());
+    assert!(back.get("teh").is_none() && back.get("jsut").is_some());
 }
 
 #[test]

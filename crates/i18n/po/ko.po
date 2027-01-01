@@ -32095,8 +32095,8 @@ msgstr "파일이 비어 있습니다"
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "파일이 공개 키 파일(1MB)보다 큽니다."
 
-#. what a command says
-#: crates/engine/src/cmd/auto_correct.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/auto_correct.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "the file is larger than an autocorrect list can be ({mb} MB)"
 msgstr "파일이 자동 고침 목록의 최대 크기({mb}MB)보다 큽니다"

@@ -32163,8 +32163,8 @@ msgstr "tiedosto on tyhjä"
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "tiedosto on suurempi kuin julkisten avainten tiedosto voi olla (1 Mt)"
 
-#. what a command says
-#: crates/engine/src/cmd/auto_correct.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/auto_correct.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "the file is larger than an autocorrect list can be ({mb} MB)"
 msgstr "tiedosto on suurempi kuin automaattisen korjauksen luettelo voi olla ({mb} Mt)"
