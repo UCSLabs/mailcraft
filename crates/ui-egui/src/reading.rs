@@ -84,7 +84,7 @@ use mailcraft_html::Block;
 use mailcraft_model::{FlagStatus, Importance, Message, shown_list_capped};
 use serde_json::json;
 
-pub(crate) use invitation::{options as invitation_options, question as invitation_question, row_marks};
+pub(crate) use invitation::{options as invitation_options, question as invitation_question, row_marks, through_invitation};
 pub use remote::{Access, NO_HTTPS, PATIENCE_MS as PICTURE_PATIENCE_MS, RemotePictures};
 pub use select::Selections;
 pub(crate) use select::{inspect as selection_inspect, scroll_of, select_all_params};

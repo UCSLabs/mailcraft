@@ -108,7 +108,7 @@ pub fn object(id: &str) -> Option<Object> {
         "folder.empty" | "folder.delete" | "rules.run" => FolderContent,
         // (The clean-up of #1401 reaches every folder when it names none: its question counts
         // what goes, and is described again on the yes.)
-        "file.import" | "calendar.deleteAnsweredRequests" | "mail.removeImportedDuplicates" => Folder,
+        "file.import" | "calendar.deleteAnsweredRequests" | "calendar.previewInvitations" | "mail.removeImportedDuplicates" => Folder,
         "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" => Contact,
         "tasks.delete" | "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" | "tasks.new" | "tasks.fromMessage" => Task,
         // A calendar command that writes to people is asked about whatever it is (`classify`).
@@ -923,6 +923,11 @@ fn answer(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 {
     let mut out = keys.build_hasher();
     out.write_u64(s.openings());
     crate::cmd::dav_answers::asked_about(s, params).map(|about| about.to_string()).hash(&mut out);
+    // (Or the invitation it is mailed through, #1166: an update that arrives meanwhile is another one.)
+    if p::bool(params, "send") == Some(true) && params.get("message").is_none() {
+        let event = p::id_strict(params, "id").ok().flatten().or(s.sel.event);
+        event.and_then(|event| crate::cmd::calendar::invitation_to_answer(s, event)).hash(&mut out);
+    }
     out.finish()
 }
 

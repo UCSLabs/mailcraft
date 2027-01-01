@@ -483,7 +483,10 @@ internal fun AskDialog(texts: Texts, ask: Ask, actions: CalendarActions) {
             texts.t("Send the response now") to { actions.onAnswerAsk(true, false) },
             texts.t("Don't send a response") to { actions.onAnswerAsk(false, false) },
         ) + if (ask.event.repeats) {
-            listOf(texts.t("Only for this time, and send it") to { actions.onAnswerAsk(true, true) })
+            listOf(
+                texts.t("Only for this time, and send it") to { actions.onAnswerAsk(true, true) },
+                texts.t("Only this time") to { actions.onAnswerAsk(false, true) },
+            )
         } else {
             emptyList()
         }

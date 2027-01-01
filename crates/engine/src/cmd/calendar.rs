@@ -16,8 +16,9 @@ mod hostile_tests;
 mod invitation;
 #[cfg(test)]
 mod invitation_tests;
+pub use invitation::invitation_to_answer;
 pub(in crate::cmd) use invitation::{answered_on, answers_event, other_copies};
-pub(crate) use invitation::{merge_answered_copies, same_organizer, tidy_imported};
+pub(crate) use invitation::{merge_answered_copies, same_organizer, take_in_arriving, tidy_imported};
 mod meeting;
 #[cfg(test)]
 mod repeat_tests;
@@ -63,7 +64,7 @@ fn own_specs() -> Vec<CommandSpec> {
             .pure()
             .params(r#"{"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "calendars"?: [id, …]} (default range: the one in view; "calendars" are 1 to 64 ids from calendar.calendars, listed shown or not; left out, the calendars shown; null, an id as text, zero, a fraction, an unknown calendar or more than 64 is refused). Each event says "calendar", "uid" (from the invitation: untrusted text), "private", "cancelled" and "response" (the owner's own answer when among the people invited, else null)"#),
         CommandSpec::new("calendar.respond", "Respond", "Meeting › Respond", respond)
-            .params(r#"{"response": "accept"|"tentative"|"decline", "id"?: number, "send"?: bool (tell the organizer by mail; default false: the answer is kept in the calendar and nobody is written to), "comment"?: string (goes with the answer when it is sent), "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — a declined meeting is taken out of the calendar; the answer says {"id", "response", "sent": bool}. A meeting on a calendar server (CalDAV) is answered there and its server tells the organizer by itself: `send` must be true, `comment` and one day of a series are refused, a declined meeting stays in the calendar, and "sent" is false, with "already": true, when the server has that answer already (refused when it also says that it couldn't tell the organizer, unless another answer still waited here: that one is taken back, and "undelivered" names the meeting). At most one answer to a meeting waits or is on its way: one by mail that still lies in the Outbox goes to Deleted Items and "takenBack": [title] names it ("mayHaveGone": [title] instead when it was held because it may have been sent, so that the organizer may have it), refused while it is being sent; nothing before that can be undone"#)
+            .params(r#"{"response": "accept"|"tentative"|"decline", "id"?: number, "send"?: bool (tell the organizer by mail; default false: the answer is kept in the calendar and nobody is written to), "comment"?: string (goes with the answer when it is sent), "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — a declined meeting is taken out of the calendar; the answer says {"id", "response", "sent": bool}. A meeting on this computer's calendar tells its organizer through its invitation in the mail; with none that waits for an answer, `send` is refused. A meeting on a calendar server (CalDAV) is answered there and its server tells the organizer by itself: `send` must be true, `comment` and one day of a series are refused, a declined meeting stays in the calendar, and "sent" is false, with "already": true, when the server has that answer already (refused when it also says that it couldn't tell the organizer, unless another answer still waited here: that one is taken back, and "undelivered" names the meeting). At most one answer to a meeting waits or is on its way: one by mail that still lies in the Outbox goes to Deleted Items and "takenBack": [title] names it ("mayHaveGone": [title] instead when it was held because it may have been sent, so that the organizer may have it), refused while it is being sent; nothing before that can be undone"#)
             .selection(needs_event),
         CommandSpec::new("calendar.showAs", "Show As", "Appointment › Options", show_as)
             .params(r#"{"value": "free"|"tentative"|"busy"|"outOfOffice"|"workingElsewhere", "id"?: number}"#)
@@ -1340,7 +1341,24 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
     if v.get("propose").is_some_and(|asked| !asked.is_null()) {
         return Err(fail("Another time can be proposed for a meeting that the account's server keeps, or from the invitation in the mail."));
     }
-    let e = s.mailbox.event_mut(id)?;
+    let which = part(s, &before, v)?;
+    // The organizer of a meeting on this computer is told through its invitation in the mail.
+    if p::bool(v, "send") == Some(true) {
+        let through = match which {
+            Part::Series => invitation_to_answer(s, id),
+            Part::One(_) => None,
+        };
+        let message = through.ok_or_else(|| {
+            bad("`send`: this meeting is on this computer's calendar, and no invitation to it that waits for an answer is in the mail to tell its organizer by (one day of a series can't be told either): answer the invitation's `message`, or leave out `send`")
+        })?;
+        let answer = json!({"message": message, "response": v["response"], "send": true, "comment": comment(v)});
+        let mut done = invitation::respond(s, &answer)?;
+        if let Some(said) = done.as_object_mut() {
+            said.insert("id".into(), json!(id));
+        }
+        return Ok(done);
+    }
+    let mut e = before.clone();
     for a in e.attendees.iter_mut().filter(|a| mine.contains(&a.address.email.to_lowercase())) {
         a.response = response;
     }
@@ -1350,7 +1368,28 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
         Response::Tentative => ShowAs::Tentative,
         _ => ShowAs::Busy,
     };
-    Ok(json!({"id": id, "response": response}))
+    // One day of a series is answered alone: it becomes an event of its own.
+    if let Part::One(day) = which {
+        let mut done = change_one(s, v, &before, day, e)?;
+        // It is still that day of that meeting, for what its organizer writes about it later.
+        if let Some(own) = done.get("id").and_then(Value::as_u64).filter(|own| *own != id && !before.uid.is_empty()) {
+            let whole = DateTime::at_midnight(day).to_timestamp(0);
+            let at = if before.all_day { whole } else { before.occurrence_instant(day, &remote::offset_of(s)) };
+            let own = s.mailbox.event_mut(own)?;
+            // (As a `RECURRENCE-ID` is written, which is how it is read again.)
+            let DateTime { date, hour, minute, second } = DateTime::from_timestamp(at, 0);
+            let time = if before.all_day { String::new() } else { format!("T{hour:02}{minute:02}{second:02}Z") };
+            own.uid = format!("{}#{:04}{:02}{:02}{time}", before.uid, date.year, date.month, date.day);
+            own.origin.original = Some(at);
+        }
+        if let Some(said) = done.as_object_mut() {
+            said.insert("response".into(), json!(response));
+            said.insert("sent".into(), json!(false));
+        }
+        return Ok(done);
+    }
+    *s.mailbox.event_mut(id)? = e;
+    Ok(json!({"id": id, "response": response, "sent": false}))
 }
 
 fn show_as(s: &mut Session, v: &Value) -> CmdResult {
