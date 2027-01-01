@@ -2816,7 +2816,8 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     result.errors.extend(unsigned);
     for made in &result.created {
         // A folder that only existed here has its mailbox on the server now.
-        let free = !made.remote.is_empty() && !mb.folders.iter().any(|f| f.account == account && f.remote == made.remote);
+        // (A level that only holds others follows none, and gives way to it below.)
+        let free = !made.remote.is_empty() && !mb.folders.iter().any(|f| f.account == account && f.remote == made.remote && !f.holds_only);
         if let (true, Ok(f)) = (free, mb.folder_mut(made.folder))
             && f.account == account
             && f.remote.is_empty()
@@ -2833,6 +2834,7 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     for f in mb.folders.iter_mut().filter(|f| f.account == account && result.not_opened.contains(&f.remote)) {
         f.not_opened = true;
     }
+    let mut gave_way = super::folder_levels::give_way(mb, account);
     let mut on_server = OnServer::of(mb, account);
     on_server.had = had;
     flags_pushed(mb, account, &on_server, &result.flagged);
@@ -2868,7 +2870,7 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     let cannot_go = sent_copies_that_cannot_go(mb, account);
     give_up_sent_copies(mb, account, &cannot_go, false, lang, &mut result.errors);
     on_server.expect(mb, account);
-    adopt_listed(mb, account, &mut on_server, &result.listed, result.namespaces.as_ref());
+    gave_way |= adopt_listed(mb, account, &mut on_server, &result.listed, result.namespaces.as_ref());
     if !result.listed.is_empty() {
         mark_unlisted(mb, account, result);
     }
@@ -2926,7 +2928,8 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         s.run_had.insert(account, had);
     }
     // (A message whose copy came down is on this server for good, as one the server took is.)
-    if told || on_server.placed {
+    // (An undo of a step before would bring back a level that gave way to the folder of its mailbox.)
+    if told || on_server.placed || gave_way {
         s.forget_history();
     }
     // Counted against the memory budget, as a background download is (#2616).
@@ -4275,7 +4278,7 @@ fn is_numbered(name: &str, base: &str) -> bool {
 /// is taken there: under its leaf name (`leaf`, numbered when that is taken too, `taken` being
 /// the names under `parent`, lowered). The name it was given, or `None` with the folder left
 /// as it was.
-fn move_under_leaf(mb: &mut Mailbox, id: Id, parent: Id, leaf: &str, taken: &HashSet<String>) -> Option<String> {
+pub(super) fn move_under_leaf(mb: &mut Mailbox, id: Id, parent: Id, leaf: &str, taken: &HashSet<String>) -> Option<String> {
     let leaf = clean_name(leaf).filter(|name| !name.contains('/'))?;
     for n in 1..=MAX_NUMBERED {
         let name = clean_name(&numbered(&leaf, n))?;
@@ -4290,15 +4293,17 @@ fn move_under_leaf(mb: &mut Mailbox, id: Id, parent: Id, leaf: &str, taken: &Has
 /// mail has come: the standard folder of its kind when that follows no mailbox yet, else a new
 /// folder under the one its parent has here. Move a flat folder into its parent once known,
 /// and repair an automatically derived label using the server's leaf name for a nested folder.
+/// Whether a level here that only held others gave way to a standard folder ([`super::folder_levels`]).
 fn adopt_listed(
     mb: &mut Mailbox,
     account: Id,
     on_server: &mut OnServer,
     listed: &[mailcraft_model::sync::ListedFolder],
     namespaces: Option<&mailcraft_model::sync::ServerNamespaces>,
-) {
+) -> bool {
     let listed = listed.get(..listed.len().min(mailcraft_model::sync::MAX_LISTED_FOLDERS)).unwrap_or_default();
     let (freed, made) = jobs_given_up(mb, account, listed, namespaces);
+    let gave_way = super::folder_levels::standard_folders(mb, account, listed, namespaces, &mut on_server.by_remote);
     // Each folder's parent by the folder's path, the first listed of a path being the one: one
     // pass, not a search of the whole list at every step up (#991).
     let mut parents: HashMap<&str, &str> = HashMap::with_capacity(listed.len());
@@ -4423,7 +4428,11 @@ fn adopt_listed(
             Some(id) => {
                 find(mb, &at, *id).and_then(|i| mb.folders.get(i)).is_some_and(|here| here.kind == FolderKind::Custom && here.parent.is_none())
             }
-            None => !f.holds_only,
+            // (The mailbox of a standard folder that follows none yet is that one's, at the top.)
+            None => {
+                let standard = if f.kind == FolderKind::Custom { None } else { mb.folder_of_kind(account, f.kind) };
+                !f.holds_only && !standard.and_then(|id| mb.folder(id)).is_some_and(|here| here.remote.is_empty())
+            }
         };
         let mut level = f.parent.as_str();
         while goes_there
@@ -4565,11 +4574,12 @@ fn adopt_listed(
             f.name = name;
         }
     }
+    gave_way
 }
 
 /// A folder's name as the push makes a level of a server path of it (`mailcraft_net`'s
 /// `name_below`): control characters left out, `delimiter` made `_`, trimmed.
-fn made_level(name: &str, delimiter: Option<char>) -> String {
+pub(super) fn made_level(name: &str, delimiter: Option<char>) -> String {
     let level: String = name.chars().filter(|c| !c.is_control()).map(|c| if Some(c) == delimiter { '_' } else { c }).collect();
     level.trim().to_string()
 }

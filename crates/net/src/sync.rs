@@ -1910,7 +1910,8 @@ fn state_for<'a>(request: &'a SyncRequest, remote: &str, kind: FolderKind) -> Op
 
 /// The request's folders, found by the mailbox each follows, or, for one that follows none yet,
 /// by its kind: indexed once for a run, so that finding the folder of each of thousands of
-/// mailboxes doesn't read them all every time (#991).
+/// mailboxes doesn't read them all every time (#991). One that only holds others follows none: a
+/// mailbox now listed at its path may be another folder's (#2268), and is read from the start.
 struct States<'a> {
     by_remote: HashMap<&'a str, &'a FolderState>,
     by_kind: HashMap<FolderKind, &'a FolderState>,
@@ -1923,7 +1924,7 @@ impl<'a> States<'a> {
         for f in &request.folders {
             if f.remote.is_empty() {
                 states.by_kind.entry(f.kind).or_insert(f);
-            } else {
+            } else if !f.holds_only {
                 states.by_remote.entry(f.remote.as_str()).or_insert(f);
             }
         }

@@ -3,7 +3,7 @@
 //! Gmail's labels of messages (#1153): what a synchronisation brings, the search and what agents
 //! see.
 
-use mailcraft_model::sync::{FolderDelta, GmailLabels, SyncResult};
+use mailcraft_model::sync::{FolderDelta, GmailLabels, ListedFolder, SyncResult};
 use mailcraft_model::{Address, FolderKind, Id, Message};
 use serde_json::json;
 
@@ -93,4 +93,23 @@ fn the_search_and_agents_see_labels() {
     assert_eq!(crate::cmd::message_summary(&s, one)["gmailLabels"], json!(["\\Inbox", "Receipts"]));
     let two = s.mailbox.messages.values().find(|m| m.uid == 2).unwrap();
     assert!(crate::cmd::message_summary(&s, two).get("gmailLabels").is_none());
+}
+
+/// Gmail's archive is its mailbox of all mail, never a label called `Archive` (#2268): a label in
+/// one of that name that has no mailbox lies in a level beside the account's Archive.
+#[test]
+fn a_label_in_an_archive_level_is_not_in_gmails_archive() {
+    let (mut s, account, _) = gmail_session();
+    let listed = vec![
+        ListedFolder { remote: "INBOX".into(), name: "INBOX".into(), kind: FolderKind::Inbox, ..Default::default() },
+        ListedFolder { remote: "Archive".into(), name: "Archive".into(), holds_only: true, ..Default::default() },
+        ListedFolder { remote: "Archive/2023".into(), parent: "Archive".into(), name: "2023".into(), ..Default::default() },
+    ];
+    for _ in 0..2 {
+        s.run("sync.apply", &json!({"result": SyncResult { account, listed: listed.clone(), ..Default::default() }})).unwrap();
+        let following = |remote: &str| s.mailbox.folders.iter().find(|f| f.account == account && f.remote == remote).unwrap();
+        let level = following("Archive");
+        assert!(level.holds_only && level.kind == FolderKind::Custom);
+        assert_eq!(following("Archive/2023").parent, Some(level.id));
+    }
 }

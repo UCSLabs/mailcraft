@@ -1675,7 +1675,8 @@ impl<'a> Push<'a> {
             let another = match self.paths.get(&(to, &create[..levels])) {
                 Some(level) => self.taken(&name, *level),
                 None => {
-                    self.request.folders.iter().any(|f| f.remote == name) || self.destinations.values().flatten().any(|there| there.remote == name)
+                    self.request.folders.iter().any(|f| f.remote == name && !f.holds_only)
+                        || self.destinations.values().flatten().any(|there| there.remote == name)
                 }
             };
             another.then_some(name)
@@ -1734,9 +1735,10 @@ impl<'a> Push<'a> {
     }
 
     /// Whether a folder here other than `to_folder` has the mailbox known here as `remote`: it
-    /// follows it, or this run gave it to it ([`Push::given`]).
+    /// follows it, or this run gave it to it ([`Push::given`]). A folder that only holds others
+    /// follows none: it gives way to the one whose mailbox this becomes (#2268).
     fn taken(&self, remote: &str, to_folder: Id) -> bool {
-        self.request.folders.iter().any(|f| f.id != to_folder && f.remote == remote) || self.given(remote, to_folder)
+        self.request.folders.iter().any(|f| f.id != to_folder && f.remote == remote && !f.holds_only) || self.given(remote, to_folder)
     }
 
     /// Whether this run gave the mailbox known here as `remote` to a folder here other than

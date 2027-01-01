@@ -121,6 +121,7 @@ mod folder_empty_tests;
 mod folder_kept_tests;
 #[cfg(test)]
 mod folder_kind_tests;
+mod folder_levels;
 #[cfg(test)]
 mod folder_new_tests;
 #[cfg(test)]

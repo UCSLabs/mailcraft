@@ -316,3 +316,219 @@ fn a_standard_folder_whose_mailbox_is_closed_keeps_its_job() {
         assert_eq!(s.mailbox.messages_in(archive).count(), 1);
     }
 }
+
+/// The standard folders that have a mailbox of their own made on the server, by their names here.
+const STANDARD: [(FolderKind, &str); 5] = [
+    (FolderKind::Archive, "Archive"),
+    (FolderKind::Sent, "Sent Items"),
+    (FolderKind::Drafts, "Drafts"),
+    (FolderKind::Deleted, "Deleted Items"),
+    (FolderKind::Junk, "Junk Email"),
+];
+
+/// A server with mail in the Inbox and a folder `2023` in a level `above` that it doesn't list,
+/// whose own folders are in the namespace `prefix` (`None`: it doesn't say).
+fn world_with_2023_in(above: &str, delimiter: char, prefix: Option<&str>) -> ImapWorld {
+    ImapWorld {
+        user: "ada@example.org".into(),
+        password: PASSWORD.into(),
+        delimiter: Some(delimiter),
+        namespace: prefix.map(|prefix| (prefix.into(), delimiter.into())),
+        mailboxes: vec![
+            mailbox("INBOX", "\\HasChildren", &["One", "Two"]),
+            mailbox(&format!("{above}{delimiter}2023"), "\\HasNoChildren", &["Older"]),
+        ],
+        ..Default::default()
+    }
+}
+
+/// The folders here that hold a message of this subject.
+fn holding(s: &Session, subject: &str) -> Vec<Id> {
+    s.mailbox.messages.values().filter(|m| m.subject == subject).map(|m| m.folder).collect()
+}
+
+/// Move the message into the standard folder, and twice a Send/Receive: it is there once, here and
+/// on the server, and the folder follows `remote`.
+fn files_into(s: &mut Session, account: Id, imap: &FakeImap, kind: FolderKind, subject: &str, remote: &str) {
+    let to = s.mailbox.folder_of_kind(account, kind).unwrap();
+    let id = s.mailbox.messages.values().find(|m| m.subject == subject).unwrap().id;
+    s.run("mail.move", &json!({"ids": [id], "folder": to})).unwrap();
+    for _ in 0..2 {
+        assert_eq!(sync_said(s, account), Vec::<String>::new(), "{remote}: {subject}");
+        assert_eq!(holding(s, subject), [to], "{remote}: {subject}");
+        assert_eq!(s.mailbox.folder(to).map(|f| f.remote.as_str()), Some(remote));
+        // (One copied out of its mailbox is left there marked as deleted, by a server that can't move.)
+        let is = |m: &FakeMessage| !m.flags.contains("\\Deleted") && String::from_utf8_lossy(&m.body).contains(&format!("Subject: {subject}\r"));
+        let has = |m: &&FakeMailbox| m.messages.iter().any(is);
+        assert_eq!(imap.world().mailboxes.iter().filter(has).map(|m| m.raw.clone()).collect::<Vec<_>>(), [remote]);
+    }
+}
+
+/// `2023` lies in the standard folder, and no level stands beside or in place of that one.
+fn holds_2023(s: &Session, account: Id, kind: FolderKind, above: &str, delimiter: char) {
+    let standard = s.mailbox.folder_of_kind(account, kind).unwrap();
+    let inside = folder(s, account, &format!("{above}{delimiter}2023"));
+    assert_eq!((inside.parent, inside.name.as_str()), (Some(standard), "2023"), "{above}");
+    assert_eq!(s.mailbox.folders.iter().filter(|f| f.account == account && f.holds_only).count(), 0, "{above}");
+}
+
+/// A standard folder that follows no mailbox yet, where the server has a folder in the one it will
+/// be made as: what is filed in it is there once, the first time and the next, also when another
+/// program made the mailbox, before or after the first is filed here.
+#[test]
+fn a_standard_folder_has_its_mailbox_though_the_server_lists_only_a_folder_in_it() {
+    for (kind, name) in STANDARD {
+        for (prefix, delimiter) in [(Some(""), '/'), (None, '/'), (Some("INBOX."), '.')] {
+            // By another program: not at all, before anything is filed here, or just before that goes up.
+            for (made_by_another, seen) in [(false, false), (true, true), (true, false)] {
+                let above = format!("{}{name}", prefix.unwrap_or_default());
+                let imap = Fake::imap(world_with_2023_in(&above, delimiter, prefix));
+                let (mut s, account) = session(&imap);
+                sync(&mut s, account);
+                if made_by_another {
+                    imap.world().mailboxes.push(mailbox(&above, "\\HasChildren", &["Theirs"]));
+                }
+                if seen {
+                    sync(&mut s, account);
+                }
+                files_into(&mut s, account, &imap, kind, "One", &above);
+                files_into(&mut s, account, &imap, kind, "Two", &above);
+                if made_by_another {
+                    assert_eq!(holding(&s, "Theirs"), [s.mailbox.folder_of_kind(account, kind).unwrap()]);
+                }
+                holds_2023(&s, account, kind, &above, delimiter);
+            }
+        }
+    }
+}
+
+/// A mailbox made later under another name for the job (`Trash`, above a listed `Trash/2023`) is
+/// the standard folder's too, and the level that stood for it goes.
+#[test]
+fn a_level_gives_way_to_the_standard_folder_when_its_mailbox_is_listed() {
+    for (above, kind) in [("Trash", FolderKind::Deleted), ("Sent", FolderKind::Sent), ("Spam", FolderKind::Junk), ("Archives", FolderKind::Archive)] {
+        let imap = Fake::imap(world_with_2023_in(above, '/', Some("")));
+        let (mut s, account) = session(&imap);
+        sync(&mut s, account);
+        let level = folder(&s, account, above);
+        assert!(level.holds_only);
+        let level = level.id;
+        s.run("folder.favorite", &json!({"id": level, "value": true})).unwrap();
+        imap.world().mailboxes.push(mailbox(above, "\\HasChildren", &["Theirs"]));
+        sync(&mut s, account);
+        let standard = s.mailbox.folder_of_kind(account, kind).unwrap();
+        assert_eq!(holding(&s, "Theirs"), [standard], "{above}");
+        assert!(s.mailbox.folder(level).is_none() && s.mailbox.folder(standard).is_some_and(|f| f.favorite));
+        holds_2023(&s, account, kind, above, '/');
+        // Nothing done before brings the level back.
+        for _ in 0..3 {
+            let _ = s.run("edit.undo", &json!({}));
+        }
+        sync(&mut s, account);
+        holds_2023(&s, account, kind, above, '/');
+        files_into(&mut s, account, &imap, kind, "One", above);
+        files_into(&mut s, account, &imap, kind, "Two", above);
+    }
+}
+
+/// A mailbox file that has the level already, as an earlier version made it beside the Archive.
+#[test]
+fn a_level_kept_beside_the_standard_folder_it_stands_for_gives_way() {
+    for (prefix, delimiter) in [("", '/'), ("INBOX.", '.')] {
+        let above = format!("{prefix}Archive");
+        for archived_first in [false, true] {
+            let imap = Fake::imap(world_with_2023_in(&above, delimiter, Some(prefix)));
+            let (mut s, account) = session(&imap);
+            sync(&mut s, account);
+            let inside = folder(&s, account, &format!("{above}{delimiter}2023")).id;
+            s.mailbox.folders.retain(|f| f.account != account || !f.holds_only);
+            let parent = s.mailbox.folder_of_kind(account, FolderKind::Inbox).filter(|_| !prefix.is_empty());
+            let level = s.mailbox.add_folder(account, parent, "Archive (2)").unwrap();
+            let f = s.mailbox.folder_mut(level).unwrap();
+            (f.remote, f.holds_only, f.theirs) = (above.clone(), true, Some(false));
+            s.mailbox.folder_mut(inside).unwrap().parent = Some(level);
+            // (And one the version before that kept at the top under its whole name.)
+            let flat = format!("{above}{delimiter}2024");
+            imap.world().mailboxes.push(mailbox(&flat, "\\HasNoChildren", &[]));
+            let id = s.mailbox.add_folder(account, None, &flat.replace('/', " \u{203a} ")).unwrap();
+            s.mailbox.folder_mut(id).unwrap().remote.clone_from(&flat);
+            if !archived_first {
+                sync(&mut s, account);
+                holds_2023(&s, account, FolderKind::Archive, &above, delimiter);
+            }
+            files_into(&mut s, account, &imap, FolderKind::Archive, "One", &above);
+            files_into(&mut s, account, &imap, FolderKind::Archive, "Two", &above);
+            holds_2023(&s, account, FolderKind::Archive, &above, delimiter);
+            assert!(s.mailbox.folder(level).is_none());
+            let f = folder(&s, account, &flat);
+            assert_eq!((f.id, f.parent, f.name.as_str()), (id, s.mailbox.folder_of_kind(account, FolderKind::Archive), "2024"));
+        }
+    }
+}
+
+/// Archiving undone, before the mailbox is made and after: the message is in the Inbox once, and
+/// archives again.
+#[test]
+fn archiving_beside_a_folder_in_the_archive_is_undone() {
+    for went_up in [false, true] {
+        let imap = Fake::imap(world_with_2023_in("Archive", '/', Some("")));
+        let (mut s, account) = session(&imap);
+        sync(&mut s, account);
+        let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+        let one = s.mailbox.messages.values().find(|m| m.subject == "One").unwrap().id;
+        s.run("mail.archive", &json!({"ids": [one]})).unwrap();
+        if went_up {
+            sync(&mut s, account);
+        }
+        s.run("edit.undo", &json!({})).unwrap();
+        for _ in 0..2 {
+            sync(&mut s, account);
+            assert_eq!(holding(&s, "One"), [inbox], "went up: {went_up}");
+        }
+        holds_2023(&s, account, FolderKind::Archive, "Archive", '/');
+        files_into(&mut s, account, &imap, FolderKind::Archive, "One", "Archive");
+    }
+}
+
+/// An `Archive` of others' is no place for the account's own Archive: its folders lie in a level.
+#[test]
+fn a_level_of_others_is_never_the_accounts_archive() {
+    for top in ["Archive", "shared/Archive"] {
+        let mut world = world_with_2023_in(top, '/', Some(""));
+        world.namespace_others = format!("NIL ((\"{}/\" \"/\"))", top.split('/').next().unwrap_or_default());
+        let imap = Fake::imap(world);
+        let (mut s, account) = session(&imap);
+        for _ in 0..2 {
+            sync(&mut s, account);
+            let archive = s.mailbox.folder_of_kind(account, FolderKind::Archive).and_then(|id| s.mailbox.folder(id)).unwrap();
+            assert!(archive.remote.is_empty());
+            let level = folder(&s, account, top);
+            assert!(level.holds_only && level.id != archive.id);
+            assert_eq!(folder(&s, account, &format!("{top}/2023")).parent, Some(level.id));
+        }
+    }
+}
+
+/// A mailbox listed for a standard folder that follows none yet is that folder's, at the top: no
+/// empty level is made above it when the folders beside it lie elsewhere here.
+#[test]
+fn no_empty_level_is_made_above_a_standard_folders_mailbox() {
+    let mut world = world_with_2023_in("A", '/', Some(""));
+    world.mailboxes[1].raw = "A/Work".into();
+    let imap = Fake::imap(world);
+    let (mut s, account) = session(&imap);
+    sync(&mut s, account);
+    let mine = s.run("folder.new", &json!({"parent": null, "account": account, "name": "Mine"})).unwrap()["id"].as_u64().unwrap();
+    let work = folder(&s, account, "A/Work").id;
+    s.run("folder.move", &json!({"id": work, "parent": mine})).unwrap();
+    s.mailbox.folders.retain(|f| f.remote != "A");
+    imap.world().mailboxes.push(mailbox("A/Sent", "\\HasNoChildren \\Sent", &[]));
+    for _ in 0..2 {
+        sync(&mut s, account);
+        assert_eq!(
+            s.mailbox.folder_of_kind(account, FolderKind::Sent).and_then(|id| s.mailbox.folder(id)).map(|f| f.remote.as_str()),
+            Some("A/Sent")
+        );
+        assert_eq!(tree(&s, account), ["Mine", "Mine > Work"]);
+    }
+}
