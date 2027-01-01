@@ -410,3 +410,14 @@ fn an_agents_forgotten_attachment_is_the_owners_to_answer() {
     assert_eq!(rx.try_recv().unwrap()["ok"], true);
     assert_eq!(sent(&a).len(), 1);
 }
+
+/// Outsiders and a forgotten file in one question: each has its button.
+#[test]
+fn a_question_about_both_offers_both() {
+    let mut a = app();
+    write_attached(&mut a, FIVE_AT_TWO);
+    a.run("compose.send", json!({})).unwrap();
+    let (_, _, ask) = question(&a);
+    assert_eq!(ask.title, "Check Recipients");
+    assert_eq!(ask.more.iter().map(|(label, _)| label.as_str()).collect::<Vec<_>>(), ["Move to Bcc", "Attach File…"]);
+}

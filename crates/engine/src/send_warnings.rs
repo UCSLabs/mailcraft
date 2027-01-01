@@ -12,12 +12,13 @@
 //! A message that says a file comes with it and has none (#3740) is a question for whoever is
 //! at the window too, but no reason to refuse: a script, or the phone, sends it as it is.
 
+use mailcraft_model::rich::{LINE_BREAK, Paragraph};
 use mailcraft_model::send_warnings::{self, SendWarning};
-use mailcraft_model::{Address, Id, attachment_words, format_list};
+use mailcraft_model::{Address, Attachment, Id, attachment_words, format_list};
 use serde_json::Value;
 
 use crate::cmd::compose::opens_original;
-use crate::{Compose, Session};
+use crate::{BodyFormat, Compose, Session};
 
 /// The parameter that sends a message with a warning anyway: the owner's yes.
 pub const CONFIRMED: &str = "confirmed";
@@ -59,12 +60,40 @@ fn valid(line: &str) -> Vec<Address> {
     Address::parse_list(line).into_iter().filter(Address::is_valid).collect()
 }
 
-/// What the owner wrote in `c`, line by line: not the signature, not the original it answers or
-/// forwards, nor lines quoted with `>`.
+/// What of `c` is the owner's own: not the signature, not the original it answers or forwards.
+fn own_paragraphs(c: &Compose) -> impl Iterator<Item = &Paragraph> {
+    let all = c.body.text().paragraphs();
+    all.iter().enumerate().take_while(|(i, p)| !opens_original(p, all.get(i + 1))).map(|(_, p)| p).filter(|p| !p.signature)
+}
+
+/// What the owner wrote in `c`, line by line, with each line of a table's cells, and without the
+/// lines quoted with `>`.
 fn own_lines(c: &Compose) -> Vec<String> {
-    let lines = c.body.text().paragraphs();
-    let own = lines.iter().enumerate().take_while(|(i, line)| !opens_original(line, lines.get(i + 1)));
-    own.filter(|(_, line)| !line.signature).map(|(_, line)| line.text()).filter(|line| !line.trim_start().starts_with('>')).collect()
+    let mut lines = Vec::new();
+    for paragraph in own_paragraphs(c) {
+        lines.extend(paragraph.text().split(LINE_BREAK).map(str::to_string));
+        for table in paragraph.runs.iter().filter_map(|run| run.table.as_deref()) {
+            for (r, row) in table.rows().iter().enumerate() {
+                let cells = (0..row.len()).filter_map(|cell| table.cell_text(r, cell));
+                lines.extend(cells.flat_map(|text| text.lines().map(str::to_string).collect::<Vec<_>>()));
+            }
+        }
+    }
+    lines.retain(|line| !line.trim_start().starts_with('>'));
+    lines
+}
+
+/// Whether a file goes with `c`: one attached, or a picture the owner put in the text, as the
+/// message goes out now (`attachments_of`). A picture the original shows in place isn't one.
+fn has_file(c: &Compose) -> bool {
+    let html = c.format == BodyFormat::Html;
+    let shown = c.quote.as_ref().filter(|_| html).map(|q| mailcraft_model::shown::shown_ids(&q.html)).unwrap_or_default();
+    let in_place = |a: &Attachment| a.inline && a.mime.starts_with("image/") && shown.may_show(&a.content_id);
+    if c.attachments.iter().any(|a| !in_place(a)) {
+        return true;
+    }
+    let goes = |id: u32| c.pictures.iter().any(|p| p.id == id) && (html || c.pictures_as_files.contains(&id));
+    own_paragraphs(c).flat_map(|p| &p.runs).filter_map(|run| run.picture).any(goes)
 }
 
 impl Session {
@@ -86,7 +115,7 @@ impl Session {
             return None;
         }
         let c = self.compose_named(params)?;
-        if c.has_file() || c.owner_pictures() {
+        if has_file(c) {
             return None;
         }
         // (The subject of a reply or a forward is the original's.)

@@ -6,7 +6,7 @@
 //!
 //! The people and domains are invented.
 
-use mailcraft_model::{Address, FolderKind, Message};
+use mailcraft_model::{Address, Attachment, FolderKind, Message};
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -250,6 +250,11 @@ fn a_picture_put_in_the_text_is_what_was_meant() {
     png.resize(png.len() + 8, 7);
     s.run("insert.picture", &json!({"data": mailcraft_charset::base64::STANDARD.encode(png), "file": "plan.png"})).unwrap();
     assert!(kinds(&mut s).is_empty());
+    // Plain Text leaves it out, so nothing goes with the message then.
+    s.run("compose.formatPlain", &json!({})).unwrap();
+    assert_eq!(kinds(&mut s), ["missingAttachment"]);
+    s.run("compose.formatHtml", &json!({})).unwrap();
+    assert!(kinds(&mut s).is_empty());
 }
 
 #[test]
@@ -294,5 +299,86 @@ fn the_originals_words_and_subject_are_not_the_owners() {
             assert_eq!(kinds(&mut s), ["missingAttachment"], "{how} {html:?} {edit}");
             s.run("compose.close", &json!({"discard": true})).unwrap();
         }
+    }
+}
+
+fn png() -> std::sync::Arc<Vec<u8>> {
+    let mut png = b"\x89PNG\r\n\x1a\nIHDR....".to_vec();
+    png.resize(png.len() + 8, 7);
+    std::sync::Arc::new(png)
+}
+
+/// A message from Lin with `html` (or none) and a picture that names itself `logo@x`.
+fn from_lin(s: &mut Session, html: Option<&str>) -> mailcraft_model::Id {
+    let account = s.mailbox.accounts[0].id;
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let logo = Attachment {
+        name: "logo.png".into(),
+        mime: "image/png".into(),
+        content_id: "logo@x".into(),
+        inline: true,
+        data: png(),
+        ..Default::default()
+    };
+    let message = Message {
+        account,
+        folder: inbox,
+        subject: "Plans".into(),
+        from: Address::new("Lin Zhao", "lin.zhao@harborworks.example"),
+        to: vec![Address::new("", "avery@lumen.example")],
+        body: mailcraft_model::Body { text: "Hello".into(), html: html.map(str::to_string) },
+        attachments: vec![logo],
+        ..Message::default()
+    };
+    s.mailbox.add_message(message).unwrap()
+}
+
+fn answer(s: &mut Session, how: &str, id: mailcraft_model::Id) {
+    s.run(how, &json!({"id": id})).unwrap();
+    s.run("compose.set", &json!({"to": "lin.zhao@harborworks.example"})).unwrap();
+    s.run("compose.select", &json!({"from": 0})).unwrap();
+    s.run("compose.type", &json!({"text": "My plan is attached."})).unwrap();
+}
+
+/// The logo of the original is no file of the owner's, read-only or edited as text.
+#[test]
+fn a_picture_of_the_original_is_not_what_was_meant() {
+    let mut s = session();
+    let id = from_lin(&mut s, Some("<p>Hello <img src=\"cid:logo@x\"></p>"));
+    answer(&mut s, "mail.reply", id);
+    assert_eq!(kinds(&mut s), ["missingAttachment"]);
+    s.run("compose.editQuote", &json!({})).unwrap();
+    assert!(!s.compose.as_ref().unwrap().body.text().pictures().is_empty(), "the logo is in the text now");
+    assert_eq!(kinds(&mut s), ["missingAttachment"]);
+}
+
+/// Forwarded from a message without HTML, a picture is shown nowhere: it goes as a file.
+#[test]
+fn a_forwarded_picture_that_nothing_shows_is_a_file() {
+    let mut s = session();
+    let id = from_lin(&mut s, None);
+    answer(&mut s, "mail.forward", id);
+    assert_eq!(s.compose.as_ref().unwrap().attachments.len(), 1);
+    assert!(kinds(&mut s).is_empty());
+}
+
+#[test]
+fn the_words_of_a_pasted_table_count() {
+    let mut s = session();
+    say(&mut s, "Plans", "");
+    s.run("edit.paste", &json!({"html": "<table><tr><td>Hello</td><td>Please see attached plan</td></tr></table>"})).unwrap();
+    assert!(!s.compose.as_ref().unwrap().body.plain().is_empty());
+    assert_eq!(kinds(&mut s), ["missingAttachment"]);
+}
+
+/// A line of its own after Shift+Enter is quoted, or not, by itself.
+#[test]
+fn a_line_break_ends_a_quoted_line() {
+    for (text, asks) in [("Hello\u{2028}> attached", false), ("> Hello\u{2028}Mine is attached", true)] {
+        let mut s = session();
+        say(&mut s, "Plans", "");
+        s.run("compose.type", &json!({"text": text})).unwrap();
+        assert!(s.compose.as_ref().unwrap().body.text().text().contains('\u{2028}'), "one paragraph");
+        assert_eq!(!kinds(&mut s).is_empty(), asks, "{text:?}");
     }
 }

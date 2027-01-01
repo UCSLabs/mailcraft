@@ -72,13 +72,13 @@ pub(crate) fn question(app: &mut MailApp, params: &Value) -> Option<Question> {
     let text = heading.map(str::to_string).into_iter().chain(lines(&warnings)).collect::<Vec<_>>().join("\n\n");
     let ask = Question::new(title, text, tl!("Send Anyway"), Value::Null);
     // The owner saw every reason in this one question: moved, it goes.
-    Some(if offers_bcc(&warnings) && !said(params, MOVE_TO_BCC) {
+    let ask = if offers_bcc(&warnings) && !said(params, MOVE_TO_BCC) {
         ask.or(tl!("Move to Bcc"), json!({"moveToBcc": true, "confirmed": true}))
-    } else if warnings.iter().any(|w| matches!(w, SendWarning::MissingAttachment { .. })) {
-        ask.or(tl!("Attach File…"), json!({ATTACH_FILE: true}))
     } else {
         ask
-    })
+    };
+    let forgotten = warnings.iter().any(|w| matches!(w, SendWarning::MissingAttachment { .. }));
+    Some(if forgotten { ask.or(tl!("Attach File…"), json!({ATTACH_FILE: true})) } else { ask })
 }
 
 /// The parameter of the answer that picks a file instead of sending ([`attach_instead`]).
