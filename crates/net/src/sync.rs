@@ -755,6 +755,14 @@ fn microsoft_loopback_allowed() -> bool {
     cfg!(test)
 }
 
+/// Whether the server may keep a copy of what is sent through it by itself, as its owner set on the
+/// provider's web page: Coremail's do (126.com, 163.com and others), which say `X-CM-EXT-1`.
+/// Unlike [`Host::files_sent`], that isn't certain, so the copy is looked for (#2864).
+fn may_file_sent(imap: &mut Imap<Stream<'_>>) -> bool {
+    // (Asked now: what a server can do is often only told once it knows who is asking.)
+    imap.capabilities().is_ok_and(|said| said.iter().any(|c| c == "X-CM-EXT-1"))
+}
+
 /// Put a copy of each message that was sent into the server's mailbox for sent mail, marked as
 /// read. The mailbox here was told to expect the copies when the messages went. A copy that
 /// carries a marker ([`SyncResult::filing`]) waits there to go up until the server took it
@@ -1405,7 +1413,17 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     if !owed.is_empty() {
         run.hand_over_in(&imap, SyncStep::new(SyncStage::Filing, "", 0, 0));
         let sent_items = request.folders.iter().find(|f| f.kind == FolderKind::Sent).map(|f| f.id);
-        if !file_sent(&mut imap, &plan, sent, sent_items, &mut run.out) {
+        // A server that may file them itself gets none at once beside its own: those with a marker
+        // wait for the server's to come down, and the next run looks for it before it puts one
+        // there (#2864).
+        let unmarked: Vec<Message>;
+        let now = if may_file_sent(&mut imap) {
+            unmarked = sent.iter().filter(|m| m.placed.is_empty()).cloned().collect();
+            &unmarked[..]
+        } else {
+            sent
+        };
+        if !file_sent(&mut imap, &plan, now, sent_items, &mut run.out) {
             return None;
         }
     }

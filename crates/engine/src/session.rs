@@ -1751,6 +1751,11 @@ pub(crate) struct CopyGaps {
     pub held: std::cell::Cell<usize>,
 }
 
+/// How many texts are read from disk, each time the list is built, to tell two copies of one message.
+const MAX_DIGESTS_READ: usize = 200;
+/// The longest text that is read for that.
+const MAX_DIGEST_BYTES: u64 = 1024 * 1024;
+
 pub struct Session {
     /// Trusted host settings only, never loaded from a mailbox or exposed as command parameters.
     /// Called afresh when a message chooses its account's default signature.
@@ -1769,6 +1774,12 @@ pub struct Session {
     /// The messages said to wait for the bytes they came as (#30), each said once
     /// ([`Session::first_told_held`]).
     told_held: std::sync::Mutex<HashSet<(Id, Held)>>,
+    /// The digests of the texts on disk that were compared ([`Session::words_digest`]). In memory only.
+    text_digests: std::sync::Mutex<HashMap<ContentRef, [u8; 32]>>,
+    /// There were more of them than are read in a go.
+    digests_short: std::sync::atomic::AtomicBool,
+    /// Those of files in memory ([`Session::file_digest`]).
+    file_digests: std::sync::Mutex<Vec<(std::sync::Weak<Vec<u8>>, [u8; 32])>>,
     /// Who the owner sent mail to, as of the revision, opening and message count it was counted
     /// at (`cmd::compose::suggest`, #1803). In memory only.
     pub(crate) send_counts: std::sync::Mutex<Option<((u64, u64, usize), std::sync::Arc<crate::cmd::compose::SendCounts>)>>,
@@ -1778,6 +1789,10 @@ pub struct Session {
     /// (`cmd::ews_directory`, #2594): a calendar the server says nothing changed in since isn't
     /// read again. In memory only.
     pub(crate) ews_calendar_states: HashMap<Id, ((u64, u64), String, Vec<mailcraft_model::sync::EwsCalendarState>)>,
+    /// The days of each account's calendar its server was asked about, and when (#3465), and how
+    /// many times one was. In memory only.
+    pub(crate) calendar_days_read: HashMap<Id, crate::cmd::calendar::passed_on::DaysRead>,
+    pub(crate) calendar_reads: u64,
     /// Where each Exchange server was when last asked about an account's calendars and contacts
     /// folders (`cmd::ews_directory`, #2594). In memory only.
     pub(crate) ews_places: HashMap<Id, crate::cmd::ews_directory::Places>,
@@ -1975,7 +1990,7 @@ pub struct Session {
     pub(crate) counts_seen: Option<crate::counts::Seen>,
     /// The conversation last asked for ([`Session::conversation`]), as of the revision, message
     /// count and message it was worked out for.
-    conversation_cache: Option<((u64, usize, Id), Arc<Vec<Id>>)>,
+    conversation_cache: Option<((u64, usize, Id, u64), Arc<Vec<Id>>)>,
     /// The conversations of the mailbox ([`Session::threads`]), as of the revision and message
     /// count they were worked out at.
     pub(crate) threads_cache: crate::conversations::ThreadsCache,
@@ -2326,8 +2341,13 @@ impl Session {
             lost_originals: std::sync::Mutex::default(),
             dav_wanted: std::sync::Mutex::default(),
             told_held: std::sync::Mutex::default(),
+            text_digests: std::sync::Mutex::default(),
+            digests_short: std::sync::atomic::AtomicBool::default(),
+            file_digests: std::sync::Mutex::default(),
             send_counts: std::sync::Mutex::default(),
             ews_calendar_states: HashMap::new(),
+            calendar_days_read: HashMap::new(),
+            calendar_reads: 0,
             ews_places: HashMap::new(),
             ews_turn: std::sync::atomic::AtomicU64::new(0),
             ews_books_read: HashMap::new(),
@@ -2761,6 +2781,12 @@ impl Session {
         self.rev
     }
 
+    /// Changes each time a server's answer about its calendar is taken in, also when that changed
+    /// nothing: whether an invitation can be answered may hang on it (`calendar.invitation`).
+    pub fn calendar_reads(&self) -> u64 {
+        self.calendar_reads
+    }
+
     /// Changes each time another mailbox (or the same file again) is opened: a host that does
     /// something once a mailbox is opened looks for it to change.
     pub fn openings(&self) -> u64 {
@@ -3114,18 +3140,85 @@ impl Session {
         self.list_cache.as_ref().map_or(0, |c| c.unfetched)
     }
 
+    /// What tells the texts of two copies of one message apart while they are on disk
+    /// ([`mailcraft_model::second_copies`]): the SHA-256 of their words, each read once. Of at most
+    /// [`MAX_DIGESTS_READ`] in a go, each of at most [`MAX_DIGEST_BYTES`]: a pair past that is shown
+    /// as two until the list is built again. And that of a file in memory, as content kept outside is
+    /// named by.
+    pub(crate) fn words_digest(&self) -> impl Fn(mailcraft_model::CopyPart<'_>) -> Option<[u8; 32]> + '_ {
+        let sha256 = crate::cmd::gone_folders::sha256;
+        let of = move |text: &str| sha256(&mailcraft_model::bare_words(text).collect::<Vec<u8>>());
+        let left = std::cell::Cell::new(MAX_DIGESTS_READ);
+        move |words| {
+            let r = match words {
+                mailcraft_model::CopyPart::Text(text) => return of(text),
+                mailcraft_model::CopyPart::File(bytes) => return self.file_digest(bytes),
+                mailcraft_model::CopyPart::KeptText(r) => r,
+            };
+            if let Some(known) = self.text_digests.lock().ok().and_then(|known| known.get(&r).copied()) {
+                return Some(known);
+            }
+            if r.len > MAX_DIGEST_BYTES {
+                return None;
+            }
+            let Some(fewer) = left.get().checked_sub(1) else {
+                self.digests_short.store(true, std::sync::atomic::Ordering::Relaxed);
+                return None;
+            };
+            left.set(fewer);
+            let bytes = self.fetch(&r).ok()?;
+            let digest = of(std::str::from_utf8(&bytes).ok()?)?;
+            if let Ok(mut known) = self.text_digests.lock() {
+                // lean: emptied when full; 100,000 texts are some 8 MB.
+                if known.len() >= 100_000 {
+                    known.clear();
+                }
+                known.insert(r, digest);
+            }
+            Some(digest)
+        }
+    }
+
+    /// The SHA-256 of a file in memory, worked out once while it is there: the list may be built
+    /// often with a large one open.
+    fn file_digest(&self, bytes: &Arc<Vec<u8>>) -> Option<[u8; 32]> {
+        // (A weak reference keeps the address from being another file's.)
+        let same = |(file, _): &&(std::sync::Weak<Vec<u8>>, [u8; 32])| std::ptr::eq(file.as_ptr(), Arc::as_ptr(bytes));
+        if let Some(known) = self.file_digests.lock().ok().and_then(|known| known.iter().find(same).map(|(_, digest)| *digest)) {
+            return Some(known);
+        }
+        let digest = crate::cmd::gone_folders::sha256(bytes)?;
+        if let Ok(mut known) = self.file_digests.lock() {
+            known.retain(|(file, _)| file.strong_count() > 0);
+            known.truncate(100);
+            known.insert(0, (Arc::downgrade(bytes), digest));
+        }
+        Some(digest)
+    }
+
     /// The messages of the conversation `id` is part of ([`Mailbox::conversation`]: same
     /// account, same topic, one thread, oldest first), kept while the mailbox doesn't change:
     /// the reading pane asks at every frame.
     pub fn conversation(&mut self, id: Id) -> Arc<Vec<Id>> {
-        let key = (self.rev, self.mailbox.messages.len(), id);
+        // (Texts brought into memory can be compared, which too long ones on disk aren't.)
+        let key = (self.rev, self.mailbox.messages.len(), id, self.loads);
         if let Some((at, thread)) = &self.conversation_cache
             && *at == key
         {
             return thread.clone();
         }
         let threads = self.threads();
-        let thread = self.mailbox.conversation_in(&threads, id);
+        let read = |s: &Self| s.text_digests.lock().map_or(0, |known| known.len());
+        let before = read(self);
+        let thread = self.mailbox.conversation_in(&threads, id, &self.words_digest());
+        // The list, built when no more were to be read, counts as this does now that they were.
+        // (Its rows stand until then, as they do when texts were brought in: [`Session::rows_in_view`].)
+        if read(self) != before
+            && self.digests_short.swap(false, std::sync::atomic::Ordering::Relaxed)
+            && let Some(list) = &mut self.list_cache
+        {
+            list.key.insert(0, '*');
+        }
         let thread = Arc::new(thread);
         self.conversation_cache = Some((key, thread.clone()));
         thread
@@ -5962,6 +6055,14 @@ impl Session {
         }
     }
 
+    /// A server said how the sending of these messages went: what they are held with is its word
+    /// from now on, and no step's to put back or take away (#3632).
+    pub(crate) fn hold_is_the_servers(&mut self, ids: &[Id]) {
+        for step in self.history.iter_mut().chain(self.redo.iter_mut()).filter(|_| !ids.is_empty()) {
+            step.touched.forget_hold(ids);
+        }
+    }
+
     /// Changes with every step done, undone, redone or forgotten: a question about the next
     /// undo or redo is about that step only while this stays the same (#473).
     pub fn undo_steps_moved(&self) -> u64 {
@@ -6151,6 +6252,7 @@ impl Session {
         // put back as now has them (#1709). Told apart once both are by one clock: by two, every
         // event at a time would count as the step's (#3086).
         cur.touched = crate::undo::touched(&cur.mailbox, &self.mailbox).without_subscribed(&cur.mailbox);
+        cur.touched.redo = !u.touched.redo;
         // (Only then the list: a search in it reads texts in from the disk, which isn't the step's.)
         if mail {
             self.view.folder = u.folder;
