@@ -92,8 +92,10 @@ fn a_refused_file_new_or_open_leaves_the_steps_to_undo_and_redo() {
     for (id, params, allow) in refused() {
         let mut d = desk();
         let (before, openings) = (d.steps(), d.s.openings());
+        let reminder_opening = d.s.reminder_opening();
         assert!(d.as_agent(id, &params, &allow).is_err(), "{id}");
         assert_ne!(d.s.openings(), openings, "{id}: refused once the other mailbox was in place");
+        assert_eq!(d.s.reminder_opening(), reminder_opening);
         assert_eq!(d.steps(), before, "{id}");
         // They do what they did, in either direction.
         d.s.run("edit.redo", &json!({})).unwrap();

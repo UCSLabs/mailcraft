@@ -3,7 +3,7 @@
 //! The view: which module is in front, how the message list is sorted and filtered, the search,
 //! the calendar's range, the panes.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::search::Suggestion;
 use mailcraft_model::{AccountChoice, Address};
@@ -894,50 +894,105 @@ pub struct Reminder {
     pub minutes: i64,
 }
 
+/// How calendars outside the owner's own calendars can remind.
+enum OtherCalendarReminders {
+    Off,
+    Subscription { fallback: u32, enabled_at: mailcraft_time::Timestamp },
+}
+
+fn other_calendar_reminder(s: &Session, calendar: &mailcraft_model::Calendar) -> Option<OtherCalendarReminders> {
+    if let Some(sub) = &calendar.subscription {
+        return Some(match sub.reminder() {
+            Some(fallback) => OtherCalendarReminders::Subscription { fallback, enabled_at: sub.reminder_enabled_at },
+            None => OtherCalendarReminders::Off,
+        });
+    }
+    (!super::remote::is_own_calendar(&s.mailbox, calendar)).then_some(OtherCalendarReminders::Off)
+}
+
+/// The exceptions to an ordinary event's reminder. Build the map once: walking every
+/// calendar for every event would be expensive when a subscription contains many events.
+fn other_calendar_reminders(s: &Session) -> HashMap<mailcraft_model::Id, OtherCalendarReminders> {
+    s.mailbox.calendars.iter().filter_map(|calendar| other_calendar_reminder(s, calendar).map(|rule| (calendar.id, rule))).collect()
+}
+
+fn event_reminder(rule: Option<&OtherCalendarReminders>, event: &mailcraft_model::Event) -> Option<(u32, Option<mailcraft_time::Timestamp>)> {
+    match rule {
+        Some(OtherCalendarReminders::Off) => None,
+        Some(OtherCalendarReminders::Subscription { fallback, enabled_at }) => {
+            let lead = event.reminder_minutes.unwrap_or(*fallback).min(mailcraft_model::subscription::MAX_REMINDER_MINUTES);
+            Some((lead, Some(*enabled_at)))
+        }
+        None => event.reminder_minutes.map(|lead| (lead, None)),
+    }
+}
+
 /// The reminders that are due at `now` (local time): occurrences that are inside their reminder
 /// time, and those that ended less than a day ago (a reminder stays until someone dismisses it,
 /// which the window that shows them remembers). Soonest first, a hundred at most.
 pub fn due_reminders(s: &Session, now: mailcraft_time::DateTime) -> Vec<Reminder> {
+    // Bound the selection even when an entire timetable is due. Personal calendars
+    // sort before subscriptions; the final list is shown in chronological order.
+    let mut selected = std::collections::BTreeMap::new();
+    visit_due(s, now, |feed, r| {
+        selected.insert((feed, r.start, r.event), r);
+        if selected.len() > 100 {
+            selected.pop_last();
+        }
+    });
+    let mut due: Vec<_> = selected.into_values().collect();
+    due.sort_by_key(|r| (r.start, r.event));
+    due
+}
+
+/// Visit the full due window before limiting what is displayed. A dismissal can
+/// still matter even if a hundred earlier reminders currently hide its occurrence.
+pub fn for_each_due_reminder(s: &Session, now: mailcraft_time::DateTime, mut visit: impl FnMut(Reminder)) {
+    visit_due(s, now, |_, r| visit(r));
+}
+
+fn visit_due(s: &Session, now: mailcraft_time::DateTime, mut visit: impl FnMut(bool, Reminder)) {
     // A reminder is at most four weeks ahead of its event.
     let (from, to) = (now.date.add_days(-1), now.date.add_days(29));
-    let mut due: Vec<Reminder> = Vec::new();
     // How long until it starts is so many minutes that pass, not so many on the clock: the two
     // differ on a night the clocks change. (A whole-day event is by the clock: it has no instant.)
     let here = super::remote::offset_of(s);
     let instant = |wall: mailcraft_time::DateTime| mailcraft_model::zoned::instant_at(wall, &here);
     let at = instant(now);
-    // Only the owner's own calendars remind (#70): not a shared mailbox's, not one somebody shares.
-    let not_theirs: std::collections::HashSet<mailcraft_model::Id> =
-        s.mailbox.calendars.iter().filter(|c| !super::remote::is_own_calendar(&s.mailbox, c)).map(|c| c.id).collect();
+    // Shared calendars stay silent. A subscription needs its own explicit opt-in.
+    let other = other_calendar_reminders(s);
     for e in s.mailbox.events.values() {
-        let Some(ahead) = e.reminder_minutes else { continue };
-        if e.cancelled || not_theirs.contains(&e.calendar) {
+        let Some((ahead, enabled_at)) = event_reminder(other.get(&e.calendar), e) else { continue };
+        if e.cancelled {
             continue;
         }
         for o in e.occurrences_in(from, to, &here) {
+            if enabled_at.is_some_and(|enabled| instant(o.start) < enabled) {
+                continue;
+            }
             let minutes = if e.all_day { now.minutes_until(o.start) } else { instant(o.start).saturating_sub(at).div_euclid(60) };
             if minutes <= i64::from(ahead) && o.end.minutes_until(now) < 1440 {
-                due.push(Reminder {
-                    event: e.id,
-                    start: o.start,
-                    end: o.end,
-                    all_day: e.all_day,
-                    title: e.title.clone(),
-                    location: e.location.clone(),
-                    minutes,
-                });
+                visit(
+                    enabled_at.is_some(),
+                    Reminder {
+                        event: e.id,
+                        start: o.start,
+                        end: o.end,
+                        all_day: e.all_day,
+                        title: e.title.clone(),
+                        location: e.location.clone(),
+                        minutes,
+                    },
+                );
             }
         }
     }
-    due.sort_by_key(|r| (r.start, r.event));
-    due.truncate(100);
-    due
 }
 
 /// What an upcoming reminder is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpcomingFor {
-    /// An occurrence of an event of the owner's own calendars, by the wall-clock time it starts.
+    /// An event occurrence, by the wall-clock time it starts.
     Event { event: mailcraft_model::Id, start: mailcraft_time::DateTime, all_day: bool, location: String },
     /// A task that is not complete.
     Task { task: mailcraft_model::Id },
@@ -955,7 +1010,7 @@ pub struct Upcoming {
 }
 
 /// The reminders of events and tasks still to come at `now`, soonest first and `limit` at most:
-/// an occurrence of the owner's own calendars that hasn't started yet (its reminder may be due
+/// an occurrence whose calendar reminds and that hasn't started yet (its reminder may be due
 /// already: the phone was off when it was), up to four weeks ahead as [`due_reminders`] looks;
 /// and a task that isn't complete whose reminder is at most a day old (as a reminder stays a day
 /// after its event) or still to come. What has been shown already is the phone's to remember.
@@ -965,25 +1020,42 @@ pub fn upcoming_reminders(s: &Session, now: mailcraft_time::Timestamp, limit: us
     let instant = |wall: mailcraft_time::DateTime| mailcraft_model::zoned::instant_at(wall, &here);
     let today = s.local(now).date;
     let (from, to) = (today.add_days(-1), today.add_days(29));
-    let not_theirs: std::collections::HashSet<mailcraft_model::Id> =
-        s.mailbox.calendars.iter().filter(|c| !super::remote::is_own_calendar(&s.mailbox, c)).map(|c| c.id).collect();
-    let mut found: Vec<Upcoming> = Vec::new();
+    let other = other_calendar_reminders(s);
+    if limit == 0 {
+        return Vec::new();
+    }
+    // Reserve the phone's limited slots for personal events and tasks first,
+    // just as due_reminders does for the desktop. Keep only the best candidates.
+    let mut found = std::collections::BTreeMap::new();
+    let mut consider = |feed: bool, u: Upcoming| {
+        let (kind, id, start) = match &u.what {
+            UpcomingFor::Event { event, start, .. } => (0u8, *event, Some(*start)),
+            UpcomingFor::Task { task } => (1, *task, None),
+        };
+        found.insert((feed, u.at, kind, id, start), u);
+        if found.len() > limit {
+            found.pop_last();
+        }
+    };
     for e in s.mailbox.events.values() {
-        let Some(ahead) = e.reminder_minutes else { continue };
-        if e.cancelled || not_theirs.contains(&e.calendar) {
+        let Some((ahead, enabled_at)) = event_reminder(other.get(&e.calendar), e) else { continue };
+        if e.cancelled {
             continue;
         }
         for o in e.occurrences_in(from, to, &here) {
             let starts = instant(o.start);
-            if starts <= now {
+            if starts <= now || enabled_at.is_some_and(|enabled| starts < enabled) {
                 continue;
             }
-            found.push(Upcoming {
-                what: UpcomingFor::Event { event: e.id, start: o.start, all_day: e.all_day, location: e.location.clone() },
-                at: starts.saturating_sub(i64::from(ahead).saturating_mul(60)),
-                starts,
-                title: e.title.clone(),
-            });
+            consider(
+                enabled_at.is_some(),
+                Upcoming {
+                    what: UpcomingFor::Event { event: e.id, start: o.start, all_day: e.all_day, location: e.location.clone() },
+                    at: starts.saturating_sub(i64::from(ahead).saturating_mul(60)).max(enabled_at.unwrap_or(i64::MIN)),
+                    starts,
+                    title: e.title.clone(),
+                },
+            );
         }
     }
     for t in s.mailbox.tasks.values() {
@@ -991,17 +1063,78 @@ pub fn upcoming_reminders(s: &Session, now: mailcraft_time::Timestamp, limit: us
         if t.is_complete() || at < now.saturating_sub(DAY) {
             continue;
         }
-        found.push(Upcoming { what: UpcomingFor::Task { task: t.id }, at, starts: at, title: t.title.clone() });
+        consider(false, Upcoming { what: UpcomingFor::Task { task: t.id }, at, starts: at, title: t.title.clone() });
     }
-    found.sort_by_key(|u| {
-        let (kind, id, start) = match &u.what {
-            UpcomingFor::Event { event, start, .. } => (0u8, *event, Some(*start)),
-            UpcomingFor::Task { task } => (1, *task, None),
+    let mut scheduled: Vec<_> = found.into_values().collect();
+    scheduled.sort_by_key(|u| u.at);
+    scheduled
+}
+
+/// The current details of an already-raised occurrence, even after it passes the usual
+/// one-day window. Forgotten, cancelled and rescheduled occurrences stop being shown.
+/// Build the downloaded exceptions index lazily, once per refresh. Keys borrow
+/// the server identifiers from the mailbox, and ambiguous matches are refused.
+pub fn retained_reminders(s: &Session) -> impl FnMut(&Reminder, Option<mailcraft_time::Timestamp>) -> Option<Reminder> + '_ {
+    let mut exceptions = None;
+    move |raised, instant| {
+        let series = s.mailbox.event(raised.event)?;
+        let here = super::remote::offset_of(s);
+        // The display zone can change while a reminder is up. Whole days stay on the same date.
+        let start = instant.map_or(raised.start, |at| s.local(at));
+        let day = instant.map_or(start.date, |at| series.occurrence_day(at, &here));
+        let event = if series.recurrence.is_some() && series.exceptions.contains(&day) && series.occurrence_times(day, &here).0 == start {
+            // An edit made here has a session link. A downloaded exception instead names
+            // its series and original day on the same account. Never guess by title or time.
+            s.reminder_splits
+                .iter()
+                .rev()
+                .find(|&&(id, on, _)| id == series.id && on == day)
+                .and_then(|&(_, _, replacement)| s.mailbox.event(replacement))
+                .or_else(|| {
+                    if series.origin.id.is_empty() {
+                        return None;
+                    }
+                    let index = exceptions.get_or_insert_with(|| {
+                        let mut index = std::collections::HashMap::new();
+                        for e in s.mailbox.events.values() {
+                            if let Some(on) = e.origin.occurrence {
+                                let key = (e.origin.account, e.origin.series.as_str(), on, e.calendar);
+                                index.entry(key).and_modify(|found| *found = None).or_insert(Some(e.as_ref()));
+                            }
+                        }
+                        index
+                    });
+                    index.get(&(series.origin.account, series.origin.id.as_str(), day, series.calendar)).copied().flatten()
+                })?
+        } else {
+            series
         };
-        (u.at, kind, id, start)
-    });
-    found.truncate(limit);
-    found
+        let rule = s.mailbox.calendar(event.calendar).and_then(|calendar| other_calendar_reminder(s, calendar));
+        let (_, enabled_at) = event_reminder(rule.as_ref(), event)?;
+        if event.cancelled {
+            return None;
+        }
+        let occurrence = event
+            .occurrences_in(start.date, start.date.add_days(1), &here)
+            .into_iter()
+            .find(|occurrence| occurrence.start == start && event.all_day == raised.all_day)?;
+        let now = s.local_now();
+        let instant = |wall| mailcraft_model::zoned::instant_at(wall, &here);
+        if enabled_at.is_some_and(|enabled| instant(occurrence.start) < enabled) {
+            return None;
+        }
+        let minutes =
+            if event.all_day { now.minutes_until(occurrence.start) } else { instant(occurrence.start).saturating_sub(instant(now)).div_euclid(60) };
+        Some(Reminder {
+            event: event.id,
+            start: occurrence.start,
+            end: occurrence.end,
+            all_day: event.all_day,
+            title: event.title.clone(),
+            location: event.location.clone(),
+            minutes,
+        })
+    }
 }
 
 fn reminders(s: &mut Session, _: &Value) -> CmdResult {

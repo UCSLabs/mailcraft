@@ -21,8 +21,9 @@ use crate::Id;
 use crate::remote::{EventResult, key, line};
 
 /// Most reminder actions that wait for their servers at once, every account's together: the
-/// oldest give way.
-pub const MAX_REMINDER_ACTIONS: usize = 200;
+/// oldest give way. A full desktop Dismiss All or Snooze All can include 400 retained
+/// reminders and 100 currently due reminders. Keep that whole action between uploads.
+pub const MAX_REMINDER_ACTIONS: usize = 500;
 /// Most reminder actions one upload carries; the rest go with the next.
 pub const MAX_REMINDER_OPS: usize = 50;
 /// How many failures in a row an action is tried after. A reminder is about a moment: one that

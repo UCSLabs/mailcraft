@@ -542,3 +542,197 @@ fn a_series_that_cannot_be_kept_is_said_once_and_an_earlier_reading_is_made_agai
     assert_eq!(s.mailbox.event(training), Some(&right));
     assert_eq!(asked(&mut s), "\"v2\"");
 }
+
+/// A cached subscription event with no alarm, as old versions stored all feed events.
+fn cached_reminder_event(s: &mut Session, calendar: Id, minutes: i64) -> Id {
+    let start = s.local_now().add_minutes(minutes);
+    s.mailbox
+        .add_event(mailcraft_model::Event { calendar, title: "Synthetic reminder".into(), start, end: start.add_minutes(30), ..Default::default() })
+        .unwrap()
+}
+
+#[test]
+fn subscribed_reminders_are_explicit_per_calendar_and_work_for_cached_events() {
+    let mut s = session();
+    let first = subscribe(&mut s);
+    let second = subscribe(&mut s);
+    let wanted = cached_reminder_event(&mut s, first, 10);
+    let silent = cached_reminder_event(&mut s, second, 10);
+    let past = cached_reminder_event(&mut s, first, -10);
+    let due = |s: &Session| crate::cmd::view::due_reminders(s, s.local_now()).into_iter().map(|r| r.event).collect::<Vec<_>>();
+    assert!(!due(&s).contains(&wanted));
+    let changed = s.run("calendar.subscriptionSettings", &json!({"id": first, "reminderMinutes": 15})).unwrap();
+    assert_eq!(changed["reminderMinutes"], 15);
+    assert_eq!(changed["reminderEnabledAt"], NOW);
+    assert!(due(&s).contains(&wanted));
+    assert!(!due(&s).contains(&silent));
+    assert!(!due(&s).contains(&past), "an ongoing or past event is not a historical reminder");
+    let upcoming = crate::cmd::view::upcoming_reminders(&s, NOW, 100);
+    assert!(upcoming.iter().any(|r| matches!(r.what, crate::cmd::view::UpcomingFor::Event { event, .. } if event == wanted) && r.at == NOW));
+    assert!(!upcoming.iter().any(|r| matches!(r.what, crate::cmd::view::UpcomingFor::Event { event, .. } if event == silent || event == past)));
+    let reopened: mailcraft_model::Mailbox = serde_json::from_str(&serde_json::to_string(&s.mailbox).unwrap()).unwrap();
+    let mut s = Session::at(reopened, NOW, 0);
+    assert!(due(&s).contains(&wanted), "opt-in and activation survive saving and reopening");
+    s.clock.now = Some(NOW + 15 * 60);
+    assert!(due(&s).contains(&wanted), "a reminder can return from Snooze after the appointment starts");
+    assert!(!due(&s).contains(&past), "appointments that predate activation remain silent");
+}
+
+#[test]
+fn opted_in_feed_alarms_are_retained_bounded_and_preferred_over_the_fallback() {
+    let mut s = session();
+    let id = subscribe(&mut s);
+    let file = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:alarm\r\nDTSTART:20261014T161000Z\r\nDTEND:20261014T164000Z\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT5M\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:plain\r\nDTSTART:20261014T161000Z\r\nDTEND:20261014T164000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    came(&mut s, id, file, "v1");
+    assert!(s.mailbox.events.values().filter(|e| e.calendar == id).all(|e| e.reminder_minutes.is_none()));
+    let before = s.run("sync.subscriptionRequest", &json!({"all": true})).unwrap();
+    assert_eq!(before["requests"][0]["etag"], "v1");
+    s.run("calendar.subscriptionSettings", &json!({"id": id, "reminderMinutes": 15})).unwrap();
+    let after = s.run("sync.subscriptionRequest", &json!({})).unwrap();
+    assert_eq!(after["requests"][0]["calendar"], id);
+    assert_eq!(after["requests"][0]["etag"], "", "enabling asks for a full copy of the feed");
+    assert_eq!(after["requests"][0]["lastModified"], "");
+    came(&mut s, id, file, "v2");
+    let refreshed = s.mailbox.calendar(id).unwrap().subscription.as_ref().unwrap();
+    assert_eq!(refreshed.reader, mailcraft_ical::READER);
+    let next = s.run("sync.subscriptionRequest", &json!({"all": true})).unwrap();
+    assert_eq!(next["requests"][0]["etag"], "v2", "normal conditional requests resume after reading the alarms");
+    let with_alarm = s.mailbox.events.values().find(|e| e.calendar == id && e.uid == "alarm").unwrap().id;
+    let without_alarm = s.mailbox.events.values().find(|e| e.calendar == id && e.uid == "plain").unwrap().id;
+    assert_eq!(s.mailbox.event(with_alarm).unwrap().reminder_minutes, Some(5));
+    assert_eq!(s.mailbox.event(without_alarm).unwrap().reminder_minutes, None);
+    let due = crate::cmd::view::due_reminders(&s, s.local_now());
+    assert!(!due.iter().any(|r| r.event == with_alarm));
+    assert!(due.iter().any(|r| r.event == without_alarm));
+    assert!(crate::cmd::view::due_reminders(&s, s.local_now().add_minutes(6)).iter().any(|r| r.event == with_alarm));
+    let long_alarm = file.replace("TRIGGER:-PT5M", "TRIGGER:-P90D");
+    came(&mut s, id, &long_alarm, "v3");
+    assert_eq!(s.mailbox.event(with_alarm).unwrap().reminder_minutes, Some(mailcraft_model::subscription::MAX_REMINDER_MINUTES));
+    s.run("calendar.subscriptionSettings", &json!({"id": id, "reminderMinutes": null})).unwrap();
+    assert!(!crate::cmd::view::due_reminders(&s, s.local_now()).iter().any(|r| r.event == with_alarm || r.event == without_alarm));
+    // Hostile data cannot bypass the persisted owner opt-in, even while a source alarm is cached.
+    s.mailbox.event_mut(with_alarm).unwrap().reminder_minutes = Some(u32::MAX);
+    assert!(!crate::cmd::view::due_reminders(&s, s.local_now()).iter().any(|r| r.event == with_alarm));
+    s.run("calendar.subscriptionSettings", &json!({"id": id, "reminderMinutes": 15})).unwrap();
+    let ahead = crate::cmd::view::upcoming_reminders(&s, NOW, 100)
+        .into_iter()
+        .find(|r| matches!(r.what, crate::cmd::view::UpcomingFor::Event { event, .. } if event == with_alarm))
+        .unwrap();
+    assert_eq!(ahead.at, NOW, "huge feed lead is bounded and cannot precede owner activation");
+}
+
+#[test]
+fn reminder_settings_reject_hostile_values_and_do_not_restart_activation_on_a_lead_change() {
+    let mut s = session();
+    let id = subscribe(&mut s);
+    for value in [json!(-1), json!(40321), json!(u64::MAX), json!("15"), json!(true), json!([])] {
+        assert!(s.run("calendar.subscriptionSettings", &json!({"id": id, "reminderMinutes": value})).is_err());
+        assert_eq!(s.mailbox.calendar(id).unwrap().subscription.as_ref().unwrap().reminder(), None);
+    }
+    s.run("calendar.subscriptionSettings", &json!({"id": id, "reminderMinutes": 15})).unwrap();
+    s.clock.now = Some(NOW + 3600);
+    s.run("calendar.subscriptionSettings", &json!({"id": id, "reminderMinutes": 30})).unwrap();
+    let sub = s.mailbox.calendar(id).unwrap().subscription.as_ref().unwrap();
+    assert_eq!(sub.reminder(), Some(30));
+    assert_eq!(sub.reminder_enabled_at, NOW);
+    s.run("calendar.subscriptionSettings", &json!({"id": id, "reminderMinutes": null})).unwrap();
+    s.run("calendar.subscriptionSettings", &json!({"id": id, "reminderMinutes": 0})).unwrap();
+    assert_eq!(s.mailbox.calendar(id).unwrap().subscription.as_ref().unwrap().reminder_enabled_at, NOW + 3600);
+}
+
+#[test]
+fn activation_skips_past_occurrences_without_silencing_the_rest_of_a_series() {
+    let mut s = session();
+    let calendar = subscribe(&mut s);
+    let series = concat!(
+        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:class\r\nSUMMARY:Class\r\n",
+        "DTSTART:20261014T155000Z\r\nDTEND:20261014T165000Z\r\n",
+        "RRULE:FREQ=DAILY;COUNT=3\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    );
+    came(&mut s, calendar, series, "v1");
+    s.run("calendar.subscriptionSettings", &json!({"id": calendar, "reminderMinutes": 15})).unwrap();
+    let event = id_of(&s, calendar, "Class");
+    let due = |s: &Session| crate::cmd::view::due_reminders(s, s.local_now()).into_iter().find(|row| row.event == event);
+    assert!(due(&s).is_none());
+    s.clock.now = Some(NOW + 86_400 - 15 * 60);
+    assert_eq!(due(&s).unwrap().start.iso(), "2026-10-15T15:50:00");
+}
+
+#[test]
+fn an_enabled_subscription_reminder_can_stay_visible_after_the_normal_reminder_window() {
+    use crate::cmd::view::{due_reminders, retained_reminders};
+
+    let mut s = session();
+    let calendar = subscribe(&mut s);
+    let event = cached_reminder_event(&mut s, calendar, 10);
+    s.run("calendar.subscriptionSettings", &json!({"id": calendar, "reminderMinutes": 15})).unwrap();
+    let raised = due_reminders(&s, s.local_now()).into_iter().find(|r| r.event == event).unwrap();
+    s.clock.now = Some(NOW + 2 * 86_400);
+    assert!(!due_reminders(&s, s.local_now()).iter().any(|r| r.event == event));
+    assert!(retained_reminders(&s)(&raised, None).is_some());
+    s.run("calendar.subscriptionSettings", &json!({"id": calendar, "reminderMinutes": null})).unwrap();
+    assert!(retained_reminders(&s)(&raised, None).is_none());
+    s.run("calendar.subscriptionSettings", &json!({"id": calendar, "reminderMinutes": 15})).unwrap();
+    assert!(retained_reminders(&s)(&raised, None).is_none(), "a new activation does not revive an old reminder");
+}
+
+#[test]
+fn reminders_with_a_missing_activation_stay_silent_until_explicitly_enabled_again() {
+    use crate::cmd::view::{due_reminders, upcoming_reminders};
+    let mut s = session();
+    let calendar = subscribe(&mut s);
+    let earlier = cached_reminder_event(&mut s, calendar, -5);
+    let future = cached_reminder_event(&mut s, calendar, 5);
+    let sub = s.mailbox.calendars.iter_mut().find(|c| c.id == calendar).unwrap().subscription.as_mut().unwrap();
+    sub.reminder_minutes = Some(15);
+    assert_eq!(sub.reminder_enabled_at, 0);
+    assert!(!due_reminders(&s, s.local_now()).iter().any(|r| [earlier, future].contains(&r.event)));
+    assert!(!upcoming_reminders(&s, NOW, 64).iter().any(|r| r.title == "Synthetic reminder"));
+    let reply = s.run("calendar.subscriptionSettings", &json!({"id":calendar,"reminderMinutes":15})).unwrap();
+    assert_eq!(reply["reminderEnabledAt"], NOW);
+    let due = due_reminders(&s, s.local_now());
+    assert!(due.iter().any(|r| r.event == future));
+    assert!(!due.iter().any(|r| r.event == earlier));
+}
+
+#[test]
+fn a_busy_subscription_leaves_room_for_the_owners_later_appointment() {
+    let mut s = session();
+    let own = s.mailbox.default_calendar().unwrap();
+    let calendar = subscribe(&mut s);
+    for minutes in 1..=120 {
+        cached_reminder_event(&mut s, calendar, minutes);
+    }
+    let appointment = cached_reminder_event(&mut s, own, 121);
+    s.mailbox.event_mut(appointment).unwrap().reminder_minutes = Some(180);
+    s.run("calendar.subscriptionSettings", &json!({"id": calendar, "reminderMinutes": 180})).unwrap();
+    let due = crate::cmd::view::due_reminders(&s, s.local_now());
+    assert_eq!(due.len(), 100);
+    assert!(due.iter().any(|row| row.event == appointment));
+    assert!(due.iter().any(|row| s.mailbox.event(row.event).unwrap().calendar == calendar));
+
+    // All feed alarms were already due when the owner enabled the subscription.
+    // A later personal appointment and task must still get slots on the phone.
+    use crate::cmd::view::{UpcomingFor, upcoming_reminders};
+    s.mailbox.event_mut(appointment).unwrap().reminder_minutes = Some(5);
+    s.run("tasks.new", &json!({"title":"Personal task","reminder":"2026-10-14T20:00"})).unwrap();
+    let schedule = upcoming_reminders(&s, NOW, 64);
+    assert_eq!(schedule.len(), 64);
+    assert!(schedule.windows(2).all(|pair| pair[0].at <= pair[1].at));
+    assert!(schedule.iter().any(|u| matches!(u.what, UpcomingFor::Event { event,.. } if event == appointment)));
+    assert!(schedule.iter().any(|u| u.title == "Personal task"));
+    assert!(schedule.iter().any(|u| u.at == NOW));
+    assert!(due.windows(2).all(|rows| rows[0].start <= rows[1].start));
+}
+
+#[test]
+fn the_agent_question_names_reminder_changes_without_revealing_the_feed_address() {
+    let mut s = session();
+    let calendar = subscribe(&mut s);
+    let describe = |params| crate::agent::describe(&s, "calendar.subscriptionSettings", &params);
+    let enable = describe(json!({"id": calendar, "reminderMinutes": 0, "address": ADDRESS, "intervalMinutes": 60}));
+    assert!(enable.contains("turn reminders on") && enable.contains("0 minutes"));
+    assert!(enable.contains("address") && enable.contains("how often") && !enable.contains(SECRET));
+    assert!(describe(json!({"id": calendar, "reminderMinutes": null})).contains("turn reminders off"));
+    assert!(!describe(json!({"id": calendar, "intervalMinutes": 60})).contains("reminders"));
+}

@@ -4174,10 +4174,26 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         }
         "calendar.subscriptionSettings" => {
             let named = p::id_strict(params, "id").ok().flatten().and_then(|c| s.mailbox.calendar(c)).map(|c| c.name.clone()).unwrap_or_default();
-            format!(
-                "change how the subscribed calendar {} is kept up to date (how often it is fetched, or the address it is fetched from)",
-                clip(&named, 80)
-            )
+            let mut changes = Vec::new();
+            if params.get("intervalMinutes").is_some() {
+                changes.push("change how often it is fetched".to_string());
+            }
+            if params.get("address").is_some() {
+                changes.push("update the address it is fetched from".to_string());
+            }
+            if let Some(value) = params.get("reminderMinutes") {
+                changes.push(if value.is_null() {
+                    "turn reminders off".to_string()
+                } else if let Some(minutes) = p::u64(params, "reminderMinutes") {
+                    format!("turn reminders on with a fallback of {minutes} minutes")
+                } else {
+                    "change reminders".to_string()
+                });
+            }
+            if changes.is_empty() {
+                changes.push("change settings".to_string());
+            }
+            format!("for the subscribed calendar {}, {}", clip(&named, 80), changes.join(", and "))
         }
         "calendar.removeShared" => {
             let named = p::id_strict(params, "id")

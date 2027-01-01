@@ -10589,6 +10589,11 @@ msgid "Keep account"
 msgstr "Ponechat účet"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Keep calendar reminders until dismissed"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Keep categories on the mail server"
@@ -10719,6 +10724,11 @@ msgstr "Uchovávám kopii odeslaného"
 #, fuzzy
 msgid "Keeping in step"
 msgstr "Udržování v souladu"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Keeps up to 400 calendar reminders until MailCraft quits. New reminders still appear when this limit is reached."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -20186,6 +20196,11 @@ msgstr "Zobrazit heslo"
 msgid "Show picture attachments as pictures"
 msgstr "Zobrazit obrazové přílohy jako obrázky"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show reminders for this calendar"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 #, fuzzy
@@ -22634,6 +22649,11 @@ msgstr "Kalendář {calendar} už na serveru není na své adrese, takže co jst
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
 msgstr "Kalendář {name} a jeho události uchovávané v tomto počítači budou odstraněny, stejně jako adresa, která se pro něj uchovává. Nikam se nic neodešle; k odběru se můžete znovu přihlásit pomocí adresy."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The calendar's alarms take priority. Events already started when enabled are skipped."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -27951,6 +27971,11 @@ msgstr "Kdy"
 #, fuzzy
 msgid "When MailCraft starts, show"
 msgstr "Při spuštění MailCraftu zobrazit"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "When no alarm is provided:"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
