@@ -146,7 +146,7 @@ impl Pieces {
 
     /// What stands after `part` in `text`, with `words` only where it doesn't begin or end inside a
     /// word. `None` when it isn't there, or there is no room left to look so far ([`MAX_SEARCHED`]).
-    fn after<'a>(&mut self, text: &'a str, part: &str, words: bool) -> Option<&'a str> {
+    pub(crate) fn after<'a>(&mut self, text: &'a str, part: &str, words: bool) -> Option<&'a str> {
         let room = text.floor_char_boundary(MAX_SEARCHED.saturating_sub(self.searched));
         let looked = text.get(..room).unwrap_or_default();
         let (mut from, mut end) = (0usize, None);
@@ -163,7 +163,7 @@ impl Pieces {
                 break;
             }
         }
-        self.searched = self.searched.saturating_add(end.unwrap_or(room));
+        self.searched = self.searched.saturating_add(end.unwrap_or(room)).min(MAX_SEARCHED);
         end.and_then(|end| text.get(end..))
     }
 
