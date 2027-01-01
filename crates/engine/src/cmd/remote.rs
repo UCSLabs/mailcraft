@@ -130,7 +130,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"download": FavoritesDownload} — the account's Favorites as a host read them from its server (the folders Outlook shows under Favorites): {"account": number, "email"?: string, "outcome": "read"|"missing"|"notPermitted"|"failed", "folders": [{"path": [string] (names from the top of the mailbox down to the folder), "kind": "inbox"|"drafts"|"sent"|"deleted"|"junk"|"archive"|"outbox"|"custom", "root"?: the same (which special folder the first name of the path is)}], "skipped": number, "unresolved": number} — "read": the folders of that account that match (by kind first, then by path, whatever the case) are its Favorites from now on, in that order, and `folder.favorite` is refused for it; "missing" or "notPermitted": the server has no list to show, and the Favorites marked here are what there is; "failed": nothing changes. The marks made here are never touched. Answers {"outcome", "from": "server"|"mailbox", "favorites": [number], "absent": number (listed by the server, not a folder here), "changed": bool}"#),
         CommandSpec::new("sync.forgetRemote", "Forget Downloaded Calendar and Contacts", "Send / Receive", forget_command)
             .pure()
-            .params(r#"{"account": number} — removes the events, contacts and calendars that came from that account's server"#),
+            .params(r#"{"account": number} — removes the events, contacts and calendars that came from that account's server. Answers {"events": n, "contacts": n, "calendars": n, "messages"?: [string] (what the owner is to be told: an appointment kept on this computer)}"#),
     ]
 }
 
@@ -1057,17 +1057,32 @@ pub(super) fn shown_whole(raw: &str, e: &Event) -> bool {
 }
 
 /// [`writable`] for an event about to be made in `calendar`: also a CalDAV calendar new events
-/// may go into ([`dav_addable`]), while changes go up at all ([`Session::dav_writes_on`]):
+/// may go into ([`dav_addable`]), while its account's changes go up ([`Session::sends_calendar_changes`]):
 /// otherwise nothing would send the change, so it is refused.
 pub(crate) fn writable_for_new(s: &Session, calendar: Id) -> Result<(), CmdError> {
     if !dav_addable(&s.mailbox, calendar) {
         return writable(&s.mailbox, calendar);
     }
-    if s.dav_writes_on() {
+    let Some(c) = s.mailbox.calendar(calendar) else { return Ok(()) };
+    if s.sends_calendar_changes(c.origin.account) {
         return Ok(());
     }
-    let name = s.mailbox.calendar(calendar).map(|c| c.name.as_str()).unwrap_or_default();
-    Err(failed!("The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet.", name = name))
+    if !s.dav_enabled {
+        return Err(failed!(
+            "The calendar \"{name}\" can only be read: calendar servers are only used in the desktop app, and not when it is started with them off.",
+            name = c.name
+        ));
+    }
+    if !s.dav_may_send() {
+        return Err(failed!(
+            "The calendar \"{name}\" can only be read: MailCraft was started so that nothing is sent to calendar servers.",
+            name = c.name
+        ));
+    }
+    Err(failed!(
+        "Changes to the calendar \"{name}\" aren't sent to its server, so it can only be read: File › Info › Calendars and Contacts turns sending on for this account.",
+        name = c.name
+    ))
 }
 
 /// Whether `calendar` is a Microsoft 365 group's, opened by its address (#2353): the account
@@ -1320,6 +1335,8 @@ fn unfit(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) ->
             // that was deleted is; any other is here.
             match (change.response, here.contains(&(change.account, change.remote.as_str()))) {
                 (Response::None, _) => Some(NO_NAME),
+                // (A calendar server keeps a declined meeting, and so does the calendar here, #209.)
+                (Response::Declined, true) if mailbox.event(change.event).is_some_and(|e| super::dav_answers::on_calendar_server(mailbox, e)) => None,
                 (Response::Declined, true) => Some(STILL_HERE),
                 (Response::Declined, false) => None,
                 (_, true) => None,
@@ -1473,6 +1490,31 @@ fn says_nothing(mailbox: &Mailbox, change: &EventChange) -> bool {
     }
 }
 
+/// The first calendar of the mailbox's own, no server's and no copy of one on the web.
+fn own_calendar(mailbox: &Mailbox) -> Option<Id> {
+    mailbox.calendars.iter().find(|c| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed()).map(|c| c.id)
+}
+
+/// [`own_calendar`], made when there is none (one, whatever [`MAX_CALENDARS`] says).
+fn own_calendar_or_new(mailbox: &mut Mailbox) -> Id {
+    own_calendar(mailbox).unwrap_or_else(|| {
+        let (calendar, color) = (mailbox.alloc_id(), super::calendar::next_color(mailbox));
+        mailbox.calendars.push(Calendar { id: calendar, name: LOCAL_CALENDAR.into(), color, visible: true, ..Default::default() });
+        calendar
+    })
+}
+
+/// The owner's version `event` of one whose server keeps another stays as an event of its own in
+/// a calendar of the mailbox's own (#209, spec C6): what the owner wrote is never thrown away.
+/// The calendar's name.
+pub(super) fn keep_copy(mailbox: &mut Mailbox, event: &Event) -> String {
+    let calendar = own_calendar_or_new(mailbox);
+    // (Another event than the server's: with its UID, a later invitation or move would take it for that one.)
+    let copy = Event { id: 0, calendar, origin: Origin::default(), uid: String::new(), categories_cut: false, ..event.clone() };
+    let _ = mailbox.add_event(copy);
+    mailbox.calendar(calendar).map(|c| c.name.clone()).unwrap_or_default()
+}
+
 /// Take an event that can't be on a server out of the server's calendar and keep it in one of
 /// the mailbox's own (made when there is none): what the owner wrote is never thrown away.
 /// Whether it is kept so.
@@ -1480,20 +1522,10 @@ pub(super) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
     if mailbox.event(id).is_none() {
         return false;
     }
-    let own = mailbox
-        .calendars
-        .iter()
-        .find(|calendar| keeper(mailbox, &calendar.origin).is_none() && !calendar.is_subscribed())
-        .map(|calendar| calendar.id);
-    let own = match own {
-        Some(own) => own,
-        None if mailbox.calendars.len() < MAX_CALENDARS => {
-            let (calendar, color) = (mailbox.alloc_id(), super::calendar::next_color(mailbox));
-            mailbox.calendars.push(Calendar { id: calendar, name: LOCAL_CALENDAR.into(), color, visible: true, ..Default::default() });
-            calendar
-        }
-        None => return false,
-    };
+    if own_calendar(mailbox).is_none() && mailbox.calendars.len() >= MAX_CALENDARS {
+        return false;
+    }
+    let own = own_calendar_or_new(mailbox);
     match mailbox.event_mut(id) {
         Ok(event) => {
             event.calendar = own;
@@ -3892,13 +3924,17 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
     }
     let mailbox = &mut s.mailbox;
     // An event made here that the server has no id for yet ([`note_created`]) is the owner's,
-    // not the server's: it stays, as the mailbox's own.
+    // not the server's: it stays, as the mailbox's own. So does one whose deletion was asked of its
+    // calendar server and undone here ([`EventChange::asked`]): the server may have it no longer.
+    let undone = |change: &&EventChange| change.account == account && change.kind == EventChangeKind::Update && change.asked;
+    let kept: Vec<Id> = mailbox.event_changes.iter().filter(undone).map(|change| change.event).collect();
+    let undone: HashSet<&str> = mailbox.event_changes.iter().filter(undone).map(|change| super::dav_sync::resource_of(&change.remote)).collect();
     let (made_here, events): (Vec<&Event>, Vec<&Event>) = mailbox
         .events
         .values()
         .map(|event| event.as_ref())
         .filter(|event| event.origin.account == account)
-        .partition(|event| event.origin.id.is_empty());
+        .partition(|event| event.origin.id.is_empty() || undone.contains(super::dav_sync::resource_of(&event.origin.id)));
     let (made_here, events): (Vec<Id>, Vec<Id>) = (made_here.iter().map(|event| event.id).collect(), events.iter().map(|event| event.id).collect());
     // A contact made here that the server has no id for yet stays too, on this computer.
     let (contacts_made_here, contacts): (Vec<&Contact>, Vec<&Contact>) = mailbox
@@ -3923,6 +3959,10 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
     }
     for id in &made_here {
         if let Ok(event) = mailbox.event_mut(*id) {
+            // (Another event than the server's, should that still have it: [`keep_copy`].)
+            if !event.origin.id.is_empty() {
+                (event.uid, event.categories_cut) = (String::new(), false);
+            }
             event.origin = Origin::default();
         }
     }
@@ -3982,6 +4022,11 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
         }
     }
     mailbox.calendars.retain(|calendar| !followed(calendar));
+    let messages: Vec<String> = kept
+        .iter()
+        .filter_map(|id| mailbox.event(*id))
+        .map(|e| super::dav_sync::kept_undone(&e.title, mailbox.calendar(e.calendar).map_or("", |c| c.name.as_str())))
+        .collect();
     if !events.is_empty()
         || !made_here.is_empty()
         || !contacts.is_empty()
@@ -3994,7 +4039,11 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
     {
         s.mailbox_changed();
     }
-    Ok(json!({"events": events.len(), "contacts": contacts.len(), "calendars": gone.len()}))
+    let mut answer = json!({"events": events.len(), "contacts": contacts.len(), "calendars": gone.len()});
+    if !messages.is_empty() {
+        answer["messages"] = json!(messages);
+    }
+    Ok(answer)
 }
 
 /// Take in the list of an account's calendars ([`CalendarsDownload`]): each is a calendar here,

@@ -89,6 +89,7 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
             }
             Some(decided)
         })
+        .map(super::compose::without_draft_marks)
         .map(|m| match m.server_draft.as_ref().and(super::graph_drafts::draft_up_whole(&m)) {
             // Sent over SMTP as its own bytes (#2603): the draft it was saved as (a reply or a
             // forward made on the server) is taken away once the message has gone, as a signed
@@ -436,7 +437,8 @@ pub fn send_done_at(
             if let Some(sent_items) = sent_as_draft(mb, account, done)
                 && let Ok(m) = mb.message_mut(done.message)
             {
-                (m.folder, m.draft, m.server_draft, m.sending) = (sent_items, false, None, false);
+                (m.folder, m.sending) = (sent_items, false);
+                m.no_longer_draft();
                 m.clear_held();
                 m.sent_here = true;
                 // (What its copy in Sent Items is known by, should that be listed late, #1175.)
@@ -473,7 +475,8 @@ pub fn send_done_at(
                 && let Ok(m) = mb.message_mut(done.message)
             {
                 m.lies_in(sent_items, account, 0, None);
-                (m.draft, m.server_draft, m.server, m.sending, m.read) = (false, None, None, false, true);
+                m.no_longer_draft();
+                (m.server, m.sending, m.read) = (None, false, true);
                 m.clear_held();
                 (m.sent_here, m.sent_kept, m.sent_kept_by) = (true, true, Some(account));
                 if let Some(id) = filed_as {
@@ -583,6 +586,12 @@ fn blind_copies_may_go(mb: &Mailbox, m: &mailcraft_model::Message) -> bool {
         || m.encrypt_with.is_some()
         || (m.encrypt.is_none() && mb.account(m.account).is_some_and(|a| a.encryption.when_possible));
     (encrypted && !m.bcc.is_empty()) || !m.blind_sent.is_empty()
+}
+
+/// Whether `m` is held because it may have been sent, and not because it surely wasn't: every reason of that
+/// kind begins so.
+pub fn may_have_gone(m: &mailcraft_model::Message) -> bool {
+    m.held.starts_with("It may have been sent")
 }
 
 /// [`MAY_HAVE_GONE`] for a message whose Bcc recipients may have had messages of their own.
