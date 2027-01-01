@@ -2259,7 +2259,7 @@ fn main() -> eframe::Result {
             // The window isn't shown yet: its title bar comes up in MailCraft's theme, not first in
             // the system's (#3665). With the system's own, it was made so.
             #[cfg(windows)]
-            if let (Some(window), Some(theme)) = (cc.winit_window(), app.own_theme()) {
+            if let (Some(window), Some(theme)) = (cc.winit_window(), app.ui.theme.own_theme()) {
                 window.set_theme(Some(if theme == egui::Theme::Dark { winit::window::Theme::Dark } else { winit::window::Theme::Light }));
             }
             app.integrated_titlebar = cfg!(target_os = "macos");

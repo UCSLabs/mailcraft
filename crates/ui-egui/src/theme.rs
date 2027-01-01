@@ -64,6 +64,15 @@ impl Appearance {
         }
     }
 
+    /// The theme it stands for whatever the system's is; `None` for "Use system setting".
+    pub fn own_theme(self) -> Option<egui::Theme> {
+        match self {
+            Appearance::Light | Appearance::ClassicLight => Some(egui::Theme::Light),
+            Appearance::Dark => Some(egui::Theme::Dark),
+            Appearance::System => None,
+        }
+    }
+
     /// The egui theme preference, with "Use system setting" settled to the theme the system
     /// reports for the main window (`system`; light when it reports none). egui is never left on
     /// `System` itself: it would settle that for each window from the window's own input, and a
@@ -71,13 +80,9 @@ impl Appearance {
     /// Linux, so it would be light beside a dark main window; two windows on different themes
     /// rebuild the font atlas they share every frame, which garbles the text of both.
     pub fn preference(self, system: Option<egui::Theme>) -> egui::ThemePreference {
-        match self {
-            Appearance::Light | Appearance::ClassicLight => egui::ThemePreference::Light,
-            Appearance::Dark => egui::ThemePreference::Dark,
-            Appearance::System => match system {
-                Some(egui::Theme::Dark) => egui::ThemePreference::Dark,
-                Some(egui::Theme::Light) | None => egui::ThemePreference::Light,
-            },
+        match self.own_theme().or(system) {
+            Some(egui::Theme::Dark) => egui::ThemePreference::Dark,
+            Some(egui::Theme::Light) | None => egui::ThemePreference::Light,
         }
     }
 }

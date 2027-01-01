@@ -65,6 +65,23 @@ fn main_window(theme: Appearance, system: Theme) -> Vec<(u32, SystemTheme)> {
     })
 }
 
+/// A new window may hear the system's theme only after its first frames.
+#[test]
+fn a_window_that_hears_the_systems_theme_late_is_told_its_own_again() {
+    let told_when = |heard: u32, system: Theme| {
+        let ctx = egui::Context::default();
+        ctx.options_mut(|o| o.theme_preference = ThemePreference::Light);
+        frames(20, |n| {
+            let mut input = input(ViewportId::ROOT, n, system);
+            input.system_theme = input.system_theme.filter(|_| n >= heard);
+            told(ctx.run_ui(input, |ui| crate::window_theme::tell_again(ui.ctx())), ViewportId::ROOT)
+        })
+    };
+    assert_eq!(told_when(3, Theme::Dark), twice(SystemTheme::Light));
+    assert_eq!(told_when(3, Theme::Light), [(0, SystemTheme::Light)], "nothing to put right");
+    assert_eq!(told_when(u32::MAX, Theme::Dark), [(0, SystemTheme::Light)], "never heard");
+}
+
 /// Once by egui, at the end of the first frame, and once more a tenth of a second after the second.
 fn twice(theme: SystemTheme) -> Vec<(u32, SystemTheme)> {
     vec![(0, theme), (6, theme)]

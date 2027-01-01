@@ -17,20 +17,19 @@ const AGAIN_AFTER: f64 = 0.1;
 
 /// In each frame of a window of the system, the main one or another, with its own `ctx`: soon
 /// after its first, it is told its theme once more. Nothing where the system's theme is the same,
-/// as the window was made with it.
+/// as the window was made with it: that is asked again when the time has come, as a new window may
+/// hear the system's theme only after its first frames.
 pub(crate) fn tell_again(ctx: &egui::Context) {
     // (In tests everywhere, so that every system tells when a window is left out.)
     if !cfg!(any(target_os = "windows", test)) {
         return;
     }
-    let (own, wanted) = match ctx.options(|o| o.theme_preference) {
-        ThemePreference::Light => (Theme::Light, SystemTheme::Light),
-        ThemePreference::Dark => (Theme::Dark, SystemTheme::Dark),
-        ThemePreference::System => return,
+    let wanted = match ctx.options(|o| o.theme_preference) {
+        ThemePreference::Light => Some((Theme::Light, SystemTheme::Light)),
+        ThemePreference::Dark => Some((Theme::Dark, SystemTheme::Dark)),
+        ThemePreference::System => None,
     };
-    if ctx.system_theme().is_none_or(|system| system == own) {
-        return;
-    }
+    let system = ctx.system_theme();
     let slot = egui::Id::unique(("window-theme-told", ctx.viewport_id()));
     let now = ctx.input(|i| i.time);
     let told = match ctx.cumulative_frame_nr() {
@@ -38,9 +37,12 @@ pub(crate) fn tell_again(ctx: &egui::Context) {
         0 => {
             // (One opened again may have closed while this was still to come.)
             ctx.data_mut(|d| d.remove::<f64>(slot));
-            ctx.request_repaint();
+            if !same(wanted, system) {
+                ctx.request_repaint();
+            }
             return;
         }
+        1 if same(wanted, system) => return,
         1 => ctx.data_mut(|d| *d.get_temp_mut_or(slot, now)),
         _ => match ctx.data(|d| d.get_temp::<f64>(slot)) {
             Some(told) => told,
@@ -52,6 +54,15 @@ pub(crate) fn tell_again(ctx: &egui::Context) {
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
     } else {
         ctx.data_mut(|d| d.remove::<f64>(slot));
-        ctx.send_viewport_cmd(ViewportCommand::SetTheme(wanted));
+        if let (Some((own, wanted)), Some(system)) = (wanted, system)
+            && own != system
+        {
+            ctx.send_viewport_cmd(ViewportCommand::SetTheme(wanted));
+        }
     }
+}
+
+/// Whether the window is known to have been made with the theme it should have.
+fn same(wanted: Option<(Theme, SystemTheme)>, system: Option<Theme>) -> bool {
+    wanted.zip(system).is_some_and(|((own, _), system)| own == system)
 }
