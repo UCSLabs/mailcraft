@@ -30,7 +30,8 @@
 //!   tags), cut to [`NAME_CHARS`] and [`SUBJECT_CHARS`].
 //! - The window asks the host to show them ([`AlertHost`], [`crate::Services::alert`]); there is
 //!   none in the browser, the command line or the tests, and then nothing is shown. MailCraft
-//!   plays no sound of its own: sound and Do Not Disturb are the system's.
+//!   plays no sound itself: the system does, with Do Not Disturb its own. Where the system takes
+//!   the name of a sound (macOS), the owner can choose the one for new mail (#3467).
 //! - A click on one, where the system says so, brings the window in front and opens the message
 //!   (a reminder's: the reminders window). The host hands back only the window's own number for
 //!   the alert, which the window looks up in what it showed.
@@ -101,6 +102,9 @@ pub struct DesktopAlert {
     pub title: String,
     /// The second line (the subject, the time and place), plain text, cleaned.
     pub body: String,
+    /// The sound it comes with, one of [`AlertHost::sounds`]; empty for the system's own.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sound: String,
     #[serde(flatten)]
     pub opens: Opens,
 }
@@ -155,6 +159,11 @@ pub trait AlertHost {
     /// reads: `ui.alerts` asks it too.
     fn trouble(&self) -> Option<AlertTrouble> {
         None
+    }
+    /// The sounds an alert can come with instead of the system's own, by their file names, in the
+    /// order they are offered; none where the sound isn't MailCraft's to choose.
+    fn sounds(&self) -> Vec<String> {
+        Vec::new()
     }
     /// File › Options is showing whether alerts can be shown: a system that keeps a refusal may
     /// ask now whether it still stands, since the owner may have changed it in the system's
@@ -420,10 +429,15 @@ fn show(app: &mut MailApp, planned: Vec<Planned>) -> Vec<Option<u64>> {
     let private = app.ui.private_titles;
     let planned: Vec<Planned> = planned.into_iter().map(|p| if private { without_names(p) } else { p }).collect();
     let Some(host) = &app.services.alert else { return vec![Some(0); planned.len()] };
+    // (One whose file is gone since gives way to the system's own.)
+    let chosen = &app.ui.alert_mail_sound;
+    let asked = !chosen.is_empty() && planned.iter().any(|p| p.kind == AlertKind::Mail);
+    let chosen = if !asked || !host.sounds().contains(chosen) { "" } else { chosen.as_str() };
     let mut keys = Vec::with_capacity(planned.len());
     for p in planned {
         app.alerts.next_key = app.alerts.next_key.wrapping_add(1);
-        let alert = DesktopAlert { key: app.alerts.next_key, kind: p.kind, title: p.title, body: p.body, opens: p.opens };
+        let sound = if p.kind == AlertKind::Mail { chosen.to_string() } else { String::new() };
+        let alert = DesktopAlert { key: app.alerts.next_key, kind: p.kind, title: p.title, body: p.body, sound, opens: p.opens };
         match host.show(&alert) {
             Ok(()) => {
                 keys.push(Some(alert.key));
@@ -745,6 +759,8 @@ pub fn inspect(app: &MailApp, p: &Value) -> Value {
     json!({
         "newMail": app.ui.alert_new_mail,
         "reminders": app.ui.alert_reminders,
+        "mailSound": app.ui.alert_mail_sound,
+        "sounds": app.services.alert.as_ref().map(|h| h.sounds()).unwrap_or_default(),
         "available": app.services.alert.is_some() && trouble.is_none(),
         "trouble": trouble.map(AlertTrouble::code),
         "shown": shown,
@@ -761,6 +777,7 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::To
     {
         let _ = app.run("ui.desktopAlerts", json!({"newMail": mail}));
     }
+    mail_sound(app, ui);
     let mut reminders = app.ui.alert_reminders;
     if ui.checkbox(&mut reminders, tl!("Show a desktop alert for reminders")).changed() {
         let _ = app.run("ui.desktopAlerts", json!({"reminders": reminders}));
@@ -780,6 +797,40 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::To
     }
     if let Some(trouble) = app.services.alert.as_ref().and_then(|h| h.trouble()) {
         ui.label(egui::RichText::new(trouble.notice()).color(t.text_dim));
+    }
+}
+
+/// What a sound is called in the list: its file's name without the ending, unless another has the
+/// same one.
+fn sound_name(file: &str, sounds: &[String]) -> String {
+    let stem = |f: &str| f.rsplit_once('.').map_or(f, |(stem, _)| stem).to_string();
+    if file.is_empty() {
+        return tl!("System default").to_string();
+    }
+    let twins = sounds.iter().filter(|s| stem(s) == stem(file)).count() > 1;
+    clean(&if twins { file.to_string() } else { stem(file) }, NAME_CHARS)
+}
+
+/// The sound of an alert for new mail, where there is a choice. (Not greyed with the switch above
+/// off: a rule's own alert comes with it too.)
+fn mail_sound(app: &mut MailApp, ui: &mut egui::Ui) {
+    let sounds = app.services.alert.as_ref().map(|h| h.sounds()).unwrap_or_default();
+    if sounds.is_empty() {
+        return;
+    }
+    let now = if sounds.contains(&app.ui.alert_mail_sound) { app.ui.alert_mail_sound.clone() } else { String::new() };
+    let mut picked = now.clone();
+    egui::ComboBox::from_label(tl!("Sound for new mail"))
+        .selected_text(sound_name(&now, &sounds))
+        .show_ui(ui, |ui| {
+            for file in std::iter::once("").chain(sounds.iter().map(String::as_str)) {
+                ui.selectable_value(&mut picked, file.to_string(), sound_name(file, &sounds));
+            }
+        })
+        .response
+        .on_hover_text(tl!("To add one of your own, put an AIFF, WAV or CAF file of less than 30 seconds in the Sounds folder of your Library."));
+    if picked != now {
+        let _ = app.run("ui.desktopAlerts", json!({"mailSound": picked}));
     }
 }
 

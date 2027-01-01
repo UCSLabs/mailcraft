@@ -1602,6 +1602,8 @@ pub struct UiState {
     /// Show a desktop alert when new mail arrives in an Inbox of the owner's own accounts while
     /// the window isn't in front ([`alerts`]): on unless the owner turns it off.
     pub alert_new_mail: bool,
+    /// The sound of an alert for new mail ([`alerts::AlertHost::sounds`]); empty for the system's own.
+    pub alert_mail_sound: String,
     /// Show a desktop alert for each reminder as it falls due: on unless the owner turns it off.
     pub alert_reminders: bool,
     /// Leave subjects, senders, titles, places and account names out of desktop alerts and window
@@ -1711,6 +1713,7 @@ impl Default for UiState {
             update_install_told: false,
             software_told: false,
             alert_new_mail: true,
+            alert_mail_sound: String::new(),
             alert_reminders: true,
             private_titles: false,
             dock_badge: true,
@@ -2185,7 +2188,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.desktopAlerts",
         "Desktop Alerts",
         "File › Options",
-        r#"{"newMail"?: bool, "reminders"?: bool} — whether the system shows a desktop alert when new mail arrives in an Inbox of your own accounts while the window isn't in front, and for each reminder as it falls due (both on unless turned off). Nothing else is changed, and no alert is shown by this. Answers the two switches"#,
+        r#"{"newMail"?: bool, "reminders"?: bool, "mailSound"?: string (the sound of an alert for new mail, one of `ui.alerts`' `sounds`; empty: the system's own; macOS only)} — whether the system shows a desktop alert when new mail arrives in an Inbox of your own accounts while the window isn't in front, and for each reminder as it falls due (both on unless turned off). Nothing else is changed, and no alert is shown by this. Answers the two switches and the sound"#,
     ),
     (
         "ui.privateTitles",
@@ -4732,17 +4735,26 @@ impl MailApp {
                 Ok(json!({"value": on}))
             }
             "ui.desktopAlerts" => {
-                let (mail, reminders) = (p.get("newMail"), p.get("reminders"));
-                if mail.is_none() && reminders.is_none() {
+                let (mail, reminders, sound) = (p.get("newMail"), p.get("reminders"), p.get("mailSound"));
+                if mail.is_none() && reminders.is_none() && sound.is_none() {
                     return Some(Err(tl!("Say which: `newMail`, `reminders` (true or false)").to_string()));
                 }
+                // (One of those there are: a name is never taken for a file's path.)
+                let known = |name: &&str| name.is_empty() || self.services.alert.as_ref().is_some_and(|h| h.sounds().iter().any(|s| s == name));
+                let sound = match sound.map(|s| s.as_str().filter(known)) {
+                    Some(None) => return Some(Err(tl!("`mailSound` is one of the sounds `ui.alerts` lists, or empty").to_string())),
+                    Some(Some(name)) => name.to_string(),
+                    None => self.ui.alert_mail_sound.clone(),
+                };
                 let (Some(mail), Some(reminders)) =
                     (mail.map_or(Some(self.ui.alert_new_mail), Value::as_bool), reminders.map_or(Some(self.ui.alert_reminders), Value::as_bool))
                 else {
                     return Some(Err(tl!("`newMail` and `reminders` are true or false").to_string()));
                 };
                 (self.ui.alert_new_mail, self.ui.alert_reminders) = (mail, reminders);
-                Ok(json!({"newMail": mail, "reminders": reminders}))
+                let answer = json!({"newMail": mail, "reminders": reminders, "mailSound": sound});
+                self.ui.alert_mail_sound = sound;
+                Ok(answer)
             }
             "ui.privateTitles" => {
                 let on = match p.get("value") {

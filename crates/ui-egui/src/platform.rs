@@ -207,6 +207,7 @@ impl Platform for DesktopPlatform {
             kind: AlertKind::Reminder,
             title: notification.title.clone(),
             body: notification.body.clone(),
+            sound: String::new(),
             opens: Opens::Reminders,
         };
         self.ask(|answer| Call::Alert(alert, answer))
