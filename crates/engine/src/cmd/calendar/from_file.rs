@@ -162,7 +162,10 @@ pub(crate) fn last_versions(events: Vec<Event>, offset_at: &dyn Fn(Timestamp) ->
     kept
 }
 
-/// Whether two of the same event say the same of what the owner is shown of it.
+/// Whether `b`, an event of a file, says the same as `a`, the one that is here, of what the owner is
+/// shown of it. What the owner may have made of the one here for their own use (a reminder, a
+/// category, its importance) is a difference only where the file says another; that it says none
+/// isn't one.
 fn same_details(s: &Session, a: &Event, b: &Event) -> bool {
     (a.title.trim(), a.location.trim(), a.description.trim()) == (b.title.trim(), b.location.trim(), b.description.trim())
         && (a.start, a.end, a.all_day, a.cancelled) == (b.start, b.end, b.all_day, b.cancelled)
@@ -170,6 +173,21 @@ fn same_details(s: &Session, a: &Event, b: &Event) -> bool {
         && (a.show_as == b.show_as || answer(s, a) != answer(s, b))
         && same_series(s, a, b)
         && remote::same_days(&a.exceptions, &b.exceptions)
+        && people(s, a) == people(s, b)
+        && b.join_link().is_none_or(|link| a.join_link() == Some(link))
+        && b.reminder_minutes.is_none_or(|minutes| a.reminder_minutes == Some(minutes))
+        && (b.importance == Default::default() || a.importance == b.importance)
+        && b.categories.iter().all(|name| a.categories.iter().any(|have| mailcraft_model::sync::same_category(have, name)))
+}
+
+/// Who is asked to an event, and whether they may stay away, in one order. (Not the owner, who is
+/// added where an invitation is answered; nor the answers, which come in here.)
+fn people(s: &Session, e: &Event) -> Vec<(String, bool)> {
+    let others = e.attendees.iter().filter(|who| !s.mailbox.is_own_address(&who.address.email));
+    let mut all: Vec<_> = others.map(|who| (who.address.email.trim().to_lowercase(), who.optional)).collect();
+    all.sort_unstable();
+    all.dedup();
+    all
 }
 
 /// What the owner answered to a meeting. (Answered here, it shows as the answer has it, not as a file

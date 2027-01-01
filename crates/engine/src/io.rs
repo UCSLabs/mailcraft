@@ -612,8 +612,8 @@ pub fn import_into(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>
             let (mut events, mut tasks, mut updated) = (Vec::new(), Vec::new(), 0);
             // Match local unsubscribed events by (UID, normalized organizer), matching `same_organizer`.
             let organizer_key = |event: &mailcraft_model::Event| event.organizer.as_ref().map_or("", |who| who.email.trim()).to_ascii_lowercase();
-            let mut own_uids: std::collections::HashMap<(String, String), (mailcraft_model::Id, mailcraft_model::Id)> =
-                std::collections::HashMap::new();
+            type OwnUids = std::collections::HashMap<(String, String), (Id, Id)>;
+            let mut own_uids = OwnUids::new();
             for x in s.mailbox.events.values() {
                 // (Not a copy of a calendar on the web: the next refresh would take the import away.)
                 if !x.uid.is_empty() && x.origin.is_local() && s.mailbox.calendar(x.calendar).is_none_or(|c| !c.is_subscribed()) {
@@ -637,8 +637,18 @@ pub fn import_into(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>
             let known = into.skip_known.then(|| crate::cmd::calendar::Known::of(s));
             let state = |e: &mailcraft_model::Event| known.as_ref().map(|k| k.event(s, e));
             let states: Vec<Option<crate::cmd::calendar::Here>> = found.iter().map(state).collect();
+            // The one already here that an event of the file is another version of.
+            let replaces = |mb: &Mailbox, own_uids: &OwnUids, e: &mailcraft_model::Event| {
+                let (id, calendar) = own_uids.get(&(e.uid.clone(), organizer_key(e))).copied().filter(|_| !e.uid.is_empty())?;
+                mb.event(id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, e)).then_some((id, calendar))
+            };
             if let Some(calendar) = into.calendar {
-                let new = found.iter().zip(&states).filter(|(_, state)| matches!(state, None | Some(crate::cmd::calendar::Here::New)));
+                // (One that is here on this computer is replaced there: no server is told.)
+                let is_new = |e, state: &Option<_>| match state {
+                    None => replaces(&s.mailbox, &own_uids, e).is_none(),
+                    Some(state) => matches!(state, crate::cmd::calendar::Here::New),
+                };
+                let new = found.iter().zip(&states).filter(|(e, state)| is_new(e, state));
                 crate::cmd::calendar::room(s, calendar, crate::cmd::calendar::told(new.map(|(e, _)| e)))?;
             }
             let here: Vec<bool> = states.iter().map(|state| matches!(state, Some(crate::cmd::calendar::Here::Already(_)))).collect();
@@ -654,10 +664,7 @@ pub fn import_into(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>
                 // owner's to replace (the next download would bring it back as well) either.
                 // (Two that name nobody are the owner's own appointment, exported and imported again.)
                 let key = (!e.uid.is_empty()).then(|| (e.uid.clone(), organizer_key(&e)));
-                let existing = key
-                    .as_ref()
-                    .and_then(|k| own_uids.get(k).copied())
-                    .filter(|(id, _)| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, &e)));
+                let existing = replaces(&s.mailbox, &own_uids, &e);
                 // What a file brings is the owner's, on this computer, until the owner moves it
                 // (#1050): never into a calendar that an account's server keeps, where it would
                 // look sent and never be, and where nothing would offer to send it. Into one the

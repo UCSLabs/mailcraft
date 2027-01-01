@@ -665,6 +665,70 @@ fn availability_and_privacy_are_details() {
     assert_eq!(read(&mut s, &meeting)["items"][0]["state"].as_str(), Some("already"));
 }
 
+/// A reminder, a category, its importance, somebody asked to it, a link to join by: what a newer file
+/// says of them comes in. What it leaves out is the owner's own.
+#[test]
+fn what_else_a_newer_file_says_comes_in_too() {
+    let mut s = session();
+    let text = |lines: &str| file(&[&event("a", "Fair", &format!("{EVENING}{lines}"))]);
+    let state = |s: &mut Session, text: &str| read(s, text)["items"][0]["state"].as_str().unwrap().to_string();
+    import(&mut s, &text(""), None).unwrap();
+    let asked = "\r\nATTENDEE:mailto:cy@example.org";
+    let alarm = |minutes: u32| format!("\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:x\r\nTRIGGER:-PT{minutes}M\r\nEND:VALARM");
+    let more = [
+        asked.to_string(),
+        format!("{asked}\r\nATTENDEE;ROLE=OPT-PARTICIPANT:mailto:di@example.org"),
+        format!("{asked}\r\nCATEGORIES:Club"),
+        format!("{asked}\r\nPRIORITY:1"),
+        format!("{asked}{}", alarm(20)),
+        format!("{asked}{}", alarm(50)),
+    ];
+    for lines in &more {
+        let newer = text(lines);
+        assert_eq!(state(&mut s, &newer), "changed", "{lines}");
+        let said = run(&mut s, "file.import", json!({"name": "f.ics", "data": crate::cmd::base64_encode(newer.as_bytes()), "skipKnown": true}));
+        assert_eq!((said["updated"].as_u64(), titled(&s, "Fair").len()), (Some(1), 1), "{lines}");
+        assert_eq!(state(&mut s, &newer), "already", "{lines}");
+    }
+    assert_eq!(titled(&s, "Fair")[0].reminder_minutes, Some(50));
+    // What the owner made of it stays out of it, and so do the answers that came.
+    let id = titled(&s, "Fair")[0].id;
+    let here = s.mailbox.event_mut(id).unwrap();
+    (here.importance, here.categories) = (mailcraft_model::Importance::High, vec!["Mine".into()]);
+    here.attendees[0].response = mailcraft_model::Response::Accepted;
+    assert_eq!(state(&mut s, &text(&more[5])), "already");
+    assert_eq!(state(&mut s, &text("")), "changed", "nobody is asked any more");
+}
+
+/// What replaces an appointment on this computer tells no server, and takes no room there.
+#[test]
+fn what_is_replaced_here_needs_no_room_at_the_server() {
+    let (mut s, _) = with_server(&[("Calendar", true)]);
+    let calendar = named(&s, "Calendar");
+    let skipped: String =
+        (0..190).map(|n| format!("\r\nEXDATE:{}T183000Z", Date::parse_iso("2026-10-16").unwrap().add_days(n).iso().replace('-', ""))).collect();
+    let all = |title: &str| {
+        file(&[&(0..30)
+            .map(|n| event(&format!("c{n}"), &format!("{title} {n}"), &format!("{EVENING}\r\nRRULE:FREQ=DAILY{skipped}")))
+            .collect::<String>()])
+    };
+    import(&mut s, &all("Club"), None).unwrap();
+    let whole = crate::cmd::base64_encode(all("Group").as_bytes());
+    let said = s.run("file.import", &json!({"name": "f.ics", "data": whole, "calendar": calendar})).unwrap();
+    assert_eq!(said["updated"].as_u64(), Some(30));
+    assert!(s.mailbox.event_changes.is_empty() && titled(&s, "Club 1").is_empty());
+}
+
+/// The calendar that `calendar.readFile` names by 0 may be named so to `file.import`.
+#[test]
+fn a_calendar_that_is_not_there_yet_is_named_by_nought() {
+    let mut s = session();
+    let data = crate::cmd::base64_encode(file(&[&event("a", "Fair", EVENING)]).as_bytes());
+    run(&mut s, "file.import", json!({"name": "f.ics", "data": data, "calendar": 0, "skipKnown": true}));
+    assert!(titled(&s, "Fair")[0].origin.is_local());
+    assert!(s.run("file.import", &json!({"name": "f.ics", "data": data, "calendar": "0"})).is_err());
+}
+
 /// The first day that isn't skipped, however far; and none when all of them are.
 #[test]
 fn a_series_is_never_told_by_a_day_it_skips() {
